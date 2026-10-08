@@ -1,0 +1,80 @@
+// On-device schema and migrations, versioned with PRAGMA user_version (ADR-001).
+// Entity tables keep the last server-confirmed JSON and a pending local
+// overlay side by side; the UI reads `local ?? server` (spec 6.1, AT-044).
+import type { SqlDb } from './sql';
+
+const MIGRATIONS: readonly string[] = [
+  // v1
+  `
+  CREATE TABLE groups (
+    group_id TEXT PRIMARY KEY NOT NULL,
+    server_json TEXT NOT NULL,
+    server_revision INTEGER NOT NULL
+  );
+  CREATE TABLE participants (
+    group_id TEXT NOT NULL,
+    participant_id TEXT NOT NULL,
+    server_json TEXT NOT NULL,
+    server_revision INTEGER NOT NULL,
+    PRIMARY KEY (group_id, participant_id)
+  );
+  CREATE TABLE expenses (
+    group_id TEXT NOT NULL,
+    expense_id TEXT NOT NULL,
+    server_json TEXT,
+    server_revision INTEGER,
+    local_json TEXT,
+    local_deleted INTEGER NOT NULL DEFAULT 0,
+    local_uid TEXT,
+    PRIMARY KEY (group_id, expense_id)
+  );
+  CREATE TABLE sync_outbox (
+    local_sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_operation_id TEXT NOT NULL UNIQUE,
+    uid TEXT NOT NULL,
+    group_id TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    op_type TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    content_hash TEXT NOT NULL,
+    expected_revision INTEGER,
+    state TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at INTEGER NOT NULL DEFAULT 0,
+    last_error_code TEXT,
+    last_error_message TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX sync_outbox_uid_state ON sync_outbox (uid, state, local_sequence);
+  CREATE INDEX sync_outbox_entity ON sync_outbox (group_id, entity_type, entity_id, local_sequence);
+  CREATE TABLE receipt_local (
+    receipt_id TEXT PRIMARY KEY NOT NULL,
+    uid TEXT NOT NULL,
+    group_id TEXT NOT NULL,
+    expense_id TEXT NOT NULL,
+    local_uri TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE sync_state (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+  );
+  `,
+];
+
+export const DB_VERSION = MIGRATIONS.length;
+
+export async function migrate(db: SqlDb): Promise<number> {
+  const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []);
+  const from = row?.user_version ?? 0;
+  if (from > DB_VERSION) throw new Error(`Database v${from} is newer than app schema v${DB_VERSION}`);
+  for (let v = from; v < DB_VERSION; v++) {
+    await db.withExclusiveTransactionAsync(async (txn) => {
+      await txn.execAsync(MIGRATIONS[v]);
+      await txn.execAsync(`PRAGMA user_version = ${v + 1}`);
+    });
+  }
+  return DB_VERSION;
+}

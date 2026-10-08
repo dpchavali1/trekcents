@@ -1,0 +1,196 @@
+// Foreground sync worker (ADR-001 §5, spec 6.2). Replays the signed-in
+// user's outbox in localSequence order through an idempotent transport.
+// It runs only while the app is active; nothing here promises background
+// delivery. Queued rows simply wait in SQLite for the next launch (AT-040).
+import { transition, type SyncFailure } from './outbox';
+import { rowStatus, upsertServerExpense, writeStatus, type EntityType, type OpType, type OutboxRow } from './repo';
+import type { SqlDb, SqlExecutor } from './sql';
+
+export interface OutboundOp {
+  clientOperationId: string;
+  uid: string;
+  groupId: string;
+  entityType: EntityType;
+  entityId: string;
+  opType: OpType;
+  payload: unknown;
+  contentHash: string;
+  expectedRevision: number;
+}
+
+export interface ServerVersion {
+  revision: number;
+  doc: unknown;
+}
+
+// The callable commands (T07) map their typed results onto this. A thrown
+// error is treated as a transient failure. Contract: the server replays only
+// committed results for a known operationId; conflicts and rejections are
+// re-evaluated on retry, so "Try again" and a rebased retry can succeed.
+export type SendResult = ({ kind: 'ok' } & ServerVersion) | { kind: 'failed'; failure: SyncFailure; server?: ServerVersion };
+export type Send = (op: OutboundOp) => Promise<SendResult>;
+
+export interface SyncOptions {
+  uid: string;
+  send: Send;
+  now: () => number;
+  random: () => number;
+}
+
+export interface PassResult {
+  synced: number;
+  failed: number;
+  waiting: number;
+}
+
+// Call once at launch: a send that was in flight when the app died may or may
+// not have reached the server, so it goes back to the queue. Replaying it is
+// safe because the server dedupes on clientOperationId.
+export async function recoverInterrupted(db: SqlDb, now: number): Promise<number> {
+  let n = 0;
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    const rows = await txn.getAllAsync<OutboxRow>(`SELECT * FROM sync_outbox WHERE state = 'SYNCING'`, []);
+    for (const r of rows) await writeStatus(txn, r.local_sequence, transition(rowStatus(r), { type: 'RECOVER' }), now);
+    n = rows.length;
+  });
+  return n;
+}
+
+const entityKey = (r: OutboxRow) => `${r.group_id}\u0000${r.entity_type}\u0000${r.entity_id}`;
+
+export async function syncPass(db: SqlDb, opts: SyncOptions): Promise<PassResult> {
+  const { uid } = opts;
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    const fresh = await txn.getAllAsync<OutboxRow>(`SELECT * FROM sync_outbox WHERE uid = ? AND state = 'LOCAL_SAVED'`, [uid]);
+    const now = opts.now();
+    for (const r of fresh) await writeStatus(txn, r.local_sequence, transition(rowStatus(r), { type: 'READY' }), now);
+  });
+
+  const rows = await db.getAllAsync<OutboxRow>(
+    `SELECT * FROM sync_outbox WHERE uid = ? AND state != 'SYNCED' ORDER BY local_sequence`,
+    [uid],
+  );
+  const result: PassResult = { synced: 0, failed: 0, waiting: 0 };
+  // Dependencies (spec 6.2): later changes to the same entity wait for earlier
+  // ones, and a group's expenses wait for its queued membership changes.
+  const blockedEntities = new Set<string>();
+  const blockedGroups = new Set<string>();
+  let offline = false;
+
+  for (const snapshot of rows) {
+    // Re-read: an ACK earlier in this pass may have chained expected_revision.
+    const row =
+      (await db.getFirstAsync<OutboxRow>('SELECT * FROM sync_outbox WHERE local_sequence = ?', [snapshot.local_sequence])) ??
+      snapshot;
+    const key = entityKey(row);
+    const blocked = blockedEntities.has(key) || (row.entity_type !== 'participant' && blockedGroups.has(row.group_id));
+    const due = row.state === 'PENDING_UPLOAD' && row.next_attempt_at <= opts.now();
+    if (!blocked && due && !offline && row.expected_revision !== null) {
+      const outcome = await sendOne(db, row, opts);
+      if (outcome === 'synced') {
+        result.synced++;
+        continue;
+      }
+      result.failed++;
+      offline = outcome === 'offline';
+    } else {
+      result.waiting++;
+    }
+    blockedEntities.add(key);
+    if (row.entity_type === 'participant') blockedGroups.add(row.group_id);
+  }
+  return result;
+}
+
+async function sendOne(db: SqlDb, row: OutboxRow, opts: SyncOptions): Promise<'synced' | 'failed' | 'offline'> {
+  const sending = transition(rowStatus(row), { type: 'SEND' });
+  await db.withExclusiveTransactionAsync((txn) => writeStatus(txn, row.local_sequence, sending, opts.now()));
+
+  let res: SendResult;
+  try {
+    res = await opts.send({
+      clientOperationId: row.client_operation_id,
+      uid: row.uid,
+      groupId: row.group_id,
+      entityType: row.entity_type,
+      entityId: row.entity_id,
+      opType: row.op_type,
+      payload: JSON.parse(row.payload_json),
+      contentHash: row.content_hash,
+      expectedRevision: row.expected_revision!,
+    });
+  } catch (e) {
+    res = { kind: 'failed', failure: { kind: 'transient', message: e instanceof Error ? e.message : String(e) } };
+  }
+
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    const now = opts.now();
+    if (res.kind === 'ok') {
+      await writeStatus(txn, row.local_sequence, transition(sending, { type: 'ACK' }), now);
+      await applyServerVersion(txn, row, res);
+      await chainNext(txn, row, res.revision);
+      await clearOverlayIfSettled(txn, row);
+    } else {
+      const next = transition(sending, { type: 'FAIL', failure: res.failure, now, random: opts.random() });
+      await writeStatus(txn, row.local_sequence, next, now);
+      // Keep the user's version as the overlay; record the server's so the
+      // conflict sheet can show both (spec 6.3).
+      if (res.server) await applyServerVersion(txn, row, res.server);
+    }
+  });
+  if (res.kind === 'ok') return 'synced';
+  return res.failure.kind === 'offline' ? 'offline' : 'failed';
+}
+
+async function applyServerVersion(txn: SqlExecutor, row: OutboxRow, v: ServerVersion) {
+  if (row.entity_type === 'expense') await upsertServerExpense(txn, row.group_id, row.entity_id, v.revision, v.doc);
+}
+
+// The next queued change to this entity was made on top of this one.
+async function chainNext(txn: SqlExecutor, row: OutboxRow, revision: number) {
+  await txn.runAsync(
+    `UPDATE sync_outbox SET expected_revision = ? WHERE local_sequence = (
+       SELECT MIN(local_sequence) FROM sync_outbox WHERE group_id = ? AND entity_type = ? AND entity_id = ?
+         AND local_sequence > ? AND state != 'SYNCED'
+     ) AND expected_revision IS NULL`,
+    [revision, row.group_id, row.entity_type, row.entity_id, row.local_sequence],
+  );
+}
+
+async function clearOverlayIfSettled(txn: SqlExecutor, row: OutboxRow) {
+  if (row.entity_type !== 'expense') return;
+  await txn.runAsync(
+    `UPDATE expenses SET local_json = NULL, local_deleted = 0, local_uid = NULL
+     WHERE group_id = ? AND expense_id = ? AND NOT EXISTS (
+       SELECT 1 FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND state != 'SYNCED'
+     )`,
+    [row.group_id, row.entity_id, row.group_id, row.entity_id],
+  );
+}
+
+// Single-flight wrapper: triggers (launch, foreground, reconnect, new save)
+// coalesce into at most one running pass plus one queued rerun.
+export function createSyncWorker(db: SqlDb, opts: SyncOptions) {
+  let running: Promise<PassResult> | null = null;
+  let rerun = false;
+  async function loop(): Promise<PassResult> {
+    let last: PassResult;
+    do {
+      rerun = false;
+      last = await syncPass(db, opts);
+    } while (rerun);
+    return last;
+  }
+  return {
+    trigger(): Promise<PassResult> {
+      if (running) {
+        rerun = true;
+        return running;
+      }
+      running = loop().finally(() => {
+        running = null;
+      });
+      return running;
+    },
+  };
+}

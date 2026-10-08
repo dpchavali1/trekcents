@@ -32,7 +32,8 @@
           "cameraPermission": "TrekCents uses the camera so you can photograph a bill and attach it to an expense.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "web": {
       "favicon": "./assets/favicon.png"
