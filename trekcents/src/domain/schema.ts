@@ -79,6 +79,9 @@ export interface ReceiptDoc extends Revisioned {
   byteSize: number;
   sha256: string;
   createdAt: Ts;
+  createdByUid: string;
+  // Why it is FAILED (stable code, not user copy): SIZE | TYPE | HASH | EXPIRED.
+  failureCode?: string | null;
 }
 
 export interface CategoryDoc extends Revisioned {
@@ -150,7 +153,10 @@ export type AuditType =
   | 'LEGACY_REDEEMED'
   | 'EXPENSE_CREATED'
   | 'EXPENSE_UPDATED'
-  | 'EXPENSE_DELETED';
+  | 'EXPENSE_DELETED'
+  | 'RECEIPT_READY'
+  | 'RECEIPT_FAILED'
+  | 'RECEIPT_PURGED';
 
 // audit/{auditId}: server-only. Never holds invite tokens or legacy codes.
 export interface AuditDoc {

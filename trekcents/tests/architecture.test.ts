@@ -1,0 +1,41 @@
+// AT-041: the app must not upload receipts with the Firebase JS Storage SDK,
+// which does not support uploads on React Native (spec 7.1). The approved
+// path is a server-issued target + expo-file-system upload (ADR-003). The
+// eslint rule catches static imports; this also catches require()/import().
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+const ROOT = join(__dirname, '..');
+
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) return sources(p);
+    return /\.(js|jsx|ts|tsx)$/.test(name) ? [p] : [];
+  });
+}
+
+const APP_SOURCES = [...sources(join(ROOT, 'src')), join(ROOT, 'App.js'), join(ROOT, 'index.js')];
+const STORAGE_SDK = /(?:from\s+|require\(\s*|import\(\s*)['"](?:firebase|@firebase)\/storage['"]/;
+
+test('AT-041: no app code loads the Firebase JS Storage SDK', () => {
+  const offenders = APP_SOURCES.filter((f) => STORAGE_SDK.test(readFileSync(f, 'utf8')));
+  expect(offenders).toEqual([]);
+});
+
+test('AT-041: the check itself catches each way of loading it', () => {
+  for (const line of [
+    "import { uploadBytes } from 'firebase/storage';",
+    'const s = require("@firebase/storage");',
+    "await import('firebase/storage')",
+  ]) {
+    expect(STORAGE_SDK.test(line)).toBe(true);
+  }
+  expect(STORAGE_SDK.test("// never `firebase/storage`")).toBe(false);
+});
+
+test('AT-041: receipts upload through expo-file-system to a server-issued target', () => {
+  const src = readFileSync(join(ROOT, 'src/data/receiptFiles.ts'), 'utf8');
+  expect(src).toMatch(/from 'expo-file-system'/);
+  expect(src).toMatch(/\.upload\(reachable\(target\.url\), \{ httpMethod: target\.method, headers: target\.headers \}\)/);
+});

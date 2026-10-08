@@ -113,6 +113,8 @@ export const RATES = {
   createInvite: { name: 'createInvite', limit: 30, windowMs: 24 * 3600_000 },
   joinPerUid: { name: 'join', limit: 10, windowMs: 3600_000 },
   joinPerIp: { name: 'joinIp', limit: 30, windowMs: 3600_000 },
+  // Every issued URL is a write capability, so bound how many one user holds.
+  receiptUpload: { name: 'receiptUpload', limit: 120, windowMs: 3600_000 },
 } satisfies Record<string, RateRule>;
 
 export async function consumeRate(db: Firestore, rule: RateRule, subject: string, now: Date) {

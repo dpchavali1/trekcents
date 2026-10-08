@@ -2,7 +2,7 @@
 import { DB_VERSION, migrate } from '../../src/data/db';
 import { createRepo, newExpenseDraftIds } from '../../src/data/repo';
 import { createSyncWorker, recoverInterrupted, syncPass } from '../../src/data/sync';
-import { expenseInput, FakeServer, GROUP, openTestDb, seedGroup, testDeps, type TestDb } from './harness';
+import { expenseInput, FakeServer, GROUP, localReceipt, openTestDb, seedGroup, testDeps, type TestDb } from './harness';
 
 const U1 = 'uid-1';
 
@@ -122,10 +122,12 @@ describe('local writes', () => {
 describe('kill and relaunch', () => {
   test('AT-019 offline save → kill → reopen keeps the expense and photo draft', async () => {
     const { db, repo, deps } = await setup();
-    await repo.addExpense(U1, expenseInput('e1', 25000), 'op1', {
-      receiptId: 'r1',
-      localUri: 'file:///data/app/receipts/r1.jpg',
-    });
+    await repo.addExpense(
+      U1,
+      expenseInput('e1', 25000, { receiptId: 'r1' }),
+      'op1',
+      localReceipt('r1', undefined, 'file:///data/app/receipts/r1.jpg'),
+    );
     const after = await relaunch(db, deps);
     const views = await after.repo.listExpenses(U1, GROUP);
     expect(views).toHaveLength(1);
@@ -271,7 +273,7 @@ describe('sync worker', () => {
 
   test('"Use latest" on a refused create removes the never-shared expense', async () => {
     const { db, repo, server, opts } = await setup();
-    await repo.addExpense(U1, expenseInput('e1', 10000), 'op1', { receiptId: 'r1', localUri: 'file:///r1.jpg' });
+    await repo.addExpense(U1, expenseInput('e1', 10000, { receiptId: 'r1' }), 'op1', localReceipt('r1'));
     server.next = { kind: 'failed', failure: { kind: 'permission-denied', message: 'removed' } };
     await syncPass(db, opts());
     await repo.useLatest(U1, 'op1');

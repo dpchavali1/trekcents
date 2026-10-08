@@ -2,6 +2,11 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
-    "types": ["jest"]
+    "types": ["jest"],
+    // Emulator tests use the functions' firebase-admin, never a stray copy in
+    // a parent dir (mirrors moduleNameMapper in jest.emulator.config.js).
+    "paths": {
+      "firebase-admin/*": ["./functions/node_modules/firebase-admin/lib/*/index.d.ts"]
+    }
   }
 }

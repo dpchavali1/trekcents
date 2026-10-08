@@ -62,6 +62,27 @@ const MIGRATIONS: readonly string[] = [
     value TEXT NOT NULL
   );
   `,
+  // v2 (T08): the upload queue for photos, and the server's receipt metadata.
+  // A local row lives until the server says READY; its file until the row
+  // is gone (src/data/receipts.ts sweeps unreferenced files).
+  `
+  ALTER TABLE receipt_local ADD COLUMN sha256 TEXT;
+  ALTER TABLE receipt_local ADD COLUMN byte_size INTEGER;
+  ALTER TABLE receipt_local ADD COLUMN state TEXT NOT NULL DEFAULT 'PENDING';
+  ALTER TABLE receipt_local ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE receipt_local ADD COLUMN next_attempt_at INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE receipt_local ADD COLUMN last_error_code TEXT;
+  ALTER TABLE receipt_local ADD COLUMN last_error_message TEXT;
+  ALTER TABLE receipt_local ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX receipt_local_uid_state ON receipt_local (uid, state, next_attempt_at);
+  CREATE TABLE receipts (
+    group_id TEXT NOT NULL,
+    receipt_id TEXT NOT NULL,
+    server_json TEXT NOT NULL,
+    server_revision INTEGER NOT NULL,
+    PRIMARY KEY (group_id, receipt_id)
+  );
+  `,
 ];
 
 export const DB_VERSION = MIGRATIONS.length;

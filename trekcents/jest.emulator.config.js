@@ -14,16 +14,22 @@ module.exports = {
       displayName: 'node',
       testEnvironment: 'node',
       // jose (via firebase-functions) is ESM-only; Jest 29 can't require ESM.
-      transform: { '\\.[jt]s$': tsOnly['\\.ts$'] },
-      transformIgnorePatterns: ['/node_modules/(?!jose/)'],
-      testMatch: ['<rootDir>/tests/emulator/{rules,access,groups,expenses}.test.ts'],
+      // Same for node-fetch, which @google-cloud/storage reaches through
+      // teeny-request's dynamic import (receipts tests).
+      transform: {
+        '/teeny-request/.+\\.js$': '<rootDir>/tests/emulator/teenyRequestTransform.js',
+        '\\.[jt]s$': tsOnly['\\.ts$'],
+      },
+      transformIgnorePatterns: ['/node_modules/(?!(jose|teeny-request)/)'],
+      testMatch: ['<rootDir>/tests/emulator/{rules,access,groups,expenses,receipts}.test.ts'],
       // functions/src/access.ts and its test resolve firebase-admin from here.
       modulePaths: ['<rootDir>/functions/node_modules'],
       // modulePaths is only a fallback: a firebase-admin in any parent dir
       // (e.g. ~/node_modules) would win for test files, giving two Timestamp
       // classes. Pin tests to the copy the functions use.
       moduleNameMapper: {
-        '^firebase-admin/(app|firestore)$': '<rootDir>/functions/node_modules/firebase-admin/lib/$1/index.js',
+        '^firebase-admin/(app|firestore|storage)$': '<rootDir>/functions/node_modules/firebase-admin/lib/$1/index.js',
+        '^node-fetch$': '<rootDir>/tests/emulator/nodeFetchShim.js',
       },
     },
     {

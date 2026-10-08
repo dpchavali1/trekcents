@@ -2,7 +2,7 @@
 // Every user-visible change and its outbox row commit in one exclusive
 // transaction, so "Saved on this phone" is only shown once both are durable.
 import type { Expense, Participant } from '../domain/allocate';
-import type { ExpenseDoc, GroupDoc, ParticipantDoc } from '../domain/schema';
+import type { ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc } from '../domain/schema';
 import { summarize, type GroupSummary } from '../domain/settle';
 import { newOpStatus, transition, userStatus, type OpState, type OpStatus, type UserSyncStatus } from './outbox';
 import type { DataDeps, SqlDb, SqlExecutor } from './sql';
@@ -52,6 +52,24 @@ export interface ExpenseView {
   status: UserSyncStatus;
   reason: string | null;
   serverRevision: number | null;
+  receipt: ReceiptView | null;
+}
+
+// "Photo waiting / failed" (spec 9.1) is separate from the expense's own
+// status: the expense can be synced while its photo is still uploading.
+export interface ReceiptView {
+  receiptId: string;
+  status: 'WAITING' | 'READY' | 'FAILED';
+  onThisPhone: boolean; // bytes are here, so Retry is possible
+  reason: string | null;
+}
+
+// Produced by src/data/receiptFiles.ts after the copy into app storage.
+export interface LocalReceipt {
+  receiptId: string;
+  localUri: string;
+  sha256: string;
+  byteSize: number;
 }
 
 export interface GroupDashboard {
@@ -120,6 +138,20 @@ function checkExpense(e: ExpenseInput) {
   if (!e.groupId || !e.expenseId) throw new Error('groupId and expenseId are required');
 }
 
+function checkReceipt(e: ExpenseInput, r: LocalReceipt | undefined) {
+  if (r && e.receiptId !== r.receiptId) throw new Error('expense.receiptId must name the attached receipt');
+}
+
+// The caller copied the photo into app storage first (receiptFiles.ts); a
+// transient picker URI would not survive a relaunch (spec 6.4).
+async function insertReceipt(txn: SqlExecutor, uid: string, e: ExpenseInput, r: LocalReceipt, now: number) {
+  await txn.runAsync(
+    `INSERT INTO receipt_local (receipt_id, uid, group_id, expense_id, local_uri, sha256, byte_size, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (receipt_id) DO NOTHING`,
+    [r.receiptId, uid, e.groupId, e.expenseId, r.localUri, r.sha256, r.byteSize, now, now],
+  );
+}
+
 export function createRepo(db: SqlDb, deps: DataDeps) {
   interface NewOp {
     uid: string;
@@ -186,9 +218,10 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
       uid: string,
       expense: ExpenseInput,
       clientOperationId: string,
-      receipt?: { receiptId: string; localUri: string },
+      receipt?: LocalReceipt,
     ): Promise<SaveResult> {
       checkExpense(expense);
+      checkReceipt(expense, receipt);
       const op: NewOp = {
         uid, clientOperationId, groupId: expense.groupId, entityType: 'expense',
         entityId: expense.expenseId, opType: 'create', payload: expense,
@@ -200,20 +233,16 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
           `INSERT INTO expenses (group_id, expense_id, local_json, local_deleted, local_uid) VALUES (?, ?, ?, 0, ?)`,
           [expense.groupId, expense.expenseId, JSON.stringify(expense), uid],
         );
-        // The caller copies the photo into app storage first (T08); a
-        // transient picker URI would not survive a relaunch (spec 6.4).
-        if (receipt) {
-          await txn.runAsync(
-            `INSERT INTO receipt_local (receipt_id, uid, group_id, expense_id, local_uri, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-            [receipt.receiptId, uid, expense.groupId, expense.expenseId, receipt.localUri, now],
-          );
-        }
+        if (receipt) await insertReceipt(txn, uid, expense, receipt, now);
         return true;
       });
     },
 
-    async updateExpense(uid: string, expense: ExpenseInput, clientOperationId: string): Promise<SaveResult> {
+    // Replace photo: pass the new receipt with expense.receiptId set to it.
+    // Remove photo: no receiptId. Either way the old local copy is dropped.
+    async updateExpense(uid: string, expense: ExpenseInput, clientOperationId: string, receipt?: LocalReceipt): Promise<SaveResult> {
       checkExpense(expense);
+      checkReceipt(expense, receipt);
       const op: NewOp = {
         uid, clientOperationId, groupId: expense.groupId, entityType: 'expense',
         entityId: expense.expenseId, opType: 'update', payload: expense,
@@ -230,6 +259,11 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
           'UPDATE expenses SET local_json = ?, local_uid = ? WHERE group_id = ? AND expense_id = ?',
           [JSON.stringify(expense), uid, expense.groupId, expense.expenseId],
         );
+        await txn.runAsync(
+          `DELETE FROM receipt_local WHERE uid = ? AND group_id = ? AND expense_id = ? AND receipt_id IS NOT ?`,
+          [uid, expense.groupId, expense.expenseId, expense.receiptId ?? null],
+        );
+        if (receipt) await insertReceipt(txn, uid, expense, receipt, now);
         return true;
       });
     },
@@ -276,6 +310,33 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
       await upsertServerExpense(db, doc.groupId, doc.expenseId, doc.revision, doc);
     },
 
+    // Listener on groups/{g}/receipts. READY ends this phone's job for that
+    // photo; FAILED after an upload means the server rejected the bytes.
+    async upsertServerReceipt(groupId: string, doc: ReceiptDoc) {
+      await db.withExclusiveTransactionAsync(async (txn) => {
+        const { changes } = await txn.runAsync(
+          `INSERT INTO receipts (group_id, receipt_id, server_json, server_revision) VALUES (?, ?, ?, ?)
+           ON CONFLICT (group_id, receipt_id) DO UPDATE SET server_json = excluded.server_json,
+             server_revision = excluded.server_revision WHERE excluded.server_revision > receipts.server_revision`,
+          [groupId, doc.receiptId, JSON.stringify(doc), doc.revision],
+        );
+        if (!changes) return;
+        if (doc.status === 'READY') {
+          await txn.runAsync('DELETE FROM receipt_local WHERE receipt_id = ? AND sha256 = ?', [doc.receiptId, doc.sha256]);
+        } else if (doc.status === 'FAILED') {
+          await txn.runAsync(
+            `UPDATE receipt_local SET state = 'FAILED', last_error_code = ?, last_error_message = ?, updated_at = ?
+             WHERE receipt_id = ? AND state = 'UPLOADED'`,
+            [doc.failureCode ?? 'FAILED', receiptFailureMessage(doc.failureCode ?? null), deps.now(), doc.receiptId],
+          );
+        }
+      });
+    },
+
+    async removeServerReceipt(groupId: string, receiptId: string) {
+      await db.runAsync('DELETE FROM receipts WHERE group_id = ? AND receipt_id = ?', [groupId, receiptId]);
+    },
+
     async listExpenses(uid: string, groupId: string): Promise<ExpenseView[]> {
       const rows = await db.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE group_id = ? ORDER BY expense_id', [groupId]);
       const ops = await db.getAllAsync<OutboxRow>(
@@ -285,6 +346,19 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
       );
       const opsByEntity = new Map<string, OutboxRow[]>();
       for (const o of ops) opsByEntity.set(o.entity_id, [...(opsByEntity.get(o.entity_id) ?? []), o]);
+      const localReceipts = new Map(
+        (
+          await db.getAllAsync<ReceiptLocalRow>('SELECT * FROM receipt_local WHERE uid = ? AND group_id = ?', [uid, groupId])
+        ).map((r) => [r.receipt_id, r]),
+      );
+      const serverReceipts = new Map(
+        (
+          await db.getAllAsync<{ receipt_id: string; server_json: string }>(
+            'SELECT receipt_id, server_json FROM receipts WHERE group_id = ?',
+            [groupId],
+          )
+        ).map((r) => [r.receipt_id, JSON.parse(r.server_json) as ReceiptDoc]),
+      );
 
       const views: ExpenseView[] = [];
       for (const r of rows) {
@@ -300,6 +374,9 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
           status,
           reason,
           serverRevision: r.server_revision,
+          receipt: expense.receiptId
+            ? receiptView(expense.receiptId, localReceipts.get(expense.receiptId), serverReceipts.get(expense.receiptId))
+            : null,
         });
       }
       return views.sort((a, b) =>
@@ -393,7 +470,7 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
           'DELETE FROM expenses WHERE group_id = ? AND expense_id = ? AND server_json IS NULL AND local_json IS NULL',
           [row.group_id, row.entity_id],
         );
-        // Drafts of a discarded create; the files themselves are T08's to clean up.
+        // Photos of a discarded create; sweepReceiptFiles removes the files.
         await txn.runAsync(
           `DELETE FROM receipt_local WHERE uid = ? AND group_id = ? AND expense_id = ?
              AND NOT EXISTS (SELECT 1 FROM expenses WHERE group_id = ? AND expense_id = ?)`,
@@ -415,6 +492,53 @@ export async function upsertServerExpense(ex: SqlExecutor, groupId: string, expe
      WHERE expenses.server_revision IS NULL OR excluded.server_revision > expenses.server_revision`,
     [groupId, expenseId, JSON.stringify(doc), revision],
   );
+}
+
+export interface ReceiptLocalRow {
+  receipt_id: string;
+  uid: string;
+  group_id: string;
+  expense_id: string;
+  local_uri: string;
+  sha256: string | null;
+  byte_size: number | null;
+  state: 'PENDING' | 'UPLOADED' | 'FAILED';
+  attempts: number;
+  next_attempt_at: number;
+  last_error_code: string | null;
+  last_error_message: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+// After "Photo failed: " (English until T11).
+export function receiptFailureMessage(code: string | null): string {
+  switch (code) {
+    case 'SIZE':
+    case 'TYPE':
+    case 'HASH':
+      return "The photo didn't arrive intact. Try again, or remove it.";
+    case 'EXPIRED':
+      return 'The upload took too long. Try again.';
+    default:
+      return 'The photo could not be uploaded. Try again, or remove it.';
+  }
+}
+
+// This phone's copy decides while it exists (it is what Retry would send);
+// otherwise the server's metadata; no metadata yet means another phone (or
+// this one, before its expense synced) has not started the upload.
+function receiptView(receiptId: string, local: ReceiptLocalRow | undefined, server: ReceiptDoc | undefined): ReceiptView {
+  if (server?.status === 'READY') return { receiptId, status: 'READY', onThisPhone: Boolean(local), reason: null };
+  if (local) {
+    return {
+      receiptId,
+      status: local.state === 'FAILED' ? 'FAILED' : 'WAITING',
+      onThisPhone: true,
+      reason: local.state === 'FAILED' ? local.last_error_message ?? local.last_error_code : null,
+    };
+  }
+  return { receiptId, status: server?.status === 'FAILED' ? 'FAILED' : 'WAITING', onThisPhone: false, reason: null };
 }
 
 // Worst state across an entity's unsynced operations wins.

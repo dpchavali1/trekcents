@@ -7,7 +7,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { migrate } from '../../src/data/db';
-import { createRepo, type ExpenseInput } from '../../src/data/repo';
+import { createRepo, type ExpenseInput, type LocalReceipt } from '../../src/data/repo';
 import type { DataDeps, SqlDb, SqlExecutor, SqlValue } from '../../src/data/sql';
 import type { OutboundOp, Send, SendResult } from '../../src/data/sync';
 import type { GroupDoc, ParticipantDoc } from '../../src/domain/schema';
@@ -108,6 +108,18 @@ export function expenseInput(expenseId: string, amountMinor: number, more: Parti
     rateSource: 'SAME_CURRENCY', rateEnteredAt: 0, categoryId: 'food', categorySource: 'AUTO',
     ...more,
   };
+}
+
+// A photo already copied into app storage: real JPEG-looking bytes with
+// their real hash, so the emulator's finalize check can pass or fail on them.
+export function jpegBytes(seed: string, size = 2048): Buffer {
+  const b = Buffer.alloc(size, seed);
+  b.set([0xff, 0xd8, 0xff, 0xe0]);
+  return b;
+}
+
+export function localReceipt(receiptId: string, bytes = jpegBytes(receiptId), localUri = `file:///app/receipts/${receiptId}.jpg`): LocalReceipt {
+  return { receiptId, localUri, sha256: createHash('sha256').update(bytes).digest('hex'), byteSize: bytes.length };
 }
 
 // Mirrors functions/src/expenses.ts (ADR-004, spec 6.2–6.3): dedupe committed

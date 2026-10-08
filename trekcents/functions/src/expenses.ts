@@ -12,7 +12,7 @@ import {
   parseUpdateExpense,
   type ExpenseFields,
 } from '../../src/domain/expenseCommands';
-import type { CategoryDoc, ExpenseDoc, GroupDoc, ParticipantDoc } from '../../src/domain/schema';
+import type { CategoryDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc } from '../../src/domain/schema';
 import { WRITE, commandError, requireAccess } from './access';
 import { audit, beginOperation, groupDoc, parse, wire, type CommandContext } from './command';
 import type { Versioned } from './groups';
@@ -36,6 +36,12 @@ async function checkAgainstGroup(db: Firestore, tx: Transaction, groupId: string
   if (!isBuiltInCategory(e.categoryId)) {
     const cat = (await tx.get(groupDoc(db, groupId, 'categories', e.categoryId))).data() as CategoryDoc | undefined;
     if (!cat || cat.archivedAt != null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid categoryId');
+  }
+  // The expense syncs before its photo uploads, so a missing receipt doc is
+  // normal (./receipts creates it). One that exists must be this expense's.
+  if (e.receiptId !== undefined) {
+    const receipt = (await tx.get(groupDoc(db, groupId, 'receipts', e.receiptId))).data() as ReceiptDoc | undefined;
+    if (receipt && receipt.expenseId !== e.expenseId) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid receiptId');
   }
 }
 

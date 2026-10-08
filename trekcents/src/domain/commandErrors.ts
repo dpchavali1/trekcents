@@ -16,6 +16,7 @@ const CODES = [
   'LIMIT_REACHED', // per-group quota, e.g. participant count
   'RATE_LIMITED',
   'INVITE_INVALID', // unknown, expired, revoked or used up: one answer, nothing leaked
+  'RECEIPT_UNAVAILABLE', // no such receipt for this expense, or not READY yet
 ] as const;
 
 export type CommandErrorCode = (typeof CODES)[number];

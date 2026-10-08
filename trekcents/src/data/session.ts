@@ -93,5 +93,7 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return 'Too many attempts. Wait a little and try again.';
     case 'INVITE_INVALID':
       return 'This invite has expired or was turned off. Ask the organizer for a new invite.';
+    case 'RECEIPT_UNAVAILABLE':
+      return "This photo isn't available yet.";
   }
 }

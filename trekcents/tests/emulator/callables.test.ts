@@ -4,7 +4,7 @@
 // End to end through the Functions emulator: two anonymous Auth-emulator
 // users act as two phones, calling the built callables (functions/lib) over
 // the callable HTTP protocol and reading back through Security Rules.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const PROJECT = 'demo-trekcents';
 const FN = `http://127.0.0.1:5001/${PROJECT}/asia-south1`;
@@ -134,4 +134,61 @@ test('expense callables: create replays, a stale update returns the server versi
     ok: true,
     value: { revision: 3 },
   });
+});
+
+// T08 proof of concept over the phone's protocol: callable → upload to the
+// returned target → the Storage finalize trigger (deployed in the Functions
+// emulator) verifies → a member on another "phone" reads the bytes back.
+test('receipt: issue, upload, finalize trigger marks READY, the other phone reads it (AT-026)', async () => {
+  const [alice, bob, stranger] = await Promise.all([anonymousUser(), anonymousUser(), anonymousUser()]);
+  const groupId = randomUUID();
+  await call('v2CreateGroup', alice, {
+    operationId: randomUUID(),
+    groupId,
+    name: 'Goa',
+    groupCurrencyCode: 'INR',
+    accountingTimeZone: 'Asia/Kolkata',
+    accountingStartDate: '2026-11-01',
+    participants: [{ participantId: 'pA', displayName: 'Asha' }],
+  });
+  const invite = await call<{ token: string }>('v2CreateInvite', alice, { groupId });
+  await call('v2RedeemInvite', bob, { token: invite.ok && invite.value.token });
+
+  const bytes = Buffer.alloc(4096, 7);
+  bytes.set([0xff, 0xd8, 0xff, 0xe0]);
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const receiptId = randomUUID();
+  const expense = {
+    expenseId: 'e1', description: 'Dinner', expenseDate: '2026-11-02', payerParticipantId: 'pA',
+    splitMode: 'AUTO_ELIGIBLE', originalCurrencyCode: 'INR', originalAmountMinor: 50000, originalCurrencyExponent: 2,
+    rateToGroupCurrency: '1', rateSource: 'SAME_CURRENCY', rateEnteredAt: 0, convertedGroupAmountMinor: 50000,
+    categoryId: 'food', categorySource: 'AUTO', receiptId,
+  };
+  expect(await call('v2CreateExpense', alice, { operationId: randomUUID(), groupId, expense })).toMatchObject({ ok: true });
+
+  const req = { groupId, expenseId: 'e1', receiptId, sha256, byteSize: bytes.length };
+  expect(await call('v2IssueReceiptUpload', null, req)).toEqual({ ok: false, code: 'AUTH_REQUIRED' });
+  expect(await call('v2IssueReceiptUpload', stranger, req)).toEqual({ ok: false, code: 'ACCESS_DENIED' });
+  const issued = await call<{ status: string; target: { url: string; method: string; headers: Record<string, string> } }>(
+    'v2IssueReceiptUpload', alice, req,
+  );
+  if (!issued.ok) throw new Error(`issue failed: ${issued.code}`);
+  const { target } = issued.value;
+  expect(target.url).toContain(encodeURIComponent(`receipts/${groupId}/${receiptId}.jpg`));
+  const put = await fetch(target.url, { method: target.method, headers: target.headers, body: new Uint8Array(bytes) });
+  expect(put.status).toBe(200);
+
+  let status: string | undefined;
+  for (let i = 0; i < 60 && status !== 'READY'; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    const doc = await readAs(bob, `v2groups/${groupId}/receipts/${receiptId}`);
+    status = doc.status === 200 ? (doc.body as unknown as { fields: { status: { stringValue: string } } }).fields.status.stringValue : undefined;
+  }
+  expect(status).toBe('READY');
+
+  const read = await call<{ url: string; headers: Record<string, string> }>('v2GetReceiptUrl', bob, { groupId, receiptId });
+  if (!read.ok) throw new Error(`read failed: ${read.code}`);
+  const got = Buffer.from(await (await fetch(read.value.url, { headers: read.value.headers })).arrayBuffer());
+  expect(createHash('sha256').update(got).digest('hex')).toBe(sha256);
+  expect(await call('v2GetReceiptUrl', stranger, { groupId, receiptId })).toEqual({ ok: false, code: 'ACCESS_DENIED' });
 });
