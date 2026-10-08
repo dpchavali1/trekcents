@@ -11,7 +11,8 @@ const CODES = [
   'INVALID_ARGUMENT',
   'CONFLICT', // stale expectedRevision; details.server has the current version
   'OPERATION_REUSED', // same operationId sent with a different request
-  'PAYER_BEFORE_JOIN', // details.date: the expense date that blocks the change (AT-007)
+  'PAYER_BEFORE_JOIN', // details.date: the blocking expense date (AT-007), or the payer's first eligible date
+  'EXPENSE_DELETED', // edit of a tombstoned expense; details.server has it (spec 6.3)
   'LIMIT_REACHED', // per-group quota, e.g. participant count
   'RATE_LIMITED',
   'INVITE_INVALID', // unknown, expired, revoked or used up: one answer, nothing leaked

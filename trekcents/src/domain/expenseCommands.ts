@@ -1,0 +1,173 @@
+// Request contract for expense commands (spec 4.1, 4.2, 6.3, 8.3). The app's
+// transport builds these from outbox rows and Cloud Functions re-validate
+// them with the same parsers; checkExpenseInGroup needs the group and its
+// participants, so the server runs it inside the command's transaction.
+import { AllocationFailure, payerError, splitParticipantIds, type Participant, type SplitMode } from './allocate';
+import { BUILT_IN_CATEGORIES } from './categories';
+import { currencyExponent, isCurrencyCode } from './currencies';
+import type { LocalDate } from './dates';
+import {
+  LIMITS,
+  ValidationError,
+  date,
+  id,
+  int,
+  isId,
+  oneOf,
+  record,
+  text,
+  type Rec,
+} from './groupCommands';
+import { convertMinor, maxMinor, parseRate } from './money';
+import type { CategorySource, RateSource } from './schema';
+
+export const EXPENSE_LIMITS = { description: 100 } as const;
+
+export interface ExpenseFields {
+  expenseId: string;
+  description: string;
+  expenseDate: LocalDate;
+  payerParticipantId: string;
+  splitMode: SplitMode;
+  explicitParticipantIds?: string[]; // EXPLICIT_EQUAL only; deduplicated and sorted
+  originalCurrencyCode: string;
+  originalAmountMinor: number;
+  originalCurrencyExponent: number;
+  rateToGroupCurrency: string;
+  rateSource: RateSource;
+  rateEnteredAt: number; // epoch millis on the phone that entered the rate
+  convertedGroupAmountMinor: number;
+  categoryId: string;
+  categorySource: CategorySource;
+  receiptId?: string;
+}
+
+export const EXPENSE_FIELDS = [
+  'expenseId', 'description', 'expenseDate', 'payerParticipantId', 'splitMode', 'explicitParticipantIds',
+  'originalCurrencyCode', 'originalAmountMinor', 'originalCurrencyExponent', 'rateToGroupCurrency',
+  'rateSource', 'rateEnteredAt', 'convertedGroupAmountMinor', 'categoryId', 'categorySource', 'receiptId',
+] as const satisfies readonly (keyof ExpenseFields)[];
+
+export interface CreateExpenseRequest {
+  operationId: string;
+  groupId: string;
+  expense: ExpenseFields;
+}
+
+export interface UpdateExpenseRequest extends CreateExpenseRequest {
+  expectedRevision: number;
+}
+
+export interface DeleteExpenseRequest {
+  operationId: string;
+  groupId: string;
+  expenseId: string;
+  expectedRevision: number;
+}
+
+const SPLIT_MODES: readonly SplitMode[] = ['AUTO_ELIGIBLE', 'EXPLICIT_EQUAL'];
+const RATE_SOURCES: readonly RateSource[] = ['SAME_CURRENCY', 'MANUAL'];
+const CATEGORY_SOURCES: readonly CategorySource[] = ['AUTO', 'USER', 'CUSTOM'];
+
+export const isBuiltInCategory = (categoryId: string) => BUILT_IN_CATEGORIES.some((c) => c.id === categoryId);
+
+function participantIds(r: Rec, k: string): string[] {
+  const v = r[k];
+  if (!Array.isArray(v) || v.length < 1 || v.length > LIMITS.participants || !v.every(isId)) {
+    throw new ValidationError(k);
+  }
+  // Duplicates are ignored (spec 4.2); sorted so equal sets hash equally.
+  return [...new Set(v)].sort();
+}
+
+export function parseExpenseFields(v: unknown): ExpenseFields {
+  const r = record(v, EXPENSE_FIELDS, 'expense');
+  const code = r.originalCurrencyCode;
+  if (typeof code !== 'string' || !isCurrencyCode(code)) throw new ValidationError('originalCurrencyCode');
+  const exponent = currencyExponent(code);
+  if (r.originalCurrencyExponent !== exponent) throw new ValidationError('originalCurrencyExponent');
+  // Rates are stored exactly as typed-then-canonicalized; never via a JS number.
+  const rate = r.rateToGroupCurrency;
+  const parsedRate = typeof rate === 'string' ? parseRate(rate) : null;
+  if (!parsedRate?.ok || parsedRate.value !== rate) throw new ValidationError('rateToGroupCurrency');
+  const splitMode = oneOf(r, 'splitMode', SPLIT_MODES);
+  if (splitMode === 'AUTO_ELIGIBLE' && r.explicitParticipantIds !== undefined) {
+    throw new ValidationError('explicitParticipantIds');
+  }
+  return {
+    expenseId: id(r, 'expenseId'),
+    description: text(r, 'description', EXPENSE_LIMITS.description),
+    expenseDate: date(r, 'expenseDate'),
+    payerParticipantId: id(r, 'payerParticipantId'),
+    splitMode,
+    ...(splitMode === 'EXPLICIT_EQUAL' && { explicitParticipantIds: participantIds(r, 'explicitParticipantIds') }),
+    originalCurrencyCode: code,
+    originalAmountMinor: int(r, 'originalAmountMinor', 1, maxMinor(exponent)),
+    originalCurrencyExponent: exponent,
+    rateToGroupCurrency: parsedRate.value,
+    rateSource: oneOf(r, 'rateSource', RATE_SOURCES),
+    rateEnteredAt: int(r, 'rateEnteredAt', 0, Number.MAX_SAFE_INTEGER),
+    convertedGroupAmountMinor: int(r, 'convertedGroupAmountMinor', 1, Number.MAX_SAFE_INTEGER),
+    categoryId: id(r, 'categoryId'),
+    categorySource: oneOf(r, 'categorySource', CATEGORY_SOURCES),
+    ...(r.receiptId !== undefined && { receiptId: id(r, 'receiptId') }),
+  };
+}
+
+export function parseCreateExpense(v: unknown): CreateExpenseRequest {
+  const r = record(v, ['operationId', 'groupId', 'expense']);
+  return { operationId: id(r, 'operationId'), groupId: id(r, 'groupId'), expense: parseExpenseFields(r.expense) };
+}
+
+export function parseUpdateExpense(v: unknown): UpdateExpenseRequest {
+  const r = record(v, ['operationId', 'groupId', 'expectedRevision', 'expense']);
+  return {
+    operationId: id(r, 'operationId'),
+    groupId: id(r, 'groupId'),
+    expectedRevision: int(r, 'expectedRevision', 1, Number.MAX_SAFE_INTEGER),
+    expense: parseExpenseFields(r.expense),
+  };
+}
+
+export function parseDeleteExpense(v: unknown): DeleteExpenseRequest {
+  const r = record(v, ['operationId', 'groupId', 'expenseId', 'expectedRevision']);
+  return {
+    operationId: id(r, 'operationId'),
+    groupId: id(r, 'groupId'),
+    expenseId: id(r, 'expenseId'),
+    expectedRevision: int(r, 'expectedRevision', 1, Number.MAX_SAFE_INTEGER),
+  };
+}
+
+export type ExpenseCheck =
+  | { code: 'INVALID_ARGUMENT'; field: string }
+  | { code: 'PAYER_BEFORE_JOIN'; date: LocalDate }; // the payer's first eligible date
+
+// Checks that need the group: payer and split membership, the payer-date
+// rule (spec 3.3), and that the converted amount is exactly what the stored
+// rate gives (spec 5.1), so no client can store its own rounding.
+export function checkExpenseInGroup(
+  e: ExpenseFields,
+  group: { groupCurrencyCode: string; accountingStartDate: LocalDate },
+  participants: readonly Participant[],
+): ExpenseCheck | null {
+  const invalid = (field: string): ExpenseCheck => ({ code: 'INVALID_ARGUMENT', field });
+  const start = group.accountingStartDate;
+  const payer = payerError(e, participants, start);
+  if (payer?.code === 'UNKNOWN_PAYER') return invalid('payerParticipantId');
+  if (payer?.code === 'PAYER_BEFORE_JOIN') return { code: 'PAYER_BEFORE_JOIN', date: payer.effectiveFromDate };
+  try {
+    splitParticipantIds(e, participants, start);
+  } catch (err) {
+    if (err instanceof AllocationFailure) return invalid('explicitParticipantIds');
+    throw err;
+  }
+
+  const same = e.originalCurrencyCode === group.groupCurrencyCode;
+  if (same ? e.rateSource !== 'SAME_CURRENCY' || e.rateToGroupCurrency !== '1' : e.rateSource !== 'MANUAL') {
+    return invalid('rateSource');
+  }
+  const converted = convertMinor(e.originalAmountMinor, e.originalCurrencyCode, e.rateToGroupCurrency, group.groupCurrencyCode);
+  if (!converted.ok || converted.value !== e.convertedGroupAmountMinor) return invalid('convertedGroupAmountMinor');
+  return null;
+}

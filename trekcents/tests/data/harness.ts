@@ -110,8 +110,8 @@ export function expenseInput(expenseId: string, amountMinor: number, more: Parti
   };
 }
 
-// Mirrors the server contract from ADR-004 / spec 6.2–6.3: dedupe committed
-// operations on operationId, reject stale revisions, deletion wins.
+// Mirrors functions/src/expenses.ts (ADR-004, spec 6.2–6.3): dedupe committed
+// operations on operationId, reject stale edits, deletion wins.
 export class FakeServer {
   expenses = new Map<string, { revision: number; doc: Record<string, unknown> }>();
   ledger = new Map<string, SendResult>();
@@ -146,9 +146,14 @@ export class FakeServer {
     if (op.opType === 'create') {
       if (cur) return conflict('exists');
     } else {
-      if (!cur) return { kind: 'failed', failure: { kind: 'rejected', code: 'NOT_FOUND', message: 'missing' } };
-      if (cur.doc.deletedAt) return { kind: 'failed', failure: { kind: 'rejected', code: 'DELETED', message: 'This expense was deleted' } };
-      if (cur.revision !== op.expectedRevision) return conflict('This expense changed on another phone');
+      if (!cur) return { kind: 'failed', failure: { kind: 'rejected', code: 'INVALID_ARGUMENT', message: 'missing' } };
+      // Deletion wins: a delete ignores revisions, an edit of a deleted expense is refused.
+      if (cur.doc.deletedAt) {
+        if (op.opType === 'delete') return { kind: 'ok', revision: cur.revision, doc: cur.doc };
+        const server = { revision: cur.revision, doc: cur.doc };
+        return { kind: 'failed', failure: { kind: 'rejected', code: 'EXPENSE_DELETED', message: 'This expense was deleted' }, server };
+      }
+      if (op.opType === 'update' && cur.revision !== op.expectedRevision) return conflict('This expense changed on another phone');
     }
     const revision = (cur?.revision ?? 0) + 1;
     const doc =

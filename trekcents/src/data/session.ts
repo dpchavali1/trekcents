@@ -23,11 +23,16 @@ const NETWORK_CODES = new Set([
   'deadline-exceeded',
 ]);
 
+export function isNetworkError(e: unknown): boolean {
+  const code = (e as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && NETWORK_CODES.has(code);
+}
+
 export function toCommandErrorCode(e: unknown): CommandErrorCode {
   const err = e as { code?: unknown; details?: { code?: unknown } } | null;
   if (isCommandErrorCode(err?.details?.code)) return err.details.code;
   if (typeof err?.code === 'string') {
-    if (NETWORK_CODES.has(err.code)) return 'OFFLINE';
+    if (isNetworkError(err)) return 'OFFLINE';
     if (err.code.startsWith('auth/') || err.code.endsWith('unauthenticated')) return 'AUTH_REQUIRED';
   }
   throw e; // unknown failure: let the caller's error boundary see it, don't relabel it
@@ -80,6 +85,8 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return 'This change clashed with an earlier one. Try again.';
     case 'PAYER_BEFORE_JOIN':
       return 'This person paid for something before that date. Change that expense first.';
+    case 'EXPENSE_DELETED':
+      return 'This expense was deleted';
     case 'LIMIT_REACHED':
       return 'This group has reached its limit.';
     case 'RATE_LIMITED':

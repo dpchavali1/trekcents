@@ -363,6 +363,44 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
         }
       });
     },
+
+    // "Use latest" (spec 6.3): after the server refused this change, the user
+    // drops it and every later queued change to the same expense (they were
+    // made on top of it). An explicit choice, offered only in NEEDS_ATTENTION;
+    // a refused create that never reached the server disappears entirely.
+    async useLatest(uid: string, clientOperationId: string) {
+      await db.withExclusiveTransactionAsync(async (txn) => {
+        const row = await txn.getFirstAsync<OutboxRow>(
+          'SELECT * FROM sync_outbox WHERE uid = ? AND client_operation_id = ?',
+          [uid, clientOperationId],
+        );
+        if (!row) throw new Error('Unknown operation');
+        if (row.state !== 'NEEDS_ATTENTION') throw new Error('Only a refused change can be discarded');
+        await txn.runAsync(
+          `DELETE FROM sync_outbox WHERE uid = ? AND group_id = ? AND entity_type = ? AND entity_id = ?
+             AND local_sequence >= ? AND ${UNSYNCED}`,
+          [uid, row.group_id, row.entity_type, row.entity_id, row.local_sequence],
+        );
+        if (row.entity_type !== 'expense') return;
+        await txn.runAsync(
+          `UPDATE expenses SET local_json = NULL, local_deleted = 0, local_uid = NULL
+           WHERE group_id = ? AND expense_id = ? AND local_uid = ? AND NOT EXISTS (
+             SELECT 1 FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND ${UNSYNCED}
+           )`,
+          [row.group_id, row.entity_id, uid, row.group_id, row.entity_id],
+        );
+        await txn.runAsync(
+          'DELETE FROM expenses WHERE group_id = ? AND expense_id = ? AND server_json IS NULL AND local_json IS NULL',
+          [row.group_id, row.entity_id],
+        );
+        // Drafts of a discarded create; the files themselves are T08's to clean up.
+        await txn.runAsync(
+          `DELETE FROM receipt_local WHERE uid = ? AND group_id = ? AND expense_id = ?
+             AND NOT EXISTS (SELECT 1 FROM expenses WHERE group_id = ? AND expense_id = ?)`,
+          [uid, row.group_id, row.entity_id, row.group_id, row.entity_id],
+        );
+      });
+    },
   };
   return api;
 }

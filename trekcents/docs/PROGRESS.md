@@ -12,13 +12,13 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 | T04 | `v2/t04-local-store` | Done (local); device kill/relaunch not yet run | jest 79/79 total (29 new): AT-019/020/033/040/044 simulated on real SQLite files (node:sqlite) incl. kill mid-send; AT-039 moved to T05 (needs Auth); expo-doctor 21/21 |
 | T05 | `v2/t05-auth-rules` | Done (emulator); staging project not created (owner) | `npm run test:emulator` 23/23: AT-023/024/025 on Firestore+Storage rules and on the functions guard, AT-039 restart on the RN Auth build vs Auth emulator; AT-037 in jest (8 tests); jest 87/87 total; tsc ✓; lint 0 errors; functions build ✓ |
 | T06 | `v2/t06-groups-invites` | Done (emulator); not deployed | `npm run test:emulator` 60/60 (37 new): AT-004–009 server side and AT-043 on the commands with two users, plus a two-phone HTTP run through the Functions emulator (`callables.test.ts`); jest 92/92 (5 new parser tests); tsc ✓; lint 0 errors; functions build ✓; expo-doctor 21/21 |
-| T07… | — | Not started | |
+| T07 | `v2/t07-expenses` | Done (emulator); not deployed | `npm run test:emulator` 72/72 (12 new): AT-020/021/034 run the real SQLite repo + sync worker + transport against the real handlers (offline → lost response → one server expense; two-phone conflict, Review mine, Use latest, edit-vs-delete; revoked offline write kept as NEEDS_ATTENTION), plus concurrent same-revision updates and an HTTP check of the three callables; jest 104/104 (12 new); tsc ✓; lint 0 errors; functions build ✓; expo-doctor 21/21 |
+| T08… | — | Not started | |
 
 ## Notes for next session
 
 - **T04 device check still owed:** dev build on Android + iOS, save offline → force-stop → relaunch → expense + outbox row present (ADR-001 consequence). Not run; `src/data/*` isn't wired into the UI until T09.
-- **T07 server contract (from T04):** replay only *committed* results for a known `operationId`; re-evaluate conflicts/rejections on retry, otherwise "Try again" and rebased "Review mine" can never succeed. Fake server in `tests/data/harness.ts` encodes this.
-- T04 leaves for later: "Use latest" conflict choice (T07), participant commands in the outbox (T06; the ordering rule already exists), copying receipts into app storage (T08), i18n of status copy (T11), pruning old SYNCED outbox rows.
+- T04 leaves for later: participant commands in the outbox (T06; the ordering rule already exists), copying receipts into app storage (T08), i18n of status copy (T11), pruning old SYNCED outbox rows.
 
 - Use Node 24: `source ~/.nvm/nvm.sh && nvm use` (reads `.nvmrc`).
 - npm 11 blocks postinstall for `@firebase/util` and `protobufjs`; both optional, left blocked.
@@ -44,3 +44,9 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
   - Not done in T06: participant changes through the local outbox (participants-table overlay + transport) move to T10 with the Add-person sheet. The server side already takes `operationId`/`expectedRevision` and returns `{revision, doc}`. Role changes and participant claim/link flows are not built.
   - Jest gotcha: a stray `~/node_modules/firebase-admin` shadowed the functions copy (two Timestamp classes). `jest.emulator.config.js` now pins `firebase-admin/{app,firestore}`.
   - `test:emulator` now builds `functions/` and also starts the Functions emulator.
+- **T07 outcomes for T08+:**
+  - Callables `v2CreateExpense`, `v2UpdateExpense`, `v2DeleteExpense` (`functions/src/expenses.ts`); request parsers and the group checks (payer-date, split membership, exact conversion) are shared in `src/domain/expenseCommands.ts`.
+  - Rules chosen: a stale update → `CONFLICT` with `details.server`; editing a tombstone → `EXPENSE_DELETED` with `details.server`; **delete ignores `expectedRevision`** (spec 6.3 "deletion takes precedence") and deleting an already-deleted expense succeeds. `clientOperationId` on the doc is the last operation that wrote it.
+  - App side: `createExpenseSend(cloudCall())` (`src/data/expenseTransport.ts`, `src/data/cloud.ts`) is the worker's `send`; not wired to the UI until T09. `repo.useLatest()` is the "Use latest" choice (only from NEEDS_ATTENTION; drops later queued edits to the same expense; a refused create disappears).
+  - `receiptId` is accepted as an opaque id; T08 must check the receipt doc and status. Custom categories must exist and not be archived; there is no category command yet.
+  - Not in T07: restoring a tombstone ("undo delete"), the balance-change notice when a join changes AUTO splits (T10 UI), the export UI for AT-034 (data is in `listOperations`).

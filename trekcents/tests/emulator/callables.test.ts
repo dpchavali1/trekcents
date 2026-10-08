@@ -103,3 +103,35 @@ test('typed error codes cross the wire (spec 7.2)', async () => {
   expect(await call('v2AddParticipant', user, { groupId: 'nope' })).toEqual({ ok: false, code: 'INVALID_ARGUMENT' });
   expect(await call('v2CreateInvite', user, { groupId: 'guessed-group' })).toEqual({ ok: false, code: 'ACCESS_DENIED' });
 });
+
+test('expense callables: create replays, a stale update returns the server version', async () => {
+  const alice = await anonymousUser();
+  const groupId = randomUUID();
+  await call('v2CreateGroup', alice, {
+    operationId: randomUUID(),
+    groupId,
+    name: 'Goa',
+    groupCurrencyCode: 'INR',
+    accountingTimeZone: 'Asia/Kolkata',
+    accountingStartDate: '2026-11-01',
+    participants: [{ participantId: 'pA', displayName: 'Asha' }],
+  });
+  const expense = {
+    expenseId: 'e1', description: 'Dinner', expenseDate: '2026-11-02', payerParticipantId: 'pA',
+    splitMode: 'AUTO_ELIGIBLE', originalCurrencyCode: 'INR', originalAmountMinor: 50000, originalCurrencyExponent: 2,
+    rateToGroupCurrency: '1', rateSource: 'SAME_CURRENCY', rateEnteredAt: 0, convertedGroupAmountMinor: 50000,
+    categoryId: 'food', categorySource: 'AUTO',
+  };
+  const create = { operationId: randomUUID(), groupId, expense };
+  const first = await call('v2CreateExpense', alice, create);
+  expect(first).toMatchObject({ ok: true, value: { revision: 1, doc: { deletedAt: null, createdByUid: alice.uid } } });
+  expect(await call('v2CreateExpense', alice, create)).toEqual(first);
+
+  const update = (expectedRevision: number) => ({ operationId: randomUUID(), groupId, expectedRevision, expense });
+  expect(await call('v2UpdateExpense', alice, update(1))).toMatchObject({ ok: true, value: { revision: 2 } });
+  expect(await call('v2UpdateExpense', alice, update(1))).toEqual({ ok: false, code: 'CONFLICT' });
+  expect(await call('v2DeleteExpense', alice, { operationId: randomUUID(), groupId, expenseId: 'e1', expectedRevision: 1 })).toMatchObject({
+    ok: true,
+    value: { revision: 3 },
+  });
+});

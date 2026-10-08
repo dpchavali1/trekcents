@@ -147,7 +147,10 @@ export type AuditType =
   | 'ACCESS_REVOKED'
   | 'INVITE_CREATED'
   | 'INVITE_REVOKED'
-  | 'LEGACY_REDEEMED';
+  | 'LEGACY_REDEEMED'
+  | 'EXPENSE_CREATED'
+  | 'EXPENSE_UPDATED'
+  | 'EXPENSE_DELETED';
 
 // audit/{auditId}: server-only. Never holds invite tokens or legacy codes.
 export interface AuditDoc {

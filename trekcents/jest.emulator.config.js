@@ -16,7 +16,7 @@ module.exports = {
       // jose (via firebase-functions) is ESM-only; Jest 29 can't require ESM.
       transform: { '\\.[jt]s$': tsOnly['\\.ts$'] },
       transformIgnorePatterns: ['/node_modules/(?!jose/)'],
-      testMatch: ['<rootDir>/tests/emulator/{rules,access,groups}.test.ts'],
+      testMatch: ['<rootDir>/tests/emulator/{rules,access,groups,expenses}.test.ts'],
       // functions/src/access.ts and its test resolve firebase-admin from here.
       modulePaths: ['<rootDir>/functions/node_modules'],
       // modulePaths is only a fallback: a firebase-admin in any parent dir

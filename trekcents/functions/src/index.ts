@@ -6,6 +6,7 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { onCall } from 'firebase-functions/v2/https';
 import type { CommandContext } from './command';
+import { createExpense, deleteExpense, updateExpense } from './expenses';
 import { addParticipant, createGroup, revokeAccess, updateParticipant } from './groups';
 import { createInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
 
@@ -30,3 +31,6 @@ export const v2CreateInvite = command(createInvite);
 export const v2RevokeInvite = command(revokeInvite);
 export const v2RedeemInvite = command(redeemInvite);
 export const v2RedeemLegacyCode = command(redeemLegacyCode);
+export const v2CreateExpense = command(createExpense);
+export const v2UpdateExpense = command(updateExpense);
+export const v2DeleteExpense = command(deleteExpense);

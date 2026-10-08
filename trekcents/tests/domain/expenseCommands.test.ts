@@ -1,0 +1,113 @@
+// Expense request contract (spec 4.1, 4.2, 5.1, 8.3): the same parsers and
+// group checks run in the app and in Cloud Functions.
+import type { Participant } from '../../src/domain/allocate';
+import {
+  checkExpenseInGroup,
+  parseCreateExpense,
+  parseDeleteExpense,
+  parseExpenseFields,
+  parseUpdateExpense,
+} from '../../src/domain/expenseCommands';
+import { ValidationError } from '../../src/domain/groupCommands';
+
+const fields = {
+  expenseId: 'e1',
+  description: ' Dinner ',
+  expenseDate: '2026-11-02',
+  payerParticipantId: 'pA',
+  splitMode: 'AUTO_ELIGIBLE',
+  originalCurrencyCode: 'INR',
+  originalAmountMinor: 120000,
+  originalCurrencyExponent: 2,
+  rateToGroupCurrency: '1',
+  rateSource: 'SAME_CURRENCY',
+  rateEnteredAt: 0,
+  convertedGroupAmountMinor: 120000,
+  categoryId: 'food',
+  categorySource: 'AUTO',
+};
+
+const group = { groupCurrencyCode: 'INR', accountingStartDate: '2026-11-01' };
+const people: Participant[] = [
+  { participantId: 'pA', displayName: 'A', effectiveFromDate: '2026-11-01', joiningPolicy: 'PROSPECTIVE' },
+  { participantId: 'pB', displayName: 'B', effectiveFromDate: '2026-11-01', joiningPolicy: 'PROSPECTIVE' },
+  { participantId: 'pD', displayName: 'D', effectiveFromDate: '2026-11-04', joiningPolicy: 'PROSPECTIVE' },
+];
+
+const field = (fn: () => unknown) => {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof ValidationError) return e.field;
+    throw e;
+  }
+  return null;
+};
+
+describe('parseExpenseFields', () => {
+  test('trims the description and keeps only contract fields', () => {
+    expect(parseExpenseFields(fields)).toEqual({ ...fields, description: 'Dinner' });
+    expect(field(() => parseExpenseFields({ ...fields, revision: 3 }))).toBe('expense.revision');
+    expect(field(() => parseExpenseFields({ ...fields, description: 'x'.repeat(101) }))).toBe('description');
+    expect(field(() => parseExpenseFields({ ...fields, description: '   ' }))).toBe('description');
+  });
+
+  test('explicit sets are deduplicated and sorted; empty or misplaced sets are refused (spec 4.2)', () => {
+    const explicit = { ...fields, splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['pB', 'pA', 'pB'] };
+    expect(parseExpenseFields(explicit).explicitParticipantIds).toEqual(['pA', 'pB']);
+    expect(field(() => parseExpenseFields({ ...explicit, explicitParticipantIds: [] }))).toBe('explicitParticipantIds');
+    expect(field(() => parseExpenseFields({ ...explicit, explicitParticipantIds: undefined }))).toBe('explicitParticipantIds');
+    expect(field(() => parseExpenseFields({ ...fields, explicitParticipantIds: ['pA'] }))).toBe('explicitParticipantIds');
+  });
+
+  test('money is integer minor units at the ISO exponent, rates canonical decimal strings', () => {
+    expect(field(() => parseExpenseFields({ ...fields, originalAmountMinor: 12.5 }))).toBe('originalAmountMinor');
+    expect(field(() => parseExpenseFields({ ...fields, originalAmountMinor: 0 }))).toBe('originalAmountMinor');
+    expect(field(() => parseExpenseFields({ ...fields, originalCurrencyExponent: 0 }))).toBe('originalCurrencyExponent');
+    expect(field(() => parseExpenseFields({ ...fields, originalCurrencyCode: 'XYZ' }))).toBe('originalCurrencyCode');
+    expect(field(() => parseExpenseFields({ ...fields, rateToGroupCurrency: '1.0' }))).toBe('rateToGroupCurrency');
+    expect(field(() => parseExpenseFields({ ...fields, rateToGroupCurrency: 1 }))).toBe('rateToGroupCurrency');
+  });
+
+  test('requests: revisions are positive integers; create has none', () => {
+    const base = { operationId: 'op1', groupId: 'g1' };
+    expect(parseCreateExpense({ ...base, expense: fields }).expense.expenseId).toBe('e1');
+    expect(field(() => parseCreateExpense({ ...base, expectedRevision: 1, expense: fields }))).toBe('request.expectedRevision');
+    expect(parseUpdateExpense({ ...base, expectedRevision: 2, expense: fields }).expectedRevision).toBe(2);
+    expect(field(() => parseUpdateExpense({ ...base, expectedRevision: 0, expense: fields }))).toBe('expectedRevision');
+    expect(parseDeleteExpense({ ...base, expenseId: 'e1', expectedRevision: 1 })).toEqual({
+      ...base, expenseId: 'e1', expectedRevision: 1,
+    });
+  });
+});
+
+describe('checkExpenseInGroup', () => {
+  const check = (more: Record<string, unknown>) => checkExpenseInGroup(parseExpenseFields({ ...fields, ...more }), group, people);
+
+  test('payer must exist and have joined by the expense date (spec 3.3)', () => {
+    expect(check({})).toBeNull();
+    expect(check({ payerParticipantId: 'pZ' })).toEqual({ code: 'INVALID_ARGUMENT', field: 'payerParticipantId' });
+    expect(check({ payerParticipantId: 'pD' })).toEqual({ code: 'PAYER_BEFORE_JOIN', date: '2026-11-04' });
+    expect(check({ payerParticipantId: 'pD', expenseDate: '2026-11-04' })).toBeNull();
+  });
+
+  test('explicit participants must exist in the group, even if they joined later', () => {
+    const explicit = { splitMode: 'EXPLICIT_EQUAL' };
+    expect(check({ ...explicit, explicitParticipantIds: ['pB', 'pD'] })).toBeNull();
+    expect(check({ ...explicit, explicitParticipantIds: ['pB', 'pX'] })).toEqual({
+      code: 'INVALID_ARGUMENT', field: 'explicitParticipantIds',
+    });
+  });
+
+  test('converted amount must be exactly what the stored rate gives (spec 5.1)', () => {
+    expect(check({ rateToGroupCurrency: '2' })).toEqual({ code: 'INVALID_ARGUMENT', field: 'rateSource' });
+    expect(check({ convertedGroupAmountMinor: 120001 })).toEqual({ code: 'INVALID_ARGUMENT', field: 'convertedGroupAmountMinor' });
+    // 12.34 USD at 83.2 = 1026.688 INR → 1026.69 (HALF_UP)
+    const usd = { originalCurrencyCode: 'USD', originalAmountMinor: 1234, rateToGroupCurrency: '83.2', rateSource: 'MANUAL' };
+    expect(check({ ...usd, convertedGroupAmountMinor: 102669 })).toBeNull();
+    expect(check({ ...usd, convertedGroupAmountMinor: 102668 })).toEqual({ code: 'INVALID_ARGUMENT', field: 'convertedGroupAmountMinor' });
+    expect(check({ ...usd, rateSource: 'SAME_CURRENCY', convertedGroupAmountMinor: 102669 })).toEqual({
+      code: 'INVALID_ARGUMENT', field: 'rateSource',
+    });
+  });
+});

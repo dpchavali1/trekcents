@@ -31,20 +31,20 @@ export class ValidationError extends Error {
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const isId = (v: unknown): v is string => typeof v === 'string' && ID.test(v);
 
-type Rec = Record<string, unknown>;
+export type Rec = Record<string, unknown>;
 
-function record(v: unknown, keys: readonly string[], field = 'request'): Rec {
+export function record(v: unknown, keys: readonly string[], field = 'request'): Rec {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new ValidationError(field);
   for (const k of Object.keys(v)) if (!keys.includes(k)) throw new ValidationError(`${field}.${k}`);
   return v as Rec;
 }
 
-function id(r: Rec, k: string): string {
+export function id(r: Rec, k: string): string {
   if (!isId(r[k])) throw new ValidationError(k);
   return r[k];
 }
 
-function text(r: Rec, k: string, max: number): string {
+export function text(r: Rec, k: string, max: number): string {
   const v = r[k];
   if (typeof v !== 'string') throw new ValidationError(k);
   const t = v.trim();
@@ -52,23 +52,23 @@ function text(r: Rec, k: string, max: number): string {
   return t;
 }
 
-function optional<T>(r: Rec, k: string, parse: (r: Rec, k: string) => T): T | undefined {
+export function optional<T>(r: Rec, k: string, parse: (r: Rec, k: string) => T): T | undefined {
   return r[k] === undefined ? undefined : parse(r, k);
 }
 
-function date(r: Rec, k: string): LocalDate {
+export function date(r: Rec, k: string): LocalDate {
   const v = r[k];
   if (typeof v !== 'string' || !isLocalDate(v)) throw new ValidationError(k);
   return v;
 }
 
-function int(r: Rec, k: string, min: number, max: number): number {
+export function int(r: Rec, k: string, min: number, max: number): number {
   const v = r[k];
   if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) throw new ValidationError(k);
   return v;
 }
 
-function oneOf<T extends string>(r: Rec, k: string, values: readonly T[]): T {
+export function oneOf<T extends string>(r: Rec, k: string, values: readonly T[]): T {
   if (!values.includes(r[k] as T)) throw new ValidationError(k);
   return r[k] as T;
 }

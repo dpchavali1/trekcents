@@ -12,7 +12,9 @@ import {
   signInAnonymously,
   type Auth,
 } from 'firebase/auth';
+import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions } from 'firebase/functions';
 import { firebaseConfig as productionConfig } from '../firebaseConfig';
+import type { Call } from './expenseTransport';
 import type { SessionDeps } from './session';
 
 export type FirebaseEnv = 'emulator' | 'staging' | 'production';
@@ -51,6 +53,7 @@ interface Cloud {
   env: FirebaseEnv;
   app: FirebaseApp;
   auth: Auth;
+  functions: Functions;
 }
 
 let cloud: Cloud | null | undefined;
@@ -65,10 +68,13 @@ export function getCloud(): Cloud | null {
     : initializeApp(options, APP_NAME);
   // Explicit persistence: getAuth() on React Native would keep the session in memory only.
   const auth = initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
+  // Same region as the callables (functions/src/index.ts).
+  const functions = getFunctions(app, 'asia-south1');
   if (env === 'emulator') {
     connectAuthEmulator(auth, `http://${emulatorHost()}:9099`, { disableWarnings: true });
+    connectFunctionsEmulator(functions, emulatorHost(), 5001);
   }
-  return (cloud = { env, app, auth });
+  return (cloud = { env, app, auth, functions });
 }
 
 export function cloudSessionDeps(): SessionDeps | null {
@@ -81,4 +87,12 @@ export function cloudSessionDeps(): SessionDeps | null {
     },
     signInAnonymously: async () => (await signInAnonymously(c.auth)).user.uid,
   };
+}
+
+// Transport for the sync worker (./expenseTransport). Unlike runCloudCommand
+// this never signs in: the worker only runs for an already signed-in uid.
+export function cloudCall(): Call | null {
+  const c = getCloud();
+  if (!c) return null;
+  return async (name, data) => (await httpsCallable(c.functions, name)(data)).data;
 }

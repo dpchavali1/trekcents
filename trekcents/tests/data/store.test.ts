@@ -253,6 +253,32 @@ describe('sync worker', () => {
     expect(view).toMatchObject({ status: 'NEEDS_ATTENTION', reason: 'This expense was deleted' });
   });
 
+  test('"Use latest" drops my refused edit and the edits queued on it, and shows the server version', async () => {
+    const { db, repo, server, opts } = await setup();
+    await repo.addExpense(U1, expenseInput('e1', 10000), 'op1');
+    await syncPass(db, opts());
+    server.editElsewhere('e1', { convertedGroupAmountMinor: 11111 });
+    await repo.updateExpense(U1, expenseInput('e1', 99900), 'op2');
+    await repo.updateExpense(U1, expenseInput('e1', 99999), 'op3');
+    await syncPass(db, opts());
+
+    await expect(repo.useLatest(U1, 'op3')).rejects.toThrow('Only a refused change');
+    await repo.useLatest(U1, 'op2');
+    expect(await repo.pendingOperationCount(U1)).toBe(0);
+    const [view] = await repo.listExpenses(U1, GROUP);
+    expect(view).toMatchObject({ status: 'SYNCED', serverRevision: 2, expense: { convertedGroupAmountMinor: 11111 } });
+  });
+
+  test('"Use latest" on a refused create removes the never-shared expense', async () => {
+    const { db, repo, server, opts } = await setup();
+    await repo.addExpense(U1, expenseInput('e1', 10000), 'op1', { receiptId: 'r1', localUri: 'file:///r1.jpg' });
+    server.next = { kind: 'failed', failure: { kind: 'permission-denied', message: 'removed' } };
+    await syncPass(db, opts());
+    await repo.useLatest(U1, 'op1');
+    expect(await repo.listExpenses(U1, GROUP)).toEqual([]);
+    expect(await repo.listReceiptDrafts(U1, 'e1')).toEqual([]);
+  });
+
   test('permission denied and rate limits are surfaced distinctly', async () => {
     const { db, repo, server, opts } = await setup();
     await repo.addExpense(U1, expenseInput('e1', 10000), 'op1');
