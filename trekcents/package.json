@@ -19,7 +19,30 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "node --test tests/*.test.mjs"
+    "test": "npm run test:node && npm run test:jest",
+    "test:node": "node --test tests/*.test.mjs",
+    "test:jest": "jest --passWithNoTests",
+    "typecheck": "tsc --noEmit",
+    "lint": "expo lint"
   },
-  "private": true
+  "jest": {
+    "preset": "jest-expo",
+    "testMatch": [
+      "<rootDir>/tests/**/*.test.ts"
+    ]
+  },
+  "engines": {
+    "node": ">=24.12"
+  },
+  "private": true,
+  "devDependencies": {
+    "@types/jest": "29.5.14",
+    "@types/react": "~19.2.4",
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "~57.0.2",
+    "globals": "^17.13.0",
+    "jest": "~29.7.0",
+    "jest-expo": "~57.0.5",
+    "typescript": "~6.0.3"
+  }
 }
