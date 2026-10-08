@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "TrekCents",
+    "slug": "trekcents",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.trekcents.app",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.trekcents.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#221E5C",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "TrekCents uses your photos so you can attach a bill to an expense.",
+          "cameraPermission": "TrekCents uses the camera so you can photograph a bill and attach it to an expense.",
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

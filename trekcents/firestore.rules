@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function validGroup(d) {
+      return d.keys().hasOnly(['name', 'members', 'currency', 'createdAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 40
+        && d.members is list && d.members.size() >= 2 && d.members.size() <= 12
+        && d.currency is string && d.currency.size() <= 3
+        && d.createdAt is number;
+    }
+
+    function validExpense(d, code) {
+      return d.keys().hasOnly(['amount', 'desc', 'cat', 'catAuto', 'payer', 'date', 'ts', 'hasBill'])
+        && d.amount is number && d.amount > 0 && d.amount < 100000000
+        && d.desc is string && d.desc.size() <= 80
+        && d.cat is string && ['food', 'travel', 'stay', 'pooja', 'shop', 'med', 'other'].hasAny([d.cat])
+        && d.payer is string && d.payer.size() <= 20
+        && get(/databases/$(database)/documents/groups/$(code)).data.members.hasAny([d.payer])
+        && d.date is string && d.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && d.catAuto is bool && d.hasBill is bool
+        && d.ts is number;
+    }
+
+    function validBill(d) {
+      return d.keys().hasOnly(['data', 'ts'])
+        && d.data is string && d.data.size() < 950000
+        && d.ts is number;
+    }
+
+    function groupExists(code) {
+      return exists(/databases/$(database)/documents/groups/$(code));
+    }
+
+    // The group code is a bearer secret, not user authentication. Anyone with
+    // the code can read/edit its expenses; avoid publishing sensitive receipts.
+    // Listing all group documents is not permitted.
+    match /groups/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if code.matches('[A-Z0-9]{8}') && validGroup(request.resource.data);
+      allow update, delete: if false;
+
+      match /expenses/{id} {
+        allow read: if groupExists(code);
+        allow create, update: if groupExists(code) && validExpense(request.resource.data, code);
+        allow delete: if groupExists(code);
+      }
+
+      match /bills/{id} {
+        allow read: if groupExists(code);
+        allow create, update: if groupExists(code) && validBill(request.resource.data);
+        allow delete: if groupExists(code);
+      }
+    }
+  }
+}
