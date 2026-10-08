@@ -2,6 +2,7 @@
   "expo": {
     "name": "TrekCents",
     "slug": "trekcents",
+    "scheme": "trekcents",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -33,7 +34,8 @@
           "microphonePermission": false
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-router"
     ],
     "web": {
       "favicon": "./assets/favicon.png"

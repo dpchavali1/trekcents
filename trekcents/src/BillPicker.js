@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Image, Text, Pressable, ActivityIndicator } from 'react-native';
-import { useT } from './theme';
+import { useT } from './theme/legacy';
 import { Chip, Row } from './ui';
 import { pickBill } from './bills';
 

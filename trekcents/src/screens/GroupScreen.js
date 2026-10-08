@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, Share, KeyboardAvoidingView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useT } from '../theme';
+import { useT } from '../theme/legacy';
 import { Toast } from '../ui';
 import { derive } from '../calc';
 import { watchExpenses } from '../firebase';

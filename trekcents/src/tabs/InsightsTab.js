@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ScrollView, View, Text, Share } from 'react-native';
-import { useT } from '../theme';
+import { useT } from '../theme/legacy';
 import { Btn, Card, H2 } from '../ui';
 import { Donut, Legend, PayerBars, DailyBars } from '../charts';
 import { CATS } from '../categories';

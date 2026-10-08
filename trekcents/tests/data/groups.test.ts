@@ -1,0 +1,93 @@
+// T09 data for Home and the Group screen: which groups this phone shows,
+// card totals that include pending local changes, and "Remove from this
+// phone" never silently dropping unsent work (spec 2.3, 6.4; AT-025 UI half).
+import { createGroupStore } from '../../src/data/groups';
+import { createRepo } from '../../src/data/repo';
+import { expenseInput, GROUP, localReceipt, openTestDb, seedGroup, testDeps } from './harness';
+
+async function setup() {
+  const db = await openTestDb();
+  const deps = testDeps();
+  const repo = createRepo(db, deps);
+  const groups = createGroupStore(db, repo, deps);
+  await seedGroup(repo);
+  return { db, deps, repo, groups };
+}
+
+test('a group appears on Home only once this account is a member', async () => {
+  const { groups } = await setup();
+  expect(await groups.homeCards('u1')).toEqual([]);
+  await groups.upsertMembership('u1', GROUP, 'owner', false);
+  const [card] = await groups.homeCards('u1');
+  expect(card).toMatchObject({ groupId: GROUP, name: 'Trip', currencyCode: 'INR', peopleCount: 2, totalMinor: 0, latest: null });
+  expect(await groups.homeCards('u2')).toEqual([]);
+});
+
+test('card totals include changes saved on this phone and count them as waiting', async () => {
+  const { groups, repo } = await setup();
+  await groups.upsertMembership('u1', GROUP, 'editor', false);
+  await repo.addExpense('u1', expenseInput('e1', 1000), 'op1');
+  await repo.addExpense('u1', expenseInput('e2', 2550, { description: 'Taxi', expenseDate: '2026-10-03' }), 'op2');
+  const [card] = await groups.homeCards('u1');
+  expect(card.totalMinor).toBe(3550);
+  expect(card.pendingCount).toBe(2);
+  expect(card.latest).toEqual({ description: 'Taxi', expenseDate: '2026-10-03' });
+});
+
+test('a revoked group stays visible, marked, and is no longer followed', async () => {
+  const { groups } = await setup();
+  await groups.upsertMembership('u1', GROUP, 'editor', false);
+  expect(await groups.activeGroupIds('u1')).toEqual([GROUP]);
+  await groups.upsertMembership('u1', GROUP, 'editor', true);
+  expect((await groups.homeCards('u1'))[0].revoked).toBe(true);
+  expect(await groups.activeGroupIds('u1')).toEqual([]);
+});
+
+test('Remove from this phone refuses while changes are unsent, then purges on explicit discard', async () => {
+  const { groups, repo, db } = await setup();
+  await groups.upsertMembership('u1', GROUP, 'editor', false);
+  await repo.addExpense('u1', expenseInput('e1', 1000, { receiptId: 'r1' }), 'op1', localReceipt('r1'));
+
+  expect(await groups.removeFromPhone('u1', GROUP)).toEqual({ ok: false, pendingCount: 1 });
+  expect(await groups.homeCards('u1')).toHaveLength(1);
+  expect(await repo.pendingOperationCount('u1')).toBe(1);
+
+  expect(await groups.removeFromPhone('u1', GROUP, { discardPending: true })).toEqual({ ok: true });
+  expect(await groups.homeCards('u1')).toEqual([]);
+  expect(await repo.pendingOperationCount('u1')).toBe(0);
+  for (const table of ['expenses', 'participants', 'groups', 'receipt_local']) {
+    expect(await db.getFirstAsync(`SELECT 1 FROM ${table} WHERE group_id = ?`, [GROUP])).toBeNull();
+  }
+});
+
+test('a removed group is not brought back by the listener, only by joining again', async () => {
+  const { groups, repo } = await setup();
+  await groups.upsertMembership('u1', GROUP, 'editor', false);
+  await groups.removeFromPhone('u1', GROUP);
+  await seedGroup(repo); // listener still delivering for a moment
+  await groups.upsertMembership('u1', GROUP, 'editor', false);
+  expect(await groups.membershipState('u1', GROUP)).toBe('REMOVED');
+  expect(await groups.homeCards('u1')).toEqual([]);
+
+  await groups.joinedOnThisPhone('u1', GROUP, 'editor');
+  expect(await groups.activeGroupIds('u1')).toEqual([GROUP]);
+});
+
+test('removing keeps shared caches another account on this phone still shows', async () => {
+  const { groups } = await setup();
+  await groups.upsertMembership('u1', GROUP, 'editor', false);
+  await groups.upsertMembership('u2', GROUP, 'viewer', false);
+  await groups.removeFromPhone('u1', GROUP);
+  expect(await groups.homeCards('u2')).toHaveLength(1);
+});
+
+test('group detail lists people by name and the last payer is remembered per group', async () => {
+  const { groups } = await setup();
+  await groups.upsertMembership('u1', GROUP, 'owner', false);
+  const detail = await groups.groupDetail('u1', GROUP);
+  expect(detail?.participants.map((p) => p.displayName)).toEqual(['A', 'B']);
+  expect(await groups.lastPayer('u1', GROUP)).toBeNull();
+  await groups.setLastPayer('u1', GROUP, 'b');
+  expect(await groups.lastPayer('u1', GROUP)).toBe('b');
+  expect(await groups.lastPayer('u2', GROUP)).toBeNull();
+});

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import Svg, { Circle, G, Path, Rect, Line, Text as SText } from 'react-native-svg';
-import { useT } from './theme';
+import { useT } from './theme/legacy';
 import { CATS, catOf } from './categories';
 import { money, dayLabel } from './calc';
 

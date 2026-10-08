@@ -1,7 +1,7 @@
 import React from 'react';
 import { ScrollView, View, Text, Pressable, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useT } from '../theme';
+import { useT } from '../theme/legacy';
 import { Btn, Card } from '../ui';
 import { configured } from '../firebase';
 import { fmtCode } from '../store';

@@ -1,0 +1,118 @@
+// Pure helpers behind Home and Group: join input parsing, the dashboard
+// rows, the New-group form rules and its retry-safe request.
+import { createGroupActions, createGroupRequest, newCreateGroupDraft } from '../../src/data/groupActions';
+import { createGroupStore } from '../../src/data/groups';
+import { createRepo } from '../../src/data/repo';
+import type { SessionDeps } from '../../src/data/session';
+import type { ParticipantDoc } from '../../src/domain/schema';
+import { summarize } from '../../src/domain/settle';
+import { inviteLink, parseJoinInput } from '../../src/domain/joinInput';
+import { buildDashboard } from '../../src/features/dashboard/dashboardModel';
+import { validateGroupForm } from '../../src/features/groups/validateGroupForm';
+import { openTestDb, testDeps } from '../data/harness';
+
+const TOKEN = 'AbCdEfGhIjKlMnOpQrStUv';
+
+describe('join input', () => {
+  test.each([
+    [inviteLink(TOKEN), { kind: 'invite', token: TOKEN }],
+    [`Join "Goa" on TrekCents: ${inviteLink(TOKEN)} see you!`, { kind: 'invite', token: TOKEN }],
+    [`https://trekcents.app/join/${TOKEN}`, { kind: 'invite', token: TOKEN }],
+    [` ${TOKEN} `, { kind: 'invite', token: TOKEN }],
+    ['abcd-1234', { kind: 'legacy', code: 'ABCD1234' }],
+    ['ABCD 1234', { kind: 'legacy', code: 'ABCD1234' }],
+    ['', { kind: 'invalid' }],
+    ['ABC-123', { kind: 'invalid' }],
+    [`trekcents://join/${TOKEN}x`, { kind: 'invalid' }],
+  ])('%j', (text, expected) => {
+    expect(parseJoinInput(text)).toEqual(expected);
+  });
+});
+
+const p = (participantId: string, displayName: string, from = '2026-10-01', isActive = true): ParticipantDoc => ({
+  participantId, displayName, effectiveFromDate: from, joiningPolicy: 'PROSPECTIVE', isActive,
+  addedAt: 0, addedByUid: 'u', revision: 1, updatedAt: 0, updatedByUid: 'u',
+});
+
+test('dashboard rows: names, who pays whom, bars and late joiners', () => {
+  const people = [p('b', 'Balu'), p('a', 'Asha'), p('c', 'Chitra', '2026-10-03')];
+  const e = (expenseId: string, payer: string, amount: number, date: string, categoryId: string) => ({
+    expenseId, payerParticipantId: payer, convertedGroupAmountMinor: amount, expenseDate: date, categoryId, splitMode: 'AUTO_ELIGIBLE' as const,
+  });
+  const summary = summarize([e('1', 'a', 600, '2026-10-01', 'food'), e('2', 'b', 900, '2026-10-03', 'stay')], people, '2026-10-01');
+  const d = buildDashboard(summary, people, '2026-10-01');
+  expect(d.totalMinor).toBe(1500);
+  expect(d.peopleCount).toBe(3);
+  expect(d.people.map((r) => [r.name, r.paidMinor, r.shareMinor, r.balanceMinor])).toEqual([
+    ['Asha', 600, 600, 0],
+    ['Balu', 900, 600, 300],
+    ['Chitra', 0, 300, -300],
+  ]);
+  expect(d.transfers).toEqual([{ from: 'Chitra', to: 'Balu', amountMinor: 300 }]);
+  expect(d.byCategory.map((b) => [b.label, b.minor, b.fraction])).toEqual([
+    ['Stay & accommodation', 900, 1],
+    ['Food & drinks', 600, 600 / 900],
+  ]);
+  expect(d.byDay.map((b) => b.key)).toEqual(['2026-10-01', '2026-10-03']);
+  expect(d.lateJoiners).toEqual([{ name: 'Chitra', from: '2026-10-03' }]);
+});
+
+test('an empty group has no transfers or bars', () => {
+  const people = [p('a', 'Asha')];
+  const d = buildDashboard(summarize([], people, '2026-10-01'), people, '2026-10-01');
+  expect([d.totalMinor, d.transfers, d.byCategory, d.byDay]).toEqual([0, [], [], []]);
+});
+
+describe('New group form', () => {
+  test.each([
+    ['', ['Asha'], { name: 'Give the group a name, like “Goa trip”.' }],
+    ['Goa', ['', ' '], { people: 'Add at least one person who shares costs.' }],
+    ['Goa', ['Asha', 'asha '], { people: 'Two people have the same name. Add an initial to tell them apart.' }],
+    ['Goa', ['Asha', ''], {}],
+  ])('%j %j', (name, names, expected) => {
+    expect(validateGroupForm(name, names)).toEqual(expected);
+  });
+
+  test('the request keeps slot ids, today in the group time zone and the creator', () => {
+    let n = 0;
+    const draft = newCreateGroupDraft({ uuid: () => `id${n++}` }, 3);
+    const req = createGroupRequest(
+      { ...draft, participantIds: [draft.participantIds[0], draft.participantIds[2]] },
+      { name: 'Goa', currencyCode: 'INR', names: ['Asha', 'Chitra'], meIndex: 1, timeZone: 'Asia/Kolkata' },
+      new Date('2026-10-08T20:00:00Z'), // already 9 Oct in India
+    );
+    expect(req).toEqual({
+      operationId: 'id0', groupId: 'id1', name: 'Goa', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata',
+      accountingStartDate: '2026-10-09',
+      participants: [{ participantId: 'id2', displayName: 'Asha' }, { participantId: 'id4', displayName: 'Chitra' }],
+      creatorParticipantId: 'id4',
+    });
+  });
+
+  test('create shows the group only after the server answers; a retry resends the same request', async () => {
+    const db = await openTestDb();
+    const deps = testDeps();
+    const repo = createRepo(db, deps);
+    const groups = createGroupStore(db, repo, deps);
+    const session: SessionDeps = { currentUid: async () => 'u1', signInAnonymously: async () => 'u1' };
+    const sent: unknown[] = [];
+    let mode: 'offline' | 'up' = 'offline';
+    const call = async (name: string, data: unknown) => {
+      sent.push([name, data]);
+      if (mode === 'offline') throw Object.assign(new Error('offline'), { code: 'functions/unavailable' });
+      const r = data as { groupId: string; name: string; accountingStartDate: string };
+      return { revision: 1, doc: { schemaVersion: 2, name: r.name, groupCurrencyCode: 'INR', currencyExponent: 2, accountingTimeZone: 'Asia/Kolkata', accountingStartDate: r.accountingStartDate, createdAt: 0, createdByUid: 'u1', revision: 1, updatedAt: 0, updatedByUid: 'u1' } };
+    };
+    const actions = createGroupActions({ session, call, repo, groups, now: deps.now });
+    const req = createGroupRequest(newCreateGroupDraft(deps, 1), { name: 'Goa', currencyCode: 'INR', names: ['Asha'], timeZone: 'Asia/Kolkata' }, new Date());
+
+    expect(await actions.createGroup(req)).toEqual({ ok: false, code: 'OFFLINE' });
+    expect(await groups.homeCards('u1')).toEqual([]);
+
+    mode = 'up';
+    expect(await actions.createGroup(req)).toEqual({ ok: true, value: { uid: 'u1', groupId: req.groupId } });
+    expect(sent[0]).toEqual(sent[1]);
+    const [card] = await groups.homeCards('u1');
+    expect(card).toMatchObject({ name: 'Goa', role: 'owner', peopleCount: 1 });
+  });
+});

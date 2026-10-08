@@ -1,0 +1,194 @@
+// Wires the T04–T08 data layer into the UI. Screens read SQLite only, and
+// re-read whenever `version` changes: after a local save, a sync pass, or a
+// listener snapshot. Nothing here reports success the server didn't give.
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
+import { cloudCall, cloudSessionDeps, getCloud } from '../../data/cloud';
+import { createExpenseSend } from '../../data/expenseTransport';
+import { createGroupActions, type GroupActions } from '../../data/groupActions';
+import { createGroupStore, type GroupStore } from '../../data/groups';
+import { startListeners, type Listeners } from '../../data/listeners';
+import { nativeDeps, openAppDatabase } from '../../data/native';
+import { createReceiptTransport, sweepReceiptFiles, syncReceipts } from '../../data/receipts';
+import { nativeReceiptFiles, uploadReceiptFile } from '../../data/receiptFiles';
+import { createRepo, type Repo } from '../../data/repo';
+import type { DataDeps, SqlDb } from '../../data/sql';
+import { createSyncWorker, recoverInterrupted } from '../../data/sync';
+
+// Retry cadence while the app is open; the outbox's own backoff decides
+// what is actually due, so most passes send nothing.
+const SYNC_INTERVAL_MS = 15_000;
+
+export interface AppData {
+  db: SqlDb;
+  repo: Repo;
+  groups: GroupStore;
+  actions: GroupActions;
+  deps: DataDeps;
+  uid: string | null;
+  // After a create/join signed this phone in.
+  adoptUid(uid: string): void;
+  version: number;
+  changed(): void;
+  // Run the outbox and photo queues now (after a save, on foreground).
+  sync(): void;
+  cloudConfigured: boolean;
+}
+
+const Ctx = createContext<AppData | null>(null);
+
+export function useAppData(): AppData {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useAppData outside AppDataProvider');
+  return v;
+}
+
+// Re-runs `load` whenever the data version changes.
+export function useLive<T>(load: (app: AppData) => Promise<T>, deps: readonly unknown[]): { value: T | undefined; error: Error | null } {
+  const app = useAppData();
+  const [state, setState] = useState<{ value: T | undefined; error: Error | null }>({ value: undefined, error: null });
+  useEffect(() => {
+    let live = true;
+    load(app).then(
+      (value) => live && setState({ value, error: null }),
+      (error: Error) => live && setState((s) => ({ value: s.value, error })),
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [app.version, app.uid, ...deps]);
+  return state;
+}
+
+type Boot = { kind: 'loading' } | { kind: 'failed'; error: Error } | { kind: 'ready'; db: SqlDb; uid: string | null };
+
+export function AppDataProvider({ children, fallback }: { children: ReactNode; fallback: (error: Error | null) => ReactNode }) {
+  const [boot, setBoot] = useState<Boot>({ kind: 'loading' });
+  const [uid, setUid] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  const changed = useCallback(() => setVersion((v) => v + 1), []);
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const db = await openAppDatabase();
+      // A send cut off by the last app exit goes back to the queue.
+      await recoverInterrupted(db, nativeDeps.now());
+      // Restore, never mint: a new anonymous uid would orphan the old one's
+      // groups. Signing in happens on the first create/join (spec 3.1).
+      const session = cloudSessionDeps();
+      const restored = session ? await session.currentUid() : null;
+      if (live) {
+        setUid(restored);
+        setBoot({ kind: 'ready', db, uid: restored });
+      }
+    })().catch((error: Error) => live && setBoot({ kind: 'failed', error }));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const core = useMemo(() => {
+    if (boot.kind !== 'ready') return null;
+    const repo = createRepo(boot.db, nativeDeps);
+    const groups = createGroupStore(boot.db, repo, nativeDeps);
+    const actions = createGroupActions({ session: cloudSessionDeps(), call: cloudCall(), repo, groups, now: nativeDeps.now });
+    return { db: boot.db, repo, groups, actions };
+  }, [boot]);
+
+  // Workers and listeners run per signed-in account.
+  const syncRef = useRef<() => void>(() => undefined);
+  const listenersRef = useRef<Listeners | null>(null);
+  useEffect(() => {
+    if (!core || !uid) return;
+    const call = cloudCall();
+    const cloud = getCloud();
+    let stopped = false;
+    const worker = call
+      ? createSyncWorker(core.db, { uid, send: createExpenseSend(call), now: nativeDeps.now, random: Math.random })
+      : null;
+    const receipts = call ? createReceiptTransport(call, uploadReceiptFile) : null;
+    let photoRun: Promise<unknown> = Promise.resolve();
+
+    const run = () => {
+      if (stopped || !worker) return;
+      worker
+        .trigger()
+        .then(() => {
+          // Photos only upload once their expense is on the server.
+          if (receipts) photoRun = photoRun.then(() => syncReceipts(core.db, { uid, transport: receipts, now: nativeDeps.now, random: Math.random }));
+          return photoRun;
+        })
+        .catch((e: unknown) => console.warn('[sync]', e))
+        .finally(() => !stopped && changed());
+    };
+    syncRef.current = run;
+
+    sweepReceiptFiles(core.db, nativeReceiptFiles, nativeDeps.now()).catch((e: unknown) => console.warn('[sweep]', e));
+    if (cloud) {
+      listenersRef.current = startListeners(cloud.firestore, uid, {
+        membership: (g, role, revoked) => core.groups.upsertMembership(uid, g, role, revoked),
+        activeGroupIds: () => core.groups.activeGroupIds(uid),
+        group: (g, doc) => core.repo.upsertServerGroup(g, doc),
+        participant: (g, doc) => core.repo.upsertServerParticipant(g, doc),
+        expense: (doc) => core.repo.upsertServerExpense(doc),
+        receipt: (g, doc) => core.repo.upsertServerReceipt(g, doc),
+        receiptRemoved: (g, id) => core.repo.removeServerReceipt(g, id),
+        changed,
+        // Access loss shows through the access listener; log the rest.
+        error: (where, e) => {
+          if (e.code !== 'permission-denied') console.warn('[listen]', where, e.code);
+        },
+      });
+    }
+    run();
+    const timer = setInterval(run, SYNC_INTERVAL_MS);
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && run());
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      sub.remove();
+      listenersRef.current?.stop();
+      listenersRef.current = null;
+      syncRef.current = () => undefined;
+    };
+  }, [core, uid, changed]);
+
+  // Membership changes (create, join, remove) also re-pick the followed groups.
+  const notify = useCallback(() => {
+    listenersRef.current?.refresh();
+    changed();
+  }, [changed]);
+  const adoptUid = useCallback(
+    (u: string) => {
+      setUid(u);
+      notify();
+    },
+    [notify],
+  );
+  const sync = useCallback(() => syncRef.current(), []);
+
+  const value = useMemo<AppData | null>(
+    () =>
+      core && {
+        ...core,
+        deps: nativeDeps,
+        uid,
+        adoptUid,
+        version,
+        changed: notify,
+        sync,
+        cloudConfigured: getCloud() !== null,
+      },
+    [core, uid, version, adoptUid, notify, sync],
+  );
+
+  if (!core) return <>{fallback(boot.kind === 'failed' ? boot.error : null)}</>;
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+// For component tests: provide a ready-made AppData.
+export function AppDataTestProvider({ value, children }: { value: AppData; children: ReactNode }) {
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

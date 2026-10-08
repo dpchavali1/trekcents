@@ -1,0 +1,138 @@
+// Home and Group screens over the real local store.
+// AT-036: destructive actions need an explicit confirmation; Cancel, Close
+// and Android back change nothing. Plus the entry card's inline validation
+// and "Saved on this phone" (never "Synced") after a save (AT-044).
+import { makeApp } from './testApp';
+import { fireEvent, render, screen, userEvent, within } from '@testing-library/react-native';
+import React from 'react';
+import { expenseInput } from '../data/harness';
+import { GroupScreen } from '../../src/features/groups/GroupScreen';
+import { HomeScreen } from '../../src/features/groups/HomeScreen';
+
+const pendingOps = async (h: Awaited<ReturnType<typeof makeApp>>) => h.app.repo.pendingOperationCount('u1');
+
+// Android back on a sheet = its Modal's onRequestClose.
+async function pressAndroidBack(sheetTestID: string) {
+  let modal = screen.getByTestId(sheetTestID);
+  while (modal.type !== 'Modal' && modal.parent) modal = modal.parent;
+  expect(modal.type).toBe('Modal');
+  await fireEvent(modal, 'requestClose');
+}
+
+describe('AT-036 Remove from this phone', () => {
+  test('Cancel, Close and back change nothing; unsent changes need a second explicit confirmation', async () => {
+    const h = await makeApp();
+    await h.app.repo.addExpense('u1', expenseInput('e1', 1000), 'op1');
+    const user = userEvent.setup();
+    await render(<HomeScreen />, { wrapper: h.wrapper });
+
+    await user.press(await screen.findByRole('button', { name: 'Options for Trip' }));
+    await user.press(screen.getByRole('button', { name: 'Remove from this phone' }));
+    expect(screen.getByText('Remove "Trip" from this phone?')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText('Remove "Trip" from this phone?')).not.toBeOnTheScreen();
+
+    // Back on the confirmation closes it only.
+    await user.press(screen.getByRole('button', { name: 'Options for Trip' }));
+    await user.press(screen.getByRole('button', { name: 'Remove from this phone' }));
+    await pressAndroidBack('confirm-remove');
+    expect(screen.queryByText('Remove "Trip" from this phone?')).not.toBeOnTheScreen();
+    expect(await h.app.groups.homeCards('u1')).toHaveLength(1);
+
+    // First confirmation: the unsent change stops it and asks again.
+    await user.press(screen.getByRole('button', { name: 'Options for Trip' }));
+    await user.press(screen.getByRole('button', { name: 'Remove from this phone' }));
+    await user.press(within(screen.getByTestId('confirm-remove')).getByRole('button', { name: 'Remove from this phone' }));
+    expect(await screen.findByText("Changes haven't uploaded")).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Keep the group' }));
+    expect(await pendingOps(h)).toBe(1);
+    expect(await h.app.groups.homeCards('u1')).toHaveLength(1);
+
+    // Explicit "Delete 1 change and remove".
+    await user.press(screen.getByRole('button', { name: 'Options for Trip' }));
+    await user.press(screen.getByRole('button', { name: 'Remove from this phone' }));
+    await user.press(within(screen.getByTestId('confirm-remove')).getByRole('button', { name: 'Remove from this phone' }));
+    await user.press(await screen.findByRole('button', { name: 'Delete 1 change and remove' }));
+    expect(await screen.findByText('No groups on this phone yet.')).toBeOnTheScreen();
+    expect(await pendingOps(h)).toBe(0);
+  });
+});
+
+describe('Group screen', () => {
+  test('AT-036 delete: Cancel and back keep the expense; only the explicit button deletes', async () => {
+    const h = await makeApp();
+    await h.app.repo.addExpense('u1', expenseInput('e1', 1000, { description: 'Dinner' }), 'op1');
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+
+    await user.press(await screen.findByRole('button', { name: /All expenses/ }));
+    await user.press(screen.getByRole('button', { name: /^Dinner, ₹10\.00, paid by A/ }));
+    await user.press(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByText('Delete “Dinner”?')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Cancel' }));
+    await pressAndroidBack('expense-sheet'); // closes the sheet, not the screen
+    expect(screen.queryByTestId('expense-sheet')).not.toBeOnTheScreen();
+    expect((await h.app.repo.listExpenses('u1', 'g1'))[0].deleted).toBe(false);
+
+    await user.press(screen.getByRole('button', { name: /^Dinner, ₹10\.00/ }));
+    await user.press(screen.getByRole('button', { name: 'Delete' }));
+    await user.press(screen.getByRole('button', { name: 'Delete expense' }));
+    const [view] = await h.app.repo.listExpenses('u1', 'g1');
+    expect(view.deleted).toBe(true);
+    expect(view.status).toBe('WAITING');
+  });
+
+  test('Add stays enabled; a tap with problems shows each one inline and saves nothing', async () => {
+    const h = await makeApp();
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+
+    const add = await screen.findByRole('button', { name: '+ Add expense' });
+    expect(add).toBeEnabled();
+    await user.press(add);
+    expect(screen.getByText(/Enter how much was paid\./)).toBeOnTheScreen();
+    expect(screen.getByText(/Say what it was for/)).toBeOnTheScreen();
+    expect(screen.getByText(/Choose who paid\./)).toBeOnTheScreen();
+    expect(await pendingOps(h)).toBe(0);
+  });
+
+  test('AT-018 UI: a quick pick prefills, stays editable, and saves as "Saved on phone" with its category', async () => {
+    const h = await makeApp();
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+
+    await user.type(await screen.findByLabelText('Amount (INR)'), '900');
+    await user.press(screen.getByRole('button', { name: 'Petrol' }));
+    const description = screen.getByLabelText('What was it for?');
+    expect(description).toHaveDisplayValue('Petrol');
+    await user.type(description, ' to Hampi');
+    expect(screen.getByText('Fuel & tolls')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'B' }));
+    await user.press(screen.getByRole('button', { name: '+ Add expense' }));
+
+    expect(await screen.findByText(/Saved on this phone; it uploads when you're online\./)).toBeOnTheScreen();
+    expect(screen.queryByText(/Synced/)).not.toBeOnTheScreen();
+    const [view] = await h.app.repo.listExpenses('u1', 'g1');
+    expect(view.expense).toMatchObject({
+      description: 'Petrol to Hampi',
+      categoryId: 'fuel',
+      categorySource: 'USER',
+      payerParticipantId: 'b',
+      convertedGroupAmountMinor: 90000,
+    });
+    // The form resets for the next one but keeps the payer.
+    expect(screen.getByLabelText('Amount (INR)')).toHaveDisplayValue('');
+    expect(screen.getByRole('button', { name: '✓ B' })).toBeSelected();
+    // Overview and badge include the pending change (AT-044).
+    expect(screen.getByTestId('dashboard-total')).toHaveTextContent('₹900.00');
+    expect(screen.getByLabelText('1 waiting to upload')).toBeOnTheScreen();
+  });
+
+  test('a viewer sees the overview but no entry form or invite', async () => {
+    const h = await makeApp({ role: 'viewer' });
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    expect(await screen.findByText(/Ask the organizer for an editor invite/)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: '+ Add expense' })).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Invite' })).not.toBeOnTheScreen();
+  });
+});

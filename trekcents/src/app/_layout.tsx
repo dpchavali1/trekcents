@@ -1,0 +1,52 @@
+// Two top-level screens, Home and Group, in one stack (spec 2.2). No tabs;
+// supporting actions are sheets inside those screens. `join/[token]` is
+// only the invite deep link and `legacy` the unchanged V1 app until cutover.
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import React from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Body, Heading } from '../components/ui';
+import { AppDataProvider } from '../features/app/AppData';
+import { GUTTER, ThemeProvider, useTheme } from '../theme';
+
+function Boot({ error }: { error: Error | null }) {
+  const t = useTheme();
+  return (
+    <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: 'center', padding: GUTTER, gap: 12 }}>
+      {error ? (
+        <>
+          <Heading level={2}>TrekCents couldn’t open its data</Heading>
+          <Body muted>{`Nothing was deleted. Close the app and open it again. (${error.message})`}</Body>
+        </>
+      ) : (
+        <ActivityIndicator color={t.accent} accessibilityLabel="Opening TrekCents" />
+      )}
+    </View>
+  );
+}
+
+function Navigator() {
+  const t = useTheme();
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="group/[id]" />
+      <Stack.Screen name="join/[token]" />
+      <Stack.Screen name="legacy" options={{ headerShown: true, title: 'Earlier version', headerTintColor: t.accent }} />
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <StatusBar style="auto" />
+        <AppDataProvider fallback={(error) => <Boot error={error} />}>
+          <Navigator />
+        </AppDataProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}

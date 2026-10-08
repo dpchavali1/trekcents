@@ -83,6 +83,20 @@ const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (group_id, receipt_id)
   );
   `,
+  // v3 (T09): which groups this phone shows, per account. Group listing is
+  // denied by the rules, so Home is built from the user's own access docs
+  // (src/data/listeners.ts) plus create/join results. REMOVED = the user took
+  // it off this phone; a listener never brings it back, only a new join does.
+  `
+  CREATE TABLE memberships (
+    uid TEXT NOT NULL,
+    group_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    state TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (uid, group_id)
+  );
+  `,
 ];
 
 export const DB_VERSION = MIGRATIONS.length;

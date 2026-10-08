@@ -1,0 +1,145 @@
+// Online-only group actions (spec 3.1, 3.4): create, join, invite. Each one
+// reports success only when the server answered (AT-037). Ids come from a
+// draft minted when the sheet opens, so a retry after a lost response
+// replays the same operation instead of creating a second group.
+import type { CreateGroupRequest } from '../domain/groupCommands';
+import { todayIn } from '../domain/dates';
+import type { GroupDoc, ParticipantDoc, Role } from '../domain/schema';
+import type { Call } from './expenseTransport';
+import type { GroupStore } from './groups';
+import { RECEIPT_CALLABLES } from './receipts';
+import type { Repo } from './repo';
+import { runCloudCommand, type CloudResult, type SessionDeps } from './session';
+import type { DataDeps } from './sql';
+
+export const GROUP_CALLABLES = {
+  create: 'v2CreateGroup',
+  invite: 'v2CreateInvite',
+  redeem: 'v2RedeemInvite',
+  redeemLegacy: 'v2RedeemLegacyCode',
+} as const;
+
+export interface CreateGroupDraft {
+  operationId: string;
+  groupId: string;
+  // One id per name slot, reused across retries.
+  participantIds: string[];
+}
+
+export function newCreateGroupDraft(deps: Pick<DataDeps, 'uuid'>, slots: number): CreateGroupDraft {
+  return {
+    operationId: deps.uuid(),
+    groupId: deps.uuid(),
+    participantIds: Array.from({ length: slots }, () => deps.uuid()),
+  };
+}
+
+export interface CreateGroupInput {
+  name: string;
+  currencyCode: string;
+  names: string[]; // non-empty, already trimmed, in slot order
+  meIndex?: number; // which name is the person using this phone
+  timeZone: string;
+}
+
+export function createGroupRequest(draft: CreateGroupDraft, input: CreateGroupInput, now: Date): CreateGroupRequest {
+  const participants = input.names.map((displayName, i) => ({ participantId: draft.participantIds[i], displayName }));
+  return {
+    operationId: draft.operationId,
+    groupId: draft.groupId,
+    name: input.name,
+    groupCurrencyCode: input.currencyCode,
+    accountingTimeZone: input.timeZone,
+    accountingStartDate: todayIn(input.timeZone, now),
+    participants,
+    ...(input.meIndex !== undefined && { creatorParticipantId: participants[input.meIndex].participantId }),
+  };
+}
+
+export interface GroupActionDeps {
+  session: SessionDeps | null;
+  call: Call | null;
+  repo: Repo;
+  groups: GroupStore;
+  now: () => number;
+}
+
+const notConfigured = { ok: false, code: 'NOT_CONFIGURED' } as const;
+
+export function createGroupActions(d: GroupActionDeps) {
+  async function joined(uid: string, groupId: string, role: Role) {
+    await d.groups.joinedOnThisPhone(uid, groupId, role);
+  }
+
+  return {
+    async createGroup(req: CreateGroupRequest): Promise<CloudResult<{ uid: string; groupId: string }>> {
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async (uid) => {
+        const res = (await call(GROUP_CALLABLES.create, req)) as { revision: number; doc: GroupDoc };
+        // Show it at once; the listeners deliver the same docs (same revision) shortly.
+        await d.repo.upsertServerGroup(req.groupId, res.doc);
+        for (const p of req.participants) {
+          const doc: ParticipantDoc = {
+            ...p,
+            effectiveFromDate: req.accountingStartDate,
+            joiningPolicy: 'PROSPECTIVE',
+            addedAt: d.now(),
+            addedByUid: uid,
+            isActive: true,
+            revision: 1,
+            updatedAt: d.now(),
+            updatedByUid: uid,
+          };
+          await d.repo.upsertServerParticipant(req.groupId, doc);
+        }
+        await joined(uid, req.groupId, 'owner');
+        return { uid, groupId: req.groupId };
+      });
+    },
+
+    async redeemInvite(token: string): Promise<CloudResult<{ uid: string; groupId: string }>> {
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async (uid) => {
+        const res = (await call(GROUP_CALLABLES.redeem, { token })) as { groupId: string; role: Role };
+        await joined(uid, res.groupId, res.role);
+        return { uid, groupId: res.groupId };
+      });
+    },
+
+    // Only after the user confirmed "editor access only" (AT-043).
+    async redeemLegacyCode(code: string): Promise<CloudResult<{ uid: string; groupId: string }>> {
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async (uid) => {
+        const res = (await call(GROUP_CALLABLES.redeemLegacy, { code, confirmed: true })) as { groupId: string; role: Role };
+        await joined(uid, res.groupId, res.role);
+        return { uid, groupId: res.groupId };
+      });
+    },
+
+    // Not deduplicated (the plain token is never stored server side), so the
+    // sheet keeps the result and only calls again on an explicit "New link".
+    async createInvite(groupId: string): Promise<CloudResult<{ token: string; expiresAt: number }>> {
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => {
+        const res = (await call(GROUP_CALLABLES.invite, { groupId })) as { token: string; expiresAt: number };
+        return { token: res.token, expiresAt: res.expiresAt };
+      });
+    },
+
+    // Short-lived read URL for a READY photo (ADR-003); headers are only set in the emulator.
+    async receiptUrl(groupId: string, receiptId: string): Promise<CloudResult<{ url: string; headers?: Record<string, string> }>> {
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => {
+        const res = (await call(RECEIPT_CALLABLES.read, { groupId, receiptId })) as { url: string; headers?: Record<string, string> };
+        return { url: res.url, headers: res.headers };
+      });
+    },
+  };
+}
+
+export type GroupActions = ReturnType<typeof createGroupActions>;

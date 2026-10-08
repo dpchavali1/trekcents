@@ -1,0 +1,192 @@
+// Group-level reads for Home and the Group screen, and this phone's list of
+// groups (spec 2.3). Expense data still comes only through ./repo.
+import type { Participant } from '../domain/allocate';
+import type { LocalDate } from '../domain/dates';
+import type { GroupDoc, ParticipantDoc, Role } from '../domain/schema';
+import type { Repo } from './repo';
+import type { DataDeps, SqlDb } from './sql';
+
+export type MembershipState = 'ACTIVE' | 'REVOKED' | 'REMOVED';
+
+export interface HomeGroupCard {
+  groupId: string;
+  name: string;
+  currencyCode: string;
+  role: Role;
+  revoked: boolean;
+  peopleCount: number;
+  // Includes changes saved on this phone but not yet confirmed (spec 2.2).
+  totalMinor: number;
+  latest: { description: string; expenseDate: LocalDate } | null;
+  pendingCount: number;
+  attentionCount: number;
+}
+
+export interface GroupDetail {
+  groupId: string;
+  group: GroupDoc;
+  role: Role;
+  revoked: boolean;
+  // Active participants sorted by name; inactive ones still count in history.
+  participants: ParticipantDoc[];
+}
+
+export type RemoveResult = { ok: true } | { ok: false; pendingCount: number };
+
+const UNSYNCED = `state != 'SYNCED'`;
+
+export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'now'>) {
+  async function participantsOf(groupId: string): Promise<ParticipantDoc[]> {
+    const rows = await db.getAllAsync<{ server_json: string }>('SELECT server_json FROM participants WHERE group_id = ?', [
+      groupId,
+    ]);
+    return rows
+      .map((r) => JSON.parse(r.server_json) as ParticipantDoc)
+      .sort((a, b) => a.displayName.localeCompare(b.displayName) || a.participantId.localeCompare(b.participantId));
+  }
+
+  const api = {
+    // From the user's own access doc. A removed group stays removed.
+    async upsertMembership(uid: string, groupId: string, role: Role, revoked: boolean) {
+      const state: MembershipState = revoked ? 'REVOKED' : 'ACTIVE';
+      await db.runAsync(
+        `INSERT INTO memberships (uid, group_id, role, state, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (uid, group_id) DO UPDATE SET role = excluded.role, updated_at = excluded.updated_at,
+           state = CASE WHEN memberships.state = 'REMOVED' THEN 'REMOVED' ELSE excluded.state END`,
+        [uid, groupId, role, state, deps.now()],
+      );
+    },
+
+    // An explicit create/join on this phone: shows the group again even if
+    // it was removed earlier.
+    async joinedOnThisPhone(uid: string, groupId: string, role: Role) {
+      await db.runAsync(
+        `INSERT INTO memberships (uid, group_id, role, state, updated_at) VALUES (?, ?, ?, 'ACTIVE', ?)
+         ON CONFLICT (uid, group_id) DO UPDATE SET role = excluded.role, state = 'ACTIVE', updated_at = excluded.updated_at`,
+        [uid, groupId, role, deps.now()],
+      );
+    },
+
+    async membershipState(uid: string, groupId: string): Promise<MembershipState | null> {
+      const r = await db.getFirstAsync<{ state: MembershipState }>(
+        'SELECT state FROM memberships WHERE uid = ? AND group_id = ?',
+        [uid, groupId],
+      );
+      return r?.state ?? null;
+    },
+
+    // Groups whose content the listeners should follow.
+    async activeGroupIds(uid: string): Promise<string[]> {
+      const rows = await db.getAllAsync<{ group_id: string }>(
+        `SELECT group_id FROM memberships WHERE uid = ? AND state = 'ACTIVE' ORDER BY group_id`,
+        [uid],
+      );
+      return rows.map((r) => r.group_id);
+    },
+
+    async homeCards(uid: string): Promise<HomeGroupCard[]> {
+      const rows = await db.getAllAsync<{ group_id: string; role: Role; state: MembershipState; server_json: string }>(
+        `SELECT m.group_id, m.role, m.state, g.server_json FROM memberships m
+         JOIN groups g ON g.group_id = m.group_id
+         WHERE m.uid = ? AND m.state != 'REMOVED'`,
+        [uid],
+      );
+      const cards: HomeGroupCard[] = [];
+      for (const r of rows) {
+        const group = JSON.parse(r.server_json) as GroupDoc;
+        const people = (await participantsOf(r.group_id)).filter((p) => p.isActive);
+        const views = await repo.listExpenses(uid, r.group_id);
+        const live = views.filter((v) => !v.deleted);
+        const last = live[live.length - 1]; // listExpenses is date-ascending
+        cards.push({
+          groupId: r.group_id,
+          name: group.name,
+          currencyCode: group.groupCurrencyCode,
+          role: r.role,
+          revoked: r.state === 'REVOKED',
+          peopleCount: people.length,
+          totalMinor: live.reduce((s, v) => s + v.expense.convertedGroupAmountMinor, 0),
+          latest: last ? { description: last.expense.description, expenseDate: last.expense.expenseDate } : null,
+          pendingCount: views.filter((v) => v.status !== 'SYNCED').length,
+          attentionCount: views.filter((v) => v.status === 'NEEDS_ATTENTION').length,
+        });
+      }
+      // Revoked groups sink to the bottom; otherwise by name.
+      return cards.sort((a, b) => Number(a.revoked) - Number(b.revoked) || a.name.localeCompare(b.name));
+    },
+
+    async groupDetail(uid: string, groupId: string): Promise<GroupDetail | null> {
+      const r = await db.getFirstAsync<{ role: Role; state: MembershipState; server_json: string }>(
+        `SELECT m.role, m.state, g.server_json FROM memberships m JOIN groups g ON g.group_id = m.group_id
+         WHERE m.uid = ? AND m.group_id = ? AND m.state != 'REMOVED'`,
+        [uid, groupId],
+      );
+      if (!r) return null;
+      return {
+        groupId,
+        group: JSON.parse(r.server_json) as GroupDoc,
+        role: r.role,
+        revoked: r.state === 'REVOKED',
+        participants: await participantsOf(groupId),
+      };
+    },
+
+    // Allocation needs every participant, active or not, for old expenses.
+    async allocationParticipants(groupId: string): Promise<Participant[]> {
+      return participantsOf(groupId);
+    },
+
+    // "Remove from this phone" (spec 2.3): never silently drops unsent
+    // changes; the caller must confirm discarding them (spec 6.4).
+    async removeFromPhone(uid: string, groupId: string, opts: { discardPending?: boolean } = {}): Promise<RemoveResult> {
+      let result: RemoveResult = { ok: true };
+      await db.withExclusiveTransactionAsync(async (txn) => {
+        const pending = await txn.getFirstAsync<{ n: number }>(
+          `SELECT COUNT(*) AS n FROM sync_outbox WHERE uid = ? AND group_id = ? AND ${UNSYNCED}`,
+          [uid, groupId],
+        );
+        const n = pending?.n ?? 0;
+        if (n > 0 && !opts.discardPending) {
+          result = { ok: false, pendingCount: n };
+          return;
+        }
+        await txn.runAsync(
+          `INSERT INTO memberships (uid, group_id, role, state, updated_at) VALUES (?, ?, 'viewer', 'REMOVED', ?)
+           ON CONFLICT (uid, group_id) DO UPDATE SET state = 'REMOVED', updated_at = excluded.updated_at`,
+          [uid, groupId, deps.now()],
+        );
+        await txn.runAsync('DELETE FROM sync_outbox WHERE uid = ? AND group_id = ?', [uid, groupId]);
+        await txn.runAsync('DELETE FROM receipt_local WHERE uid = ? AND group_id = ?', [uid, groupId]);
+        // Shared caches go only when no other account on this phone still shows the group.
+        const others = await txn.getFirstAsync<{ n: number }>(
+          `SELECT COUNT(*) AS n FROM memberships WHERE group_id = ? AND uid != ? AND state != 'REMOVED'`,
+          [groupId, uid],
+        );
+        if (!others?.n) {
+          for (const table of ['expenses', 'participants', 'receipts', 'groups']) {
+            await txn.runAsync(`DELETE FROM ${table} WHERE group_id = ?`, [groupId]);
+          }
+        }
+      });
+      return result;
+    },
+
+    // "Remember the last payer" within a group (spec 2.1).
+    async lastPayer(uid: string, groupId: string): Promise<string | null> {
+      const r = await db.getFirstAsync<{ value: string }>('SELECT value FROM sync_state WHERE key = ?', [
+        `lastPayer:${uid}:${groupId}`,
+      ]);
+      return r?.value ?? null;
+    },
+
+    async setLastPayer(uid: string, groupId: string, participantId: string) {
+      await db.runAsync(
+        'INSERT INTO sync_state (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+        [`lastPayer:${uid}:${groupId}`, participantId],
+      );
+    },
+  };
+  return api;
+}
+
+export type GroupStore = ReturnType<typeof createGroupStore>;

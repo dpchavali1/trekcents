@@ -1,0 +1,251 @@
+// One expense: edit, delete (explicit confirmation, AT-036), the sync
+// choices after a refusal (spec 6.2–6.3: Try again / Keep mine / Use
+// latest) and the bill photo's own status (spec 9.1).
+import React, { useEffect, useRef, useState } from 'react';
+import { Image, View } from 'react-native';
+import { ConfirmSheet, Sheet } from '../../components/Sheet';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Body, Button, Notice } from '../../components/ui';
+import { retryReceipt } from '../../data/receipts';
+import type { ExpenseView, LocalReceipt, OutboxRow } from '../../data/repo';
+import { cloudErrorMessage } from '../../data/session';
+import { BUILT_IN_CATEGORIES } from '../../domain/categories';
+import { formatMoney } from '../../domain/money';
+import type { ParticipantDoc } from '../../domain/schema';
+import { useAppData } from '../app/AppData';
+import { entryFromExpense, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
+import { ExpenseForm, type ExpenseFormHandle } from './ExpenseForm';
+import { PhotoSheet } from './PhotoSheet';
+import { PickSheet } from './PickSheet';
+
+const CATEGORY_OPTIONS = BUILT_IN_CATEGORIES.map((c) => ({ key: c.id, label: c.label }));
+
+export function ExpenseSheet({
+  view,
+  ctx,
+  payers,
+  today,
+  readOnly,
+  onClose,
+}: {
+  view: ExpenseView;
+  ctx: EntryContext;
+  payers: readonly ParticipantDoc[];
+  today: string;
+  readOnly: boolean;
+  onClose: () => void;
+}) {
+  const app = useAppData();
+  const e = view.expense;
+  const [mode, setMode] = useState<'view' | 'edit' | 'confirm-delete' | 'confirm-latest' | 'category' | 'photo'>('view');
+  const [state, setState] = useState<EntryState>(() => entryFromExpense(e));
+  const [errors, setErrors] = useState<EntryError[]>([]);
+  const [newReceipt, setNewReceipt] = useState<LocalReceipt | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [attentionOp, setAttentionOp] = useState<OutboxRow | null>(null);
+  const [photo, setPhoto] = useState<{ url: string; headers?: Record<string, string> } | null>(null);
+  // One operation id per edit/delete started from this sheet (AT-033).
+  const opId = useRef(app.deps.uuid());
+  const form = useRef<ExpenseFormHandle>(null);
+
+  // The refused operation behind "Needs attention", for Try again / Use latest.
+  useEffect(() => {
+    if (view.status !== 'NEEDS_ATTENTION' || !app.uid) return;
+    let live = true;
+    app.repo.listOperations(app.uid).then((ops) => {
+      if (live) setAttentionOp(ops.find((o) => o.entity_id === e.expenseId && o.state === 'NEEDS_ATTENTION') ?? null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [app.repo, app.uid, e.expenseId, view.status]);
+  const attention = view.status === 'NEEDS_ATTENTION' ? attentionOp : null;
+
+  async function act(work: () => Promise<unknown>, after: 'close' | 'view' = 'close') {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await work();
+      app.changed();
+      app.sync();
+      if (after === 'close') onClose();
+      else setMode('view');
+    } catch (err) {
+      setProblem((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function saveEdit() {
+    const receiptId = newReceipt?.receiptId ?? state.receiptId;
+    const r = validateEntry({ ...state, receiptId }, ctx, app.deps.now());
+    if (!r.ok) {
+      setErrors(r.errors);
+      form.current?.focus(r.first);
+      return;
+    }
+    const uid = app.uid!;
+    // An unchanged rate keeps its original entry time.
+    const expense = { ...r.expense, expenseId: e.expenseId, rateEnteredAt: e.rateEnteredAt };
+    act(() => app.repo.updateExpense(uid, expense, opId.current, newReceipt ?? undefined));
+  }
+
+  async function viewPhoto() {
+    setProblem(null);
+    const r = await app.actions.receiptUrl(e.groupId, view.receipt!.receiptId);
+    if (r.ok) setPhoto(r.value);
+    else setProblem(cloudErrorMessage(r.code));
+  }
+
+  if (mode === 'confirm-delete') {
+    return (
+      <ConfirmSheet
+        visible
+        testID="confirm-delete"
+        title={`Delete “${e.description}”?`}
+        message={`${formatMoney(e.convertedGroupAmountMinor, ctx.currencyCode)} comes off everyone's balances. Others see it as deleted once it uploads.`}
+        confirmLabel="Delete expense"
+        busy={busy}
+        onConfirm={() => act(() => app.repo.deleteExpense(app.uid!, e.groupId, e.expenseId, opId.current))}
+        onCancel={() => setMode('view')}
+      >
+        {problem ? <Notice tone="bad">{problem}</Notice> : null}
+      </ConfirmSheet>
+    );
+  }
+  if (mode === 'confirm-latest' && attention) {
+    return (
+      <ConfirmSheet
+        visible
+        testID="confirm-latest"
+        title="Use the latest version?"
+        message="Your change on this phone is discarded and the version everyone else sees is kept. This can't be undone."
+        confirmLabel="Discard my change"
+        cancelLabel="Keep my change"
+        busy={busy}
+        onConfirm={() => act(() => app.repo.useLatest(app.uid!, attention.client_operation_id))}
+        onCancel={() => setMode('view')}
+      />
+    );
+  }
+
+  const editing = mode === 'edit' || mode === 'category' || mode === 'photo';
+  const category = BUILT_IN_CATEGORIES.find((c) => c.id === e.categoryId)?.label ?? e.categoryId;
+  const payer = payers.find((p) => p.participantId === e.payerParticipantId)?.displayName ?? '?';
+  const conflict = attention?.last_error_code === 'CONFLICT';
+  const canEdit = !readOnly && !view.deleted;
+
+  return (
+    <>
+      <Sheet
+        visible={mode !== 'category' && mode !== 'photo'}
+        title={editing ? 'Edit expense' : e.description}
+        onClose={editing ? () => setMode('view') : onClose}
+        closeLabel={editing ? 'Cancel' : 'Close'}
+        testID="expense-sheet"
+        footer={
+          editing ? (
+            <Button title="Save changes" onPress={saveEdit} busy={busy} testID="edit-save" />
+          ) : canEdit ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              <Button title="Edit" tone="secondary" onPress={() => setMode('edit')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-edit" />
+              <Button title="Delete" tone="secondary" onPress={() => setMode('confirm-delete')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-delete" />
+            </View>
+          ) : null
+        }
+      >
+        {problem ? <Notice tone="bad">{problem}</Notice> : null}
+        {editing ? (
+          <ExpenseForm
+            ref={form}
+            state={{ ...state, receiptId: newReceipt?.receiptId ?? state.receiptId }}
+            onChange={(patch) => {
+              setState((s) => ({ ...s, ...patch }));
+              setErrors([]);
+            }}
+            errors={errors}
+            ctx={ctx}
+            payers={payers}
+            today={today}
+            onChangeCategory={() => setMode('category')}
+            photo={{
+              attached: !!(newReceipt || state.receiptId),
+              onAdd: () => setMode('photo'),
+              onRemove: () => {
+                setNewReceipt(null);
+                setState((s) => ({ ...s, receiptId: null }));
+              },
+            }}
+            testID="edit"
+          />
+        ) : (
+          <>
+            <Body style={{ fontSize: 24, fontWeight: '800' }}>{formatMoney(e.convertedGroupAmountMinor, ctx.currencyCode)}</Body>
+            <Body muted>{`Paid by ${payer} · ${e.expenseDate} · ${category}`}</Body>
+            <StatusBadge status={view.status} />
+            {view.deleted ? <Notice tone="warn">Deleted on this phone; waiting to upload.</Notice> : null}
+            {view.status === 'NEEDS_ATTENTION' ? (
+              <Notice tone="bad">
+                <Body small>{view.reason ?? 'The server did not accept this change.'}</Body>
+                {attention ? (
+                  <View style={{ gap: 8 }}>
+                    <Button
+                      title={conflict ? 'Keep mine (send it again)' : 'Try again'}
+                      tone="secondary"
+                      busy={busy}
+                      onPress={() => act(() => app.repo.retryOperation(app.uid!, attention.client_operation_id, { rebase: conflict }), 'view')}
+                      testID="attention-retry"
+                    />
+                    <Button title="Use latest" tone="secondary" onPress={() => setMode('confirm-latest')} testID="attention-latest" />
+                  </View>
+                ) : null}
+              </Notice>
+            ) : null}
+            {view.receipt ? (
+              <View style={{ gap: 8 }}>
+                {view.receipt.status === 'READY' ? (
+                  photo ? (
+                    <Image
+                      source={{ uri: photo.url, headers: photo.headers }}
+                      accessibilityLabel={`Bill photo for ${e.description}`}
+                      style={{ width: '100%', aspectRatio: 3 / 4, borderRadius: 12 }}
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <Button title="View bill photo" tone="secondary" onPress={viewPhoto} testID="photo-view" />
+                  )
+                ) : view.receipt.status === 'FAILED' ? (
+                  <Notice tone="bad">
+                    <Body small>{`Photo failed: ${view.receipt.reason ?? 'it could not be uploaded.'}`}</Body>
+                    {view.receipt.onThisPhone ? (
+                      <Button
+                        title="Try the photo again"
+                        tone="secondary"
+                        onPress={() => act(() => retryReceipt(app.db, app.uid!, view.receipt!.receiptId, app.deps.now()), 'view')}
+                      />
+                    ) : null}
+                  </Notice>
+                ) : (
+                  <Notice tone="warn">
+                    {view.receipt.onThisPhone ? '↑ Photo waiting to upload from this phone.' : 'Photo not uploaded yet by the phone that took it.'}
+                  </Notice>
+                )}
+              </View>
+            ) : null}
+          </>
+        )}
+      </Sheet>
+      <PickSheet
+        visible={mode === 'category'}
+        title="Pick a category"
+        options={CATEGORY_OPTIONS}
+        selectedKey={state.chosenCategoryId}
+        onPick={(key) => setState((s) => ({ ...s, chosenCategoryId: key }))}
+        onClose={() => setMode('edit')}
+      />
+      <PhotoSheet visible={mode === 'photo'} onClose={() => setMode('edit')} onAttached={setNewReceipt} />
+    </>
+  );
+}

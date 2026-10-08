@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { SectionList, ScrollView, View, Text, Pressable } from 'react-native';
-import { useT } from '../theme';
+import { useT } from '../theme/legacy';
 import { Chip } from '../ui';
 import { CATS, catOf } from '../categories';
 import { money, dayLabel } from '../calc';

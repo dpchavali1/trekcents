@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, View, Text, ScrollView, TextInput, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useT } from './theme';
+import { useT } from './theme/legacy';
 import { Btn, Chip, Label, Field, Row, DateStepper } from './ui';
 import BillPicker from './BillPicker';
 import BillImage from './BillImage';

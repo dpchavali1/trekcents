@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, Text, View, TextInput } from 'react-native';
-import { useT } from './theme';
+import { useT } from './theme/legacy';
 import { todayStr, shiftDay, dayLabel } from './calc';
 
 export function Btn({ title, onPress, kind = 'primary', disabled, style }) {

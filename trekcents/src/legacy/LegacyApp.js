@@ -1,13 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { BackHandler } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ThemeProvider } from './src/theme';
-import { loadGroups, rememberGroup, forgetGroup } from './src/store';
-import Home from './src/screens/Home';
-import NewGroup from './src/screens/NewGroup';
-import JoinGroup from './src/screens/JoinGroup';
-import GroupScreen from './src/screens/GroupScreen';
+import { ThemeProvider } from '../theme/legacy';
+import { loadGroups, rememberGroup, forgetGroup } from '../store';
+import Home from '../screens/Home';
+import NewGroup from '../screens/NewGroup';
+import JoinGroup from '../screens/JoinGroup';
+import GroupScreen from '../screens/GroupScreen';
 
 function Root() {
   const [groups, setGroups] = useState([]);
@@ -41,13 +40,13 @@ function Root() {
   );
 }
 
-export default function App() {
+// The V1 app, kept unchanged behind Home's "Groups from the earlier version"
+// until the T12 migration and cutover (docs/V2_PHASE0_PLAN.md §6).
+export default function LegacyApp() {
   return (
-    <SafeAreaProvider>
-      <ThemeProvider>
-        <StatusBar style="auto" />
-        <Root />
-      </ThemeProvider>
-    </SafeAreaProvider>
+    <ThemeProvider>
+      <StatusBar style="auto" />
+      <Root />
+    </ThemeProvider>
   );
 }

@@ -1,0 +1,143 @@
+// "New group" sheet (spec 3.1). Online only; the result is shown only after
+// the server created it. The draft ids live as long as the sheet, so a
+// retry after a timeout replays the same request (no duplicate group).
+import React, { useRef, useState } from 'react';
+import { Text, View, type TextInput } from 'react-native';
+import { Sheet } from '../../components/Sheet';
+import { Button, Chip, ChipRow, ErrorText, Field, Notice } from '../../components/ui';
+import { createGroupRequest, newCreateGroupDraft, type CreateGroupDraft } from '../../data/groupActions';
+import { cloudErrorMessage } from '../../data/session';
+import { PINNED_CURRENCIES } from '../../domain/currencies';
+import { LIMITS } from '../../domain/groupCommands';
+import { type as fontSize, useTheme } from '../../theme';
+import { useAppData } from '../app/AppData';
+import { validateGroupForm, type GroupFormErrors } from './validateGroupForm';
+
+const START_SLOTS = 3;
+
+export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boolean; onClose: () => void; onCreated: (groupId: string) => void }) {
+  const app = useAppData();
+  const t = useTheme();
+  const [name, setName] = useState('');
+  const [currency, setCurrency] = useState<string>('INR');
+  const [names, setNames] = useState<string[]>(Array(START_SLOTS).fill(''));
+  const [me, setMe] = useState<number | null>(null);
+  const [errors, setErrors] = useState<GroupFormErrors>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const draft = useRef<CreateGroupDraft | null>(null);
+  const nameRef = useRef<TextInput>(null);
+  const firstPersonRef = useRef<TextInput>(null);
+
+  function reset() {
+    setName('');
+    setCurrency('INR');
+    setNames(Array(START_SLOTS).fill(''));
+    setMe(null);
+    setErrors({});
+    setFailure(null);
+    draft.current = null;
+  }
+
+  async function submit() {
+    const e = validateGroupForm(name, names);
+    setErrors(e);
+    setFailure(null);
+    if (e.name) return nameRef.current?.focus();
+    if (e.people) return firstPersonRef.current?.focus();
+    // Slots map to stable participant ids; empty slots are dropped.
+    const slots = names.map((n, i) => ({ n: n.trim(), i })).filter((s) => s.n);
+    // Same operation and group id for every attempt from this sheet; only
+    // new name slots get new ids.
+    if (!draft.current) draft.current = newCreateGroupDraft(app.deps, names.length);
+    while (draft.current.participantIds.length < names.length) draft.current.participantIds.push(app.deps.uuid());
+    const d = draft.current;
+    const picked: CreateGroupDraft = { ...d, participantIds: slots.map((s) => d.participantIds[s.i]) };
+    const meIndex = me === null ? undefined : slots.findIndex((s) => s.i === me);
+    const req = createGroupRequest(
+      picked,
+      {
+        name: name.trim(),
+        currencyCode: currency,
+        names: slots.map((s) => s.n),
+        meIndex: meIndex === -1 ? undefined : meIndex,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      },
+      new Date(app.deps.now()),
+    );
+    setBusy(true);
+    const r = await app.actions.createGroup(req);
+    setBusy(false);
+    if (!r.ok) {
+      setFailure(cloudErrorMessage(r.code));
+      return;
+    }
+    app.adoptUid(r.value.uid);
+    reset();
+    onCreated(r.value.groupId);
+  }
+
+  return (
+    <Sheet
+      visible={visible}
+      title="New group"
+      onClose={onClose}
+      testID="create-group"
+      footer={
+        <>
+          {failure ? <Notice tone="bad">{failure}</Notice> : null}
+          <Button title="Create group" onPress={submit} busy={busy} testID="create-group-submit" />
+        </>
+      }
+    >
+      <Field
+        ref={nameRef}
+        label="Group name"
+        value={name}
+        onChangeText={setName}
+        placeholder="Goa weekend"
+        maxLength={LIMITS.groupName + 10}
+        error={errors.name}
+        testID="group-name"
+        returnKeyType="next"
+      />
+      <View style={{ gap: 8 }}>
+        <Text style={{ color: t.ink2, fontSize: fontSize.small, fontWeight: '700' }}>Currency for totals</Text>
+        <ChipRow>
+          {PINNED_CURRENCIES.map((c) => (
+            <Chip key={c} label={c} selected={currency === c} onPress={() => setCurrency(c)} testID={`currency-${c}`} />
+          ))}
+        </ChipRow>
+        <Text style={{ color: t.ink2, fontSize: fontSize.small }}>
+          Every total is in this currency. You can’t change it later.
+        </Text>
+      </View>
+      <View style={{ gap: 10 }}>
+        <Text style={{ color: t.ink2, fontSize: fontSize.small, fontWeight: '700' }}>Who shares costs?</Text>
+        {names.map((n, i) => (
+          <View key={i} style={{ gap: 6 }}>
+            <Field
+              ref={i === 0 ? firstPersonRef : undefined}
+              label={`Person ${i + 1}`}
+              value={n}
+              onChangeText={(v) => setNames((all) => all.map((x, j) => (j === i ? v : x)))}
+              placeholder={i === 0 ? 'Your name' : 'Name'}
+              maxLength={LIMITS.participantName + 10}
+              testID={`person-${i}`}
+            />
+            {n.trim() ? (
+              <ChipRow>
+                <Chip label="This is me" selected={me === i} onPress={() => setMe(me === i ? null : i)} testID={`me-${i}`} />
+              </ChipRow>
+            ) : null}
+          </View>
+        ))}
+        {errors.people ? <ErrorText>{errors.people}</ErrorText> : null}
+        {names.length < LIMITS.participants ? (
+          <Button title="+ Add another name" tone="secondary" onPress={() => setNames((all) => [...all, ''])} testID="add-name" />
+        ) : null}
+        <Text style={{ color: t.ink2, fontSize: fontSize.small }}>You can add people who join later from the group.</Text>
+      </View>
+    </Sheet>
+  );
+}

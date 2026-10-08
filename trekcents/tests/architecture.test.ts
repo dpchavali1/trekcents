@@ -15,7 +15,7 @@ function sources(dir: string): string[] {
   });
 }
 
-const APP_SOURCES = [...sources(join(ROOT, 'src')), join(ROOT, 'App.js'), join(ROOT, 'index.js')];
+const APP_SOURCES = sources(join(ROOT, 'src'));
 const STORAGE_SDK = /(?:from\s+|require\(\s*|import\(\s*)['"](?:firebase|@firebase)\/storage['"]/;
 
 test('AT-041: no app code loads the Firebase JS Storage SDK', () => {
@@ -38,4 +38,15 @@ test('AT-041: receipts upload through expo-file-system to a server-issued target
   const src = readFileSync(join(ROOT, 'src/data/receiptFiles.ts'), 'utf8');
   expect(src).toMatch(/from 'expo-file-system'/);
   expect(src).toMatch(/\.upload\(reachable\(target\.url\), \{ httpMethod: target\.method, headers: target\.headers \}\)/);
+});
+
+// T09 / spec 2.2: only two top-level screens (Home, Group) and no tabs.
+// join/[token] only redirects to Home; legacy is the V1 app until cutover.
+test('T09: routes are Home and Group only, and nothing uses tabs', () => {
+  const routes = sources(join(ROOT, 'src/app')).map((f) => f.slice(join(ROOT, 'src/app').length + 1)).sort();
+  expect(routes).toEqual(['_layout.tsx', 'group/[id].tsx', 'index.tsx', 'join/[token].tsx', 'legacy.tsx']);
+  expect(readFileSync(join(ROOT, 'src/app/join/[token].tsx'), 'utf8')).toMatch(/<Redirect href=\{\{ pathname: '\/'/);
+  const V2 = APP_SOURCES.filter((f) => !/\/src\/(screens|tabs|legacy)\//.test(f));
+  const TABS = /(?:from\s+|require\(\s*)['"](?:@react-navigation\/(?:bottom|material-top)-tabs|expo-router\/(?:unstable-native-)?tabs)['"]|\bTabs\b/;
+  expect(V2.filter((f) => TABS.test(readFileSync(f, 'utf8')))).toEqual([]);
 });

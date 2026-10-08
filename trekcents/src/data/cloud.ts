@@ -12,6 +12,7 @@ import {
   signInAnonymously,
   type Auth,
 } from 'firebase/auth';
+import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions } from 'firebase/functions';
 import { firebaseConfig as productionConfig } from '../firebaseConfig';
 import type { Call } from './expenseTransport';
@@ -54,6 +55,8 @@ interface Cloud {
   app: FirebaseApp;
   auth: Auth;
   functions: Functions;
+  // Read path only (./listeners); every write goes through a callable.
+  firestore: Firestore;
 }
 
 let cloud: Cloud | null | undefined;
@@ -70,11 +73,13 @@ export function getCloud(): Cloud | null {
   const auth = initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
   // Same region as the callables (functions/src/index.ts).
   const functions = getFunctions(app, 'asia-south1');
+  const firestore = getFirestore(app);
   if (env === 'emulator') {
     connectAuthEmulator(auth, `http://${emulatorHost()}:9099`, { disableWarnings: true });
     connectFunctionsEmulator(functions, emulatorHost(), 5001);
+    connectFirestoreEmulator(firestore, emulatorHost(), 8181); // firebase.json
   }
-  return (cloud = { env, app, auth, functions });
+  return (cloud = { env, app, auth, functions, firestore });
 }
 
 export function cloudSessionDeps(): SessionDeps | null {

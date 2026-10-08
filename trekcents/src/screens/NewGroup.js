@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, View, Text, KeyboardAvoidingView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useT } from '../theme';
+import { useT } from '../theme/legacy';
 import { Btn, Chip, Label, Field, Row } from '../ui';
 import { createGroup, withTimeout, configured } from '../firebase';
 import { makeCode, rememberGroup } from '../store';

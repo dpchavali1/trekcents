@@ -1,0 +1,78 @@
+// Group overview as display rows (spec 2.4, 5.2, 5.4). All money comes from
+// domain/settle; this only attaches names, orders rows and computes bar
+// widths for the charts.
+import { BUILT_IN_CATEGORIES } from '../../domain/categories';
+import { compareDates, type LocalDate } from '../../domain/dates';
+import type { ParticipantDoc } from '../../domain/schema';
+import { suggestTransfers, type GroupSummary } from '../../domain/settle';
+
+export interface PersonRow {
+  participantId: string;
+  name: string;
+  paidMinor: number;
+  shareMinor: number;
+  balanceMinor: number;
+}
+
+export interface TransferRow {
+  from: string;
+  to: string;
+  amountMinor: number;
+}
+
+export interface BarRow {
+  key: string;
+  label: string;
+  minor: number;
+  fraction: number; // of the largest bar, 0–1
+}
+
+export interface Dashboard {
+  totalMinor: number;
+  peopleCount: number;
+  transfers: TransferRow[];
+  people: PersonRow[];
+  byCategory: BarRow[];
+  byDay: BarRow[];
+  lateJoiners: { name: string; from: LocalDate }[];
+}
+
+const categoryLabel = (id: string, custom: ReadonlyMap<string, string>) =>
+  BUILT_IN_CATEGORIES.find((c) => c.id === id)?.label ?? custom.get(id) ?? id;
+
+function bars(entries: [string, string, number][]): BarRow[] {
+  const max = Math.max(1, ...entries.map((e) => e[2]));
+  return entries.map(([key, label, minor]) => ({ key, label, minor, fraction: minor / max }));
+}
+
+export function buildDashboard(
+  summary: GroupSummary,
+  participants: readonly ParticipantDoc[],
+  accountingStartDate: LocalDate,
+  customCategories: ReadonlyMap<string, string> = new Map(),
+): Dashboard {
+  const name = (id: string) => participants.find((p) => p.participantId === id)?.displayName ?? '?';
+  const people = [...summary.people.entries()]
+    .map(([participantId, t]) => ({ participantId, name: name(participantId), ...t }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.participantId.localeCompare(b.participantId));
+  return {
+    totalMinor: summary.totalMinor,
+    peopleCount: participants.filter((p) => p.isActive).length,
+    transfers: suggestTransfers(summary.people).map((t) => ({
+      from: name(t.fromParticipantId),
+      to: name(t.toParticipantId),
+      amountMinor: t.amountMinor,
+    })),
+    people,
+    byCategory: bars(
+      [...summary.byCategoryMinor.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([id, minor]) => [id, categoryLabel(id, customCategories), minor]),
+    ),
+    byDay: bars([...summary.byDateMinor.entries()].sort((a, b) => compareDates(a[0], b[0])).map(([d, minor]) => [d, d, minor])),
+    lateJoiners: participants
+      .filter((p) => p.joiningPolicy === 'PROSPECTIVE' && compareDates(p.effectiveFromDate, accountingStartDate) > 0)
+      .map((p) => ({ name: p.displayName, from: p.effectiveFromDate }))
+      .sort((a, b) => compareDates(a.from, b.from) || a.name.localeCompare(b.name)),
+  };
+}

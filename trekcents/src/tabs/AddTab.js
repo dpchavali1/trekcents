@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, View, Text, TextInput, Pressable } from 'react-native';
-import { useT } from '../theme';
+import { useT } from '../theme/legacy';
 import { Btn, Chip, Card, Label, Field, Row, DateStepper } from '../ui';
 import BillPicker from '../BillPicker';
 import { CATS, catOf, detect } from '../categories';

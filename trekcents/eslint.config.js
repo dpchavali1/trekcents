@@ -4,16 +4,17 @@ const expoConfig = require('eslint-config-expo/flat');
 const globals = require('globals');
 
 module.exports = defineConfig([
-  globalIgnores(['dist/*', 'node_modules/*']),
+  // functions/lib is the gitignored esbuild output of functions/src.
+  globalIgnores(['dist/*', 'node_modules/*', 'functions/lib/*']),
   expoConfig,
   {
-    files: ['tests/**/*.mjs'],
+    files: ['tests/**/*.mjs', 'tests/emulator/*.js'],
     languageOptions: { globals: globals.node },
   },
   {
     // AT-041 / spec 7.1: Firebase JS Storage uploads are unsupported on React
     // Native. Receipts go through src/data/receiptFiles.ts (ADR-003).
-    files: ['src/**/*.{js,jsx,ts,tsx}', 'App.js', 'index.js'],
+    files: ['src/**/*.{js,jsx,ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',

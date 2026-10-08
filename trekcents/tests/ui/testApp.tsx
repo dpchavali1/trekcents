@@ -1,0 +1,64 @@
+// Renders real screens over the real SQLite repo (node:sqlite harness), with
+// the cloud and native-only modules replaced. Import this file first.
+import React, { useMemo, useState, type ReactNode } from 'react';
+import { createGroupActions } from '../../src/data/groupActions';
+import { createGroupStore } from '../../src/data/groups';
+import { createRepo } from '../../src/data/repo';
+import type { SessionDeps } from '../../src/data/session';
+import { AppDataTestProvider, type AppData } from '../../src/features/app/AppData';
+import { ThemeProvider } from '../../src/theme';
+import { openTestDb, seedGroup, testDeps, type TestDb } from '../data/harness';
+
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
+}));
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('../../src/data/cloud', () => ({
+  getCloud: () => null,
+  cloudCall: () => null,
+  cloudSessionDeps: () => null,
+  selectedEnv: () => 'emulator',
+  emulatorHost: () => '127.0.0.1',
+}));
+jest.mock('../../src/data/native', () => ({}));
+// Covered against the emulator in tests/emulator/listeners.test.ts.
+jest.mock('../../src/data/listeners', () => ({ startListeners: jest.fn() }));
+jest.mock('../../src/data/receiptFiles', () => ({
+  prepareReceipt: jest.fn(),
+  ReceiptTooLargeError: class extends Error {},
+  uploadReceiptFile: jest.fn(),
+  nativeReceiptFiles: {},
+}));
+
+export interface Harness {
+  db: TestDb;
+  app: Omit<AppData, 'version' | 'changed'>;
+  wrapper: (props: { children: ReactNode }) => React.JSX.Element;
+}
+
+export async function makeApp(opts: { call?: (name: string, data: unknown) => Promise<unknown>; role?: 'owner' | 'editor' | 'viewer' } = {}): Promise<Harness> {
+  const db = await openTestDb();
+  const deps = testDeps();
+  const repo = createRepo(db, deps);
+  const groups = createGroupStore(db, repo, deps);
+  await seedGroup(repo);
+  await groups.upsertMembership('u1', 'g1', opts.role ?? 'owner', false);
+  const session: SessionDeps = { currentUid: async () => 'u1', signInAnonymously: async () => 'u1' };
+  const actions = createGroupActions({ session, call: opts.call ?? null, repo, groups, now: deps.now });
+  const app = { db, repo, groups, actions, deps, uid: 'u1', adoptUid: () => undefined, sync: () => undefined, cloudConfigured: true };
+
+  // Bumps `version` like the real provider, so screens re-read SQLite.
+  function Wrapper({ children }: { children: ReactNode }) {
+    const [version, setVersion] = useState(0);
+    const value = useMemo<AppData>(() => ({ ...app, version, changed: () => setVersion((v) => v + 1) }), [version]);
+    return (
+      <ThemeProvider scheme="light">
+        <AppDataTestProvider value={value}>{children}</AppDataTestProvider>
+      </ThemeProvider>
+    );
+  }
+  return { db, app, wrapper: Wrapper };
+}

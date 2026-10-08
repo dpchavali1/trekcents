@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, Image, Pressable, Modal, ActivityIndicator } from 'react-native';
-import { useT } from './theme';
+import { useT } from './theme/legacy';
 import { getBill } from './firebase';
 
 // Loads a bill photo on demand, shows a small preview, and opens it full screen on tap.
