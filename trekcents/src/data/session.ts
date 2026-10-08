@@ -1,0 +1,78 @@
+// Cloud-only actions (create/join a group, spec 3.1) need network and a
+// signed-in user. This wrapper reports success only when the server call
+// resolves, never on a timeout or a queued write (AT-037). Firebase-free
+// so it can be unit tested; device wiring is in ./cloud.
+import type { CommandErrorCode } from '../domain/commandErrors';
+import { isCommandErrorCode } from '../domain/commandErrors';
+
+export type CloudResult<T> = { ok: true; value: T } | { ok: false; code: CommandErrorCode };
+
+export interface SessionDeps {
+  // Must wait for persisted auth to load; a premature null would mint a
+  // new anonymous uid and orphan the old uid's group access.
+  currentUid(): Promise<string | null>;
+  signInAnonymously(): Promise<string>;
+}
+
+// Firebase Auth and Functions error codes that mean "couldn't reach the server".
+const NETWORK_CODES = new Set([
+  'auth/network-request-failed',
+  'functions/unavailable',
+  'functions/deadline-exceeded',
+  'unavailable',
+  'deadline-exceeded',
+]);
+
+export function toCommandErrorCode(e: unknown): CommandErrorCode {
+  const err = e as { code?: unknown; details?: { code?: unknown } } | null;
+  if (isCommandErrorCode(err?.details?.code)) return err.details.code;
+  if (typeof err?.code === 'string') {
+    if (NETWORK_CODES.has(err.code)) return 'OFFLINE';
+    if (err.code.startsWith('auth/') || err.code.endsWith('unauthenticated')) return 'AUTH_REQUIRED';
+  }
+  throw e; // unknown failure: let the caller's error boundary see it, don't relabel it
+}
+
+export async function ensureSession(deps: SessionDeps | null): Promise<CloudResult<string>> {
+  if (!deps) return { ok: false, code: 'NOT_CONFIGURED' };
+  const uid = await deps.currentUid();
+  if (uid) return { ok: true, value: uid };
+  try {
+    return { ok: true, value: await deps.signInAnonymously() };
+  } catch (e) {
+    return { ok: false, code: toCommandErrorCode(e) };
+  }
+}
+
+export async function runCloudCommand<T>(
+  deps: SessionDeps | null,
+  call: (uid: string) => Promise<T>,
+): Promise<CloudResult<T>> {
+  const session = await ensureSession(deps);
+  if (!session.ok) return session;
+  try {
+    return { ok: true, value: await call(session.value) };
+  } catch (e) {
+    return { ok: false, code: toCommandErrorCode(e) };
+  }
+}
+
+// English for now; T11 moves these into i18n.
+export function cloudErrorMessage(code: CommandErrorCode): string {
+  switch (code) {
+    case 'OFFLINE':
+      return "You're offline. Creating or joining a group needs internet. Nothing was created. Your existing groups still work offline.";
+    case 'AUTH_REQUIRED':
+      return "We couldn't sign you in, so nothing was created. Check your connection and try again.";
+    case 'NOT_CONFIGURED':
+      return 'Cloud groups are not set up in this build.';
+    case 'ACCESS_DENIED':
+      return "This group isn't available to you.";
+    case 'ACCESS_REVOKED':
+      return 'Your access to this group was removed.';
+    case 'ROLE_FORBIDDEN':
+      return "Your role in this group can't do that.";
+    case 'INVALID_ARGUMENT':
+      return 'Something in the request was not valid.';
+  }
+}

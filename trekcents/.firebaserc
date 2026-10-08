@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "default": "demo-trekcents",
+    "staging": "trekcents-staging",
+    "production": "trekcents"
+  }
+}

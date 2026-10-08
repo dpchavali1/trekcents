@@ -146,3 +146,26 @@ Change `version` in `app.json`, run the two `build` commands again, and upload t
 - **"Could not create the group":** check the phone's internet, that Firestore exists, and that the rules from step 1.5 are published.
 - **Expenses fail to save with a permissions error:** the published rules are missing or have been edited. Re-paste `firestore.rules`.
 - **Camera does not open on Android or iOS:** allow camera access in the phone's Settings for the app. The app offers an "Open Settings" button when permission is denied.
+
+## V2 backend (in development, not live)
+
+V2 groups use Firebase Auth (anonymous), Cloud Functions and Cloud Storage. None of it is deployed yet. Each environment is selected explicitly; `.firebaserc` defaults to `demo-trekcents`, which only exists in the emulator, so a bare `firebase deploy` reaches no real project.
+
+| Env | Firebase project | Region | Status |
+|---|---|---|---|
+| emulator | `demo-trekcents` | local | used by tests and dev builds (`EXPO_PUBLIC_FIREBASE_ENV=emulator`, the default in dev) |
+| staging | `trekcents-staging` | `asia-south1` (Functions) | **not created yet**, owner action |
+| production | `trekcents` | Firestore `asia-south1`, Functions `asia-south1` | V1 live; V2 deploy needs owner approval (Blaze, budget alerts) |
+
+**Run the emulator tests** (from `trekcents/`; needs Node 24 and JDK 21+):
+
+```bash
+npm ci && npm ci --prefix functions
+npm run test:emulator
+```
+
+The Firestore emulator uses port 8181, Auth 9099, Storage 9199, Functions 5001. On a physical phone set `EXPO_PUBLIC_FIREBASE_EMULATOR_HOST` to your computer's LAN IP (Android emulator: `10.0.2.2`).
+
+**Staging setup (owner):** create project `trekcents-staging` in the Firebase console, enable Anonymous sign-in, create Firestore in `asia-south1`, add a Web app, then send me its config so it goes into `STAGING_CONFIG` in `src/data/cloud.ts`. Deploy to staging only with an explicit project: `npx firebase deploy -P staging --only firestore:rules`. Storage and Functions need the Blaze plan, so `--only storage,functions` waits for your billing approval.
+
+**Production rules:** `firestore.rules` keeps the V1 block unchanged and adds V2 rules that deny everything except authorized V2 reads. Publishing it to production is safe for V1 phones, but is still done only with your go-ahead: `npx firebase deploy -P production --only firestore:rules`.

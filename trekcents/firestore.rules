@@ -53,5 +53,50 @@ service cloud.firestore {
         allow delete: if groupExists(code);
       }
     }
+
+    // ---- V2 (ADR-004) ----
+    // Reads need a signed-in user with a non-revoked access/{uid} doc.
+    // Every client write is denied; mutations go through Cloud Functions,
+    // which use the Admin SDK and run their own checks (functions/src/access.ts).
+    // A group that doesn't exist and one you can't access look the same.
+
+    function v2Access(groupId) {
+      return get(/databases/$(database)/documents/v2groups/$(groupId)/access/$(request.auth.uid));
+    }
+
+    function v2Member(groupId) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/v2groups/$(groupId)/access/$(request.auth.uid))
+        && v2Access(groupId).data.get('revokedAt', null) == null;
+    }
+
+    match /v2groups/{groupId} {
+      allow get: if v2Member(groupId);
+      allow list: if false;
+      allow write: if false;
+
+      // Shared group content, readable by owner, editor and viewer (spec 3.5).
+      match /{sub}/{docId} {
+        allow read: if sub in ['participants', 'expenses', 'categories', 'categoryOverrides',
+                               'ratePreferences', 'receipts']
+          && v2Member(groupId);
+        allow write: if false;
+      }
+
+      // Members see the member list. Anyone may read their own access doc,
+      // even after revocation, so the app can tell revoked from offline (AT-025).
+      match /access/{uid} {
+        allow get: if request.auth != null && request.auth.uid == uid;
+        allow read: if v2Member(groupId);
+        allow write: if false;
+      }
+      // invites, operations and audit fall through to default deny.
+    }
+
+    match /users/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+    // legacyMap and every other path: default deny.
   }
 }

@@ -25,12 +25,17 @@
     "test:node": "node --test tests/*.test.mjs",
     "test:jest": "jest --passWithNoTests",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test:emulator": "firebase emulators:exec --only auth,firestore,storage --project demo-trekcents \"jest -c jest.emulator.config.js --runInBand\""
   },
   "jest": {
     "preset": "jest-expo",
     "testMatch": [
       "<rootDir>/tests/**/*.test.ts"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "<rootDir>/tests/emulator/"
     ]
   },
   "engines": {
@@ -38,11 +43,13 @@
   },
   "private": true,
   "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
     "@types/jest": "29.5.14",
     "@types/node": "~26.6.4",
     "@types/react": "~19.2.4",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~57.0.2",
+    "firebase-tools": "15.33.0",
     "globals": "^17.13.0",
     "jest": "~29.7.0",
     "jest-expo": "~57.0.5",

@@ -43,3 +43,7 @@ yarn-error.*
 # downloaded project archive - do not commit ZIP into source repository
 TrekCents-GitHub-Ready.zip
 TrekCents-Firebase-Configured.zip
+
+# Firebase emulators
+*-debug.log
+.firebase/
