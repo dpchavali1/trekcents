@@ -1,6 +1,6 @@
 # ADR-004: V2 data model, access and coexistence with V1
 
-**Status:** Proposed (needs owner approval) · **Date:** 2026-10-08 · **Spec:** 3, 8.2, 9.1
+**Status:** Accepted by owner 2026-10-08 · **Date:** 2026-10-08 · **Spec:** 3, 8.2, 9.1
 
 ## Context
 The V1 rules allow `get` on every `groups/{code}` document with no auth, and V1 APKs depend on that until cutover. Any V2 document stored under `groups/` would be equally readable.

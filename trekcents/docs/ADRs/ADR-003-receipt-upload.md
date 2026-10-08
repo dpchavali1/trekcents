@@ -1,6 +1,6 @@
 # ADR-003: Receipt upload transport
 
-**Status:** Proposed (needs owner approval; deployment blocked on Blaze, owner gate 1) · **Date:** 2026-10-08 · **Spec:** 7.1
+**Status:** Accepted by owner 2026-10-08 (deployment still blocked on Blaze, owner gate 1) · **Date:** 2026-10-08 · **Spec:** 7.1
 
 ## Context
 The Firebase JS SDK does not support Cloud Storage uploads on React Native. V1 stores base64 JPEGs inside Firestore documents. That is close to the 1 MiB limit and is readable by anyone who has the group code.

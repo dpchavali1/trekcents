@@ -1,6 +1,6 @@
 # ADR-001: Offline storage, sync and auth persistence
 
-**Status:** Proposed (needs owner approval) · **Date:** 2026-10-08 · **Spec:** 6.1–6.4, 7.2, 8.1
+**Status:** Accepted by owner 2026-10-08 · **Date:** 2026-10-08 · **Spec:** 6.1–6.4, 7.2, 8.1
 
 ## Context
 The Firebase JS SDK on React Native has no persistent Firestore cache, and V1's `withTimeout()` reports unsaved writes as "will sync". V2 must survive app kill with no lost or duplicated expenses (TC-SYNC-001).
