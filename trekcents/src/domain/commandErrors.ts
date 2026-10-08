@@ -1,30 +1,30 @@
 // Stable error codes shared by the app and Cloud Functions (spec 7.2:
 // "return stable typed error codes"). Functions put the code in
 // HttpsError.details.code; the app maps codes to copy, never server text.
-export type CommandErrorCode =
-  | 'OFFLINE' // client-side only: no network for a cloud-only action
-  | 'AUTH_REQUIRED' // no signed-in user (or sign-in failed)
-  | 'NOT_CONFIGURED' // this build has no Firebase project for the env
-  | 'ACCESS_DENIED' // no access doc, or group does not exist (indistinguishable)
-  | 'ACCESS_REVOKED' // caller's access doc has revokedAt
-  | 'ROLE_FORBIDDEN' // caller's role can't perform this action
-  | 'INVALID_ARGUMENT';
+const CODES = [
+  'OFFLINE', // client-side only: no network for a cloud-only action
+  'AUTH_REQUIRED', // no signed-in user (or sign-in failed)
+  'NOT_CONFIGURED', // this build has no Firebase project for the env
+  'ACCESS_DENIED', // no access doc, or group does not exist (indistinguishable)
+  'ACCESS_REVOKED', // caller's access doc has revokedAt
+  'ROLE_FORBIDDEN', // caller's role can't perform this action
+  'INVALID_ARGUMENT',
+  'CONFLICT', // stale expectedRevision; details.server has the current version
+  'OPERATION_REUSED', // same operationId sent with a different request
+  'PAYER_BEFORE_JOIN', // details.date: the expense date that blocks the change (AT-007)
+  'LIMIT_REACHED', // per-group quota, e.g. participant count
+  'RATE_LIMITED',
+  'INVITE_INVALID', // unknown, expired, revoked or used up: one answer, nothing leaked
+] as const;
+
+export type CommandErrorCode = (typeof CODES)[number];
 
 export interface CommandErrorDetails {
   code: CommandErrorCode;
+  server?: { revision: number; doc: unknown };
+  date?: string;
 }
 
 export function isCommandErrorCode(v: unknown): v is CommandErrorCode {
-  return (
-    typeof v === 'string' &&
-    [
-      'OFFLINE',
-      'AUTH_REQUIRED',
-      'NOT_CONFIGURED',
-      'ACCESS_DENIED',
-      'ACCESS_REVOKED',
-      'ROLE_FORBIDDEN',
-      'INVALID_ARGUMENT',
-    ].includes(v)
-  );
+  return typeof v === 'string' && (CODES as readonly string[]).includes(v);
 }

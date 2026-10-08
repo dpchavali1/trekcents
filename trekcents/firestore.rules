@@ -93,6 +93,12 @@ service cloud.firestore {
       // invites, operations and audit fall through to default deny.
     }
 
+    // Home's "my groups": a collection-group query on access where uid == me.
+    // Only your own access docs match, so this lists nothing about others.
+    match /{path=**}/access/{uid} {
+      allow list: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+
     match /users/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow write: if false;

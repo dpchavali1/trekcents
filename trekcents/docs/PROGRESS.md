@@ -11,7 +11,8 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 | T03 | `v2/t03-categories` | Done (local) | jest 50/50 total; AT-014–018 (AT-018 UI half pending T09/T10) |
 | T04 | `v2/t04-local-store` | Done (local); device kill/relaunch not yet run | jest 79/79 total (29 new): AT-019/020/033/040/044 simulated on real SQLite files (node:sqlite) incl. kill mid-send; AT-039 moved to T05 (needs Auth); expo-doctor 21/21 |
 | T05 | `v2/t05-auth-rules` | Done (emulator); staging project not created (owner) | `npm run test:emulator` 23/23: AT-023/024/025 on Firestore+Storage rules and on the functions guard, AT-039 restart on the RN Auth build vs Auth emulator; AT-037 in jest (8 tests); jest 87/87 total; tsc ✓; lint 0 errors; functions build ✓ |
-| T06… | — | Not started | |
+| T06 | `v2/t06-groups-invites` | Done (emulator); not deployed | `npm run test:emulator` 60/60 (37 new): AT-004–009 server side and AT-043 on the commands with two users, plus a two-phone HTTP run through the Functions emulator (`callables.test.ts`); jest 92/92 (5 new parser tests); tsc ✓; lint 0 errors; functions build ✓; expo-doctor 21/21 |
+| T07… | — | Not started | |
 
 ## Notes for next session
 
@@ -33,3 +34,13 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 - ADR-001's `customConditions` idea doesn't work: `@firebase/auth` lists `types` first, so TS always gets the web typings. Used a shim instead (`src/types/firebase-auth-rn.d.ts`). Expo's base tsconfig already sets the condition, and Metro loads the RN build.
 - Emulators need **JDK 21** (`~/jdk21` exists locally: `export JAVA_HOME=~/jdk21/Contents/Home`). CI uses `actions/setup-java` 21.
 - `src/domain/categories.ts` replaces V1 `src/categories.js` only when T09/T10 wire it in; V1 file untouched.
+- **T06 outcomes for T07+:**
+  - Callables (asia-south1): `v2CreateGroup`, `v2AddParticipant`, `v2UpdateParticipant`, `v2RevokeAccess`, `v2CreateInvite`, `v2RevokeInvite`, `v2RedeemInvite`, `v2RedeemLegacyCode`. Handlers are `(db, ctx, data)` in `functions/src/{groups,invites}.ts`; request parsers are shared from `src/domain/groupCommands.ts`.
+  - Idempotency: `beginOperation()` in `functions/src/command.ts`. Call it first in the transaction and `commit(result, revision)` last. Only successes are stored; the same id with a different body gives `OPERATION_REUSED`. Expense commands should reuse it.
+  - T07 must check the payer-date rule against the participant doc **inside its transaction** (updateParticipant checks the other direction). Write `deletedAt: null` explicitly on expenses: the "active expenses" index only sees docs where the field exists.
+  - `createInvite` is online-only and not deduplicated: the plain token is never stored, so a retry makes a second invite.
+  - Rate limits (`rateLimits/{rule}_{subject}`): create group 20/day, invites 30/day per uid, joins 10/h per uid and 30/h per IP. Each counter is a single doc, so heavy concurrent bursts contend rather than pass.
+  - Re-admission: a revoked user can rejoin only on an owner's invite created after the revocation. A legacy code never undoes a revocation and never grants owner (AT-043; the owner claim is T12).
+  - Not done in T06: participant changes through the local outbox (participants-table overlay + transport) move to T10 with the Add-person sheet. The server side already takes `operationId`/`expectedRevision` and returns `{revision, doc}`. Role changes and participant claim/link flows are not built.
+  - Jest gotcha: a stray `~/node_modules/firebase-admin` shadowed the functions copy (two Timestamp classes). `jest.emulator.config.js` now pins `firebase-admin/{app,firestore}`.
+  - `test:emulator` now builds `functions/` and also starts the Functions emulator.

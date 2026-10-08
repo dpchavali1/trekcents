@@ -112,3 +112,49 @@ export interface OperationDoc {
   completedAt: Ts;
   status: 'DONE' | 'CONFLICT' | 'REJECTED';
 }
+
+// Stored on success only; replays of a known operationId return `result`.
+// Rejections are not stored, so a retry is re-evaluated (see docs/PROGRESS.md).
+export interface StoredOperationDoc extends OperationDoc {
+  result: unknown;
+}
+
+// invites/{inviteId}: server-only. The plain token is never stored (ADR-004 §6).
+export interface InviteDoc {
+  inviteId: string;
+  tokenHash: string; // sha256 hex of the token
+  role: 'editor' | 'viewer';
+  createdByUid: string;
+  createdAt: Ts;
+  expiresAt: Ts;
+  maxUses: number;
+  uses: number;
+  revokedAt?: Ts;
+}
+
+// legacyMap/{v1Code}: server-only (ADR-004 §7).
+export interface LegacyMapDoc {
+  groupId: string;
+  revokedAt?: Ts;
+}
+
+export type AuditType =
+  | 'GROUP_CREATED'
+  | 'PARTICIPANT_ADDED'
+  | 'PARTICIPANT_RENAMED'
+  | 'PARTICIPANT_JOIN_CHANGED'
+  | 'ACCESS_GRANTED'
+  | 'ACCESS_REVOKED'
+  | 'INVITE_CREATED'
+  | 'INVITE_REVOKED'
+  | 'LEGACY_REDEEMED';
+
+// audit/{auditId}: server-only. Never holds invite tokens or legacy codes.
+export interface AuditDoc {
+  type: AuditType;
+  actorUid: string;
+  at: Ts;
+  subjectId?: string;
+  before?: Record<string, unknown>;
+  after?: Record<string, unknown>;
+}

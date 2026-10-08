@@ -1,0 +1,105 @@
+/**
+ * @jest-environment node
+ */
+// End to end through the Functions emulator: two anonymous Auth-emulator
+// users act as two phones, calling the built callables (functions/lib) over
+// the callable HTTP protocol and reading back through Security Rules.
+import { randomUUID } from 'node:crypto';
+
+const PROJECT = 'demo-trekcents';
+const FN = `http://127.0.0.1:5001/${PROJECT}/asia-south1`;
+
+interface User {
+  uid: string;
+  idToken: string;
+}
+
+async function anonymousUser(): Promise<User> {
+  const res = await fetch(
+    `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ returnSecureToken: true }) },
+  );
+  const body = (await res.json()) as { localId: string; idToken: string };
+  return { uid: body.localId, idToken: body.idToken };
+}
+
+async function call<T = Record<string, unknown>>(name: string, user: User | null, data: unknown) {
+  const res = await fetch(`${FN}/${name}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(user && { authorization: `Bearer ${user.idToken}` }) },
+    body: JSON.stringify({ data }),
+  });
+  const body = (await res.json()) as { result?: T; error?: { details?: { code: string } } };
+  if (body.error) return { ok: false as const, code: body.error.details?.code };
+  return { ok: true as const, value: body.result as T };
+}
+
+// Firestore REST as the signed-in user, so rules apply.
+async function readAs(user: User, path: string) {
+  const res = await fetch(
+    `http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/${PROJECT}/databases/(default)/documents/${path}`,
+    { headers: { authorization: `Bearer ${user.idToken}` } },
+  );
+  return { status: res.status, body: (await res.json()) as { documents?: { fields: Record<string, { stringValue?: string }> }[] } };
+}
+
+beforeAll(() => {
+  if (!process.env.FIREBASE_AUTH_EMULATOR_HOST) throw new Error('Run via npm run test:emulator');
+});
+
+test('two phones: create, invite, join, add a late joiner, both read it', async () => {
+  const [alice, bob, stranger] = await Promise.all([anonymousUser(), anonymousUser(), anonymousUser()]);
+  const groupId = randomUUID();
+
+  const created = await call('v2CreateGroup', alice, {
+    operationId: randomUUID(),
+    groupId,
+    name: 'Goa Weekend',
+    groupCurrencyCode: 'INR',
+    accountingTimeZone: 'Asia/Kolkata',
+    accountingStartDate: '2026-11-01',
+    participants: [
+      { participantId: 'pA', displayName: 'Asha' },
+      { participantId: 'pB', displayName: 'Bala' },
+    ],
+    creatorParticipantId: 'pA',
+  });
+  expect(created).toMatchObject({ ok: true, value: { revision: 1, doc: { name: 'Goa Weekend', createdByUid: alice.uid } } });
+
+  expect((await readAs(bob, `v2groups/${groupId}`)).status).toBe(403);
+  const invite = await call<{ token: string }>('v2CreateInvite', alice, { groupId });
+  expect(invite.ok).toBe(true);
+  const token = invite.ok ? invite.value.token : '';
+
+  expect(await call('v2RedeemInvite', bob, { token })).toEqual({
+    ok: true,
+    value: { groupId, role: 'editor', alreadyMember: false },
+  });
+  const added = await call('v2AddParticipant', bob, {
+    operationId: randomUUID(),
+    groupId,
+    participantId: 'pD',
+    displayName: 'Dev',
+    joiningPolicy: 'PROSPECTIVE',
+    effectiveFromDate: '2026-11-04',
+  });
+  expect(added).toMatchObject({ ok: true, value: { revision: 1, doc: { addedByUid: bob.uid } } });
+
+  for (const user of [alice, bob]) {
+    const { status, body } = await readAs(user, `v2groups/${groupId}/participants`);
+    expect(status).toBe(200);
+    const dates = Object.fromEntries(
+      body.documents!.map((d) => [d.fields.participantId.stringValue, d.fields.effectiveFromDate.stringValue]),
+    );
+    expect(dates).toEqual({ pA: '2026-11-01', pB: '2026-11-01', pD: '2026-11-04' });
+  }
+  expect((await readAs(stranger, `v2groups/${groupId}/participants`)).status).toBe(403);
+});
+
+test('typed error codes cross the wire (spec 7.2)', async () => {
+  const user = await anonymousUser();
+  expect(await call('v2RedeemInvite', null, { token: 'A'.repeat(22) })).toEqual({ ok: false, code: 'AUTH_REQUIRED' });
+  expect(await call('v2RedeemInvite', user, { token: 'A'.repeat(22) })).toEqual({ ok: false, code: 'INVITE_INVALID' });
+  expect(await call('v2AddParticipant', user, { groupId: 'nope' })).toEqual({ ok: false, code: 'INVALID_ARGUMENT' });
+  expect(await call('v2CreateInvite', user, { groupId: 'guessed-group' })).toEqual({ ok: false, code: 'ACCESS_DENIED' });
+});

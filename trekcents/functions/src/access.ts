@@ -10,8 +10,9 @@ export function commandError(
   status: FunctionsErrorCode,
   code: CommandErrorCode,
   message: string,
+  extra: Omit<CommandErrorDetails, 'code'> = {},
 ): HttpsError {
-  const details: CommandErrorDetails = { code };
+  const details: CommandErrorDetails = { code, ...extra };
   return new HttpsError(status, message, details);
 }
 

@@ -10,7 +10,18 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import {
+  collection,
+  collectionGroup,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
 import { ref, getBytes, uploadString } from 'firebase/storage';
 
 const G = 'group-a';
@@ -104,6 +115,14 @@ describe('AT-023 unauthenticated / guessed id / no leak', () => {
   test('a user can read only their own users/{uid}', async () => {
     await assertSucceeds(getDoc(doc(as('editor'), 'users/editor')));
     await assertFails(getDoc(doc(as('editor'), 'users/owner')));
+  });
+
+  test('Home lists only my own access docs across groups (collection-group)', async () => {
+    const mine = query(collectionGroup(as('editor'), 'access'), where('uid', '==', 'editor'));
+    expect((await assertSucceeds(getDocs(mine))).size).toBe(1);
+    await assertFails(getDocs(query(collectionGroup(as('editor'), 'access'), where('uid', '==', 'owner'))));
+    await assertFails(getDocs(collectionGroup(as('editor'), 'access')));
+    await assertFails(getDocs(collectionGroup(as('owner'), 'invites')));
   });
 });
 

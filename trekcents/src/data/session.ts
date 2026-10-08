@@ -74,5 +74,17 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return "Your role in this group can't do that.";
     case 'INVALID_ARGUMENT':
       return 'Something in the request was not valid.';
+    case 'CONFLICT':
+      return 'Someone else changed this first. Review the latest version.';
+    case 'OPERATION_REUSED':
+      return 'This change clashed with an earlier one. Try again.';
+    case 'PAYER_BEFORE_JOIN':
+      return 'This person paid for something before that date. Change that expense first.';
+    case 'LIMIT_REACHED':
+      return 'This group has reached its limit.';
+    case 'RATE_LIMITED':
+      return 'Too many attempts. Wait a little and try again.';
+    case 'INVITE_INVALID':
+      return 'This invite has expired or was turned off. Ask the organizer for a new invite.';
   }
 }

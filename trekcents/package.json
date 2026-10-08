@@ -26,7 +26,7 @@
     "test:jest": "jest --passWithNoTests",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "test:emulator": "firebase emulators:exec --only auth,firestore,storage --project demo-trekcents \"jest -c jest.emulator.config.js --runInBand\""
+    "test:emulator": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,storage,functions --project demo-trekcents \"jest -c jest.emulator.config.js --runInBand\""
   },
   "jest": {
     "preset": "jest-expo",

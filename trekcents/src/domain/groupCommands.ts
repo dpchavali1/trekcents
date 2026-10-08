@@ -1,0 +1,263 @@
+// Request contract for group, participant, access and invite commands
+// (spec 3.1–3.5, 8.3). The app builds these and Cloud Functions re-validate
+// them with the same parsers: no unknown fields, bounded strings, ISO codes.
+import type { JoiningPolicy } from './allocate';
+import { isCurrencyCode } from './currencies';
+import { compareDates, isLocalDate, type LocalDate } from './dates';
+
+export const LIMITS = {
+  groupName: 60,
+  description: 200,
+  participantName: 40,
+  // Spec asks for at least 20; leave headroom for big family trips.
+  participants: 50,
+} as const;
+
+// Invites (spec 3.4): owners choose within the outer bounds; editors may
+// invite but only within the tighter "limited" bounds (spec 3.5).
+export const INVITE_LIMITS = {
+  owner: { maxUses: 50, maxTtlHours: 30 * 24 },
+  editor: { maxUses: 10, maxTtlHours: 7 * 24 },
+  defaultUses: 10,
+  defaultTtlHours: 7 * 24,
+} as const;
+
+export class ValidationError extends Error {
+  constructor(readonly field: string) {
+    super(`Invalid ${field}`);
+  }
+}
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const isId = (v: unknown): v is string => typeof v === 'string' && ID.test(v);
+
+type Rec = Record<string, unknown>;
+
+function record(v: unknown, keys: readonly string[], field = 'request'): Rec {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new ValidationError(field);
+  for (const k of Object.keys(v)) if (!keys.includes(k)) throw new ValidationError(`${field}.${k}`);
+  return v as Rec;
+}
+
+function id(r: Rec, k: string): string {
+  if (!isId(r[k])) throw new ValidationError(k);
+  return r[k];
+}
+
+function text(r: Rec, k: string, max: number): string {
+  const v = r[k];
+  if (typeof v !== 'string') throw new ValidationError(k);
+  const t = v.trim();
+  if (t.length < 1 || t.length > max) throw new ValidationError(k);
+  return t;
+}
+
+function optional<T>(r: Rec, k: string, parse: (r: Rec, k: string) => T): T | undefined {
+  return r[k] === undefined ? undefined : parse(r, k);
+}
+
+function date(r: Rec, k: string): LocalDate {
+  const v = r[k];
+  if (typeof v !== 'string' || !isLocalDate(v)) throw new ValidationError(k);
+  return v;
+}
+
+function int(r: Rec, k: string, min: number, max: number): number {
+  const v = r[k];
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) throw new ValidationError(k);
+  return v;
+}
+
+function oneOf<T extends string>(r: Rec, k: string, values: readonly T[]): T {
+  if (!values.includes(r[k] as T)) throw new ValidationError(k);
+  return r[k] as T;
+}
+
+export function isTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return tz.length <= 64;
+  } catch {
+    return false;
+  }
+}
+
+// ---- Requests ----
+
+export interface CreateGroupRequest {
+  operationId: string;
+  groupId: string;
+  name: string;
+  description?: string;
+  groupCurrencyCode: string;
+  accountingTimeZone: string;
+  accountingStartDate: LocalDate;
+  participants: { participantId: string; displayName: string }[];
+  // The creator's own participant, if they are one (spec 3.1: "creator can
+  // be participant or merely admin").
+  creatorParticipantId?: string;
+}
+
+export function parseCreateGroup(v: unknown): CreateGroupRequest {
+  const r = record(v, [
+    'operationId', 'groupId', 'name', 'description', 'groupCurrencyCode',
+    'accountingTimeZone', 'accountingStartDate', 'participants', 'creatorParticipantId',
+  ]);
+  const code = r.groupCurrencyCode;
+  if (typeof code !== 'string' || !isCurrencyCode(code)) throw new ValidationError('groupCurrencyCode');
+  const tz = r.accountingTimeZone;
+  if (typeof tz !== 'string' || !isTimeZone(tz)) throw new ValidationError('accountingTimeZone');
+  const list = r.participants;
+  if (!Array.isArray(list) || list.length < 1 || list.length > LIMITS.participants) {
+    throw new ValidationError('participants');
+  }
+  const participants = list.map((p, i) => {
+    const pr = record(p, ['participantId', 'displayName'], `participants.${i}`);
+    return { participantId: id(pr, 'participantId'), displayName: text(pr, 'displayName', LIMITS.participantName) };
+  });
+  const ids = new Set(participants.map((p) => p.participantId));
+  if (ids.size !== participants.length) throw new ValidationError('participants');
+  const creatorParticipantId = optional(r, 'creatorParticipantId', id);
+  if (creatorParticipantId !== undefined && !ids.has(creatorParticipantId)) {
+    throw new ValidationError('creatorParticipantId');
+  }
+  return {
+    operationId: id(r, 'operationId'),
+    groupId: id(r, 'groupId'),
+    name: text(r, 'name', LIMITS.groupName),
+    description: optional(r, 'description', (rr, k) => text(rr, k, LIMITS.description)),
+    groupCurrencyCode: code,
+    accountingTimeZone: tz,
+    accountingStartDate: date(r, 'accountingStartDate'),
+    participants,
+    creatorParticipantId,
+  };
+}
+
+export interface AddParticipantRequest {
+  operationId: string;
+  groupId: string;
+  participantId: string;
+  displayName: string;
+  joiningPolicy: JoiningPolicy;
+  // Ignored for RETROACTIVE: the server uses the group's accountingStartDate.
+  effectiveFromDate: LocalDate;
+}
+
+const POLICIES: readonly JoiningPolicy[] = ['PROSPECTIVE', 'RETROACTIVE'];
+
+export function parseAddParticipant(v: unknown): AddParticipantRequest {
+  const r = record(v, ['operationId', 'groupId', 'participantId', 'displayName', 'joiningPolicy', 'effectiveFromDate']);
+  return {
+    operationId: id(r, 'operationId'),
+    groupId: id(r, 'groupId'),
+    participantId: id(r, 'participantId'),
+    displayName: text(r, 'displayName', LIMITS.participantName),
+    joiningPolicy: oneOf(r, 'joiningPolicy', POLICIES),
+    effectiveFromDate: date(r, 'effectiveFromDate'),
+  };
+}
+
+export interface UpdateParticipantRequest {
+  operationId: string;
+  groupId: string;
+  participantId: string;
+  expectedRevision: number;
+  displayName?: string;
+  joiningPolicy?: JoiningPolicy;
+  effectiveFromDate?: LocalDate;
+}
+
+export function parseUpdateParticipant(v: unknown): UpdateParticipantRequest {
+  const r = record(v, [
+    'operationId', 'groupId', 'participantId', 'expectedRevision', 'displayName', 'joiningPolicy', 'effectiveFromDate',
+  ]);
+  const req: UpdateParticipantRequest = {
+    operationId: id(r, 'operationId'),
+    groupId: id(r, 'groupId'),
+    participantId: id(r, 'participantId'),
+    expectedRevision: int(r, 'expectedRevision', 1, Number.MAX_SAFE_INTEGER),
+    displayName: optional(r, 'displayName', (rr, k) => text(rr, k, LIMITS.participantName)),
+    joiningPolicy: optional(r, 'joiningPolicy', (rr, k) => oneOf(rr, k, POLICIES)),
+    effectiveFromDate: optional(r, 'effectiveFromDate', date),
+  };
+  if (req.displayName === undefined && req.joiningPolicy === undefined && req.effectiveFromDate === undefined) {
+    throw new ValidationError('request');
+  }
+  return req;
+}
+
+export interface RevokeAccessRequest {
+  operationId: string;
+  groupId: string;
+  targetUid: string;
+}
+
+export function parseRevokeAccess(v: unknown): RevokeAccessRequest {
+  const r = record(v, ['operationId', 'groupId', 'targetUid']);
+  // Firebase uids are up to 128 chars; anything else is not a uid.
+  if (typeof r.targetUid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(r.targetUid)) {
+    throw new ValidationError('targetUid');
+  }
+  return { operationId: id(r, 'operationId'), groupId: id(r, 'groupId'), targetUid: r.targetUid };
+}
+
+export type InviteRole = 'editor' | 'viewer';
+
+export interface CreateInviteRequest {
+  groupId: string;
+  role: InviteRole;
+  maxUses: number;
+  ttlHours: number;
+}
+
+export function parseCreateInvite(v: unknown): CreateInviteRequest {
+  const r = record(v, ['groupId', 'role', 'maxUses', 'ttlHours']);
+  const o = INVITE_LIMITS.owner;
+  return {
+    groupId: id(r, 'groupId'),
+    // Spec 3.4: editor unless the issuer picks viewer. Never owner.
+    role: r.role === undefined ? 'editor' : oneOf(r, 'role', ['editor', 'viewer'] as const),
+    maxUses: r.maxUses === undefined ? INVITE_LIMITS.defaultUses : int(r, 'maxUses', 1, o.maxUses),
+    ttlHours: r.ttlHours === undefined ? INVITE_LIMITS.defaultTtlHours : int(r, 'ttlHours', 1, o.maxTtlHours),
+  };
+}
+
+export interface RevokeInviteRequest {
+  groupId: string;
+  inviteId: string;
+}
+
+export function parseRevokeInvite(v: unknown): RevokeInviteRequest {
+  const r = record(v, ['groupId', 'inviteId']);
+  return { groupId: id(r, 'groupId'), inviteId: id(r, 'inviteId') };
+}
+
+// 128-bit token, base64url without padding (22 chars).
+export const INVITE_TOKEN = /^[A-Za-z0-9_-]{22}$/;
+
+export function parseRedeemInvite(v: unknown): { token: string } {
+  const r = record(v, ['token']);
+  if (typeof r.token !== 'string' || !INVITE_TOKEN.test(r.token)) throw new ValidationError('token');
+  return { token: r.token };
+}
+
+// V1 group codes (spec 3.4 last bullet, 9.1 step 7). The user must confirm
+// that they understand the code gives editor access only.
+export function parseRedeemLegacyCode(v: unknown): { code: string } {
+  const r = record(v, ['code', 'confirmed']);
+  if (r.confirmed !== true) throw new ValidationError('confirmed');
+  const code = typeof r.code === 'string' ? r.code.trim().toUpperCase() : '';
+  if (!/^[A-Z0-9]{8}$/.test(code)) throw new ValidationError('code');
+  return { code };
+}
+
+// Where a participant's automatic sharing starts after this change.
+export function nextEffectiveFrom(
+  policy: JoiningPolicy,
+  requested: LocalDate,
+  accountingStartDate: LocalDate,
+): LocalDate | null {
+  if (policy === 'RETROACTIVE') return accountingStartDate;
+  return compareDates(requested, accountingStartDate) < 0 ? null : requested;
+}
