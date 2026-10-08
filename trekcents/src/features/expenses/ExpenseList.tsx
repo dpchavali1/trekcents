@@ -5,7 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Body } from '../../components/ui';
 import type { ExpenseView } from '../../data/repo';
-import { formatMoney } from '../../domain/money';
+import { conversionText, formatMoney } from '../../domain/money';
 import type { ParticipantDoc } from '../../domain/schema';
 import { TOUCH, type as fontSize, useTheme } from '../../theme';
 import { dayLabel } from '../format';
@@ -62,8 +62,11 @@ export function ExpenseList({
               <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700' }}>{formatMoney(e.convertedGroupAmountMinor, currencyCode)}</Text>
             </View>
             <Text style={{ color: t.ink2, fontSize: fontSize.small }}>
-              {`${name(e.payerParticipantId)} paid · ${dayLabel(e.expenseDate, today)}${v.receipt ? ' · 📷' : ''}`}
+              {`${name(e.payerParticipantId)} paid · ${dayLabel(e.expenseDate, today)}${e.splitMode === 'EXPLICIT_EQUAL' ? ' · some people' : ''}${v.receipt ? ' · 📷' : ''}`}
             </Text>
+            {e.rateSource === 'MANUAL' ? (
+              <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{conversionText(e, currencyCode)}</Text>
+            ) : null}
             {v.status !== 'SYNCED' ? <StatusBadge status={v.status} /> : null}
           </Pressable>
         );

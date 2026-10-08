@@ -3,18 +3,39 @@
 import React, { forwardRef, useImperativeHandle, useRef } from 'react';
 import { AccessibilityInfo, Pressable, Text, View, type TextInput } from 'react-native';
 import { Chip, ChipRow, ErrorText, Field } from '../../components/ui';
+import type { Category } from '../../domain/categories';
 import { BUILT_IN_CATEGORIES } from '../../domain/categories';
 import type { ParticipantDoc } from '../../domain/schema';
 import type { QuickPick } from '../../domain/quickpicks';
 import { TOUCH, type as fontSize, useTheme } from '../../theme';
-import { dayLabel, shiftDate } from '../format';
-import { categoryFor, entryErrorMessage, type EntryContext, type EntryError, type EntryField, type EntryState } from './entryForm';
+import { dateLabel, dayLabel, shiftDate } from '../format';
+import {
+  categoryFor,
+  conversionPreview,
+  entryErrorMessage,
+  paidCurrencyOf,
+  type EntryContext,
+  type EntryError,
+  type EntryField,
+  type EntryState,
+} from './entryForm';
 
 export interface ExpenseFormHandle {
   focus(field: EntryField): void;
 }
 
 const SYMBOL: Record<string, string> = { INR: '₹', EUR: '€', GBP: '£' };
+
+export function categoryLabel(id: string, categories?: readonly Category[]): string {
+  return BUILT_IN_CATEGORIES.find((c) => c.id === id)?.label ?? categories?.find((c) => c.categoryId === id)?.label ?? id;
+}
+
+// "Everyone sharing on this date" or the chosen names.
+export function splitLabel(ids: readonly string[] | null | undefined, people: readonly { participantId: string; displayName: string }[]) {
+  if (!ids) return 'Everyone sharing on this date';
+  const names = people.filter((p) => ids.includes(p.participantId)).map((p) => p.displayName);
+  return names.length ? `Only ${names.join(', ')}` : 'Nobody chosen';
+}
 
 export const ExpenseForm = forwardRef<
   ExpenseFormHandle,
@@ -27,41 +48,51 @@ export const ExpenseForm = forwardRef<
     today: string;
     quickPicks?: { visible: readonly QuickPick[]; moreCount: number; onMore: () => void };
     onChangeCategory: () => void;
+    onPickCurrency: () => void;
+    onChangeSplit: () => void;
     photo: { attached: boolean; onAdd: () => void; onRemove: () => void };
     testID?: string;
   }
->(function ExpenseForm({ state, onChange, errors, ctx, payers, today, quickPicks, onChangeCategory, photo, testID = 'entry' }, ref) {
+>(function ExpenseForm({ state, onChange, errors, ctx, payers, today, quickPicks, onChangeCategory, onPickCurrency, onChangeSplit, photo, testID = 'entry' }, ref) {
   const t = useTheme();
   const amountRef = useRef<TextInput>(null);
   const descriptionRef = useRef<TextInput>(null);
   const payerRef = useRef<View>(null);
   const dateRef = useRef<View>(null);
+  const splitRef = useRef<View>(null);
+  const rateRef = useRef<TextInput>(null);
 
   useImperativeHandle(ref, () => ({
     focus(field) {
       if (field === 'amount') amountRef.current?.focus();
       else if (field === 'description') descriptionRef.current?.focus();
+      else if (field === 'rate') rateRef.current?.focus();
       else {
-        const target = field === 'payer' ? payerRef.current : dateRef.current;
+        const target = field === 'payer' ? payerRef.current : field === 'split' ? splitRef.current : dateRef.current;
         if (target) AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
       }
     },
   }));
 
+  const errorOf = <F extends EntryField>(field: F) =>
+    errors.find((x): x is Extract<EntryError, { field: F }> => x.field === field);
   const err = (field: EntryField) => {
-    const e = errors.find((x) => x.field === field);
+    const e = errorOf(field);
     return e ? entryErrorMessage(e, ctx) : null;
   };
   const category = categoryFor(state, ctx);
-  const categoryLabel = BUILT_IN_CATEGORIES.find((c) => c.id === category.categoryId)?.label ?? category.categoryId;
+  const paid = paidCurrencyOf(state, ctx);
+  const preview = conversionPreview(state, ctx);
+  const payerErr = errorOf('payer');
+  const splitErr = errorOf('split');
   const label = { color: t.ink2, fontSize: fontSize.small, fontWeight: '700' as const };
 
   return (
     <View style={{ gap: 14 }}>
       <Field
         ref={amountRef}
-        label={`Amount (${ctx.currencyCode})`}
-        prefix={SYMBOL[ctx.currencyCode] ?? ctx.currencyCode}
+        label={`Amount (${paid})`}
+        prefix={SYMBOL[paid] ?? paid}
         value={state.amountText}
         onChangeText={(amountText) => onChange({ amountText })}
         keyboardType="decimal-pad"
@@ -70,6 +101,37 @@ export const ExpenseForm = forwardRef<
         testID={`${testID}-amount`}
         style={{ fontSize: fontSize.heading, fontWeight: '700' }}
       />
+      {paid === ctx.currencyCode ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onPickCurrency}
+          testID={`${testID}-currency`}
+          style={{ minHeight: TOUCH, justifyContent: 'center', alignSelf: 'flex-start', marginTop: -8 }}
+        >
+          <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: '700' }}>Paid in another currency ›</Text>
+        </Pressable>
+      ) : (
+        <View style={{ gap: 6, marginTop: -4 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Chip label={`Paid in ${paid}`} selected onPress={onPickCurrency} accessibilityLabel={`Paid in ${paid}. Change currency`} testID={`${testID}-currency`} />
+            <Chip label={`Use ${ctx.currencyCode}`} onPress={() => onChange({ paidCurrency: null, rateText: '' })} testID={`${testID}-currency-reset`} />
+          </View>
+          <Field
+            ref={rateRef}
+            label={`Rate: 1 ${paid} = how many ${ctx.currencyCode}?`}
+            value={state.rateText}
+            onChangeText={(rateText) => onChange({ rateText })}
+            keyboardType="decimal-pad"
+            placeholder="83.2"
+            error={err('rate')}
+            testID={`${testID}-rate`}
+          />
+          <Text style={{ color: t.ink2, fontSize: fontSize.small }} testID={`${testID}-conversion`}>
+            {preview ??
+              `Type the rate you were charged. Totals stay in ${ctx.currencyCode}; this rate is saved with the expense and never changes later.`}
+          </Text>
+        </View>
+      )}
 
       <Field
         ref={descriptionRef}
@@ -118,10 +180,14 @@ export const ExpenseForm = forwardRef<
             />
           ))}
         </ChipRow>
-        {err('payer') ? <ErrorText>{err('payer')}</ErrorText> : null}
+        {payerErr ? <ErrorText>{err('payer')}</ErrorText> : null}
+        {payerErr?.code === 'BEFORE_JOIN' && payerErr.date ? (
+          // "Change date" (spec 3.3); "choose another payer" is the chips above.
+          <Chip label={`Use ${dateLabel(payerErr.date)}`} onPress={() => onChange({ expenseDate: payerErr.date! })} testID={`${testID}-payer-use-date`} />
+        ) : null}
       </View>
 
-      <Row label="Category" value={categoryLabel} action="Change" onPress={onChangeCategory} testID={`${testID}-category`} />
+      <Row label="Category" value={categoryLabel(category.categoryId, ctx.categories)} action="Change" onPress={onChangeCategory} testID={`${testID}-category`} />
 
       <View style={{ gap: 6 }}>
         <View ref={dateRef} accessible accessibilityLabel={`Date, ${dayLabel(state.expenseDate, today)}`} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
@@ -135,8 +201,13 @@ export const ExpenseForm = forwardRef<
         {err('date') ? <ErrorText>{err('date')}</ErrorText> : null}
       </View>
 
-      {/* Split changes (explicit people) arrive with the T10 sheet. */}
-      <Row label="Split" value="Everyone sharing on this date" />
+      <View ref={splitRef} style={{ gap: 6 }} accessible={false}>
+        <Row label="Split" value={splitLabel(state.splitIds, ctx.participants)} action="Change" onPress={onChangeSplit} testID={`${testID}-split`} />
+        {splitErr ? <ErrorText>{err('split')}</ErrorText> : null}
+        {splitErr?.code === 'BEFORE_JOIN' ? (
+          <Chip label="Include them anyway" onPress={() => onChange({ preJoinOk: splitErr.key })} testID={`${testID}-split-confirm`} />
+        ) : null}
+      </View>
 
       {photo.attached ? (
         <Row label="Bill photo" value="✓ Attached" action="Remove" onPress={photo.onRemove} testID={`${testID}-photo-remove`} />

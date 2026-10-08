@@ -108,6 +108,22 @@ export function formatMoney(minor: number, currencyCode: string): string {
   return (minor < 0 ? '-' : '') + (sym ? sym + body : currencyCode + ' ' + body);
 }
 
+// Always with the ISO code: "INR 2,080.00" (spec 2.6, symbols collide).
+export function formatMoneyCode(minor: number, currencyCode: string): string {
+  const [whole, frac] = minorToDecimalString(Math.abs(minor), currencyCode).split('.');
+  return `${minor < 0 ? '-' : ''}${currencyCode} ${groupDigits(whole, currencyCode === 'INR')}${frac ? '.' + frac : ''}`;
+}
+
+// "USD 25.00 × 83.2 = INR 2,080.00" (spec 5.1), from the stored values only.
+export function conversionText(e: {
+  originalAmountMinor: number;
+  originalCurrencyCode: string;
+  rateToGroupCurrency: string;
+  convertedGroupAmountMinor: number;
+}, groupCurrencyCode: string): string {
+  return `${formatMoneyCode(e.originalAmountMinor, e.originalCurrencyCode)} × ${e.rateToGroupCurrency} = ${formatMoneyCode(e.convertedGroupAmountMinor, groupCurrencyCode)}`;
+}
+
 // Only amounts in the same currency may be added together (spec 2.3).
 export function sumMinor(amounts: readonly { minor: number; currencyCode: string }[]): number {
   if (!amounts.length) return 0;

@@ -10,13 +10,15 @@ import { retryReceipt } from '../../data/receipts';
 import type { ExpenseView, LocalReceipt, OutboxRow } from '../../data/repo';
 import { cloudErrorMessage } from '../../data/session';
 import { BUILT_IN_CATEGORIES } from '../../domain/categories';
-import { formatMoney } from '../../domain/money';
+import { conversionText, formatMoney } from '../../domain/money';
 import type { ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
+import { CurrencySheet } from './CurrencySheet';
 import { entryFromExpense, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
-import { ExpenseForm, type ExpenseFormHandle } from './ExpenseForm';
+import { categoryLabel, ExpenseForm, splitLabel, type ExpenseFormHandle } from './ExpenseForm';
 import { PhotoSheet } from './PhotoSheet';
 import { PickSheet } from './PickSheet';
+import { SplitSheet } from './SplitSheet';
 
 const CATEGORY_OPTIONS = BUILT_IN_CATEGORIES.map((c) => ({ key: c.id, label: c.label }));
 
@@ -37,8 +39,10 @@ export function ExpenseSheet({
 }) {
   const app = useAppData();
   const e = view.expense;
-  const [mode, setMode] = useState<'view' | 'edit' | 'confirm-delete' | 'confirm-latest' | 'category' | 'photo'>('view');
-  const [state, setState] = useState<EntryState>(() => entryFromExpense(e));
+  const [mode, setMode] = useState<'view' | 'edit' | 'confirm-delete' | 'confirm-latest' | 'category' | 'photo' | 'currency' | 'split'>(
+    'view',
+  );
+  const [state, setState] = useState<EntryState>(() => entryFromExpense(e, ctx));
   const [errors, setErrors] = useState<EntryError[]>([]);
   const [newReceipt, setNewReceipt] = useState<LocalReceipt | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,9 +91,22 @@ export function ExpenseSheet({
       return;
     }
     const uid = app.uid!;
-    // An unchanged rate keeps its original entry time.
-    const expense = { ...r.expense, expenseId: e.expenseId, rateEnteredAt: e.rateEnteredAt };
-    act(() => app.repo.updateExpense(uid, expense, opId.current, newReceipt ?? undefined));
+    // An unchanged rate keeps its original entry time (spec 5.1 "stable").
+    const sameRate =
+      r.expense.originalCurrencyCode === e.originalCurrencyCode && r.expense.rateToGroupCurrency === e.rateToGroupCurrency;
+    const expense = { ...r.expense, expenseId: e.expenseId, rateEnteredAt: sameRate ? e.rateEnteredAt : r.expense.rateEnteredAt };
+    act(async () => {
+      await app.repo.updateExpense(uid, expense, opId.current, newReceipt ?? undefined);
+      if (!sameRate && expense.rateSource === 'MANUAL') {
+        await app.groups.setLastRate(e.groupId, expense.originalCurrencyCode, expense.rateToGroupCurrency);
+      }
+    });
+  }
+
+  async function pickCurrency(code: string) {
+    if (code === ctx.currencyCode) return setState((s) => ({ ...s, paidCurrency: null, rateText: '' }));
+    const remembered = code === e.originalCurrencyCode ? e.rateToGroupCurrency : await app.groups.lastRate(e.groupId, code);
+    setState((s) => ({ ...s, paidCurrency: code, rateText: remembered ?? '' }));
   }
 
   async function viewPhoto() {
@@ -131,8 +148,8 @@ export function ExpenseSheet({
     );
   }
 
-  const editing = mode === 'edit' || mode === 'category' || mode === 'photo';
-  const category = BUILT_IN_CATEGORIES.find((c) => c.id === e.categoryId)?.label ?? e.categoryId;
+  const editing = mode !== 'view';
+  const category = categoryLabel(e.categoryId, ctx.categories);
   const payer = payers.find((p) => p.participantId === e.payerParticipantId)?.displayName ?? '?';
   const conflict = attention?.last_error_code === 'CONFLICT';
   const canEdit = !readOnly && !view.deleted;
@@ -140,7 +157,7 @@ export function ExpenseSheet({
   return (
     <>
       <Sheet
-        visible={mode !== 'category' && mode !== 'photo'}
+        visible={mode === 'view' || mode === 'edit'}
         title={editing ? 'Edit expense' : e.description}
         onClose={editing ? () => setMode('view') : onClose}
         closeLabel={editing ? 'Cancel' : 'Close'}
@@ -170,6 +187,8 @@ export function ExpenseSheet({
             payers={payers}
             today={today}
             onChangeCategory={() => setMode('category')}
+            onPickCurrency={() => setMode('currency')}
+            onChangeSplit={() => setMode('split')}
             photo={{
               attached: !!(newReceipt || state.receiptId),
               onAdd: () => setMode('photo'),
@@ -183,7 +202,11 @@ export function ExpenseSheet({
         ) : (
           <>
             <Body style={{ fontSize: 24, fontWeight: '800' }}>{formatMoney(e.convertedGroupAmountMinor, ctx.currencyCode)}</Body>
+            {e.rateSource === 'MANUAL' ? (
+              <Body small muted testID="expense-conversion">{conversionText(e, ctx.currencyCode)}</Body>
+            ) : null}
             <Body muted>{`Paid by ${payer} · ${e.expenseDate} · ${category}`}</Body>
+            <Body small muted>{`Split: ${splitLabel(e.splitMode === 'EXPLICIT_EQUAL' ? e.explicitParticipantIds : null, ctx.participants)}`}</Body>
             <StatusBadge status={view.status} />
             {view.deleted ? <Notice tone="warn">Deleted on this phone; waiting to upload.</Notice> : null}
             {view.status === 'NEEDS_ATTENTION' ? (
@@ -246,6 +269,21 @@ export function ExpenseSheet({
         onClose={() => setMode('edit')}
       />
       <PhotoSheet visible={mode === 'photo'} onClose={() => setMode('edit')} onAttached={setNewReceipt} />
+      <CurrencySheet
+        visible={mode === 'currency'}
+        title="Paid in which currency?"
+        selected={state.paidCurrency ?? ctx.currencyCode}
+        onPick={pickCurrency}
+        onClose={() => setMode('edit')}
+      />
+      <SplitSheet
+        visible={mode === 'split'}
+        state={state}
+        ctx={ctx}
+        people={payers}
+        onDone={(patch) => setState((s) => ({ ...s, ...patch }))}
+        onClose={() => setMode('edit')}
+      />
     </>
   );
 }

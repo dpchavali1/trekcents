@@ -10,8 +10,10 @@ import { formatMoney } from '../../domain/money';
 import { quickPicks } from '../../domain/quickpicks';
 import type { ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
-import { emptyEntry, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
+import { CurrencySheet } from './CurrencySheet';
+import { emptyEntry, fieldsTouchedBy, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
 import { ExpenseForm, type ExpenseFormHandle } from './ExpenseForm';
+import { SplitSheet } from './SplitSheet';
 import { PhotoSheet } from './PhotoSheet';
 import { PickSheet } from './PickSheet';
 
@@ -39,7 +41,7 @@ export function EntryCard({
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'photo'>('none');
+  const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'photo' | 'currency' | 'split'>('none');
   // One id pair per draft: a double tap or retry can't mint a second expense (AT-033).
   const draft = useRef(newExpenseDraftIds(app.deps));
   const form = useRef<ExpenseFormHandle>(null);
@@ -57,10 +59,16 @@ export function EntryCard({
     setState((s) => ({ ...s, ...patch }));
     setSaved(null);
     // Fixing a field clears its message; others stay until the next tap.
-    setErrors((es) =>
-      es.filter((e) => !(('amountText' in patch && e.field === 'amount') || ('description' in patch && e.field === 'description') || ('payerId' in patch && e.field === 'payer') || ('expenseDate' in patch && (e.field === 'date' || e.field === 'payer')))),
-    );
+    const touched = fieldsTouchedBy(patch);
+    setErrors((es) => es.filter((e) => !touched.includes(e.field)));
   };
+
+  // Pre-fill the last rate used in this group for that currency (spec 5.1).
+  async function pickCurrency(code: string) {
+    if (code === ctx.currencyCode) return change({ paidCurrency: null, rateText: '' });
+    const remembered = await app.groups.lastRate(ctx.groupId, code);
+    change({ paidCurrency: code, rateText: remembered ?? '' });
+  }
 
   async function save() {
     if (!app.uid || busy) return;
@@ -77,11 +85,14 @@ export function EntryCard({
       const expense = { ...r.expense, expenseId: draft.current.expenseId };
       await app.repo.addExpense(app.uid, expense, draft.current.clientOperationId, receipt ?? undefined);
       await app.groups.setLastPayer(app.uid, ctx.groupId, expense.payerParticipantId);
+      if (expense.rateSource === 'MANUAL') {
+        await app.groups.setLastRate(ctx.groupId, expense.originalCurrencyCode, expense.rateToGroupCurrency);
+      }
       setSaved(`Added “${expense.description}”, ${formatMoney(expense.convertedGroupAmountMinor, ctx.currencyCode)}. Saved on this phone; it uploads when you're online.`);
       draft.current = newExpenseDraftIds(app.deps);
       setReceipt(null);
-      // Keep payer and date: the next expense is usually the same day.
-      setState((s) => ({ ...emptyEntry(s.expenseDate, s.payerId) }));
+      // Keep payer, date and currency: the next expense is usually alike.
+      setState((s) => ({ ...emptyEntry(s.expenseDate, s.payerId), paidCurrency: s.paidCurrency, rateText: s.rateText }));
       app.changed();
       app.sync();
     } catch (e) {
@@ -113,6 +124,8 @@ export function EntryCard({
         today={today}
         quickPicks={{ visible: picks.visible, moreCount: picks.more.length, onMore: () => setSheet('more') }}
         onChangeCategory={() => setSheet('category')}
+        onPickCurrency={() => setSheet('currency')}
+        onChangeSplit={() => setSheet('split')}
         photo={{ attached: !!receipt, onAdd: () => setSheet('photo'), onRemove: () => setReceipt(null) }}
       />
       <View style={{ gap: 10 }}>
@@ -142,6 +155,15 @@ export function EntryCard({
         testID="more-sheet"
       />
       <PhotoSheet visible={sheet === 'photo'} onClose={() => setSheet('none')} onAttached={setReceipt} />
+      <CurrencySheet
+        visible={sheet === 'currency'}
+        title="Paid in which currency?"
+        note={`Totals stay in ${ctx.currencyCode}. You'll type the rate next.`}
+        selected={state.paidCurrency ?? ctx.currencyCode}
+        onPick={pickCurrency}
+        onClose={() => setSheet('none')}
+      />
+      <SplitSheet visible={sheet === 'split'} state={state} ctx={ctx} people={payers} onDone={change} onClose={() => setSheet('none')} />
     </Card>
   );
 }

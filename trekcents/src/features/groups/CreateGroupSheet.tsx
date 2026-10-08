@@ -11,9 +11,11 @@ import { PINNED_CURRENCIES } from '../../domain/currencies';
 import { LIMITS } from '../../domain/groupCommands';
 import { type as fontSize, useTheme } from '../../theme';
 import { useAppData } from '../app/AppData';
+import { CurrencySheet } from '../expenses/CurrencySheet';
 import { validateGroupForm, type GroupFormErrors } from './validateGroupForm';
 
 const START_SLOTS = 3;
+const isPinned = (c: string) => (PINNED_CURRENCIES as readonly string[]).includes(c);
 
 export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boolean; onClose: () => void; onCreated: (groupId: string) => void }) {
   const app = useAppData();
@@ -25,6 +27,7 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
   const [errors, setErrors] = useState<GroupFormErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
   const draft = useRef<CreateGroupDraft | null>(null);
   const nameRef = useRef<TextInput>(null);
   const firstPersonRef = useRef<TextInput>(null);
@@ -78,8 +81,9 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
   }
 
   return (
+    <>
     <Sheet
-      visible={visible}
+      visible={visible && !picking}
       title="New group"
       onClose={onClose}
       testID="create-group"
@@ -104,9 +108,10 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
       <View style={{ gap: 8 }}>
         <Text style={{ color: t.ink2, fontSize: fontSize.small, fontWeight: '700' }}>Currency for totals</Text>
         <ChipRow>
-          {PINNED_CURRENCIES.map((c) => (
+          {[...PINNED_CURRENCIES, ...(isPinned(currency) ? [] : [currency])].map((c) => (
             <Chip key={c} label={c} selected={currency === c} onPress={() => setCurrency(c)} testID={`currency-${c}`} />
           ))}
+          <Chip label="Other currencies…" onPress={() => setPicking(true)} testID="currency-more" />
         </ChipRow>
         <Text style={{ color: t.ink2, fontSize: fontSize.small }}>
           Every total is in this currency. You can’t change it later.
@@ -139,5 +144,13 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
         <Text style={{ color: t.ink2, fontSize: fontSize.small }}>You can add people who join later from the group.</Text>
       </View>
     </Sheet>
+    <CurrencySheet
+      visible={visible && picking}
+      title="Currency for totals"
+      selected={currency}
+      onPick={setCurrency}
+      onClose={() => setPicking(false)}
+    />
+    </>
   );
 }

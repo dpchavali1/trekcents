@@ -18,6 +18,11 @@ export function shiftDate(d: LocalDate, days: number): LocalDate {
 export function dayLabel(d: LocalDate, today: LocalDate): string {
   if (d === today) return 'Today';
   if (d === shiftDate(today, -1)) return 'Yesterday';
+  return dateLabel(d);
+}
+
+// "4 Oct 2026".
+export function dateLabel(d: LocalDate): string {
   return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(utc(d));
 }
 

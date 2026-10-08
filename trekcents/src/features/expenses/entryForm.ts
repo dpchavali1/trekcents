@@ -1,22 +1,32 @@
 // The "Add an expense" card as pure data (spec 2.4, 2.5, 12.1): the screen
 // keeps this state, this module validates it and builds the expense. No
 // financial arithmetic happens in components.
-import { payerError, splitParticipantIds, AllocationFailure, type Participant } from '../../domain/allocate';
-import { classify, type Category } from '../../domain/categories';
+import { effectiveFrom, payerError, splitParticipantIds, AllocationFailure, type Participant, type SplitMode } from '../../domain/allocate';
+import { classify, type Category, type CategoryOverride } from '../../domain/categories';
 import { currencyExponent } from '../../domain/currencies';
 import { compareDates, isLocalDate, type LocalDate } from '../../domain/dates';
 import { EXPENSE_LIMITS } from '../../domain/expenseCommands';
-import { formatMoney, maxMinor, parseAmountToMinor, type MoneyError } from '../../domain/money';
+import { conversionText, convertMinor, formatMoney, maxMinor, parseAmountToMinor, parseRate, type MoneyError } from '../../domain/money';
 import type { ExpenseInput } from '../../data/repo';
+import { dateLabel } from '../format';
 
 export interface EntryState {
   amountText: string;
+  // Set only when paid in a currency other than the group's (spec 4.1 #2).
+  paidCurrency: string | null;
+  // "1 paidCurrency = rateText group currency"; typed, never guessed (spec 5.1).
+  rateText: string;
   description: string;
   // Set when the user picked a category (chip or "change"); otherwise the
   // classifier decides from the description.
   chosenCategoryId: string | null;
   payerId: string | null;
   expenseDate: LocalDate;
+  // null = everyone sharing on the date (AUTO_ELIGIBLE); else an explicit set.
+  splitIds: string[] | null;
+  // The "Include them anyway?" answer for people in an explicit split who
+  // had not joined by the date (spec 3.3); see preJoinKey.
+  preJoinOk: string | null;
   receiptId: string | null;
 }
 
@@ -26,36 +36,59 @@ export interface EntryContext {
   accountingStartDate: LocalDate;
   participants: readonly Participant[];
   categories?: readonly Category[];
+  overrides?: readonly CategoryOverride[];
 }
 
-// In focus order (spec 2.5: "focus first invalid field").
-export const ENTRY_FIELDS = ['amount', 'description', 'payer', 'date'] as const;
+// In focus order (spec 4.1: amount → description → payer → date/join →
+// split → exchange rate).
+export const ENTRY_FIELDS = ['amount', 'description', 'payer', 'date', 'split', 'rate'] as const;
 export type EntryField = (typeof ENTRY_FIELDS)[number];
 
 export type EntryError =
-  | { field: 'amount'; code: MoneyError }
+  | { field: 'amount'; code: MoneyError; currencyCode: string }
   | { field: 'description'; code: 'EMPTY' | 'TOO_LONG' }
-  | { field: 'payer'; code: 'MISSING' | 'BEFORE_JOIN'; date?: LocalDate }
-  | { field: 'date'; code: 'INVALID' | 'BEFORE_START' | 'NOBODY_SHARES' };
+  | { field: 'payer'; code: 'MISSING' | 'BEFORE_JOIN'; date?: LocalDate; participantId?: string }
+  | { field: 'date'; code: 'INVALID' | 'BEFORE_START' | 'NOBODY_SHARES' }
+  | { field: 'split'; code: 'EMPTY' }
+  | { field: 'split'; code: 'BEFORE_JOIN'; participantIds: string[]; key: string }
+  | { field: 'rate'; code: MoneyError | 'CONVERTS_TO_ZERO' | 'CONVERTED_TOO_LARGE' };
 
 export type EntryResult =
   | { ok: true; expense: Omit<ExpenseInput, 'expenseId'> }
   | { ok: false; errors: EntryError[]; first: EntryField };
 
 export function emptyEntry(today: LocalDate, payerId: string | null): EntryState {
-  return { amountText: '', description: '', chosenCategoryId: null, payerId, expenseDate: today, receiptId: null };
+  return {
+    amountText: '',
+    paidCurrency: null,
+    rateText: '',
+    description: '',
+    chosenCategoryId: null,
+    payerId,
+    expenseDate: today,
+    splitIds: null,
+    preJoinOk: null,
+    receiptId: null,
+  };
 }
 
-// Edit sheet: start from the saved expense, keeping its category choice.
-export function entryFromExpense(e: ExpenseInput): EntryState {
-  return {
+// Edit sheet: start from the saved expense — its original amount, currency
+// and rate, split mode and category choice (spec 4.1 "Edit rehydrates").
+export function entryFromExpense(e: ExpenseInput, ctx?: EntryContext): EntryState {
+  const state: EntryState = {
     amountText: amountText(e.originalAmountMinor, e.originalCurrencyCode),
+    paidCurrency: e.rateSource === 'MANUAL' ? e.originalCurrencyCode : null,
+    rateText: e.rateSource === 'MANUAL' ? e.rateToGroupCurrency : '',
     description: e.description,
     chosenCategoryId: e.categorySource === 'AUTO' ? null : e.categoryId,
     payerId: e.payerParticipantId,
     expenseDate: e.expenseDate,
+    splitIds: e.splitMode === 'EXPLICIT_EQUAL' ? [...(e.explicitParticipantIds ?? [])] : null,
+    preJoinOk: null,
     receiptId: e.receiptId ?? null,
   };
+  // Already confirmed when it was saved.
+  return ctx ? { ...state, preJoinOk: preJoinKey(state, ctx) } : state;
 }
 
 function amountText(minor: number, code: string): string {
@@ -65,18 +98,71 @@ function amountText(minor: number, code: string): string {
 }
 
 // Category shown under the description while typing (spec 4.3).
-export function categoryFor(state: Pick<EntryState, 'description' | 'chosenCategoryId'>, ctx: Pick<EntryContext, 'categories'>) {
+export function categoryFor(
+  state: Pick<EntryState, 'description' | 'chosenCategoryId'>,
+  ctx: Pick<EntryContext, 'categories' | 'overrides'>,
+) {
   return classify(state.description, {
     explicitCategoryId: state.chosenCategoryId ?? undefined,
     categories: ctx.categories,
+    overrides: ctx.overrides,
   });
+}
+
+export const paidCurrencyOf = (state: Pick<EntryState, 'paidCurrency'>, ctx: Pick<EntryContext, 'currencyCode'>) =>
+  state.paidCurrency ?? ctx.currencyCode;
+
+// People in an explicit split whose sharing starts after the expense date.
+export function lateInSplit(state: Pick<EntryState, 'splitIds' | 'expenseDate'>, ctx: EntryContext): string[] {
+  if (!state.splitIds || !isLocalDate(state.expenseDate)) return [];
+  return ctx.participants
+    .filter((p) => state.splitIds!.includes(p.participantId))
+    .filter((p) => compareDates(effectiveFrom(p, ctx.accountingStartDate), state.expenseDate) > 0)
+    .map((p) => p.participantId)
+    .sort();
+}
+
+// What the user confirmed: these people, on this date. Changing either asks again.
+export function preJoinKey(state: Pick<EntryState, 'splitIds' | 'expenseDate'>, ctx: EntryContext): string | null {
+  const late = lateInSplit(state, ctx);
+  return late.length ? `${state.expenseDate}|${late.join(',')}` : null;
+}
+
+// Live preview under the rate field; null until both numbers parse.
+export function conversionPreview(state: EntryState, ctx: EntryContext): string | null {
+  const code = paidCurrencyOf(state, ctx);
+  if (code === ctx.currencyCode) return null;
+  const amount = parseAmountToMinor(state.amountText, code);
+  const rate = parseRate(state.rateText);
+  if (!amount.ok || !rate.ok) return null;
+  const converted = convertMinor(amount.value, code, rate.value, ctx.currencyCode);
+  if (!converted.ok) return null;
+  return conversionText(
+    { originalAmountMinor: amount.value, originalCurrencyCode: code, rateToGroupCurrency: rate.value, convertedGroupAmountMinor: converted.value },
+    ctx.currencyCode,
+  );
+}
+
+// Which messages a change makes stale; the others stay until the next tap.
+export function fieldsTouchedBy(patch: Partial<EntryState>): EntryField[] {
+  const touched = new Set<EntryField>();
+  if ('amountText' in patch) touched.add('amount').add('rate');
+  if ('paidCurrency' in patch) touched.add('amount').add('rate');
+  if ('rateText' in patch) touched.add('rate');
+  if ('description' in patch) touched.add('description');
+  if ('payerId' in patch) touched.add('payer');
+  if ('expenseDate' in patch) touched.add('date').add('payer').add('split');
+  if ('splitIds' in patch || 'preJoinOk' in patch) touched.add('split').add('date');
+  return [...touched];
 }
 
 export function validateEntry(state: EntryState, ctx: EntryContext, now: number): EntryResult {
   const errors: EntryError[] = [];
+  const code = paidCurrencyOf(state, ctx);
+  const same = code === ctx.currencyCode;
 
-  const amount = parseAmountToMinor(state.amountText, ctx.currencyCode);
-  if (!amount.ok) errors.push({ field: 'amount', code: amount.error });
+  const amount = parseAmountToMinor(state.amountText, code);
+  if (!amount.ok) errors.push({ field: 'amount', code: amount.error, currencyCode: code });
 
   const description = state.description.trim();
   if (!description) errors.push({ field: 'description', code: 'EMPTY' });
@@ -86,28 +172,51 @@ export function validateEntry(state: EntryState, ctx: EntryContext, now: number)
   if (!dateOk) errors.push({ field: 'date', code: 'INVALID' });
   else if (compareDates(state.expenseDate, ctx.accountingStartDate) < 0) errors.push({ field: 'date', code: 'BEFORE_START' });
 
-  // Split is "Everyone" here; explicit splits arrive with the T10 sheet.
+  const splitMode: SplitMode = state.splitIds ? 'EXPLICIT_EQUAL' : 'AUTO_ELIGIBLE';
   const shape = {
     expenseId: 'draft',
     expenseDate: state.expenseDate,
     payerParticipantId: state.payerId ?? '',
-    splitMode: 'AUTO_ELIGIBLE' as const,
-    convertedGroupAmountMinor: amount.ok ? amount.value : 1,
+    splitMode,
+    ...(state.splitIds && { explicitParticipantIds: state.splitIds }),
+    convertedGroupAmountMinor: 1,
   };
   const dateError = errors.some((e) => e.field === 'date');
   if (!state.payerId) errors.push({ field: 'payer', code: 'MISSING' });
   // A date before the start is the date's problem, not the payer's.
   else if (!dateError) {
     const p = payerError(shape, ctx.participants, ctx.accountingStartDate);
-    if (p?.code === 'PAYER_BEFORE_JOIN') errors.push({ field: 'payer', code: 'BEFORE_JOIN', date: p.effectiveFromDate });
-    else if (p) errors.push({ field: 'payer', code: 'MISSING' });
+    if (p?.code === 'PAYER_BEFORE_JOIN') {
+      errors.push({ field: 'payer', code: 'BEFORE_JOIN', date: p.effectiveFromDate, participantId: p.participantId });
+    } else if (p) errors.push({ field: 'payer', code: 'MISSING' });
   }
-  if (!dateError) {
+  if (state.splitIds && !state.splitIds.length) {
+    errors.push({ field: 'split', code: 'EMPTY' });
+  } else if (!dateError) {
     try {
       splitParticipantIds(shape, ctx.participants, ctx.accountingStartDate);
+      const key = preJoinKey(state, ctx);
+      if (key && state.preJoinOk !== key) {
+        errors.push({ field: 'split', code: 'BEFORE_JOIN', participantIds: lateInSplit(state, ctx), key });
+      }
     } catch (e) {
       if (!(e instanceof AllocationFailure)) throw e;
-      errors.push({ field: 'date', code: 'NOBODY_SHARES' });
+      errors.push(state.splitIds ? { field: 'split', code: 'EMPTY' } : { field: 'date', code: 'NOBODY_SHARES' });
+    }
+  }
+
+  let rate = '1';
+  let converted = amount.ok ? amount.value : 0;
+  if (!same) {
+    const r = parseRate(state.rateText);
+    if (!r.ok) errors.push({ field: 'rate', code: r.error });
+    else {
+      rate = r.value;
+      if (amount.ok) {
+        const c = convertMinor(amount.value, code, rate, ctx.currencyCode);
+        if (c.ok) converted = c.value;
+        else errors.push({ field: 'rate', code: c.error === 'TOO_LARGE' ? 'CONVERTED_TOO_LARGE' : 'CONVERTS_TO_ZERO' });
+      }
     }
   }
 
@@ -124,19 +233,27 @@ export function validateEntry(state: EntryState, ctx: EntryContext, now: number)
       description,
       expenseDate: state.expenseDate,
       payerParticipantId: state.payerId!,
-      splitMode: 'AUTO_ELIGIBLE',
-      originalCurrencyCode: ctx.currencyCode,
+      splitMode,
+      ...(state.splitIds && { explicitParticipantIds: [...new Set(state.splitIds)].sort() }),
+      originalCurrencyCode: code,
       originalAmountMinor: amount.value,
-      originalCurrencyExponent: currencyExponent(ctx.currencyCode),
-      rateToGroupCurrency: '1',
-      rateSource: 'SAME_CURRENCY',
+      originalCurrencyExponent: currencyExponent(code),
+      rateToGroupCurrency: rate,
+      rateSource: same ? 'SAME_CURRENCY' : 'MANUAL',
       rateEnteredAt: now,
-      convertedGroupAmountMinor: amount.value,
+      convertedGroupAmountMinor: converted,
       categoryId: category.categoryId,
       categorySource: state.chosenCategoryId ? 'USER' : 'AUTO',
       ...(state.receiptId && { receiptId: state.receiptId }),
     },
   };
+}
+
+const nameOf = (ctx: Pick<EntryContext, 'participants'>, id?: string) =>
+  ctx.participants.find((p) => p.participantId === id)?.displayName ?? 'This person';
+
+function listNames(names: string[]): string {
+  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 // English until T11 moves copy into i18n resources.
@@ -151,25 +268,48 @@ export function entryErrorMessage(e: EntryError, ctx: Pick<EntryContext, 'curren
         case 'NOT_POSITIVE':
           return 'The amount must be more than zero.';
         case 'TOO_MANY_DECIMALS': {
-          const exp = currencyExponent(ctx.currencyCode);
-          return exp ? `${ctx.currencyCode} allows at most ${exp} digits after the point.` : `${ctx.currencyCode} has no decimals.`;
+          const exp = currencyExponent(e.currencyCode);
+          return exp ? `${e.currencyCode} allows at most ${exp} digits after the point.` : `${e.currencyCode} has no decimals.`;
         }
         case 'TOO_LARGE':
-          return `That is more than ${formatMoney(maxMinor(currencyExponent(ctx.currencyCode)), ctx.currencyCode)}.`;
+          return `That is more than ${formatMoney(maxMinor(currencyExponent(e.currencyCode)), e.currencyCode)}.`;
       }
       break;
     case 'description':
       return e.code === 'EMPTY'
         ? 'Say what it was for, or tap one of the suggestions.'
         : `Keep it under ${EXPENSE_LIMITS.description} characters.`;
-    case 'payer':
-      return e.code === 'MISSING' ? 'Choose who paid.' : `This person shares from ${e.date}. Pick a later date or another payer.`;
+    case 'payer': {
+      if (e.code === 'MISSING') return 'Choose who paid.';
+      const name = nameOf(ctx, e.participantId);
+      return `${name} joined on ${dateLabel(e.date!)}. Choose that date or later to make ${name} the payer.`;
+    }
     case 'date':
       return e.code === 'BEFORE_START'
         ? 'This date is before the group started.'
         : e.code === 'NOBODY_SHARES'
           ? 'Nobody shares expenses on this date yet.'
           : 'Choose a valid date.';
+    case 'split':
+      if (e.code === 'EMPTY') return 'Choose at least one person to split with.';
+      return `This cost is before ${listNames(e.participantIds.map((id) => nameOf(ctx, id)))} joined. Include them anyway?`;
+    case 'rate':
+      switch (e.code) {
+        case 'EMPTY':
+          return `Enter the rate: how many ${ctx.currencyCode} one unit was worth.`;
+        case 'INVALID_FORMAT':
+          return 'Type the rate as a number, like 83.2. Your entry is kept.';
+        case 'NOT_POSITIVE':
+          return 'The rate must be more than zero.';
+        case 'TOO_MANY_DECIMALS':
+          return 'Use at most 10 digits after the point.';
+        case 'TOO_LARGE':
+          return 'That rate is too large.';
+        case 'CONVERTS_TO_ZERO':
+          return `At this rate the amount is less than the smallest ${ctx.currencyCode} unit.`;
+        case 'CONVERTED_TOO_LARGE':
+          return `At this rate the amount is more than ${formatMoney(maxMinor(currencyExponent(ctx.currencyCode)), ctx.currencyCode)}.`;
+      }
   }
   return '';
 }

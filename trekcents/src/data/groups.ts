@@ -45,6 +45,13 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
       .sort((a, b) => a.displayName.localeCompare(b.displayName) || a.participantId.localeCompare(b.participantId));
   }
 
+  async function setState(key: string, value: string) {
+    await db.runAsync('INSERT INTO sync_state (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [
+      key,
+      value,
+    ]);
+  }
+
   const api = {
     // From the user's own access doc. A removed group stays removed.
     async upsertMembership(uid: string, groupId: string, role: Role, revoked: boolean) {
@@ -166,6 +173,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
           for (const table of ['expenses', 'participants', 'receipts', 'groups']) {
             await txn.runAsync(`DELETE FROM ${table} WHERE group_id = ?`, [groupId]);
           }
+          await txn.runAsync(`DELETE FROM sync_state WHERE key LIKE ?`, [`rate:${groupId}:%`]);
         }
       });
       return result;
@@ -180,10 +188,21 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
     },
 
     async setLastPayer(uid: string, groupId: string, participantId: string) {
-      await db.runAsync(
-        'INSERT INTO sync_state (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
-        [`lastPayer:${uid}:${groupId}`, participantId],
-      );
+      await setState(`lastPayer:${uid}:${groupId}`, participantId);
+    },
+
+    // Rate memory (spec 5.1): the last rate saved on an expense, keyed by
+    // group and paid currency (the group currency is fixed per group). It
+    // only pre-fills future entries; saved expenses keep their own rate.
+    async lastRate(groupId: string, fromCurrencyCode: string): Promise<string | null> {
+      const r = await db.getFirstAsync<{ value: string }>('SELECT value FROM sync_state WHERE key = ?', [
+        `rate:${groupId}:${fromCurrencyCode}`,
+      ]);
+      return r?.value ?? null;
+    },
+
+    async setLastRate(groupId: string, fromCurrencyCode: string, rate: string) {
+      await setState(`rate:${groupId}:${fromCurrencyCode}`, rate);
     },
   };
   return api;
