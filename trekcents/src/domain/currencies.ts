@@ -1,7 +1,8 @@
 // ISO 4217 active currency codes and their minor-unit exponents.
 // Versioned so stored expenses can record which table they were saved against.
 // Fund/precious-metal codes (XAU, CLF, UYI, ...) are deliberately excluded.
-// Source: SIX ISO 4217 list A; re-verify on each bump.
+// Source: SIX ISO 4217 list one, published 2026-09-17 (155 non-fund codes,
+// verified exact match 2026-10-08). Re-verify on each bump.
 export const CURRENCY_TABLE_VERSION = '2026-10';
 
 const ZERO = 'BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX VND VUV XAF XOF XPF';
