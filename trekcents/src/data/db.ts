@@ -97,6 +97,18 @@ const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (uid, group_id)
   );
   `,
+  // v4 (T10): this account's unconfirmed participant changes (Add person,
+  // rename, "Share earlier costs too"), shown over the server copy until the
+  // outbox confirms them. Separate because a new person has no server row.
+  `
+  CREATE TABLE participant_local (
+    uid TEXT NOT NULL,
+    group_id TEXT NOT NULL,
+    participant_id TEXT NOT NULL,
+    local_json TEXT NOT NULL,
+    PRIMARY KEY (uid, group_id, participant_id)
+  );
+  `,
 ];
 
 export const DB_VERSION = MIGRATIONS.length;

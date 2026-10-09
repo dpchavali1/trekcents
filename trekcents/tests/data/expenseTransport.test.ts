@@ -1,6 +1,6 @@
 // Outbox → callable mapping (T07). The emulator suite runs the same
 // transport against the real handlers; this pins the error mapping.
-import { createExpenseSend, expenseRequest, failureOf } from '../../src/data/expenseTransport';
+import { createOutboxSend, expenseRequest, failureOf } from '../../src/data/expenseTransport';
 import type { OutboundOp } from '../../src/data/sync';
 import { expenseInput, GROUP } from './harness';
 
@@ -53,9 +53,9 @@ test('typed errors map to distinct sync failures (spec 6.4)', () => {
 });
 
 test('send returns the server version on success and never throws', async () => {
-  const ok = createExpenseSend(async () => ({ revision: 1, doc: { a: 1 } }));
+  const ok = createOutboxSend(async () => ({ revision: 1, doc: { a: 1 } }));
   expect(await ok(op())).toEqual({ kind: 'ok', revision: 1, doc: { a: 1 } });
-  const down = createExpenseSend(async () => {
+  const down = createOutboxSend(async () => {
     throw new Error('socket hang up');
   });
   expect(await down(op())).toMatchObject({ kind: 'failed', failure: { kind: 'transient' } });

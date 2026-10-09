@@ -10,9 +10,9 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { randomUUID } from 'node:crypto';
 import type { CommandContext } from '../../functions/src/command';
 import { createExpense, deleteExpense, updateExpense } from '../../functions/src/expenses';
-import { addParticipant, createGroup, revokeAccess } from '../../functions/src/groups';
+import { addParticipant, createGroup, revokeAccess, updateParticipant } from '../../functions/src/groups';
 import { createInvite, redeemInvite } from '../../functions/src/invites';
-import { createExpenseSend, type Call } from '../../src/data/expenseTransport';
+import { createOutboxSend, type Call } from '../../src/data/expenseTransport';
 import { createRepo, type ExpenseInput } from '../../src/data/repo';
 import { syncPass } from '../../src/data/sync';
 import type { GroupDoc, ParticipantDoc } from '../../src/domain/schema';
@@ -43,6 +43,8 @@ const HANDLERS: Record<string, (db: Firestore, ctx: CommandContext, data: unknow
   v2CreateExpense: createExpense,
   v2UpdateExpense: updateExpense,
   v2DeleteExpense: deleteExpense,
+  v2AddParticipant: addParticipant,
+  v2UpdateParticipant: updateParticipant,
 };
 
 const netError = (code: string) => Object.assign(new Error(code), { code });
@@ -92,7 +94,7 @@ async function phone(uid: string, groupId: string) {
   };
   const sync = async () => {
     deps.clock.t += 10 * 60_000; // past any backoff
-    return syncPass(local, { uid, send: createExpenseSend(call), now: deps.now, random: () => 0.5 });
+    return syncPass(local, { uid, send: createOutboxSend(call), now: deps.now, random: () => 0.5 });
   };
   const view = async (expenseId: string) => (await repo.listExpenses(uid, groupId)).find((v) => v.expense.expenseId === expenseId);
   const input = (expenseId: string, minor: number, more: Partial<ExpenseInput> = {}) =>

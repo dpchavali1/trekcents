@@ -17,9 +17,12 @@ import { ExpenseList } from '../expenses/ExpenseList';
 import { ExpenseSheet } from '../expenses/ExpenseSheet';
 import type { EntryContext } from '../expenses/entryForm';
 import { plural } from '../format';
+import type { ParticipantDoc } from '../../domain/schema';
+import { AddPersonSheet } from './AddPersonSheet';
 import { InviteSheet } from './InviteSheet';
 import { PeopleSheet } from './PeopleSheet';
 import { RemoveFromPhone } from './RemoveFromPhone';
+import { ShareEarlierSheet } from './ShareEarlierSheet';
 
 export function goHome() {
   if (router.canGoBack()) router.back();
@@ -29,8 +32,11 @@ export function goHome() {
 export function GroupScreen({ groupId }: { groupId: string }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const [sheet, setSheet] = useState<'none' | 'invite' | 'people' | 'remove'>('none');
+  const [sheet, setSheet] = useState<'none' | 'invite' | 'people' | 'remove' | 'add-person'>('none');
   const [openExpense, setOpenExpense] = useState<string | null>(null);
+  const [shareEarlier, setShareEarlier] = useState<ParticipantDoc | null>(null);
+  // "Changed membership" (spec 10.3): what changed, above the updated overview.
+  const [notice, setNotice] = useState<string | null>(null);
 
   const data = useLive(
     async (a) => {
@@ -39,6 +45,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
       if (!detail) return null;
       const expenses = await a.repo.listExpenses(a.uid, groupId);
       const lastPayer = await a.groups.lastPayer(a.uid, groupId);
+      const people = await a.repo.listParticipants(a.uid, groupId);
       let dashboard = null;
       try {
         dashboard = await a.repo.groupDashboard(a.uid, groupId);
@@ -46,7 +53,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         // An expense names a person whose record hasn't arrived yet: the
         // overview waits rather than showing wrong balances.
       }
-      return { detail, expenses, lastPayer, dashboard };
+      return { detail, expenses, lastPayer, dashboard, people };
     },
     [groupId],
   );
@@ -86,6 +93,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const readOnly = detail.revoked || detail.role === 'viewer';
   const selected: ExpenseView | undefined = expenses.find((v) => v.expense.expenseId === openExpense);
   const initialPayer = d.lastPayer && active.some((p) => p.participantId === d.lastPayer) ? d.lastPayer : null;
+  const liveExpenses = expenses.filter((v) => !v.deleted).map((v) => v.expense);
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
@@ -115,8 +123,20 @@ export function GroupScreen({ groupId }: { groupId: string }) {
             <Body muted>{`${plural(active.length, 'person', 'people')} · ${g.groupCurrencyCode}`}</Body>
             {status ? <StatusBadge status={status.status} count={status.count} testID="group-status" /> : null}
           </View>
-          <Button title={`View people (${active.length})`} tone="secondary" onPress={() => setSheet('people')} testID="view-people" />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+            {!readOnly ? (
+              <Button title="+ Add person" tone="secondary" onPress={() => setSheet('add-person')} style={{ flexGrow: 1 }} testID="add-person-open" />
+            ) : null}
+            <Button title={`View people (${active.length})`} tone="secondary" onPress={() => setSheet('people')} style={{ flexGrow: 1 }} testID="view-people" />
+          </View>
         </View>
+
+        {notice ? (
+          <Notice tone="good">
+            <Body small>{notice}</Body>
+            <Button title="OK" tone="quiet" onPress={() => setNotice(null)} testID="notice-ok" />
+          </Notice>
+        ) : null}
 
         {detail.revoked ? (
           <Notice tone="bad">
@@ -141,6 +161,11 @@ export function GroupScreen({ groupId }: { groupId: string }) {
             currencyCode={g.groupCurrencyCode}
             today={today}
             pendingCount={dashboard.pendingCount}
+            onShareEarlier={
+              readOnly
+                ? undefined
+                : (id) => setShareEarlier(detail.participants.find((p) => p.participantId === id) ?? null)
+            }
             expenses={
               <ExpenseList
                 views={expenses}
@@ -169,11 +194,40 @@ export function GroupScreen({ groupId }: { groupId: string }) {
       ) : null}
       <InviteSheet visible={sheet === 'invite'} groupId={groupId} groupName={g.name} onClose={() => setSheet('none')} />
       <PeopleSheet
-        visible={sheet === 'people'}
-        participants={detail.participants}
+        visible={sheet === 'people' && !shareEarlier}
+        groupId={groupId}
+        people={d.people}
         accountingStartDate={g.accountingStartDate}
         today={today}
+        readOnly={readOnly}
+        onShareEarlier={setShareEarlier}
+        onAddPerson={() => setSheet('add-person')}
         onClose={() => setSheet('none')}
+      />
+      <AddPersonSheet
+        visible={sheet === 'add-person'}
+        groupId={groupId}
+        people={detail.participants}
+        expenses={liveExpenses}
+        accountingStartDate={g.accountingStartDate}
+        currencyCode={g.groupCurrencyCode}
+        today={today}
+        onSaved={setNotice}
+        onClose={() => setSheet('none')}
+      />
+      <ShareEarlierSheet
+        groupId={groupId}
+        person={shareEarlier}
+        people={detail.participants}
+        expenses={liveExpenses}
+        accountingStartDate={g.accountingStartDate}
+        currencyCode={g.groupCurrencyCode}
+        onDone={(message) => {
+          setShareEarlier(null);
+          setSheet('none');
+          setNotice(message);
+        }}
+        onCancel={() => setShareEarlier(null)}
       />
       <RemoveFromPhone
         group={sheet === 'remove' ? { groupId, name: g.name, revoked: detail.revoked } : null}

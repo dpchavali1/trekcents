@@ -34,7 +34,7 @@ export interface Dashboard {
   people: PersonRow[];
   byCategory: BarRow[];
   byDay: BarRow[];
-  lateJoiners: { name: string; from: LocalDate }[];
+  lateJoiners: { participantId: string; name: string; from: LocalDate }[];
 }
 
 const categoryLabel = (id: string, custom: ReadonlyMap<string, string>) =>
@@ -72,7 +72,7 @@ export function buildDashboard(
     byDay: bars([...summary.byDateMinor.entries()].sort((a, b) => compareDates(a[0], b[0])).map(([d, minor]) => [d, d, minor])),
     lateJoiners: participants
       .filter((p) => p.joiningPolicy === 'PROSPECTIVE' && compareDates(p.effectiveFromDate, accountingStartDate) > 0)
-      .map((p) => ({ name: p.displayName, from: p.effectiveFromDate }))
+      .map((p) => ({ participantId: p.participantId, name: p.displayName, from: p.effectiveFromDate }))
       .sort((a, b) => compareDates(a.from, b.from) || a.name.localeCompare(b.name)),
   };
 }

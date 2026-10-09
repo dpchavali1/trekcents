@@ -3,7 +3,7 @@
 import type { Participant } from '../domain/allocate';
 import type { LocalDate } from '../domain/dates';
 import type { GroupDoc, ParticipantDoc, Role } from '../domain/schema';
-import type { Repo } from './repo';
+import { readParticipants, type Repo } from './repo';
 import type { DataDeps, SqlDb } from './sql';
 
 export type MembershipState = 'ACTIVE' | 'REVOKED' | 'REMOVED';
@@ -36,14 +36,8 @@ export type RemoveResult = { ok: true } | { ok: false; pendingCount: number };
 const UNSYNCED = `state != 'SYNCED'`;
 
 export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'now'>) {
-  async function participantsOf(groupId: string): Promise<ParticipantDoc[]> {
-    const rows = await db.getAllAsync<{ server_json: string }>('SELECT server_json FROM participants WHERE group_id = ?', [
-      groupId,
-    ]);
-    return rows
-      .map((r) => JSON.parse(r.server_json) as ParticipantDoc)
-      .sort((a, b) => a.displayName.localeCompare(b.displayName) || a.participantId.localeCompare(b.participantId));
-  }
+  // Includes this account's people still waiting to upload (Add person).
+  const participantsOf = (groupId: string, uid: string | null): Promise<ParticipantDoc[]> => readParticipants(db, groupId, uid);
 
   async function setState(key: string, value: string) {
     await db.runAsync('INSERT INTO sync_state (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [
@@ -101,7 +95,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
       const cards: HomeGroupCard[] = [];
       for (const r of rows) {
         const group = JSON.parse(r.server_json) as GroupDoc;
-        const people = (await participantsOf(r.group_id)).filter((p) => p.isActive);
+        const people = (await participantsOf(r.group_id, uid)).filter((p) => p.isActive);
         const views = await repo.listExpenses(uid, r.group_id);
         const live = views.filter((v) => !v.deleted);
         const last = live[live.length - 1]; // listExpenses is date-ascending
@@ -134,13 +128,13 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
         group: JSON.parse(r.server_json) as GroupDoc,
         role: r.role,
         revoked: r.state === 'REVOKED',
-        participants: await participantsOf(groupId),
+        participants: await participantsOf(groupId, uid),
       };
     },
 
     // Allocation needs every participant, active or not, for old expenses.
     async allocationParticipants(groupId: string): Promise<Participant[]> {
-      return participantsOf(groupId);
+      return participantsOf(groupId, null);
     },
 
     // "Remove from this phone" (spec 2.3): never silently drops unsent
@@ -164,6 +158,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
         );
         await txn.runAsync('DELETE FROM sync_outbox WHERE uid = ? AND group_id = ?', [uid, groupId]);
         await txn.runAsync('DELETE FROM receipt_local WHERE uid = ? AND group_id = ?', [uid, groupId]);
+        await txn.runAsync('DELETE FROM participant_local WHERE uid = ? AND group_id = ?', [uid, groupId]);
         // Shared caches go only when no other account on this phone still shows the group.
         const others = await txn.getFirstAsync<{ n: number }>(
           `SELECT COUNT(*) AS n FROM memberships WHERE group_id = ? AND uid != ? AND state != 'REMOVED'`,

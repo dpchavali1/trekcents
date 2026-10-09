@@ -23,7 +23,7 @@ import {
   type Bucket,
   type ReceiptDeps,
 } from '../../functions/src/receipts';
-import { createExpenseSend, type Call } from '../../src/data/expenseTransport';
+import { createOutboxSend, type Call } from '../../src/data/expenseTransport';
 import { createReceiptTransport, retryReceipt, syncReceipts } from '../../src/data/receipts';
 import { createRepo, type ExpenseInput } from '../../src/data/repo';
 import { syncPass } from '../../src/data/sync';
@@ -140,7 +140,7 @@ async function phone(uid: string, groupId: string) {
   const transport = createReceiptTransport(call, upload);
   const sync = async () => {
     d.clock.t += 10 * 60_000; // past any backoff
-    await syncPass(local, { uid, send: createExpenseSend(call), now: d.now, random: () => 0.5 });
+    await syncPass(local, { uid, send: createOutboxSend(call), now: d.now, random: () => 0.5 });
     return syncReceipts(local, { uid, transport, now: d.now, random: () => 0.5 });
   };
   const attach = (receiptId: string, bytes = jpegBytes(receiptId)) => {

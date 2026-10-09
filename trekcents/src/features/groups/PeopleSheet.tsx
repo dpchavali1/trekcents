@@ -1,41 +1,175 @@
-// "View people" (spec 2.4). Adding people and changing join dates is the
-// T10 Add-person sheet.
-import React from 'react';
+// "View people" (spec 2.4, 3.3): who shares from when, rename (audited on
+// the server), "Share earlier costs too" for late joiners, and each
+// person's own upload state with Try again / Discard after a refusal.
+import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
-import { Body } from '../../components/ui';
-import type { LocalDate } from '../../domain/dates';
+import { StatusBadge } from '../../components/StatusBadge';
+import { Body, Button, Field, Notice } from '../../components/ui';
+import type { ParticipantView } from '../../data/repo';
+import { effectiveFrom } from '../../domain/allocate';
+import { compareDates, type LocalDate } from '../../domain/dates';
+import { LIMITS } from '../../domain/groupCommands';
 import type { ParticipantDoc } from '../../domain/schema';
 import { useTheme } from '../../theme';
+import { useAppData } from '../app/AppData';
 import { dayLabel } from '../format';
 
 export function PeopleSheet({
   visible,
-  participants,
+  groupId,
+  people,
   accountingStartDate,
   today,
+  readOnly,
+  onShareEarlier,
+  onAddPerson,
   onClose,
 }: {
   visible: boolean;
-  participants: readonly ParticipantDoc[];
+  groupId: string;
+  people: readonly ParticipantView[];
   accountingStartDate: LocalDate;
   today: string;
+  readOnly: boolean;
+  onShareEarlier: (p: ParticipantDoc) => void;
+  onAddPerson: () => void;
   onClose: () => void;
 }) {
-  const t = useTheme();
   return (
-    <Sheet visible={visible} title="People" onClose={onClose} testID="people-sheet">
-      {participants.map((p) => {
-        const from = p.joiningPolicy === 'RETROACTIVE' ? accountingStartDate : p.effectiveFromDate;
-        return (
-          <View key={p.participantId} style={{ gap: 2, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: t.line }}>
-            <Body style={{ fontWeight: '700' }}>{p.displayName + (p.isActive ? '' : ' (no longer sharing)')}</Body>
-            <Body small muted>
-              {from === accountingStartDate ? 'Shares from the start of the group' : `Shares from ${dayLabel(from, today)}`}
-            </Body>
-          </View>
-        );
-      })}
+    <Sheet
+      visible={visible}
+      title="People"
+      onClose={onClose}
+      testID="people-sheet"
+      footer={readOnly ? null : <Button title="+ Add person" tone="secondary" onPress={onAddPerson} testID="people-add" />}
+    >
+      {people.map((v) => (
+        <PersonRow
+          key={v.participant.participantId}
+          view={v}
+          groupId={groupId}
+          accountingStartDate={accountingStartDate}
+          today={today}
+          readOnly={readOnly}
+          onShareEarlier={onShareEarlier}
+        />
+      ))}
     </Sheet>
+  );
+}
+
+function PersonRow({
+  view,
+  groupId,
+  accountingStartDate,
+  today,
+  readOnly,
+  onShareEarlier,
+}: {
+  view: ParticipantView;
+  groupId: string;
+  accountingStartDate: LocalDate;
+  today: string;
+  readOnly: boolean;
+  onShareEarlier: (p: ParticipantDoc) => void;
+}) {
+  const app = useAppData();
+  const t = useTheme();
+  const p = view.participant;
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const opId = useRef<string>('');
+  const from = effectiveFrom(p, accountingStartDate);
+  const late = compareDates(from, accountingStartDate) > 0;
+
+  async function run(work: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+      app.changed();
+      app.sync();
+      return true;
+    } catch (e) {
+      setError(`Couldn't save on this phone: ${(e as Error).message}`);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveName() {
+    const name = (renaming ?? '').trim();
+    if (!name) return setError('Enter a name.');
+    if (name.length > LIMITS.participantName) return setError(`Keep it under ${LIMITS.participantName} characters.`);
+    if (name === p.displayName) return setRenaming(null);
+    if (await run(() => app.repo.updateParticipant(app.uid!, groupId, { participantId: p.participantId, displayName: name }, opId.current))) {
+      setRenaming(null);
+    }
+  }
+
+  return (
+    <View style={{ gap: 6, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.line }} testID={`person-${p.participantId}`}>
+      <Body style={{ fontWeight: '700' }}>{p.displayName + (p.isActive ? '' : ' (no longer sharing)')}</Body>
+      <Body small muted>{late ? `Shares from ${dayLabel(from, today)}` : 'Shares from the start of the group'}</Body>
+      {view.status !== 'SYNCED' ? <StatusBadge status={view.status} /> : null}
+
+      {view.status === 'NEEDS_ATTENTION' && view.attentionOperationId ? (
+        <Notice tone="bad">
+          <Body small>{view.reason ?? 'The server did not accept this change.'}</Body>
+          {confirmDiscard ? (
+            <View style={{ gap: 8 }}>
+              <Body small>Your change to this person is discarded and everyone else’s version is kept. This can’t be undone.</Body>
+              <Button title="Discard my change" tone="danger" busy={busy} onPress={() => run(() => app.repo.useLatest(app.uid!, view.attentionOperationId!))} testID={`person-${p.participantId}-discard-yes`} />
+              <Button title="Keep my change" tone="secondary" onPress={() => setConfirmDiscard(false)} />
+            </View>
+          ) : (
+            <View style={{ gap: 8 }}>
+              <Button title="Try again" tone="secondary" busy={busy} onPress={() => run(() => app.repo.retryOperation(app.uid!, view.attentionOperationId!, { rebase: true }))} testID={`person-${p.participantId}-retry`} />
+              <Button title="Discard my change" tone="secondary" onPress={() => setConfirmDiscard(true)} testID={`person-${p.participantId}-discard`} />
+            </View>
+          )}
+        </Notice>
+      ) : null}
+
+      {readOnly ? null : renaming !== null ? (
+        <View style={{ gap: 8 }}>
+          <Field
+            label={`New name for ${p.displayName}`}
+            value={renaming}
+            onChangeText={(v) => {
+              setRenaming(v);
+              setError(null);
+            }}
+            maxLength={LIMITS.participantName + 10}
+            error={error}
+            testID={`person-${p.participantId}-name`}
+          />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Button title="Save name" onPress={saveName} busy={busy} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-save`} />
+            <Button title="Cancel" tone="secondary" onPress={() => setRenaming(null)} style={{ flexGrow: 1 }} />
+          </View>
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <Button
+            title="Rename"
+            tone="secondary"
+            onPress={() => {
+              opId.current = app.deps.uuid();
+              setRenaming(p.displayName);
+            }}
+            testID={`person-${p.participantId}-rename`}
+          />
+          {late && p.joiningPolicy === 'PROSPECTIVE' ? (
+            <Button title="Share earlier costs too" tone="secondary" onPress={() => onShareEarlier(p)} testID={`person-${p.participantId}-earlier`} />
+          ) : null}
+        </View>
+      )}
+      {error && renaming === null ? <Notice tone="bad">{error}</Notice> : null}
+    </View>
   );
 }

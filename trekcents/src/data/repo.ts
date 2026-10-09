@@ -2,6 +2,7 @@
 // Every user-visible change and its outbox row commit in one exclusive
 // transaction, so "Saved on this phone" is only shown once both are durable.
 import type { Expense, Participant } from '../domain/allocate';
+import { LIMITS, nextEffectiveFrom, type AddParticipantRequest, type UpdateParticipantRequest } from '../domain/groupCommands';
 import type { ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc } from '../domain/schema';
 import { summarize, type GroupSummary } from '../domain/settle';
 import { newOpStatus, transition, userStatus, type OpState, type OpStatus, type UserSyncStatus } from './outbox';
@@ -268,6 +269,81 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
       });
     },
 
+    // "+ Add person" (spec 3.3). Ids come from the sheet's draft, like expenses.
+    async addParticipant(uid: string, groupId: string, input: ParticipantInput, clientOperationId: string): Promise<SaveResult> {
+      const op: NewOp = {
+        uid, clientOperationId, groupId, entityType: 'participant', entityId: input.participantId, opType: 'create', payload: input,
+      };
+      return save(op, async (txn, hash, now) => {
+        if (!(await insertOp(txn, op, hash, 0, now))) return false;
+        const start = await accountingStart(txn, groupId);
+        const known = await readParticipants(txn, groupId, uid);
+        if (known.some((p) => p.participantId === input.participantId)) throw new Error('Participant already exists');
+        if (known.length >= LIMITS.participants) throw new Error(`A group can have at most ${LIMITS.participants} people`);
+        const eff = nextEffectiveFrom(input.joiningPolicy, input.effectiveFromDate, start);
+        if (eff === null) throw new Error('Join date is before the group started');
+        const doc: ParticipantDoc = {
+          participantId: input.participantId,
+          displayName: input.displayName,
+          joiningPolicy: input.joiningPolicy,
+          effectiveFromDate: eff,
+          isActive: true,
+          addedAt: now,
+          addedByUid: uid,
+          revision: 0,
+          updatedAt: now,
+          updatedByUid: uid,
+        };
+        await writeParticipantOverlay(txn, uid, groupId, doc);
+        return true;
+      });
+    },
+
+    // Rename, or "Share earlier costs too" (spec 3.3). Explicit splits are
+    // stored on each expense, so only automatic splits follow (AT-006).
+    async updateParticipant(uid: string, groupId: string, patch: ParticipantPatch, clientOperationId: string): Promise<SaveResult> {
+      const op: NewOp = {
+        uid, clientOperationId, groupId, entityType: 'participant', entityId: patch.participantId, opType: 'update', payload: patch,
+      };
+      return save(op, async (txn, hash, now) => {
+        const cur = (await readParticipants(txn, groupId, uid)).find((p) => p.participantId === patch.participantId);
+        if (!cur) throw new Error('Unknown participant');
+        const server = await txn.getFirstAsync<{ server_revision: number }>(
+          'SELECT server_revision FROM participants WHERE group_id = ? AND participant_id = ?',
+          [groupId, patch.participantId],
+        );
+        const expected = await expectedRevisionFor(txn, groupId, 'participant', patch.participantId, server?.server_revision ?? null);
+        if (!(await insertOp(txn, op, hash, expected, now))) return false;
+        const start = await accountingStart(txn, groupId);
+        const policy = patch.joiningPolicy ?? cur.joiningPolicy;
+        const eff = nextEffectiveFrom(policy, patch.effectiveFromDate ?? cur.effectiveFromDate, start);
+        if (eff === null) throw new Error('Join date is before the group started');
+        await writeParticipantOverlay(txn, uid, groupId, {
+          ...cur,
+          displayName: patch.displayName ?? cur.displayName,
+          joiningPolicy: policy,
+          effectiveFromDate: eff,
+          updatedAt: now,
+          updatedByUid: uid,
+        });
+        return true;
+      });
+    },
+
+    // People with this account's unconfirmed changes applied, and their status.
+    async listParticipants(uid: string, groupId: string): Promise<ParticipantView[]> {
+      const ops = await db.getAllAsync<OutboxRow>(
+        `SELECT * FROM sync_outbox WHERE uid = ? AND group_id = ? AND entity_type = 'participant' AND ${UNSYNCED}
+         ORDER BY local_sequence`,
+        [uid, groupId],
+      );
+      return (await readParticipants(db, groupId, uid)).map((participant) => {
+        const mine = ops.filter((o) => o.entity_id === participant.participantId);
+        const attention = mine.find((o) => o.state === 'NEEDS_ATTENTION') ?? null;
+        return { participant, ...combinedStatus(mine), attentionOperationId: attention?.client_operation_id ?? null };
+      });
+    },
+
     async deleteExpense(uid: string, groupId: string, expenseId: string, clientOperationId: string): Promise<SaveResult> {
       const op: NewOp = {
         uid, clientOperationId, groupId, entityType: 'expense', entityId: expenseId, opType: 'delete',
@@ -298,12 +374,7 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
     },
 
     async upsertServerParticipant(groupId: string, doc: ParticipantDoc) {
-      await db.runAsync(
-        `INSERT INTO participants (group_id, participant_id, server_json, server_revision) VALUES (?, ?, ?, ?)
-         ON CONFLICT (group_id, participant_id) DO UPDATE SET server_json = excluded.server_json,
-           server_revision = excluded.server_revision WHERE excluded.server_revision > participants.server_revision`,
-        [groupId, doc.participantId, JSON.stringify(doc), doc.revision],
-      );
+      await upsertServerParticipant(db, groupId, doc.revision, doc);
     },
 
     async upsertServerExpense(doc: ExpenseDoc) {
@@ -391,9 +462,7 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
       const g = await db.getFirstAsync<{ server_json: string }>('SELECT server_json FROM groups WHERE group_id = ?', [groupId]);
       if (!g) throw new Error('Unknown group');
       const group = JSON.parse(g.server_json) as GroupDoc;
-      const participants = (
-        await db.getAllAsync<{ server_json: string }>('SELECT server_json FROM participants WHERE group_id = ?', [groupId])
-      ).map((p) => JSON.parse(p.server_json) as Participant);
+      const participants: Participant[] = await readParticipants(db, groupId, uid);
       const views = await api.listExpenses(uid, groupId);
       const live: Expense[] = views.filter((v) => !v.deleted).map((v) => v.expense);
       return {
@@ -432,7 +501,13 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
         const now = deps.now();
         await writeStatus(txn, row.local_sequence, transition(rowStatus(row), { type: 'RETRY', now }), now);
         if (opts.rebase && row.op_type !== 'create') {
-          const e = await getExpenseRow(txn, row.group_id, row.entity_id);
+          const e =
+            row.entity_type === 'participant'
+              ? await txn.getFirstAsync<{ server_revision: number }>(
+                  'SELECT server_revision FROM participants WHERE group_id = ? AND participant_id = ?',
+                  [row.group_id, row.entity_id],
+                )
+              : await getExpenseRow(txn, row.group_id, row.entity_id);
           await txn.runAsync('UPDATE sync_outbox SET expected_revision = ? WHERE local_sequence = ?', [
             e?.server_revision ?? null,
             row.local_sequence,
@@ -458,7 +533,10 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
              AND local_sequence >= ? AND ${UNSYNCED}`,
           [uid, row.group_id, row.entity_type, row.entity_id, row.local_sequence],
         );
-        if (row.entity_type !== 'expense') return;
+        if (row.entity_type === 'participant') {
+          await clearParticipantOverlay(txn, row.group_id, row.entity_id);
+          return;
+        }
         await txn.runAsync(
           `UPDATE expenses SET local_json = NULL, local_deleted = 0, local_uid = NULL
            WHERE group_id = ? AND expense_id = ? AND local_uid = ? AND NOT EXISTS (
@@ -483,6 +561,74 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
 }
 
 export type Repo = ReturnType<typeof createRepo>;
+
+// What "+ Add person" sends; the server re-checks it (parseAddParticipant).
+export type ParticipantInput = Omit<AddParticipantRequest, 'operationId' | 'groupId'>;
+export type ParticipantPatch = Omit<UpdateParticipantRequest, 'operationId' | 'groupId' | 'expectedRevision'>;
+
+export interface ParticipantView {
+  participant: ParticipantDoc;
+  status: UserSyncStatus;
+  reason: string | null;
+  attentionOperationId: string | null;
+}
+
+async function accountingStart(ex: SqlExecutor, groupId: string) {
+  const g = await ex.getFirstAsync<{ server_json: string }>('SELECT server_json FROM groups WHERE group_id = ?', [groupId]);
+  if (!g) throw new Error('Unknown group');
+  return (JSON.parse(g.server_json) as GroupDoc).accountingStartDate;
+}
+
+async function writeParticipantOverlay(txn: SqlExecutor, uid: string, groupId: string, doc: ParticipantDoc) {
+  await txn.runAsync(
+    `INSERT INTO participant_local (uid, group_id, participant_id, local_json) VALUES (?, ?, ?, ?)
+     ON CONFLICT (uid, group_id, participant_id) DO UPDATE SET local_json = excluded.local_json`,
+    [uid, groupId, doc.participantId, JSON.stringify(doc)],
+  );
+}
+
+// Once nothing for this person is waiting, the server copy is the truth.
+export async function clearParticipantOverlay(txn: SqlExecutor, groupId: string, participantId: string) {
+  await txn.runAsync(
+    `DELETE FROM participant_local WHERE group_id = ? AND participant_id = ? AND NOT EXISTS (
+       SELECT 1 FROM sync_outbox WHERE group_id = ? AND entity_type = 'participant' AND entity_id = ? AND state != 'SYNCED'
+     )`,
+    [groupId, participantId, groupId, participantId],
+  );
+}
+
+export async function upsertServerParticipant(ex: SqlExecutor, groupId: string, revision: number, doc: ParticipantDoc) {
+  await ex.runAsync(
+    `INSERT INTO participants (group_id, participant_id, server_json, server_revision) VALUES (?, ?, ?, ?)
+     ON CONFLICT (group_id, participant_id) DO UPDATE SET server_json = excluded.server_json,
+       server_revision = excluded.server_revision WHERE excluded.server_revision > participants.server_revision`,
+    [groupId, doc.participantId, JSON.stringify(doc), revision],
+  );
+}
+
+// Every participant (inactive ones still count for old expenses), with this
+// account's unconfirmed changes on top; another account's are never shown.
+export async function readParticipants(ex: SqlExecutor, groupId: string, uid: string | null): Promise<ParticipantDoc[]> {
+  const byId = new Map<string, ParticipantDoc>();
+  const server = await ex.getAllAsync<{ server_json: string }>('SELECT server_json FROM participants WHERE group_id = ?', [groupId]);
+  for (const r of server) {
+    const p = JSON.parse(r.server_json) as ParticipantDoc;
+    byId.set(p.participantId, p);
+  }
+  if (uid) {
+    const local = await ex.getAllAsync<{ local_json: string }>(
+      'SELECT local_json FROM participant_local WHERE uid = ? AND group_id = ?',
+      [uid, groupId],
+    );
+    for (const r of local) {
+      const p = JSON.parse(r.local_json) as ParticipantDoc;
+      byId.set(p.participantId, p);
+    }
+  }
+  return [...byId.values()].sort(
+    (a, b) => a.displayName.localeCompare(b.displayName) || a.participantId.localeCompare(b.participantId),
+  );
+}
 
 export async function upsertServerExpense(ex: SqlExecutor, groupId: string, expenseId: string, revision: number, doc: unknown) {
   await ex.runAsync(

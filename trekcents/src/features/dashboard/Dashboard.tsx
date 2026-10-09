@@ -3,7 +3,7 @@
 import React, { type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { Collapsible } from '../../components/Collapsible';
-import { Body, Card, Heading } from '../../components/ui';
+import { Body, Button, Card, Heading } from '../../components/ui';
 import { formatMoney } from '../../domain/money';
 import { type as fontSize, useTheme } from '../../theme';
 import { dayLabel, plural } from '../format';
@@ -15,12 +15,15 @@ export function Dashboard({
   today,
   pendingCount,
   expenses,
+  onShareEarlier,
 }: {
   model: Model;
   currencyCode: string;
   today: string;
   pendingCount: number;
   expenses: ReactNode;
+  // Editors only (spec 3.5): offered on the "People who joined later" card.
+  onShareEarlier?: (participantId: string) => void;
 }) {
   const t = useTheme();
   const money = (m: number) => formatMoney(m, currencyCode);
@@ -84,7 +87,12 @@ export function Dashboard({
       {model.lateJoiners.length ? (
         <Collapsible title="People who joined later" summary={plural(model.lateJoiners.length, 'person', 'people')} testID="section-late">
           {model.lateJoiners.map((p) => (
-            <Body key={p.name + p.from}>{`${p.name} shares from ${dayLabel(p.from, today)}`}</Body>
+            <View key={p.participantId} style={{ gap: 6 }}>
+              <Body>{`${p.name} shares from ${dayLabel(p.from, today)}`}</Body>
+              {onShareEarlier ? (
+                <Button title="Share earlier costs too" tone="secondary" onPress={() => onShareEarlier(p.participantId)} testID={`late-${p.participantId}-earlier`} />
+              ) : null}
+            </View>
           ))}
         </Collapsible>
       ) : null}

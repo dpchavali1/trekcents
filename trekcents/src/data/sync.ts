@@ -3,7 +3,17 @@
 // It runs only while the app is active; nothing here promises background
 // delivery. Queued rows simply wait in SQLite for the next launch (AT-040).
 import { transition, type SyncFailure } from './outbox';
-import { rowStatus, upsertServerExpense, writeStatus, type EntityType, type OpType, type OutboxRow } from './repo';
+import type { ParticipantDoc } from '../domain/schema';
+import {
+  clearParticipantOverlay,
+  rowStatus,
+  upsertServerExpense,
+  upsertServerParticipant,
+  writeStatus,
+  type EntityType,
+  type OpType,
+  type OutboxRow,
+} from './repo';
 import type { SqlDb, SqlExecutor } from './sql';
 
 export interface OutboundOp {
@@ -144,6 +154,7 @@ async function sendOne(db: SqlDb, row: OutboxRow, opts: SyncOptions): Promise<'s
 
 async function applyServerVersion(txn: SqlExecutor, row: OutboxRow, v: ServerVersion) {
   if (row.entity_type === 'expense') await upsertServerExpense(txn, row.group_id, row.entity_id, v.revision, v.doc);
+  else await upsertServerParticipant(txn, row.group_id, v.revision, v.doc as ParticipantDoc);
 }
 
 // The next queued change to this entity was made on top of this one.
@@ -158,7 +169,7 @@ async function chainNext(txn: SqlExecutor, row: OutboxRow, revision: number) {
 }
 
 async function clearOverlayIfSettled(txn: SqlExecutor, row: OutboxRow) {
-  if (row.entity_type !== 'expense') return;
+  if (row.entity_type === 'participant') return clearParticipantOverlay(txn, row.group_id, row.entity_id);
   await txn.runAsync(
     `UPDATE expenses SET local_json = NULL, local_deleted = 0, local_uid = NULL
      WHERE group_id = ? AND expense_id = ? AND NOT EXISTS (

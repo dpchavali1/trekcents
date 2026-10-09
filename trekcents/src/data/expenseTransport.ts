@@ -1,4 +1,4 @@
-// Outbox → expense callables (T07). Turns an outbound operation into a typed
+// Outbox → expense (T07) and participant (T10) callables. Turns an outbound operation into a typed
 // request and the command's typed error into a SyncFailure, so the worker can
 // tell offline from conflict from "your access was removed" (spec 6.2–6.4).
 // Firebase-free: `call` is httpsCallable on device and the handlers in tests.
@@ -6,6 +6,7 @@ import { isCommandErrorCode, type CommandErrorCode, type CommandErrorDetails } f
 import { EXPENSE_FIELDS } from '../domain/expenseCommands';
 import type { SyncFailure } from './outbox';
 import { cloudErrorMessage, isNetworkError } from './session';
+import type { EntityType } from './repo';
 import type { OutboundOp, Send, SendResult, ServerVersion } from './sync';
 
 export type Call = (name: string, data: unknown) => Promise<unknown>;
@@ -37,31 +38,47 @@ export function expenseRequest(op: OutboundOp): { name: string; data: unknown } 
   };
 }
 
+export const PARTICIPANT_CALLABLES = {
+  create: 'v2AddParticipant',
+  update: 'v2UpdateParticipant',
+} as const;
+
+// The payload is already the request body minus the envelope (repo.ts).
+export function participantRequest(op: OutboundOp): { name: string; data: unknown } | null {
+  if (op.opType === 'delete') return null; // people are never silently deleted (spec 3.3)
+  const base = { operationId: op.clientOperationId, groupId: op.groupId, ...(op.payload as object) };
+  return op.opType === 'create'
+    ? { name: PARTICIPANT_CALLABLES.create, data: base }
+    : { name: PARTICIPANT_CALLABLES.update, data: { ...base, expectedRevision: op.expectedRevision } };
+}
+
 // The reason shown after "Could not sync: " (English until T11).
-export function syncReason(code: CommandErrorCode): string {
+export function syncReason(code: CommandErrorCode, entity: EntityType = 'expense'): string {
   switch (code) {
     case 'CONFLICT':
-      return 'This expense changed on another phone';
+      return entity === 'participant' ? 'This person was changed on another phone' : 'This expense changed on another phone';
     case 'ACCESS_REVOKED':
     case 'ACCESS_DENIED':
       return 'Your access to this group was removed. Your change is kept on this phone and can be exported.';
     case 'ROLE_FORBIDDEN':
       return "Your role in this group can't add or change expenses. Your change is kept on this phone.";
     case 'PAYER_BEFORE_JOIN':
-      return 'The person who paid had not joined the trip by this date.';
+      return entity === 'participant'
+        ? 'They already paid for something before that date. Change that expense first.'
+        : 'The person who paid had not joined the trip by this date.';
     default:
       return cloudErrorMessage(code);
   }
 }
 
-export function failureOf(e: unknown): { failure: SyncFailure; server?: ServerVersion } {
+export function failureOf(e: unknown, entity: EntityType = 'expense'): { failure: SyncFailure; server?: ServerVersion } {
   if (isNetworkError(e)) return { failure: { kind: 'offline' } };
   const details = (e as { details?: Partial<CommandErrorDetails> } | null)?.details;
   const code = details?.code;
   if (!isCommandErrorCode(code)) {
     return { failure: { kind: 'transient', message: e instanceof Error ? e.message : String(e) } };
   }
-  const message = syncReason(code);
+  const message = syncReason(code, entity);
   const server = details?.server;
   switch (code) {
     case 'CONFLICT':
@@ -85,18 +102,15 @@ export function failureOf(e: unknown): { failure: SyncFailure; server?: ServerVe
   }
 }
 
-export function createExpenseSend(call: Call): Send {
+export function createOutboxSend(call: Call): Send {
   return async (op) => {
-    if (op.entityType !== 'expense') {
-      // Participant changes go through the outbox from T10.
-      return { kind: 'failed', failure: { kind: 'rejected', code: 'UNSUPPORTED', message: 'Not supported yet' } };
-    }
-    const { name, data } = expenseRequest(op);
+    const req = op.entityType === 'expense' ? expenseRequest(op) : participantRequest(op);
+    if (!req) return { kind: 'failed', failure: { kind: 'rejected', code: 'UNSUPPORTED', message: 'Not supported' } };
     let res: ServerVersion;
     try {
-      res = (await call(name, data)) as ServerVersion;
+      res = (await call(req.name, req.data)) as ServerVersion;
     } catch (e) {
-      return { kind: 'failed', ...failureOf(e) } satisfies SendResult;
+      return { kind: 'failed', ...failureOf(e, op.entityType) } satisfies SendResult;
     }
     return { kind: 'ok', revision: res.revision, doc: res.doc };
   };

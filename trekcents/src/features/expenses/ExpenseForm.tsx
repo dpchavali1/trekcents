@@ -239,7 +239,7 @@ function Row({ label, value, action, onPress, testID }: { label: string; value: 
   );
 }
 
-function StepButton({ label, glyph, onPress, testID }: { label: string; glyph: string; onPress: () => void; testID?: string }) {
+export function StepButton({ label, glyph, onPress, testID }: { label: string; glyph: string; onPress: () => void; testID?: string }) {
   const t = useTheme();
   return (
     <Pressable

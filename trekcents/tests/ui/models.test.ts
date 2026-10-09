@@ -54,7 +54,7 @@ test('dashboard rows: names, who pays whom, bars and late joiners', () => {
     ['Food & drinks', 600, 600 / 900],
   ]);
   expect(d.byDay.map((b) => b.key)).toEqual(['2026-10-01', '2026-10-03']);
-  expect(d.lateJoiners).toEqual([{ name: 'Chitra', from: '2026-10-03' }]);
+  expect(d.lateJoiners).toEqual([{ participantId: 'c', name: 'Chitra', from: '2026-10-03' }]);
 });
 
 test('an empty group has no transfers or bars', () => {

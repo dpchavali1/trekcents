@@ -4,7 +4,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { cloudCall, cloudSessionDeps, getCloud } from '../../data/cloud';
-import { createExpenseSend } from '../../data/expenseTransport';
+import { createOutboxSend } from '../../data/expenseTransport';
 import { createGroupActions, type GroupActions } from '../../data/groupActions';
 import { createGroupStore, type GroupStore } from '../../data/groups';
 import { startListeners, type Listeners } from '../../data/listeners';
@@ -106,7 +106,7 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     const cloud = getCloud();
     let stopped = false;
     const worker = call
-      ? createSyncWorker(core.db, { uid, send: createExpenseSend(call), now: nativeDeps.now, random: Math.random })
+      ? createSyncWorker(core.db, { uid, send: createOutboxSend(call), now: nativeDeps.now, random: Math.random })
       : null;
     const receipts = call ? createReceiptTransport(call, uploadReceiptFile) : null;
     let photoRun: Promise<unknown> = Promise.resolve();
