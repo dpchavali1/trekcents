@@ -138,5 +138,10 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 - **Concurrency without transactions:** each command does plain reads, then one `db.batch`. Races abort the whole batch via constraints: `changes (group_id, seq)` PK collision serializes writers per group (every group/participant write takes `groups.next_seq`); `guardedBump` sets a NOT NULL column to NULL when the expected revision/uses no longer matches (revision locks, invite last-slot). `withRetry` re-runs the command from its reads (up to 4 times), so a loser sees the winner's state (replay, taken id, CONFLICT).
 - Ledger (`operations`) replays results or gives OPERATION_REUSED; audit rows written in the same batch. Revoke-access and invite events write no `changes` rows (the client learns membership from `/me/groups`, C5).
 - Tests: `worker/test/groups.test.ts` (26) ports the groups/invites/legacy/access emulator cases through the real router, plus concurrent adds and a raced last invite slot. 37 worker tests pass, `tsc` clean.
-- Next: C3 (expenses + outbox ack).
+
+## Cloudflare backend — C3 expenses (2026-10-08)
+
+- `worker/src/expenses.ts`: v2CreateExpense / v2UpdateExpense / v2DeleteExpense. Full `ExpenseDoc` is kept in `doc_json` (timestamps as millis) with promoted columns for payer/date/category/receipt. Group-level serialization uses the same `changes` seq collision as C2, so an expense cannot interleave with a join-date change validated against older state; revision lock via `guardedBump`.
+- `worker/test/expenses.test.ts` (9): replay and racing duplicate sends, group validation (payer, converted amount, payer-before-join, custom category, receipt owner), CONFLICT+server, concurrent updates (one wins), delete beats stale edit, EXPENSE_DELETED, and the app's real `createOutboxSend` run against the Worker (ok for create/update/delete, typed conflict). 46 worker tests pass, `tsc` clean.
+- Next: C4 (categories).
 

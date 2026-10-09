@@ -1,0 +1,167 @@
+// Expense commands (spec 4.1, 4.2, 6.2, 6.3; AT-020/021/034), ported from functions/src/expenses.ts.
+// Group-level serialization: every expense write takes the group's next change seq (see command.ts), so it
+// cannot interleave with a join-date change or category archive that was validated against older state.
+import {
+  checkExpenseInGroup, isBuiltInCategory, parseCreateExpense, parseDeleteExpense, parseUpdateExpense, type ExpenseFields,
+} from '../../src/domain/expenseCommands';
+import type { ExpenseDoc } from '../../src/domain/schema';
+import { WRITE, requireAccess } from './access';
+import {
+  auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type Versioned,
+} from './command';
+import { participantDoc, type GroupRow, type ParticipantRow } from './docs';
+import type { Env } from './env';
+import { commandError } from './errors';
+
+interface ExpenseRow { doc_json: string; revision: number }
+const readDoc = (r: ExpenseRow) => JSON.parse(r.doc_json) as ExpenseDoc;
+const serverVersion = (doc: ExpenseDoc) => ({ server: { revision: doc.revision, doc } });
+
+async function loadExpense(db: D1Database, groupId: string, expenseId: string) {
+  const row = await db.prepare('SELECT doc_json, revision FROM expenses WHERE group_id = ? AND expense_id = ?')
+    .bind(groupId, expenseId).first<ExpenseRow>();
+  return row ? readDoc(row) : null;
+}
+
+// Returns the group's next change seq, the version token the batch will assert.
+async function checkAgainstGroup(db: D1Database, groupId: string, e: ExpenseFields): Promise<number> {
+  const group = await db.prepare('SELECT * FROM groups WHERE group_id = ?').bind(groupId).first<GroupRow>();
+  if (!group) throw commandError('permission-denied', 'ACCESS_DENIED', 'No access.');
+  const { results } = await db.prepare('SELECT * FROM participants WHERE group_id = ?').bind(groupId).all<ParticipantRow>();
+  const problem = checkExpenseInGroup(
+    e, { groupCurrencyCode: group.currency_code, accountingStartDate: group.start_date }, results.map(participantDoc),
+  );
+  if (problem?.code === 'PAYER_BEFORE_JOIN') {
+    throw commandError('failed-precondition', 'PAYER_BEFORE_JOIN', 'Payer had not joined yet.', { date: problem.date });
+  }
+  if (problem) throw commandError('invalid-argument', 'INVALID_ARGUMENT', `Invalid ${problem.field}`);
+  if (!isBuiltInCategory(e.categoryId)) {
+    const cat = await db.prepare('SELECT archived_at FROM categories WHERE group_id = ? AND category_id = ?')
+      .bind(groupId, e.categoryId).first<{ archived_at: number | null }>();
+    if (!cat || cat.archived_at != null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid categoryId');
+  }
+  // The expense syncs before its photo uploads, so a missing receipt row is normal; one that exists must be this expense's.
+  if (e.receiptId !== undefined) {
+    const r = await db.prepare('SELECT expense_id FROM receipts WHERE group_id = ? AND receipt_id = ?')
+      .bind(groupId, e.receiptId).first<{ expense_id: string | null }>();
+    if (r && r.expense_id !== e.expenseId) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid receiptId');
+  }
+  return group.next_seq;
+}
+
+function buildDoc(
+  groupId: string, e: ExpenseFields, created: { createdByUid: string; createdAt: number },
+  stamp: { operationId: string; revision: number; at: number; uid: string },
+): ExpenseDoc {
+  return {
+    ...e, groupId, schemaVersion: 2, ...created,
+    // The last operation that wrote this version; the ledger dedupes retries.
+    clientOperationId: stamp.operationId, deletedAt: null,
+    revision: stamp.revision, updatedAt: stamp.at, updatedByUid: stamp.uid,
+  };
+}
+
+const cols = (d: ExpenseDoc) => [d.payerParticipantId, d.expenseDate, d.categoryId, d.receiptId ?? null] as const;
+
+export async function createExpense(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<ExpenseDoc>> {
+  const db = env.DB;
+  const req = parse(parseCreateExpense, data);
+  await requireAccess(db, uid, req.groupId, WRITE);
+  const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'createExpense', request: req };
+
+  return withRetry(async () => {
+    await requireAccess(db, uid, req.groupId, WRITE);
+    const begun = await beginOperation<Versioned<ExpenseDoc>>(db, op);
+    if ('replay' in begun) return begun.replay;
+    // Ids are minted once per add sheet, so an existing one is another operation's expense.
+    const cur = await loadExpense(db, req.groupId, req.expense.expenseId);
+    if (cur) throw commandError('aborted', 'CONFLICT', 'Expense exists.', serverVersion(cur));
+    const seq = await checkAgainstGroup(db, req.groupId, req.expense);
+
+    const doc = buildDoc(req.groupId, req.expense, { createdByUid: uid, createdAt: now }, { operationId: req.operationId, revision: 1, at: now, uid });
+    const result: Versioned<ExpenseDoc> = { revision: 1, doc };
+    await db.batch([
+      db.prepare(`INSERT INTO expenses (group_id, expense_id, payer_participant_id, expense_date, category_id, receipt_id, deleted_at, doc_json,
+          revision, created_at, created_by, updated_at, updated_by, client_operation_id) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 1, ?, ?, ?, ?, ?)`)
+        .bind(req.groupId, doc.expenseId, ...cols(doc), JSON.stringify(doc), now, uid, now, uid, req.operationId),
+      ...changeStmts(db, req.groupId, seq, [{ entityType: 'expense', entityId: doc.expenseId, revision: 1 }]),
+      auditStmt(db, { groupId: req.groupId, type: 'EXPENSE_CREATED', actorUid: uid, at: now, subjectId: doc.expenseId,
+        after: { revision: 1, convertedGroupAmountMinor: doc.convertedGroupAmountMinor } }, seq),
+      recordOperation(db, op, begun.requestHash, result, now),
+    ]);
+    return result;
+  });
+}
+
+// Stale revisions are a typed CONFLICT carrying the server version (spec 6.3).
+export async function updateExpense(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<ExpenseDoc>> {
+  const db = env.DB;
+  const req = parse(parseUpdateExpense, data);
+  await requireAccess(db, uid, req.groupId, WRITE);
+  const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'updateExpense', request: req };
+
+  return withRetry(async () => {
+    await requireAccess(db, uid, req.groupId, WRITE);
+    const begun = await beginOperation<Versioned<ExpenseDoc>>(db, op);
+    if ('replay' in begun) return begun.replay;
+    const cur = await loadExpense(db, req.groupId, req.expense.expenseId);
+    if (!cur) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown expense.');
+    // Deletion wins over an edit; a blind retry never resurrects it.
+    if (cur.deletedAt != null) throw commandError('failed-precondition', 'EXPENSE_DELETED', 'Expense was deleted.', serverVersion(cur));
+    if (cur.revision !== req.expectedRevision) throw commandError('aborted', 'CONFLICT', 'Expense changed.', serverVersion(cur));
+    const seq = await checkAgainstGroup(db, req.groupId, req.expense);
+
+    const revision = cur.revision + 1;
+    const next = buildDoc(req.groupId, req.expense, { createdByUid: cur.createdByUid, createdAt: cur.createdAt as number },
+      { operationId: req.operationId, revision, at: now, uid });
+    const result: Versioned<ExpenseDoc> = { revision, doc: next };
+    await db.batch([
+      guardedBump(db, 'expenses', 'revision', 'group_id = ? AND expense_id = ?', cur.revision, revision, [req.groupId, next.expenseId],
+        'payer_participant_id = ?, expense_date = ?, category_id = ?, receipt_id = ?, doc_json = ?, updated_at = ?, updated_by = ?, client_operation_id = ?',
+        [...cols(next), JSON.stringify(next), now, uid, req.operationId]),
+      ...changeStmts(db, req.groupId, seq, [{ entityType: 'expense', entityId: next.expenseId, revision }]),
+      auditStmt(db, { groupId: req.groupId, type: 'EXPENSE_UPDATED', actorUid: uid, at: now, subjectId: next.expenseId,
+        before: { revision: cur.revision, convertedGroupAmountMinor: cur.convertedGroupAmountMinor },
+        after: { revision, convertedGroupAmountMinor: next.convertedGroupAmountMinor } }, seq),
+      recordOperation(db, op, begun.requestHash, result, now),
+    ]);
+    return result;
+  });
+}
+
+// Tombstone, not removal (spec 4.1). Deletion beats edits it hasn't seen, so a stale expectedRevision does not block it.
+export async function deleteExpense(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<ExpenseDoc>> {
+  const db = env.DB;
+  const req = parse(parseDeleteExpense, data);
+  await requireAccess(db, uid, req.groupId, WRITE);
+  const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'deleteExpense', request: req };
+
+  return withRetry(async () => {
+    await requireAccess(db, uid, req.groupId, WRITE);
+    const begun = await beginOperation<Versioned<ExpenseDoc>>(db, op);
+    if ('replay' in begun) return begun.replay;
+    const cur = await loadExpense(db, req.groupId, req.expenseId);
+    if (!cur) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown expense.');
+    // Two phones deleting the same expense both succeed.
+    if (cur.deletedAt != null) {
+      const same: Versioned<ExpenseDoc> = { revision: cur.revision, doc: cur };
+      await recordOperation(db, op, begun.requestHash, same, now).run();
+      return same;
+    }
+    const group = await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(req.groupId).first<{ next_seq: number }>();
+    const seq = group!.next_seq;
+    const revision = cur.revision + 1;
+    const next: ExpenseDoc = { ...cur, deletedAt: now, clientOperationId: req.operationId, revision, updatedAt: now, updatedByUid: uid };
+    const result: Versioned<ExpenseDoc> = { revision, doc: next };
+    await db.batch([
+      guardedBump(db, 'expenses', 'revision', 'group_id = ? AND expense_id = ?', cur.revision, revision, [req.groupId, req.expenseId],
+        'deleted_at = ?, doc_json = ?, updated_at = ?, updated_by = ?, client_operation_id = ?',
+        [now, JSON.stringify(next), now, uid, req.operationId]),
+      ...changeStmts(db, req.groupId, seq, [{ entityType: 'expense', entityId: req.expenseId, revision }]),
+      auditStmt(db, { groupId: req.groupId, type: 'EXPENSE_DELETED', actorUid: uid, at: now, subjectId: req.expenseId,
+        before: { revision: cur.revision, expectedRevision: req.expectedRevision } }, seq),
+      recordOperation(db, op, begun.requestHash, result, now),
+    ]);
+    return result;
+  });
+}
