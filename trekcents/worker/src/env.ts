@@ -11,6 +11,8 @@ export interface Env {
   // Web sign-in. SESSION_SECRET keys email-code hashes and CSRF tokens. WEB_AUTH_MODE='mock' enables the fake Google flow and the
   // console email sender for local dev and tests only; anything else (including unset) is live.
   SESSION_SECRET?: string;
+  // Canonical https origin of the web app (no trailing slash); the legacy join page links there once set (OWNER D4).
+  APP_ORIGIN?: string;
   WEB_AUTH_MODE?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;

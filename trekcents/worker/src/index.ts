@@ -78,7 +78,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, url: URL
         return Response.json({ data: await getChanges(env.DB, uid, feed[1], url.searchParams.get('since'), url.searchParams.get('limit')) });
       }
       const joinLink = /^\/join\/([^/]{1,64})$/.exec(url.pathname);
-      if (request.method === 'GET' && joinLink) return joinPage(joinLink[1], url.host);
+      if (request.method === 'GET' && joinLink) return joinPage(joinLink[1], url.host, env.APP_ORIGIN);
       if (request.method === 'GET' && url.pathname === '/v1/me/groups') return Response.json({ data: await myGroups(env.DB, (await resolvePrincipal(env, request, now, viaApi)).uid) });
       if (request.method === 'GET' && url.pathname === '/v1/me') return Response.json({ data: { uid: (await resolvePrincipal(env, request, now, viaApi)).uid } });
       return Response.json({ error: { status: 'not-found', message: 'Not found.', details: {} } }, { status: 404 });

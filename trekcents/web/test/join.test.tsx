@@ -1,0 +1,129 @@
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { RouterProvider } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SessionProvider } from '../src/auth/session';
+import { setLanguage } from '../src/i18n';
+import { createTestRouter } from '../src/routes/router';
+
+const TOKEN = 'AbCdEfGhIjKlMnOpQrStUv';
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+const ok = (data: unknown) => json(200, { data });
+const fail = (status: number, code: string) => json(status, { error: { details: { code } } });
+const session = () => ok({ uid: 'u1', email: 'a@b.co', csrfToken: 'tok' });
+const gdoc = (name: string, cur: string, archivedAt?: number) => ({ seq: 0, entityType: 'group', doc: { name, groupCurrencyCode: cur, archivedAt } });
+
+type Handler = (url: string, body: any) => Response | undefined;
+function mockApi(signedIn: boolean, extra: Handler) {
+  const calls: { url: string; body: any; headers: Record<string, string> }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(init.body as string) : undefined;
+    calls.push({ url, body, headers: (init?.headers ?? {}) as Record<string, string> });
+    if (url === '/api/v1/auth/session') return signedIn ? session() : fail(401, 'AUTH_REQUIRED');
+    return extra(url, body) ?? json(404, {});
+  }));
+  return calls;
+}
+const app = (path: string) => render(<SessionProvider><RouterProvider router={createTestRouter(path)} /></SessionProvider>);
+beforeEach(() => { setLanguage('en'); sessionStorage.clear(); });
+afterEach(cleanup);
+
+describe('Home', () => {
+  it('groups by currency, collapses archived, and hides revoked groups', async () => {
+    mockApi(true, (url) => {
+      if (url === '/api/v1/me/groups') return ok([
+        { groupId: 'g1', role: 'owner', revoked: false, members: 2 }, { groupId: 'g2', role: 'editor', revoked: false, members: 3 },
+        { groupId: 'g3', role: 'viewer', revoked: false, members: 1 }, { groupId: 'g4', role: 'editor', revoked: true, members: 1 }]);
+      const m = /groups\/(g\d)\/changes/.exec(url);
+      if (m) return ok({ items: [{ g1: gdoc('Goa trip', 'INR'), g2: gdoc('Flat', 'EUR'), g3: gdoc('Old trip', 'INR', 5), g4: gdoc('Gone', 'USD') }[m[1]]!] });
+    });
+    app('/');
+    expect(await screen.findByText('Goa trip')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'INR' })).getByText('Goa trip')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'EUR' })).getByText('Flat')).toBeInTheDocument();
+    expect(screen.queryByText('Gone')).toBeNull();
+    const archived = screen.getByText('Archived groups (1)').closest('details')!;
+    expect(archived).not.toHaveAttribute('open');
+    expect(archived).toHaveTextContent('Old trip');
+  });
+
+  it('creates a group with the CSRF token and a creator participant', async () => {
+    const calls = mockApi(true, (url) => {
+      if (url === '/api/v1/me/groups') return ok([]);
+      if (url === '/api/v1/call/v2CreateGroup') return ok({});
+    });
+    app('/');
+    await userEvent.type(await screen.findByLabelText('Group name'), 'Trip');
+    await userEvent.type(screen.getByLabelText('Your name in this group'), 'Asha');
+    await userEvent.selectOptions(screen.getByLabelText('Currency'), 'USD');
+    await userEvent.click(screen.getByRole('button', { name: 'Create group' }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('v2CreateGroup'))).toBe(true));
+    const c = calls.find((x) => x.url.endsWith('v2CreateGroup'))!;
+    expect(c.headers['X-TrekCents-CSRF']).toBe('tok');
+    expect(c.body).toMatchObject({ name: 'Trip', groupCurrencyCode: 'USD', participants: [{ displayName: 'Asha' }] });
+    expect(c.body.creatorParticipantId).toBe(c.body.participants[0].participantId);
+  });
+});
+
+describe('/join/:token', () => {
+  it('signed out: generic landing, no API lookup, token never shown', async () => {
+    const calls = mockApi(false, () => undefined);
+    app(`/join/${TOKEN}`);
+    await screen.findByRole('button', { name: 'Sign in to continue' });
+    expect(document.body.textContent).not.toContain(TOKEN);
+    expect(calls.filter((c) => c.url.includes('Invite'))).toEqual([]);
+  });
+
+  it('a malformed token gets the same generic message and no API call', async () => {
+    const calls = mockApi(true, () => undefined);
+    app('/join/abc');
+    expect(await screen.findByRole('alert')).toHaveTextContent('This invite link is not valid');
+    expect(calls.filter((c) => c.url.includes('Invite'))).toEqual([]);
+  });
+
+  it('previews first and joins only on the explicit click, then asks which person, then leaves the token URL', async () => {
+    const calls = mockApi(true, (url) => {
+      if (url.endsWith('v2PreviewInvite')) return ok({ groupName: 'Goa trip', peopleCount: 2, invitedBy: 'Ravi', role: 'editor', expiresAt: 9, alreadyMember: false });
+      if (url.endsWith('v2RedeemInvite')) return ok({ groupId: 'g1', role: 'editor', alreadyMember: false });
+      if (url.includes('g1/changes')) return ok({ items: [
+        { entityType: 'participant', doc: { participantId: 'p1', displayName: 'Ravi', isActive: true, claimedByUid: 'u9' } },
+        { entityType: 'participant', doc: { participantId: 'p2', displayName: 'Asha', isActive: true } }] });
+      if (url.endsWith('v2LinkSelf')) return ok({});
+      if (url === '/api/v1/me/groups') return ok([]);
+    });
+    app(`/join/${TOKEN}`);
+    expect(await screen.findByText('Goa trip')).toBeInTheDocument();
+    expect(calls.some((c) => c.url.endsWith('v2RedeemInvite'))).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Join group' }));
+    await screen.findByRole('heading', { name: 'Which person are you?' });
+    expect(screen.queryByRole('button', { name: 'Ravi' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Asha' }));
+    await screen.findByRole('heading', { name: 'Your groups' });
+    expect(calls.find((c) => c.url.endsWith('v2LinkSelf'))!.body).toMatchObject({ groupId: 'g1', participantId: 'p2' });
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('every server failure looks the same', async () => {
+    mockApi(true, (url) => (url.endsWith('v2PreviewInvite') ? fail(404, 'INVITE_INVALID') : undefined));
+    app(`/join/${TOKEN}`);
+    expect(await screen.findByRole('alert')).toHaveTextContent('This invite link is not valid');
+  });
+
+  it('survives sign-in: stashed in this tab only, resumed after the session appears', async () => {
+    let signedIn = false;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/v1/auth/session') return signedIn ? session() : fail(401, 'AUTH_REQUIRED');
+      if (url === '/api/v1/auth/email/start') return ok({ sent: true });
+      if (url === '/api/v1/auth/email/verify') { signedIn = true; return ok({ uid: 'u1', csrfToken: 'tok' }); }
+      if (url.endsWith('v2PreviewInvite')) return ok({ groupName: 'Goa trip', peopleCount: 1, invitedBy: null, role: 'viewer', expiresAt: 9, alreadyMember: false });
+      return json(404, {});
+    }));
+    app(`/join/${TOKEN}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign in to continue' }));
+    await userEvent.type(await screen.findByLabelText('Email'), 'a@b.co');
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
+    await userEvent.type(await screen.findByLabelText('6-digit code'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText('Goa trip')).toBeInTheDocument();
+  });
+});

@@ -1,6 +1,8 @@
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router';
 import { Layout } from '../components/Layout';
-import { Home, Join, NotFound } from './pages';
+import { Home } from './Home';
+import { Join } from './Join';
+import { NotFound } from './pages';
 import { SignIn } from './SignIn';
 
 export const routes: RouteObject[] = [

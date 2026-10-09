@@ -1,0 +1,49 @@
+import type { GroupDoc, ParticipantDoc, Role } from '../../../src/domain/schema';
+import { call, request } from '../auth/api';
+
+export interface MyGroup { groupId: string; role: Role; revoked: boolean; members: number }
+export interface GroupSummary extends MyGroup { group: GroupDoc }
+export interface InvitePreview { groupName: string; peopleCount: number; invitedBy: string | null; role: Role; expiresAt: number; alreadyMember: boolean }
+interface Feed { items: { entityType: string; doc?: unknown }[] }
+
+export const INVITE_TOKEN = /^[A-Za-z0-9_-]{22}$/;
+export const newId = () => crypto.randomUUID();
+
+const feed = (groupId: string, limit: number) => request<Feed>('GET', `/v1/groups/${encodeURIComponent(groupId)}/changes?since=0&limit=${limit}`);
+
+/** The caller's groups with their group docs. A group that fails to load is left out rather than failing Home. */
+export async function loadGroups(): Promise<GroupSummary[]> {
+  const mine = (await request<MyGroup[]>('GET', '/v1/me/groups')).filter((g) => !g.revoked);
+  // The feed always opens with the group doc, so one change row is enough.
+  const docs = await Promise.all(mine.map((g) => feed(g.groupId, 1).then((f) => f.items.find((i) => i.entityType === 'group')?.doc as GroupDoc | undefined).catch(() => undefined)));
+  return mine.flatMap((g, i) => (docs[i] ? [{ ...g, group: docs[i]! }] : []));
+}
+
+export async function loadParticipants(groupId: string): Promise<ParticipantDoc[]> {
+  const f = await feed(groupId, 200);
+  return f.items.filter((i) => i.entityType === 'participant').map((i) => i.doc as ParticipantDoc);
+}
+
+export interface NewGroup { name: string; currency: string; yourName: string }
+export function createGroup({ name, currency, yourName }: NewGroup) {
+  const me = newId();
+  let tz = 'UTC';
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { /* keep UTC */ }
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  return call('v2CreateGroup', {
+    operationId: newId(), groupId: newId(), name, groupCurrencyCode: currency, accountingTimeZone: tz, accountingStartDate: today,
+    participants: [{ participantId: me, displayName: yourName }], creatorParticipantId: me,
+  });
+}
+
+export const previewInvite = (token: string) => call<InvitePreview>('v2PreviewInvite', { token });
+export const redeemInvite = (token: string) => call<{ groupId: string; role: Role; alreadyMember: boolean }>('v2RedeemInvite', { token });
+export const linkSelf = (groupId: string, participantId: string) => call('v2LinkSelf', { operationId: newId(), groupId, participantId });
+
+// The invite token survives a sign-in redirect in this tab's sessionStorage only: never in a URL, a log or Google's redirect.
+const PENDING = 'trekcents.pendingInvite';
+export const stashInvite = (token: string) => { try { sessionStorage.setItem(PENDING, token); } catch { /* storage unavailable */ } };
+export const clearInvite = () => { try { sessionStorage.removeItem(PENDING); } catch { /* storage unavailable */ } };
+export function pendingInvite(): string | null {
+  try { const v = sessionStorage.getItem(PENDING); return v && INVITE_TOKEN.test(v) ? v : null; } catch { return null; }
+}

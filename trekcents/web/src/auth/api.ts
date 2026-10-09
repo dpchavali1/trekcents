@@ -4,7 +4,7 @@ export interface SessionInfo { uid: string; email: string | null; csrfToken: str
 let csrf: string | null = null;
 export const setCsrf = (t: string | null) => { csrf = t; };
 
-async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   if (method === 'POST') { headers['Content-Type'] = 'application/json'; if (csrf) headers['X-TrekCents-CSRF'] = csrf; }
   const res = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body) });
@@ -20,3 +20,6 @@ export const startEmail = (email: string) => request<{ sent: true }>('POST', '/v
 export const verifyEmail = (email: string, code: string) => request<{ uid: string; csrfToken: string }>('POST', '/v1/auth/email/verify', { email, code });
 export const logoutRequest = () => request<{ ok: true }>('POST', '/v1/auth/logout', {});
 export const googleStartUrl = (returnTo: string) => `/api/v1/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`;
+
+// Same names and bodies as the mobile callables (`POST /v1/call/:name`).
+export const call = <T>(name: string, body: unknown) => request<T>('POST', `/v1/call/${name}`, body);

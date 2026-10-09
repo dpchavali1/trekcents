@@ -1,11 +1,11 @@
 // GET /join/:token — the https:// form of an invite, so chat apps make it tappable. The page only
 // hands the token on to the app (trekcents://join/<token>); it never looks the invite up, so it
-// reveals nothing about the group and costs no database read.
+// reveals nothing about the group and costs no database read. Both ways in are buttons the user taps: no automatic redirect.
 import { INVITE_TOKEN } from '../../src/domain/groupCommands';
 
 const PACKAGE = 'com.trekcents.app';
 
-const page = (token: string, host: string) => {
+const page = (token: string, host: string, appOrigin?: string) => {
   const app = `trekcents://join/${token}`;
   // Chrome on Android opens the installed app from an intent: URL; elsewhere the scheme link is used.
   const intent = `intent://join/${token}#Intent;scheme=trekcents;package=${PACKAGE};end`;
@@ -32,21 +32,22 @@ const page = (token: string, host: string) => {
 <main><div class="card">
   <h1>Join a group on TrekCents</h1>
   <p>You were invited to split expenses. Opening this in TrekCents shows which group it is before you join.</p>
-  <p><a class="button" id="open" href="${app}">Open in TrekCents</a></p>
+  ${appOrigin ? `<p><a class="button" href="${appOrigin}/join/${token}">Open in browser</a></p>\n  ` : ''}<p><a class="button" id="open" href="${app}">Open in TrekCents app</a></p>
   <p>Nothing happens? Install TrekCents, then tap <strong>Join with code</strong> and paste this link:</p>
   <code>https://${host}/join/${token}</code>
 </div></main>
 <script>
   if (/Android/i.test(navigator.userAgent)) document.getElementById('open').href = ${JSON.stringify(intent)};
-  location.replace(document.getElementById('open').href);
 </script>
 </body>
 </html>`;
 };
 
-export function joinPage(token: string, host: string): Response {
+// `appOrigin` is the web app's canonical origin (APP_ORIGIN, owner decision D4); unset until then, so no browser link is offered.
+export function joinPage(token: string, host: string, appOrigin?: string): Response {
   if (!INVITE_TOKEN.test(token)) return new Response('Not found.', { status: 404 });
-  return new Response(page(token, host), {
+  if (appOrigin && !/^https:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(appOrigin)) appOrigin = undefined; // config typo: offer no link rather than a broken one
+  return new Response(page(token, host, appOrigin), {
     headers: {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',

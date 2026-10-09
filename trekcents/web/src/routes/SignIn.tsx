@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 import { googleStartUrl, startEmail, verifyEmail, type ApiError } from '../auth/api';
 import { useSession } from '../auth/session';
+import { pendingInvite } from '../groups/api';
 import { t, useLanguage } from '../i18n';
 
 export function SignIn() {
@@ -14,7 +15,8 @@ export function SignIn() {
   const [error, setError] = useState<string | null>(params.get('error') ? t('Google sign-in did not complete. Try again.') : null);
   const [busy, setBusy] = useState(false);
 
-  if (state.status === 'in') return <Navigate to="/" replace />;
+  // A pending invite resumes after sign-in (email or the Google redirect, which lands back here).
+  if (state.status === 'in') { const invite = pendingInvite(); return <Navigate to={invite ? `/join/${invite}` : '/'} replace />; }
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError(null);
@@ -47,7 +49,7 @@ export function SignIn() {
           <button className="link" type="button" onClick={() => { setStep('email'); setCode(''); setError(null); }}>{t('Use a different email')}</button>
         </form>
       )}
-      <a className="btn secondary" href={googleStartUrl('/')}>{t('Continue with Google')}</a>
+      <a className="btn secondary" href={googleStartUrl('/sign-in')}>{t('Continue with Google')}</a>
     </section>
   );
 }

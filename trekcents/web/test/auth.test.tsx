@@ -69,7 +69,7 @@ describe('web sign-in', () => {
     mockApi(() => out());
     app('/sign-in');
     const link = await screen.findByRole('link', { name: 'Continue with Google' });
-    expect(link).toHaveAttribute('href', '/api/v1/auth/google/start?returnTo=%2F');
+    expect(link).toHaveAttribute('href', '/api/v1/auth/google/start?returnTo=%2Fsign-in');
     expect(document.querySelector('script[src]')).toBeNull();
   });
 

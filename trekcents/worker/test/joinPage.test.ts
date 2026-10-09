@@ -16,10 +16,28 @@ describe('GET /join/:token', () => {
     expect(html).toContain(`https://api.test/join/${TOKEN}`);
   });
 
+  it('has no automatic redirect, and no browser link until the app origin is configured', async () => {
+    const html = await (await SELF.fetch(`https://api.test/join/${TOKEN}`)).text();
+    expect(html).not.toContain('location.replace');
+    expect(html).toContain('Open in TrekCents app');
+    expect(html).not.toContain('Open in browser');
+  });
+
   it('refuses anything that is not a token, so nothing else reaches the page', async () => {
     for (const bad of ['short', `${TOKEN}x`, '%3Cscript%3E'.padEnd(22, 'a')]) {
       expect((await SELF.fetch(`https://api.test/join/${bad}`)).status).toBe(404);
     }
     expect((await SELF.fetch(`https://api.test/join/${TOKEN}`, { method: 'POST' })).status).toBe(404);
+  });
+});
+
+describe('joinPage with an app origin', () => {
+  it('offers a user-initiated browser link on the app domain, and ignores a malformed origin', async () => {
+    const { joinPage } = await import('../src/joinPage');
+    const ok = await joinPage(TOKEN, 'api.test', 'https://app.example.com').text();
+    expect(ok).toContain(`href="https://app.example.com/join/${TOKEN}">Open in browser`);
+    for (const bad of ['http://app.example.com', 'https://app.example.com/"><script>', 'javascript:alert(1)']) {
+      expect(await joinPage(TOKEN, 'api.test', bad).text()).not.toContain('Open in browser');
+    }
   });
 });
