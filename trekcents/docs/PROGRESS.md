@@ -187,3 +187,4 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 
 - `scripts/smoke.sh <worker url>` (register, createGroup, changes feed) written and verified against a local Worker. Not yet run against production.
 - Deploy steps (OWNER, in `worker/`): `npx wrangler r2 bucket create trekcents-receipts`; `npx wrangler secret put JWT_SECRET`; `npx wrangler secret put RECEIPT_SECRET`; `npx wrangler d1 migrations apply trekcents --remote`; `npx wrangler deploy`; `scripts/smoke.sh <url>`; set `EXPO_PUBLIC_API_URL` in EAS and rebuild the APK.
+- **Deployed (2026-10-08):** `https://trekcents-api.trekcents-contact.workers.dev` (R2 bucket `trekcents-receipts`, secrets set, D1 migrated, daily cron). `scripts/smoke.sh` passes against it (left one "Smoke" test group in production). `eas.json` preview and production builds now set `EXPO_PUBLIC_API_URL` to that URL. APK not rebuilt yet: `eas build -p android --profile preview`.
