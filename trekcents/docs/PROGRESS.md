@@ -241,3 +241,9 @@ Any owner/editor can still edit or delete any expense; every change is now visib
 - Fixed: `createGroup` stored the creator's participant locally without `claimedByUid`, and the server's same-revision doc never replaced it.
 - Hindi/Telugu strings for the new UI are pre-release, awaiting native review. `PRIVACY_POLICY.md` updated for history, links and expense pushes.
 - **OWNER steps:** no migration needed (the `audit` table already exists); deploy the Worker before shipping an app build with History (older Workers answer "Unknown command"). **Not verified on a device**: the push arriving, and the sheets at large font scale.
+
+## Web V1 (plan: `WEB_PHASE0_PLAN.md`)
+
+| Phase | Branch | Status | Evidence |
+|---|---|---|---|
+| W1 Shared boundaries | `web/w1-shared` | Done (local, not pushed) | `exportModel.ts` no longer imports `data/*` (structural types; optional `complete` flag → "COMPLETE" coverage when a caller can prove it); new `src/domain/apiContract.ts` (me / me-groups / feed types) used by `poller.ts`; architecture test W1 keeps shared modules free of RN/Expo/`data/*`. Jest 282/282 (1 new), Node 9/9, app + worker tsc ✓, lint 0 errors. Worker vitest not re-run (no worker code changed). |

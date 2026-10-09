@@ -1,7 +1,8 @@
 // Read path against the Cloudflare Worker (docs/CLOUDFLARE_PLAN.md 2.7): polls `/v1/me/groups` and each followed
 // group's change feed, and feeds the same ListenerSink as the Firestore listeners. Applies are serial, cursors
 // advance only after a page is fully applied, and nothing is requested while the app is inactive.
-import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc, Role } from '../domain/schema';
+import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc } from '../domain/schema';
+import type { FeedItem, FeedPage, MyGroupRow } from '../domain/apiContract';
 import type { Listeners, ListenerSink } from './listeners';
 
 export interface PollApi { get(path: string): Promise<unknown> }
@@ -21,9 +22,8 @@ export interface Poller extends Listeners {
   setFocus(groupId: string | null): void;
 }
 
-interface FeedItem { seq: number; entityType: string; doc?: unknown; removed?: boolean; id?: string }
-interface Feed { items: FeedItem[]; nextSeq: number; hasMore: boolean }
-interface MineRow { groupId: string; role: Role; revoked: boolean; members?: number }
+type Feed = FeedPage;
+type MineRow = Omit<MyGroupRow, 'members'> & { members?: number };
 
 // Transient failures: retry on the next tick without reporting.
 const QUIET = new Set(['network-error', 'timeout', 'unavailable']);

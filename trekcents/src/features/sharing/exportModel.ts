@@ -2,11 +2,22 @@ import { formatMoneyCode } from '../../i18n/money';
 import { splitParticipantIds } from '../../domain/allocate';
 import { minorToDecimalString } from '../../domain/money';
 import { summarize, suggestTransfers } from '../../domain/settle';
-import type { GroupDetail } from '../../data/groups';
-import type { ExpenseView, OutboxRow } from '../../data/repo';
+import type { GroupDoc, ParticipantDoc } from '../../domain/schema';
 
 export const CSV_HEADERS = ['Group', 'Group currency', 'Expense ID', 'Date', 'Description', 'Category', 'Payer', 'Split mode', 'Split participants', 'Original currency', 'Original amount', 'Exchange rate to group currency', 'Converted amount', 'Receipt present', 'Sync status', 'Last updated', 'Deleted'];
-export type ExportSnapshot = { detail: GroupDetail; expenses: ExpenseView[]; categories: Map<string, string>; operations: OutboxRow[]; asOf: number; sample: boolean };
+// Structural inputs, so mobile (SQLite views) and web (in-memory feed) can both
+// feed the export without this module importing either data layer.
+export type ExportDetail = { group: GroupDoc; participants: ParticipantDoc[] };
+export type ExportExpenseView = {
+  expense: Parameters<typeof splitParticipantIds>[0] & { groupId: string; expenseId: string; expenseDate: string; description: string; categoryId: string; payerParticipantId: string; splitMode: string; originalCurrencyCode: string; originalAmountMinor: number; rateToGroupCurrency: string; convertedGroupAmountMinor: number; receiptId?: string | null };
+  deleted: boolean;
+  status: string;
+  receipt: unknown | null;
+};
+export type ExportOperation = { group_id: string; entity_type: string; entity_id: string; updated_at?: unknown };
+// `complete` is true only when the caller has proof the dataset is whole (web:
+// change feed hydrated to hasMore=false). `sample` is the mobile local fixture.
+export type ExportSnapshot = { detail: ExportDetail; expenses: ExportExpenseView[]; categories: Map<string, string>; operations: ExportOperation[]; asOf: number; sample: boolean; complete?: boolean };
 // Quote every cell for RFC 4180; prevent spreadsheet formulas even after a
 // leading control/whitespace prefix. Never modify the stored value.
 export function csvCell(value: string): string {
@@ -27,7 +38,7 @@ export function exportCsv(s: ExportSnapshot): string {
   // A Firestore listener delivering cached rows is not a completeness proof.
   // Only our immutable local fixture has a known complete record set.
   const rows: string[][] = [
-    ['Export coverage', s.sample ? 'COMPLETE LOCAL SAMPLE' : 'PARTIAL — cached records only; may omit expenses'],
+    ['Export coverage', s.sample ? 'COMPLETE LOCAL SAMPLE' : s.complete ? 'COMPLETE' : 'PARTIAL — cached records only; may omit expenses'],
     ['As of', new Date(s.asOf).toISOString()], ['Pending changes included', 'YES'], CSV_HEADERS,
   ];
   for (const v of s.expenses) {
