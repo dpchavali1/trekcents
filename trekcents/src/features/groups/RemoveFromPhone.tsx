@@ -1,3 +1,4 @@
+import { rememberMessage, errorMessage, tr, useLanguage } from '../../i18n/index';
 // "Remove from this phone" (spec 2.3, 6.4; AT-025 UI half, AT-036): two
 // explicit steps when unsent changes exist, and nothing happens on cancel.
 import React, { useState } from 'react';
@@ -15,6 +16,7 @@ export function RemoveFromPhone({
   onRemoved: () => void;
   onCancel: () => void;
 }) {
+  useLanguage();
   const app = useAppData();
   const [pending, setPending] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -40,7 +42,7 @@ export function RemoveFromPhone({
       app.changed();
       onRemoved();
     } catch (e) {
-      setError(`Couldn't remove it: ${(e as Error).message}`);
+      setError(rememberMessage("Couldn't remove it: {0}", [errorMessage((e as Error).message)]));
     } finally {
       setBusy(false);
     }
@@ -52,10 +54,10 @@ export function RemoveFromPhone({
       <ConfirmSheet
         visible
         testID="confirm-discard"
-        title="Changes haven't uploaded"
-        message={`${plural(pending, 'change')} in "${group.name}" ${pending === 1 ? "hasn't" : "haven't"} reached the server yet. Removing the group now deletes ${pending === 1 ? 'it' : 'them'} for good. Wait for “Synced” to keep ${pending === 1 ? 'it' : 'them'}.`}
-        confirmLabel={`Delete ${plural(pending, 'change')} and remove`}
-        cancelLabel="Keep the group"
+        title={tr("Changes haven't uploaded")}
+        message={tr('{0} in "{1}": upload pending. Removing now permanently deletes these changes. Wait for “Synced” before removing to keep them.', [plural(pending, 'change'), group.name])}
+        confirmLabel={tr("Delete {0} and remove", [plural(pending, 'change')])}
+        cancelLabel={tr("Keep the group")}
         busy={busy}
         onConfirm={() => remove(true)}
         onCancel={close}
@@ -68,13 +70,13 @@ export function RemoveFromPhone({
     <ConfirmSheet
       visible
       testID="confirm-remove"
-      title={`Remove "${group.name}" from this phone?`}
+      title={tr("Remove \"{0}\" from this phone?", [group.name])}
       message={
         group.revoked
-          ? 'Your access was removed, so this phone can no longer update it. Removing deletes the copy kept on this phone. Anything you already exported or shared stays where it is.'
-          : "The group and its expenses stay saved for everyone else. You'll need a new invite to see it here again."
+          ? tr("Your access was removed, so this phone can no longer update it. Removing deletes the copy kept on this phone. Anything you already exported or shared stays where it is.")
+          : tr("The group and its expenses stay saved for everyone else. You'll need a new invite to see it here again.")
       }
-      confirmLabel="Remove from this phone"
+      confirmLabel={tr("Remove from this phone")}
       busy={busy}
       onConfirm={() => remove(false)}
       onCancel={close}

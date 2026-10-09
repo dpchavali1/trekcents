@@ -1,3 +1,4 @@
+import { isSample } from './sample';
 // Online-only group actions (spec 3.1, 3.4): create, join, invite. Each one
 // reports success only when the server answered (AT-037). Ids come from a
 // draft minted when the sheet opens, so a retry after a lost response
@@ -73,6 +74,7 @@ export function createGroupActions(d: GroupActionDeps) {
 
   return {
     async createGroup(req: CreateGroupRequest): Promise<CloudResult<{ uid: string; groupId: string }>> {
+      if (isSample(req.groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
       const call = d.call;
       if (!call) return notConfigured;
       return runCloudCommand(d.session, async (uid) => {
@@ -122,6 +124,7 @@ export function createGroupActions(d: GroupActionDeps) {
     // Not deduplicated (the plain token is never stored server side), so the
     // sheet keeps the result and only calls again on an explicit "New link".
     async createInvite(groupId: string): Promise<CloudResult<{ token: string; expiresAt: number }>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
       const call = d.call;
       if (!call) return notConfigured;
       return runCloudCommand(d.session, async () => {
@@ -132,6 +135,7 @@ export function createGroupActions(d: GroupActionDeps) {
 
     // Short-lived read URL for a READY photo (ADR-003); headers are only set in the emulator.
     async receiptUrl(groupId: string, receiptId: string): Promise<CloudResult<{ url: string; headers?: Record<string, string> }>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
       const call = d.call;
       if (!call) return notConfigured;
       return runCloudCommand(d.session, async () => {

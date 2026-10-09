@@ -16,7 +16,17 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 | T08 | `v2/t08-receipts` | Done (emulator); **device + staging PoC owed** (Blaze/staging owner gate) | `npm run test:emulator` 80/80 (8 new): AT-022 (offline, server-rejected bytes, type/size), AT-026 (editor + viewer read the same bytes, stranger/revoked denied), upload authorization rules, the deployed finalize trigger, a cleanup matrix ending in **zero orphan objects**, and an over-HTTP PoC (callable → upload → trigger → other phone reads); jest 115/115 (11 new, incl. AT-041 architecture test); `no-restricted-imports` on `firebase/storage`; tsc ✓; lint 0 errors; functions build ✓; expo-doctor 21/21 |
 | T09 | `v2/t09-home-group` | Done (local + emulator); **device tap-through owed** | Expo Router (Home + Group only, no tabs; `join/[token]` → Home's Join sheet; `legacy` = V1 app). jest 160/160 (45 new): AT-036 (remove-from-phone two-step + delete expense; Cancel/Close/Android back change nothing), AT-018 UI, inline validation, "Saved on this phone" + pending totals (AT-044), no-tabs/route architecture test, theme contrast ≥4.5:1 light+dark. `test:emulator` 82/82 (2 new: listeners fill Home through rules; revocation → card marked, unfollowed, purge only on explicit remove). tsc ✓; lint 0 errors; expo-doctor 21/21. iOS sim (Expo Go): Home light, Join sheet via deep link in dark + largest a11y font: no clipping, primary action reachable |
 | T10 | `v2/t10-sheets` | Done (local + emulator); **device tap-through owed** | Currency/split, people and custom category sheets. Jest 207/207; Node 11/11; emulator 90/90; tsc ✓; lint 0 errors (23 legacy warnings); functions build ✓ |
-| T11… | — | Not started | |
+| T11 | `codex/t11-ux` | Done (local + emulator); **device + native-speaker review owed** | English/Hindi/Telugu, CSV, summary preview/copy/share, isolated local sample; Jest 224/224, Node 11/11, emulator 90/90, tsc ✓, lint 0 errors (23 legacy warnings) |
+| T12–T14 | — | Not started | |
+
+## T11 continuation (2026-10-08)
+
+- Resumed the interrupted T11 working tree and fixed missing `pluralMessage` imports in Add person and Share earlier sheets.
+- Persistent English/Hindi/Telugu selection, authored-message resources, locale money/date display, and draft preservation. User-authored names/descriptions remain verbatim. Hindi and Telugu are explicitly pre-release pending native-speaker review.
+- Group exports preview the summary before clipboard/native sharing. CSV uses UTF-8 BOM, RFC 4180 escaping, formula neutralization, ISO dates and exact dot-decimal amounts. Real cached groups are always labeled PARTIAL because listener data does not prove completeness; metadata and the UI warn that other-phone records may be missing.
+- Read-only local sample is available before sign-in: four expenses totaling INR 8,500, with a prospective late joiner. Reserved sample IDs are blocked from cloud actions and sync, including accidentally queued operations under a real account.
+- Automated checks: 224 Jest tests across 25 suites, 11 Node tests, typecheck, and lint with zero errors (23 existing legacy warnings). Functions build and the full Firebase emulator regression suite (90/90 tests) pass. Emulator execution required localhost access outside the sandbox.
+- Device checks intentionally deferred by owner until after T14: OS CSV sharing/clipboard, Hindi/Telugu rendering and large fonts, language persistence after restart, and sample without network/sign-in. Translation quality still needs native-speaker review.
 
 ## Notes for next session
 
@@ -28,7 +38,7 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
     - DB v5: `category_settings` server cache + `category_local` account-scoped overlays; same outbox, transport, ACK, retry/rebase/discard path as expenses/participants. Queued category changes block later expenses/overrides in that group. Revision chains are scoped to uid. Archive is a read overlay locally so a refused archive can be discarded without losing original categories. Listeners propagate categories/overrides; remove-from-phone purges their cache/overlays. Home and Group badges now include pending category and participant operations.
     - UI: unmatched description offers Create / Keep in Other; custom categories in pickers (add + edit), quick picks, and dashboard labels; manual category pick offers an explicit trip-memory confirmation; Manage categories creates/renames/archives and clears remembered choices, with sync badges, refusal reasons and confirmed discard. Cancel and Android back on archive do not write. Future mapping changes never reclassify saved expenses; amount-only edits preserve their stored category and source.
     - Evidence: `tests/data/categories.test.ts`, `tests/domain/categoryCommands.test.ts`, `tests/ui/categories.test.tsx` (AT-015/016/036), `tests/emulator/categories.test.ts`, listeners and callable HTTP checks. All 207 Jest, 11 Node and 90 emulator tests pass; typecheck and functions build pass; lint 0 errors (23 existing V1 warnings).
-  - **Next in queue: T11** — English/Hindi/Telugu, sharing, CSV, local sample demo. No T11 code started.
+  - **Next in queue: T12** — migration dry-run, backup/restore and legacy redemption.
 
   - Owed for T10 overall: device tap-through (currency sheet, split, Add person and custom category offline → force-stop/relaunch → synced, archive/override sheets with large accessibility fonts).
 

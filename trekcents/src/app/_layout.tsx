@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 // Two top-level screens, Home and Group, in one stack (spec 2.2). No tabs;
 // supporting actions are sheets inside those screens. `join/[token]` is
 // only the invite deep link and `legacy` the unchanged V1 app until cutover.
@@ -16,11 +17,11 @@ function Boot({ error }: { error: Error | null }) {
     <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: 'center', padding: GUTTER, gap: 12 }}>
       {error ? (
         <>
-          <Heading level={2}>TrekCents couldn’t open its data</Heading>
-          <Body muted>{`Nothing was deleted. Close the app and open it again. (${error.message})`}</Body>
+          <Heading level={2}>{tr('TrekCents couldn’t open its data')}</Heading>
+          <Body muted>{tr('Nothing was deleted. Close the app and open it again.')}</Body>
         </>
       ) : (
-        <ActivityIndicator color={t.accent} accessibilityLabel="Opening TrekCents" />
+        <ActivityIndicator color={t.accent} accessibilityLabel={tr('Opening TrekCents')} />
       )}
     </View>
   );
@@ -33,7 +34,7 @@ function Navigator() {
       <Stack.Screen name="index" />
       <Stack.Screen name="group/[id]" />
       <Stack.Screen name="join/[token]" />
-      <Stack.Screen name="legacy" options={{ headerShown: true, title: 'Earlier version', headerTintColor: t.accent }} />
+      <Stack.Screen name="legacy" options={{ headerShown: true, title: tr('Earlier version'), headerTintColor: t.accent }} />
     </Stack>
   );
 }

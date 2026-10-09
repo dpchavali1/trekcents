@@ -1,3 +1,4 @@
+import { errorMessage, tr, useLanguage } from '../../i18n/index';
 // One expense: edit, delete (explicit confirmation, AT-036), the sync
 // choices after a refusal (spec 6.2–6.3: Try again / Keep mine / Use
 // latest) and the bill photo's own status (spec 9.1).
@@ -10,7 +11,7 @@ import { retryReceipt } from '../../data/receipts';
 import type { ExpenseView, LocalReceipt, OutboxRow } from '../../data/repo';
 import { cloudErrorMessage } from '../../data/session';
 import { CategoryPicker } from '../categories/CategoryPicker';
-import { conversionText, formatMoney } from '../../domain/money';
+import { conversionText, formatMoney } from '../../i18n/money';
 import type { ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
 import { CurrencySheet } from './CurrencySheet';
@@ -35,6 +36,7 @@ export function ExpenseSheet({
   readOnly: boolean;
   onClose: () => void;
 }) {
+  useLanguage();
   const app = useAppData();
   const e = view.expense;
   const [mode, setMode] = useState<'view' | 'edit' | 'confirm-delete' | 'confirm-latest' | 'category' | 'photo' | 'currency' | 'split'>(
@@ -119,14 +121,14 @@ export function ExpenseSheet({
       <ConfirmSheet
         visible
         testID="confirm-delete"
-        title={`Delete “${e.description}”?`}
-        message={`${formatMoney(e.convertedGroupAmountMinor, ctx.currencyCode)} comes off everyone's balances. Others see it as deleted once it uploads.`}
-        confirmLabel="Delete expense"
+        title={tr("Delete “{0}”?", [e.description])}
+        message={tr("{0} comes off everyone's balances. Others see it as deleted once it uploads.", [formatMoney(e.convertedGroupAmountMinor, ctx.currencyCode)])}
+        confirmLabel={tr("Delete expense")}
         busy={busy}
         onConfirm={() => act(() => app.repo.deleteExpense(app.uid!, e.groupId, e.expenseId, opId.current))}
         onCancel={() => setMode('view')}
       >
-        {problem ? <Notice tone="bad">{problem}</Notice> : null}
+        {problem ? <Notice tone="bad">{tr(problem)}</Notice> : null}
       </ConfirmSheet>
     );
   }
@@ -135,10 +137,10 @@ export function ExpenseSheet({
       <ConfirmSheet
         visible
         testID="confirm-latest"
-        title="Use the latest version?"
-        message="Your change on this phone is discarded and the version everyone else sees is kept. This can't be undone."
-        confirmLabel="Discard my change"
-        cancelLabel="Keep my change"
+        title={tr("Use the latest version?")}
+        message={tr("Your change on this phone is discarded and the version everyone else sees is kept. This can't be undone.")}
+        confirmLabel={tr("Discard my change")}
+        cancelLabel={tr("Keep my change")}
         busy={busy}
         onConfirm={() => act(() => app.repo.useLatest(app.uid!, attention.client_operation_id))}
         onCancel={() => setMode('view')}
@@ -156,22 +158,22 @@ export function ExpenseSheet({
     <>
       <Sheet
         visible={mode === 'view' || mode === 'edit'}
-        title={editing ? 'Edit expense' : e.description}
+        title={editing ? tr("Edit expense") : e.description}
         onClose={editing ? () => setMode('view') : onClose}
-        closeLabel={editing ? 'Cancel' : 'Close'}
+        closeLabel={editing ? tr("Cancel") : tr("Close")}
         testID="expense-sheet"
         footer={
           editing ? (
-            <Button title="Save changes" onPress={saveEdit} busy={busy} testID="edit-save" />
+            <Button title={tr("Save changes")} onPress={saveEdit} busy={busy} testID="edit-save" />
           ) : canEdit ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              <Button title="Edit" tone="secondary" onPress={() => setMode('edit')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-edit" />
-              <Button title="Delete" tone="secondary" onPress={() => setMode('confirm-delete')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-delete" />
+              <Button title={tr("Edit")} tone="secondary" onPress={() => setMode('edit')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-edit" />
+              <Button title={tr("Delete")} tone="secondary" onPress={() => setMode('confirm-delete')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-delete" />
             </View>
           ) : null
         }
       >
-        {problem ? <Notice tone="bad">{problem}</Notice> : null}
+        {problem ? <Notice tone="bad">{tr(problem)}</Notice> : null}
         {editing ? (
           <ExpenseForm
             ref={form}
@@ -203,23 +205,23 @@ export function ExpenseSheet({
             {e.rateSource === 'MANUAL' ? (
               <Body small muted testID="expense-conversion">{conversionText(e, ctx.currencyCode)}</Body>
             ) : null}
-            <Body muted>{`Paid by ${payer} · ${e.expenseDate} · ${category}`}</Body>
-            <Body small muted>{`Split: ${splitLabel(e.splitMode === 'EXPLICIT_EQUAL' ? e.explicitParticipantIds : null, ctx.participants)}`}</Body>
+            <Body muted>{tr("Paid by {0} · {1} · {2}", [payer, e.expenseDate, category])}</Body>
+            <Body small muted>{tr("Split: {0}", [splitLabel(e.splitMode === 'EXPLICIT_EQUAL' ? e.explicitParticipantIds : null, ctx.participants)])}</Body>
             <StatusBadge status={view.status} />
-            {view.deleted ? <Notice tone="warn">Deleted on this phone; waiting to upload.</Notice> : null}
+            {view.deleted ? <Notice tone="warn">{tr("Deleted on this phone; waiting to upload.")}</Notice> : null}
             {view.status === 'NEEDS_ATTENTION' ? (
               <Notice tone="bad">
-                <Body small>{view.reason ?? 'The server did not accept this change.'}</Body>
+                <Body small>{view.reason ? errorMessage(view.reason) : tr("The server did not accept this change.")}</Body>
                 {attention ? (
                   <View style={{ gap: 8 }}>
                     <Button
-                      title={conflict ? 'Keep mine (send it again)' : 'Try again'}
+                      title={conflict ? tr("Keep mine (send it again)") : tr("Try again")}
                       tone="secondary"
                       busy={busy}
                       onPress={() => act(() => app.repo.retryOperation(app.uid!, attention.client_operation_id, { rebase: conflict }), 'view')}
                       testID="attention-retry"
                     />
-                    <Button title="Use latest" tone="secondary" onPress={() => setMode('confirm-latest')} testID="attention-latest" />
+                    <Button title={tr("Use latest")} tone="secondary" onPress={() => setMode('confirm-latest')} testID="attention-latest" />
                   </View>
                 ) : null}
               </Notice>
@@ -230,19 +232,19 @@ export function ExpenseSheet({
                   photo ? (
                     <Image
                       source={{ uri: photo.url, headers: photo.headers }}
-                      accessibilityLabel={`Bill photo for ${e.description}`}
+                      accessibilityLabel={tr("Bill photo for {0}", [e.description])}
                       style={{ width: '100%', aspectRatio: 3 / 4, borderRadius: 12 }}
                       resizeMode="contain"
                     />
                   ) : (
-                    <Button title="View bill photo" tone="secondary" onPress={viewPhoto} testID="photo-view" />
+                    <Button title={tr("View bill photo")} tone="secondary" onPress={viewPhoto} testID="photo-view" />
                   )
                 ) : view.receipt.status === 'FAILED' ? (
                   <Notice tone="bad">
-                    <Body small>{`Photo failed: ${view.receipt.reason ?? 'it could not be uploaded.'}`}</Body>
+                    <Body small>{tr("Photo failed: {0}", [view.receipt.reason ? errorMessage(view.receipt.reason) : tr('it could not be uploaded.')])}</Body>
                     {view.receipt.onThisPhone ? (
                       <Button
-                        title="Try the photo again"
+                        title={tr("Try the photo again")}
                         tone="secondary"
                         onPress={() => act(() => retryReceipt(app.db, app.uid!, view.receipt!.receiptId, app.deps.now()), 'view')}
                       />
@@ -250,7 +252,7 @@ export function ExpenseSheet({
                   </Notice>
                 ) : (
                   <Notice tone="warn">
-                    {view.receipt.onThisPhone ? '↑ Photo waiting to upload from this phone.' : 'Photo not uploaded yet by the phone that took it.'}
+                    {view.receipt.onThisPhone ? tr("↑ Photo waiting to upload from this phone.") : tr("Photo not uploaded yet by the phone that took it.")}
                   </Notice>
                 )}
               </View>
@@ -271,7 +273,7 @@ export function ExpenseSheet({
       <PhotoSheet visible={mode === 'photo'} onClose={() => setMode('edit')} onAttached={setNewReceipt} />
       <CurrencySheet
         visible={mode === 'currency'}
-        title="Paid in which currency?"
+        title={tr("Paid in which currency?")}
         selected={state.paidCurrency ?? ctx.currencyCode}
         onPick={pickCurrency}
         onClose={() => setMode('edit')}

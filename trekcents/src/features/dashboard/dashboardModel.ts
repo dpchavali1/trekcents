@@ -1,3 +1,4 @@
+import { tr } from '../../i18n/core';
 // Group overview as display rows (spec 2.4, 5.2, 5.4). All money comes from
 // domain/settle; this only attaches names, orders rows and computes bar
 // widths for the charts.
@@ -38,7 +39,7 @@ export interface Dashboard {
 }
 
 const categoryLabel = (id: string, custom: ReadonlyMap<string, string>) =>
-  BUILT_IN_CATEGORIES.find((c) => c.id === id)?.label ?? custom.get(id) ?? id;
+  (BUILT_IN_CATEGORIES.find((c) => c.id === id) ? tr(BUILT_IN_CATEGORIES.find((c) => c.id === id)!.label) : custom.get(id) ?? id);
 
 function bars(entries: [string, string, number][]): BarRow[] {
   const max = Math.max(1, ...entries.map((e) => e[2]));

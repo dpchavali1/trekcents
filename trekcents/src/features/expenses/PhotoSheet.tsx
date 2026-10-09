@@ -1,3 +1,4 @@
+import { tr, useLanguage } from '../../i18n/index';
 // "Add a bill photo": explains the permission before asking (spec 2.5) and
 // copies the photo into app storage before the expense counts as saved
 // (spec 6.4, src/data/receiptFiles.ts).
@@ -11,6 +12,7 @@ import { useAppData } from '../app/AppData';
 import { pickPhoto } from './receiptPicker';
 
 export function PhotoSheet({ visible, onClose, onAttached }: { visible: boolean; onClose: () => void; onAttached: (r: LocalReceipt) => void }) {
+  useLanguage();
   const app = useAppData();
   const [busy, setBusy] = useState<'camera' | 'library' | null>(null);
   const [problem, setProblem] = useState<'denied' | string | null>(null);
@@ -26,27 +28,24 @@ export function PhotoSheet({ visible, onClose, onAttached }: { visible: boolean;
         onClose();
       }
     } catch (e) {
-      setProblem(e instanceof ReceiptTooLargeError ? 'That photo is too large even after shrinking. Try a closer shot.' : "Couldn't read that photo. Try another.");
+      setProblem(e instanceof ReceiptTooLargeError ? tr("That photo is too large even after shrinking. Try a closer shot.") : tr("Couldn't read that photo. Try another."));
     } finally {
       setBusy(null);
     }
   }
 
   return (
-    <Sheet visible={visible} title="Add a bill photo" onClose={onClose} testID="photo-sheet">
-      <Body muted>
-        The photo is shrunk and its location data removed, then shared only with people in this group. The camera asks for
-        permission the first time.
-      </Body>
-      <Button title="Take a photo" onPress={() => go('camera')} busy={busy === 'camera'} disabled={busy !== null} />
-      <Button title="Choose from gallery" tone="secondary" onPress={() => go('library')} busy={busy === 'library'} disabled={busy !== null} />
+    <Sheet visible={visible} title={tr("Add a bill photo")} onClose={onClose} testID="photo-sheet">
+      <Body muted>{tr("The photo is shrunk and its location data removed, then shared only with people in this group. The camera asks for permission the first time.")}</Body>
+      <Button title={tr("Take a photo")} onPress={() => go('camera')} busy={busy === 'camera'} disabled={busy !== null} />
+      <Button title={tr("Choose from gallery")} tone="secondary" onPress={() => go('library')} busy={busy === 'library'} disabled={busy !== null} />
       {problem === 'denied' ? (
         <Notice tone="warn">
-          <Body small>Camera access is off for TrekCents. You can turn it on in Settings, or choose a photo from the gallery.</Body>
-          <Button title="Open Settings" tone="secondary" onPress={() => Linking.openSettings()} />
+          <Body small>{tr("Camera access is off for TrekCents. You can turn it on in Settings, or choose a photo from the gallery.")}</Body>
+          <Button title={tr("Open Settings")} tone="secondary" onPress={() => Linking.openSettings()} />
         </Notice>
       ) : problem ? (
-        <Notice tone="bad">{problem}</Notice>
+        <Notice tone="bad">{tr(problem)}</Notice>
       ) : null}
     </Sheet>
   );

@@ -1,3 +1,4 @@
+import { errorMessage, tr, useLanguage } from '../../i18n/index';
 import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Body, Button, Notice } from '../../components/ui';
@@ -6,6 +7,7 @@ import type { EntryContext } from '../expenses/entryForm';
 import { useAppData } from '../app/AppData';
 
 export function CategorySuggestion({ description, chosenCategoryId, ctx, onPick }: { description: string; chosenCategoryId: string | null; ctx: EntryContext; onPick: (id: string) => void }) {
+  useLanguage();
   const app = useAppData();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -26,16 +28,16 @@ export function CategorySuggestion({ description, chosenCategoryId, ctx, onPick 
         onPick(d.categoryId);
       } else await app.repo.setCategoryOverride(app.uid, ctx.groupId, phrase, { categoryId: null }, d.keepOp);
       app.changed(); app.sync();
-    } catch (e) { setProblem((e as Error).message); app.changed(); }
+    } catch (e) { setProblem(errorMessage((e as Error).message)); app.changed(); }
     finally { setBusy(false); }
   }
   return <View style={{ gap: 8 }} testID="category-suggestion">
-    <Body>{`New category “${label}”?`}</Body>
+    <Body>{tr("New category “{0}”?", [label])}</Body>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      <Button title="Create" tone="secondary" onPress={() => choose(true)} busy={busy} disabled={full} testID="category-create" />
-      <Button title="Keep in Other" tone="secondary" onPress={() => choose(false)} busy={busy} testID="category-keep-other" />
+      <Button title={tr("Create")} tone="secondary" onPress={() => choose(true)} busy={busy} disabled={full} testID="category-create" />
+      <Button title={tr("Keep in Other")} tone="secondary" onPress={() => choose(false)} busy={busy} testID="category-keep-other" />
     </View>
-    {full ? <Body small muted>{`This group has ${MAX_CUSTOM_CATEGORIES} custom categories. Archive one in Manage categories to create another.`}</Body> : null}
-    {problem ? <Notice tone="bad">{problem}</Notice> : null}
+    {full ? <Body small muted>{tr("This group has {0} custom categories. Archive one in Manage categories to create another.", [MAX_CUSTOM_CATEGORIES])}</Body> : null}
+    {problem ? <Notice tone="bad">{tr(problem)}</Notice> : null}
   </View>;
 }

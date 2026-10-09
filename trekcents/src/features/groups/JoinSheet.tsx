@@ -1,3 +1,4 @@
+import { rememberMessage, errorMessage, tr, useLanguage } from '../../i18n/index';
 // "Join with code" (spec 3.4). Accepts an invite link or token, or an old
 // group code; the old code needs an explicit confirmation (AT-043).
 import React, { useState } from 'react';
@@ -18,6 +19,7 @@ export function JoinSheet({
   onClose: () => void;
   onJoined: (groupId: string) => void;
 }) {
+  useLanguage();
   const app = useAppData();
   const [text, setText] = useState(initialText ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +53,7 @@ export function JoinSheet({
     setError(null);
     const input = parseJoinInput(text);
     if (input.kind === 'invalid') {
-      setError('Paste the invite link you were sent, or type the 8-character group code.');
+      setError(rememberMessage("Paste the invite link you were sent, or type the 8-character group code."));
       return;
     }
     if (input.kind === 'legacy') {
@@ -65,21 +67,18 @@ export function JoinSheet({
     return (
       <Sheet
         visible={visible}
-        title="Join with an older code?"
+        title={tr("Join with an older code?")}
         onClose={close}
         testID="join-legacy"
         footer={
           <>
-            {failure ? <Notice tone="bad">{failure}</Notice> : null}
-            <Button title="Join as editor" onPress={() => run(legacy)} busy={busy} testID="join-legacy-yes" />
-            <Button title="Back" tone="secondary" onPress={() => setLegacy(null)} testID="join-legacy-back" />
+            {failure ? <Notice tone="bad">{errorMessage(failure)}</Notice> : null}
+            <Button title={tr("Join as editor")} onPress={() => run(legacy)} busy={busy} testID="join-legacy-yes" />
+            <Button title={tr("Back")} tone="secondary" onPress={() => setLegacy(null)} testID="join-legacy-back" />
           </>
         }
       >
-        <Body>
-          This code is from the earlier version of TrekCents. It lets you add and edit expenses, but it never makes you the
-          group’s organizer. Ask the organizer for an invite link if you need more.
-        </Body>
+        <Body>{tr("This code is from the earlier version of TrekCents. It lets you add and edit expenses, but it never makes you the group’s organizer. Ask the organizer for an invite link if you need more.")}</Body>
       </Sheet>
     );
   }
@@ -87,18 +86,18 @@ export function JoinSheet({
   return (
     <Sheet
       visible={visible}
-      title="Join a group"
+      title={tr("Join a group")}
       onClose={close}
       testID="join"
       footer={
         <>
-          {failure ? <Notice tone="bad">{failure}</Notice> : null}
-          <Button title="Join" onPress={submit} busy={busy} testID="join-submit" />
+          {failure ? <Notice tone="bad">{errorMessage(failure)}</Notice> : null}
+          <Button title={tr("Join")} onPress={submit} busy={busy} testID="join-submit" />
         </>
       }
     >
       <Field
-        label="Invite link or code"
+        label={tr("Invite link or code")}
         value={text}
         onChangeText={(v) => {
           setText(v);
@@ -111,9 +110,7 @@ export function JoinSheet({
         testID="join-input"
         onSubmitEditing={submit}
       />
-      <Body muted small>
-        Joining needs internet. Once you’re in, adding expenses works offline.
-      </Body>
+      <Body muted small>{tr("Joining needs internet. Once you’re in, adding expenses works offline.")}</Body>
     </Sheet>
   );
 }

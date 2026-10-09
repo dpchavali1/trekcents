@@ -1,0 +1,58 @@
+import { formatMoneyCode } from '../../i18n/money';
+import { splitParticipantIds } from '../../domain/allocate';
+import { minorToDecimalString } from '../../domain/money';
+import { summarize, suggestTransfers } from '../../domain/settle';
+import type { GroupDetail } from '../../data/groups';
+import type { ExpenseView, OutboxRow } from '../../data/repo';
+
+export const CSV_HEADERS = ['Group', 'Group currency', 'Expense ID', 'Date', 'Description', 'Category', 'Payer', 'Split mode', 'Split participants', 'Original currency', 'Original amount', 'Exchange rate to group currency', 'Converted amount', 'Receipt present', 'Sync status', 'Last updated', 'Deleted'];
+export type ExportSnapshot = { detail: GroupDetail; expenses: ExpenseView[]; categories: Map<string, string>; operations: OutboxRow[]; asOf: number; sample: boolean };
+// Quote every cell for RFC 4180; prevent spreadsheet formulas even after a
+// leading control/whitespace prefix. Never modify the stored value.
+export function csvCell(value: string): string {
+  const safe = /^[\s\u0000-\u001f]*[=+\-@]/u.test(value) || /^[\u0000-\u001f]/u.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+function iso(value: unknown): string {
+  if (typeof value === 'string' || typeof value === 'number') {
+    const date = new Date(value); if (Number.isFinite(date.getTime())) return date.toISOString();
+  }
+  if (value && typeof value === 'object' && 'seconds' in value) return iso(Number(value.seconds) * 1000);
+  if (value && typeof value === 'object' && '_seconds' in value) return iso(Number(value._seconds) * 1000);
+  return 'UNKNOWN';
+}
+export function exportCsv(s: ExportSnapshot): string {
+  const { group: g, participants } = s.detail;
+  const name = (id: string) => participants.find(p => p.participantId === id)?.displayName ?? 'Unknown participant';
+  // A Firestore listener delivering cached rows is not a completeness proof.
+  // Only our immutable local fixture has a known complete record set.
+  const rows: string[][] = [
+    ['Export coverage', s.sample ? 'COMPLETE LOCAL SAMPLE' : 'PARTIAL — cached records only; may omit expenses'],
+    ['As of', new Date(s.asOf).toISOString()], ['Pending changes included', 'YES'], CSV_HEADERS,
+  ];
+  for (const v of s.expenses) {
+    const e = v.expense;
+    const op = s.operations.filter(o => o.group_id === e.groupId && o.entity_type === 'expense' && o.entity_id === e.expenseId).at(-1);
+    let split: string[];
+    try { split = splitParticipantIds(e, participants, g.accountingStartDate).map(name); }
+    catch { split = ['UNKNOWN — participant data incomplete']; }
+    rows.push([g.name, g.groupCurrencyCode, e.expenseId, e.expenseDate, e.description, s.categories.get(e.categoryId) ?? e.categoryId,
+      name(e.payerParticipantId), e.splitMode, JSON.stringify(split), e.originalCurrencyCode,
+      minorToDecimalString(e.originalAmountMinor, e.originalCurrencyCode), e.rateToGroupCurrency,
+      minorToDecimalString(e.convertedGroupAmountMinor, g.groupCurrencyCode), e.receiptId || v.receipt ? 'YES' : 'NO',
+      v.status, iso(op?.updated_at ?? (e as unknown as { updatedAt?: unknown }).updatedAt), v.deleted ? 'YES' : 'NO']);
+  }
+  return '\uFEFF' + rows.map(row => Array.from({ length: CSV_HEADERS.length }, (_, i) => csvCell(row[i] ?? '')).join(',')).join('\r\n') + '\r\n';
+}
+export type SummaryLabels = { coverage: string; asOf: string; period: string; total: string; paid: string; share: string; balance: string; transfers: string; disclaimer: string };
+export function exportSummary(s: ExportSnapshot, labels: SummaryLabels): string {
+  const { group: g, participants } = s.detail;
+  const summary = summarize(s.expenses.filter(v => !v.deleted).map(v => v.expense), participants, g.accountingStartDate);
+  const money = (n: number) => formatMoneyCode(n, g.groupCurrencyCode);
+  const name = (id: string) => participants.find(p => p.participantId === id)!.displayName;
+  const dates = s.expenses.filter(v => !v.deleted).map(v => v.expense.expenseDate).sort();
+  return [g.name, labels.coverage, `${labels.asOf}: ${new Date(s.asOf).toISOString()}`,
+    `${labels.period}: ${g.accountingStartDate} – ${dates.at(-1) ?? g.accountingStartDate}`, `${labels.total}: ${money(summary.totalMinor)}`,
+    ...participants.map(p => { const v = summary.people.get(p.participantId)!; return `${p.displayName}: ${labels.paid} ${money(v.paidMinor)} · ${labels.share} ${money(v.shareMinor)} · ${labels.balance} ${money(v.balanceMinor)}`; }),
+    labels.transfers, ...suggestTransfers(summary.people).map(t => `${name(t.fromParticipantId)} → ${name(t.toParticipantId)}: ${money(t.amountMinor)}`), labels.disclaimer].join('\n');
+}

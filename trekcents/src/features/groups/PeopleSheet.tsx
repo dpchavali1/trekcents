@@ -1,3 +1,4 @@
+import { rememberMessage, errorMessage, tr, useLanguage } from '../../i18n/index';
 // "View people" (spec 2.4, 3.3): who shares from when, rename (audited on
 // the server), "Share earlier costs too" for late joiners, and each
 // person's own upload state with Try again / Discard after a refusal.
@@ -36,13 +37,14 @@ export function PeopleSheet({
   onAddPerson: () => void;
   onClose: () => void;
 }) {
+  useLanguage();
   return (
     <Sheet
       visible={visible}
-      title="People"
+      title={tr("People")}
       onClose={onClose}
       testID="people-sheet"
-      footer={readOnly ? null : <Button title="+ Add person" tone="secondary" onPress={onAddPerson} testID="people-add" />}
+      footer={readOnly ? null : <Button title={tr("+ Add person")} tone="secondary" onPress={onAddPerson} testID="people-add" />}
     >
       {people.map((v) => (
         <PersonRow
@@ -94,7 +96,7 @@ function PersonRow({
       app.sync();
       return true;
     } catch (e) {
-      setError(`Couldn't save on this phone: ${(e as Error).message}`);
+      setError(rememberMessage("Couldn't save on this phone: {0}", [errorMessage((e as Error).message)]));
       return false;
     } finally {
       setBusy(false);
@@ -103,8 +105,8 @@ function PersonRow({
 
   async function saveName() {
     const name = (renaming ?? '').trim();
-    if (!name) return setError('Enter a name.');
-    if (name.length > LIMITS.participantName) return setError(`Keep it under ${LIMITS.participantName} characters.`);
+    if (!name) return setError(rememberMessage("Enter a name."));
+    if (name.length > LIMITS.participantName) return setError(rememberMessage("Keep it under {0} characters.", [LIMITS.participantName]));
     if (name === p.displayName) return setRenaming(null);
     if (await run(() => app.repo.updateParticipant(app.uid!, groupId, { participantId: p.participantId, displayName: name }, opId.current))) {
       setRenaming(null);
@@ -113,23 +115,23 @@ function PersonRow({
 
   return (
     <View style={{ gap: 6, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.line }} testID={`person-${p.participantId}`}>
-      <Body style={{ fontWeight: '700' }}>{p.displayName + (p.isActive ? '' : ' (no longer sharing)')}</Body>
-      <Body small muted>{late ? `Shares from ${dayLabel(from, today)}` : 'Shares from the start of the group'}</Body>
+      <Body style={{ fontWeight: '700' }}>{p.displayName + (p.isActive ? '' : tr(" (no longer sharing)"))}</Body>
+      <Body small muted>{late ? tr("Shares from {0}", [dayLabel(from, today)]) : tr("Shares from the start of the group")}</Body>
       {view.status !== 'SYNCED' ? <StatusBadge status={view.status} /> : null}
 
       {view.status === 'NEEDS_ATTENTION' && view.attentionOperationId ? (
         <Notice tone="bad">
-          <Body small>{view.reason ?? 'The server did not accept this change.'}</Body>
+          <Body small>{view.reason ? errorMessage(view.reason) : tr("The server did not accept this change.")}</Body>
           {confirmDiscard ? (
             <View style={{ gap: 8 }}>
-              <Body small>Your change to this person is discarded and everyone else’s version is kept. This can’t be undone.</Body>
-              <Button title="Discard my change" tone="danger" busy={busy} onPress={() => run(() => app.repo.useLatest(app.uid!, view.attentionOperationId!))} testID={`person-${p.participantId}-discard-yes`} />
-              <Button title="Keep my change" tone="secondary" onPress={() => setConfirmDiscard(false)} />
+              <Body small>{tr("Your change to this person is discarded and everyone else’s version is kept. This can’t be undone.")}</Body>
+              <Button title={tr("Discard my change")} tone="danger" busy={busy} onPress={() => run(() => app.repo.useLatest(app.uid!, view.attentionOperationId!))} testID={`person-${p.participantId}-discard-yes`} />
+              <Button title={tr("Keep my change")} tone="secondary" onPress={() => setConfirmDiscard(false)} />
             </View>
           ) : (
             <View style={{ gap: 8 }}>
-              <Button title="Try again" tone="secondary" busy={busy} onPress={() => run(() => app.repo.retryOperation(app.uid!, view.attentionOperationId!, { rebase: true }))} testID={`person-${p.participantId}-retry`} />
-              <Button title="Discard my change" tone="secondary" onPress={() => setConfirmDiscard(true)} testID={`person-${p.participantId}-discard`} />
+              <Button title={tr("Try again")} tone="secondary" busy={busy} onPress={() => run(() => app.repo.retryOperation(app.uid!, view.attentionOperationId!, { rebase: true }))} testID={`person-${p.participantId}-retry`} />
+              <Button title={tr("Discard my change")} tone="secondary" onPress={() => setConfirmDiscard(true)} testID={`person-${p.participantId}-discard`} />
             </View>
           )}
         </Notice>
@@ -138,7 +140,7 @@ function PersonRow({
       {readOnly ? null : renaming !== null ? (
         <View style={{ gap: 8 }}>
           <Field
-            label={`New name for ${p.displayName}`}
+            label={tr("New name for {0}", [p.displayName])}
             value={renaming}
             onChangeText={(v) => {
               setRenaming(v);
@@ -149,14 +151,14 @@ function PersonRow({
             testID={`person-${p.participantId}-name`}
           />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <Button title="Save name" onPress={saveName} busy={busy} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-save`} />
-            <Button title="Cancel" tone="secondary" onPress={() => setRenaming(null)} style={{ flexGrow: 1 }} />
+            <Button title={tr("Save name")} onPress={saveName} busy={busy} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-save`} />
+            <Button title={tr("Cancel")} tone="secondary" onPress={() => setRenaming(null)} style={{ flexGrow: 1 }} />
           </View>
         </View>
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Button
-            title="Rename"
+            title={tr("Rename")}
             tone="secondary"
             onPress={() => {
               opId.current = app.deps.uuid();
@@ -165,11 +167,11 @@ function PersonRow({
             testID={`person-${p.participantId}-rename`}
           />
           {late && p.joiningPolicy === 'PROSPECTIVE' ? (
-            <Button title="Share earlier costs too" tone="secondary" onPress={() => onShareEarlier(p)} testID={`person-${p.participantId}-earlier`} />
+            <Button title={tr("Share earlier costs too")} tone="secondary" onPress={() => onShareEarlier(p)} testID={`person-${p.participantId}-earlier`} />
           ) : null}
         </View>
       )}
-      {error && renaming === null ? <Notice tone="bad">{error}</Notice> : null}
+      {error && renaming === null ? <Notice tone="bad">{tr(error)}</Notice> : null}
     </View>
   );
 }

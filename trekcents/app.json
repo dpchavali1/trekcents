@@ -35,7 +35,8 @@
         }
       ],
       "expo-sqlite",
-      "expo-router"
+      "expo-router",
+      "expo-sharing"
     ],
     "web": {
       "favicon": "./assets/favicon.png"

@@ -1,3 +1,4 @@
+import { errorMessage } from '../i18n';
 // Shared V2 building blocks (spec 2.5): ≥48 dp targets, text that scales
 // with the OS font setting (no fixed heights on text containers), and
 // layouts that wrap at 320 dp instead of scrolling sideways.
@@ -197,7 +198,7 @@ export const Field = forwardRef<
         <TextInput
           ref={ref}
           accessibilityLabel={label}
-          accessibilityHint={error ?? undefined}
+          accessibilityHint={error ? errorMessage(error) : undefined}
           placeholderTextColor={t.ink3}
           style={[{ flex: 1, color: t.ink, fontSize: fontSize.input, paddingVertical: 10 }, style]}
           {...input}
@@ -212,7 +213,7 @@ export function ErrorText({ children, testID }: { children: ReactNode; testID?: 
   const t = useTheme();
   return (
     <Text testID={testID} accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: t.bad, fontSize: fontSize.small, fontWeight: '600' }}>
-      ⚠ {children}
+      ⚠ {typeof children === 'string' ? errorMessage(children) : children}
     </Text>
   );
 }
@@ -227,7 +228,7 @@ export function Notice({ tone, children }: { tone: 'info' | 'warn' | 'bad' | 'go
   }[tone];
   return (
     <View accessibilityLiveRegion="polite" style={{ backgroundColor: bg, borderRadius: 12, padding: 12, gap: 8 }}>
-      {typeof children === 'string' ? <Text style={{ color: fg, fontSize: fontSize.small, fontWeight: '600' }}>{children}</Text> : children}
+      {typeof children === 'string' ? <Text style={{ color: fg, fontSize: fontSize.small, fontWeight: '600' }}>{errorMessage(children)}</Text> : children}
     </View>
   );
 }

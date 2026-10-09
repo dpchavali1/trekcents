@@ -1,3 +1,4 @@
+import { tr } from '../../i18n/index';
 // Fields shared by the "Add an expense" card and the edit sheet (spec 2.4).
 // State and validation live in ./entryForm; this only renders them.
 import React, { forwardRef, useImperativeHandle, useRef } from 'react';
@@ -27,14 +28,14 @@ export interface ExpenseFormHandle {
 const SYMBOL: Record<string, string> = { INR: '₹', EUR: '€', GBP: '£' };
 
 export function categoryLabel(id: string, categories?: readonly Category[]): string {
-  return BUILT_IN_CATEGORIES.find((c) => c.id === id)?.label ?? categories?.find((c) => c.categoryId === id)?.label ?? id;
+  return (BUILT_IN_CATEGORIES.find((c) => c.id === id) ? tr(BUILT_IN_CATEGORIES.find((c) => c.id === id)!.label) : categories?.find((c) => c.categoryId === id)?.label ?? id);
 }
 
 // "Everyone sharing on this date" or the chosen names.
 export function splitLabel(ids: readonly string[] | null | undefined, people: readonly { participantId: string; displayName: string }[]) {
-  if (!ids) return 'Everyone sharing on this date';
+  if (!ids) return tr("Everyone sharing on this date");
   const names = people.filter((p) => ids.includes(p.participantId)).map((p) => p.displayName);
-  return names.length ? `Only ${names.join(', ')}` : 'Nobody chosen';
+  return names.length ? tr("Only {0}", [names.join(', ')]) : tr("Nobody chosen");
 }
 
 export const ExpenseForm = forwardRef<
@@ -91,7 +92,7 @@ export const ExpenseForm = forwardRef<
     <View style={{ gap: 14 }}>
       <Field
         ref={amountRef}
-        label={`Amount (${paid})`}
+        label={tr("Amount ({0})", [paid])}
         prefix={SYMBOL[paid] ?? paid}
         value={state.amountText}
         onChangeText={(amountText) => onChange({ amountText })}
@@ -108,17 +109,17 @@ export const ExpenseForm = forwardRef<
           testID={`${testID}-currency`}
           style={{ minHeight: TOUCH, justifyContent: 'center', alignSelf: 'flex-start', marginTop: -8 }}
         >
-          <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: '700' }}>Paid in another currency ›</Text>
+          <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: '700' }}>{tr("Paid in another currency ›")}</Text>
         </Pressable>
       ) : (
         <View style={{ gap: 6, marginTop: -4 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <Chip label={`Paid in ${paid}`} selected onPress={onPickCurrency} accessibilityLabel={`Paid in ${paid}. Change currency`} testID={`${testID}-currency`} />
-            <Chip label={`Use ${ctx.currencyCode}`} onPress={() => onChange({ paidCurrency: null, rateText: '' })} testID={`${testID}-currency-reset`} />
+            <Chip label={tr("Paid in {0}", [paid])} selected onPress={onPickCurrency} accessibilityLabel={tr("Paid in {0}. Change currency", [paid])} testID={`${testID}-currency`} />
+            <Chip label={tr("Use {0}", [ctx.currencyCode])} onPress={() => onChange({ paidCurrency: null, rateText: '' })} testID={`${testID}-currency-reset`} />
           </View>
           <Field
             ref={rateRef}
-            label={`Rate: 1 ${paid} = how many ${ctx.currencyCode}?`}
+            label={tr("Rate: 1 {0} = how many {1}?", [paid, ctx.currencyCode])}
             value={state.rateText}
             onChangeText={(rateText) => onChange({ rateText })}
             keyboardType="decimal-pad"
@@ -128,17 +129,17 @@ export const ExpenseForm = forwardRef<
           />
           <Text style={{ color: t.ink2, fontSize: fontSize.small }} testID={`${testID}-conversion`}>
             {preview ??
-              `Type the rate you were charged. Totals stay in ${ctx.currencyCode}; this rate is saved with the expense and never changes later.`}
+              tr("Type the rate you were charged. Totals stay in {0}; this rate is saved with the expense and never changes later.", [ctx.currencyCode])}
           </Text>
         </View>
       )}
 
       <Field
         ref={descriptionRef}
-        label="What was it for?"
+        label={tr("What was it for?")}
         value={state.description}
         onChangeText={(description) => onChange({ description })}
-        placeholder="Dinner, petrol, tickets…"
+        placeholder={tr("Dinner, petrol, tickets…")}
         error={err('description')}
         testID={`${testID}-description`}
         maxLength={120}
@@ -146,12 +147,12 @@ export const ExpenseForm = forwardRef<
 
       {quickPicks ? (
         <View style={{ gap: 8 }}>
-          <Text style={label}>Or tap one</Text>
+          <Text style={label}>{tr("Or tap one")}</Text>
           <ChipRow>
             {quickPicks.visible.map((q) => (
               <Chip
                 key={`${q.kind}-${q.label}`}
-                label={q.label}
+                label={q.kind !== 'RECENT' && BUILT_IN_CATEGORIES.some(c => c.id === q.categoryId) ? tr(q.label) : q.label}
                 selected={state.description === q.label && state.chosenCategoryId === q.categoryId}
                 // Prefills, stays editable (AT-018).
                 onPress={() => onChange({ description: q.label, chosenCategoryId: q.categoryId })}
@@ -159,15 +160,15 @@ export const ExpenseForm = forwardRef<
               />
             ))}
             {quickPicks.moreCount ? (
-              <Chip label={`More (${quickPicks.moreCount})`} onPress={quickPicks.onMore} testID={`${testID}-more`} />
+              <Chip label={tr("More ({0})", [quickPicks.moreCount])} onPress={quickPicks.onMore} testID={`${testID}-more`} />
             ) : null}
           </ChipRow>
         </View>
       ) : null}
 
       <View style={{ gap: 8 }}>
-        <View ref={payerRef} accessible accessibilityRole="header" accessibilityLabel={err('payer') ? `Who paid. ${err('payer')}` : 'Who paid'}>
-          <Text style={label}>Who paid</Text>
+        <View ref={payerRef} accessible accessibilityRole="header" accessibilityLabel={err('payer') ? tr("Who paid. {0}", [err('payer')]) : tr("Who paid")}>
+          <Text style={label}>{tr("Who paid")}</Text>
         </View>
         <ChipRow>
           {payers.map((p) => (
@@ -183,36 +184,36 @@ export const ExpenseForm = forwardRef<
         {payerErr ? <ErrorText>{err('payer')}</ErrorText> : null}
         {payerErr?.code === 'BEFORE_JOIN' && payerErr.date ? (
           // "Change date" (spec 3.3); "choose another payer" is the chips above.
-          <Chip label={`Use ${dateLabel(payerErr.date)}`} onPress={() => onChange({ expenseDate: payerErr.date! })} testID={`${testID}-payer-use-date`} />
+          <Chip label={tr("Use {0}", [dateLabel(payerErr.date)])} onPress={() => onChange({ expenseDate: payerErr.date! })} testID={`${testID}-payer-use-date`} />
         ) : null}
       </View>
 
-      <Row label="Category" value={categoryLabel(category.categoryId, ctx.categories)} action="Change" onPress={onChangeCategory} testID={`${testID}-category`} />
+      <Row label={tr("Category")} value={categoryLabel(category.categoryId, ctx.categories)} action={tr("Change")} onPress={onChangeCategory} testID={`${testID}-category`} />
 
       <View style={{ gap: 6 }}>
-        <View ref={dateRef} accessible accessibilityLabel={`Date, ${dayLabel(state.expenseDate, today)}`} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
-          <Text style={[label, { flexGrow: 1 }]}>Date</Text>
-          <StepButton label="Previous day" glyph="‹" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, -1) })} testID={`${testID}-date-prev`} />
+        <View ref={dateRef} accessible accessibilityLabel={tr("Date, {0}", [dayLabel(state.expenseDate, today)])} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
+          <Text style={[label, { flexGrow: 1 }]}>{tr("Date")}</Text>
+          <StepButton label={tr("Previous day")} glyph="‹" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, -1) })} testID={`${testID}-date-prev`} />
           <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', minWidth: 96, textAlign: 'center' }} testID={`${testID}-date`}>
             {dayLabel(state.expenseDate, today)}
           </Text>
-          <StepButton label="Next day" glyph="›" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, 1) })} testID={`${testID}-date-next`} />
+          <StepButton label={tr("Next day")} glyph="›" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, 1) })} testID={`${testID}-date-next`} />
         </View>
         {err('date') ? <ErrorText>{err('date')}</ErrorText> : null}
       </View>
 
       <View ref={splitRef} style={{ gap: 6 }} accessible={false}>
-        <Row label="Split" value={splitLabel(state.splitIds, ctx.participants)} action="Change" onPress={onChangeSplit} testID={`${testID}-split`} />
+        <Row label={tr("Split")} value={splitLabel(state.splitIds, ctx.participants)} action={tr("Change")} onPress={onChangeSplit} testID={`${testID}-split`} />
         {splitErr ? <ErrorText>{err('split')}</ErrorText> : null}
         {splitErr?.code === 'BEFORE_JOIN' ? (
-          <Chip label="Include them anyway" onPress={() => onChange({ preJoinOk: splitErr.key })} testID={`${testID}-split-confirm`} />
+          <Chip label={tr("Include them anyway")} onPress={() => onChange({ preJoinOk: splitErr.key })} testID={`${testID}-split-confirm`} />
         ) : null}
       </View>
 
       {photo.attached ? (
-        <Row label="Bill photo" value="✓ Attached" action="Remove" onPress={photo.onRemove} testID={`${testID}-photo-remove`} />
+        <Row label={tr("Bill photo")} value={tr("✓ Attached")} action={tr("Remove")} onPress={photo.onRemove} testID={`${testID}-photo-remove`} />
       ) : (
-        <Chip label="📷 Add a bill photo" onPress={photo.onAdd} testID={`${testID}-photo`} />
+        <Chip label={tr("📷 Add a bill photo")} onPress={photo.onAdd} testID={`${testID}-photo`} />
       )}
     </View>
   );

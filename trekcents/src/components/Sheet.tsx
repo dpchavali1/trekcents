@@ -1,3 +1,4 @@
+import { tr } from '../i18n/index';
 // Bottom sheet for supporting actions (spec 2.2: sheets, not tabs or extra
 // screens). Android back and the Close button only close the sheet; they
 // never navigate away underneath it (AT-036).
@@ -14,7 +15,7 @@ export function Sheet({
   children,
   footer,
   testID,
-  closeLabel = 'Close',
+  closeLabel = tr("Close"),
 }: {
   visible: boolean;
   title: string;
@@ -80,7 +81,7 @@ export function ConfirmSheet({
   title,
   message,
   confirmLabel,
-  cancelLabel = 'Cancel',
+  cancelLabel = tr("Cancel"),
   onConfirm,
   onCancel,
   busy,

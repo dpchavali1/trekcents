@@ -1,3 +1,4 @@
+import { rememberMessage, errorMessage, tr, useLanguage } from '../../i18n/index';
 // "Add an expense" card, always above the dashboard (spec 2.4). Save stays
 // available; a tap with problems shows them inline and focuses the first
 // one (spec 2.5). Saved means saved on this phone, never "synced" (AT-044).
@@ -7,8 +8,8 @@ import { Button, Card, Heading, Notice } from '../../components/ui';
 import { newExpenseDraftIds, type ExpenseView, type LocalReceipt } from '../../data/repo';
 import { CategoryPicker } from '../categories/CategoryPicker';
 import { CategorySuggestion } from '../categories/CategorySuggestion';
-import { builtInCategories } from '../../domain/categories';
-import { formatMoney } from '../../domain/money';
+import { BUILT_IN_CATEGORIES, builtInCategories } from '../../domain/categories';
+import { formatMoney } from '../../i18n/money';
 import { quickPicks } from '../../domain/quickpicks';
 import type { ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
@@ -27,6 +28,7 @@ export function EntryCard({
   today,
   initialPayerId,
   readOnly,
+  readOnlyMessage,
 }: {
   ctx: EntryContext;
   payers: readonly ParticipantDoc[];
@@ -34,7 +36,9 @@ export function EntryCard({
   today: string;
   initialPayerId: string | null;
   readOnly: boolean;
+  readOnlyMessage?: string;
 }) {
+  useLanguage();
   const app = useAppData();
   const [state, setState] = useState<EntryState>(() => emptyEntry(today, initialPayerId));
   const [errors, setErrors] = useState<EntryError[]>([]);
@@ -89,7 +93,7 @@ export function EntryCard({
       if (expense.rateSource === 'MANUAL') {
         await app.groups.setLastRate(ctx.groupId, expense.originalCurrencyCode, expense.rateToGroupCurrency);
       }
-      setSaved(`Added “${expense.description}”, ${formatMoney(expense.convertedGroupAmountMinor, ctx.currencyCode)}. Saved on this phone; it uploads when you're online.`);
+      setSaved(rememberMessage("Added “{0}”, {1}. Saved on this phone; it uploads when you're online.", [expense.description, formatMoney(expense.convertedGroupAmountMinor, ctx.currencyCode)]));
       draft.current = newExpenseDraftIds(app.deps);
       setReceipt(null);
       // Keep payer, date and currency: the next expense is usually alike.
@@ -97,7 +101,7 @@ export function EntryCard({
       app.changed();
       app.sync();
     } catch (e) {
-      setSaveError(`Couldn't save on this phone: ${(e as Error).message}. Nothing was added.`);
+      setSaveError(rememberMessage("Couldn't save on this phone: {0}. Nothing was added.", [errorMessage((e as Error).message)]));
     } finally {
       setBusy(false);
     }
@@ -106,15 +110,15 @@ export function EntryCard({
   if (readOnly) {
     return (
       <Card>
-        <Heading level={3}>Add an expense</Heading>
-        <Notice tone="info">You can view this group. Ask the organizer for an editor invite to add expenses.</Notice>
+        <Heading level={3}>{tr("Add an expense")}</Heading>
+        <Notice tone="info">{readOnlyMessage ?? tr("You can view this group. Ask the organizer for an editor invite to add expenses.")}</Notice>
       </Card>
     );
   }
 
   return (
     <Card>
-      <Heading level={2}>Add an expense</Heading>
+      <Heading level={2}>{tr("Add an expense")}</Heading>
       <ExpenseForm
         ref={form}
         state={state}
@@ -131,8 +135,8 @@ export function EntryCard({
       />
       <CategorySuggestion description={state.description} chosenCategoryId={state.chosenCategoryId} ctx={ctx} onPick={(id) => change({ chosenCategoryId: id })} />
       <View style={{ gap: 10 }}>
-        <Button title="+ Add expense" onPress={save} busy={busy} testID="entry-save" />
-        {saveError ? <Notice tone="bad">{saveError}</Notice> : null}
+        <Button title={tr("+ Add expense")} onPress={save} busy={busy} testID="entry-save" />
+        {saveError ? <Notice tone="bad">{tr(saveError)}</Notice> : null}
         {saved ? <Notice tone="good">{`↑ ${saved}`}</Notice> : null}
       </View>
 
@@ -149,8 +153,8 @@ export function EntryCard({
       />
       <PickSheet
         visible={sheet === 'more'}
-        title="More suggestions"
-        options={picks.more.map((q) => ({ key: q.categoryId, label: q.label }))}
+        title={tr("More suggestions")}
+        options={picks.more.map((q) => ({ key: q.categoryId, label: q.kind !== 'RECENT' && BUILT_IN_CATEGORIES.some(c => c.id === q.categoryId) ? tr(q.label) : q.label }))}
         onPick={(key) => {
           const q = picks.more.find((m) => m.categoryId === key);
           if (q) change({ description: q.label, chosenCategoryId: q.categoryId });
@@ -161,8 +165,8 @@ export function EntryCard({
       <PhotoSheet visible={sheet === 'photo'} onClose={() => setSheet('none')} onAttached={setReceipt} />
       <CurrencySheet
         visible={sheet === 'currency'}
-        title="Paid in which currency?"
-        note={`Totals stay in ${ctx.currencyCode}. You'll type the rate next.`}
+        title={tr("Paid in which currency?")}
+        note={tr("Totals stay in {0}. You'll type the rate next.", [ctx.currencyCode])}
         selected={state.paidCurrency ?? ctx.currencyCode}
         onPick={pickCurrency}
         onClose={() => setSheet('none')}

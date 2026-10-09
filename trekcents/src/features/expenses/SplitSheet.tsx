@@ -1,3 +1,4 @@
+import { tr, useLanguage } from '../../i18n/index';
 // "Split: everyone / some people" (spec 4.1 #7, 4.2). Choosing people who
 // had not joined by the expense date needs an explicit "Include anyway"
 // (spec 3.3); the payer-date rule is separate and can't be overridden.
@@ -26,6 +27,7 @@ export function SplitSheet({
   onDone: (patch: Pick<EntryState, 'splitIds' | 'preJoinOk'>) => void;
   onClose: () => void;
 }) {
+  useLanguage();
   // Edits stay in the sheet until Done; Close keeps the old split.
   const [ids, setIds] = useState<string[] | null>(state.splitIds);
   const [opened, setOpened] = useState(visible);
@@ -49,12 +51,12 @@ export function SplitSheet({
   return (
     <Sheet
       visible={visible}
-      title="Split between"
+      title={tr("Split between")}
       onClose={onClose}
       testID="split-sheet"
       footer={
         <Button
-          title={late.length ? 'Include them and save split' : 'Done'}
+          title={late.length ? tr("Include them and save split") : tr("Done")}
           onPress={done}
           disabled={empty}
           testID="split-done"
@@ -62,14 +64,14 @@ export function SplitSheet({
       }
     >
       <ChipRow>
-        <Chip label="Everyone sharing on this date" selected={ids === null} onPress={() => setIds(null)} testID="split-everyone" />
-        <Chip label="Only some people" selected={ids !== null} onPress={() => setIds(ids ?? [])} testID="split-some" />
+        <Chip label={tr("Everyone sharing on this date")} selected={ids === null} onPress={() => setIds(null)} testID="split-everyone" />
+        <Chip label={tr("Only some people")} selected={ids !== null} onPress={() => setIds(ids ?? [])} testID="split-some" />
       </ChipRow>
       {ids === null ? (
-        <Body small muted>Everyone who has joined by the expense date shares it equally. People added later are included automatically.</Body>
+        <Body small muted>{tr("Everyone who has joined by the expense date shares it equally. People added later are included automatically.")}</Body>
       ) : (
         <View style={{ gap: 10 }}>
-          <Body small muted>Split equally between the people you pick. This stays the same when people join later.</Body>
+          <Body small muted>{tr("Split equally between the people you pick. This stays the same when people join later.")}</Body>
           <ChipRow>
             {people.map((p) => {
               const from = effectiveFrom(p, ctx.accountingStartDate);
@@ -77,7 +79,7 @@ export function SplitSheet({
               return (
                 <Chip
                   key={p.participantId}
-                  label={after ? `${p.displayName} (joins ${dateLabel(from)})` : p.displayName}
+                  label={after ? tr("{0} (joins {1})", [p.displayName, dateLabel(from)]) : p.displayName}
                   selected={ids.includes(p.participantId)}
                   onPress={() => toggle(p.participantId)}
                   testID={`split-person-${p.participantId}`}
@@ -85,7 +87,7 @@ export function SplitSheet({
               );
             })}
           </ChipRow>
-          {empty ? <Notice tone="warn">Pick at least one person.</Notice> : null}
+          {empty ? <Notice tone="warn">{tr("Pick at least one person.")}</Notice> : null}
           {late.length ? (
             <Notice tone="warn">
               {entryErrorMessage({ field: 'split', code: 'BEFORE_JOIN', participantIds: late, key: '' }, ctx)}

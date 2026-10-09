@@ -1,3 +1,6 @@
+import { LanguagePicker } from '../../i18n/LanguagePicker';
+import { tr } from '../../i18n/index';
+import { ensureSampleTrip, SAMPLE_GROUP } from '../../data/sample';
 // Home (spec 2.2, 2.3): the first of the two top-level screens. Everything
 // else here opens as a sheet.
 import { router } from 'expo-router';
@@ -26,6 +29,8 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const [open, setOpen] = useState<Open>(joinToken ? { kind: 'join', text: joinToken } : { kind: 'none' });
   const cards = useLive((a) => (a.uid ? a.groups.homeCards(a.uid) : Promise.resolve([])), []);
   const pending = useLive((a) => (a.uid ? a.repo.pendingOperationCount(a.uid) : Promise.resolve(0)), []);
+  const [sampleBusy, setSampleBusy] = useState(false);
+  const [sampleError, setSampleError] = useState(false);
   const [legacyCount, setLegacyCount] = useState(0);
   const today = todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone);
 
@@ -51,11 +56,11 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
           <View style={{ flex: 1, gap: 4 }}>
             <Heading level={1}>TrekCents</Heading>
-            <Body muted>Split group expenses without the guesswork.</Body>
+            <Body muted>{tr("Split group expenses without the guesswork.")}</Body>
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Settings"
+            accessibilityLabel={tr("Settings")}
             onPress={() => setOpen({ kind: 'settings' })}
             testID="settings"
             style={{ minWidth: TOUCH, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center' }}
@@ -64,23 +69,33 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           </Pressable>
         </View>
 
-        {!app.cloudConfigured ? <Notice tone="warn">Cloud groups are not set up in this build, so you can’t create or join groups.</Notice> : null}
+        {!app.cloudConfigured ? <Notice tone="warn">{tr("Cloud groups are not set up in this build, so you can’t create or join groups.")}</Notice> : null}
 
+        <LanguagePicker />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          <Button title="+ New group" onPress={() => setOpen({ kind: 'create' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="new-group" />
-          <Button title="Join with code" tone="secondary" onPress={() => setOpen({ kind: 'join' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="join-group" />
+          <Button title={tr("+ New group")} onPress={() => setOpen({ kind: 'create' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="new-group" />
+          <Button title={tr("Join with code")} tone="secondary" onPress={() => setOpen({ kind: 'join' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="join-group" />
         </View>
 
+        <Button title={tr("Try a sample trip locally")} tone="quiet" testID="sample-trip" busy={sampleBusy} onPress={async () => {
+          if (sampleBusy) return;
+          setSampleBusy(true); setSampleError(false);
+          try { await ensureSampleTrip(app.repo, app.groups); app.changed(); openGroup(SAMPLE_GROUP); }
+          catch { setSampleError(true); }
+          finally { setSampleBusy(false); }
+        }} />
+        {sampleError ? <Notice tone="bad">{tr('Could not open the sample trip. Try again.')}</Notice> : null}
+
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap' }}>
-          <Heading level={2}>Your groups</Heading>
+          <Heading level={2}>{tr("Your groups")}</Heading>
           {list.length ? <Body muted small>{plural(list.length, 'group')}</Body> : null}
         </View>
 
-        {cards.error ? <Notice tone="bad">{`Couldn't read your groups: ${cards.error.message}`}</Notice> : null}
+        {cards.error ? <Notice tone="bad">{tr("Couldn't read your groups: {0}", [cards.error.message])}</Notice> : null}
         {cards.value && !list.length ? (
           <View style={{ gap: 6, padding: 16, borderRadius: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line }}>
-            <Body>No groups on this phone yet.</Body>
-            <Body muted small>Start one for your next trip, or join with the invite link a friend sent you.</Body>
+            <Body>{tr("No groups on this phone yet.")}</Body>
+            <Body muted small>{tr("Start one for your next trip, or join with the invite link a friend sent you.")}</Body>
           </View>
         ) : null}
         {list.map((card) => (
@@ -95,7 +110,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
 
         {legacyCount ? (
           <Button
-            title={`Groups from the earlier version (${legacyCount})`}
+            title={tr("Groups from the earlier version ({0})", [legacyCount])}
             tone="secondary"
             onPress={() => router.push('/legacy')}
             testID="legacy-groups"
@@ -109,35 +124,30 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
       {open.kind === 'options' ? (
         <Sheet visible title={open.card.name} onClose={close} testID="group-options">
           {open.card.revoked ? (
-            <Notice tone="bad">
-              Your access to this group was removed, so it can’t be opened or changed from this phone. Remove the copy kept here when
-              you’re ready.
-            </Notice>
+            <Notice tone="bad">{tr("Your access to this group was removed, so it can’t be opened or changed from this phone. Remove the copy kept here when you’re ready.")}</Notice>
           ) : (
-            <Button title="Open group" onPress={() => openGroup(open.card.groupId)} testID="options-open" />
+            <Button title={tr("Open group")} onPress={() => openGroup(open.card.groupId)} testID="options-open" />
           )}
-          <Button title="Remove from this phone" tone="secondary" onPress={() => setOpen({ kind: 'remove', card: open.card })} testID="options-remove" />
-          <Body muted small>
-            Removing only affects this phone. It doesn’t delete the group or leave it for anyone else.
-          </Body>
+          <Button title={tr("Remove from this phone")} tone="secondary" onPress={() => setOpen({ kind: 'remove', card: open.card })} testID="options-remove" />
+          <Body muted small>{tr("Removing only affects this phone. It doesn’t delete the group or leave it for anyone else.")}</Body>
         </Sheet>
       ) : null}
 
       <RemoveFromPhone group={open.kind === 'remove' ? open.card : null} onRemoved={close} onCancel={close} />
 
       {open.kind === 'settings' ? (
-        <Sheet visible title="Settings" onClose={close} testID="settings-sheet">
-          <Heading level={3}>Account</Heading>
+        <Sheet visible title={tr("Settings")} onClose={close} testID="settings-sheet">
+          <Heading level={3}>{tr("Account")}</Heading>
           <Body muted>
             {app.uid
-              ? 'This phone is signed in without an account. Uninstalling the app loses access to your groups until account recovery arrives.'
-              : "You're not signed in yet. Creating or joining a group signs this phone in."}
+              ? tr("This phone is signed in without an account. Uninstalling the app loses access to your groups until account recovery arrives.")
+              : tr("You're not signed in yet. Creating or joining a group signs this phone in.")}
           </Body>
           {pending.value ? (
-            <Notice tone="warn">{`${plural(pending.value, 'change')} on this phone ${pending.value === 1 ? "hasn't" : "haven't"} uploaded yet.`}</Notice>
+            <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice>
           ) : null}
-          <Heading level={3}>Language</Heading>
-          <Body muted>English. Hindi and Telugu arrive in a later update.</Body>
+          <Heading level={3}>{tr("Language")}</Heading>
+          <LanguagePicker />
         </Sheet>
       ) : null}
     </View>

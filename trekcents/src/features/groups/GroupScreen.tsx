@@ -1,3 +1,7 @@
+import { LanguagePicker } from '../../i18n/LanguagePicker';
+import { tr } from '../../i18n/index';
+import { SAMPLE_UID, isSample } from '../../data/sample';
+import { ExportSheet } from '../sharing/ExportSheet';
 // Group (spec 2.2, 2.4): the second and last top-level screen. Entry card
 // first, then the overview; everything else is a sheet. No tabs.
 import { ManageCategoriesSheet } from '../categories/ManageCategoriesSheet';
@@ -10,7 +14,7 @@ import { Body, Button, Heading, Notice } from '../../components/ui';
 import type { ExpenseView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
 import { GUTTER, TOUCH, type as fontSize, useTheme } from '../../theme';
-import { useLive } from '../app/AppData';
+import { useAppData, useLive } from '../app/AppData';
 import { buildDashboard } from '../dashboard/dashboardModel';
 import { Dashboard } from '../dashboard/Dashboard';
 import { EntryCard } from '../expenses/EntryCard';
@@ -32,8 +36,10 @@ export function goHome() {
 
 export function GroupScreen({ groupId }: { groupId: string }) {
   const t = useTheme();
+  const app = useAppData();
+  const sample = isSample(groupId);
   const insets = useSafeAreaInsets();
-  const [sheet, setSheet] = useState<'none' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories'>('none');
+  const [sheet, setSheet] = useState<'none' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export'>('none');
   const [openExpense, setOpenExpense] = useState<string | null>(null);
   const [shareEarlier, setShareEarlier] = useState<ParticipantDoc | null>(null);
   // "Changed membership" (spec 10.3): what changed, above the updated overview.
@@ -41,23 +47,25 @@ export function GroupScreen({ groupId }: { groupId: string }) {
 
   const data = useLive(
     async (a) => {
-      if (!a.uid) return null;
-      const detail = await a.groups.groupDetail(a.uid, groupId);
+      const uid = sample ? SAMPLE_UID : a.uid;
+      if (!uid) return null;
+      const detail = await a.groups.groupDetail(uid, groupId);
       if (!detail) return null;
-      const expenses = await a.repo.listExpenses(a.uid, groupId);
-      const lastPayer = await a.groups.lastPayer(a.uid, groupId);
-      const categoryContext = await a.repo.categoryContext(a.uid, groupId);
-      const pendingChanges = await a.repo.pendingGroupChanges(a.uid, groupId);
-      const categorySettings = await a.repo.listCategorySettings(a.uid, groupId);
-      const people = await a.repo.listParticipants(a.uid, groupId);
+      const expenses = await a.repo.listExpenses(uid, groupId);
+      const lastPayer = await a.groups.lastPayer(uid, groupId);
+      const categoryContext = await a.repo.categoryContext(uid, groupId);
+      const pendingChanges = await a.repo.pendingGroupChanges(uid, groupId);
+      const categorySettings = await a.repo.listCategorySettings(uid, groupId);
+      const people = await a.repo.listParticipants(uid, groupId);
+      const operations = await a.repo.listOperations(uid);
       let dashboard = null;
       try {
-        dashboard = await a.repo.groupDashboard(a.uid, groupId);
+        dashboard = await a.repo.groupDashboard(uid, groupId);
       } catch {
         // An expense names a person whose record hasn't arrived yet: the
         // overview waits rather than showing wrong balances.
       }
-      return { detail, expenses, lastPayer, dashboard, people, categoryContext, categorySettings, pendingChanges };
+      return { detail, expenses, lastPayer, dashboard, people, categoryContext, categorySettings, pendingChanges, operations };
     },
     [groupId],
   );
@@ -84,9 +92,9 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   if (!d || !ctx) {
     return (
       <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 }}>
-        <Heading level={2}>This group isn’t on this phone</Heading>
-        <Body muted>{data.error ? data.error.message : 'It may have been removed from this phone.'}</Body>
-        <Button title="Back to your groups" onPress={goHome} />
+        <Heading level={2}>{tr("This group isn’t on this phone")}</Heading>
+        <Body muted>{data.error ? data.error.message : tr("It may have been removed from this phone.")}</Body>
+        <Button title={tr("Back to your groups")} onPress={goHome} />
       </View>
     );
   }
@@ -111,43 +119,46 @@ export function GroupScreen({ groupId }: { groupId: string }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Back to your groups"
+              accessibilityLabel={tr("Back to your groups")}
               onPress={goHome}
               testID="back"
               style={{ minWidth: TOUCH, minHeight: TOUCH, justifyContent: 'center' }}
             >
-              <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: '700' }}>‹ Back</Text>
+              <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: '700' }}>{tr("‹ Back")}</Text>
             </Pressable>
             <View style={{ flex: 1 }} />
             {!readOnly ? (
-              <Button title="Invite" tone="secondary" onPress={() => setSheet('invite')} testID="invite" />
+              <Button title={tr("Invite")} tone="secondary" onPress={() => setSheet('invite')} testID="invite" />
             ) : null}
           </View>
           <Heading level={1}>{g.name}</Heading>
+          <LanguagePicker />
+          {sample ? <Notice tone="info">{tr("Local sample trip. Read-only example; nothing is sent to the cloud.")}</Notice> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
             <Body muted>{`${plural(active.length, 'person', 'people')} · ${g.groupCurrencyCode}`}</Body>
             {status ? <StatusBadge status={status.status} count={status.count} testID="group-status" /> : null}
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {!readOnly ? (
-              <Button title="+ Add person" tone="secondary" onPress={() => setSheet('add-person')} style={{ flexGrow: 1 }} testID="add-person-open" />
+              <Button title={tr("+ Add person")} tone="secondary" onPress={() => setSheet('add-person')} style={{ flexGrow: 1 }} testID="add-person-open" />
             ) : null}
-            <Button title={`View people (${active.length})`} tone="secondary" onPress={() => setSheet('people')} style={{ flexGrow: 1 }} testID="view-people" />
+            <Button title={tr("View people ({0})", [active.length])} tone="secondary" onPress={() => setSheet('people')} style={{ flexGrow: 1 }} testID="view-people" />
           </View>
-          <Button title="Manage categories" tone="quiet" testID="manage-categories-open" onPress={() => setSheet('categories')} />
+          <Button title={tr("Share and export")} tone="secondary" testID="export-open" onPress={() => setSheet('export')} />
+          <Button title={tr("Manage categories")} tone="quiet" testID="manage-categories-open" onPress={() => setSheet('categories')} />
         </View>
 
         {notice ? (
           <Notice tone="good">
-            <Body small>{notice}</Body>
+            <Body small>{tr(notice)}</Body>
             <Button title="OK" tone="quiet" onPress={() => setNotice(null)} testID="notice-ok" />
           </Notice>
         ) : null}
 
         {detail.revoked ? (
           <Notice tone="bad">
-            <Body small>Your access to this group was removed. You can still read what this phone kept, but nothing can be changed.</Body>
-            <Button title="Remove from this phone" tone="secondary" onPress={() => setSheet('remove')} />
+            <Body small>{tr("Your access to this group was removed. You can still read what this phone kept, but nothing can be changed.")}</Body>
+            <Button title={tr("Remove from this phone")} tone="secondary" onPress={() => setSheet('remove')} />
           </Notice>
         ) : null}
 
@@ -158,6 +169,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
           expenses={expenses}
           today={today}
           initialPayerId={initialPayer}
+          readOnlyMessage={sample ? tr("Local sample trip. Read-only example; nothing is sent to the cloud.") : undefined}
           readOnly={readOnly}
         />
 
@@ -183,7 +195,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
             }
           />
         ) : (
-          <Notice tone="info">Getting the latest people for this group… The overview appears once they arrive.</Notice>
+          <Notice tone="info">{tr("Getting the latest people for this group… The overview appears once they arrive.")}</Notice>
         )}
       </ScrollView>
 
@@ -198,6 +210,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
           onClose={() => setOpenExpense(null)}
         />
       ) : null}
+      {sheet === 'export' ? <ExportSheet snapshot={{ detail, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample }} onClose={() => setSheet('none')} /> : null}
       <ManageCategoriesSheet visible={sheet === 'categories'} groupId={groupId} settings={d.categorySettings} expenses={expenses} readOnly={readOnly} onClose={() => setSheet('none')} />
       <InviteSheet visible={sheet === 'invite'} groupId={groupId} groupName={g.name} onClose={() => setSheet('none')} />
       <PeopleSheet

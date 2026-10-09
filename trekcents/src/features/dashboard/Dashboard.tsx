@@ -1,10 +1,11 @@
+import { tr } from '../../i18n/index';
 // Overview (spec 2.4): total and "who pays whom" first, everything else
 // behind collapsible sections. Plain-language labels (spec 2.1).
 import React, { type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { Collapsible } from '../../components/Collapsible';
 import { Body, Button, Card, Heading } from '../../components/ui';
-import { formatMoney } from '../../domain/money';
+import { formatMoney } from '../../i18n/money';
 import { type as fontSize, useTheme } from '../../theme';
 import { dayLabel, plural } from '../format';
 import type { BarRow, Dashboard as Model } from './dashboardModel';
@@ -29,11 +30,11 @@ export function Dashboard({
   const money = (m: number) => formatMoney(m, currencyCode);
   return (
     <View style={{ gap: 12 }}>
-      <Heading level={2}>Overview</Heading>
+      <Heading level={2}>{tr("Overview")}</Heading>
       <Card>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
           <View>
-            <Body muted small>Total spent</Body>
+            <Body muted small>{tr("Total spent")}</Body>
             <Text style={{ color: t.ink, fontSize: fontSize.title, fontWeight: '800' }} testID="dashboard-total">
               {money(model.totalMinor)}
             </Text>
@@ -42,62 +43,62 @@ export function Dashboard({
         </View>
         {pendingCount ? (
           <Body small style={{ color: t.warn, fontWeight: '600' }}>
-            {`↑ Includes ${plural(pendingCount, 'change')} saved on this phone that ${pendingCount === 1 ? "hasn't" : "haven't"} uploaded yet.`}
+            {tr("↑ Includes {0} saved on this phone, waiting to upload.", [plural(pendingCount, 'change')])}
           </Body>
         ) : null}
       </Card>
 
-      <Collapsible title="Who pays whom" summary={model.transfers.length ? plural(model.transfers.length, 'payment') : 'Everyone is even'} initiallyOpen testID="section-settle">
+      <Collapsible title={tr("Who pays whom")} summary={model.transfers.length ? plural(model.transfers.length, 'payment') : tr("Everyone is even")} initiallyOpen testID="section-settle">
         {model.transfers.length ? (
-          model.transfers.map((tr, i) => (
+          model.transfers.map((transfer, i) => (
             <View key={i} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
-              <Body style={{ flexShrink: 1 }}>{`${tr.from} pays ${tr.to}`}</Body>
-              <Body style={{ fontWeight: '700' }}>{money(tr.amountMinor)}</Body>
+              <Body style={{ flexShrink: 1 }}>{tr("{0} pays {1}", [transfer.from, transfer.to])}</Body>
+              <Body style={{ fontWeight: '700' }}>{money(transfer.amountMinor)}</Body>
             </View>
           ))
         ) : (
-          <Body muted>Everyone is even. Nobody needs to pay anyone.</Body>
+          <Body muted>{tr("Everyone is even. Nobody needs to pay anyone.")}</Body>
         )}
-        <Body muted small>Suggested payments. TrekCents never moves money.</Body>
+        <Body muted small>{tr("Suggested payments. TrekCents never moves money.")}</Body>
       </Collapsible>
 
-      <Collapsible title="Paid / Share / Balance" summary="By person" testID="section-people">
+      <Collapsible title={tr("Paid / Share / Balance")} summary={tr("By person")} testID="section-people">
         {model.people.map((p) => (
           <View key={p.participantId} style={{ gap: 2, paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: t.line }}>
             <Body style={{ fontWeight: '700' }}>{p.name}</Body>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 2 }}>
-              <Body small muted>{`Paid ${money(p.paidMinor)}`}</Body>
-              <Body small muted>{`Share ${money(p.shareMinor)}`}</Body>
+              <Body small muted>{tr("Paid {0}", [money(p.paidMinor)])}</Body>
+              <Body small muted>{tr("Share {0}", [money(p.shareMinor)])}</Body>
               <Body small style={{ color: p.balanceMinor < 0 ? t.bad : p.balanceMinor > 0 ? t.good : t.ink2, fontWeight: '700' }}>
-                {p.balanceMinor > 0 ? `Gets back ${money(p.balanceMinor)}` : p.balanceMinor < 0 ? `Owes ${money(-p.balanceMinor)}` : 'Even'}
+                {p.balanceMinor > 0 ? tr("Gets back {0}", [money(p.balanceMinor)]) : p.balanceMinor < 0 ? tr("Owes {0}", [money(-p.balanceMinor)]) : tr("Even")}
               </Body>
             </View>
           </View>
         ))}
       </Collapsible>
 
-      <Collapsible title="Where it went" summary={model.byCategory.length ? plural(model.byCategory.length, 'category', 'categories') : 'Nothing yet'} testID="section-categories">
-        <Bars rows={model.byCategory} money={money} empty="Add an expense to see categories." />
+      <Collapsible title={tr("Where it went")} summary={model.byCategory.length ? plural(model.byCategory.length, 'category', 'categories') : tr("Nothing yet")} testID="section-categories">
+        <Bars rows={model.byCategory} money={money} empty={tr("Add an expense to see categories.")} />
       </Collapsible>
 
-      <Collapsible title="Spending by day" summary={model.byDay.length ? plural(model.byDay.length, 'day') : 'Nothing yet'} testID="section-days">
-        <Bars rows={model.byDay.map((r) => ({ ...r, label: dayLabel(r.key, today) }))} money={money} empty="Add an expense to see daily spending." />
+      <Collapsible title={tr("Spending by day")} summary={model.byDay.length ? plural(model.byDay.length, 'day') : tr("Nothing yet")} testID="section-days">
+        <Bars rows={model.byDay.map((r) => ({ ...r, label: dayLabel(r.key, today) }))} money={money} empty={tr("Add an expense to see daily spending.")} />
       </Collapsible>
 
       {model.lateJoiners.length ? (
-        <Collapsible title="People who joined later" summary={plural(model.lateJoiners.length, 'person', 'people')} testID="section-late">
+        <Collapsible title={tr("People who joined later")} summary={plural(model.lateJoiners.length, 'person', 'people')} testID="section-late">
           {model.lateJoiners.map((p) => (
             <View key={p.participantId} style={{ gap: 6 }}>
-              <Body>{`${p.name} shares from ${dayLabel(p.from, today)}`}</Body>
+              <Body>{tr("{0} shares from {1}", [p.name, dayLabel(p.from, today)])}</Body>
               {onShareEarlier ? (
-                <Button title="Share earlier costs too" tone="secondary" onPress={() => onShareEarlier(p.participantId)} testID={`late-${p.participantId}-earlier`} />
+                <Button title={tr("Share earlier costs too")} tone="secondary" onPress={() => onShareEarlier(p.participantId)} testID={`late-${p.participantId}-earlier`} />
               ) : null}
             </View>
           ))}
         </Collapsible>
       ) : null}
 
-      <Collapsible title="All expenses" summary="Latest first" testID="section-expenses">
+      <Collapsible title={tr("All expenses")} summary={tr("Latest first")} testID="section-expenses">
         {expenses}
       </Collapsible>
     </View>

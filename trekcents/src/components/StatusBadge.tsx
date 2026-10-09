@@ -1,3 +1,4 @@
+import { tr } from '../i18n/index';
 // Sync state as text plus a symbol, never colour alone (spec 2.1, 2.5).
 import React from 'react';
 import { Text, View } from 'react-native';
@@ -5,14 +6,14 @@ import type { UserSyncStatus } from '../data/outbox';
 import { type as fontSize, useTheme } from '../theme';
 
 const LABEL: Record<UserSyncStatus, { glyph: string; text: string }> = {
-  WAITING: { glyph: '↑', text: 'Saved on phone' },
-  SYNCING: { glyph: '↻', text: 'Syncing' },
-  SYNCED: { glyph: '✓', text: 'Synced' },
-  NEEDS_ATTENTION: { glyph: '!', text: 'Needs attention' },
+  WAITING: { glyph: '↑', text: tr("Saved on phone") },
+  SYNCING: { glyph: '↻', text: tr("Syncing") },
+  SYNCED: { glyph: '✓', text: tr("Synced") },
+  NEEDS_ATTENTION: { glyph: '!', text: tr("Needs attention") },
 };
 
 export function statusText(status: UserSyncStatus): string {
-  return LABEL[status].text;
+  return tr(LABEL[status].text);
 }
 
 export function StatusBadge({ status, count, testID }: { status: UserSyncStatus; count?: number; testID?: string }) {
@@ -24,7 +25,7 @@ export function StatusBadge({ status, count, testID }: { status: UserSyncStatus;
     NEEDS_ATTENTION: [t.bad, t.badBg],
   }[status];
   const { glyph, text } = LABEL[status];
-  const label = count && status !== 'SYNCED' ? `${count} ${status === 'NEEDS_ATTENTION' ? 'need attention' : 'waiting to upload'}` : text;
+  const label = count && status !== 'SYNCED' ? `${count} ${status === 'NEEDS_ATTENTION' ? tr("need attention") : tr("waiting to upload")}` : tr(text);
   return (
     <View
       testID={testID}

@@ -1,3 +1,5 @@
+import { conversionText, formatMoney } from '../../i18n/money';
+import { tr } from '../../i18n/core';
 // The "Add an expense" card as pure data (spec 2.4, 2.5, 12.1): the screen
 // keeps this state, this module validates it and builds the expense. No
 // financial arithmetic happens in components.
@@ -6,7 +8,7 @@ import { classify, type Category, type CategoryOverride } from '../../domain/cat
 import { currencyExponent } from '../../domain/currencies';
 import { compareDates, isLocalDate, type LocalDate } from '../../domain/dates';
 import { EXPENSE_LIMITS } from '../../domain/expenseCommands';
-import { conversionText, convertMinor, formatMoney, maxMinor, parseAmountToMinor, parseRate, type MoneyError } from '../../domain/money';
+import { convertMinor, maxMinor, parseAmountToMinor, parseRate, type MoneyError } from '../../domain/money';
 import type { ExpenseInput } from '../../data/repo';
 import { dateLabel } from '../format';
 
@@ -250,10 +252,10 @@ export function validateEntry(state: EntryState, ctx: EntryContext, now: number)
 }
 
 const nameOf = (ctx: Pick<EntryContext, 'participants'>, id?: string) =>
-  ctx.participants.find((p) => p.participantId === id)?.displayName ?? 'This person';
+  ctx.participants.find((p) => p.participantId === id)?.displayName ?? tr("This person");
 
 function listNames(names: string[]): string {
-  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return names.length <= 1 ? names.join('') : tr("{0} and {1}", [names.slice(0, -1).join(', '), names[names.length - 1]]);
 }
 
 // English until T11 moves copy into i18n resources.
@@ -262,53 +264,53 @@ export function entryErrorMessage(e: EntryError, ctx: Pick<EntryContext, 'curren
     case 'amount':
       switch (e.code) {
         case 'EMPTY':
-          return 'Enter how much was paid.';
+          return tr("Enter how much was paid.");
         case 'INVALID_FORMAT':
-          return 'Use digits only, like 450 or 450.50.';
+          return tr("Use digits only, like 450 or 450.50.");
         case 'NOT_POSITIVE':
-          return 'The amount must be more than zero.';
+          return tr("The amount must be more than zero.");
         case 'TOO_MANY_DECIMALS': {
           const exp = currencyExponent(e.currencyCode);
-          return exp ? `${e.currencyCode} allows at most ${exp} digits after the point.` : `${e.currencyCode} has no decimals.`;
+          return exp ? tr("{0} allows at most {1} digits after the point.", [e.currencyCode, exp]) : tr("{0} has no decimals.", [e.currencyCode]);
         }
         case 'TOO_LARGE':
-          return `That is more than ${formatMoney(maxMinor(currencyExponent(e.currencyCode)), e.currencyCode)}.`;
+          return tr("That is more than {0}.", [formatMoney(maxMinor(currencyExponent(e.currencyCode)), e.currencyCode)]);
       }
       break;
     case 'description':
       return e.code === 'EMPTY'
-        ? 'Say what it was for, or tap one of the suggestions.'
-        : `Keep it under ${EXPENSE_LIMITS.description} characters.`;
+        ? tr("Say what it was for, or tap one of the suggestions.")
+        : tr("Keep it under {0} characters.", [EXPENSE_LIMITS.description]);
     case 'payer': {
-      if (e.code === 'MISSING') return 'Choose who paid.';
+      if (e.code === 'MISSING') return tr("Choose who paid.");
       const name = nameOf(ctx, e.participantId);
-      return `${name} joined on ${dateLabel(e.date!)}. Choose that date or later to make ${name} the payer.`;
+      return tr("{0} joined on {1}. Choose that date or later to make {2} the payer.", [name, dateLabel(e.date!), name]);
     }
     case 'date':
       return e.code === 'BEFORE_START'
-        ? 'This date is before the group started.'
+        ? tr("This date is before the group started.")
         : e.code === 'NOBODY_SHARES'
-          ? 'Nobody shares expenses on this date yet.'
-          : 'Choose a valid date.';
+          ? tr("Nobody shares expenses on this date yet.")
+          : tr("Choose a valid date.");
     case 'split':
-      if (e.code === 'EMPTY') return 'Choose at least one person to split with.';
-      return `This cost is before ${listNames(e.participantIds.map((id) => nameOf(ctx, id)))} joined. Include them anyway?`;
+      if (e.code === 'EMPTY') return tr("Choose at least one person to split with.");
+      return tr("This cost is before {0} joined. Include them anyway?", [listNames(e.participantIds.map((id) => nameOf(ctx, id)))]);
     case 'rate':
       switch (e.code) {
         case 'EMPTY':
-          return `Enter the rate: how many ${ctx.currencyCode} one unit was worth.`;
+          return tr("Enter the rate: how many {0} one unit was worth.", [ctx.currencyCode]);
         case 'INVALID_FORMAT':
-          return 'Type the rate as a number, like 83.2. Your entry is kept.';
+          return tr("Type the rate as a number, like 83.2. Your entry is kept.");
         case 'NOT_POSITIVE':
-          return 'The rate must be more than zero.';
+          return tr("The rate must be more than zero.");
         case 'TOO_MANY_DECIMALS':
-          return 'Use at most 10 digits after the point.';
+          return tr("Use at most 10 digits after the point.");
         case 'TOO_LARGE':
-          return 'That rate is too large.';
+          return tr("That rate is too large.");
         case 'CONVERTS_TO_ZERO':
-          return `At this rate the amount is less than the smallest ${ctx.currencyCode} unit.`;
+          return tr("At this rate the amount is less than the smallest {0} unit.", [ctx.currencyCode]);
         case 'CONVERTED_TOO_LARGE':
-          return `At this rate the amount is more than ${formatMoney(maxMinor(currencyExponent(ctx.currencyCode)), ctx.currencyCode)}.`;
+          return tr("At this rate the amount is more than {0}.", [formatMoney(maxMinor(currencyExponent(ctx.currencyCode)), ctx.currencyCode)]);
       }
   }
   return '';

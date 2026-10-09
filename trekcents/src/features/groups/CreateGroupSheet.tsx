@@ -1,3 +1,4 @@
+import { errorMessage, tr } from '../../i18n/index';
 // "New group" sheet (spec 3.1). Online only; the result is shown only after
 // the server created it. The draft ids live as long as the sheet, so a
 // retry after a timeout replays the same request (no duplicate group).
@@ -84,69 +85,67 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
     <>
     <Sheet
       visible={visible && !picking}
-      title="New group"
+      title={tr("New group")}
       onClose={onClose}
       testID="create-group"
       footer={
         <>
-          {failure ? <Notice tone="bad">{failure}</Notice> : null}
-          <Button title="Create group" onPress={submit} busy={busy} testID="create-group-submit" />
+          {failure ? <Notice tone="bad">{errorMessage(failure)}</Notice> : null}
+          <Button title={tr("Create group")} onPress={submit} busy={busy} testID="create-group-submit" />
         </>
       }
     >
       <Field
         ref={nameRef}
-        label="Group name"
+        label={tr("Group name")}
         value={name}
         onChangeText={setName}
-        placeholder="Goa weekend"
+        placeholder={tr("Goa weekend")}
         maxLength={LIMITS.groupName + 10}
         error={errors.name}
         testID="group-name"
         returnKeyType="next"
       />
       <View style={{ gap: 8 }}>
-        <Text style={{ color: t.ink2, fontSize: fontSize.small, fontWeight: '700' }}>Currency for totals</Text>
+        <Text style={{ color: t.ink2, fontSize: fontSize.small, fontWeight: '700' }}>{tr("Currency for totals")}</Text>
         <ChipRow>
           {[...PINNED_CURRENCIES, ...(isPinned(currency) ? [] : [currency])].map((c) => (
             <Chip key={c} label={c} selected={currency === c} onPress={() => setCurrency(c)} testID={`currency-${c}`} />
           ))}
-          <Chip label="Other currencies…" onPress={() => setPicking(true)} testID="currency-more" />
+          <Chip label={tr("Other currencies…")} onPress={() => setPicking(true)} testID="currency-more" />
         </ChipRow>
-        <Text style={{ color: t.ink2, fontSize: fontSize.small }}>
-          Every total is in this currency. You can’t change it later.
-        </Text>
+        <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{tr("Every total is in this currency. You can’t change it later.")}</Text>
       </View>
       <View style={{ gap: 10 }}>
-        <Text style={{ color: t.ink2, fontSize: fontSize.small, fontWeight: '700' }}>Who shares costs?</Text>
+        <Text style={{ color: t.ink2, fontSize: fontSize.small, fontWeight: '700' }}>{tr("Who shares costs?")}</Text>
         {names.map((n, i) => (
           <View key={i} style={{ gap: 6 }}>
             <Field
               ref={i === 0 ? firstPersonRef : undefined}
-              label={`Person ${i + 1}`}
+              label={tr("Person {0}", [i + 1])}
               value={n}
               onChangeText={(v) => setNames((all) => all.map((x, j) => (j === i ? v : x)))}
-              placeholder={i === 0 ? 'Your name' : 'Name'}
+              placeholder={i === 0 ? tr("Your name") : tr("Name")}
               maxLength={LIMITS.participantName + 10}
               testID={`person-${i}`}
             />
             {n.trim() ? (
               <ChipRow>
-                <Chip label="This is me" selected={me === i} onPress={() => setMe(me === i ? null : i)} testID={`me-${i}`} />
+                <Chip label={tr("This is me")} selected={me === i} onPress={() => setMe(me === i ? null : i)} testID={`me-${i}`} />
               </ChipRow>
             ) : null}
           </View>
         ))}
         {errors.people ? <ErrorText>{errors.people}</ErrorText> : null}
         {names.length < LIMITS.participants ? (
-          <Button title="+ Add another name" tone="secondary" onPress={() => setNames((all) => [...all, ''])} testID="add-name" />
+          <Button title={tr("+ Add another name")} tone="secondary" onPress={() => setNames((all) => [...all, ''])} testID="add-name" />
         ) : null}
-        <Text style={{ color: t.ink2, fontSize: fontSize.small }}>You can add people who join later from the group.</Text>
+        <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{tr("You can add people who join later from the group.")}</Text>
       </View>
     </Sheet>
     <CurrencySheet
       visible={visible && picking}
-      title="Currency for totals"
+      title={tr("Currency for totals")}
       selected={currency}
       onPick={setCurrency}
       onClose={() => setPicking(false)}
