@@ -22,6 +22,8 @@ export interface ListenerError { code?: string; message?: string }
 
 export interface ListenerSink {
   membership(groupId: string, role: Role, revoked: boolean): Promise<void>;
+  // Live member count from the server (Worker only); a rise means someone joined.
+  members?(groupId: string, count: number): Promise<void>;
   // Groups to follow after the memberships above were stored.
   activeGroupIds(): Promise<string[]>;
   group(groupId: string, doc: GroupDoc): Promise<void>;

@@ -43,6 +43,18 @@ beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
 describe('startPoller', () => {
+  test('reports the live member count for non-revoked groups only when the sink wants it', async () => {
+    const s = setup({
+      '/v1/me/groups': () => [{ groupId: 'g1', role: 'owner', revoked: false, members: 3 }, { groupId: 'g2', role: 'viewer', revoked: true, members: 9 }],
+      '/v1/groups/g1/changes': empty,
+    });
+    const seen: string[] = [];
+    const p = startPoller(s.api, { ...s.sink, members: async (g, n) => { seen.push(`${g}:${n}`); } }, s.cursors, T);
+    await flush();
+    p.stop();
+    expect(seen).toEqual(['g1:3']);
+  });
+
   test('applies membership, then the feed in order, then changed; stores the cursor', async () => {
     const s = setup({
       '/v1/me/groups': () => mine,

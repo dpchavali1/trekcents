@@ -188,3 +188,9 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 - `scripts/smoke.sh <worker url>` (register, createGroup, changes feed) written and verified against a local Worker. Not yet run against production.
 - Deploy steps (OWNER, in `worker/`): `npx wrangler r2 bucket create trekcents-receipts`; `npx wrangler secret put JWT_SECRET`; `npx wrangler secret put RECEIPT_SECRET`; `npx wrangler d1 migrations apply trekcents --remote`; `npx wrangler deploy`; `scripts/smoke.sh <url>`; set `EXPO_PUBLIC_API_URL` in EAS and rebuild the APK.
 - **Deployed (2026-10-08):** `https://trekcents-api.trekcents-contact.workers.dev` (R2 bucket `trekcents-receipts`, secrets set, D1 migrated, daily cron). `scripts/smoke.sh` passes against it (left one "Smoke" test group in production). `eas.json` preview and production builds now set `EXPO_PUBLIC_API_URL` to that URL. APK not rebuilt yet: `eas build -p android --profile preview`.
+
+## Join notification and "database is locked" fix (2026-10-08)
+
+- **Locked DB:** expo-sqlite runs exclusive transactions on a second connection, so any overlapping write (poller, sync worker, join flow) failed with "database is locked". `serialized()` in `src/data/sql.ts` now runs one statement/transaction at a time, wrapped around the native db in `native.ts`; `busy_timeout = 5000` as a backstop. The test harness already serialized, which hid this.
+- **Join notice:** `/v1/me/groups` rows now carry `members` (live access count). The poller passes it to the optional `sink.members`; `createMemberWatch` (`sync_state` key `members:<group>`) turns a rise into a banner (`JoinBanner`, auto-dismiss 15 s, tap opens the group). First sighting of a group is a baseline. Only works while the app is open; push notifications would be a separate step (FCM / expo-notifications).
+- Worker redeployed with the additive `members` field; smoke test passes.

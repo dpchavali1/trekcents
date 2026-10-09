@@ -98,10 +98,10 @@ describe('GET /v1/groups/:id/changes', () => {
     expect((await feed(stranger, g)).code).toBe('ACCESS_DENIED');
     expect((await feed(stranger, 'no-such-group')).code).toBe('ACCESS_DENIED');
     expect((await get(alice, `/v1/groups/${g}/changes?since=-1`)).code).toBe('INVALID_ARGUMENT');
-    expect((await get(bob, '/v1/me/groups')).data).toEqual([{ groupId: g, role: 'viewer', revoked: false }]);
+    expect((await get(bob, '/v1/me/groups')).data).toEqual([{ groupId: g, role: 'viewer', revoked: false, members: 2 }]);
     await call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: bob.uid });
     expect((await feed(bob, g)).code).toBe('ACCESS_REVOKED');
-    expect((await get(bob, '/v1/me/groups')).data).toEqual([{ groupId: g, role: 'viewer', revoked: true }]);
+    expect((await get(bob, '/v1/me/groups')).data).toEqual([{ groupId: g, role: 'viewer', revoked: true, members: 1 }]);
     expect((await get(stranger, '/v1/me/groups')).data).toEqual([]);
   });
 

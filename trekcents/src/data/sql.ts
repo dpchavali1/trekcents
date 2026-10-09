@@ -21,3 +21,22 @@ export interface DataDeps {
   sha256Hex(text: string): Promise<string>;
   now(): number; // epoch ms
 }
+
+// expo-sqlite runs an exclusive transaction on a second connection, and any other write that overlaps it
+// fails with "database is locked". The poller, sync worker and screens all write, so run one statement or
+// transaction at a time. Tasks receive the transaction's own executor, so they never re-enter this lock.
+export function serialized(db: SqlDb): SqlDb {
+  let tail: Promise<unknown> = Promise.resolve();
+  const one = <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = tail.then(fn, fn);
+    tail = run.catch(() => undefined);
+    return run;
+  };
+  return {
+    execAsync: (s) => one(() => db.execAsync(s)),
+    runAsync: (s, p) => one(() => db.runAsync(s, p)),
+    getFirstAsync: <T,>(s: string, p: SqlValue[]) => one(() => db.getFirstAsync<T>(s, p)),
+    getAllAsync: <T,>(s: string, p: SqlValue[]) => one(() => db.getAllAsync<T>(s, p)),
+    withExclusiveTransactionAsync: (task) => one(() => db.withExclusiveTransactionAsync(task)),
+  };
+}

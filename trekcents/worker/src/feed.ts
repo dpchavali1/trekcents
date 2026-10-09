@@ -63,7 +63,10 @@ export async function getChanges(db: D1Database, uid: string, groupId: string, s
 
 // Own access rows, including revoked ones, so a removed member still sees why (AT-025).
 export async function myGroups(db: D1Database, uid: string) {
-  const { results } = await db.prepare('SELECT group_id, role, revoked_at FROM access WHERE uid = ? ORDER BY joined_at')
-    .bind(uid).all<Pick<AccessRow, 'group_id' | 'role' | 'revoked_at'>>();
-  return results.map((r) => ({ groupId: r.group_id, role: r.role, revoked: r.revoked_at != null }));
+  // `members` (people with live access) lets the app notice that someone joined.
+  const { results } = await db.prepare(`SELECT a.group_id, a.role, a.revoked_at,
+      (SELECT COUNT(*) FROM access m WHERE m.group_id = a.group_id AND m.revoked_at IS NULL) AS members
+    FROM access a WHERE a.uid = ? ORDER BY a.joined_at`)
+    .bind(uid).all<Pick<AccessRow, 'group_id' | 'role' | 'revoked_at'> & { members: number }>();
+  return results.map((r) => ({ groupId: r.group_id, role: r.role, revoked: r.revoked_at != null, members: r.members }));
 }

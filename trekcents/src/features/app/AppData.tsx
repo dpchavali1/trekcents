@@ -2,7 +2,9 @@
 // re-read whenever `version` changes: after a local save, a sync pass, or a
 // listener snapshot. Nothing here reports success the server didn't give.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { router } from 'expo-router';
 import { AppState } from 'react-native';
+import { JoinBanner } from './JoinBanner';
 import { cloudCall, cloudPollApi, cloudSessionDeps, getCloud } from '../../data/cloud';
 import { LOCAL_UID } from '../../data/sample';
 import { reportDiagnostic } from '../../data/diagnostics';
@@ -10,7 +12,7 @@ import { createOutboxSend } from '../../data/expenseTransport';
 import { createGroupActions, type GroupActions } from '../../data/groupActions';
 import { createGroupStore, type GroupStore } from '../../data/groups';
 import { startPoller, type Poller } from '../../data/poller';
-import { createCursorStore } from '../../data/syncCursor';
+import { createCursorStore, createMemberWatch } from '../../data/syncCursor';
 import { nativeDeps, openAppDatabase } from '../../data/native';
 import { createReceiptTransport, createReceiptWorker, sweepReceiptFiles } from '../../data/receipts';
 import { nativeReceiptFiles, uploadReceiptFile } from '../../data/receiptFiles';
@@ -103,6 +105,12 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
   }, [boot]);
 
   // Workers and listeners run per signed-in account.
+  const [joined, setJoined] = useState<{ groupId: string; name: string } | null>(null);
+  useEffect(() => {
+    if (!joined) return;
+    const timer = setTimeout(() => setJoined(null), 15_000);
+    return () => clearTimeout(timer);
+  }, [joined]);
   const syncRef = useRef<() => void>(() => undefined);
   const listenersRef = useRef<Poller | null>(null);
   useEffect(() => {
@@ -137,9 +145,15 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     syncRef.current = run;
 
     sweepReceiptFiles(core.db, nativeReceiptFiles, nativeDeps.now()).catch((e: unknown) => reportDiagnostic('receipt_cleanup_failed', e));
+    const watch = createMemberWatch(core.db);
     if (pollApi) {
       listenersRef.current = startPoller(pollApi, {
         membership: (g, role, revoked) => core.groups.upsertMembership(uid, g, role, revoked),
+        members: async (g, count) => {
+          if ((await watch.observe(g, count)) === 0) return;
+          const name = (await core.groups.homeCards(uid)).find((c) => c.groupId === g)?.name;
+          if (!stopped && name) setJoined({ groupId: g, name });
+        },
         activeGroupIds: () => core.groups.activeGroupIds(uid),
         group: (g, doc) => core.repo.upsertServerGroup(g, doc),
         participant: (g, doc) => core.repo.upsertServerParticipant(g, doc),
@@ -203,7 +217,18 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
   );
 
   if (!core) return <>{fallback(boot.kind === 'failed' ? boot.error : null)}</>;
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      {joined ? (
+        <JoinBanner
+          groupName={joined.name}
+          onOpen={() => { const g = joined.groupId; setJoined(null); router.push({ pathname: '/group/[id]', params: { id: g } }); }}
+          onDismiss={() => setJoined(null)}
+        />
+      ) : null}
+    </Ctx.Provider>
+  );
 }
 
 // For component tests: provide a ready-made AppData.

@@ -23,7 +23,7 @@ export interface Poller extends Listeners {
 
 interface FeedItem { seq: number; entityType: string; doc?: unknown; removed?: boolean; id?: string }
 interface Feed { items: FeedItem[]; nextSeq: number; hasMore: boolean }
-interface MineRow { groupId: string; role: Role; revoked: boolean }
+interface MineRow { groupId: string; role: Role; revoked: boolean; members?: number }
 
 // Transient failures: retry on the next tick without reporting.
 const QUIET = new Set(['network-error', 'timeout', 'unavailable']);
@@ -73,6 +73,7 @@ export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorSto
     try {
       for (const m of (await api.get('/v1/me/groups')) as MineRow[]) {
         await sink.membership(m.groupId, m.role, m.revoked);
+        if (!m.revoked && typeof m.members === 'number') await sink.members?.(m.groupId, m.members);
         const key = `${m.role}:${m.revoked}`;
         if (seen.get(m.groupId) !== key) { seen.set(m.groupId, key); touched = true; }
       }
