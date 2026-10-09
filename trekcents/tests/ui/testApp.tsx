@@ -47,7 +47,7 @@ export async function makeApp(opts: { call?: (name: string, data: unknown) => Pr
   await seedGroup(repo);
   await groups.upsertMembership('u1', 'g1', opts.role ?? 'owner', false);
   const session: SessionDeps = { currentUid: async () => 'u1', signInAnonymously: async () => 'u1' };
-  const actions = createGroupActions({ session, call: opts.call ?? null, repo, groups, now: deps.now });
+  const actions = createGroupActions({ session, call: opts.call ?? null, repo, groups, now: deps.now, uuid: deps.uuid });
   const app = { db, repo, groups, actions, deps, uid: 'u1', adoptUid: () => undefined, dropUid: () => undefined, sync: () => undefined, focusGroup: () => undefined, cloudConfigured: true };
 
   // Bumps `version` like the real provider, so screens re-read SQLite.

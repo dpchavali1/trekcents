@@ -24,6 +24,7 @@ const ICONS = {
   share: { paths: ['M12 15V4', 'M8 8l4-4 4 4', 'M7 11H5v9h14v-9h-2'] },
   tag: { paths: ['M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z'], dots: [[8, 8, 1.3, true]] },
   removed: { paths: ['M9 9l6 6', 'M15 9l-6 6'], dots: [[12, 12, 9]] },
+  clock: { paths: ['M12 7v5l3 2'], dots: [[12, 12, 9]] },
 } satisfies Record<string, { paths?: readonly string[]; dots?: readonly Dot[] }>;
 
 export type IconName = keyof typeof ICONS;

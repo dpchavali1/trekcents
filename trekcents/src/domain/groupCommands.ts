@@ -202,6 +202,21 @@ export function parseRevokeAccess(v: unknown): RevokeAccessRequest {
   return { operationId: id(r, 'operationId'), groupId: id(r, 'groupId'), targetUid: r.targetUid };
 }
 
+// "This is me": links the caller's account to one person, or unlinks it (participantId null).
+export interface LinkSelfRequest {
+  operationId: string;
+  groupId: string;
+  participantId: string | null;
+}
+
+export function parseLinkSelf(v: unknown): LinkSelfRequest {
+  const r = record(v, ['operationId', 'groupId', 'participantId']);
+  return {
+    operationId: id(r, 'operationId'), groupId: id(r, 'groupId'),
+    participantId: r.participantId === null ? null : id(r, 'participantId'),
+  };
+}
+
 export type InviteRole = 'editor' | 'viewer';
 
 export interface CreateInviteRequest {

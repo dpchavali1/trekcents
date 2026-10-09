@@ -215,6 +215,16 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
     async setLastRate(groupId: string, fromCurrencyCode: string, rate: string) {
       await setState(`rate:${groupId}:${fromCurrencyCode}`, rate);
     },
+
+    // "Which one is you?" was answered "Not in this list" on this phone; don't ask again.
+    async whoAskDismissed(uid: string, groupId: string): Promise<boolean> {
+      const r = await db.getFirstAsync<{ value: string }>('SELECT value FROM sync_state WHERE key = ?', [`whoAsk:${uid}:${groupId}`]);
+      return r?.value === 'dismissed';
+    },
+
+    async dismissWhoAsk(uid: string, groupId: string) {
+      await setState(`whoAsk:${uid}:${groupId}`, 'dismissed');
+    },
   };
   return api;
 }

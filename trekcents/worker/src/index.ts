@@ -5,16 +5,17 @@ import { getChanges, myGroups } from './feed';
 import { registerPushToken, unregisterPushToken } from './push';
 import type { Env } from './env';
 import { commandError, errorResponse } from './errors';
-import { createExpense, deleteExpense, updateExpense } from './expenses';
-import { addParticipant, createGroup, revokeAccess, updateParticipant } from './groups';
+import { createExpense, deleteExpense, restoreExpense, updateExpense } from './expenses';
+import { getHistory } from './history';
+import { addParticipant, createGroup, linkSelf, revokeAccess, updateParticipant } from './groups';
 import { joinPage } from './joinPage';
 import { createInvite, previewInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
 
 // Mutations will be `POST /v1/call/:name` (same names and bodies as the Firebase callables), added in C2+.
 export type Handler = (env: Env, uid: string, data: unknown, now: number, ip: string, origin: string, defer?: (p: Promise<unknown>) => void) => Promise<unknown>;
 export const CALLS: Record<string, Handler> = {
-  v2CreateGroup: createGroup, v2AddParticipant: addParticipant, v2UpdateParticipant: updateParticipant, v2RevokeAccess: revokeAccess,
-  v2CreateExpense: createExpense, v2UpdateExpense: updateExpense, v2DeleteExpense: deleteExpense,
+  v2CreateGroup: createGroup, v2AddParticipant: addParticipant, v2UpdateParticipant: updateParticipant, v2RevokeAccess: revokeAccess, v2LinkSelf: linkSelf,
+  v2CreateExpense: createExpense, v2UpdateExpense: updateExpense, v2DeleteExpense: deleteExpense, v2RestoreExpense: restoreExpense, v2GetHistory: getHistory,
   v2IssueReceiptUpload: issueReceiptUpload, v2GetReceiptUrl: getReceiptUrl,
   v2CreateCategory: createCategory, v2UpdateCategory: updateCategory, v2SetCategoryOverride: setCategoryOverride,
   v2RegisterPushToken: registerPushToken, v2UnregisterPushToken: unregisterPushToken,

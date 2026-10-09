@@ -104,7 +104,7 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     if (boot.kind !== 'ready') return null;
     const repo = createRepo(boot.db, nativeDeps);
     const groups = createGroupStore(boot.db, repo, nativeDeps);
-    const actions = createGroupActions({ session: cloudSessionDeps(), call: cloudCall(), repo, groups, now: nativeDeps.now });
+    const actions = createGroupActions({ session: cloudSessionDeps(), call: cloudCall(), repo, groups, now: nativeDeps.now, uuid: nativeDeps.uuid });
     return { db: boot.db, repo, groups, actions };
   }, [boot]);
 

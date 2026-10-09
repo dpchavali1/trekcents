@@ -11,6 +11,9 @@ When you use a group in the app, the following is stored so that everyone in the
 - The group name, the names of the people in the group, and the currency.
 - Each expense: the amount, what it was for, the category, who paid, and the date.
 - A bill photo, only if you choose to attach one.
+- A history of every expense: who added, changed, deleted or restored it, when, and what it looked like before and after. Everyone in the group can see this history; nobody can edit or delete it from the app.
+- Which person in the group you are, if you choose your name ("This is me"), so the history can show your name.
+- If you allow notifications: a notification when someone else changes, deletes or restores an expense you added or paid. The notification text is generic and does not include amounts or names.
 
 You do not create an account, and the app does not ask for your email, phone number, contacts or location.
 
@@ -28,7 +31,7 @@ The app has no advertising, no analytics and no tracking. It does not sell or sh
 
 ## Keeping and deleting data
 
-Group data stays until it is deleted. To remove a group's data, email me at [YOUR EMAIL] with the group code and I will delete it. You can also delete individual expenses, and their bill photos, inside the app.
+Group data stays until it is deleted. To remove a group's data, email me at [YOUR EMAIL] with the group code and I will delete it. You can also delete individual expenses, and their bill photos, inside the app. A deleted expense stays in the group's history, so it can be restored and everyone can see who deleted it; it is removed from the history only when the whole group's data is deleted.
 
 ## Children
 

@@ -1,0 +1,124 @@
+// Accountability in the group screen: "Which one is you?", the "Edited by" marker, an expense's History,
+// and restoring a delete from the group's Activity. The server is a fake `call`.
+import { makeApp } from './testApp';
+import { render, screen, userEvent, within } from '@testing-library/react-native';
+import React from 'react';
+import { expenseInput } from '../data/harness';
+import type { HistoryEntry } from '../../src/domain/history';
+import type { ExpenseDoc, ParticipantDoc } from '../../src/domain/schema';
+import { GroupScreen } from '../../src/features/groups/GroupScreen';
+
+// The harness clock (tests/data/harness.ts testDeps) starts here.
+const NOW = 1_000_000;
+const doc = (id: string, amount: number, more: Partial<ExpenseDoc> = {}): ExpenseDoc => ({
+  ...expenseInput(id, amount), schemaVersion: 2, createdByUid: 'u2', createdAt: 0, clientOperationId: 'op',
+  revision: 1, updatedAt: 0, updatedByUid: 'u2', ...more,
+});
+const person = (id: string, more: Partial<ParticipantDoc>): ParticipantDoc => ({
+  participantId: id, displayName: id.toUpperCase(), effectiveFromDate: '2026-10-01', joiningPolicy: 'RETROACTIVE',
+  addedAt: 0, addedByUid: 'u1', isActive: true, revision: 2, updatedAt: 0, updatedByUid: 'u1', ...more,
+});
+
+function fakeServer(history: HistoryEntry[] = [], restored?: ExpenseDoc, onCall?: (name: string, data: any) => Promise<void>) {
+  const calls: { name: string; data: any }[] = [];
+  const call = async (name: string, data: unknown) => {
+    calls.push({ name, data });
+    await onCall?.(name, data);
+    if (name === 'v2GetHistory') return { entries: history, hasMore: false };
+    if (name === 'v2RestoreExpense') return { revision: restored!.revision, doc: restored };
+    return { revision: 2, doc: {} };
+  };
+  return { calls, call };
+}
+
+describe('Which one is you?', () => {
+  test('a member who has not linked picks their name, which is sent to the server', async () => {
+    // The feed's copy of B, claimed by this account, lands before the screen re-reads.
+    const holder: { h?: Awaited<ReturnType<typeof makeApp>> } = {};
+    const server = fakeServer([], undefined, async (name) => {
+      if (name === 'v2LinkSelf') await holder.h!.app.repo.upsertServerParticipant('g1', person('b', { claimedByUid: 'u1' }));
+    });
+    const h = (holder.h = await makeApp({ call: server.call, role: 'editor' }));
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+
+    expect(await screen.findByText('Which one is you?')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'I’m B' }));
+    expect(server.calls).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ groupId: 'g1', participantId: 'b' }) }]);
+    // B is now this account: the question goes away and People says "(you)".
+    await user.press(screen.getByRole('button', { name: 'View people (2)' }));
+    expect(await screen.findByText('B (you)')).toBeOnTheScreen();
+    expect(screen.queryByText('Which one is you?')).not.toBeOnTheScreen();
+  });
+
+  test('"Not in this list" stops asking on this phone', async () => {
+    const h = await makeApp({ call: fakeServer().call });
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    await user.press(await screen.findByRole('button', { name: 'Not in this list' }));
+    expect(screen.queryByText('Which one is you?')).not.toBeOnTheScreen();
+    expect(await h.app.groups.whoAskDismissed('u1', 'g1')).toBe(true);
+  });
+});
+
+describe('expense history', () => {
+  test('a changed expense says who changed it, and its History shows each field before and after', async () => {
+    const before = doc('e1', 1000);
+    const after = doc('e1', 1500, { description: 'Taxi', revision: 2, updatedByUid: 'u3', updatedAt: NOW - 5 * 60_000 });
+    const server = fakeServer([
+      { id: 2, type: 'EXPENSE_UPDATED', actorUid: 'u3', at: NOW - 5 * 60_000, expenseId: 'e1', before, after },
+      { id: 1, type: 'EXPENSE_CREATED', actorUid: 'u2', at: NOW - 60 * 60_000, expenseId: 'e1', after: before },
+    ]);
+    const h = await makeApp({ call: server.call });
+    await h.app.repo.upsertServerParticipant('g1', person('a', { claimedByUid: 'u1' }));
+    await h.app.repo.upsertServerParticipant('g1', person('b', { claimedByUid: 'u3' }));
+    await h.app.repo.upsertServerExpense(after);
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    await user.press(await screen.findByRole('button', { name: /All expenses/ }));
+
+    expect(await screen.findByText('Edited by B')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('expense-e1'));
+    expect(screen.getByTestId('expense-authorship')).toHaveTextContent('Added by A member · last changed by B, 5 min ago');
+    await user.press(screen.getByRole('button', { name: 'History' }));
+    const sheet = await screen.findByTestId('history-sheet');
+    expect(await within(sheet).findByText('B changed “Taxi”')).toBeOnTheScreen();
+    expect(within(sheet).getByText('Description: “Dinner” → “Taxi”')).toBeOnTheScreen();
+    expect(within(sheet).getByText(/^Amount: .*10\.00 → .*15\.00$/)).toBeOnTheScreen();
+    expect(within(sheet).getByText('A member added “Dinner”')).toBeOnTheScreen();
+    expect(server.calls.at(-1)).toEqual({ name: 'v2GetHistory', data: { groupId: 'g1', expenseId: 'e1' } });
+  });
+
+  test('a deleted expense can be restored from the group Activity, and then shows again', async () => {
+    const deleted = doc('e1', 1000, { revision: 2, deletedAt: 5, updatedByUid: 'u2' });
+    const restored = doc('e1', 1000, { revision: 3, deletedAt: null, updatedByUid: 'u1' });
+    const server = fakeServer([
+      { id: 9, type: 'EXPENSE_DELETED', actorUid: 'u2', at: NOW, expenseId: 'e1', before: doc('e1', 1000), after: { revision: 2, deletedAt: 5 } },
+    ], restored);
+    const h = await makeApp({ call: server.call });
+    await h.app.repo.upsertServerExpense(deleted);
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    expect(screen.queryByTestId('expense-e1')).not.toBeOnTheScreen();
+
+    await user.press(await screen.findByRole('button', { name: 'Activity' }));
+    await user.press(await screen.findByRole('button', { name: 'Restore expense' }));
+    expect(server.calls.find((c) => c.name === 'v2RestoreExpense')?.data).toEqual(expect.objectContaining({ groupId: 'g1', expenseId: 'e1', expectedRevision: 2 }));
+    await user.press(screen.getByRole('button', { name: 'Close' }));
+    await user.press(await screen.findByRole('button', { name: /All expenses/ }));
+    expect(await screen.findByTestId('expense-e1')).toBeOnTheScreen();
+  });
+
+  test('viewers see Activity but cannot restore', async () => {
+    const server = fakeServer([
+      { id: 9, type: 'EXPENSE_DELETED', actorUid: 'u2', at: NOW, expenseId: 'e1', before: doc('e1', 1000), after: { revision: 2, deletedAt: 5 } },
+    ]);
+    const h = await makeApp({ call: server.call, role: 'viewer' });
+    await h.app.repo.upsertServerExpense(doc('e1', 1000, { revision: 2, deletedAt: 5 }));
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    await user.press(await screen.findByRole('button', { name: 'Activity' }));
+    expect(await screen.findByText('A member deleted “Dinner”')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Restore expense' })).not.toBeOnTheScreen();
+  });
+});

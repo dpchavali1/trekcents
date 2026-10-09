@@ -19,6 +19,7 @@ const CODES = [
   'RATE_LIMITED',
   'INVITE_INVALID', // unknown, expired, revoked or used up: one answer, nothing leaked
   'RECEIPT_UNAVAILABLE', // no such receipt for this expense, or not READY yet
+  'PARTICIPANT_CLAIMED', // "This is me" on a person another live member already is
 ] as const;
 
 export type CommandErrorCode = (typeof CODES)[number];

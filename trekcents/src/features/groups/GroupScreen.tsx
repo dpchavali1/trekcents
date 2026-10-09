@@ -1,5 +1,7 @@
 import { tr } from '../../i18n/index';
-import { SAMPLE_UID, isSample } from '../../data/sample';
+import { LOCAL_UID, SAMPLE_UID, isSample } from '../../data/sample';
+import { HistorySheet } from '../history/HistorySheet';
+import { WhoAreYou } from './WhoAreYou';
 import { ExportSheet } from '../sharing/ExportSheet';
 // Group (spec 2.2, 2.4): the second and last top-level screen. Entry card
 // first, then the overview; everything else is a sheet. No tabs.
@@ -45,7 +47,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   }, [focusGroup, groupId]);
   const sample = isSample(groupId);
   const insets = useSafeAreaInsets();
-  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export'>('none');
+  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity'>('none');
   const [openExpense, setOpenExpense] = useState<string | null>(null);
   const [shareEarlier, setShareEarlier] = useState<ParticipantDoc | null>(null);
   // "Changed membership" (spec 10.3): what changed, above the updated overview.
@@ -64,6 +66,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
       const categorySettings = await a.repo.listCategorySettings(uid, groupId);
       const people = await a.repo.listParticipants(uid, groupId);
       const operations = await a.repo.listOperations(uid);
+      const whoDismissed = await a.groups.whoAskDismissed(uid, groupId);
       let dashboard = null;
       try {
         dashboard = await a.repo.groupDashboard(uid, groupId);
@@ -71,7 +74,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         // An expense names a person whose record hasn't arrived yet: the
         // overview waits rather than showing wrong balances.
       }
-      return { detail, expenses, lastPayer, dashboard, people, categoryContext, categorySettings, pendingChanges, operations };
+      return { detail, expenses, lastPayer, dashboard, people, categoryContext, categorySettings, pendingChanges, operations, whoDismissed };
     },
     [groupId],
   );
@@ -113,6 +116,10 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const selected: ExpenseView | undefined = expenses.find((v) => v.expense.expenseId === openExpense);
   const initialPayer = d.lastPayer && active.some((p) => p.participantId === d.lastPayer) ? d.lastPayer : null;
   const liveExpenses = expenses.filter((v) => !v.deleted).map((v) => v.expense);
+  // Shared in the cloud (not the sample, not a phone-only trip): it has members to account to.
+  const shared = !sample && app.cloudConfigured && g.createdByUid !== LOCAL_UID;
+  const askWho = shared && !detail.revoked && !!app.uid && !d.whoDismissed
+    && !detail.participants.some((p) => p.claimedByUid === app.uid);
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
@@ -147,6 +154,9 @@ export function GroupScreen({ groupId }: { groupId: string }) {
               <Button title={tr("Invite")} icon="userPlus" tone="secondary" size="sm" onPress={() => setSheet('invite')} style={{ flexGrow: 1, flexBasis: 120 }} testID="invite" />
             ) : null}
             <Button title={tr("View people ({0})", [active.length])} icon="users" tone="secondary" size="sm" onPress={() => setSheet('people')} style={{ flexGrow: 1, flexBasis: 120 }} testID="view-people" />
+            {shared ? (
+              <Button title={tr('Activity')} icon="clock" tone="secondary" size="sm" onPress={() => setSheet('activity')} style={{ flexGrow: 1, flexBasis: 120 }} testID="group-activity" />
+            ) : null}
           </View>
         </View>
 
@@ -156,6 +166,8 @@ export function GroupScreen({ groupId }: { groupId: string }) {
             <Button title="OK" tone="quiet" onPress={() => setNotice(null)} testID="notice-ok" />
           </Notice>
         ) : null}
+
+        {askWho ? <WhoAreYou groupId={groupId} people={detail.participants} canAddPerson={!readOnly} /> : null}
 
         {detail.revoked ? (
           <Notice tone="bad">
@@ -192,6 +204,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
                 participants={detail.participants}
                 currencyCode={g.groupCurrencyCode}
                 today={today}
+                me={sample ? SAMPLE_UID : app.uid}
                 onOpen={(v) => setOpenExpense(v.expense.expenseId)}
               />
             }
@@ -221,6 +234,17 @@ export function GroupScreen({ groupId }: { groupId: string }) {
       </Sheet>
       {sheet === 'export' ? <ExportSheet snapshot={{ detail, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample }} onClose={() => setSheet('none')} /> : null}
       <ManageCategoriesSheet visible={sheet === 'categories'} groupId={groupId} settings={d.categorySettings} expenses={expenses} readOnly={readOnly} onClose={() => setSheet('none')} />
+      {shared ? (
+        <HistorySheet
+          visible={sheet === 'activity'}
+          groupId={groupId}
+          title={tr('Activity')}
+          ctx={{ me: app.uid, people: detail.participants, currencyCode: g.groupCurrencyCode, categories: d.categoryContext.categories }}
+          expenses={expenses}
+          canRestore={!readOnly}
+          onClose={() => setSheet('none')}
+        />
+      ) : null}
       <InviteSheet visible={sheet === 'invite'} groupId={groupId} groupName={g.name} onClose={() => setSheet('none')} />
       <PeopleSheet
         visible={sheet === 'people' && !shareEarlier}
@@ -229,6 +253,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         accountingStartDate={g.accountingStartDate}
         today={today}
         readOnly={readOnly}
+        canLink={shared && !detail.revoked}
         onShareEarlier={setShareEarlier}
         onAddPerson={() => setSheet('add-person')}
         onClose={() => setSheet('none')}

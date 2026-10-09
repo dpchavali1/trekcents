@@ -3,10 +3,10 @@ import { effectiveFrom } from '../../src/domain/allocate';
 import { currencyExponent } from '../../src/domain/currencies';
 import { compareDates } from '../../src/domain/dates';
 import {
-  LIMITS, nextEffectiveFrom, parseAddParticipant, parseCreateGroup, parseRevokeAccess, parseUpdateParticipant,
+  LIMITS, nextEffectiveFrom, parseAddParticipant, parseCreateGroup, parseLinkSelf, parseRevokeAccess, parseUpdateParticipant,
 } from '../../src/domain/groupCommands';
 import type { AccessDoc, GroupDoc, ParticipantDoc } from '../../src/domain/schema';
-import { OWNER, WRITE, accessGuard, requireAccess } from './access';
+import { OWNER, READ, WRITE, accessGuard, requireAccess } from './access';
 import {
   RATES, auditStmt, beginOperation, changeStmts, consumeRate, guardedBump, parse, recordOperation, withRetry, type Versioned,
 } from './command';
@@ -157,6 +157,59 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
         [name, policy, eff, now, uid]),
       ...changeStmts(db, req.groupId, group.next_seq, [{ entityType: 'participant', entityId: req.participantId, revision }]),
       ...audits,
+      recordOperation(db, op, begun.requestHash, result, now),
+    ]);
+    return result;
+  });
+}
+
+// "This is me": links the caller's account to one person so history and the cards can name who changed what.
+// Any member may link themselves (viewers too), never someone else. A person already linked to another live
+// member is taken; one whose account was removed from the group can be claimed again.
+export async function linkSelf(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<AccessDoc>> {
+  const db = env.DB;
+  const req = parse(parseLinkSelf, data);
+  await requireAccess(db, uid, req.groupId, READ);
+  const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'linkSelf', request: req };
+
+  return withRetry(async () => {
+    await requireAccess(db, uid, req.groupId, READ);
+    const begun = await beginOperation<Versioned<AccessDoc>>(db, op);
+    if ('replay' in begun) return begun.replay;
+    const me = (await db.prepare('SELECT * FROM access WHERE group_id = ? AND uid = ?').bind(req.groupId, uid).first<AccessRow>())!;
+    const from = me.linked_participant_id;
+    if (from === req.participantId) {
+      const same = { revision: me.revision, doc: accessDoc(me) };
+      await recordOperation(db, op, begun.requestHash, same, now).run();
+      return same;
+    }
+    const people = async (pid: string) => db.prepare('SELECT * FROM participants WHERE group_id = ? AND participant_id = ?')
+      .bind(req.groupId, pid).first<ParticipantRow>();
+    const target = req.participantId === null ? null : await people(req.participantId);
+    if (req.participantId !== null && !target) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown participant.');
+    if (target?.claimed_by_uid != null && target.claimed_by_uid !== uid) {
+      const holder = await db.prepare('SELECT revoked_at FROM access WHERE group_id = ? AND uid = ?')
+        .bind(req.groupId, target.claimed_by_uid).first<{ revoked_at: number | null }>();
+      if (holder && holder.revoked_at == null) throw commandError('failed-precondition', 'PARTICIPANT_CLAIMED', 'Someone else is this person.');
+    }
+    const old = from === null ? null : await people(from);
+    const group = await loadGroup(db, req.groupId);
+
+    const revision = me.revision + 1;
+    const next: AccessRow = { ...me, linked_participant_id: req.participantId, revision, updated_at: now, updated_by: uid };
+    const result: Versioned<AccessDoc> = { revision, doc: accessDoc(next) };
+    const claim = (p: ParticipantRow, claimer: string | null) =>
+      guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', p.revision, p.revision + 1,
+        [req.groupId, p.participant_id], 'claimed_by_uid = ?, updated_at = ?, updated_by = ?', [claimer, now, uid]);
+    // Only drop our own claim on the old person; a takeover may already have moved it to someone else.
+    const touched = [...(old?.claimed_by_uid === uid ? [old] : []), ...(target ? [target] : [])];
+    await db.batch([
+      guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', me.revision, revision, [req.groupId, uid],
+        'linked_participant_id = ?, updated_at = ?, updated_by = ?', [req.participantId, now, uid]),
+      ...touched.map((p) => claim(p, p === target ? uid : null)),
+      ...changeStmts(db, req.groupId, group.next_seq, touched.map((p) => ({ entityType: 'participant', entityId: p.participant_id, revision: p.revision + 1 }))),
+      auditStmt(db, { groupId: req.groupId, type: 'ACCESS_LINKED', actorUid: uid, at: now, subjectId: uid,
+        before: { participantId: from }, after: { participantId: req.participantId } }, group.next_seq),
       recordOperation(db, op, begun.requestHash, result, now),
     ]);
     return result;

@@ -91,11 +91,11 @@ test('AT028 language changes keep draft amount, description and chosen names ver
   await act(async () => { await setLanguage('hi'); });
   expect(screen.getByTestId('entry-amount')).toHaveDisplayValue('125.75');
   expect(screen.getByTestId('entry-description')).toHaveDisplayValue('Dinner తెలుగు हिन्दी');
-  expect(screen.getAllByText('खर्च जोड़ें').length).toBeGreaterThan(0); expect(screen.getByText('Other')).toBeOnTheScreen();
+  expect(screen.getAllByText('खर्च जोड़ें').length).toBeGreaterThan(0); expect(screen.getAllByText('Other').length).toBeGreaterThan(0);
   await act(async () => { await setLanguage('te'); });
   expect(screen.getAllByText('ఖర్చు చేర్చండి').length).toBeGreaterThan(0);
   expect(screen.getByTestId('entry-description')).toHaveDisplayValue('Dinner తెలుగు हिन्दी');
-  expect(screen.getByText('Other')).toBeOnTheScreen();
+  expect(screen.getAllByText('Other').length).toBeGreaterThan(0);
   await act(async () => { await setLanguage('en'); await restoreLanguage(); });
   expect(currentLanguage()).toBe('en'); expect(locale()).toBe('en-IN'); h.db.kill();
 });

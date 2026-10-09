@@ -41,6 +41,7 @@ export function Button({
   busy,
   disabled,
   accessibilityHint,
+  accessibilityLabel,
   testID,
   style,
 }: {
@@ -52,6 +53,7 @@ export function Button({
   busy?: boolean; // duplicate prevention while a save/request runs (spec 2.5)
   disabled?: boolean;
   accessibilityHint?: string;
+  accessibilityLabel?: string; // when the visible title alone would be ambiguous
   testID?: string;
   style?: StyleProp<ViewStyle>; // layout only (flexGrow, flexBasis…); applied to the outer wrapper
 }) {
@@ -67,6 +69,7 @@ export function Button({
         accessibilityRole="button"
         accessibilityState={{ disabled: !!inactive, busy: !!busy }}
         accessibilityHint={accessibilityHint}
+        accessibilityLabel={accessibilityLabel}
         testID={testID}
         onPress={onPress}
         onPressIn={press.onPressIn}

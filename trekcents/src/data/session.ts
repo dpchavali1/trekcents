@@ -101,5 +101,7 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return 'This invite has expired or was turned off. Ask the organizer for a new invite.';
     case 'RECEIPT_UNAVAILABLE':
       return "This photo isn't available yet.";
+    case 'PARTICIPANT_CLAIMED':
+      return 'Someone else in the group already picked this name.';
   }
 }

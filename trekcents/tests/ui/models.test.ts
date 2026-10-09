@@ -110,7 +110,7 @@ describe('New group form', () => {
       const r = data as { groupId: string; name: string; accountingStartDate: string };
       return { revision: 1, doc: { schemaVersion: 2, name: r.name, groupCurrencyCode: 'INR', currencyExponent: 2, accountingTimeZone: 'Asia/Kolkata', accountingStartDate: r.accountingStartDate, createdAt: 0, createdByUid: 'u1', revision: 1, updatedAt: 0, updatedByUid: 'u1' } };
     };
-    const actions = createGroupActions({ session, call, repo, groups, now: deps.now });
+    const actions = createGroupActions({ session, call, repo, groups, now: deps.now, uuid: deps.uuid });
     const req = createGroupRequest(newCreateGroupDraft(deps, 1), { name: 'Goa', currencyCode: 'INR', names: ['Asha'], timeZone: 'Asia/Kolkata' }, new Date());
 
     expect(await actions.createGroup(req)).toEqual({ ok: false, code: 'OFFLINE' });

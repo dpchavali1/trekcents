@@ -8,6 +8,7 @@ import { Sheet } from '../../components/Sheet';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Body, Button, Field, Notice } from '../../components/ui';
 import type { ParticipantView } from '../../data/repo';
+import { cloudErrorMessage } from '../../data/session';
 import { effectiveFrom } from '../../domain/allocate';
 import { compareDates, type LocalDate } from '../../domain/dates';
 import { LIMITS } from '../../domain/groupCommands';
@@ -23,6 +24,7 @@ export function PeopleSheet({
   accountingStartDate,
   today,
   readOnly,
+  canLink,
   onShareEarlier,
   onAddPerson,
   onClose,
@@ -33,6 +35,8 @@ export function PeopleSheet({
   accountingStartDate: LocalDate;
   today: string;
   readOnly: boolean;
+  // A shared group this account is still in: people can say which one they are.
+  canLink: boolean;
   onShareEarlier: (p: ParticipantDoc) => void;
   onAddPerson: () => void;
   onClose: () => void;
@@ -54,6 +58,7 @@ export function PeopleSheet({
           accountingStartDate={accountingStartDate}
           today={today}
           readOnly={readOnly}
+          canLink={canLink}
           onShareEarlier={onShareEarlier}
         />
       ))}
@@ -67,6 +72,7 @@ function PersonRow({
   accountingStartDate,
   today,
   readOnly,
+  canLink,
   onShareEarlier,
 }: {
   view: ParticipantView;
@@ -74,6 +80,7 @@ function PersonRow({
   accountingStartDate: LocalDate;
   today: string;
   readOnly: boolean;
+  canLink: boolean;
   onShareEarlier: (p: ParticipantDoc) => void;
 }) {
   const app = useAppData();
@@ -103,6 +110,16 @@ function PersonRow({
     }
   }
 
+  const isMe = !!app.uid && p.claimedByUid === app.uid;
+  async function link(participantId: string | null) {
+    setBusy(true);
+    setError(null);
+    const r = await app.actions.linkSelf(groupId, participantId);
+    setBusy(false);
+    if (!r.ok) return setError(cloudErrorMessage(r.code));
+    app.changed();
+  }
+
   async function saveName() {
     const name = (renaming ?? '').trim();
     if (!name) return setError(rememberMessage("Enter a name."));
@@ -115,7 +132,7 @@ function PersonRow({
 
   return (
     <View style={{ gap: 6, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.line }} testID={`person-${p.participantId}`}>
-      <Body style={{ fontWeight: '700' }}>{p.displayName + (p.isActive ? '' : tr(" (no longer sharing)"))}</Body>
+      <Body style={{ fontWeight: '700' }}>{p.displayName + (isMe ? tr(' (you)') : '') + (p.isActive ? '' : tr(" (no longer sharing)"))}</Body>
       <Body small muted>{late ? tr("Shares from {0}", [dayLabel(from, today)]) : tr("Shares from the start of the group")}</Body>
       {view.status !== 'SYNCED' ? <StatusBadge status={view.status} /> : null}
 
@@ -137,6 +154,16 @@ function PersonRow({
         </Notice>
       ) : null}
 
+      {canLink && view.status === 'SYNCED' && (isMe || !p.claimedByUid) ? (
+        <Button
+          title={isMe ? tr('This isn’t me') : tr('This is me')}
+          tone="quiet"
+          size="sm"
+          busy={busy}
+          onPress={() => link(isMe ? null : p.participantId)}
+          testID={`person-${p.participantId}-${isMe ? 'unlink' : 'link'}`}
+        />
+      ) : null}
       {readOnly ? null : renaming !== null ? (
         <View style={{ gap: 8 }}>
           <Field

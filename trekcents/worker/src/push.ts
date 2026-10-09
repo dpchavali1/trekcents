@@ -103,6 +103,16 @@ export async function memberTokens(env: Env, groupId: string, exceptUid: string)
   return results.map((r) => r.token);
 }
 
+// Tokens of these accounts, if they are still live members of the group.
+export async function uidTokens(env: Env, groupId: string, uids: string[]): Promise<string[]> {
+  if (uids.length === 0) return [];
+  const { results } = await env.DB.prepare(
+    `SELECT t.token FROM push_tokens t JOIN access a ON a.uid = t.uid
+     WHERE a.group_id = ? AND a.revoked_at IS NULL AND a.uid IN (SELECT value FROM json_each(?))`)
+    .bind(groupId, JSON.stringify(uids)).all<{ token: string }>();
+  return results.map((r) => r.token);
+}
+
 const str = (v: unknown) => (typeof v === 'string' && v.length >= 20 && v.length <= 4096 ? v : null);
 
 export async function registerPushToken(env: Env, uid: string, data: unknown, now: number) {

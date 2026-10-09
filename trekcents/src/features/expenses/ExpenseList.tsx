@@ -10,6 +10,8 @@ import { conversionText, formatMoney } from '../../i18n/money';
 import type { ParticipantDoc } from '../../domain/schema';
 import { TOUCH, type as fontSize, useTheme } from '../../theme';
 import { dayLabel } from '../format';
+import { isEdited } from '../../domain/history';
+import { whoName } from '../history/historyModel';
 
 export function visibleExpenses(views: readonly ExpenseView[]): ExpenseView[] {
   return views.filter((v) => !v.deleted || v.status !== 'SYNCED').reverse();
@@ -20,12 +22,14 @@ export function ExpenseList({
   participants,
   currencyCode,
   today,
+  me,
   onOpen,
 }: {
   views: readonly ExpenseView[];
   participants: readonly ParticipantDoc[];
   currencyCode: string;
   today: string;
+  me: string | null;
   onOpen: (v: ExpenseView) => void;
 }) {
   const t = useTheme();
@@ -36,11 +40,13 @@ export function ExpenseList({
     <View style={{ gap: 8 }}>
       {rows.map((v) => {
         const e = v.expense;
+        const editedBy = v.authorship && isEdited(v.authorship) ? whoName(v.authorship.updatedByUid, { me, people: participants }) : null;
         return (
           <Pressable
             key={e.expenseId}
             accessibilityRole="button"
-            accessibilityLabel={tr("{0}, {1}, paid by {2}, {3}{4}", [e.description, formatMoney(e.convertedGroupAmountMinor, currencyCode), name(e.payerParticipantId), dayLabel(e.expenseDate, today), v.deleted ? tr(', deleted') : ''])}
+            accessibilityLabel={tr("{0}, {1}, paid by {2}, {3}{4}", [e.description, formatMoney(e.convertedGroupAmountMinor, currencyCode), name(e.payerParticipantId), dayLabel(e.expenseDate, today), v.deleted ? tr(', deleted') : ''])
+              + (editedBy ? `, ${tr('Edited by {0}', [editedBy])}` : '')}
             onPress={() => onOpen(v)}
             testID={`expense-${e.expenseId}`}
             style={({ pressed }) => ({
@@ -67,6 +73,11 @@ export function ExpenseList({
             </Text>
             {e.rateSource === 'MANUAL' ? (
               <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{conversionText(e, currencyCode)}</Text>
+            ) : null}
+            {editedBy ? (
+              <Text style={{ color: t.ink2, fontSize: fontSize.small, fontStyle: 'italic' }} testID={`expense-edited-${e.expenseId}`}>
+                {tr('Edited by {0}', [editedBy])}
+              </Text>
             ) : null}
             {v.status !== 'SYNCED' ? <StatusBadge status={v.status} /> : null}
           </Pressable>

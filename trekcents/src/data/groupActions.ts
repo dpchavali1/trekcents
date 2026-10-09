@@ -6,7 +6,8 @@ import { currencyExponent } from '../domain/currencies';
 // replays the same operation instead of creating a second group.
 import type { CreateGroupRequest } from '../domain/groupCommands';
 import { todayIn } from '../domain/dates';
-import type { GroupDoc, ParticipantDoc, Role } from '../domain/schema';
+import type { HistoryPage } from '../domain/history';
+import type { ExpenseDoc, GroupDoc, ParticipantDoc, Role } from '../domain/schema';
 import type { Call } from './expenseTransport';
 import type { GroupStore } from './groups';
 import { RECEIPT_CALLABLES } from './receipts';
@@ -20,6 +21,9 @@ export const GROUP_CALLABLES = {
   preview: 'v2PreviewInvite',
   redeem: 'v2RedeemInvite',
   redeemLegacy: 'v2RedeemLegacyCode',
+  history: 'v2GetHistory',
+  linkSelf: 'v2LinkSelf',
+  restore: 'v2RestoreExpense',
 } as const;
 
 // What an invite link is for, shown before joining.
@@ -75,6 +79,7 @@ export interface GroupActionDeps {
   repo: Repo;
   groups: GroupStore;
   now: () => number;
+  uuid: () => string;
 }
 
 const notConfigured = { ok: false, code: 'NOT_CONFIGURED' } as const;
@@ -121,6 +126,8 @@ export function createGroupActions(d: GroupActionDeps) {
             revision: 1,
             updatedAt: d.now(),
             updatedByUid: uid,
+            // Same as the server's revision-1 doc, which therefore never replaces this one.
+            ...(p.participantId === req.creatorParticipantId && { claimedByUid: uid }),
           };
           await d.repo.upsertServerParticipant(req.groupId, doc);
         }
@@ -176,6 +183,36 @@ export function createGroupActions(d: GroupActionDeps) {
       return runCloudCommand(d.session, async () => {
         const res = (await call(RECEIPT_CALLABLES.read, { groupId, receiptId })) as { url: string; headers?: Record<string, string> };
         return { url: res.url, headers: res.headers };
+      });
+    },
+
+    // Who added, changed, deleted or restored what (src/domain/history.ts). Read live from the server, never cached.
+    async history(groupId: string, opts: { expenseId?: string; beforeId?: number } = {}): Promise<CloudResult<HistoryPage>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => (await call(GROUP_CALLABLES.history, { groupId, ...opts })) as HistoryPage);
+    },
+
+    // "This is me" (null: "I'm not in this list"). The person's new claimedByUid arrives through the feed.
+    async linkSelf(groupId: string, participantId: string | null): Promise<CloudResult<void>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => {
+        await call(GROUP_CALLABLES.linkSelf, { operationId: d.uuid(), groupId, participantId });
+      });
+    },
+
+    // Undo a delete from history. Online only: it needs the server's latest version to be safe.
+    async restoreExpense(groupId: string, expenseId: string, expectedRevision: number): Promise<CloudResult<ExpenseDoc>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => {
+        const res = (await call(GROUP_CALLABLES.restore, { operationId: d.uuid(), groupId, expenseId, expectedRevision })) as { doc: ExpenseDoc };
+        await d.repo.upsertServerExpense(res.doc);
+        return res.doc;
       });
     },
   };

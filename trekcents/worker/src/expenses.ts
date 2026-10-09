@@ -12,6 +12,9 @@ import {
 import { participantDoc, type GroupRow, type ParticipantRow } from './docs';
 import type { Env } from './env';
 import { commandError } from './errors';
+import { sendPush, uidTokens } from './push';
+
+type Defer = (p: Promise<unknown>) => void;
 
 interface ExpenseRow { doc_json: string; revision: number }
 const readDoc = (r: ExpenseRow) => JSON.parse(r.doc_json) as ExpenseDoc;
@@ -63,6 +66,34 @@ function buildDoc(
 
 const cols = (d: ExpenseDoc) => [d.payerParticipantId, d.expenseDate, d.categoryId, d.receiptId ?? null] as const;
 
+// The whole expense as the audit log keeps it, so history can show exactly what changed (src/domain/history.ts).
+// The operation id is retry plumbing, not something a person changed.
+const snapshot = (d: ExpenseDoc): Record<string, unknown> => {
+  const { clientOperationId: _op, ...rest } = d;
+  return rest;
+};
+
+const PUSH_BODY = {
+  changed: 'An expense you added or paid was changed.',
+  deleted: 'An expense you added or paid was deleted.',
+  restored: 'An expense you added or paid was restored.',
+} as const;
+
+// Tells the expense's author and payer (when that person is linked to an account) that someone else touched it.
+// Best effort, after the write committed; generic text only, because lock screens show it.
+async function notifyExpense(env: Env, groupId: string, actorUid: string, doc: ExpenseDoc, kind: keyof typeof PUSH_BODY, now: number) {
+  const payer = await env.DB.prepare('SELECT claimed_by_uid FROM participants WHERE group_id = ? AND participant_id = ?')
+    .bind(groupId, doc.payerParticipantId).first<{ claimed_by_uid: string | null }>();
+  const uids = [...new Set([doc.createdByUid, payer?.claimed_by_uid ?? null])].filter((u): u is string => !!u && u !== actorUid);
+  await sendPush(env, await uidTokens(env, groupId, uids).catch(() => []),
+    { title: 'TrekCents', body: PUSH_BODY[kind], data: { groupId, expenseId: doc.expenseId, kind: 'expense' } }, now);
+}
+
+function pushAfter(env: Env, groupId: string, uid: string, doc: ExpenseDoc, kind: keyof typeof PUSH_BODY, now: number, defer?: Defer) {
+  const task = notifyExpense(env, groupId, uid, doc, kind, now).catch((e) => console.error('expense push failed', e instanceof Error ? e.message : e));
+  if (defer) defer(task); else return task;
+}
+
 export async function createExpense(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<ExpenseDoc>> {
   const db = env.DB;
   const req = parse(parseCreateExpense, data);
@@ -87,7 +118,7 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
         .bind(req.groupId, doc.expenseId, ...cols(doc), JSON.stringify(doc), now, uid, now, uid, req.operationId),
       ...changeStmts(db, req.groupId, seq, [{ entityType: 'expense', entityId: doc.expenseId, revision: 1 }]),
       auditStmt(db, { groupId: req.groupId, type: 'EXPENSE_CREATED', actorUid: uid, at: now, subjectId: doc.expenseId,
-        after: { revision: 1, convertedGroupAmountMinor: doc.convertedGroupAmountMinor } }, seq),
+        after: snapshot(doc) }, seq),
       recordOperation(db, op, begun.requestHash, result, now),
     ]);
     return result;
@@ -95,7 +126,7 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
 }
 
 // Stale revisions are a typed CONFLICT carrying the server version (spec 6.3).
-export async function updateExpense(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<ExpenseDoc>> {
+export async function updateExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer): Promise<Versioned<ExpenseDoc>> {
   const db = env.DB;
   const req = parse(parseUpdateExpense, data);
   await requireAccess(db, uid, req.groupId, WRITE);
@@ -123,16 +154,16 @@ export async function updateExpense(env: Env, uid: string, data: unknown, now: n
         [...cols(next), JSON.stringify(next), now, uid, req.operationId]),
       ...changeStmts(db, req.groupId, seq, [{ entityType: 'expense', entityId: next.expenseId, revision }]),
       auditStmt(db, { groupId: req.groupId, type: 'EXPENSE_UPDATED', actorUid: uid, at: now, subjectId: next.expenseId,
-        before: { revision: cur.revision, convertedGroupAmountMinor: cur.convertedGroupAmountMinor },
-        after: { revision, convertedGroupAmountMinor: next.convertedGroupAmountMinor } }, seq),
+        before: snapshot(cur), after: snapshot(next) }, seq),
       recordOperation(db, op, begun.requestHash, result, now),
     ]);
+    await pushAfter(env, req.groupId, uid, next, 'changed', now, defer);
     return result;
   });
 }
 
 // Tombstone, not removal (spec 4.1). Deletion beats edits it hasn't seen, so a stale expectedRevision does not block it.
-export async function deleteExpense(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<ExpenseDoc>> {
+export async function deleteExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer): Promise<Versioned<ExpenseDoc>> {
   const db = env.DB;
   const req = parse(parseDeleteExpense, data);
   await requireAccess(db, uid, req.groupId, WRITE);
@@ -162,9 +193,55 @@ export async function deleteExpense(env: Env, uid: string, data: unknown, now: n
         [now, JSON.stringify(next), now, uid, req.operationId]),
       ...changeStmts(db, req.groupId, seq, [{ entityType: 'expense', entityId: req.expenseId, revision }]),
       auditStmt(db, { groupId: req.groupId, type: 'EXPENSE_DELETED', actorUid: uid, at: now, subjectId: req.expenseId,
-        before: { revision: cur.revision, expectedRevision: req.expectedRevision } }, seq),
+        before: snapshot(cur), after: { revision, deletedAt: now, expectedRevision: req.expectedRevision } }, seq),
       recordOperation(db, op, begun.requestHash, result, now),
     ]);
+    await pushAfter(env, req.groupId, uid, next, 'deleted', now, defer);
+    return result;
+  });
+}
+
+// Undoes a delete from history. It must still fit the group as it is now (payer's join date, category not
+// archived); a photo that was purged after the delete is dropped rather than left dangling.
+export async function restoreExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer): Promise<Versioned<ExpenseDoc>> {
+  const db = env.DB;
+  const req = parse(parseDeleteExpense, data);
+  await requireAccess(db, uid, req.groupId, WRITE);
+  const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'restoreExpense', request: req };
+
+  return withRetry(async () => {
+    const me = await requireAccess(db, uid, req.groupId, WRITE);
+    const begun = await beginOperation<Versioned<ExpenseDoc>>(db, op);
+    if ('replay' in begun) return begun.replay;
+    const cur = await loadExpense(db, req.groupId, req.expenseId);
+    if (!cur) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown expense.');
+    // Already back (another phone restored it): same answer as a repeat delete.
+    if (cur.deletedAt == null) {
+      const same: Versioned<ExpenseDoc> = { revision: cur.revision, doc: cur };
+      await recordOperation(db, op, begun.requestHash, same, now).run();
+      return same;
+    }
+    if (cur.revision !== req.expectedRevision) throw commandError('aborted', 'CONFLICT', 'Expense changed.', serverVersion(cur));
+    const { receiptId, ...fields } = cur;
+    const keepPhoto = receiptId !== undefined
+      && await db.prepare('SELECT 1 AS x FROM receipts WHERE group_id = ? AND receipt_id = ?').bind(req.groupId, receiptId).first();
+    const restored = keepPhoto ? cur : fields;
+    const seq = await checkAgainstGroup(db, req.groupId, restored as ExpenseFields);
+
+    const revision = cur.revision + 1;
+    const next: ExpenseDoc = { ...restored, deletedAt: null, clientOperationId: req.operationId, revision, updatedAt: now, updatedByUid: uid };
+    const result: Versioned<ExpenseDoc> = { revision, doc: next };
+    await db.batch([
+      accessGuard(db, req.groupId, uid, me.revision),
+      guardedBump(db, 'expenses', 'revision', 'group_id = ? AND expense_id = ?', cur.revision, revision, [req.groupId, req.expenseId],
+        'deleted_at = NULL, receipt_id = ?, doc_json = ?, updated_at = ?, updated_by = ?, client_operation_id = ?',
+        [next.receiptId ?? null, JSON.stringify(next), now, uid, req.operationId]),
+      ...changeStmts(db, req.groupId, seq, [{ entityType: 'expense', entityId: req.expenseId, revision }]),
+      auditStmt(db, { groupId: req.groupId, type: 'EXPENSE_RESTORED', actorUid: uid, at: now, subjectId: req.expenseId,
+        before: { revision: cur.revision, deletedAt: cur.deletedAt }, after: snapshot(next) }, seq),
+      recordOperation(db, op, begun.requestHash, result, now),
+    ]);
+    await pushAfter(env, req.groupId, uid, next, 'restored', now, defer);
     return result;
   });
 }

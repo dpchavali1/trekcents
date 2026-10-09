@@ -19,6 +19,10 @@ import { entryFromExpense, validateEntry, type EntryContext, type EntryError, ty
 import { categoryLabel, ExpenseForm, splitLabel, type ExpenseFormHandle } from './ExpenseForm';
 import { PhotoSheet } from './PhotoSheet';
 import { SplitSheet } from './SplitSheet';
+import { isEdited } from '../../domain/history';
+import { LOCAL_UID, isSample } from '../../data/sample';
+import { HistorySheet } from '../history/HistorySheet';
+import { whenLabel, whoName, type HistoryContext } from '../history/historyModel';
 
 
 export function ExpenseSheet({
@@ -39,7 +43,7 @@ export function ExpenseSheet({
   useLanguage();
   const app = useAppData();
   const e = view.expense;
-  const [mode, setMode] = useState<'view' | 'edit' | 'confirm-delete' | 'confirm-latest' | 'category' | 'photo' | 'currency' | 'split'>(
+  const [mode, setMode] = useState<'view' | 'edit' | 'confirm-delete' | 'confirm-latest' | 'category' | 'photo' | 'currency' | 'split' | 'history'>(
     'view',
   );
   const [state, setState] = useState<EntryState>(() => ({ ...entryFromExpense(e, ctx), chosenCategoryId: e.categoryId }));
@@ -153,6 +157,10 @@ export function ExpenseSheet({
   const payer = payers.find((p) => p.participantId === e.payerParticipantId)?.displayName ?? '?';
   const conflict = attention?.last_error_code === 'CONFLICT';
   const canEdit = !readOnly && !view.deleted;
+  const who: HistoryContext = { me: app.uid, people: ctx.participants, currencyCode: ctx.currencyCode, categories: ctx.categories };
+  const a = view.authorship;
+  // Shared groups only: a phone-only or sample trip has nobody else to account to.
+  const hasHistory = !!a && a.createdByUid !== LOCAL_UID && !isSample(e.groupId) && app.cloudConfigured;
 
   return (
     <>
@@ -207,6 +215,15 @@ export function ExpenseSheet({
             ) : null}
             <Body muted>{tr("Paid by {0} · {1} · {2}", [payer, e.expenseDate, category])}</Body>
             <Body small muted>{tr("Split: {0}", [splitLabel(e.splitMode === 'EXPLICIT_EQUAL' ? e.explicitParticipantIds : null, ctx.participants)])}</Body>
+            {hasHistory ? (
+              <View style={{ gap: 6 }}>
+                <Body small muted testID="expense-authorship">
+                  {tr('Added by {0}', [whoName(a!.createdByUid, who)])}
+                  {isEdited(a!) ? ` · ${tr('last changed by {0}, {1}', [whoName(a!.updatedByUid, who), whenLabel(Number(a!.updatedAt), app.deps.now())])}` : ''}
+                </Body>
+                <Button title={tr('History')} icon="clock" tone="quiet" size="sm" onPress={() => setMode('history')} testID="expense-history" />
+              </View>
+            ) : null}
             <StatusBadge status={view.status} />
             {view.deleted ? <Notice tone="warn">{tr("Deleted on this phone; waiting to upload.")}</Notice> : null}
             {view.status === 'NEEDS_ATTENTION' ? (
@@ -270,6 +287,18 @@ export function ExpenseSheet({
         onPick={(key) => setState((s) => ({ ...s, chosenCategoryId: key }))}
         onClose={() => setMode('edit')}
       />
+      {hasHistory ? (
+        <HistorySheet
+          visible={mode === 'history'}
+          groupId={e.groupId}
+          expenseId={e.expenseId}
+          title={tr('History of “{0}”', [e.description])}
+          ctx={who}
+          expenses={[view]}
+          canRestore={false}
+          onClose={() => setMode('view')}
+        />
+      ) : null}
       <PhotoSheet visible={mode === 'photo'} onClose={() => setMode('edit')} onAttached={setNewReceipt} />
       <CurrencySheet
         visible={mode === 'currency'}

@@ -57,6 +57,8 @@ export interface ExpenseView {
   reason: string | null;
   serverRevision: number | null;
   receipt: ReceiptView | null;
+  // Who added it and who last changed it, from the server copy (null until it first syncs).
+  authorship: Pick<ExpenseDoc, 'revision' | 'createdByUid' | 'updatedByUid' | 'updatedAt'> | null;
 }
 
 // "Photo waiting / failed" (spec 9.1) is separate from the expense's own
@@ -516,7 +518,11 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
         if (!json) continue;
         const expense = JSON.parse(json) as ExpenseInput & { deletedAt?: unknown };
         const { status, reason } = combinedStatus(opsByEntity.get(r.expense_id) ?? []);
+        const server = r.server_json ? (JSON.parse(r.server_json) as ExpenseDoc) : null;
         views.push({
+          authorship: server && {
+            revision: server.revision, createdByUid: server.createdByUid, updatedByUid: server.updatedByUid, updatedAt: server.updatedAt,
+          },
           expense: archived.has(expense.categoryId) ? { ...expense, categoryId: 'other', categorySource: 'USER' } : expense,
           deleted: mine ? r.local_deleted === 1 : Boolean(expense.deletedAt),
           status,
