@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx", "strict": true, "noEmit": true, "skipLibCheck": true, "resolveJsonModule": true,
+    "isolatedModules": true, "types": ["vite/client", "@testing-library/jest-dom"],
+    "paths": { "@shared/*": ["../src/*"] }
+  },
+  "include": ["src", "test", "vite.config.ts", "../src/domain", "../src/i18n/core.ts", "../src/theme/tokens.ts", "../src/features/format.ts"]
+}

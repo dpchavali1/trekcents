@@ -1,0 +1,24 @@
+import react from '@vitejs/plugin-react';
+import { fileURLToPath } from 'node:url';
+import type { Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
+import { tokensCss } from './src/theme/cssVars';
+
+const shared = fileURLToPath(new URL('../src', import.meta.url));
+const TOKENS_ID = 'virtual:tokens.css';
+
+// Palette comes from src/theme/tokens.ts (the mobile palette is canonical); no second copy exists.
+// Emitted as a real CSS file so the production CSP can stay style-src 'self'.
+const tokens = (): Plugin => ({
+  name: 'trekcents-tokens',
+  resolveId: (id) => (id === TOKENS_ID ? `\0${TOKENS_ID}` : null),
+  load: (id) => (id === `\0${TOKENS_ID}` ? tokensCss() : null),
+});
+
+export default defineConfig({
+  plugins: [react(), tokens()],
+  resolve: { alias: { '@shared': shared } },
+  server: { fs: { allow: ['..'] }, proxy: { '/v1': 'http://localhost:8787', '/api': 'http://localhost:8787' } },
+  build: { sourcemap: false, target: 'es2022' },
+  test: { environment: 'jsdom', setupFiles: ['./test/setup.ts'], css: false },
+});

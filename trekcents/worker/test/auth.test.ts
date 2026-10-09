@@ -73,7 +73,7 @@ describe('device auth', () => {
 
 describe('router', () => {
   it('unknown routes are 404 and unknown commands (authenticated) are not found', async () => {
-    expect((await SELF.fetch('https://api.test/nope')).status).toBe(404);
+    expect((await SELF.fetch('https://api.test/v1/nope')).status).toBe(404);
     const reg = await data(await post('/v1/auth/register', {}, undefined, '4.4.4.4'));
     const r = await post('/v1/call/doesNotExist', {}, reg.accessToken);
     expect(r.status).toBe(404);

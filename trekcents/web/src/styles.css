@@ -1,0 +1,20 @@
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", "Noto Sans", "Noto Sans Devanagari", "Noto Sans Telugu", sans-serif; overflow-x: hidden; }
+h1 { font-size: 1.5rem; line-height: 1.25; margin: 0; }
+p { margin: 0; color: var(--ink2); overflow-wrap: anywhere; }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip { position: absolute; left: var(--space-lg); top: -100px; background: var(--surface); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-sm); }
+.skip:focus { top: var(--space-sm); z-index: 10; }
+.bar { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; justify-content: space-between; padding: var(--space-md) var(--space-lg); border-bottom: 1px solid var(--line); background: var(--surface); }
+.brand { font-weight: 800; font-size: 1.125rem; color: var(--ink); text-decoration: none; }
+.prefs { display: flex; gap: var(--space-sm); }
+select { min-height: 44px; padding: 0 var(--space-sm); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; }
+.page { max-width: 640px; margin: 0 auto; padding: var(--space-lg); }
+.page:focus { outline: none; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-xl) var(--space-lg); }
+.stack { display: flex; flex-direction: column; gap: var(--space-md); align-items: flex-start; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 var(--space-xl); border: 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+.banner { background: var(--warn-bg); color: var(--warn); padding: var(--space-sm) var(--space-lg); font-weight: 600; text-align: center; }
