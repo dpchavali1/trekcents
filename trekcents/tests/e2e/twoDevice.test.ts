@@ -59,7 +59,7 @@ d('two devices against the Worker', () => {
 
     await A.client.call('v2RevokeAccess', { operationId: `r-${run}`, groupId: g, targetUid: uidB });
     await until(() => B.seen.memberships.get(g) === 'editor:true');
-    const err = await B.client.call('v2CreateExpense', { operationId: `e2-${run}`, groupId: g, expense: expense(`y-${run}`) }).catch((e: { code: string; details: { code: string } }) => e);
+    const err = (await B.client.call('v2CreateExpense', { operationId: `e2-${run}`, groupId: g, expense: expense(`y-${run}`) }).catch((e) => e)) as { code: string; details: { code: string } };
     expect(err.code).toBe('permission-denied');
     expect(err.details.code).toBe('ACCESS_REVOKED');
     A.poller.stop(); B.poller.stop();
@@ -67,7 +67,7 @@ d('two devices against the Worker', () => {
 
   it('a bad bearer token is refreshed once, a dead identity maps to AUTH_REQUIRED', async () => {
     const dead = createClient(URL_ as string, { get: async () => JSON.stringify({ uid: 'nope', deviceSecret: 'x' }), set: async () => undefined });
-    const err = await dead.call('v2CreateGroup', {}).catch((e: { code: string; details: { code: string } }) => e);
+    const err = (await dead.call('v2CreateGroup', {}).catch((e) => e)) as { code: string; details: { code: string } };
     expect(err.code).toBe('unauthenticated');
   });
 });
