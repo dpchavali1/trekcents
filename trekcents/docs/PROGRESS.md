@@ -207,3 +207,10 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 - **App:** `expo-notifications` + `googleServicesFile` in `app.json`; `src/data/push.ts` (injectable, 3 tests) registers the token after permission and on token change; `pushNative.ts` wires channel `default`, suppresses system notifications in the foreground (the banner covers that), and opens the group on tap. 259 Jest pass.
 - **Build gotcha:** `android/` is generated and git-ignored. After `expo prebuild --platform android --no-install` (needed to apply the google-services plugin) recreate `android/local.properties` with `sdk.dir=/Users/dchavali/Library/Android/sdk`; the first Gradle run after prebuild failed once, the rerun passed.
 - **Not yet verified on a device:** the permission prompt, token reaching `push_tokens`, and a real push arriving. Test: open the app (grant notifications), then have the friend join; check `SELECT uid FROM push_tokens`.
+
+## Environments (staging / production)
+
+- Production = top-level `worker/wrangler.toml` (`trekcents-api`, D1 `trekcents`, R2 `trekcents-receipts`); EAS `production` profile.
+- Staging = `[env.staging]` (`trekcents-api-staging`, D1 `trekcents-staging`, R2 `trekcents-receipts-staging`); EAS `preview` profile points at `https://trekcents-api-staging.trekcents-contact.workers.dev`. Development uses `wrangler dev` / local Miniflare.
+- Bindings and secrets are per environment. OWNER steps for staging (not done): `wrangler d1 create trekcents-staging` and paste the id into `wrangler.toml`; `wrangler r2 bucket create trekcents-receipts-staging`; `wrangler secret put JWT_SECRET --env staging` and `RECEIPT_SECRET --env staging` (use values different from production); `npm run migrate:staging`; `npm run deploy:staging`. Until then preview builds have no reachable backend (fails closed, never production).
+- Do not reuse production secrets in staging: a staging-issued token must not validate against production.

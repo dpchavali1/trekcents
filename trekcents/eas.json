@@ -14,7 +14,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://trekcents-api.trekcents-contact.workers.dev"
+        "EXPO_PUBLIC_API_URL": "https://trekcents-api-staging.trekcents-contact.workers.dev"
       }
     },
     "production": {

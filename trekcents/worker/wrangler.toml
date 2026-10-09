@@ -20,4 +20,26 @@ bucket_name = "trekcents-receipts"
 [triggers]
 crons = ["17 3 * * *"]
 
-# Secrets (never committed): `wrangler secret put JWT_SECRET`, `wrangler secret put RECEIPT_SECRET`
+# Top-level config above is PRODUCTION. Staging is a separate Worker with its own D1 database,
+# R2 bucket and secrets, so preview builds and tests can never touch real expenses.
+# Bindings are not inherited by [env.*], so everything is repeated.
+[env.staging]
+name = "trekcents-api-staging"
+workers_dev = true
+
+# OWNER: `wrangler d1 create trekcents-staging` then paste the printed database_id here.
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "trekcents-staging"
+database_id = "REPLACE_WITH_STAGING_D1_ID"
+migrations_dir = "migrations"
+
+# OWNER: `wrangler r2 bucket create trekcents-receipts-staging`
+[[env.staging.r2_buckets]]
+binding = "RECEIPTS"
+bucket_name = "trekcents-receipts-staging"
+
+[env.staging.triggers]
+crons = ["17 3 * * *"]
+
+# Secrets (never committed, set per environment: add `--env staging` for staging): `wrangler secret put JWT_SECRET`, `wrangler secret put RECEIPT_SECRET`

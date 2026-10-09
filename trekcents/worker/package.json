@@ -5,6 +5,9 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
+    "deploy:staging": "wrangler deploy --env staging",
+    "migrate:staging": "wrangler d1 migrations apply trekcents-staging --env staging --remote",
+    "migrate:production": "wrangler d1 migrations apply trekcents --remote",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
