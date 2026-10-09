@@ -194,3 +194,9 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 - **Locked DB:** expo-sqlite runs exclusive transactions on a second connection, so any overlapping write (poller, sync worker, join flow) failed with "database is locked". `serialized()` in `src/data/sql.ts` now runs one statement/transaction at a time, wrapped around the native db in `native.ts`; `busy_timeout = 5000` as a backstop. The test harness already serialized, which hid this.
 - **Join notice:** `/v1/me/groups` rows now carry `members` (live access count). The poller passes it to the optional `sink.members`; `createMemberWatch` (`sync_state` key `members:<group>`) turns a rise into a banner (`JoinBanner`, auto-dismiss 15 s, tap opens the group). First sighting of a group is a baseline. Only works while the app is open; push notifications would be a separate step (FCM / expo-notifications).
 - Worker redeployed with the additive `members` field; smoke test passes.
+
+## Push notifications via FCM: setup done, build pending (2026-10-08)
+
+- Firebase project `trekcents` now has an Android app (`1:309052036716:android:3f5ca01597d0f5fc1f6a49`, package `com.trekcents.app`); `google-services.json` is committed at the repo root. The web app stays (V1 uses it).
+- Worker secret `FCM_SERVICE_ACCOUNT` (service-account JSON, project `trekcents`) is set. The downloaded key file in `~/Downloads` should be deleted.
+- **To build:** D1 migration `push_tokens (uid, token, updated_at)`; `POST /v1/push/register` + unregister; FCM HTTP v1 sender in the Worker (JWT from the service account via WebCrypto, token cache, drop tokens FCM reports UNREGISTERED); send on invite redeem to other live members (generic text, no names/amounts); `expo-notifications` + `app.json` `android.googleServicesFile`, permission prompt, send token on change; keep the in-app banner as fallback; tests; native rebuild + install.
