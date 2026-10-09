@@ -3,13 +3,14 @@
 // listener snapshot. Nothing here reports success the server didn't give.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { cloudCall, cloudSessionDeps, getCloud } from '../../data/cloud';
+import { cloudCall, cloudPollApi, cloudSessionDeps, getCloud } from '../../data/cloud';
 import { LOCAL_UID } from '../../data/sample';
 import { reportDiagnostic } from '../../data/diagnostics';
 import { createOutboxSend } from '../../data/expenseTransport';
 import { createGroupActions, type GroupActions } from '../../data/groupActions';
 import { createGroupStore, type GroupStore } from '../../data/groups';
-import { startListeners, type Listeners } from '../../data/listeners';
+import { startPoller, type Poller } from '../../data/poller';
+import { createCursorStore } from '../../data/syncCursor';
 import { nativeDeps, openAppDatabase } from '../../data/native';
 import { createReceiptTransport, createReceiptWorker, sweepReceiptFiles } from '../../data/receipts';
 import { nativeReceiptFiles, uploadReceiptFile } from '../../data/receiptFiles';
@@ -34,6 +35,8 @@ export interface AppData {
   changed(): void;
   // Run the outbox and photo queues now (after a save, on foreground).
   sync(): void;
+  // The group screen being viewed polls fast; null (Home) goes back to the idle rate.
+  focusGroup(groupId: string | null): void;
   cloudConfigured: boolean;
 }
 
@@ -101,11 +104,11 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
 
   // Workers and listeners run per signed-in account.
   const syncRef = useRef<() => void>(() => undefined);
-  const listenersRef = useRef<Listeners | null>(null);
+  const listenersRef = useRef<Poller | null>(null);
   useEffect(() => {
     if (!core || !uid) return;
     const call = cloudCall();
-    const cloud = getCloud();
+    const pollApi = cloudPollApi();
     let stopped = false;
     const worker = call
       ? createSyncWorker(core.db, { uid, send: createOutboxSend(call), now: nativeDeps.now, random: Math.random })
@@ -125,13 +128,17 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
           return photoWorker?.trigger();
         })
         .catch((e: unknown) => reportDiagnostic('sync_failed', e))
-        .finally(() => !stopped && changed());
+        .finally(() => {
+          if (stopped) return;
+          changed();
+          listenersRef.current?.poll(); // pick up our own acked writes and anyone else's
+        });
     };
     syncRef.current = run;
 
     sweepReceiptFiles(core.db, nativeReceiptFiles, nativeDeps.now()).catch((e: unknown) => reportDiagnostic('receipt_cleanup_failed', e));
-    if (cloud) {
-      listenersRef.current = startListeners(cloud.firestore, uid, {
+    if (pollApi) {
+      listenersRef.current = startPoller(pollApi, {
         membership: (g, role, revoked) => core.groups.upsertMembership(uid, g, role, revoked),
         activeGroupIds: () => core.groups.activeGroupIds(uid),
         group: (g, doc) => core.repo.upsertServerGroup(g, doc),
@@ -142,15 +149,18 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
         categoryOverride: (g, doc) => core.repo.upsertServerCategoryOverride(g, doc),
         receiptRemoved: (g, id) => core.repo.removeServerReceipt(g, id),
         changed,
-        // Access loss shows through the access listener; log the rest.
+        // Access loss shows through /me/groups (revoked); log the rest.
         error: (_where, e) => {
           if (e.code !== 'permission-denied') reportDiagnostic('listener_failed', e);
         },
-      });
+      }, createCursorStore(core.db));
     }
     run();
     const timer = setInterval(run, SYNC_INTERVAL_MS);
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && run());
+    const sub = AppState.addEventListener('change', (s) => {
+      listenersRef.current?.setActive(s === 'active');
+      if (s === 'active') run();
+    });
     return () => {
       stopped = true;
       clearInterval(timer);
@@ -174,6 +184,7 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     [notify],
   );
   const sync = useCallback(() => syncRef.current(), []);
+  const focusGroup = useCallback((g: string | null) => listenersRef.current?.setFocus(g), []);
 
   const value = useMemo<AppData | null>(
     () =>
@@ -185,9 +196,10 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
         version,
         changed: notify,
         sync,
+        focusGroup,
         cloudConfigured: getCloud() !== null,
       },
-    [core, uid, version, adoptUid, notify, sync],
+    [core, uid, version, adoptUid, notify, sync, focusGroup],
   );
 
   if (!core) return <>{fallback(boot.kind === 'failed' ? boot.error : null)}</>;

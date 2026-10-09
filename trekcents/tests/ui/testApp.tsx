@@ -20,12 +20,11 @@ jest.mock('../../src/data/cloud', () => ({
   getCloud: () => null,
   cloudCall: () => null,
   cloudSessionDeps: () => null,
-  selectedEnv: () => 'emulator',
-  emulatorHost: () => '127.0.0.1',
+  cloudPollApi: () => null,
 }));
 jest.mock('../../src/data/native', () => ({}));
-// Covered against the emulator in tests/emulator/listeners.test.ts.
-jest.mock('../../src/data/listeners', () => ({ startListeners: jest.fn() }));
+// Covered in tests/data/poller.test.ts.
+jest.mock('../../src/data/poller', () => ({ startPoller: jest.fn() }));
 jest.mock('../../src/data/receiptFiles', () => ({
   prepareReceipt: jest.fn(),
   ReceiptTooLargeError: class extends Error {},
@@ -48,7 +47,7 @@ export async function makeApp(opts: { call?: (name: string, data: unknown) => Pr
   await groups.upsertMembership('u1', 'g1', opts.role ?? 'owner', false);
   const session: SessionDeps = { currentUid: async () => 'u1', signInAnonymously: async () => 'u1' };
   const actions = createGroupActions({ session, call: opts.call ?? null, repo, groups, now: deps.now });
-  const app = { db, repo, groups, actions, deps, uid: 'u1', adoptUid: () => undefined, sync: () => undefined, cloudConfigured: true };
+  const app = { db, repo, groups, actions, deps, uid: 'u1', adoptUid: () => undefined, sync: () => undefined, focusGroup: () => undefined, cloudConfigured: true };
 
   // Bumps `version` like the real provider, so screens re-read SQLite.
   function Wrapper({ children }: { children: ReactNode }) {

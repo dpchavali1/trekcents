@@ -1,103 +1,142 @@
-// Firebase wiring for V2 (ADR-001 item 7). Uses its own named app so V1's
-// default app in src/firebase.js keeps working unchanged until cutover.
-// Environment is chosen explicitly: EXPO_PUBLIC_FIREBASE_ENV =
-// emulator | staging | production. Dev builds default to the emulator;
-// release builds with no env get NOT_CONFIGURED, never production by accident.
+// Cloudflare Worker wiring for V2 (docs/CLOUDFLARE_PLAN.md section 3). The base URL is
+// EXPO_PUBLIC_API_URL. Dev builds default to a local `wrangler dev` (Android emulator:
+// http://10.0.2.2:8787); release builds with no URL get NOT_CONFIGURED, never a guessed server.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getApp, getApps, initializeApp, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
-import {
-  connectAuthEmulator,
-  getReactNativePersistence,
-  initializeAuth,
-  signInAnonymously,
-  type Auth,
-} from 'firebase/auth';
-import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore';
-import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions } from 'firebase/functions';
-import { firebaseConfig as productionConfig } from '../firebaseConfig';
 import type { Call } from './expenseTransport';
+import type { PollApi } from './poller';
 import type { SessionDeps } from './session';
 
-export type FirebaseEnv = 'emulator' | 'staging' | 'production';
+const DEV_URL = 'http://127.0.0.1:8787';
+const IDENTITY_KEY = 'trekcents.v2.identity';
+const TIMEOUT_MS = 20_000;
+const EXPIRY_SLACK_MS = 60_000;
 
-const APP_NAME = 'trekcents-v2';
+export interface Cloud { baseUrl: string }
 
-// The emulator accepts any API key; `demo-` project ids never reach real servers.
-const EMULATOR_CONFIG: FirebaseOptions = {
-  apiKey: 'demo-key',
-  projectId: 'demo-trekcents',
-  appId: '1:000000000000:web:demo',
-  storageBucket: 'demo-trekcents.appspot.com',
-};
-
-// Owner gate: fill in once the trekcents-staging project exists (PUBLISHING.md).
-const STAGING_CONFIG: FirebaseOptions | null = null;
-
-export function selectedEnv(): FirebaseEnv | null {
-  const v = process.env.EXPO_PUBLIC_FIREBASE_ENV;
-  if (v === 'emulator' || v === 'staging' || v === 'production') return v;
-  return __DEV__ ? 'emulator' : null;
-}
-
-function configFor(env: FirebaseEnv): FirebaseOptions | null {
-  if (env === 'emulator') return EMULATOR_CONFIG;
-  if (env === 'staging') return STAGING_CONFIG;
-  return productionConfig;
-}
-
-export function emulatorHost(): string {
-  // Android emulator: 10.0.2.2. Physical device: the dev machine's LAN IP.
-  return process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST || '127.0.0.1';
-}
-
-interface Cloud {
-  env: FirebaseEnv;
-  app: FirebaseApp;
-  auth: Auth;
-  functions: Functions;
-  // Read path only (./listeners); every write goes through a callable.
-  firestore: Firestore;
+export function apiBaseUrl(): string | null {
+  const v = process.env.EXPO_PUBLIC_API_URL?.trim() || (__DEV__ ? DEV_URL : '');
+  return v ? v.replace(/\/+$/, '') : null;
 }
 
 let cloud: Cloud | null | undefined;
-
 export function getCloud(): Cloud | null {
   if (cloud !== undefined) return cloud;
-  const env = selectedEnv();
-  const options = env && configFor(env);
-  if (!env || !options) return (cloud = null);
-  const app = getApps().some((a) => a.name === APP_NAME)
-    ? getApp(APP_NAME)
-    : initializeApp(options, APP_NAME);
-  // Explicit persistence: getAuth() on React Native would keep the session in memory only.
-  const auth = initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
-  // Same region as the callables (functions/src/index.ts).
-  const functions = getFunctions(app, 'asia-south1');
-  const firestore = getFirestore(app);
-  if (env === 'emulator') {
-    connectAuthEmulator(auth, `http://${emulatorHost()}:9099`, { disableWarnings: true });
-    connectFunctionsEmulator(functions, emulatorHost(), 5001);
-    connectFirestoreEmulator(firestore, emulatorHost(), 8181); // firebase.json
-  }
-  return (cloud = { env, app, auth, functions, firestore });
+  const baseUrl = apiBaseUrl();
+  return (cloud = baseUrl ? { baseUrl } : null);
 }
 
-export function cloudSessionDeps(): SessionDeps | null {
-  const c = getCloud();
-  if (!c) return null;
+interface Identity { uid: string; deviceSecret: string }
+interface Session { token: string; expiresAt: number }
+
+// Errors have the shape the Firebase SDK produced, so session.ts / failureOf keep working.
+export interface CloudError extends Error { code: string; details?: Record<string, unknown> }
+function cloudError(code: string, message: string, details?: Record<string, unknown>): CloudError {
+  return Object.assign(new Error(message), { code, details });
+}
+
+// Where the device identity lives; a parameter so tests can run two "phones" in one process.
+export interface IdentityStore { get(): Promise<string | null>; set(value: string): Promise<void> }
+const asyncIdentityStore: IdentityStore = {
+  get: () => AsyncStorage.getItem(IDENTITY_KEY),
+  set: (v) => AsyncStorage.setItem(IDENTITY_KEY, v),
+};
+
+async function readIdentity(store: IdentityStore): Promise<Identity | null> {
+  const raw = await store.get();
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<Identity>;
+    return typeof v.uid === 'string' && typeof v.deviceSecret === 'string' ? { uid: v.uid, deviceSecret: v.deviceSecret } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function send(baseUrl: string, path: string, init: RequestInit): Promise<unknown> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(baseUrl + path, { ...init, signal: ctl.signal });
+  } catch (e) {
+    throw cloudError(ctl.signal.aborted ? 'timeout' : 'network-error', e instanceof Error ? e.message : 'Network request failed');
+  } finally {
+    clearTimeout(timer);
+  }
+  let body: { data?: unknown; error?: { status?: string; message?: string; details?: Record<string, unknown> } } | null = null;
+  try {
+    body = await res.json();
+  } catch {
+    // non-JSON (proxy error page): fall through to the status mapping below
+  }
+  if (res.ok) return body?.data;
+  const status = body?.error?.status;
+  const code = status ?? (res.status >= 500 ? 'unavailable' : res.status === 401 ? 'unauthenticated' : 'internal');
+  throw cloudError(code, body?.error?.message ?? `HTTP ${res.status}`, body?.error?.details);
+}
+
+export function createClient(baseUrl: string, store: IdentityStore = asyncIdentityStore) {
+  let session: Session | null = null;
+  let pending: Promise<Session> | null = null;
+
+  const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+    send(baseUrl, path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+  const keep = (r: { accessToken: string; expiresAt: number }): Session => (session = { token: r.accessToken, expiresAt: r.expiresAt });
+
+  // One refresh at a time; the poller and the outbox both hit this at once after expiry.
+  async function ensureSession(force: boolean): Promise<Session> {
+    if (!force && session && session.expiresAt - EXPIRY_SLACK_MS > Date.now()) return session;
+    pending ??= (async () => {
+      const id = await readIdentity(store);
+      if (!id) throw cloudError('unauthenticated', 'Sign-in required.', { code: 'AUTH_REQUIRED' });
+      return keep((await post('/v1/auth/refresh', id)) as { accessToken: string; expiresAt: number });
+    })().finally(() => { pending = null; });
+    return pending;
+  }
+
+  async function authed(path: string, init: RequestInit): Promise<unknown> {
+    const go = async (force: boolean) => {
+      const s = await ensureSession(force);
+      return send(baseUrl, path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${s.token}` } });
+    };
+    try {
+      return await go(false);
+    } catch (e) {
+      if ((e as CloudError).code !== 'unauthenticated') throw e;
+      return go(true); // token rejected (clock skew, rotated secret): refresh once
+    }
+  }
+
+  let registering: Promise<string> | null = null;
+  const register = () =>
+    (registering ??= (async () => {
+      const r = (await post('/v1/auth/register', {})) as Identity & { accessToken: string; expiresAt: number };
+      await store.set(JSON.stringify({ uid: r.uid, deviceSecret: r.deviceSecret }));
+      keep(r);
+      return r.uid;
+    })().finally(() => { registering = null; }));
+
   return {
-    currentUid: async () => {
-      await c.auth.authStateReady();
-      return c.auth.currentUser?.uid ?? null;
-    },
-    signInAnonymously: async () => (await signInAnonymously(c.auth)).user.uid,
+    call: ((name, data) => authed(`/v1/call/${name}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data ?? {}),
+    })) as Call,
+    poll: { get: (path) => authed(path, { method: 'GET' }) } as PollApi,
+    session: {
+      // Reads the persisted identity; a premature null would mint a new uid and orphan the old one's access.
+      currentUid: async () => (await readIdentity(store))?.uid ?? null,
+      signInAnonymously: register,
+    } as SessionDeps,
   };
 }
 
-// Transport for the sync worker (./expenseTransport). Unlike runCloudCommand
-// this never signs in: the worker only runs for an already signed-in uid.
-export function cloudCall(): Call | null {
+let client: ReturnType<typeof createClient> | undefined;
+function getClient() {
   const c = getCloud();
-  if (!c) return null;
-  return async (name, data) => (await httpsCallable(c.functions, name)(data)).data;
+  return c ? (client ??= createClient(c.baseUrl)) : null;
 }
+
+export const cloudSessionDeps = (): SessionDeps | null => getClient()?.session ?? null;
+// Transport for the sync worker (./expenseTransport): never registers, only runs for a stored identity.
+export const cloudCall = (): Call | null => getClient()?.call ?? null;
+export const cloudPollApi = (): PollApi | null => getClient()?.poll ?? null;

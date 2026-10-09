@@ -14,8 +14,10 @@ export interface SessionDeps {
   signInAnonymously(): Promise<string>;
 }
 
-// Firebase Auth and Functions error codes that mean "couldn't reach the server".
+// Codes that mean "couldn't reach the server": cloud.ts's own, plus the Firebase ones V1 paths may still raise.
 const NETWORK_CODES = new Set([
+  'network-error',
+  'timeout',
   'auth/network-request-failed',
   'functions/unavailable',
   'functions/deadline-exceeded',

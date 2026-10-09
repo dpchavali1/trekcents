@@ -172,3 +172,13 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 - **OWNER (not done):** `wrangler r2 bucket create trekcents-receipts`, `wrangler secret put RECEIPT_SECRET`. Plan flagged that R2 may need a payment method even on the free plan; unconfirmed. Nothing deployed.
 - Client side is unchanged (C7): the `UploadFile` target is a PUT with `Content-Type: image/jpeg`, same shape as before.
 - Next: C7 (client cutover + APK).
+
+## Cloudflare backend: C7 client cutover (2026-10-08)
+
+- `src/data/cloud.ts` is now the Worker client: `EXPO_PUBLIC_API_URL` (dev default `http://127.0.0.1:8787`, Android emulator `http://10.0.2.2:8787`; release with no URL stays NOT_CONFIGURED). Identity `{uid, deviceSecret}` lives in AsyncStorage (`trekcents.v2.identity`); register/refresh are single-flight, a 401 refreshes once and retries. Errors keep the old shape (`code` = server status, `details.code`), plus `network-error` / `timeout` (20 s abort), which `session.ts` maps to OFFLINE. `createClient(baseUrl, identityStore)` is exported so tests can run two phones in one process.
+- `AppData` runs `startPoller` (cursors in `sync_state` as `cursor:<groupId>`, cleared by `removeFromPhone`), polls right after each outbox pass, pauses/resumes with AppState, and `GroupScreen` calls `focusGroup` (5 s while open, 30 s on Home). Access loss arrives as `revoked` from `/me/groups`.
+- `receiptFiles.ts` no longer rewrites emulator hosts: the Worker builds upload URLs from the origin the client called.
+- Test: `npm run test:e2e` (`scripts/e2e.sh`, `jest.e2e.config.js`, plain Node because jest-expo stubs `fetch`) starts `wrangler dev` on a temp state and runs the two-device scenario: create, invite+redeem, expense, B sees it by poll, revoke B, B's write gets permission-denied/ACCESS_REVOKED. The offline-then-sync leg is covered by the C3 outbox test. 250 Jest pass, `tsc` clean for `src/`.
+- **Not done, on purpose:** the `firebase` dependency, `firebaseConfig`, `firestore.rules`, `functions/` and `listeners.ts` `startListeners` stay: V1 (`src/firebase.js`, legacy screens) still imports Firebase, and `ListenerSink` types live in `listeners.ts`. Remove with V1.
+- **OWNER / C8:** deploy the Worker, then build the APK with `EXPO_PUBLIC_API_URL=<worker url>` (set in EAS). The APK was not rebuilt here.
+- Next: C8 (deploy).

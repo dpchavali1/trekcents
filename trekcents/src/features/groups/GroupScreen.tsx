@@ -6,7 +6,7 @@ import { ExportSheet } from '../sharing/ExportSheet';
 // first, then the overview; everything else is a sheet. No tabs.
 import { ManageCategoriesSheet } from '../categories/ManageCategoriesSheet';
 import { router } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { groupStatus, StatusBadge } from '../../components/StatusBadge';
@@ -37,6 +37,11 @@ export function goHome() {
 export function GroupScreen({ groupId }: { groupId: string }) {
   const t = useTheme();
   const app = useAppData();
+  const { focusGroup } = app;
+  useEffect(() => {
+    focusGroup(groupId);
+    return () => focusGroup(null);
+  }, [focusGroup, groupId]);
   const sample = isSample(groupId);
   const insets = useSafeAreaInsets();
   const [sheet, setSheet] = useState<'none' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export'>('none');

@@ -53,7 +53,7 @@ test('AT-041: the check itself catches each way of loading it', () => {
 test('AT-041: receipts upload through expo-file-system to a server-issued target', () => {
   const src = readFileSync(join(ROOT, 'src/data/receiptFiles.ts'), 'utf8');
   expect(src).toMatch(/from 'expo-file-system'/);
-  expect(src).toMatch(/\.upload\(reachable\(target\.url\), \{ httpMethod: target\.method, headers: target\.headers \}\)/);
+  expect(src).toMatch(/\.upload\(target\.url, \{ httpMethod: target\.method, headers: target\.headers \}\)/);
 });
 
 // T09 / spec 2.2: only two top-level screens (Home, Group) and no tabs.

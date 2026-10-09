@@ -6,7 +6,6 @@ import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat, type ImageRef } from 'expo-image-manipulator';
 import { RECEIPT_LIMITS } from '../domain/receipts';
-import { emulatorHost, selectedEnv } from './cloud';
 import type { ReceiptFiles, UploadFile } from './receipts';
 import type { LocalReceipt } from './repo';
 
@@ -55,17 +54,11 @@ export async function prepareReceipt(pickedUri: string, receiptId: string): Prom
   throw new ReceiptTooLargeError();
 }
 
-// Emulator upload targets name the dev machine as 127.0.0.1; a phone or
-// Android emulator reaches it at EXPO_PUBLIC_FIREBASE_EMULATOR_HOST.
-function reachable(url: string): string {
-  if (selectedEnv() !== 'emulator') return url;
-  return url.replace(/^http:\/\/(127\.0\.0\.1|localhost)(?=:)/, `http://${emulatorHost()}`);
-}
-
+// The Worker builds the upload URL from the origin the client called, so it is reachable as given.
 export const uploadReceiptFile: UploadFile = async (localUri, target) => {
   const file = new File(localUri);
   if (!file.exists) throw new Error(`Receipt file does not exist: ${file.name}`);
-  const res = await file.upload(reachable(target.url), { httpMethod: target.method, headers: target.headers });
+  const res = await file.upload(target.url, { httpMethod: target.method, headers: target.headers });
   return res.status;
 };
 
