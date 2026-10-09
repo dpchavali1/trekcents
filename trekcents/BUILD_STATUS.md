@@ -1,3 +1,13 @@
+# TrekCents internal Android APK — rebuilt October 9, 2026 (expense history)
+
+Built from `8bb3116` (branch `feat/expense-history`, same command and production URL). SHA-256 `564fad8c5b4df1d1a69e07cc504289b4a8ad708d35e908eb05c05177a4582d6b`, approximately 61 MB; the bundle contains the production URL.
+
+- Adds expense history, restore, "This is me" links and change pushes.
+- `8bb3116` also changes the worker (`expenses.ts`, `groups.ts`, `history.ts`, `push.ts`); this entry does not record a worker deploy, so these features may not work against production until it is deployed.
+- Installed with `adb install -r` on the SM-S948U1 and launched (process running). The new flows have not been exercised on the device.
+
+---- Previous build (kept for history) ----
+
 # TrekCents internal Android APK — rebuilt October 9, 2026 (sample trip fixes)
 
 Built from `fcd9328` (branch `fix/review-findings`, same command and production URL). SHA-256 `a3137c994e3c59264a97b1ec6fd0383145afb02be227a49b345fa053cb8e843b`; the bundle contains the production URL and no longer seeds the "Test ·" groups.
