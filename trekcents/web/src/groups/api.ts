@@ -47,3 +47,6 @@ export const clearInvite = () => { try { sessionStorage.removeItem(PENDING); } c
 export function pendingInvite(): string | null {
   try { const v = sessionStorage.getItem(PENDING); return v && INVITE_TOKEN.test(v) ? v : null; } catch { return null; }
 }
+
+export const myRole = async (groupId: string): Promise<Role | null> =>
+  (await request<MyGroup[]>('GET', '/v1/me/groups')).find((g) => g.groupId === groupId && !g.revoked)?.role ?? null;

@@ -1,0 +1,24 @@
+import { EXPENSE_FIELDS } from '../../../src/domain/expenseCommands';
+import type { ExpenseInput } from '../../../src/data/repo';
+import { call } from '../auth/api';
+
+// Same request bodies as the mobile transport (`expenseRequest`): contract fields only, so a doc read from the
+// feed can be passed straight in without leaking revision/createdAt, which the server rejects as unknown.
+function fields(e: Record<string, unknown>) {
+  const out: Record<string, unknown> = {};
+  for (const k of EXPENSE_FIELDS) {
+    if (e[k] === undefined) continue;
+    if (k === 'explicitParticipantIds' && e.splitMode !== 'EXPLICIT_EQUAL') continue;
+    out[k] = e[k];
+  }
+  return out;
+}
+
+export const createExpense = (operationId: string, groupId: string, expense: ExpenseInput) =>
+  call('v2CreateExpense', { operationId, groupId, expense: fields(expense) });
+export const updateExpense = (operationId: string, groupId: string, expectedRevision: number, expense: ExpenseInput) =>
+  call('v2UpdateExpense', { operationId, groupId, expectedRevision, expense: fields(expense) });
+export const deleteExpense = (operationId: string, groupId: string, expenseId: string, expectedRevision: number) =>
+  call('v2DeleteExpense', { operationId, groupId, expenseId, expectedRevision });
+export const restoreExpense = (operationId: string, groupId: string, expenseId: string, expectedRevision: number) =>
+  call('v2RestoreExpense', { operationId, groupId, expenseId, expectedRevision });

@@ -1,0 +1,153 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
+import { BUILT_IN_CATEGORIES, type Category } from '../../../src/domain/categories';
+import type { ExpenseDoc } from '../../../src/domain/schema';
+import { conversionPreview, emptyEntry, entryErrorMessage, entryFromExpense, lateInSplit, paidCurrencyOf, preJoinKey, validateEntry, type EntryContext, type EntryState } from '../../../src/features/expenses/entryForm';
+import { formatMoney } from '../../../src/domain/money';
+import { todayIn } from '../../../src/domain/dates';
+import type { ApiError } from '../auth/api';
+import { newId } from '../groups/api';
+import { createExpense, deleteExpense, updateExpense } from '../groups/mutations';
+import type { GroupSnapshot } from '../groups/store';
+import { t } from '../i18n';
+
+const CURRENCIES = [...PINNED_CURRENCIES, ...allCurrencyCodes().filter((c) => !(PINNED_CURRENCIES as readonly string[]).includes(c))];
+
+const SERVER_MESSAGES: Record<string, string> = {
+  ROLE_FORBIDDEN: 'Your role in this group does not allow this.',
+  ACCESS_REVOKED: 'Your access to this group was removed.',
+  ACCESS_DENIED: 'Your access to this group was removed.',
+  EXPENSE_DELETED: 'This expense was deleted by someone else.',
+  PAYER_BEFORE_JOIN: 'The payer had not joined by this date.',
+  CATEGORY_ARCHIVED: 'That category was archived. Pick another one.',
+  RATE_LIMITED: 'Too many requests. Wait a moment and try again.',
+  OPERATION_REUSED: 'Something changed while sending. Press Save again.',
+};
+export const serverMessage = (e: unknown) => t(SERVER_MESSAGES[(e as ApiError | null)?.code ?? ''] ?? 'Could not save. Check your connection and try again.');
+
+type Conflict = { revision: number; doc: ExpenseDoc };
+
+/** Add (expense === null) or edit. "Saved" is only claimed after the server acknowledges. */
+export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, onCancel }: {
+  groupId: string; snap: GroupSnapshot; uid: string; expense: ExpenseDoc | null; canDelete: boolean; onDone: (msg: string) => void; onCancel: () => void;
+}) {
+  const g = snap.group!;
+  const categories: Category[] = useMemo(() => [
+    ...BUILT_IN_CATEGORIES.map((c) => ({ categoryId: c.id, label: c.label, isBuiltIn: true })),
+    ...snap.categories.filter((c) => !c.isBuiltIn).map((c) => ({ categoryId: c.categoryId, label: c.label, isBuiltIn: false, archived: !!c.archivedAt })),
+  ], [snap.categories]);
+  const ctx: EntryContext = useMemo(() => ({ groupId, currencyCode: g.groupCurrencyCode, accountingStartDate: g.accountingStartDate, participants: snap.participants, categories }), [groupId, g, snap.participants, categories]);
+  const mine = snap.participants.find((p) => p.claimedByUid === uid)?.participantId ?? null;
+
+  const [form, setForm] = useState<EntryState>(() => expense ? entryFromExpense(expense as never, ctx) : emptyEntry(todayIn(g.accountingTimeZone), mine));
+  const [revision, setRevision] = useState(expense?.revision ?? 0);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<Conflict | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // One operationId per distinct submission: reused on retry (and a double click), renewed when the content changes.
+  const op = useRef<string | null>(null);
+  useEffect(() => heading.current?.focus(), []);
+  const patch = (p: Partial<EntryState>) => { op.current = null; setForm((f) => ({ ...f, ...p })); };
+
+  const code = paidCurrencyOf(form, ctx);
+  const preview = conversionPreview(form, ctx);
+  const late = lateInSplit(form, ctx);
+  const key = preJoinKey(form, ctx);
+
+  async function run(fn: (operationId: string) => Promise<unknown>, done: string) {
+    if (busy) return;
+    setBusy(true); setFailure(null);
+    op.current ??= newId();
+    try { await fn(op.current); op.current = null; onDone(done); }
+    catch (e) {
+      const err = e as ApiError;
+      if (err?.code === 'CONFLICT' && err.server) { setConflict(err.server as Conflict); op.current = null; }
+      else setFailure(err?.code === 'PAYER_BEFORE_JOIN' && err.date ? t('The payer had not joined by {0}.', [err.date]) : serverMessage(e));
+    } finally { setBusy(false); }
+  }
+
+  function submit(ev: FormEvent, expectedRevision = revision) {
+    ev.preventDefault();
+    const r = validateEntry(form, ctx, Date.now());
+    if (!r.ok) { setErrors(r.errors.map((x) => entryErrorMessage(x, ctx))); return; }
+    setErrors([]);
+    void run((operationId) => expense
+      ? updateExpense(operationId, groupId, expectedRevision, { ...r.expense, expenseId: expense.expenseId } as never)
+      : createExpense(operationId, groupId, { ...r.expense, expenseId: newId() } as never), t('Saved'));
+  }
+
+  const yours = (ev: FormEvent) => { if (conflict) { setRevision(conflict.revision); const c = conflict; setConflict(null); submit(ev, c.revision); } };
+
+  return (
+    <section className="card stack full" role="dialog" aria-modal="false" aria-labelledby="expense-title">
+      <h2 id="expense-title" tabIndex={-1} ref={heading}>{expense ? t('Edit expense') : t('Add expense')}</h2>
+      {conflict && (
+        <div role="alertdialog" aria-labelledby="conflict-title" className="stack">
+          <h3 id="conflict-title">{t('Someone else changed this expense')}</h3>
+          <p>{t('Latest: {0}, {1}', [conflict.doc.description, formatMoney(conflict.doc.convertedGroupAmountMinor, g.groupCurrencyCode)])}</p>
+          <button type="button" className="btn secondary" onClick={() => onDone(t('Showing the latest version'))}>{t('Use the latest')}</button>
+          <button type="button" className="btn" disabled={busy} onClick={yours}>{t('Keep mine')}</button>
+        </div>
+      )}
+      {errors.length > 0 && <ul role="alert" className="error list">{errors.map((m) => <li key={m}>{m}</li>)}</ul>}
+      {failure && <p role="alert" className="error">{failure}</p>}
+      <form className="stack full" onSubmit={submit} noValidate>
+        <label className="field">{t('Amount')}
+          <input inputMode="decimal" value={form.amountText} onChange={(e) => patch({ amountText: e.target.value })} />
+        </label>
+        <label className="field">{t('Currency')}
+          <select value={code} onChange={(e) => patch({ paidCurrency: e.target.value === g.groupCurrencyCode ? null : e.target.value })}>
+            {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+        {code !== g.groupCurrencyCode && (
+          <label className="field">{t('1 {0} equals how many {1}?', [code, g.groupCurrencyCode])}
+            <input inputMode="decimal" value={form.rateText} onChange={(e) => patch({ rateText: e.target.value })} />
+            {preview && <small>{preview}</small>}
+          </label>
+        )}
+        <label className="field">{t('Description')}
+          <input maxLength={100} value={form.description} onChange={(e) => patch({ description: e.target.value })} />
+        </label>
+        <label className="field">{t('Paid by')}
+          <select value={form.payerId ?? ''} onChange={(e) => patch({ payerId: e.target.value || null })}>
+            <option value="">{t('Choose…')}</option>
+            {snap.participants.filter((p) => p.isActive).map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}</option>)}
+          </select>
+        </label>
+        <label className="field">{t('Date')}
+          <input type="date" value={form.expenseDate} onChange={(e) => patch({ expenseDate: e.target.value })} />
+        </label>
+        <fieldset className="stack">
+          <legend>{t('Split between')}</legend>
+          <label><input type="checkbox" checked={form.splitIds === null} onChange={(e) => patch({ splitIds: e.target.checked ? null : snap.participants.filter((p) => p.isActive).map((p) => p.participantId) })} /> {t('Everyone sharing on this date')}</label>
+          {form.splitIds && snap.participants.filter((p) => p.isActive).map((p) => (
+            <label key={p.participantId}><input type="checkbox" checked={form.splitIds!.includes(p.participantId)}
+              onChange={(e) => patch({ splitIds: e.target.checked ? [...form.splitIds!, p.participantId] : form.splitIds!.filter((i) => i !== p.participantId) })} /> {p.displayName}</label>
+          ))}
+          {late.length > 0 && key && (
+            <label><input type="checkbox" checked={form.preJoinOk === key} onChange={(e) => patch({ preJoinOk: e.target.checked ? key : null })} /> {t('Include people who had not joined by this date anyway')}</label>
+          )}
+        </fieldset>
+        <label className="field">{t('Category')}
+          <select value={form.chosenCategoryId ?? ''} onChange={(e) => patch({ chosenCategoryId: e.target.value || null })}>
+            <option value="">{t('Automatic')}</option>
+            {categories.filter((c) => !c.archived).map((c) => <option key={c.categoryId} value={c.categoryId}>{c.label}</option>)}
+          </select>
+        </label>
+        <button className="btn" type="submit" disabled={busy || !!conflict}>{t('Save')}</button>
+        <button className="btn secondary" type="button" onClick={onCancel}>{t('Cancel')}</button>
+      </form>
+      {expense && canDelete && (confirmDelete ? (
+        <div className="stack">
+          <p>{t('Delete this expense? You can restore it afterwards.')}</p>
+          <button className="btn" type="button" disabled={busy} onClick={() => void run((operationId) => deleteExpense(operationId, groupId, expense.expenseId, revision), t('Deleted'))}>{t('Delete')}</button>
+          <button className="btn secondary" type="button" onClick={() => setConfirmDelete(false)}>{t('Keep it')}</button>
+        </div>
+      ) : <button className="btn secondary" type="button" onClick={() => setConfirmDelete(true)}>{t('Delete expense')}</button>)}
+    </section>
+  );
+}

@@ -1,10 +1,15 @@
+import type { ExpenseDoc, Role } from '../../../src/domain/schema';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router';
 import { BUILT_IN_CATEGORIES } from '../../../src/domain/categories';
 import { formatMoney } from '../../../src/domain/money';
 import { useSession } from '../auth/session';
 import { buildDashboard, filterExpenses, liveExpenses, NO_FILTERS, visibleRange, type Filters } from '../groups/dashboard';
+import { myRole } from '../groups/api';
+import { restoreExpense } from '../groups/mutations';
+import { newId } from '../groups/api';
 import { getStore } from '../groups/store';
+import { ExpenseDialog, serverMessage } from './ExpenseDialog';
 import { t, useLanguage } from '../i18n';
 
 const POLL_MS = 5_000;
@@ -63,6 +68,17 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   usePolling(sync, snap.status !== 'REVOKED');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [scrollTop, setScrollTop] = useState(0);
+  const [role, setRole] = useState<Role | null>(null);
+  const [editing, setEditing] = useState<ExpenseDoc | 'new' | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const canWrite = role === 'owner' || role === 'editor';
+  useEffect(() => { void myRole(groupId).then(setRole, () => undefined); }, [groupId]);
+  const finish = (msg: string) => { setEditing(null); setNotice(msg); void store.sync().catch(() => undefined); };
+  const restore = async (e: ExpenseDoc) => {
+    setRestoreError(null);
+    try { await restoreExpense(newId(), groupId, e.expenseId, e.revision); finish(t('Restored')); } catch (err) { setRestoreError(serverMessage(err)); }
+  };
 
   const dash = useMemo(() => buildDashboard(snap, uid), [snap, uid]);
   const names = useMemo(() => new Map(snap.participants.map((p) => [p.participantId, p.displayName])), [snap.participants]);
@@ -113,6 +129,12 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
 
       <section className="card stack full" aria-label={t('Expenses')}>
         <h2>{t('Expenses')}</h2>
+        {notice && <p role="status">{notice}</p>}
+        {canWrite && editing === null && <button type="button" className="btn" onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')}</button>}
+        {editing !== null && dash !== 'ERROR' && (
+          <ExpenseDialog key={editing === 'new' ? 'new' : editing.expenseId + editing.revision} groupId={groupId} snap={snap} uid={uid} expense={editing === 'new' ? null : editing}
+            canDelete={canWrite} onDone={finish} onCancel={() => setEditing(null)} />
+        )}
         <div className="stack">
           <label className="field">{t('Search')}
             <input type="search" value={filters.text} onChange={(e) => { setFilters({ ...filters, text: e.target.value }); setScrollTop(0); }} />
@@ -139,11 +161,20 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
               {rows.slice(range.start, range.end).map((e, i) => (
                 <li key={e.expenseId} className="vrow" style={{ top: (range.start + i) * ROW_HEIGHT, height: ROW_HEIGHT }}>
                   <span><strong>{e.description}</strong><br /><small>{e.expenseDate} · {names.get(e.payerParticipantId) ?? ''} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small></span>
-                  <span>{money(e.convertedGroupAmountMinor)}{e.originalCurrencyCode !== g.groupCurrencyCode && <><br /><small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small></>}</span>
+                  <span>{canWrite && <button type="button" className="btn secondary" aria-label={t('Edit {0}', [e.description])} onClick={() => { setNotice(null); setEditing(e); }}>{t('Edit')}</button>} {money(e.convertedGroupAmountMinor)}{e.originalCurrencyCode !== g.groupCurrencyCode && <><br /><small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small></>}</span>
                 </li>
               ))}
             </ul>
           </div>
+        )}
+        {canWrite && snap.expenses.some((e) => e.deletedAt) && (
+          <details>
+            <summary>{t('Deleted expenses ({0})', [snap.expenses.filter((e) => e.deletedAt).length])}</summary>
+            {restoreError && <p role="alert" className="error">{restoreError}</p>}
+            <ul className="list">{snap.expenses.filter((e) => e.deletedAt).map((e) => (
+              <li key={e.expenseId}>{e.description} · {money(e.convertedGroupAmountMinor)} <button type="button" className="btn secondary" onClick={() => void restore(e)}>{t('Restore')}</button></li>
+            ))}</ul>
+          </details>
         )}
       </section>
     </div>

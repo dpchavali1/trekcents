@@ -1,4 +1,4 @@
-export interface ApiError { status: number; code: string }
+export interface ApiError { status: number; code: string; server?: { revision: number; doc: unknown }; date?: string }
 export interface SessionInfo { uid: string; email: string | null; csrfToken: string }
 
 let csrf: string | null = null;
@@ -8,9 +8,10 @@ export async function request<T>(method: 'GET' | 'POST', path: string, body?: un
   const headers: Record<string, string> = {};
   if (method === 'POST') { headers['Content-Type'] = 'application/json'; if (csrf) headers['X-TrekCents-CSRF'] = csrf; }
   const res = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body) });
-  const json = await res.json().catch(() => null) as { data?: T; error?: { details?: { code?: string } } } | null;
+  const json = await res.json().catch(() => null) as { data?: T; error?: { details?: { code?: string; server?: { revision: number; doc: unknown }; date?: string } } } | null;
   if (!res.ok || !json || json.data === undefined) {
-    throw { status: res.status, code: json?.error?.details?.code ?? 'UNKNOWN' } satisfies ApiError;
+    const d = json?.error?.details;
+    throw { status: res.status, code: d?.code ?? 'UNKNOWN', server: d?.server, date: d?.date } satisfies ApiError;
   }
   return json.data;
 }
