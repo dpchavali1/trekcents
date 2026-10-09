@@ -1,10 +1,15 @@
 import { authenticate, refresh, register } from './auth';
 import type { Env } from './env';
 import { commandError, errorResponse } from './errors';
+import { addParticipant, createGroup, revokeAccess, updateParticipant } from './groups';
+import { createInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
 
 // Mutations will be `POST /v1/call/:name` (same names and bodies as the Firebase callables), added in C2+.
-export type Handler = (env: Env, uid: string, data: unknown, now: number) => Promise<unknown>;
-export const CALLS: Record<string, Handler> = {};
+export type Handler = (env: Env, uid: string, data: unknown, now: number, ip: string) => Promise<unknown>;
+export const CALLS: Record<string, Handler> = {
+  v2CreateGroup: createGroup, v2AddParticipant: addParticipant, v2UpdateParticipant: updateParticipant, v2RevokeAccess: revokeAccess,
+  v2CreateInvite: createInvite, v2RevokeInvite: revokeInvite, v2RedeemInvite: redeemInvite, v2RedeemLegacyCode: redeemLegacyCode,
+};
 
 async function readJson(request: Request): Promise<unknown> {
   try { return await request.json(); } catch { throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Body must be JSON.'); }
@@ -23,7 +28,7 @@ export default {
         const uid = await authenticate(env, request, now);
         const handler = Object.hasOwn(CALLS, call[1]) ? CALLS[call[1]] : undefined;
         if (!handler) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown command.');
-        return Response.json({ data: await handler(env, uid, await readJson(request), now) });
+        return Response.json({ data: await handler(env, uid, await readJson(request), now, ip) });
       }
       if (request.method === 'GET' && url.pathname === '/v1/me') return Response.json({ data: { uid: await authenticate(env, request, now) } });
       return Response.json({ error: { status: 'not-found', message: 'Not found.', details: {} } }, { status: 404 });
