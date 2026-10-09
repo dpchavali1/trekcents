@@ -28,4 +28,5 @@ input { min-height: 48px; padding: 0 var(--space-md); border: 1px solid var(--li
 .vlist ul { margin: 0; padding: 0; list-style: none; }
 .vrow { position: absolute; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; gap: var(--space-md); padding: 0 var(--space-md); border-bottom: 1px solid var(--line); box-sizing: border-box; overflow: hidden; }
 table { width: 100%; border-collapse: collapse; }
+.scroll-x { overflow-x: auto; }
 th, td { text-align: left; padding: var(--space-xs) var(--space-sm); font-variant-numeric: tabular-nums; }

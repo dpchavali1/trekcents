@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useDialog } from '../components/useDialog';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
 import { BUILT_IN_CATEGORIES, type Category } from '../../../src/domain/categories';
 import type { ExpenseDoc } from '../../../src/domain/schema';
@@ -51,6 +52,8 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const [photo, setPhoto] = useState<{ receiptId: string; processed: Processed; name: string } | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const box = useRef<HTMLElement>(null);
+  useDialog(box, onCancel);
   // One operationId per distinct submission: reused on retry (and a double click), renewed when the content changes.
   const op = useRef<string | null>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -99,7 +102,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const yours = (ev: FormEvent) => { if (conflict) { setRevision(conflict.revision); const c = conflict; setConflict(null); submit(ev, c.revision); } };
 
   return (
-    <section className="card stack full" role="dialog" aria-modal="false" aria-labelledby="expense-title">
+    <section ref={box} className="card stack full" role="dialog" aria-modal="true" aria-labelledby="expense-title">
       <h2 id="expense-title" tabIndex={-1} ref={heading}>{expense ? t('Edit expense') : t('Add expense')}</h2>
       {conflict && (
         <div role="alertdialog" aria-labelledby="conflict-title" className="stack">
@@ -109,7 +112,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
           <button type="button" className="btn" disabled={busy} onClick={yours}>{t('Keep mine')}</button>
         </div>
       )}
-      {errors.length > 0 && <ul role="alert" className="error list">{errors.map((m) => <li key={m}>{m}</li>)}</ul>}
+      {errors.length > 0 && <div role="alert" className="error"><ul className="list">{errors.map((m) => <li key={m}>{m}</li>)}</ul></div>}
       {failure && <p role="alert" className="error">{failure}</p>}
       <form className="stack full" onSubmit={submit} noValidate>
         <label className="field">{t('Amount')}

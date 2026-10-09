@@ -1,0 +1,119 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Spec §38: two browser contexts, one group. Invite creation and access revocation have no web UI yet, so those two steps
+// call the same commands the mobile app uses, through A's own cookie session (with its CSRF token).
+const stamp = Date.now().toString(36);
+const emailA = `a-${stamp}@e2e.test`;
+const emailB = `b-${stamp}@e2e.test`;
+
+async function signIn(page: Page, email: string, returnTo = '/') {
+  await page.goto(`/api/v1/auth/google/start?mockEmail=${encodeURIComponent(email)}&returnTo=${encodeURIComponent(returnTo)}`);
+}
+
+async function command<T = any>(page: Page, name: string, body: object): Promise<{ status: number; json: any }> {
+  return page.evaluate(async ([n, b]) => {
+    const s = await (await fetch('/api/v1/auth/session', { credentials: 'same-origin' })).json();
+    const res = await fetch(`/api/v1/call/${n}`, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-TrekCents-CSRF': s.data.csrfToken }, body: JSON.stringify(b),
+    });
+    return { status: res.status, json: await res.json() };
+  }, [name, body] as const);
+}
+
+const addExpense = async (page: Page, amount: string, description: string) => {
+  await page.getByRole('button', { name: 'Add expense' }).click();
+  await page.getByLabel('Amount').fill(amount);
+  await page.getByLabel('Description').fill(description);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+};
+
+test('two people, one group: join, edit, conflict, revoke', async ({ browser }) => {
+  const ctxA = await browser.newContext();
+  const ctxB = await browser.newContext();
+  const a = await ctxA.newPage();
+  const b = await ctxB.newPage();
+
+  // 1. A creates a group.
+  await signIn(a, emailA);
+  await expect(a.getByRole('heading', { name: 'Your groups' })).toBeVisible();
+  await a.getByLabel('Group name').fill('E2E Goa');
+  await a.getByLabel('Your name in this group').fill('Asha');
+  await a.getByRole('button', { name: 'Create group' }).click();
+  await a.getByRole('link', { name: 'E2E Goa' }).click();
+  await expect(a.getByRole('heading', { name: 'E2E Goa' })).toBeVisible();
+  const groupId = decodeURIComponent(new URL(a.url()).pathname.split('/').pop()!);
+
+  // 2. A creates a viewer-free (editor) invite.
+  const inv = await command(a, 'v2CreateInvite', { groupId, role: 'editor' });
+  expect(inv.status).toBe(200);
+  const token: string = inv.json.data.token;
+
+  // 3. B joins. The invite link never joins by itself.
+  // `/join/*` is served by the Worker's legacy page on this single host until the app domain exists (PROGRESS W4), so the SPA
+  // route is reached the way a link inside the app reaches it: a client-side navigation.
+  await b.goto('/sign-in');
+  await b.evaluate((tk) => { history.pushState({}, '', `/join/${tk}`); dispatchEvent(new PopStateEvent('popstate')); }, token);
+  await expect(b.getByRole('button', { name: 'Sign in to continue' })).toBeVisible();
+  await b.getByRole('button', { name: 'Sign in to continue' }).click();
+  await signIn(b, emailB, '/sign-in');
+  await b.getByRole('button', { name: 'Join group' }).click();
+  // A is the only person and already claimed, so there is nobody for B to pick: Join goes straight home.
+  await expect(b.getByRole('link', { name: 'E2E Goa' })).toBeVisible();
+  expect(new URL(b.url()).pathname).toBe('/');
+
+  // 4-5. A adds an expense; B sees it.
+  await addExpense(a, '250', 'Dinner');
+  await b.goto(`/groups/${encodeURIComponent(groupId)}`);
+  await expect(b.getByText('Dinner')).toBeVisible();
+
+  // 6-7. B edits it; A sees the update.
+  await b.getByRole('button', { name: 'Edit Dinner' }).click();
+  await b.getByLabel('Description').fill('Dinner at the beach');
+  await b.getByRole('button', { name: 'Save' }).click();
+  await expect(b.getByText('Saved', { exact: true })).toBeVisible();
+  await a.reload();
+  await expect(a.getByText('Dinner at the beach')).toBeVisible();
+
+  // 8-9. Both open the same expense; A saves first, so B's save is a conflict.
+  await a.getByRole('button', { name: 'Edit Dinner at the beach' }).click();
+  await b.reload();
+  await b.getByRole('button', { name: 'Edit Dinner at the beach' }).click();
+  await a.getByLabel('Description').fill('Beach dinner (A)');
+  await a.getByRole('button', { name: 'Save' }).click();
+  await expect(a.getByText('Saved', { exact: true })).toBeVisible();
+  await b.getByLabel('Description').fill('Beach dinner (B)');
+  await b.getByRole('button', { name: 'Save' }).click();
+  await expect(b.getByRole('alertdialog')).toContainText('Someone else changed this expense');
+  await expect(b.getByRole('alertdialog')).toContainText('Beach dinner (A)');
+  await b.getByRole('button', { name: 'Use the latest' }).click();
+  await expect(b.getByText('Beach dinner (A)')).toBeVisible();
+
+  // 10-11. B has a half-filled add form; A revokes B. B can no longer read or write: the server says so and the page offers no controls.
+  await b.getByRole('button', { name: 'Add expense' }).click();
+  await b.getByLabel('Amount').fill('99');
+  await b.getByLabel('Description').fill('After revoke');
+  const bUid: string = (await b.evaluate(async () => (await (await fetch('/api/v1/auth/session', { credentials: 'same-origin' })).json()).data.uid));
+  const revoke = await command(a, 'v2RevokeAccess', { operationId: `rev-${stamp}`, groupId, targetUid: bUid });
+  expect(revoke.status).toBe(200);
+  await b.reload();
+  await expect(b.getByText('Your access to this group was removed.')).toBeVisible();
+  await expect(b.getByRole('button', { name: 'Add expense' })).toHaveCount(0);
+  const read = await b.evaluate(async (g) => { const r = await fetch(`/api/v1/groups/${g}/changes?since=0`, { credentials: 'same-origin' }); return { status: r.status, body: await r.text() }; }, groupId);
+  expect(read.status).toBeGreaterThanOrEqual(400);
+  expect(read.body).toContain('ACCESS_REVOKED');
+  // A write needs a valid body to get past validation, so the denial of a write is covered by the worker suite (revoked write rejected).
+
+  await ctxA.close();
+  await ctxB.close();
+});
+
+test('sign out, then Back does not restore the private page', async ({ page }) => {
+  await signIn(page, `c-${stamp}@e2e.test`);
+  await expect(page.getByRole('heading', { name: 'Your groups' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByText('Your groups will appear here once you sign in.')).toBeVisible();
+  await page.goBack().catch(() => undefined);
+  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+});

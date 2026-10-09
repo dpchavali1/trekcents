@@ -20,9 +20,48 @@ jobs:
           cache-dependency-path: |
             trekcents/package-lock.json
             trekcents/worker/package-lock.json
+            trekcents/web/package-lock.json
       - run: npm ci
       - run: npm ci --prefix worker
+      - run: npm ci --prefix web
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - run: npm run typecheck --prefix worker
       - run: npm test --prefix worker
+      - run: npm run typecheck --prefix web
+      - run: npm test --prefix web
+      - run: npm run build --prefix web
+
+  # Spec 38/39: real browsers against the real Worker (local D1/R2, mock sign-in) served over local HTTPS.
+  e2e:
+    runs-on: ubuntu-latest
+    needs: app
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    defaults:
+      run:
+        working-directory: trekcents
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: trekcents/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            trekcents/worker/package-lock.json
+            trekcents/web/package-lock.json
+      - run: npm ci --prefix worker
+      - run: npm ci --prefix web
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        working-directory: trekcents/web
+      - run: npm run e2e -- --project=${{ matrix.browser }}
+        working-directory: trekcents/web
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-${{ matrix.browser }}
+          path: trekcents/web/test-results
+          retention-days: 7

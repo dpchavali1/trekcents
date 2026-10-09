@@ -1,4 +1,5 @@
 import type { CommandErrorCode, CommandErrorDetails } from '../../src/domain/commandErrors';
+import { errorName, log } from './log';
 
 // Same code names the Firebase functions used, so the client maps them unchanged.
 export type Status = 'invalid-argument' | 'unauthenticated' | 'permission-denied' | 'not-found' | 'already-exists'
@@ -21,6 +22,6 @@ export function errorResponse(e: unknown): Response {
   if (e instanceof AppError) {
     return Response.json({ error: { status: e.status, message: e.message, details: { code: e.code, ...e.extra } } }, { status: e.http });
   }
-  console.error('unhandled', e instanceof Error ? e.message : e);
+  log('unhandled', { name: errorName(e) });
   return Response.json({ error: { status: 'internal', message: 'Something went wrong.', details: {} } }, { status: 500 });
 }

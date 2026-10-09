@@ -7,6 +7,7 @@ import type { Env } from './env';
 import { commandError, errorResponse } from './errors';
 import { createExpense, deleteExpense, restoreExpense, updateExpense } from './expenses';
 import { getHistory } from './history';
+import { log } from './log';
 import { addParticipant, createGroup, linkSelf, revokeAccess, updateParticipant } from './groups';
 import { joinPage } from './joinPage';
 import { resolvePrincipal } from './webauth/principal';
@@ -45,7 +46,7 @@ export default {
     return route(request, env, ctx, url, false);
   },
   async scheduled(_event, env, ctx) {
-    ctx.waitUntil(cleanupReceipts(env, Date.now()).then((r) => console.log('receipt cleanup', JSON.stringify(r))));
+    ctx.waitUntil(cleanupReceipts(env, Date.now()).then((r) => log('receipt-cleanup', { ...r }, 'log')));
   },
 } satisfies ExportedHandler<Env>;
 

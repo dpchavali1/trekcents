@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ExpenseDoc, ReceiptDoc } from '../../../src/domain/schema';
+import { useDialog } from '../components/useDialog';
 import { t } from '../i18n';
 import { localReceipts, retryUpload, subscribeReceipts, viewReceipt } from './upload';
 
@@ -35,6 +36,8 @@ export function PhotoViewer({ groupId, expense, onClose }: { groupId: string; ex
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const box = useRef<HTMLElement>(null);
+  useDialog(box, onClose);
   useEffect(() => {
     let live: string | null = null, gone = false;
     viewReceipt(groupId, expense.receiptId!).then((u) => { if (gone) URL.revokeObjectURL(u); else { live = u; setUrl(u); } }, () => { if (!gone) setError(true); });
@@ -42,7 +45,7 @@ export function PhotoViewer({ groupId, expense, onClose }: { groupId: string; ex
     return () => { gone = true; if (live) URL.revokeObjectURL(live); };
   }, [groupId, expense.receiptId]);
   return (
-    <section className="card stack full" role="dialog" aria-modal="false" aria-labelledby="photo-title">
+    <section ref={box} className="card stack full" role="dialog" aria-modal="true" aria-labelledby="photo-title">
       <h3 id="photo-title" tabIndex={-1} ref={heading}>{t('Receipt for {0}', [expense.description])}</h3>
       {!url && !error && <p role="status">{t('Loading…')}</p>}
       {error && <p role="alert" className="error">{t('This photo is unavailable right now.')}</p>}

@@ -120,10 +120,12 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
               <ul className="list">{dash.transfers.map((x) => <li key={x.fromParticipantId + x.toParticipantId}>{t('{0} pays {1} {2}', [names.get(x.fromParticipantId) ?? '', names.get(x.toParticipantId) ?? '', money(x.amountMinor)])}</li>)}</ul>
             )}
             <h2>{t('People')}</h2>
+            <div className="scroll-x full" tabIndex={0} role="region" aria-label={t('People')}>
             <table>
               <thead><tr><th scope="col">{t('Person')}</th><th scope="col">{t('Paid')}</th><th scope="col">{t('Share')}</th><th scope="col">{t('Balance')}</th></tr></thead>
               <tbody>{dash.people.map((p) => <tr key={p.participantId}><th scope="row">{p.name}</th><td>{money(p.totals.paidMinor)}</td><td>{money(p.totals.shareMinor)}</td><td>{money(p.totals.balanceMinor)}</td></tr>)}</tbody>
             </table>
+            </div>
             <h2>{t('By category')}</h2>
             <ul className="list">{dash.categories.map((c) => <li key={c.categoryId}>{c.label}: {money(c.minor)}</li>)}</ul>
           </>
@@ -133,7 +135,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
       <section className="card stack full" aria-label={t('Expenses')}>
         <h2>{t('Expenses')}</h2>
         {notice && <p role="status">{notice}</p>}
-        {canWrite && editing === null && <button type="button" className="btn" onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')}</button>}
+        {canWrite && <button type="button" className="btn" onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')}</button>}
         {editing !== null && dash !== 'ERROR' && (
           <ExpenseDialog key={editing === 'new' ? 'new' : editing.expenseId + editing.revision} groupId={groupId} snap={snap} uid={uid} expense={editing === 'new' ? null : editing}
             canDelete={canWrite} onDone={finish} onCancel={() => setEditing(null)} />
@@ -160,7 +162,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         <p aria-live="polite">{t('{0} expenses', [rows.length])}</p>
         {rows.length > 0 && (
           // Only the rows in view are mounted; the spacer keeps the scroll height of the full list.
-          <div className="vlist" style={{ height: Math.min(VIEWPORT, rows.length * ROW_HEIGHT) }} tabIndex={0} role="region" aria-label={t('Expense list')}
+          <div className="vlist full" style={{ height: Math.min(VIEWPORT, rows.length * ROW_HEIGHT) }} tabIndex={0} role="region" aria-label={t('Expense list')}
             onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
             <ul className="list" style={{ height: rows.length * ROW_HEIGHT, position: 'relative' }}>
               {rows.slice(range.start, range.end).map((e, i) => (

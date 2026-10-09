@@ -2,6 +2,7 @@
 import { b64url } from './crypto';
 import type { Env } from './env';
 import { commandError } from './errors';
+import { errorName, log } from './log';
 
 const enc = new TextEncoder();
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
@@ -61,7 +62,7 @@ async function sendOne(env: Env, sa: ServiceAccount, bearer: string, token: stri
       return 'ok';
     }
   }
-  console.error('push send failed', res.status);
+  log('push-send-failed', { status: res.status });
   return 'failed';
 }
 
@@ -73,7 +74,7 @@ async function sendAll(env: Env, sa: ServiceAccount, bearer: string, tokens: str
     const out = await Promise.allSettled(chunk.map((t) => sendOne(env, sa, bearer, t, msg)));
     out.forEach((r, j) => {
       if (r.status === 'fulfilled' && r.value === 'auth') authFailed.push(chunk[j]);
-      else if (r.status === 'rejected') console.error('push send error', r.reason instanceof Error ? r.reason.message : r.reason);
+      else if (r.status === 'rejected') log('push-send-error', { name: errorName(r.reason) });
     });
   }
   return authFailed;
@@ -91,7 +92,7 @@ export async function sendPush(env: Env, tokens: string[], msg: PushMessage, now
     }
   } catch (e) {
     cached = null;
-    console.error('push failed', e instanceof Error ? e.message : e);
+    log('push-failed', { name: errorName(e) });
   }
 }
 

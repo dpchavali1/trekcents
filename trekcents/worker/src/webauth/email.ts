@@ -14,7 +14,7 @@ export interface EmailSender { sendCode(to: string, code: string): Promise<void>
 /** Dev/test sender: keeps codes in memory and prints nothing. Only reachable when WEB_AUTH_MODE=mock. */
 export const outbox: { to: string; code: string }[] = [];
 export const consoleSender: EmailSender = {
-  async sendCode(to, code) { outbox.push({ to, code }); console.log(`[dev email] code for ${to}: ${code}`); },
+  async sendCode(to, code) { outbox.push({ to, code }); },
 };
 
 /** Live sending is an OWNER decision (D3). Until a provider is wired, live mode sends nothing. */

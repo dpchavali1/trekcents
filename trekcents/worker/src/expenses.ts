@@ -12,6 +12,7 @@ import {
 import { participantDoc, type GroupRow, type ParticipantRow } from './docs';
 import type { Env } from './env';
 import { commandError } from './errors';
+import { errorName, log } from './log';
 import { sendPush, uidTokens } from './push';
 
 type Defer = (p: Promise<unknown>) => void;
@@ -90,7 +91,7 @@ async function notifyExpense(env: Env, groupId: string, actorUid: string, doc: E
 }
 
 function pushAfter(env: Env, groupId: string, uid: string, doc: ExpenseDoc, kind: keyof typeof PUSH_BODY, now: number, defer?: Defer) {
-  const task = notifyExpense(env, groupId, uid, doc, kind, now).catch((e) => console.error('expense push failed', e instanceof Error ? e.message : e));
+  const task = notifyExpense(env, groupId, uid, doc, kind, now).catch((e) => log('expense-push-failed', { name: errorName(e) }));
   if (defer) defer(task); else return task;
 }
 

@@ -20,5 +20,5 @@ export default defineConfig({
   resolve: { alias: { '@shared': shared } },
   server: { fs: { allow: ['..'] }, proxy: { '/v1': 'http://localhost:8787', '/api': 'http://localhost:8787' } },
   build: { sourcemap: false, target: 'es2022' },
-  test: { environment: 'jsdom', setupFiles: ['./test/setup.ts'], css: false },
+  test: { environment: 'jsdom', setupFiles: ['./test/setup.ts'], css: false, include: ['test/**/*.test.{ts,tsx}'] },
 });

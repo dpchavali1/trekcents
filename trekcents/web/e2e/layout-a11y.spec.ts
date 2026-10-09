@@ -1,0 +1,51 @@
+import { createRequire } from 'node:module';
+import { expect, test, type Page } from '@playwright/test';
+
+// Real layout and colour contrast, which the jsdom axe tests cannot check.
+const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
+const stamp = Date.now().toString(36);
+
+async function serious(page: Page) {
+  await page.addScriptTag({ path: axePath });
+  return page.evaluate(async () => {
+    const res = await (window as any).axe.run(document.body);
+    return res.violations.filter((v: any) => v.impact === 'serious' || v.impact === 'critical').map((v: any) => `${v.id}: ${v.nodes[0]?.html?.slice(0, 120)}`);
+  });
+}
+const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+for (const mode of ['light', 'dark'] as const) {
+  test(`320px, ${mode}: no horizontal scroll and no serious axe violations on every main screen`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 320, height: 640 }, colorScheme: mode, bypassCSP: true });
+    const page = await ctx.newPage();
+    await page.goto('/sign-in');
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    expect(await noSideScroll(page)).toBe(true);
+    expect(await serious(page)).toEqual([]);
+
+    await page.goto(`/api/v1/auth/google/start?mockEmail=l-${mode}-${stamp}@e2e.test&returnTo=/`);
+    await expect(page.getByRole('heading', { name: 'Your groups' })).toBeVisible();
+    await page.getByLabel('Group name').fill('Layout trip with a rather long group name to force wrapping');
+    await page.getByLabel('Your name in this group').fill('Asha');
+    await page.getByRole('button', { name: 'Create group' }).click();
+    await page.getByRole('link', { name: /Layout trip/ }).click();
+    await expect(page.getByRole('button', { name: 'Add expense' })).toBeVisible();
+    expect(await noSideScroll(page)).toBe(true);
+    expect(await serious(page)).toEqual([]);
+
+    await page.getByRole('button', { name: 'Add expense' }).click();
+    await page.getByLabel('Amount').fill('1234.5');
+    await page.getByLabel('Description').fill('A very long description that must wrap rather than push the page sideways');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    expect(await noSideScroll(page)).toBe(true);
+    expect(await serious(page)).toEqual([]);
+
+    await page.getByRole('button', { name: /^Edit / }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    expect(await noSideScroll(page)).toBe(true);
+    expect(await serious(page)).toEqual([]);
+    await ctx.close();
+  });
+}
