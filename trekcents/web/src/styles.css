@@ -24,3 +24,8 @@ input { min-height: 48px; padding: 0 var(--space-md); border: 1px solid var(--li
 .btn.secondary { background: var(--surface2); color: var(--ink); border: 1px solid var(--line); }
 .link { background: none; border: 0; padding: var(--space-sm) 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; min-height: 44px; }
 .error { color: var(--bad); font-weight: 600; }
+.vlist { overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.vlist ul { margin: 0; padding: 0; list-style: none; }
+.vrow { position: absolute; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; gap: var(--space-md); padding: 0 var(--space-md); border-bottom: 1px solid var(--line); box-sizing: border-box; overflow: hidden; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: var(--space-xs) var(--space-sm); font-variant-numeric: tabular-nums; }

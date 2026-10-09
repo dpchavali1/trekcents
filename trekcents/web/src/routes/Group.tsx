@@ -1,0 +1,151 @@
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Link, useParams } from 'react-router';
+import { BUILT_IN_CATEGORIES } from '../../../src/domain/categories';
+import { formatMoney } from '../../../src/domain/money';
+import { useSession } from '../auth/session';
+import { buildDashboard, filterExpenses, liveExpenses, NO_FILTERS, visibleRange, type Filters } from '../groups/dashboard';
+import { getStore } from '../groups/store';
+import { t, useLanguage } from '../i18n';
+
+const POLL_MS = 5_000;
+const MAX_BACKOFF_MS = 60_000;
+export const ROW_HEIGHT = 64;
+export const VIEWPORT = 480;
+
+/** One timer per page: 5 s while visible, paused while hidden, immediate on focus/online, jittered backoff on failure. */
+function usePolling(sync: () => Promise<void>, enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return;
+    let timer: ReturnType<typeof setTimeout> | undefined, failures = 0, stopped = false;
+    const schedule = () => {
+      if (stopped) return;
+      const base = failures ? Math.min(MAX_BACKOFF_MS, POLL_MS * 2 ** failures) : POLL_MS;
+      timer = setTimeout(() => void tick(), base * (0.8 + Math.random() * 0.4));
+    };
+    const tick = async () => {
+      clearTimeout(timer);
+      if (document.visibilityState === 'visible') {
+        try { await sync(); failures = 0; } catch { failures += 1; }
+      }
+      schedule();
+    };
+    const now = () => void tick();
+    void tick();
+    addEventListener('focus', now); addEventListener('online', now); document.addEventListener('visibilitychange', now);
+    return () => {
+      stopped = true; clearTimeout(timer);
+      removeEventListener('focus', now); removeEventListener('online', now); document.removeEventListener('visibilitychange', now);
+    };
+  }, [sync, enabled]);
+}
+
+export function Group() {
+  useLanguage();
+  const { groupId = '' } = useParams();
+  const { state } = useSession();
+  const uid = state.status === 'in' ? state.session.uid : null;
+  if (state.status === 'loading') return <p aria-live="polite">{t('Loading…')}</p>;
+  if (!uid) {
+    return (
+      <section className="card stack">
+        <p>{t('Sign in to see this group.')}</p>
+        <Link className="btn" to="/sign-in">{t('Sign in')}</Link>
+      </section>
+    );
+  }
+  return <GroupView uid={uid} groupId={groupId} />;
+}
+
+function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
+  const store = useMemo(() => getStore(uid, groupId), [uid, groupId]);
+  const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const sync = useCallback(() => store.sync(), [store]);
+  usePolling(sync, snap.status !== 'REVOKED');
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [scrollTop, setScrollTop] = useState(0);
+
+  const dash = useMemo(() => buildDashboard(snap, uid), [snap, uid]);
+  const names = useMemo(() => new Map(snap.participants.map((p) => [p.participantId, p.displayName])), [snap.participants]);
+  const rows = useMemo(() => filterExpenses(liveExpenses(snap), filters), [snap, filters]);
+  const catLabels = useMemo(() => {
+    const m = new Map<string, string>(BUILT_IN_CATEGORIES.map((c) => [c.id, c.label]));
+    for (const c of snap.categories) m.set(c.categoryId, c.label);
+    return m;
+  }, [snap.categories]);
+
+  if (snap.status === 'REVOKED') {
+    return <section className="card stack"><p role="alert">{t('Your access to this group was removed.')}</p><Link className="btn" to="/">{t('Back to groups')}</Link></section>;
+  }
+  const g = snap.group;
+  if (!g) return <p aria-live="polite">{t('Loading…')}</p>;
+  const money = (n: number) => formatMoney(n, g.groupCurrencyCode);
+  const range = visibleRange(rows.length, scrollTop, VIEWPORT, ROW_HEIGHT);
+
+  return (
+    <div className="stack full">
+      <section className="card stack full">
+        <Link to="/">{t('Back to groups')}</Link>
+        <h1>{g.name}</h1>
+        {snap.status === 'PARTIAL' && <p role="status">{t('Loading all expenses… totals appear when everything has loaded.')}</p>}
+        {snap.status === 'REFRESHING' && <p role="status">{t('Refreshing…')}</p>}
+        {snap.status === 'OFFLINE_STALE' && <p role="status">{t('Could not refresh. Showing what was last loaded.')}</p>}
+        {dash === 'ERROR' && <p role="alert" className="error">{t('Could not work out the totals for this group.')}</p>}
+        {dash && dash !== 'ERROR' && (
+          <>
+            <p><span>{t('Group total')}</span> <strong>{money(dash.totalMinor)}</strong></p>
+            {dash.you
+              ? <p><span>{t('Your position')}</span> <strong>{dash.you.balanceMinor >= 0 ? t('You get back {0}', [money(dash.you.balanceMinor)]) : t('You owe {0}', [money(-dash.you.balanceMinor)])}</strong></p>
+              : <p>{t('Your account is not linked to a person in this group, so no balance is shown.')}</p>}
+            <h2>{t('Settle up')}</h2>
+            {dash.transfers.length === 0 ? <p>{t('Everyone is settled up.')}</p> : (
+              <ul className="list">{dash.transfers.map((x) => <li key={x.fromParticipantId + x.toParticipantId}>{t('{0} pays {1} {2}', [names.get(x.fromParticipantId) ?? '', names.get(x.toParticipantId) ?? '', money(x.amountMinor)])}</li>)}</ul>
+            )}
+            <h2>{t('People')}</h2>
+            <table>
+              <thead><tr><th scope="col">{t('Person')}</th><th scope="col">{t('Paid')}</th><th scope="col">{t('Share')}</th><th scope="col">{t('Balance')}</th></tr></thead>
+              <tbody>{dash.people.map((p) => <tr key={p.participantId}><th scope="row">{p.name}</th><td>{money(p.totals.paidMinor)}</td><td>{money(p.totals.shareMinor)}</td><td>{money(p.totals.balanceMinor)}</td></tr>)}</tbody>
+            </table>
+            <h2>{t('By category')}</h2>
+            <ul className="list">{dash.categories.map((c) => <li key={c.categoryId}>{c.label}: {money(c.minor)}</li>)}</ul>
+          </>
+        )}
+      </section>
+
+      <section className="card stack full" aria-label={t('Expenses')}>
+        <h2>{t('Expenses')}</h2>
+        <div className="stack">
+          <label className="field">{t('Search')}
+            <input type="search" value={filters.text} onChange={(e) => { setFilters({ ...filters, text: e.target.value }); setScrollTop(0); }} />
+          </label>
+          <label className="field">{t('Category')}
+            <select value={filters.categoryId} onChange={(e) => { setFilters({ ...filters, categoryId: e.target.value }); setScrollTop(0); }}>
+              <option value="">{t('All categories')}</option>
+              {[...catLabels].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+          <label className="field">{t('Paid by')}
+            <select value={filters.payerId} onChange={(e) => { setFilters({ ...filters, payerId: e.target.value }); setScrollTop(0); }}>
+              <option value="">{t('Anyone')}</option>
+              {snap.participants.map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}</option>)}
+            </select>
+          </label>
+        </div>
+        <p aria-live="polite">{t('{0} expenses', [rows.length])}</p>
+        {rows.length > 0 && (
+          // Only the rows in view are mounted; the spacer keeps the scroll height of the full list.
+          <div className="vlist" style={{ height: Math.min(VIEWPORT, rows.length * ROW_HEIGHT) }} tabIndex={0} role="region" aria-label={t('Expense list')}
+            onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
+            <ul className="list" style={{ height: rows.length * ROW_HEIGHT, position: 'relative' }}>
+              {rows.slice(range.start, range.end).map((e, i) => (
+                <li key={e.expenseId} className="vrow" style={{ top: (range.start + i) * ROW_HEIGHT, height: ROW_HEIGHT }}>
+                  <span><strong>{e.description}</strong><br /><small>{e.expenseDate} · {names.get(e.payerParticipantId) ?? ''} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small></span>
+                  <span>{money(e.convertedGroupAmountMinor)}{e.originalCurrencyCode !== g.groupCurrencyCode && <><br /><small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small></>}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

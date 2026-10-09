@@ -1,0 +1,124 @@
+import type { CategoryDoc, ExpenseDoc, GroupDoc, ParticipantDoc } from '../../../src/domain/schema';
+import { FEED_PAGE_LIMIT, type FeedItem, type FeedPage } from '../../../src/domain/apiContract';
+import { request } from '../auth/api';
+
+/**
+ * LOADING: nothing yet. PARTIAL: some pages applied, hydration not finished (totals must not be shown).
+ * COMPLETE: every page up to hasMore=false applied. REFRESHING: complete once, re-reading from 0.
+ * OFFLINE_STALE: complete once, latest poll failed. REVOKED: server said 403, data dropped.
+ */
+export type Completeness = 'LOADING' | 'PARTIAL' | 'COMPLETE' | 'REFRESHING' | 'OFFLINE_STALE' | 'REVOKED';
+
+export interface GroupSnapshot {
+  status: Completeness;
+  group: GroupDoc | null;
+  participants: ParticipantDoc[];
+  expenses: ExpenseDoc[]; // live and tombstoned; callers filter
+  categories: CategoryDoc[];
+}
+
+export type FetchPage = (groupId: string, since: number, limit: number) => Promise<FeedPage>;
+export const fetchPage: FetchPage = (groupId, since, limit) =>
+  request<FeedPage>('GET', `/v1/groups/${encodeURIComponent(groupId)}/changes?since=${since}&limit=${limit}`);
+
+interface Rev { revision: number }
+// An older revision never replaces a newer one, so a replayed page is harmless.
+function put<T extends Rev>(m: Map<string, T>, id: string, doc: T) {
+  const prev = m.get(id);
+  if (!prev || doc.revision >= prev.revision) m.set(id, doc);
+}
+
+export class GroupStore {
+  private cursor = 0;
+  private group: GroupDoc | null = null;
+  private participants = new Map<string, ParticipantDoc>();
+  private expenses = new Map<string, ExpenseDoc>();
+  private categories = new Map<string, CategoryDoc>();
+  private status: Completeness = 'LOADING';
+  private everComplete = false;
+  private running: Promise<void> | null = null;
+  private listeners = new Set<() => void>();
+  private snap: GroupSnapshot;
+
+  constructor(readonly groupId: string, private readonly fetch: FetchPage = fetchPage) { this.snap = this.build(); }
+
+  getSnapshot = () => this.snap;
+  subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
+
+  private build(): GroupSnapshot {
+    return {
+      status: this.status, group: this.group, participants: [...this.participants.values()],
+      expenses: [...this.expenses.values()], categories: [...this.categories.values()],
+    };
+  }
+  private publish() { this.snap = this.build(); this.listeners.forEach((fn) => fn()); }
+
+  private apply(i: FeedItem) {
+    switch (i.entityType) {
+      case 'group': this.group = i.doc as GroupDoc; break;
+      case 'participant': { const d = i.doc as ParticipantDoc; put(this.participants, d.participantId, d); break; }
+      case 'expense': { const d = i.doc as ExpenseDoc; put(this.expenses, d.expenseId, d); break; }
+      case 'category': { const d = i.doc as CategoryDoc; put(this.categories, d.categoryId, d); break; }
+      default: break; // receipts, overrides and newer entities are not needed to read a group
+    }
+  }
+
+  private reset() {
+    this.cursor = 0; this.group = null;
+    this.participants.clear(); this.expenses.clear(); this.categories.clear();
+  }
+
+  /** Loop pages from the cursor until hasMore=false. Returns false if the cursor misbehaved. */
+  private async drain(): Promise<boolean> {
+    for (;;) {
+      const since = this.cursor;
+      const page = await this.fetch(this.groupId, since, FEED_PAGE_LIMIT);
+      if (page.nextSeq < since) return false; // cursor went backwards: the server's sequence is not ours
+      for (const i of page.items) this.apply(i);
+      this.cursor = page.nextSeq;
+      if (!page.hasMore) return true;
+      if (page.nextSeq === since) return false; // asked for more but made no progress
+      if (this.status === 'LOADING') this.status = 'PARTIAL';
+      this.publish();
+    }
+  }
+
+  /** One sync cycle: hydrate from 0 the first time, then read from the cursor. Calls are coalesced. */
+  sync(): Promise<void> {
+    return (this.running ??= this.run().finally(() => { this.running = null; }));
+  }
+
+  private async run() {
+    try {
+      if (!(await this.drain())) await this.rehydrate();
+      this.status = 'COMPLETE'; this.everComplete = true;
+    } catch (e) {
+      if ((e as { status?: number } | null)?.status === 403) { this.reset(); this.status = 'REVOKED'; this.everComplete = false; }
+      else {
+        this.status = this.everComplete ? 'OFFLINE_STALE' : this.group ? 'PARTIAL' : 'LOADING';
+        this.publish();
+        throw e;
+      }
+    }
+    this.publish();
+  }
+
+  private async rehydrate() {
+    // Keep what is on screen but mark it, then rebuild from scratch; a second bad cursor is a real error.
+    this.status = this.everComplete ? 'REFRESHING' : 'PARTIAL';
+    this.publish();
+    this.reset();
+    this.everComplete = false;
+    if (!(await this.drain())) throw { status: 0, code: 'BAD_CURSOR' };
+  }
+}
+
+// One store per signed-in uid and group, in memory only (no group cache on disk in V1).
+const stores = new Map<string, GroupStore>();
+export function getStore(uid: string, groupId: string, fetch?: FetchPage): GroupStore {
+  const key = `${uid}:${groupId}`;
+  let s = stores.get(key);
+  if (!s) { s = new GroupStore(groupId, fetch); stores.set(key, s); }
+  return s;
+}
+export const clearStores = () => stores.clear();

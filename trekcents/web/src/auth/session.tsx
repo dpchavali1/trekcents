@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { clearStores } from '../groups/store';
 import { getSession, logoutRequest, setCsrf, type SessionInfo } from './api';
 
 type State = { status: 'loading' } | { status: 'out' } | { status: 'in'; session: SessionInfo };
@@ -22,7 +23,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const clearLocal = useCallback(() => { setCsrf(null); setState({ status: 'out' }); }, []);
+  const clearLocal = useCallback(() => { setCsrf(null); clearStores(); setState({ status: 'out' }); }, []);
 
   const signOut = useCallback(async () => {
     try { await logoutRequest(); } catch { /* the cookie is cleared server-side on success; local state is cleared either way */ }

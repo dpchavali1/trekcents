@@ -44,7 +44,7 @@ describe('i18n', () => {
     for (const [key, v] of Object.entries(webResources)) {
       expect(v.hi.trim(), key).not.toBe('');
       expect(v.te.trim(), key).not.toBe('');
-      for (const lang of ['hi', 'te'] as const) { setLanguage(lang); expect(t(key, ['X'])).toBe(v[lang].replace('{0}', 'X')); }
+      for (const lang of ['hi', 'te'] as const) { setLanguage(lang); expect(t(key, ['X', 'X', 'X'])).toBe(v[lang].replace(/\{\d+\}/g, 'X')); }
     }
   });
   it('falls back to the shared mobile strings', () => {

@@ -11,7 +11,7 @@ const CURRENCIES = [...PINNED_CURRENCIES, ...allCurrencyCodes().filter((c) => !(
 function GroupRow({ g }: { g: GroupSummary }) {
   return (
     <li className="card stack">
-      <strong>{g.group.name}</strong>
+      <strong><Link to={`/groups/${encodeURIComponent(g.groupId)}`}>{g.group.name}</Link></strong>
       <span>{t('{0} people', [g.members])} · {g.role}</span>
     </li>
   );
