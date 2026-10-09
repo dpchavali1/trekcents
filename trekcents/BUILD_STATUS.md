@@ -1,3 +1,12 @@
+# TrekCents internal Android APK — rebuilt October 9, 2026 (tappable https invite links)
+
+Built from `1edd200` (same command and production URL) and installed with `adb install -r`. SHA-256 `99d2f6d2ef1d4b823c7a33e3f48b72c2c75b78d477c79b8d71cd190543d2253f`.
+
+- Invites are now shared as `https://trekcents-api.trekcents-contact.workers.dev/join/<token>`, which chat apps make tappable. The worker's `/join/<token>` page opens `trekcents://join/<token>` (an `intent:` URL on Android) and shows the link to paste if the app is missing. Worker version `1f9fc644-335d-46ab-862b-d12e7192aba5`.
+- On-device check: opening such a link in Chrome on the SM-S948U1 opened TrekCents' Join sheet and requested the preview (a fake token, so `INVITE_INVALID` was shown as expected). Tapping a link inside WhatsApp itself is not yet tested.
+
+---- Previous build (kept for history) ----
+
 # TrekCents internal Android APK — rebuilt October 9, 2026 (invite preview)
 
 Built from `6be80e9` with the same command and production URL as the entry below, and installed with `adb install -r`. SHA-256 `6c4abcc5dfeb86ecb1afbb996020781e1bc9511b4cc81362125b67389acae836`, approximately 64 MB.
