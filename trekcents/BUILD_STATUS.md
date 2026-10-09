@@ -1,3 +1,12 @@
+# TrekCents internal Android APK — rebuilt October 9, 2026 (invite preview)
+
+Built from `6be80e9` with the same command and production URL as the entry below, and installed with `adb install -r`. SHA-256 `6c4abcc5dfeb86ecb1afbb996020781e1bc9511b4cc81362125b67389acae836`, approximately 64 MB.
+
+- New: opening an invite link shows the group name, people count, inviter and expiry before **Join**.
+- Production worker deployed with `v2PreviewInvite` (version `7b7cf053-b28e-4639-a5ee-d77d2cbaf883`, no migration). A smoke call with a fake token returned `INVITE_INVALID`. The real link-to-preview-to-join flow has not been tried between two phones yet.
+
+---- Previous build (kept for history) ----
+
 # TrekCents internal Android APK — rebuilt October 9, 2026 (production cloud, premium UI pass 1)
 
 Built locally from `23f630f` (branch `feat/premium-ui-1`) with Node 22 and Java 17, reusing the existing generated `android/` (no new `expo prebuild`). Installed with `adb install -r` over the existing app on the Samsung SM-S948U1; local data kept.
