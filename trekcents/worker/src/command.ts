@@ -80,6 +80,9 @@ export const RATES = {
   createInvite: { name: 'createInvite', limit: 30, windowMs: 24 * 3600_000 },
   joinPerUid: { name: 'join', limit: 10, windowMs: 3600_000 },
   joinPerIp: { name: 'joinIp', limit: 30, windowMs: 3600_000 },
+  // Separate from joins so looking at a link never uses up the right to join it.
+  previewPerUid: { name: 'preview', limit: 30, windowMs: 3600_000 },
+  previewPerIp: { name: 'previewIp', limit: 60, windowMs: 3600_000 },
   receiptUpload: { name: 'receiptUpload', limit: 120, windowMs: 3600_000 },
 } as const;
 export interface RateRule { name: string; limit: number; windowMs: number }

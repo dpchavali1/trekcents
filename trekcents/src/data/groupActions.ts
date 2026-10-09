@@ -17,9 +17,20 @@ import type { DataDeps } from './sql';
 export const GROUP_CALLABLES = {
   create: 'v2CreateGroup',
   invite: 'v2CreateInvite',
+  preview: 'v2PreviewInvite',
   redeem: 'v2RedeemInvite',
   redeemLegacy: 'v2RedeemLegacyCode',
 } as const;
+
+// What an invite link is for, shown before joining.
+export interface InvitePreview {
+  groupName: string;
+  peopleCount: number;
+  invitedBy: string | null;
+  role: Role;
+  expiresAt: number;
+  alreadyMember: boolean;
+}
 
 export interface CreateGroupDraft {
   operationId: string;
@@ -116,6 +127,12 @@ export function createGroupActions(d: GroupActionDeps) {
         await joined(uid, req.groupId, 'owner');
         return { uid, groupId: req.groupId };
       });
+    },
+
+    async previewInvite(token: string): Promise<CloudResult<InvitePreview>> {
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => (await call(GROUP_CALLABLES.preview, { token })) as InvitePreview);
     },
 
     async redeemInvite(token: string): Promise<CloudResult<{ uid: string; groupId: string }>> {

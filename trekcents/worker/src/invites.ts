@@ -101,6 +101,37 @@ async function pushJoin(res: JoinResult, env: Env, uid: string, now: number, def
   if (defer) defer(task); else await task;
 }
 
+export interface InvitePreview {
+  groupName: string; peopleCount: number; invitedBy: string | null; role: Role; expiresAt: number; alreadyMember: boolean;
+}
+
+// What a link is for, before joining: holding the token already lets you join, so showing the
+// group's name to its holder reveals nothing more. Fails exactly when redeeming would (INVITE_INVALID).
+export async function previewInvite(env: Env, uid: string, data: unknown, now: number, ip = ''): Promise<InvitePreview> {
+  const db = env.DB;
+  const { token } = parse(parseRedeemInvite, data);
+  await consumeRate(db, RATES.previewPerUid, uid, now);
+  if (ip) await consumeRate(db, RATES.previewPerIp, ip, now);
+  const inv = await db.prepare('SELECT * FROM invites WHERE token_hash = ?').bind(await sha256Hex(token)).first<InviteRow>();
+  if (!inv) throw invalid();
+  const [prev, issuer, group, people, inviter] = await Promise.all([
+    accessOf(db, inv.group_id, uid),
+    accessOf(db, inv.group_id, inv.created_by),
+    db.prepare('SELECT name FROM groups WHERE group_id = ?').bind(inv.group_id).first<{ name: string }>(),
+    db.prepare('SELECT COUNT(*) AS n FROM participants WHERE group_id = ? AND is_active = 1').bind(inv.group_id).first<{ n: number }>(),
+    db.prepare(`SELECT p.display_name FROM access a JOIN participants p ON p.group_id = a.group_id AND p.participant_id = a.linked_participant_id
+        WHERE a.group_id = ? AND a.uid = ?`).bind(inv.group_id, inv.created_by).first<{ display_name: string }>(),
+  ]);
+  if (!group) throw invalid();
+  const alreadyMember = prev != null && prev.revoked_at == null;
+  const usable = inv.revoked_at == null && inv.expires_at > now && inv.uses < inv.max_uses && issuer != null && issuer.revoked_at == null;
+  if (!alreadyMember && !usable) throw invalid();
+  return {
+    groupName: group.name, peopleCount: people?.n ?? 0, invitedBy: inviter?.display_name ?? null,
+    role: alreadyMember ? (prev.role as Role) : inv.role, expiresAt: inv.expires_at, alreadyMember,
+  };
+}
+
 export async function redeemInvite(env: Env, uid: string, data: unknown, now: number, ip = '', _origin = '', defer?: Defer): Promise<JoinResult> {
   const db = env.DB;
   const { token } = parse(parseRedeemInvite, data);

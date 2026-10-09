@@ -294,6 +294,46 @@ describe('invites (spec 3.4, AT-023)', () => {
   });
 });
 
+describe('invite preview', () => {
+  it('names the group, its people and the inviter without joining or using a slot', async () => {
+    const { alice, g } = await trip(); const bob = await user(); const inv = await invite(alice, g, { maxUses: 1 });
+    const r = await call(bob, 'v2PreviewInvite', { token: inv.token });
+    expect(r.data).toEqual({ groupName: 'Goa Weekend', peopleCount: 3, invitedBy: 'Asha', role: 'editor', expiresAt: inv.expiresAt, alreadyMember: false });
+    expect(await rows('SELECT 1 FROM access WHERE group_id = ? AND uid = ?', g, bob.uid)).toHaveLength(0);
+    expect((await rows('SELECT uses FROM invites WHERE invite_id = ?', inv.inviteId))[0].uses).toBe(0);
+    expect((await call(bob, 'v2RedeemInvite', { token: inv.token })).status).toBe(200);
+  });
+
+  it('an inviter with no linked person shows as unknown; a member sees alreadyMember', async () => {
+    const { alice, g } = await trip(); const ed = await join(alice, g);
+    const inv = await invite(ed, g);
+    expect((await call(await user(), 'v2PreviewInvite', { token: inv.token })).data).toMatchObject({ invitedBy: null, alreadyMember: false });
+    expect((await call(alice, 'v2PreviewInvite', { token: inv.token })).data).toMatchObject({ role: 'owner', alreadyMember: true });
+  });
+
+  it('fails with INVITE_INVALID wherever redeeming would', async () => {
+    const { alice, g } = await trip(); const eve = await user();
+    const expired = await invite(alice, g);
+    await env.DB.prepare('UPDATE invites SET expires_at = 1 WHERE invite_id = ?').bind(expired.inviteId).run();
+    const revoked = await invite(alice, g);
+    await call(alice, 'v2RevokeInvite', { groupId: g, inviteId: revoked.inviteId });
+    const once = await invite(alice, g, { maxUses: 1 });
+    await call(await user(), 'v2RedeemInvite', { token: once.token });
+    for (const t of ['D'.repeat(22), expired.token, revoked.token, once.token]) {
+      expect((await call(eve, 'v2PreviewInvite', { token: t })).code).toBe('INVITE_INVALID');
+    }
+    expect((await call(null, 'v2PreviewInvite', { token: 'D'.repeat(22) })).code).toBe('AUTH_REQUIRED');
+    expect((await call(eve, 'v2PreviewInvite', { token: 'short' })).code).toBe('INVALID_ARGUMENT');
+  });
+
+  it('is rate limited on its own budget, leaving joins untouched', async () => {
+    const { alice, g } = await trip(); const bob = await user(); const inv = await invite(alice, g);
+    for (let i = 0; i < 30; i++) await call(bob, 'v2PreviewInvite', { token: 'E'.repeat(22) });
+    expect((await call(bob, 'v2PreviewInvite', { token: inv.token })).code).toBe('RATE_LIMITED');
+    expect((await call(bob, 'v2RedeemInvite', { token: inv.token })).status).toBe(200);
+  });
+});
+
 describe('AT-043: one legacy code, two claimants', () => {
   it('both get editor, nobody gets owner, both claims are audited', async () => {
     const { g } = await trip();

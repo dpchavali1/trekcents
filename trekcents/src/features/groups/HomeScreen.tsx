@@ -129,7 +129,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
       </ScrollView>
 
       <CreateGroupSheet visible={open.kind === 'create'} onClose={close} onCreated={openGroup} />
-      <JoinSheet visible={open.kind === 'join'} initialText={open.kind === 'join' ? open.text : undefined} onClose={close} onJoined={openGroup} />
+      <JoinSheet key={open.kind === 'join' ? `join:${open.text ?? ''}` : 'join'} visible={open.kind === 'join'} initialText={open.kind === 'join' ? open.text : undefined} onClose={close} onJoined={openGroup} />
 
       {open.kind === 'options' ? (
         <Sheet visible title={open.card.name} onClose={close} testID="group-options">
