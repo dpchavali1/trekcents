@@ -4,6 +4,7 @@ import { rememberMessage, errorMessage, tr, useLanguage } from '../../i18n/index
 import React, { useState } from 'react';
 import { ConfirmSheet } from '../../components/Sheet';
 import { ErrorText } from '../../components/ui';
+import { SAMPLE_UID, isSample } from '../../data/sample';
 import { useAppData } from '../app/AppData';
 import { plural } from '../format';
 
@@ -29,11 +30,13 @@ export function RemoveFromPhone({
   };
 
   async function remove(discardPending: boolean) {
-    if (!group || !app.uid) return;
+    // Sample and test groups belong to the reserved sample account, not to whoever is signed in (or nobody yet).
+    const uid = group && isSample(group.groupId) ? SAMPLE_UID : app.uid;
+    if (!group || !uid) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await app.groups.removeFromPhone(app.uid, group.groupId, { discardPending });
+      const r = await app.groups.removeFromPhone(uid, group.groupId, { discardPending });
       if (!r.ok) {
         setPending(r.pendingCount);
         return;
