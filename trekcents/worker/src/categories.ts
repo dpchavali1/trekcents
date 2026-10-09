@@ -5,7 +5,7 @@
 import { builtInCategories, MAX_CUSTOM_CATEGORIES, normalize, type Category } from '../../src/domain/categories';
 import { categoryLabelTaken, parseCategoryOverride, parseCreateCategory, parseUpdateCategory } from '../../src/domain/categoryCommands';
 import type { CategoryDoc, CategoryOverrideDoc } from '../../src/domain/schema';
-import { WRITE, requireAccess } from './access';
+import { WRITE, accessGuard, requireAccess } from './access';
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type Versioned,
 } from './command';
@@ -34,7 +34,7 @@ export async function createCategory(env: Env, uid: string, data: unknown, now: 
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'createCategory', request: req };
 
   return withRetry(async () => {
-    await requireAccess(db, uid, req.groupId, WRITE);
+    const me = await requireAccess(db, uid, req.groupId, WRITE);
     const begun = await beginOperation<Versioned<CategoryDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
     const seq = await groupSeq(db, req.groupId);
@@ -48,6 +48,7 @@ export async function createCategory(env: Env, uid: string, data: unknown, now: 
     const doc: CategoryDoc = { categoryId: req.categoryId, label: req.label, isBuiltIn: false, revision: 1, updatedAt: now, updatedByUid: uid, createdByUid: uid };
     const result: Versioned<CategoryDoc> = { revision: 1, doc };
     await db.batch([
+      accessGuard(db, req.groupId, uid, me.revision),
       db.prepare('INSERT INTO categories (group_id, category_id, label, label_norm, archived_at, doc_json, revision, updated_at, updated_by) VALUES (?, ?, ?, ?, NULL, ?, 1, ?, ?)')
         .bind(req.groupId, doc.categoryId, doc.label, normalize(doc.label), JSON.stringify(doc), now, uid),
       ...changeStmts(db, req.groupId, seq, [{ entityType: 'category', entityId: doc.categoryId, revision: 1 }]),
@@ -65,7 +66,7 @@ export async function updateCategory(env: Env, uid: string, data: unknown, now: 
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'updateCategory', request: req };
 
   return withRetry(async () => {
-    await requireAccess(db, uid, req.groupId, WRITE);
+    const me = await requireAccess(db, uid, req.groupId, WRITE);
     const begun = await beginOperation<Versioned<CategoryDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
     const seq = await groupSeq(db, req.groupId);
@@ -84,6 +85,7 @@ export async function updateCategory(env: Env, uid: string, data: unknown, now: 
     const result: Versioned<CategoryDoc> = { revision, doc: next };
     const catWhere = 'group_id = ? AND category_id = ?';
     const stmts: D1PreparedStatement[] = [
+      accessGuard(db, req.groupId, uid, me.revision),
       guardedBump(db, 'categories', 'revision', catWhere, cur.revision, revision, [req.groupId, cur.categoryId],
         'label = ?, label_norm = ?, archived_at = ?, doc_json = ?, updated_at = ?, updated_by = ?',
         [next.label, normalize(next.label), next.archivedAt ?? null, JSON.stringify(next), now, uid]),
@@ -135,7 +137,7 @@ export async function setCategoryOverride(env: Env, uid: string, data: unknown, 
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'setCategoryOverride', request: req };
 
   return withRetry(async () => {
-    await requireAccess(db, uid, req.groupId, WRITE);
+    const me = await requireAccess(db, uid, req.groupId, WRITE);
     const begun = await beginOperation<Versioned<CategoryOverrideDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
     const seq = await groupSeq(db, req.groupId);
@@ -155,6 +157,7 @@ export async function setCategoryOverride(env: Env, uid: string, data: unknown, 
     const doc: CategoryOverrideDoc = { overrideId: req.overrideId, phrase: req.phrase, categoryId: req.clear ? null : req.categoryId!, cleared: !!req.clear, revision, updatedAt: now, updatedByUid: uid };
     const result: Versioned<CategoryOverrideDoc> = { revision, doc };
     await db.batch([
+      accessGuard(db, req.groupId, uid, me.revision),
       cur
         ? guardedBump(db, 'category_overrides', 'revision', 'group_id = ? AND override_id = ?', cur.revision, revision, [req.groupId, req.overrideId],
           'doc_json = ?, updated_at = ?, updated_by = ?', [JSON.stringify(doc), now, uid])

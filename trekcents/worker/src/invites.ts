@@ -4,7 +4,7 @@ import {
   INVITE_LIMITS, parseCreateInvite, parseRedeemInvite, parseRedeemLegacyCode, parseRevokeInvite,
 } from '../../src/domain/groupCommands';
 import type { Role } from '../../src/domain/schema';
-import { WRITE, requireAccess } from './access';
+import { WRITE, accessGuard, requireAccess } from './access';
 import { RATES, auditStmt, consumeRate, guardedBump, parse, withRetry } from './command';
 import { randomToken, sha256Hex } from './crypto';
 import type { AccessRow } from './docs';
@@ -26,41 +26,47 @@ export async function createInvite(env: Env, uid: string, data: unknown, now: nu
   const db = env.DB;
   const req = parse(parseCreateInvite, data);
   await consumeRate(db, RATES.createInvite, uid, now);
-  const access = await requireAccess(db, uid, req.groupId, WRITE);
-  const bounds = INVITE_LIMITS[access.role === 'owner' ? 'owner' : 'editor'];
-  if (req.maxUses > bounds.maxUses || req.ttlHours > bounds.maxTtlHours) {
-    throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Invite exceeds what your role allows.');
-  }
-  // 128 bits from a CSPRNG; only its hash is stored.
-  const token = randomToken(16);
-  const inviteId = crypto.randomUUID();
-  const expiresAt = now + req.ttlHours * 3600_000;
-  await db.batch([
-    db.prepare(`INSERT INTO invites (invite_id, group_id, token_hash, role, created_by, created_at, expires_at, max_uses, uses)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`).bind(inviteId, req.groupId, await sha256Hex(token), req.role, uid, now, expiresAt, req.maxUses),
-    auditStmt(db, { groupId: req.groupId, type: 'INVITE_CREATED', actorUid: uid, at: now, subjectId: inviteId,
-      after: { role: req.role, maxUses: req.maxUses, expiresAt } }),
-  ]);
-  return { inviteId, token, role: req.role, expiresAt };
+  return withRetry(async () => {
+    const access = await requireAccess(db, uid, req.groupId, WRITE);
+    const bounds = INVITE_LIMITS[access.role === 'owner' ? 'owner' : 'editor'];
+    if (req.maxUses > bounds.maxUses || req.ttlHours > bounds.maxTtlHours) {
+      throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Invite exceeds what your role allows.');
+    }
+    // 128 bits from a CSPRNG; only its hash is stored.
+    const token = randomToken(16);
+    const inviteId = crypto.randomUUID();
+    const expiresAt = now + req.ttlHours * 3600_000;
+    await db.batch([
+      accessGuard(db, req.groupId, uid, access.revision),
+      db.prepare(`INSERT INTO invites (invite_id, group_id, token_hash, role, created_by, created_at, expires_at, max_uses, uses)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`).bind(inviteId, req.groupId, await sha256Hex(token), req.role, uid, now, expiresAt, req.maxUses),
+      auditStmt(db, { groupId: req.groupId, type: 'INVITE_CREATED', actorUid: uid, at: now, subjectId: inviteId,
+        after: { role: req.role, maxUses: req.maxUses, expiresAt } }),
+    ]);
+    return { inviteId, token, role: req.role, expiresAt };
+  });
 }
 
 // Owners may revoke any invite; editors only their own.
 export async function revokeInvite(env: Env, uid: string, data: unknown, now: number) {
   const db = env.DB;
   const req = parse(parseRevokeInvite, data);
-  const access = await requireAccess(db, uid, req.groupId, WRITE);
-  const inv = await db.prepare('SELECT * FROM invites WHERE invite_id = ? AND group_id = ?').bind(req.inviteId, req.groupId).first<InviteRow>();
-  if (!inv) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown invite.');
-  if (access.role !== 'owner' && inv.created_by !== uid) {
-    throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only the owner or the inviter can revoke.');
-  }
-  if (inv.revoked_at == null) {
-    await db.batch([
-      db.prepare('UPDATE invites SET revoked_at = ? WHERE invite_id = ? AND revoked_at IS NULL').bind(now, req.inviteId),
-      auditStmt(db, { groupId: req.groupId, type: 'INVITE_REVOKED', actorUid: uid, at: now, subjectId: req.inviteId }),
-    ]);
-  }
-  return { inviteId: req.inviteId };
+  return withRetry(async () => {
+    const access = await requireAccess(db, uid, req.groupId, WRITE);
+    const inv = await db.prepare('SELECT * FROM invites WHERE invite_id = ? AND group_id = ?').bind(req.inviteId, req.groupId).first<InviteRow>();
+    if (!inv) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown invite.');
+    if (access.role !== 'owner' && inv.created_by !== uid) {
+      throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only the owner or the inviter can revoke.');
+    }
+    if (inv.revoked_at == null) {
+      await db.batch([
+        accessGuard(db, req.groupId, uid, access.revision),
+        db.prepare('UPDATE invites SET revoked_at = ? WHERE invite_id = ? AND revoked_at IS NULL').bind(now, req.inviteId),
+        auditStmt(db, { groupId: req.groupId, type: 'INVITE_REVOKED', actorUid: uid, at: now, subjectId: req.inviteId }),
+      ]);
+    }
+    return { inviteId: req.inviteId };
+  });
 }
 
 async function limitJoins(db: D1Database, uid: string, ip: string, now: number) {
@@ -117,8 +123,13 @@ export async function redeemInvite(env: Env, uid: string, data: unknown, now: nu
       throw commandError('permission-denied', 'ACCESS_REVOKED', 'Access was removed.');
     }
     await db.batch([
+      // The inviter's removal ends their invites, even one being redeemed right now.
+      accessGuard(db, groupId, inv.created_by, issuer.revision),
       grant(db, groupId, uid, inv.role, now, prev, inv.created_by),
-      guardedBump(db, 'invites', 'uses', 'invite_id = ?', inv.uses, inv.uses + 1, [inv.invite_id]),
+      // Takes the slot only from the invite as checked: another redeem or a revoke since then aborts the batch,
+      // and the retry's reads see why.
+      db.prepare('UPDATE invites SET uses = CASE WHEN uses = ? AND revoked_at IS NULL THEN ? ELSE NULL END WHERE invite_id = ?')
+        .bind(inv.uses, inv.uses + 1, inv.invite_id),
       auditStmt(db, { groupId, type: 'ACCESS_GRANTED', actorUid: uid, at: now, subjectId: uid, after: { role: inv.role, inviteId: inv.invite_id } }),
     ]);
     return { groupId, role: inv.role, alreadyMember: false };

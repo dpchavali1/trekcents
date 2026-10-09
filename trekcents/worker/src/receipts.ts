@@ -7,7 +7,7 @@ import {
   parseIssueReceiptUpload, parseReceiptPath, receiptPath, type IssueReceiptUploadResult,
 } from '../../src/domain/receipts';
 import type { ExpenseDoc, ReceiptDoc } from '../../src/domain/schema';
-import { READ, WRITE, requireAccess } from './access';
+import { READ, WRITE, accessGuard, requireAccess } from './access';
 import { RATES, auditStmt, changeStmts, consumeRate, guardedBump, parse, withRetry } from './command';
 import { b64url, fromB64url, timingSafeEqual } from './crypto';
 import type { Env } from './env';
@@ -75,7 +75,7 @@ export async function issueReceiptUpload(env: Env, uid: string, data: unknown, n
   const key = receiptPath(req.groupId, req.receiptId);
 
   const out = await withRetry(async () => {
-    await requireAccess(db, uid, req.groupId, WRITE);
+    const me = await requireAccess(db, uid, req.groupId, WRITE);
     const seq = (await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(req.groupId).first<{ next_seq: number }>())!.next_seq;
     const expense = await db.prepare('SELECT doc_json FROM expenses WHERE group_id = ? AND expense_id = ?').bind(req.groupId, req.expenseId).first<{ doc_json: string }>();
     // The expense syncs first and names the receipt; that binds a receipt id to one expense in one group.
@@ -98,6 +98,7 @@ export async function issueReceiptUpload(env: Env, uid: string, data: unknown, n
       revision, updatedAt: now, updatedByUid: uid,
     };
     await db.batch([
+      accessGuard(db, req.groupId, uid, me.revision),
       cur
         ? guardedBump(db, 'receipts', 'revision', 'group_id = ? AND receipt_id = ?', cur.revision, revision, [req.groupId, req.receiptId],
           'status = ?, byte_size = ?, sha256 = ?, failure_code = NULL, doc_json = ?, updated_at = ?', ['PENDING', req.byteSize, req.sha256, JSON.stringify(doc), now])
@@ -144,6 +145,8 @@ async function readCapped(body: ReadableStream<Uint8Array> | null, max: number):
 
 export async function uploadReceipt(env: Env, request: Request, token: string, now: number): Promise<{ ok: true }> {
   const cap = await openCap(env, token, 'u', now);
+  // The token outlives a removal by up to its TTL, so who may upload is decided now, not at issue.
+  await requireAccess(env.DB, cap.u, cap.g, WRITE);
   const key = receiptPath(cap.g, cap.r);
   const row = await loadReceipt(env.DB, cap.g, cap.r);
   if (!row || row.status !== 'PENDING' || row.sha256 !== cap.h || row.byte_size !== cap.s) {
@@ -176,6 +179,7 @@ export async function uploadReceipt(env: Env, request: Request, token: string, n
 
 export async function readReceipt(env: Env, token: string, now: number): Promise<Response> {
   const cap = await openCap(env, token, 'r', now);
+  await requireAccess(env.DB, cap.u, cap.g, READ); // likewise for a read link
   const row = await loadReceipt(env.DB, cap.g, cap.r);
   if (row?.status !== 'READY') throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt not available.');
   const obj = await env.RECEIPTS.get(receiptPath(cap.g, cap.r));
@@ -211,8 +215,12 @@ export async function cleanupReceipts(env: Env, now: number): Promise<CleanupRep
       });
       if (purged) { report.purged++; await env.RECEIPTS.delete(r.r2_key); } else keep.add(r.r2_key);
     } else if (r.status === 'PENDING' && idle > RECEIPT_RETENTION.pendingTtlMs) {
-      await env.RECEIPTS.delete(r.r2_key);
-      if (await settle(env, r.group_id, r.receipt_id, r.revision, 'EXPIRED', now, SYSTEM) === 'done') report.expired++;
+      // Expire first, then delete: an upload that went READY since our snapshot wins, and its bytes stay.
+      // Bytes an upload lands after this are under a FAILED receipt, which the stray sweep removes.
+      if (await settle(env, r.group_id, r.receipt_id, r.revision, 'EXPIRED', now, SYSTEM) === 'done') {
+        report.expired++;
+        await env.RECEIPTS.delete(r.r2_key);
+      } else keep.add(r.r2_key);
     } else if (r.status !== 'FAILED') keep.add(r.r2_key);
   }
 

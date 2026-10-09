@@ -5,7 +5,7 @@ import {
   checkExpenseInGroup, isBuiltInCategory, parseCreateExpense, parseDeleteExpense, parseUpdateExpense, type ExpenseFields,
 } from '../../src/domain/expenseCommands';
 import type { ExpenseDoc } from '../../src/domain/schema';
-import { WRITE, requireAccess } from './access';
+import { WRITE, accessGuard, requireAccess } from './access';
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type Versioned,
 } from './command';
@@ -70,7 +70,7 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'createExpense', request: req };
 
   return withRetry(async () => {
-    await requireAccess(db, uid, req.groupId, WRITE);
+    const me = await requireAccess(db, uid, req.groupId, WRITE);
     const begun = await beginOperation<Versioned<ExpenseDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
     // Ids are minted once per add sheet, so an existing one is another operation's expense.
@@ -81,6 +81,7 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
     const doc = buildDoc(req.groupId, req.expense, { createdByUid: uid, createdAt: now }, { operationId: req.operationId, revision: 1, at: now, uid });
     const result: Versioned<ExpenseDoc> = { revision: 1, doc };
     await db.batch([
+      accessGuard(db, req.groupId, uid, me.revision),
       db.prepare(`INSERT INTO expenses (group_id, expense_id, payer_participant_id, expense_date, category_id, receipt_id, deleted_at, doc_json,
           revision, created_at, created_by, updated_at, updated_by, client_operation_id) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 1, ?, ?, ?, ?, ?)`)
         .bind(req.groupId, doc.expenseId, ...cols(doc), JSON.stringify(doc), now, uid, now, uid, req.operationId),
@@ -101,7 +102,7 @@ export async function updateExpense(env: Env, uid: string, data: unknown, now: n
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'updateExpense', request: req };
 
   return withRetry(async () => {
-    await requireAccess(db, uid, req.groupId, WRITE);
+    const me = await requireAccess(db, uid, req.groupId, WRITE);
     const begun = await beginOperation<Versioned<ExpenseDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
     const cur = await loadExpense(db, req.groupId, req.expense.expenseId);
@@ -116,6 +117,7 @@ export async function updateExpense(env: Env, uid: string, data: unknown, now: n
       { operationId: req.operationId, revision, at: now, uid });
     const result: Versioned<ExpenseDoc> = { revision, doc: next };
     await db.batch([
+      accessGuard(db, req.groupId, uid, me.revision),
       guardedBump(db, 'expenses', 'revision', 'group_id = ? AND expense_id = ?', cur.revision, revision, [req.groupId, next.expenseId],
         'payer_participant_id = ?, expense_date = ?, category_id = ?, receipt_id = ?, doc_json = ?, updated_at = ?, updated_by = ?, client_operation_id = ?',
         [...cols(next), JSON.stringify(next), now, uid, req.operationId]),
@@ -137,7 +139,7 @@ export async function deleteExpense(env: Env, uid: string, data: unknown, now: n
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'deleteExpense', request: req };
 
   return withRetry(async () => {
-    await requireAccess(db, uid, req.groupId, WRITE);
+    const me = await requireAccess(db, uid, req.groupId, WRITE);
     const begun = await beginOperation<Versioned<ExpenseDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
     const cur = await loadExpense(db, req.groupId, req.expenseId);
@@ -154,6 +156,7 @@ export async function deleteExpense(env: Env, uid: string, data: unknown, now: n
     const next: ExpenseDoc = { ...cur, deletedAt: now, clientOperationId: req.operationId, revision, updatedAt: now, updatedByUid: uid };
     const result: Versioned<ExpenseDoc> = { revision, doc: next };
     await db.batch([
+      accessGuard(db, req.groupId, uid, me.revision),
       guardedBump(db, 'expenses', 'revision', 'group_id = ? AND expense_id = ?', cur.revision, revision, [req.groupId, req.expenseId],
         'deleted_at = ?, doc_json = ?, updated_at = ?, updated_by = ?, client_operation_id = ?',
         [now, JSON.stringify(next), now, uid, req.operationId]),

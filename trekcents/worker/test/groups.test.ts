@@ -2,6 +2,9 @@
 // AT-006/007/008/025/043). Every call goes through the real router with a real device token.
 import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { addParticipant } from '../src/groups';
+import { redeemInvite } from '../src/invites';
+import { raceBeforeWrite } from './race';
 
 let n = Math.floor(Math.random() * 1e7); // storage is shared across test files, so ids start at a random offset
 const next = () => ++n;
@@ -211,6 +214,13 @@ describe('invites (spec 3.4, AT-023)', () => {
     expect(rs.map((r) => r.status).sort()).toEqual([200, 404]);
   });
 
+  it('a revoke that commits between the redeem checks and its write still wins', async () => {
+    const { alice, g } = await trip(); const bob = await user(); const inv = await invite(alice, g);
+    const raced = raceBeforeWrite(env, () => call(alice, 'v2RevokeInvite', { groupId: g, inviteId: inv.inviteId }));
+    await expect(redeemInvite(raced, bob.uid, { token: inv.token }, Date.now())).rejects.toMatchObject({ code: 'INVITE_INVALID' });
+    expect(await rows('SELECT 1 FROM access WHERE group_id = ? AND uid = ?', g, bob.uid)).toHaveLength(0);
+  });
+
   it('editors invite within limits, never as owner; viewers cannot invite', async () => {
     const { alice, g } = await trip(); const ed = await join(alice, g); const viewer = await join(alice, g, 'viewer');
     expect((await call(ed, 'v2CreateInvite', { groupId: g, maxUses: 11 })).code).toBe('ROLE_FORBIDDEN');
@@ -312,6 +322,21 @@ describe('AT-043: one legacy code, two claimants', () => {
 });
 
 describe('access (AT-023/024)', () => {
+  it('a removal that commits between a write\'s access check and its batch stops the write', async () => {
+    const { alice, g } = await trip(); const bob = await join(alice, g);
+    const raced = raceBeforeWrite(env, () => call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: bob.uid }));
+    const body = { operationId: op(), groupId: g, participantId: 'pD', displayName: 'Dev', joiningPolicy: 'PROSPECTIVE', effectiveFromDate: day(4) };
+    await expect(addParticipant(raced, bob.uid, body, Date.now())).rejects.toMatchObject({ code: 'ACCESS_REVOKED' });
+    expect(await rows('SELECT 1 FROM participants WHERE group_id = ? AND participant_id = ?', g, 'pD')).toHaveLength(0);
+  });
+
+  it("an inviter's removal mid-redeem stops the join", async () => {
+    const { alice, g } = await trip(); const ed = await join(alice, g); const inv = await invite(ed, g); const carl = await user();
+    const raced = raceBeforeWrite(env, () => call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: ed.uid }));
+    await expect(redeemInvite(raced, carl.uid, { token: inv.token }, Date.now())).rejects.toMatchObject({ code: 'INVITE_INVALID' });
+    expect(await rows('SELECT 1 FROM access WHERE group_id = ? AND uid = ?', g, carl.uid)).toHaveLength(0);
+  });
+
   it('strangers and unknown groups are denied alike; a viewer cannot write', async () => {
     const { alice, g } = await trip(); const viewer = await join(alice, g, 'viewer'); const eve = await user();
     const add = (u: User, group: string) => call(u, 'v2AddParticipant', { operationId: op(), groupId: group, participantId: 'pZ', displayName: 'Z', joiningPolicy: 'PROSPECTIVE', effectiveFromDate: day(4) });
