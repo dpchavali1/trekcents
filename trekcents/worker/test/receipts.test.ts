@@ -41,6 +41,8 @@ const token = (url: string) => url.split('/').pop()!;
 const put = (url: string, body: Uint8Array | string, headers: Record<string, string> = { 'Content-Type': 'image/jpeg' }) =>
   SELF.fetch(url.replace(/^https?:\/\/[^/]+/, 'https://api.test'), { method: 'PUT', headers, body });
 const rec = (g: string, r: string) => rows('SELECT status, failure_code, revision FROM receipts WHERE group_id = ? AND receipt_id = ?', g, r).then((x) => x[0]);
+// Each upload attempt has its own R2 key; this is the current one.
+const keyOf = (g: string, r: string) => rows('SELECT r2_key FROM receipts WHERE group_id = ? AND receipt_id = ?', g, r).then((x) => x[0].r2_key as string);
 
 async function withExpense(receiptId = 'r1') {
   const t = await trip();
@@ -59,7 +61,7 @@ describe('issue + upload + read', () => {
     const up = await put(a.data.target.url, bytes);
     expect(up.status).toBe(200);
     expect(await rec(g, 'r1')).toMatchObject({ status: 'READY', revision: 2 });
-    expect((await env.RECEIPTS.head(`receipts/${g}/r1.jpg`))?.size).toBe(2048);
+    expect((await env.RECEIPTS.head(await keyOf(g, 'r1')))?.size).toBe(2048);
     const f = (await get(alice, `/v1/groups/${g}/changes?since=0`)).data.items.filter((i: any) => i.entityType === 'receipt');
     expect(f).toHaveLength(1); expect(f[0].doc).toMatchObject({ receiptId: 'r1', status: 'READY', revision: 2 });
     expect((await issue(alice, g, bytes)).data).toEqual({ status: 'READY', revision: 2 });
@@ -86,7 +88,7 @@ describe('issue + upload + read', () => {
     const up = await issue(bob, g, bytes);
     await remove(bob);
     expect((await put(up.data.target.url, bytes)).status).toBe(403);
-    expect(await env.RECEIPTS.head(`receipts/${g}/r1.jpg`)).toBeNull();
+    expect(await env.RECEIPTS.head(await keyOf(g, 'r1'))).toBeNull();
 
     await put((await issue(alice, g, bytes)).data.target.url, bytes);
     const viewer = await member('viewer');
@@ -109,7 +111,7 @@ describe('issue + upload + read', () => {
     const a = await issue(alice, g, bytes);
     expect((await put(a.data.target.url, wrong)).status).toBe(400);
     expect(await rec(g, 'r1')).toMatchObject({ status: 'FAILED', failure_code: 'HASH', revision: 2 });
-    expect(await env.RECEIPTS.head(`receipts/${g}/r1.jpg`)).toBeNull();
+    expect(await env.RECEIPTS.head(await keyOf(g, 'r1'))).toBeNull();
     const again = await issue(alice, g, bytes);
     expect(again.data).toMatchObject({ status: 'UPLOAD', revision: 3 });
     expect((await put(again.data.target.url, bytes)).status).toBe(200);
@@ -129,7 +131,7 @@ describe('issue + upload + read', () => {
     const c = await issue(alice, g, jp);
     expect((await put(c.data.target.url, jpeg(299))).status).toBe(400); // size mismatch is refused before any read
     expect(await rec(g, 'r1')).toMatchObject({ status: 'PENDING' });
-    expect(await env.RECEIPTS.head(`receipts/${g}/r1.jpg`)).toBeNull();
+    expect(await env.RECEIPTS.head(await keyOf(g, 'r1'))).toBeNull();
   });
 
   it('issuing beyond 5 MB is refused; a second PUT is 412 and keeps the first bytes', async () => {
@@ -139,7 +141,7 @@ describe('issue + upload + read', () => {
     expect((await put(a.data.target.url, bytes)).status).toBe(200);
     const second = await put(a.data.target.url, bytes);
     expect(second.status).toBe(412);
-    expect((await env.RECEIPTS.get(`receipts/${g}/r1.jpg`))!.size).toBe(400);
+    expect((await env.RECEIPTS.get(await keyOf(g, 'r1')))!.size).toBe(400);
   });
 
   it('rejects tampered, expired and wrong-kind tokens', async () => {
@@ -183,7 +185,7 @@ describe('cleanupReceipts (cron)', () => {
     expect(await env.RECEIPTS.head(`receipts/${g}/r3.jpg`)).toBeNull();
     expect(await env.RECEIPTS.head(`receipts/${g}/stray.jpg`)).toBeNull();
     expect(await rec(g, 'r1')).toMatchObject({ status: 'READY' });
-    expect(await env.RECEIPTS.head(`receipts/${g}/r1.jpg`)).not.toBeNull();
+    expect(await env.RECEIPTS.head(await keyOf(g, 'r1'))).not.toBeNull();
     expect(await rec(g, 'r2')).toMatchObject({ status: 'FAILED', failure_code: 'EXPIRED' });
     const f = (await get(alice, `/v1/groups/${g}/changes?since=${seqBefore}`)).data.items;
     expect(f).toContainEqual(expect.objectContaining({ entityType: 'receipt', removed: true, id: 'r3' }));
@@ -197,7 +199,33 @@ describe('cleanupReceipts (cron)', () => {
     const raced = raceBeforeWrite(env, async () => expect((await put(a.data.target.url, bytes)).status).toBe(200));
     await cleanupReceipts(raced, Date.now());
     expect(await rec(g, 'r1')).toMatchObject({ status: 'READY' });
-    expect((await env.RECEIPTS.head(`receipts/${g}/r1.jpg`))?.size).toBe(150);
+    expect((await env.RECEIPTS.head(await keyOf(g, 'r1')))?.size).toBe(150);
+  });
+
+  it('a retry that uploads between cleanup expiring an attempt and deleting its bytes keeps its photo', async () => {
+    const { alice, g } = await withExpense(); const bytes = jpeg(160);
+    await issue(alice, g, bytes);
+    await env.DB.prepare('UPDATE receipts SET updated_at = 1 WHERE group_id = ?').bind(g).run(); // stale: cleanup expires it
+    let fired = false;
+    const RECEIPTS = new Proxy(env.RECEIPTS, {
+      get(t, k) {
+        const v = Reflect.get(t, k);
+        if (typeof v !== 'function') return v;
+        if (k !== 'delete') return v.bind(t);
+        return async (key: string) => {
+          if (!fired && key.startsWith(`receipts/${g}/`)) {
+            fired = true;
+            const again = await issue(alice, g, bytes);
+            expect((await put(again.data.target.url, bytes)).status).toBe(200);
+          }
+          return v.call(t, key);
+        };
+      },
+    });
+    await cleanupReceipts({ ...env, RECEIPTS }, Date.now());
+    expect(fired).toBe(true);
+    expect(await rec(g, 'r1')).toMatchObject({ status: 'READY' });
+    expect((await env.RECEIPTS.head(await keyOf(g, 'r1')))?.size).toBe(160);
   });
 
   it('keeps a deleted expense photo until the 30-day tombstone passes', async () => {
@@ -205,10 +233,11 @@ describe('cleanupReceipts (cron)', () => {
     const a = await issue(alice, g, bytes); await put(a.data.target.url, bytes);
     await call(alice, 'v2DeleteExpense', { operationId: op(), groupId: g, expenseId: 'e1', expectedRevision: 1 });
     await env.DB.prepare('UPDATE receipts SET updated_at = 1 WHERE group_id = ?').bind(g).run();
+    const key = await keyOf(g, 'r1');
     await cleanupReceipts(env, Date.now() + 10 * DAY);
     expect(await rec(g, 'r1')).toMatchObject({ status: 'READY' });
     await cleanupReceipts(env, Date.now() + 31 * DAY);
     expect(await rec(g, 'r1')).toBeUndefined();
-    expect(await env.RECEIPTS.head(`receipts/${g}/r1.jpg`)).toBeNull();
+    expect(await env.RECEIPTS.head(key)).toBeNull();
   });
 });

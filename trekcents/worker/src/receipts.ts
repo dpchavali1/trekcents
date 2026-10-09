@@ -9,7 +9,7 @@ import {
 import type { ExpenseDoc, ReceiptDoc } from '../../src/domain/schema';
 import { READ, WRITE, accessGuard, requireAccess } from './access';
 import { RATES, auditStmt, changeStmts, consumeRate, guardedBump, parse, withRetry } from './command';
-import { b64url, fromB64url, timingSafeEqual } from './crypto';
+import { b64url, fromB64url, randomToken, timingSafeEqual } from './crypto';
 import type { Env } from './env';
 import { commandError } from './errors';
 
@@ -72,7 +72,7 @@ export async function issueReceiptUpload(env: Env, uid: string, data: unknown, n
   const req = parse(parseIssueReceiptUpload, data);
   await requireAccess(db, uid, req.groupId, WRITE);
   await consumeRate(db, RATES.receiptUpload, uid, now);
-  const key = receiptPath(req.groupId, req.receiptId);
+  const key = receiptPath(req.groupId, req.receiptId, randomToken(9));
 
   const out = await withRetry(async () => {
     const me = await requireAccess(db, uid, req.groupId, WRITE);
@@ -89,8 +89,8 @@ export async function issueReceiptUpload(env: Env, uid: string, data: unknown, n
       if (cur.sha256 !== req.sha256 || cur.byte_size !== req.byteSize) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Receipt content differs.');
       return { ready: cur.status === 'READY', revision: cur.revision };
     }
-    // New, or FAILED and being retried (a failed upload never stored bytes, but clear any leftovers).
-    if (cur) await env.RECEIPTS.delete(key);
+    // New, or FAILED and being retried under a fresh key (a failed upload never stored bytes, but clear any leftovers).
+    if (cur) await env.RECEIPTS.delete(cur.r2_key);
     const revision = (cur?.revision ?? 0) + 1;
     const doc: ReceiptDoc = {
       receiptId: req.receiptId, expenseId: req.expenseId, storagePath: key, status: 'PENDING', contentType: RECEIPT_CONTENT_TYPE,
@@ -101,7 +101,7 @@ export async function issueReceiptUpload(env: Env, uid: string, data: unknown, n
       accessGuard(db, req.groupId, uid, me.revision),
       cur
         ? guardedBump(db, 'receipts', 'revision', 'group_id = ? AND receipt_id = ?', cur.revision, revision, [req.groupId, req.receiptId],
-          'status = ?, byte_size = ?, sha256 = ?, failure_code = NULL, doc_json = ?, updated_at = ?', ['PENDING', req.byteSize, req.sha256, JSON.stringify(doc), now])
+          'r2_key = ?, status = ?, byte_size = ?, sha256 = ?, failure_code = NULL, doc_json = ?, updated_at = ?', [key, 'PENDING', req.byteSize, req.sha256, JSON.stringify(doc), now])
         : db.prepare(`INSERT INTO receipts (group_id, receipt_id, expense_id, r2_key, status, byte_size, sha256, failure_code, doc_json, revision, created_at, updated_at)
             VALUES (?, ?, ?, ?, 'PENDING', ?, ?, NULL, ?, 1, ?, ?)`).bind(req.groupId, req.receiptId, req.expenseId, key, req.byteSize, req.sha256, JSON.stringify(doc), now, now),
       ...changeStmts(db, req.groupId, seq, [{ entityType: 'receipt', entityId: req.receiptId, revision }]),
@@ -147,11 +147,11 @@ export async function uploadReceipt(env: Env, request: Request, token: string, n
   const cap = await openCap(env, token, 'u', now);
   // The token outlives a removal by up to its TTL, so who may upload is decided now, not at issue.
   await requireAccess(env.DB, cap.u, cap.g, WRITE);
-  const key = receiptPath(cap.g, cap.r);
   const row = await loadReceipt(env.DB, cap.g, cap.r);
   if (!row || row.status !== 'PENDING' || row.sha256 !== cap.h || row.byte_size !== cap.s) {
     throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt is not awaiting an upload.');
   }
+  const key = row.r2_key;
   // Create-only: a second PUT never overwrites verified bytes.
   if (await env.RECEIPTS.head(key)) throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt already uploaded.');
 
@@ -182,7 +182,7 @@ export async function readReceipt(env: Env, token: string, now: number): Promise
   await requireAccess(env.DB, cap.u, cap.g, READ); // likewise for a read link
   const row = await loadReceipt(env.DB, cap.g, cap.r);
   if (row?.status !== 'READY') throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt not available.');
-  const obj = await env.RECEIPTS.get(receiptPath(cap.g, cap.r));
+  const obj = await env.RECEIPTS.get(row.r2_key);
   if (!obj) throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt not available.');
   return new Response(obj.body, { headers: { 'Content-Type': RECEIPT_CONTENT_TYPE, 'Cache-Control': 'private, no-store', 'Content-Length': String(obj.size) } });
 }
@@ -216,7 +216,8 @@ export async function cleanupReceipts(env: Env, now: number): Promise<CleanupRep
       if (purged) { report.purged++; await env.RECEIPTS.delete(r.r2_key); } else keep.add(r.r2_key);
     } else if (r.status === 'PENDING' && idle > RECEIPT_RETENTION.pendingTtlMs) {
       // Expire first, then delete: an upload that went READY since our snapshot wins, and its bytes stay.
-      // Bytes an upload lands after this are under a FAILED receipt, which the stray sweep removes.
+      // A retry after this uploads under a new key, so the delete only ever hits this attempt's bytes.
+      // Bytes this attempt lands after the delete are under a FAILED receipt, which the stray sweep removes.
       if (await settle(env, r.group_id, r.receipt_id, r.revision, 'EXPIRED', now, SYSTEM) === 'done') {
         report.expired++;
         await env.RECEIPTS.delete(r.r2_key);
@@ -233,7 +234,7 @@ export async function cleanupReceipts(env: Env, now: number): Promise<CleanupRep
       const ids = parseReceiptPath(o.key);
       if (ids) {
         const cur = await loadReceipt(db, ids.groupId, ids.receiptId);
-        if (cur && cur.status !== 'FAILED') continue;
+        if (cur && cur.status !== 'FAILED' && cur.r2_key === o.key) continue;
       }
       await env.RECEIPTS.delete(o.key);
       report.strays++;

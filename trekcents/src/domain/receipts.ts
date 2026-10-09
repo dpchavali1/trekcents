@@ -26,10 +26,13 @@ export const RECEIPT_RETENTION = {
 export const RECEIPT_CONTENT_TYPE = 'image/jpeg';
 export const RECEIPTS_PREFIX = 'receipts/';
 
-export const receiptPath = (groupId: string, receiptId: string) => `${RECEIPTS_PREFIX}${groupId}/${receiptId}.jpg`;
+// Each upload attempt gets its own key, so clearing a dead attempt's bytes never touches a later one's.
+// Keys without an attempt are from before that and stay valid.
+export const receiptPath = (groupId: string, receiptId: string, attempt?: string) =>
+  `${RECEIPTS_PREFIX}${groupId}/${receiptId}${attempt ? `.${attempt}` : ''}.jpg`;
 
 export function parseReceiptPath(path: string): { groupId: string; receiptId: string } | null {
-  const m = /^receipts\/([A-Za-z0-9_-]{1,64})\/([A-Za-z0-9_-]{1,64})\.jpg$/.exec(path);
+  const m = /^receipts\/([A-Za-z0-9_-]{1,64})\/([A-Za-z0-9_-]{1,64})(?:\.[A-Za-z0-9_-]{1,32})?\.jpg$/.exec(path);
   return m ? { groupId: m[1], receiptId: m[2] } : null;
 }
 

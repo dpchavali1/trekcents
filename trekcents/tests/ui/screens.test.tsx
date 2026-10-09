@@ -161,3 +161,18 @@ describe('Group screen', () => {
     expect(screen.queryByRole('button', { name: 'Invite' })).not.toBeOnTheScreen();
   });
 });
+
+test('an archived revoked group opens its options sheet, not the group', async () => {
+  const { router } = jest.requireMock('expo-router') as { router: { push: jest.Mock } };
+  const h = await makeApp();
+  await h.app.groups.upsertMembership('u1', 'g1', 'owner', true);
+  await h.app.groups.setArchived('u1', 'g1', true);
+  router.push.mockClear();
+  const user = userEvent.setup();
+  await render(<HomeScreen />, { wrapper: h.wrapper });
+  await user.press(await screen.findByTestId('toggle-archived'));
+  await user.press(screen.getByTestId('group-card-g1'));
+  expect(screen.getByTestId('group-options')).toBeOnTheScreen();
+  expect(router.push).not.toHaveBeenCalled();
+  h.db.kill();
+});

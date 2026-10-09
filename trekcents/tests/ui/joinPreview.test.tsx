@@ -34,13 +34,26 @@ test('an invalid link is reported without joining', async () => {
   h.db.kill();
 });
 
-test('a server without previews still joins', async () => {
+test('a server without previews still joins, but only on confirm', async () => {
   const call = jest.fn(async (name: string) => {
     if (name === 'v2PreviewInvite') throw fail('INVALID_ARGUMENT');
     return { groupId: 'g9', role: 'editor' };
   });
   const h = await makeApp({ call }); const onJoined = jest.fn();
+  const user = userEvent.setup();
   await render(<JoinSheet visible initialText={inviteLink(TOKEN)} onClose={() => undefined} onJoined={onJoined} />, { wrapper: h.wrapper });
+  expect(await screen.findByTestId('join-blind')).toBeTruthy();
+  expect(call).not.toHaveBeenCalledWith('v2RedeemInvite', expect.anything());
+  await user.press(screen.getByTestId('join-confirm'));
   await waitFor(() => expect(onJoined).toHaveBeenCalledWith('g9'));
+  h.db.kill();
+});
+
+test('an unexpected preview failure is shown instead of spinning forever', async () => {
+  const call = jest.fn(async () => { throw Object.assign(new Error('boom'), { code: 'functions/internal' }); });
+  const h = await makeApp({ call });
+  await render(<JoinSheet visible initialText={inviteLink(TOKEN)} onClose={() => undefined} onJoined={jest.fn()} />, { wrapper: h.wrapper });
+  expect(await screen.findByText('Something went wrong. Please try again.')).toBeTruthy();
+  expect(call).not.toHaveBeenCalledWith('v2RedeemInvite', expect.anything());
   h.db.kill();
 });

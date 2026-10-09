@@ -50,8 +50,10 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
     close();
     router.push({ pathname: '/group/[id]', params: { id: groupId } });
   };
+  // A revoked group can't be opened, archived or not; its options sheet explains why.
+  const openCard = (card: HomeGroupCard) => (card.revoked ? setOpen({ kind: 'options', card }) : openGroup(card.groupId));
 
-  const setArchived = async (card: HomeGroupCard, archived: boolean) => {
+  const setArchived =async (card: HomeGroupCard, archived: boolean) => {
     const uid = isSample(card.groupId) ? SAMPLE_UID : app.uid;
     if (!uid) return;
     await app.groups.setArchived(uid, card.groupId, archived);
@@ -95,7 +97,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
             key={card.groupId}
             card={card}
             today={today}
-            onOpen={() => (card.revoked ? setOpen({ kind: 'options', card }) : openGroup(card.groupId))}
+            onOpen={() => openCard(card)}
             onOptions={() => setOpen({ kind: 'options', card })}
           />
         ))}
@@ -110,7 +112,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
             />
             {showArchived
               ? archivedList.map((card) => (
-                  <GroupCard key={card.groupId} card={card} today={today} onOpen={() => openGroup(card.groupId)} onOptions={() => setOpen({ kind: 'options', card })} />
+                  <GroupCard key={card.groupId} card={card} today={today} onOpen={() => openCard(card)} onOptions={() => setOpen({ kind: 'options', card })} />
                 ))
               : null}
           </>

@@ -27,6 +27,8 @@ export function JoinSheet({
   const [failure, setFailure] = useState<string | null>(null);
   const [legacy, setLegacy] = useState<Extract<JoinInput, { kind: 'legacy' }> | null>(null);
   const [preview, setPreview] = useState<{ token: string; info: InvitePreview } | null>(null);
+  // Token the server couldn't preview; joining it still needs a tap.
+  const [blind, setBlind] = useState<string | null>(null);
   // Opened from a link (the sheet is mounted per link): look it up straight away.
   const [linkToken] = useState(() => {
     const input = parseJoinInput(initialText ?? '');
@@ -36,6 +38,7 @@ export function JoinSheet({
 
   function close() {
     setPreview(null);
+    setBlind(null);
     setLegacy(null);
     setError(null);
     setFailure(null);
@@ -45,7 +48,12 @@ export function JoinSheet({
   async function run(input: Exclude<JoinInput, { kind: 'invalid' }>) {
     setBusy(true);
     setFailure(null);
-    const r = input.kind === 'invite' ? await app.actions.redeemInvite(input.token) : await app.actions.redeemLegacyCode(input.code);
+    let r;
+    try {
+      r = input.kind === 'invite' ? await app.actions.redeemInvite(input.token) : await app.actions.redeemLegacyCode(input.code);
+    } catch {
+      return unexpected();
+    }
     setBusy(false);
     if (!r.ok) {
       setFailure(cloudErrorMessage(r.code));
@@ -55,28 +63,43 @@ export function JoinSheet({
     setText('');
     setLegacy(null);
     setPreview(null);
+    setBlind(null);
     onJoined(r.value.groupId);
+  }
+
+  // A failure with no command code (e.g. a worker crash): don't leave the button spinning.
+  function unexpected() {
+    setBusy(false);
+    setFailure(rememberMessage("Something went wrong. Please try again."));
   }
 
   // Look the link up before joining, so two invites can be told apart.
   async function check(token: string) {
     setBusy(true);
     setFailure(null);
-    previewed(token, await app.actions.previewInvite(token));
+    try {
+      previewed(token, await app.actions.previewInvite(token));
+    } catch {
+      unexpected();
+    }
   }
 
   function previewed(token: string, r: CloudResult<InvitePreview>) {
     setBusy(false);
     if (r.ok) setPreview({ token, info: r.value });
-    // A server without previews answers INVALID_ARGUMENT; joining still works there.
-    else if (r.code === 'INVALID_ARGUMENT') void run({ kind: 'invite', token });
+    // A server without previews answers INVALID_ARGUMENT; joining still works there,
+    // but only once the user confirms.
+    else if (r.code === 'INVALID_ARGUMENT') setBlind(token);
     else setFailure(cloudErrorMessage(r.code));
   }
 
   useEffect(() => {
     if (!linkToken) return;
     let live = true;
-    app.actions.previewInvite(linkToken).then((r) => { if (live) previewed(linkToken, r); });
+    app.actions.previewInvite(linkToken).then(
+      (r) => { if (live) previewed(linkToken, r); },
+      () => { if (live) unexpected(); },
+    );
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkToken]);
@@ -131,6 +154,26 @@ export function JoinSheet({
             <Body muted small>{tr("Works until {0}.", [until])}</Body>
           </>
         )}
+      </Sheet>
+    );
+  }
+
+  if (blind) {
+    return (
+      <Sheet
+        visible={visible}
+        title={tr("Join this group?")}
+        onClose={close}
+        testID="join-blind"
+        footer={
+          <>
+            {failure ? <Notice tone="bad">{errorMessage(failure)}</Notice> : null}
+            <Button title={tr("Join")} onPress={() => run({ kind: 'invite', token: blind })} busy={busy} testID="join-confirm" />
+            <Button title={tr("Back")} tone="secondary" onPress={() => setBlind(null)} testID="join-preview-back" />
+          </>
+        }
+      >
+        <Body>{tr("We couldn’t look up this invite’s group before joining. Join only if you trust the link.")}</Body>
       </Sheet>
     );
   }
