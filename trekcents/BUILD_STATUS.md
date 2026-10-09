@@ -1,4 +1,15 @@
-# TrekCents internal Android APK — October 8, 2026
+# TrekCents internal Android APK — rebuilt October 8, 2026 (with local groups, Settings, app lock)
+
+Rebuilt locally with Node 24 and Java 17 (Java 21 was not installed; Gradle accepted 17) after `expo prebuild`. Installed with `adb install -r` over the existing app on the Samsung SM-S948U1. Build time 2m 9s.
+
+- New SHA-256: `00eb81e065164b1cd4c7ae62bfacdd0a42758b06dc10234f4a4ad685ace5984d` (replaces the checksum below); still approximately 61 MB, same package, version and debug signing key.
+- New in this build: groups can be created and used on the phone with no cloud account; Settings sheet (account, app lock, language, delete all data); biometric/screen-lock app lock (`USE_BIOMETRIC` permission).
+- Automated: 243 Jest tests and typecheck pass. On-device checks of the lock prompt, 30 s relock and delete-all are not yet done.
+- `expo prebuild` rewrites the `android`/`ios` scripts in `package.json`; restore them to `expo start --android/--ios` afterwards.
+
+---- Previous build (kept for history) ----
+
+# TrekCents internal Android APK — first build, October 8, 2026
 
 A standalone Android test APK was compiled locally and installed on the attached Samsung SM-S948U1 (Android 17). EAS was not logged in, so Expo generated the Android project and the local Gradle/SDK toolchain built it. Generated native files remain ignored by Git.
 
