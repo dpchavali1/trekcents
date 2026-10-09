@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "309052036716",
+    "project_id": "trekcents",
+    "storage_bucket": "trekcents.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:309052036716:android:3f5ca01597d0f5fc1f6a49",
+        "android_client_info": {
+          "package_name": "com.trekcents.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBbEDTuw7Vx18TGMy6UKVA2Rayjsi4v_rE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
