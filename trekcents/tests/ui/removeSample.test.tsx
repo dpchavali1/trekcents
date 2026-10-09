@@ -16,3 +16,13 @@ test('removing the sample trip clears it from the sample account', async () => {
   expect(onRemoved).toHaveBeenCalled();
   expect((await h.app.groups.homeCards(SAMPLE_UID)).some((c) => c.groupId === SAMPLE_GROUP)).toBe(false);
 });
+
+test('trying the sample again after removing it brings it back', async () => {
+  const h = await makeApp();
+  await ensureSampleTrip(h.app.repo, h.app.groups);
+  await h.app.groups.removeFromPhone(SAMPLE_UID, SAMPLE_GROUP);
+  expect(await h.app.groups.groupDetail(SAMPLE_UID, SAMPLE_GROUP)).toBeNull();
+  await ensureSampleTrip(h.app.repo, h.app.groups);
+  expect((await h.app.groups.groupDetail(SAMPLE_UID, SAMPLE_GROUP))?.group.name).toBe('Sample trip');
+  expect((await h.app.repo.listExpenses(SAMPLE_UID, SAMPLE_GROUP)).length).toBe(4);
+});

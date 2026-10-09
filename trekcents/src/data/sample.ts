@@ -6,12 +6,11 @@ export const SAMPLE_UID = 'local:sample';
 // Identity for groups created on this phone while no cloud account exists.
 export const LOCAL_UID = 'local:device';
 export const SAMPLE_GROUP = 'local:sample-trip';
-const LOCAL_TEST_GROUPS = [
-  { id: 'local:test-family', name: 'Test · Family holiday', currency: 'INR', start: '2026-10-01', people: ['Asha', 'Bala', 'Charan', 'Divya', 'Esha'], expenses: [['Stay', 325000, '2026-10-01', 0, 'stay'], ['Groceries', 48750, '2026-10-02', 1, 'food'], ['Museum', 84000, '2026-10-03', 2, 'other']] },
-  { id: 'local:test-weekend', name: 'Test · Weekend away', currency: 'USD', start: '2026-10-03', people: ['Alex', 'Jordan', 'Morgan', 'Riley'], expenses: [['Cabin', 42000, '2026-10-03', 0, 'stay'], ['Dinner', 12650, '2026-10-04', 1, 'food'], ['Car rental', 18900, '2026-10-04', 2, 'travel']] },
-  { id: 'local:test-flatmates', name: 'Test · Flatmates', currency: 'EUR', start: '2026-10-01', people: ['Luca', 'Mia', 'Noah', 'Sofia'], expenses: [['Electricity', 9630, '2026-10-01', 0, 'other'], ['Market', 5475, '2026-10-02', 1, 'food'], ['Train tickets', 2420, '2026-10-03', 2, 'travel']] },
-] as const;
-export const isSample = (id: string) => id === SAMPLE_GROUP || LOCAL_TEST_GROUPS.some((g) => g.id === id);
+// Test groups earlier builds seeded alongside the sample. No longer created,
+// but copies already on a phone are still owned by the sample account and
+// must stay openable and removable.
+const LEGACY_TEST_GROUPS = ['local:test-family', 'local:test-weekend', 'local:test-flatmates'];
+export const isSample = (id: string) => id === SAMPLE_GROUP || LEGACY_TEST_GROUPS.includes(id);
 
 async function ensureLocalGroup(repo: Repo, groups: GroupStore, groupId: string, name: string, currency: string, start: string, people: readonly string[], expenses: readonly (readonly [string, number, string, number, string])[], joinDates: Readonly<Record<string, string>> = {}) {
   const stamp = { revision: 1, updatedAt: 1735689600000, updatedByUid: SAMPLE_UID };
@@ -35,7 +34,9 @@ async function ensureLocalGroup(repo: Repo, groups: GroupStore, groupId: string,
       createdAt: stamp.updatedAt, createdByUid: SAMPLE_UID, clientOperationId: id };
     await repo.upsertServerExpense(e);
   }
-  await groups.upsertMembership(SAMPLE_UID, groupId, 'viewer', false);
+  // An explicit tap: brings back a sample removed from this phone earlier,
+  // which upsertMembership would leave hidden (and the group screen empty).
+  await groups.joinedOnThisPhone(SAMPLE_UID, groupId, 'viewer');
 }
 
 export async function ensureSampleTrip(repo: Repo, groups: GroupStore) {
@@ -44,8 +45,4 @@ export async function ensureSampleTrip(repo: Repo, groups: GroupStore) {
     ['Cab', 200000, '2025-01-04', 2, 'travel'], ['Dinner', 200000, '2025-01-05', 3, 'food'],
   ];
   await ensureLocalGroup(repo, groups, SAMPLE_GROUP, 'Sample trip', 'INR', '2025-01-01', ['Asha', 'Bala', 'Charan', 'Divya'], sampleExpenses, { Divya: '2025-01-04' });
-  for (const g of LOCAL_TEST_GROUPS) {
-    await ensureLocalGroup(repo, groups, g.id, g.name, g.currency, g.start, g.people,
-      g.expenses.map(([description, amount, date, payer, category]) => [description, amount, date, payer, category] as const));
-  }
 }

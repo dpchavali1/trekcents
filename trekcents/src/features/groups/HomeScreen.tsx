@@ -120,13 +120,16 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
 
         {!app.cloudConfigured ? <Notice tone="info">{tr("Groups are saved on this phone only. Sharing and joining groups needs a cloud account, which this build doesn’t have yet.")}</Notice> : null}
 
-        <Button title={tr("Try a sample trip locally")} tone="quiet" testID="sample-trip" busy={sampleBusy} onPress={async () => {
-          if (sampleBusy) return;
-          setSampleBusy(true); setSampleError(false);
-          try { await ensureSampleTrip(app.repo, app.groups); app.changed(); openGroup(SAMPLE_GROUP); }
-          catch { setSampleError(true); }
-          finally { setSampleBusy(false); }
-        }} />
+        {/* Only offered to a fresh phone; once any group exists it is reached from its card. */}
+        {cards.value && !all.length ? (
+          <Button title={tr("Try a sample trip locally")} tone="quiet" testID="sample-trip" busy={sampleBusy} onPress={async () => {
+            if (sampleBusy) return;
+            setSampleBusy(true); setSampleError(false);
+            try { await ensureSampleTrip(app.repo, app.groups); app.changed(); openGroup(SAMPLE_GROUP); }
+            catch { setSampleError(true); }
+            finally { setSampleBusy(false); }
+          }} />
+        ) : null}
         {sampleError ? <Notice tone="bad">{tr('Could not open the sample trip. Try again.')}</Notice> : null}
       </ScrollView>
 
