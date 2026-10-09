@@ -1,7 +1,7 @@
 // FCM push: token registration, the redeem hook, dead-token cleanup. FCM and Google OAuth are stubbed.
 import { env, SELF } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { redeemInvite } from '../src/invites';
+import { redeemInvite, redeemLegacyCode } from '../src/invites';
 
 let n = Math.floor(Math.random() * 1e7);
 interface User { uid: string; token: string; ip: string }
@@ -87,5 +87,53 @@ describe('join push', () => {
     await call(t2.alice, 'v2RegisterPushToken', { token: tok(`down${++n}`) });
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network down'));
     expect(await redeemInvite({ ...env, FCM_SERVICE_ACCOUNT: await serviceAccount() }, eve.uid, { token: t2.inv.token }, Date.now(), eve.ip)).toMatchObject({ alreadyMember: false });
+  });
+
+  it('defers the push when a runtime hook is given, and legacy-code joins notify too', async () => {
+    const { alice, g, inv } = await trip();
+    const bob = await user(); const live = tok(`def${++n}`);
+    await call(alice, 'v2RegisterPushToken', { token: live });
+    const sent: any[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).includes('oauth2')) return Response.json({ access_token: 'at', expires_in: 3600 });
+      sent.push(JSON.parse(String(init?.body)).message);
+      return Response.json({ name: 'ok' });
+    });
+    const e = { ...env, FCM_SERVICE_ACCOUNT: await serviceAccount() };
+    const tasks: Promise<unknown>[] = [];
+    await redeemInvite(e, bob.uid, { token: inv.token }, Date.now(), bob.ip, '', (p) => tasks.push(p));
+    expect(tasks).toHaveLength(1);
+    await Promise.all(tasks);
+    expect(sent).toHaveLength(1);
+
+    const legacy = `L${String(++n).padStart(7, '0').slice(-7)}`;
+    await env.DB.prepare('INSERT INTO legacy_map (code, group_id) VALUES (?, ?)').bind(legacy, g).run().catch(() => undefined);
+    const carol = await user();
+    if ((await rows('SELECT 1 FROM legacy_map WHERE code = ?', legacy)).length) {
+      await redeemLegacyCode(e, carol.uid, { code: legacy, confirmed: true }, Date.now(), carol.ip);
+      expect(sent).toHaveLength(2);
+    }
+  });
+
+  it('drops the cached bearer on an FCM 401 and retries once with a fresh one', async () => {
+    const { alice, inv } = await trip();
+    const bob = await user(); const live = tok(`auth${++n}`);
+    await call(alice, 'v2RegisterPushToken', { token: live });
+    let oauth = 0; const bearers: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).includes('oauth2')) return Response.json({ access_token: `at${++oauth}`, expires_in: 3600 });
+      const b = (init?.headers as Record<string, string>).Authorization;
+      bearers.push(b);
+      return bearers.length === 1 ? new Response('{}', { status: 401 }) : Response.json({ name: 'ok' });
+    });
+    await redeemInvite({ ...env, FCM_SERVICE_ACCOUNT: await serviceAccount() }, bob.uid, { token: inv.token }, Date.now(), bob.ip);
+    expect(bearers).toHaveLength(2);
+    expect(bearers[0]).not.toBe(bearers[1]);
+  });
+
+  it('caps tokens per uid, keeping the newest', async () => {
+    const a = await user(); const ts = Array.from({ length: 12 }, (_, i) => tok(`cap${++n}-${i}`));
+    for (const t of ts) await call(a, 'v2RegisterPushToken', { token: t });
+    expect(await rows('SELECT token FROM push_tokens WHERE uid = ?', a.uid)).toHaveLength(10);
   });
 });

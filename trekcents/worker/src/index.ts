@@ -10,7 +10,7 @@ import { addParticipant, createGroup, revokeAccess, updateParticipant } from './
 import { createInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
 
 // Mutations will be `POST /v1/call/:name` (same names and bodies as the Firebase callables), added in C2+.
-export type Handler = (env: Env, uid: string, data: unknown, now: number, ip: string, origin: string) => Promise<unknown>;
+export type Handler = (env: Env, uid: string, data: unknown, now: number, ip: string, origin: string, defer?: (p: Promise<unknown>) => void) => Promise<unknown>;
 export const CALLS: Record<string, Handler> = {
   v2CreateGroup: createGroup, v2AddParticipant: addParticipant, v2UpdateParticipant: updateParticipant, v2RevokeAccess: revokeAccess,
   v2CreateExpense: createExpense, v2UpdateExpense: updateExpense, v2DeleteExpense: deleteExpense,
@@ -25,7 +25,7 @@ async function readJson(request: Request): Promise<unknown> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const now = Date.now();
     const url = new URL(request.url);
     const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
@@ -37,7 +37,7 @@ export default {
         const uid = await authenticate(env, request, now);
         const handler = Object.hasOwn(CALLS, call[1]) ? CALLS[call[1]] : undefined;
         if (!handler) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown command.');
-        return Response.json({ data: await handler(env, uid, await readJson(request), now, ip, url.origin) });
+        return Response.json({ data: await handler(env, uid, await readJson(request), now, ip, url.origin, (p) => ctx.waitUntil(p)) });
       }
       const up = /^\/v1\/receipts\/upload\/([A-Za-z0-9_.-]{1,2048})$/.exec(url.pathname);
       if (request.method === 'PUT' && up) return Response.json({ data: await uploadReceipt(env, request, up[1], now) });

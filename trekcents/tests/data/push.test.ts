@@ -23,6 +23,37 @@ test('registers the current token, then a changed one, but not the same token tw
   expect(s.calls).toEqual([['v2RegisterPushToken', { token: 'token-1' }], ['v2RegisterPushToken', { token: 'token-2' }]]);
 });
 
+test('does not register the same token twice when listener and startup race', async () => {
+  const s = setup();
+  startPushRegistration(s.call, s.platform, (e) => s.errors.push(e));
+  s.fire('token-1');
+  await flush();
+  expect(s.calls).toEqual([['v2RegisterPushToken', { token: 'token-1' }]]);
+});
+
+test('retry registers once the user enables permission later, without re-prompting', async () => {
+  const asks: boolean[] = [];
+  let granted = false;
+  const s = setup({ permitted: async (ask) => { asks.push(ask); return granted; } });
+  const reg = startPushRegistration(s.call, s.platform, (e) => s.errors.push(e));
+  await flush();
+  expect(s.calls).toEqual([]);
+  granted = true;
+  reg.retry();
+  await flush();
+  expect(asks).toEqual([true, false]);
+  expect(s.calls).toEqual([['v2RegisterPushToken', { token: 'token-1' }]]);
+});
+
+test('stop releases the registered token', async () => {
+  const s = setup();
+  const stop = startPushRegistration(s.call, s.platform, (e) => s.errors.push(e));
+  await flush();
+  stop();
+  await flush();
+  expect(s.calls.at(-1)).toEqual(['v2UnregisterPushToken', { token: 'token-1' }]);
+});
+
 test('does nothing when the user declines permission', async () => {
   const s = setup({ permitted: async () => false });
   startPushRegistration(s.call, s.platform, (e) => s.errors.push(e));

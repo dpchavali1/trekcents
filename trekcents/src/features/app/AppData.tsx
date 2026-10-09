@@ -171,13 +171,17 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
         },
       }, createCursorStore(core.db));
     }
-    const stopPush = call ? startPushRegistration(call, nativePush, (e) => reportDiagnostic('push_register_failed', e)) : () => {};
-    const stopOpen = onNotificationOpen((g) => router.push({ pathname: '/group/[id]', params: { id: g } }));
+    const push = call ? startPushRegistration(call, nativePush, (e) => reportDiagnostic('push_register_failed', e)) : null;
+    const stopPush = () => push?.();
+    const stopOpen = call ? onNotificationOpen((g) => router.push({ pathname: '/group/[id]', params: { id: g } })) : () => {};
     run();
     const timer = setInterval(run, SYNC_INTERVAL_MS);
     const sub = AppState.addEventListener('change', (s) => {
       listenersRef.current?.setActive(s === 'active');
-      if (s === 'active') run();
+      if (s === 'active') {
+        run();
+        push?.retry();
+      }
     });
     return () => {
       stopped = true;

@@ -12,6 +12,7 @@ import type { Env } from './env';
 import { memberTokens, sendPush } from './push';
 import { commandError } from './errors';
 
+type Defer = (p: Promise<unknown>) => void;
 export interface JoinResult { groupId: string; role: Role; alreadyMember: boolean }
 
 const invalid = () => commandError('not-found', 'INVITE_INVALID', 'Invite is not valid.');
@@ -81,13 +82,26 @@ function grant(db: D1Database, groupId: string, uid: string, role: Role, now: nu
 const accessOf = (db: D1Database, groupId: string, uid: string) =>
   db.prepare('SELECT * FROM access WHERE group_id = ? AND uid = ?').bind(groupId, uid).first<AccessRow>();
 
-export async function redeemInvite(env: Env, uid: string, data: unknown, now: number, ip = ''): Promise<JoinResult> {
+// Best effort and after the join committed. Generic text only: lock screens show it.
+async function notifyJoin(env: Env, groupId: string, uid: string, now: number) {
+  await sendPush(env, await memberTokens(env, groupId, uid).catch(() => []),
+    { title: 'TrekCents', body: 'Someone joined your group.', data: { groupId, kind: 'joined' } }, now);
+}
+
+// `defer` hands the push to the runtime (ctx.waitUntil) so it never delays the response; without one it is awaited.
+async function pushJoin(res: JoinResult, env: Env, uid: string, now: number, defer?: Defer) {
+  if (res.alreadyMember) return;
+  const task = notifyJoin(env, res.groupId, uid, now);
+  if (defer) defer(task); else await task;
+}
+
+export async function redeemInvite(env: Env, uid: string, data: unknown, now: number, ip = '', _origin = '', defer?: Defer): Promise<JoinResult> {
   const db = env.DB;
   const { token } = parse(parseRedeemInvite, data);
   await limitJoins(db, uid, ip, now);
   const hash = await sha256Hex(token);
 
-  return withRetry(async () => {
+  const res = await withRetry(async () => {
     const inv = await db.prepare('SELECT * FROM invites WHERE token_hash = ?').bind(hash).first<InviteRow>();
     if (!inv) throw invalid();
     const groupId = inv.group_id;
@@ -107,20 +121,19 @@ export async function redeemInvite(env: Env, uid: string, data: unknown, now: nu
       guardedBump(db, 'invites', 'uses', 'invite_id = ?', inv.uses, inv.uses + 1, [inv.invite_id]),
       auditStmt(db, { groupId, type: 'ACCESS_GRANTED', actorUid: uid, at: now, subjectId: uid, after: { role: inv.role, inviteId: inv.invite_id } }),
     ]);
-    // Generic text only: lock screens show it.
-    await sendPush(env, await memberTokens(env, groupId, uid).catch(() => []),
-      { title: 'TrekCents', body: 'Someone joined your group.', data: { groupId, kind: 'joined' } }, now);
     return { groupId, role: inv.role, alreadyMember: false };
   });
+  await pushJoin(res, env, uid, now, defer);
+  return res;
 }
 
 // A V1 code proves only that someone once held a bearer secret, so it gives editor access, never ownership (AT-043).
-export async function redeemLegacyCode(env: Env, uid: string, data: unknown, now: number, ip = ''): Promise<JoinResult> {
+export async function redeemLegacyCode(env: Env, uid: string, data: unknown, now: number, ip = '', _origin = '', defer?: Defer): Promise<JoinResult> {
   const db = env.DB;
   const { code } = parse(parseRedeemLegacyCode, data);
   await limitJoins(db, uid, ip, now);
 
-  return withRetry(async () => {
+  const res = await withRetry(async () => {
     const map = await db.prepare('SELECT group_id, revoked_at FROM legacy_map WHERE code = ?').bind(code)
       .first<{ group_id: string; revoked_at: number | null }>();
     if (!map || map.revoked_at != null) throw invalid();
@@ -138,4 +151,6 @@ export async function redeemLegacyCode(env: Env, uid: string, data: unknown, now
     ]);
     return { groupId, role: 'editor' as Role, alreadyMember: false };
   });
+  await pushJoin(res, env, uid, now, defer);
+  return res;
 }
