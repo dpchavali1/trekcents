@@ -1,0 +1,145 @@
+import type { ListenerSink } from '../../src/data/listeners';
+import { startPoller, type CursorStore, type PollApi } from '../../src/data/poller';
+
+const T = { focusedMs: 5_000, idleMs: 30_000 };
+const err = (code: string) => Object.assign(new Error(code), { code });
+const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+const tick = async (ms: number) => { await jest.advanceTimersByTimeAsync(ms); await flush(); };
+const empty = () => ({ items: [], nextSeq: 0, hasMore: false });
+
+function setup(routes: Record<string, (path: string) => unknown>, active: string[] = ['g1']) {
+  const calls: string[] = [];
+  const api: PollApi = {
+    get: async (path) => {
+      calls.push(path);
+      const r = routes[path.split('?')[0]];
+      if (!r) throw err('not-found');
+      const v = r(path);
+      if (v instanceof Error) throw v;
+      return v;
+    },
+  };
+  const log: string[] = [];
+  const sink: ListenerSink = {
+    membership: async (g, role, revoked) => { log.push(`membership ${g} ${role} ${revoked}`); },
+    activeGroupIds: async () => active,
+    group: async (g) => { log.push(`group ${g}`); },
+    participant: async (g, d) => { log.push(`participant ${g} ${d.participantId}`); },
+    category: async (g, d) => { log.push(`category ${g} ${d.categoryId}`); },
+    categoryOverride: async (g, d) => { log.push(`override ${g} ${d.overrideId}`); },
+    expense: async (d) => { log.push(`expense ${d.expenseId}`); },
+    receipt: async (g, d) => { log.push(`receipt ${g} ${d.receiptId}`); },
+    receiptRemoved: async (g, id) => { log.push(`receiptRemoved ${g} ${id}`); },
+    changed: () => { log.push('changed'); },
+    error: (w, e) => { log.push(`error ${w} ${e.code}`); },
+  };
+  const store = new Map<string, number>();
+  const cursors: CursorStore = { get: async (g) => store.get(g) ?? 0, set: async (g, s) => { store.set(g, s); } };
+  return { api, sink, cursors, calls, log, store };
+}
+
+const mine = [{ groupId: 'g1', role: 'owner', revoked: false }];
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => jest.useRealTimers());
+
+describe('startPoller', () => {
+  test('applies membership, then the feed in order, then changed; stores the cursor', async () => {
+    const s = setup({
+      '/v1/me/groups': () => mine,
+      '/v1/groups/g1/changes': () => ({ items: [
+        { seq: 0, entityType: 'group', doc: {} }, { seq: 1, entityType: 'participant', doc: { participantId: 'pA' } },
+        { seq: 2, entityType: 'expense', doc: { expenseId: 'e1' } }, { seq: 3, entityType: 'receipt', removed: true, id: 'r1' },
+        { seq: 4, entityType: 'mystery', doc: {} },
+      ], nextSeq: 4, hasMore: false }),
+    });
+    const p = startPoller(s.api, s.sink, s.cursors, T);
+    await flush();
+    expect(s.log).toEqual(['membership g1 owner false', 'group g1', 'participant g1 pA', 'expense e1', 'receiptRemoved g1 r1', 'changed']);
+    expect(s.store.get('g1')).toBe(4);
+    p.stop();
+  });
+
+  test('pages while hasMore, resuming from the stored cursor', async () => {
+    const pages: Record<string, unknown> = {
+      '0': { items: [{ seq: 1, entityType: 'expense', doc: { expenseId: 'e1' } }], nextSeq: 1, hasMore: true },
+      '1': { items: [{ seq: 2, entityType: 'expense', doc: { expenseId: 'e2' } }], nextSeq: 2, hasMore: false },
+    };
+    const s = setup({ '/v1/me/groups': () => mine, '/v1/groups/g1/changes': (path) => pages[path.split('since=')[1]] });
+    const p = startPoller(s.api, s.sink, s.cursors, T);
+    await flush();
+    expect(s.calls.filter((c) => c.includes('changes'))).toEqual(['/v1/groups/g1/changes?since=0', '/v1/groups/g1/changes?since=1']);
+    expect(s.log.filter((l) => l.startsWith('expense'))).toEqual(['expense e1', 'expense e2']);
+    p.stop();
+  });
+
+  test('an unchanged poll does not call changed again; a new revoke does', async () => {
+    let row = { ...mine[0] };
+    const s = setup({ '/v1/me/groups': () => [row], '/v1/groups/g1/changes': empty });
+    const p = startPoller(s.api, s.sink, s.cursors, T);
+    p.setFocus('g1');
+    await flush(); await tick(5_000);
+    expect(s.log.filter((l) => l === 'changed')).toHaveLength(1);
+    row = { ...row, revoked: true };
+    await tick(5_000);
+    expect(s.log.filter((l) => l === 'changed')).toHaveLength(2);
+    p.stop();
+  });
+
+  test('a revoked feed reports through sink.error and the other groups still poll', async () => {
+    const s = setup({
+      '/v1/me/groups': () => [...mine, { groupId: 'g2', role: 'viewer', revoked: false }],
+      '/v1/groups/g1/changes': () => err('ACCESS_REVOKED'),
+      '/v1/groups/g2/changes': () => ({ items: [{ seq: 1, entityType: 'expense', doc: { expenseId: 'x' } }], nextSeq: 1, hasMore: false }),
+    }, ['g1', 'g2']);
+    const p = startPoller(s.api, s.sink, s.cursors, T);
+    await flush();
+    expect(s.log).toContain('error group:g1 ACCESS_REVOKED');
+    expect(s.log).toContain('expense x');
+    p.stop();
+  });
+
+  test('network errors retry quietly on the next tick', async () => {
+    let up = false;
+    const s = setup({ '/v1/me/groups': () => (up ? mine : err('network-error')), '/v1/groups/g1/changes': empty });
+    const p = startPoller(s.api, s.sink, s.cursors, T);
+    await flush();
+    expect(s.log).toEqual([]);
+    up = true;
+    await tick(30_000);
+    expect(s.log).toContain('membership g1 owner false');
+    p.stop();
+  });
+
+  test('cadence: focused group every 5s (its feed only), every group at the idle rate', async () => {
+    const s = setup({ '/v1/me/groups': () => mine, '/v1/groups/g1/changes': empty, '/v1/groups/g2/changes': empty }, ['g1', 'g2']);
+    const p = startPoller(s.api, s.sink, s.cursors, T);
+    p.setFocus('g1');
+    await flush();
+    s.calls.length = 0;
+    await tick(5_000);
+    expect(s.calls).toEqual(['/v1/me/groups', '/v1/groups/g1/changes?since=0']);
+    s.calls.length = 0;
+    await tick(30_000);
+    expect(s.calls).toContain('/v1/groups/g2/changes?since=0');
+    p.stop();
+  });
+
+  test('inactive and stopped pollers make no requests; setActive(true) polls right away', async () => {
+    const s = setup({ '/v1/me/groups': () => mine, '/v1/groups/g1/changes': empty });
+    const p = startPoller(s.api, s.sink, s.cursors, T);
+    await flush();
+    p.setActive(false);
+    s.calls.length = 0;
+    await tick(120_000);
+    p.poll(); p.refresh();
+    await flush();
+    expect(s.calls).toEqual([]);
+    p.setActive(true);
+    await flush();
+    expect(s.calls.length).toBeGreaterThan(0);
+    p.stop();
+    s.calls.length = 0;
+    await tick(120_000);
+    expect(s.calls).toEqual([]);
+  });
+});

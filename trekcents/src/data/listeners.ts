@@ -17,6 +17,9 @@ import {
 import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc, Role } from '../domain/schema';
 import { V2_GROUPS } from '../domain/schema';
 
+// Structural so both Firestore errors and the Worker's `{code, details}` errors fit.
+export interface ListenerError { code?: string; message?: string }
+
 export interface ListenerSink {
   membership(groupId: string, role: Role, revoked: boolean): Promise<void>;
   // Groups to follow after the memberships above were stored.
@@ -30,7 +33,7 @@ export interface ListenerSink {
   receiptRemoved(groupId: string, receiptId: string): Promise<void>;
   // Called after each applied snapshot so screens re-read SQLite.
   changed(): void;
-  error(where: string, e: FirestoreError): void;
+  error(where: string, e: ListenerError): void;
 }
 
 // Firestore Timestamps become epoch millis, matching the callables' `wire()`.

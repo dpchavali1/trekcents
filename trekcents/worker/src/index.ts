@@ -1,5 +1,6 @@
 import { authenticate, refresh, register } from './auth';
 import { createCategory, setCategoryOverride, updateCategory } from './categories';
+import { getChanges, myGroups } from './feed';
 import type { Env } from './env';
 import { commandError, errorResponse } from './errors';
 import { createExpense, deleteExpense, updateExpense } from './expenses';
@@ -34,6 +35,12 @@ export default {
         if (!handler) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown command.');
         return Response.json({ data: await handler(env, uid, await readJson(request), now, ip) });
       }
+      const feed = /^\/v1\/groups\/([A-Za-z0-9_-]{1,64})\/changes$/.exec(url.pathname);
+      if (request.method === 'GET' && feed) {
+        const uid = await authenticate(env, request, now);
+        return Response.json({ data: await getChanges(env.DB, uid, feed[1], url.searchParams.get('since'), url.searchParams.get('limit')) });
+      }
+      if (request.method === 'GET' && url.pathname === '/v1/me/groups') return Response.json({ data: await myGroups(env.DB, await authenticate(env, request, now)) });
       if (request.method === 'GET' && url.pathname === '/v1/me') return Response.json({ data: { uid: await authenticate(env, request, now) } });
       return Response.json({ error: { status: 'not-found', message: 'Not found.', details: {} } }, { status: 404 });
     } catch (e) {

@@ -151,3 +151,11 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 - Override ids are verified as sha256 of the normalized phrase; clearing keeps a tombstone row.
 - Tests: `worker/test/categories.test.ts` (6). 52 worker tests pass, `tsc` clean. Not committed to a deploy (C8).
 - Next: C5 (changes feed + client poller).
+
+## Cloudflare backend — C5 changes feed + client poller (2026-10-08)
+
+- **Server** (`worker/src/feed.ts`): `GET /v1/groups/:id/changes?since=&limit=` (READ role; ACCESS_DENIED/ACCESS_REVOKED as elsewhere) returns `{items:[{seq, entityType, doc}], nextSeq, hasMore}`: the current row per touched entity, deduped within the page, `since=0` starts with the group doc (seq 0; groups have no change rows). `GET /v1/me/groups` returns the caller's own access rows including revoked. Receipt entities arrive with C6. 12 new worker tests (`feed.test.ts`), including gap-free seq across every mutation kind, paging, archive effects, and revoked-member behavior. 58 worker tests pass.
+- **Client** (`src/data/poller.ts`): `startPoller(api, sink, cursors, timing)` feeds the existing `ListenerSink`, returns `Listeners` plus `poll()`, `setActive(bool)`, `setFocus(groupId|null)`. Serial applies, cursor stored only after a page is applied, focused group every 5 s (feed only), all groups every 30 s, immediate on `poll()`/`refresh()`/`setActive(true)`, silent on network errors, no requests when inactive or stopped. `ListenerSink.error` now takes a structural `ListenerError`. 7 Jest tests (`tests/data/poller.test.ts`); 250 Jest pass.
+- **Not wired yet (C7):** AppData still uses `startListeners`; the real `PollApi` (`cloud.ts`), the `sync_cursor` store, AppState/`setFocus`/outbox-ack hooks, and `ACCESS_REVOKED` handling in AppData's `error` callback (it only ignores `permission-denied` today).
+- Note: root `npx tsc --noEmit` also type-checks `worker/` tests and reports implicit-any noise there (pre-existing); the worker's own `tsc` is clean.
+- Next: C6 (receipts via R2).

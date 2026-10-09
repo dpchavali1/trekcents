@@ -1,0 +1,122 @@
+// Read path against the Cloudflare Worker (docs/CLOUDFLARE_PLAN.md 2.7): polls `/v1/me/groups` and each followed
+// group's change feed, and feeds the same ListenerSink as the Firestore listeners. Applies are serial, cursors
+// advance only after a page is fully applied, and nothing is requested while the app is inactive.
+import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc, Role } from '../domain/schema';
+import type { Listeners, ListenerSink } from './listeners';
+
+export interface PollApi { get(path: string): Promise<unknown> }
+export interface CursorStore {
+  get(groupId: string): Promise<number>;
+  set(groupId: string, seq: number): Promise<void>;
+}
+export interface PollTiming { focusedMs: number; idleMs: number }
+export const DEFAULT_TIMING: PollTiming = { focusedMs: 5_000, idleMs: 30_000 };
+
+export interface Poller extends Listeners {
+  // Poll everything now (after the outbox acked a write, or AppState became active).
+  poll(): void;
+  // false while the app is backgrounded: cancels the timer and issues no requests.
+  setActive(active: boolean): void;
+  // The group screen being viewed polls fast; null (Home) polls every followed group at the idle rate.
+  setFocus(groupId: string | null): void;
+}
+
+interface FeedItem { seq: number; entityType: string; doc?: unknown; removed?: boolean; id?: string }
+interface Feed { items: FeedItem[]; nextSeq: number; hasMore: boolean }
+interface MineRow { groupId: string; role: Role; revoked: boolean }
+
+// Transient failures: retry on the next tick without reporting.
+const QUIET = new Set(['network-error', 'timeout', 'unavailable']);
+const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
+
+export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorStore, timing: PollTiming = DEFAULT_TIMING): Poller {
+  let stopped = false, active = true, focus: string | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let running = false, again = false, lastFull = 0;
+  const seen = new Map<string, string>(); // membership as last stored, so an unchanged poll doesn't re-render
+
+  const clear = () => { if (timer) clearTimeout(timer); timer = null; };
+  const schedule = () => {
+    clear();
+    if (stopped || !active) return;
+    timer = setTimeout(() => void cycle(), focus ? timing.focusedMs : timing.idleMs);
+  };
+
+  async function apply(groupId: string, i: FeedItem) {
+    switch (i.entityType) {
+      case 'group': return sink.group(groupId, i.doc as GroupDoc);
+      case 'participant': return sink.participant(groupId, i.doc as ParticipantDoc);
+      case 'category': return sink.category(groupId, i.doc as CategoryDoc);
+      case 'categoryOverride': return sink.categoryOverride(groupId, i.doc as CategoryOverrideDoc);
+      case 'expense': return sink.expense(i.doc as ExpenseDoc);
+      case 'receipt': return i.removed ? sink.receiptRemoved(groupId, i.id as string) : sink.receipt(groupId, i.doc as ReceiptDoc);
+      default: return undefined; // newer server entity this build doesn't know
+    }
+  }
+
+  async function pollGroup(groupId: string): Promise<boolean> {
+    let touched = false;
+    for (;;) {
+      const since = await cursors.get(groupId);
+      const feed = (await api.get(`/v1/groups/${groupId}/changes?since=${since}`)) as Feed;
+      for (const i of feed.items) await apply(groupId, i);
+      if (feed.items.length) touched = true;
+      if (feed.nextSeq > since) await cursors.set(groupId, feed.nextSeq);
+      if (!feed.hasMore || feed.nextSeq <= since) return touched;
+    }
+  }
+
+  async function once() {
+    const full = !focus || Date.now() - lastFull >= timing.idleMs;
+    if (full) lastFull = Date.now();
+    let touched = false;
+    try {
+      for (const m of (await api.get('/v1/me/groups')) as MineRow[]) {
+        await sink.membership(m.groupId, m.role, m.revoked);
+        const key = `${m.role}:${m.revoked}`;
+        if (seen.get(m.groupId) !== key) { seen.set(m.groupId, key); touched = true; }
+      }
+      const ids = await sink.activeGroupIds();
+      for (const id of full ? ids : ids.filter((x) => x === focus)) {
+        try {
+          if (await pollGroup(id)) touched = true;
+        } catch (e) {
+          if (QUIET.has(codeOf(e) ?? '')) throw e;
+          sink.error(`group:${id}`, e as { code?: string });
+        }
+      }
+    } catch (e) {
+      if (!QUIET.has(codeOf(e) ?? '')) sink.error('poll', e as { code?: string });
+    }
+    if (touched) sink.changed();
+  }
+
+  async function cycle() {
+    clear();
+    if (stopped || !active) return;
+    if (running) { again = true; return; }
+    running = true;
+    try {
+      do { again = false; await once(); } while (again && !stopped && active);
+    } finally {
+      running = false;
+      schedule();
+    }
+  }
+
+  void cycle();
+  return {
+    stop() { stopped = true; clear(); },
+    refresh() { void cycle(); },
+    poll() { void cycle(); },
+    setActive(a) {
+      active = a;
+      if (a) void cycle(); else clear();
+    },
+    setFocus(groupId) {
+      const changed = focus !== groupId;
+      focus = groupId;
+      if (changed && active) void cycle();
+    },
+  };
+}
