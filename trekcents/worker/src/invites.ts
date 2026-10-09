@@ -9,6 +9,7 @@ import { RATES, auditStmt, consumeRate, guardedBump, parse, withRetry } from './
 import { randomToken, sha256Hex } from './crypto';
 import type { AccessRow } from './docs';
 import type { Env } from './env';
+import { memberTokens, sendPush } from './push';
 import { commandError } from './errors';
 
 export interface JoinResult { groupId: string; role: Role; alreadyMember: boolean }
@@ -106,6 +107,9 @@ export async function redeemInvite(env: Env, uid: string, data: unknown, now: nu
       guardedBump(db, 'invites', 'uses', 'invite_id = ?', inv.uses, inv.uses + 1, [inv.invite_id]),
       auditStmt(db, { groupId, type: 'ACCESS_GRANTED', actorUid: uid, at: now, subjectId: uid, after: { role: inv.role, inviteId: inv.invite_id } }),
     ]);
+    // Generic text only: lock screens show it.
+    await sendPush(env, await memberTokens(env, groupId, uid).catch(() => []),
+      { title: 'TrekCents', body: 'Someone joined your group.', data: { groupId, kind: 'joined' } }, now);
     return { groupId, role: inv.role, alreadyMember: false };
   });
 }

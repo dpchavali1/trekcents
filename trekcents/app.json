@@ -17,6 +17,7 @@
     },
     "android": {
       "package": "com.trekcents.app",
+      "googleServicesFile": "./google-services.json",
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#221E5C",
@@ -26,6 +27,7 @@
       }
     },
     "plugins": [
+      "expo-notifications",
       ["expo-local-authentication", { "faceIDPermission": "TrekCents uses Face ID to unlock the app." }],
       [
         "expo-image-picker",

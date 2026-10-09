@@ -23,6 +23,7 @@ jest.mock('../../src/data/cloud', () => ({
   cloudPollApi: () => null,
 }));
 jest.mock('../../src/data/native', () => ({}));
+jest.mock('../../src/data/pushNative', () => ({ nativePush: {}, onNotificationOpen: () => () => undefined }));
 // Covered in tests/data/poller.test.ts.
 jest.mock('../../src/data/poller', () => ({ startPoller: jest.fn() }));
 jest.mock('../../src/data/receiptFiles', () => ({

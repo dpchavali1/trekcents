@@ -2,6 +2,7 @@ import { authenticate, refresh, register } from './auth';
 import { createCategory, setCategoryOverride, updateCategory } from './categories';
 import { cleanupReceipts, getReceiptUrl, issueReceiptUpload, readReceipt, uploadReceipt } from './receipts';
 import { getChanges, myGroups } from './feed';
+import { registerPushToken, unregisterPushToken } from './push';
 import type { Env } from './env';
 import { commandError, errorResponse } from './errors';
 import { createExpense, deleteExpense, updateExpense } from './expenses';
@@ -15,6 +16,7 @@ export const CALLS: Record<string, Handler> = {
   v2CreateExpense: createExpense, v2UpdateExpense: updateExpense, v2DeleteExpense: deleteExpense,
   v2IssueReceiptUpload: issueReceiptUpload, v2GetReceiptUrl: getReceiptUrl,
   v2CreateCategory: createCategory, v2UpdateCategory: updateCategory, v2SetCategoryOverride: setCategoryOverride,
+  v2RegisterPushToken: registerPushToken, v2UnregisterPushToken: unregisterPushToken,
   v2CreateInvite: createInvite, v2RevokeInvite: revokeInvite, v2RedeemInvite: redeemInvite, v2RedeemLegacyCode: redeemLegacyCode,
 };
 

@@ -14,6 +14,8 @@ import { createGroupStore, type GroupStore } from '../../data/groups';
 import { startPoller, type Poller } from '../../data/poller';
 import { createCursorStore, createMemberWatch } from '../../data/syncCursor';
 import { nativeDeps, openAppDatabase } from '../../data/native';
+import { startPushRegistration } from '../../data/push';
+import { nativePush, onNotificationOpen } from '../../data/pushNative';
 import { createReceiptTransport, createReceiptWorker, sweepReceiptFiles } from '../../data/receipts';
 import { nativeReceiptFiles, uploadReceiptFile } from '../../data/receiptFiles';
 import { createRepo, type Repo } from '../../data/repo';
@@ -169,6 +171,8 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
         },
       }, createCursorStore(core.db));
     }
+    const stopPush = call ? startPushRegistration(call, nativePush, (e) => reportDiagnostic('push_register_failed', e)) : () => {};
+    const stopOpen = onNotificationOpen((g) => router.push({ pathname: '/group/[id]', params: { id: g } }));
     run();
     const timer = setInterval(run, SYNC_INTERVAL_MS);
     const sub = AppState.addEventListener('change', (s) => {
@@ -179,6 +183,8 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
       stopped = true;
       clearInterval(timer);
       sub.remove();
+      stopPush();
+      stopOpen();
       listenersRef.current?.stop();
       listenersRef.current = null;
       syncRef.current = () => undefined;
