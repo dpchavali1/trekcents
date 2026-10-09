@@ -4,6 +4,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { cloudCall, cloudSessionDeps, getCloud } from '../../data/cloud';
+import { LOCAL_UID } from '../../data/sample';
 import { reportDiagnostic } from '../../data/diagnostics';
 import { createOutboxSend } from '../../data/expenseTransport';
 import { createGroupActions, type GroupActions } from '../../data/groupActions';
@@ -79,7 +80,7 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
       // Restore, never mint: a new anonymous uid would orphan the old one's
       // groups. Signing in happens on the first create/join (spec 3.1).
       const session = cloudSessionDeps();
-      const restored = session ? await session.currentUid() : null;
+      const restored = (session ? await session.currentUid() : null) ?? (getCloud() ? null : LOCAL_UID);
       if (live) {
         setUid(restored);
         setBoot({ kind: 'ready', db, uid: restored });

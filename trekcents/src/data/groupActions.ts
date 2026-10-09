@@ -1,4 +1,5 @@
-import { isSample } from './sample';
+import { LOCAL_UID, isSample } from './sample';
+import { currencyExponent } from '../domain/currencies';
 // Online-only group actions (spec 3.1, 3.4): create, join, invite. Each one
 // reports success only when the server answered (AT-037). Ids come from a
 // draft minted when the sheet opens, so a retry after a lost response
@@ -72,11 +73,28 @@ export function createGroupActions(d: GroupActionDeps) {
     await d.groups.joinedOnThisPhone(uid, groupId, role);
   }
 
+  // No cloud account: the group lives on this phone only, under LOCAL_UID.
+  async function createLocalGroup(req: CreateGroupRequest): Promise<CloudResult<{ uid: string; groupId: string }>> {
+    const now = d.now();
+    const stamp = { revision: 1, updatedAt: now, updatedByUid: LOCAL_UID };
+    const group: GroupDoc = { ...stamp, schemaVersion: 2, name: req.name, groupCurrencyCode: req.groupCurrencyCode,
+      currencyExponent: currencyExponent(req.groupCurrencyCode), accountingTimeZone: req.accountingTimeZone,
+      accountingStartDate: req.accountingStartDate, createdAt: now, createdByUid: LOCAL_UID };
+    await d.repo.upsertServerGroup(req.groupId, group);
+    for (const p of req.participants) {
+      const doc: ParticipantDoc = { ...stamp, ...p, effectiveFromDate: req.accountingStartDate, joiningPolicy: 'PROSPECTIVE',
+        isActive: true, addedAt: now, addedByUid: LOCAL_UID };
+      await d.repo.upsertServerParticipant(req.groupId, doc);
+    }
+    await joined(LOCAL_UID, req.groupId, 'owner');
+    return { ok: true, value: { uid: LOCAL_UID, groupId: req.groupId } };
+  }
+
   return {
     async createGroup(req: CreateGroupRequest): Promise<CloudResult<{ uid: string; groupId: string }>> {
       if (isSample(req.groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
       const call = d.call;
-      if (!call) return notConfigured;
+      if (!call) return createLocalGroup(req);
       return runCloudCommand(d.session, async (uid) => {
         const res = (await call(GROUP_CALLABLES.create, req)) as { revision: number; doc: GroupDoc };
         // Show it at once; the listeners deliver the same docs (same revision) shortly.

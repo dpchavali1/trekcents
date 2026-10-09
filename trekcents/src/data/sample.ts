@@ -3,6 +3,8 @@ import type { Repo } from './repo';
 import type { GroupStore } from './groups';
 import type { ExpenseDoc, GroupDoc, ParticipantDoc } from '../domain/schema';
 export const SAMPLE_UID = 'local:sample';
+// Identity for groups created on this phone while no cloud account exists.
+export const LOCAL_UID = 'local:device';
 export const SAMPLE_GROUP = 'local:sample-trip';
 const LOCAL_TEST_GROUPS = [
   { id: 'local:test-family', name: 'Test · Family holiday', currency: 'INR', start: '2026-10-01', people: ['Asha', 'Bala', 'Charan', 'Divya', 'Esha'], expenses: [['Stay', 325000, '2026-10-01', 0, 'stay'], ['Groceries', 48750, '2026-10-02', 1, 'food'], ['Museum', 84000, '2026-10-03', 2, 'other']] },

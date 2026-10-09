@@ -1,4 +1,4 @@
-import { SAMPLE_UID, isSample } from './sample';
+import { LOCAL_UID, SAMPLE_UID, isSample } from './sample';
 // Foreground sync worker (ADR-001 §5, spec 6.2). Replays the signed-in
 // user's outbox in localSequence order through an idempotent transport.
 // It runs only while the app is active; nothing here promises background
@@ -72,7 +72,7 @@ const entityKey = (r: OutboxRow) => `${r.group_id}\u0000${r.entity_type}\u0000${
 
 export async function syncPass(db: SqlDb, opts: SyncOptions): Promise<PassResult> {
   const { uid } = opts;
-  if (uid === SAMPLE_UID) return { synced: 0, failed: 0, waiting: 0 };
+  if (uid === SAMPLE_UID || uid === LOCAL_UID) return { synced: 0, failed: 0, waiting: 0 };
   await db.withExclusiveTransactionAsync(async (txn) => {
     const fresh = await txn.getAllAsync<OutboxRow>(`SELECT * FROM sync_outbox WHERE uid = ? AND state = 'LOCAL_SAVED'`, [uid]);
     const now = opts.now();

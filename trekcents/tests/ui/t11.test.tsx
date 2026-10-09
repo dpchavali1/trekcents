@@ -7,7 +7,7 @@ import { Share } from 'react-native';
 import { router } from 'expo-router';
 import { HomeScreen } from '../../src/features/groups/HomeScreen';
 import { GroupScreen } from '../../src/features/groups/GroupScreen';
-import { SAMPLE_GROUP, SAMPLE_UID, ensureSampleTrip } from '../../src/data/sample';
+import { LOCAL_UID, SAMPLE_GROUP, SAMPLE_UID, ensureSampleTrip } from '../../src/data/sample';
 import { syncPass } from '../../src/data/sync';
 import { currentLanguage, locale, restoreLanguage, setLanguage, tr } from '../../src/i18n';
 import resources from '../../src/i18n/resources.json';
@@ -158,4 +158,17 @@ test('copy failures and closing export leave the pending ledger intact', async (
   expect(await screen.findByText(/Could not share\. Your data is unchanged\. Try again\./)).toBeOnTheScreen();
   await user.press(screen.getByTestId('export-sheet-close'));
   expect(await h.app.repo.listOperations('u1')).toEqual(before); h.db.kill();
+});
+
+test('without a cloud account a group is created on this phone and read back under the local identity', async () => {
+  const h = await makeApp(); // no `call`: cloud not configured
+  const req = { operationId: 'o1', groupId: 'lg1', name: 'Goa', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata',
+    accountingStartDate: '2026-10-01', participants: [{ participantId: 'p1', displayName: 'Asha' }, { participantId: 'p2', displayName: 'Bala' }] };
+  const r = await h.app.actions.createGroup(req);
+  expect(r).toEqual({ ok: true, value: { uid: LOCAL_UID, groupId: 'lg1' } });
+  const detail = await h.app.groups.groupDetail(LOCAL_UID, 'lg1');
+  expect(detail?.group.name).toBe('Goa'); expect(detail?.role).toBe('owner');
+  expect(await h.app.repo.listParticipants(LOCAL_UID, 'lg1')).toHaveLength(2);
+  expect(await syncPass(h.db, { uid: LOCAL_UID } as never)).toEqual({ synced: 0, failed: 0, waiting: 0 });
+  h.db.kill();
 });

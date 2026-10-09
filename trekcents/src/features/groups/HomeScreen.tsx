@@ -75,7 +75,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           </Pressable>
         </View>
 
-        {!app.cloudConfigured ? <Notice tone="warn">{tr("Cloud groups are not set up in this build, so you can’t create or join groups.")}</Notice> : null}
+        {!app.cloudConfigured ? <Notice tone="info">{tr("Groups are saved on this phone only. Sharing and joining groups needs a cloud account, which this build doesn’t have yet.")}</Notice> : null}
 
         <LanguagePicker />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -145,11 +145,13 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         <Sheet visible title={tr("Settings")} onClose={close} testID="settings-sheet">
           <Heading level={3}>{tr("Account")}</Heading>
           <Body muted>
-            {app.uid
+            {!app.cloudConfigured
+              ? tr("No cloud account. Your trips are stored on this phone only; uninstalling the app deletes them. Export a CSV from a trip to keep a copy.")
+              : app.uid
               ? tr("This phone is signed in without an account. Uninstalling the app loses access to your groups until account recovery arrives.")
               : tr("You're not signed in yet. Creating or joining a group signs this phone in.")}
           </Body>
-          {pending.value ? (
+          {pending.value && app.cloudConfigured ? (
             <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice>
           ) : null}
           <Heading level={3}>{tr("Language")}</Heading>
