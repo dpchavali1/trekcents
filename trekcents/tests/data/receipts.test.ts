@@ -1,6 +1,6 @@
 // T08 app side: the photo upload queue on real SQLite files, with the
 // expense outbox (FakeServer) and a scripted receipt transport.
-import { retryReceipt, sweepReceiptFiles, syncReceipts, UPLOAD_VERDICT_WAIT_MS, type ReceiptTransport } from '../../src/data/receipts';
+import { createReceiptWorker, retryReceipt, sweepReceiptFiles, syncReceipts, UPLOAD_VERDICT_WAIT_MS, type ReceiptTransport } from '../../src/data/receipts';
 import { createRepo } from '../../src/data/repo';
 import { syncPass } from '../../src/data/sync';
 import type { IssueReceiptUploadRequest, IssueReceiptUploadResult } from '../../src/domain/receipts';
@@ -66,6 +66,26 @@ test('a photo uploads only after its expense is on the server, then READY clears
   await t.repo.upsertServerReceipt(GROUP, serverReceipt('r1', 'READY', 2));
   expect(await t.rows()).toEqual([]);
   expect(await t.photo()).toEqual({ receiptId: 'r1', status: 'READY', onThisPhone: false, reason: null });
+});
+
+test('the serialized photo worker recovers after a database failure and cancels queued passes when stopped', async () => {
+  const t = await setup();
+  await t.repo.addExpense(U1, expenseInput('e1', 100, { receiptId: 'r1' }), 'op1', localReceipt('r1'));
+  await t.syncExpenses();
+  let active = true;
+  const onError = jest.fn();
+  const worker = createReceiptWorker(t.db, { uid: U1, transport: t.receipts, now: t.deps.now, random: () => 0.5 }, onError, () => active);
+  jest.spyOn(t.db, 'getAllAsync').mockRejectedValueOnce(new Error('SQLite busy'));
+  await worker.trigger();
+  expect(onError).toHaveBeenCalledTimes(1);
+  expect(t.receipts.uploads).toHaveLength(0);
+  await worker.trigger();
+  expect(t.receipts.uploads).toHaveLength(1);
+  const pending = worker.trigger();
+  active = false;
+  await pending;
+  expect(t.receipts.issued).toHaveLength(1);
+  t.db.kill();
 });
 
 describe('AT-022: expense saved, receipt upload fails', () => {

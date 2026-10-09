@@ -44,7 +44,7 @@ export const v2DeleteExpense = command(deleteExpense);
 const receiptDeps = (): ReceiptDeps => ({ bucket: getStorage().bucket(), signer: defaultSigner() });
 export const v2IssueReceiptUpload = command((db, ctx, data) => issueReceiptUpload(db, ctx, data, receiptDeps()));
 export const v2GetReceiptUrl = command((db, ctx, data) => getReceiptUrl(db, ctx, data, receiptDeps()));
-export const v2OnReceiptFinalized = onObjectFinalized((event) =>
+export const v2OnReceiptFinalized = onObjectFinalized({ retry: true }, (event) =>
   verifyReceiptObject(getFirestore(), getStorage().bucket(event.data.bucket), event.data.name, new Date()),
 );
 export const v2CleanupReceipts = onSchedule({ schedule: 'every day 03:30', timeZone: 'Asia/Kolkata' }, async () => {

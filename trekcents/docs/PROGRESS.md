@@ -110,3 +110,10 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
   - Component tests: `tests/ui/testApp.tsx` renders real screens over the node:sqlite harness (mocks cloud/native/listeners/expo-router). RNTL v14: `await render`, `userEvent`; back = `fireEvent(modalHost, 'requestClose')`.
   - Not in T09 (left for later tickets): language picker / i18n (T11; Settings says English only), "Try sample trip" (T11), "Paid in another currency", split with chosen people, Add person, custom categories (T10), "Leave group" (needs a self-revoke command), CSV/WhatsApp (T11), undo delete. "Remove from this phone" exists; group deletion doesn't.
   - **Owed (device):** full tap-through on Android + iOS dev builds against the emulator: create → add expense offline → relaunch → synced badge; Join by link; delete/remove flows; AT-032 on a 320 dp screen with large fonts and in landscape. The simulator here has no tap automation (no idb/Maestro), so only screenshots/deep links were checked.
+
+## Internal Android install and startup fix (2026-10-08)
+
+- Owner requested a shareable APK and fresh installation as TrekCents. After the owner removed the existing app, installed `com.trekcents.app` 1.0.0 on Samsung SM-S948U1 / Android 17. APK and signing/hash details are in `BUILD_STATUS.md`; generated native/build outputs are ignored.
+- First native startup exposed Hermes Intl.NumberFormat rejecting BigInt. Fixed presentation to format the safe integer whole part as Number while retaining exact fractional strings; added regression coverage for all three languages, negatives, JPY/KWD and maximum safe minor amounts.
+- Corrected APK opens Home and the SQLite sample trip with INR 8,500.00. Automated tests: 229 Jest, 11 Node; typecheck passes and lint has zero errors (23 legacy warnings). This is limited Android smoke evidence, not full T13 or iOS certification.
+- APK is standalone and test-signed, approximately 61 MB. Cloud is unconfigured: local read-only sample/UI/exports can be tested; friend create/join/sync testing still requires a separate test backend. T14 production work remains deferred.

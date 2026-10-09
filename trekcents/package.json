@@ -29,9 +29,10 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "npm run test:node && npm run test:jest",
+    "test": "npm run test:node && npm run test:jest && npm run test:functions",
     "test:node": "node --test tests/*.test.mjs",
     "test:jest": "jest --passWithNoTests",
+    "test:functions": "jest -c jest.functions.config.js --runInBand",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
     "test:emulator": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,storage,functions --project demo-trekcents \"jest -c jest.emulator.config.js --runInBand\""
@@ -43,7 +44,8 @@
     ],
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "<rootDir>/tests/emulator/"
+      "<rootDir>/tests/emulator/",
+      "<rootDir>/tests/functions/"
     ]
   },
   "engines": {

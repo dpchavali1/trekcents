@@ -144,8 +144,11 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
       let result: RemoveResult = { ok: true };
       await db.withExclusiveTransactionAsync(async (txn) => {
         const pending = await txn.getFirstAsync<{ n: number }>(
-          `SELECT COUNT(*) AS n FROM sync_outbox WHERE uid = ? AND group_id = ? AND ${UNSYNCED}`,
-          [uid, groupId],
+          `SELECT (SELECT COUNT(*) FROM sync_outbox WHERE uid = ? AND group_id = ? AND ${UNSYNCED})
+            + (SELECT COUNT(*) FROM receipt_local r WHERE r.uid = ? AND r.group_id = ?
+              AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.uid = r.uid AND o.group_id = r.group_id
+                AND o.entity_type = 'expense' AND o.entity_id = r.expense_id AND o.state != 'SYNCED')) AS n`,
+          [uid, groupId, uid, groupId],
         );
         const n = pending?.n ?? 0;
         if (n > 0 && !opts.discardPending) {

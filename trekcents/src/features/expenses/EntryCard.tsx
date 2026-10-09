@@ -6,6 +6,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Card, Heading, Notice } from '../../components/ui';
 import { newExpenseDraftIds, type ExpenseView, type LocalReceipt } from '../../data/repo';
+import { reportDiagnostic } from '../../data/diagnostics';
 import { CategoryPicker } from '../categories/CategoryPicker';
 import { CategorySuggestion } from '../categories/CategorySuggestion';
 import { BUILT_IN_CATEGORIES, builtInCategories } from '../../domain/categories';
@@ -89,9 +90,13 @@ export function EntryCard({
     try {
       const expense = { ...r.expense, expenseId: draft.current.expenseId };
       await app.repo.addExpense(app.uid, expense, draft.current.clientOperationId, receipt ?? undefined);
-      await app.groups.setLastPayer(app.uid, ctx.groupId, expense.payerParticipantId);
-      if (expense.rateSource === 'MANUAL') {
-        await app.groups.setLastRate(ctx.groupId, expense.originalCurrencyCode, expense.rateToGroupCurrency);
+      try {
+        await app.groups.setLastPayer(app.uid, ctx.groupId, expense.payerParticipantId);
+        if (expense.rateSource === 'MANUAL') {
+          await app.groups.setLastRate(ctx.groupId, expense.originalCurrencyCode, expense.rateToGroupCurrency);
+        }
+      } catch (error) {
+        reportDiagnostic('expense_preferences_failed', error);
       }
       setSaved(rememberMessage("Added “{0}”, {1}. Saved on this phone; it uploads when you're online.", [expense.description, formatMoney(expense.convertedGroupAmountMinor, ctx.currencyCode)]));
       draft.current = newExpenseDraftIds(app.deps);

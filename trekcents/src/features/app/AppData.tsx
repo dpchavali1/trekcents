@@ -10,7 +10,7 @@ import { createGroupActions, type GroupActions } from '../../data/groupActions';
 import { createGroupStore, type GroupStore } from '../../data/groups';
 import { startListeners, type Listeners } from '../../data/listeners';
 import { nativeDeps, openAppDatabase } from '../../data/native';
-import { createReceiptTransport, sweepReceiptFiles, syncReceipts } from '../../data/receipts';
+import { createReceiptTransport, createReceiptWorker, sweepReceiptFiles } from '../../data/receipts';
 import { nativeReceiptFiles, uploadReceiptFile } from '../../data/receiptFiles';
 import { createRepo, type Repo } from '../../data/repo';
 import type { DataDeps, SqlDb } from '../../data/sql';
@@ -110,7 +110,10 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
       ? createSyncWorker(core.db, { uid, send: createOutboxSend(call), now: nativeDeps.now, random: Math.random })
       : null;
     const receipts = call ? createReceiptTransport(call, uploadReceiptFile) : null;
-    let photoRun: Promise<unknown> = Promise.resolve();
+    const photoWorker = receipts ? createReceiptWorker(
+      core.db, { uid, transport: receipts, now: nativeDeps.now, random: Math.random },
+      (e) => reportDiagnostic('receipt_sync_failed', e), () => !stopped,
+    ) : null;
 
     const run = () => {
       if (stopped || !worker) return;
@@ -118,8 +121,7 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
         .trigger()
         .then(() => {
           // Photos only upload once their expense is on the server.
-          if (receipts) photoRun = photoRun.then(() => syncReceipts(core.db, { uid, transport: receipts, now: nativeDeps.now, random: Math.random }));
-          return photoRun;
+          return photoWorker?.trigger();
         })
         .catch((e: unknown) => reportDiagnostic('sync_failed', e))
         .finally(() => !stopped && changed());

@@ -93,14 +93,14 @@ export async function syncPass(db: SqlDb, opts: SyncOptions): Promise<PassResult
   for (const snapshot of rows) {
     if (isSample(snapshot.group_id)) { result.waiting++; continue; }
     // Re-read: an ACK earlier in this pass may have chained expected_revision.
-    const row =
-      (await db.getFirstAsync<OutboxRow>('SELECT * FROM sync_outbox WHERE local_sequence = ?', [snapshot.local_sequence])) ??
-      snapshot;
+    const row = await db.getFirstAsync<OutboxRow>('SELECT * FROM sync_outbox WHERE local_sequence = ?', [snapshot.local_sequence]);
+    if (!row) continue;
     const key = entityKey(row);
     const blocked = blockedEntities.has(key) || (row.entity_type !== 'participant' && blockedGroups.has(row.group_id));
     const due = row.state === 'PENDING_UPLOAD' && row.next_attempt_at <= opts.now();
     if (!blocked && due && !offline && row.expected_revision !== null) {
       const outcome = await sendOne(db, row, opts);
+      if (outcome === 'skipped') continue;
       if (outcome === 'synced') {
         result.synced++;
         continue;
@@ -116,9 +116,16 @@ export async function syncPass(db: SqlDb, opts: SyncOptions): Promise<PassResult
   return result;
 }
 
-async function sendOne(db: SqlDb, row: OutboxRow, opts: SyncOptions): Promise<'synced' | 'failed' | 'offline'> {
+async function sendOne(db: SqlDb, row: OutboxRow, opts: SyncOptions): Promise<'synced' | 'failed' | 'offline' | 'skipped'> {
   const sending = transition(rowStatus(row), { type: 'SEND' });
-  await db.withExclusiveTransactionAsync((txn) => writeStatus(txn, row.local_sequence, sending, opts.now()));
+  let claimed = false;
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    const current = await txn.getFirstAsync<OutboxRow>('SELECT * FROM sync_outbox WHERE local_sequence = ?', [row.local_sequence]);
+    if (!current || current.state !== 'PENDING_UPLOAD') return;
+    await writeStatus(txn, row.local_sequence, sending, opts.now());
+    claimed = true;
+  });
+  if (!claimed) return 'skipped';
 
   let res: SendResult;
   try {
@@ -138,6 +145,7 @@ async function sendOne(db: SqlDb, row: OutboxRow, opts: SyncOptions): Promise<'s
   }
 
   await db.withExclusiveTransactionAsync(async (txn) => {
+    if (!await txn.getFirstAsync('SELECT 1 FROM sync_outbox WHERE local_sequence = ?', [row.local_sequence])) return;
     const now = opts.now();
     if (res.kind === 'ok') {
       await writeStatus(txn, row.local_sequence, transition(sending, { type: 'ACK' }), now);

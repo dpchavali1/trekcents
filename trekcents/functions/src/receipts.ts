@@ -139,7 +139,10 @@ export async function issueReceiptUpload(
       return { ready: cur.status === 'READY', revision: cur.revision };
     }
 
-    // New, or FAILED and being retried (the bad object was already deleted).
+    // Clear any invalid bytes left by a failed deletion before reissuing a
+    // create-only upload capability. A deletion failure leaves FAILED intact.
+    if (cur?.status === 'FAILED') await deleteObject(deps.bucket, path);
+    // New, or FAILED and being retried.
     const doc: ReceiptDoc = {
       receiptId: req.receiptId,
       expenseId: req.expenseId,
@@ -165,8 +168,9 @@ export async function issueReceiptUpload(
 
 export type VerifyOutcome = 'READY' | 'FAILED' | 'ORPHAN' | 'SKIPPED';
 
-async function deleteObject(bucket: Bucket, path: string) {
-  await bucket.file(path).delete({ ignoreNotFound: true });
+async function deleteObject(bucket: Bucket, path: string, generation?: string | number) {
+  await bucket.file(path, generation === undefined ? undefined : { preconditionOpts: { ifGenerationMatch: generation } })
+    .delete({ ignoreNotFound: true });
 }
 
 // Storage onObjectFinalized (at-least-once, so repeat events are no-ops).
@@ -198,6 +202,9 @@ export async function verifyReceiptObject(db: Firestore, bucket: Bucket, path: s
     const cur = (await tx.get(ref)).data() as ReceiptDoc | undefined;
     // Changed under us (retried with new bytes, or purged): the newer state wins.
     if (!cur || cur.status !== 'PENDING' || cur.revision !== expected.revision) return 'SKIPPED' as const;
+    // Delete before exposing FAILED. If Storage fails, PENDING survives and
+    // a redelivered finalize event can retry instead of skipping the object.
+    if (failureCode) await deleteObject(bucket, path, meta.generation);
     const status = failureCode ? 'FAILED' : 'READY';
     tx.update(ref, { status, failureCode, revision: cur.revision + 1, updatedAt: at, updatedByUid: SYSTEM });
     audit(db, tx, ids.groupId, {
@@ -209,7 +216,6 @@ export async function verifyReceiptObject(db: Firestore, bucket: Bucket, path: s
     });
     return status;
   });
-  if (outcome === 'FAILED') await deleteObject(bucket, path);
   return outcome;
 }
 
@@ -250,7 +256,7 @@ export async function cleanupReceipts(db: Firestore, bucket: Bucket, now: Date):
     const purge = await db.runTransaction(async (tx) => {
       const [cur, expense] = await Promise.all([tx.get(snap.ref), tx.get(expenseRef)]);
       const rc = cur.data() as ReceiptDoc | undefined;
-      if (!rc || rc.revision !== r.revision) return false; // changed; next run
+      if (!rc || rc.revision !== r.revision) return 'changed' as const;
       const e = expense.data() as ExpenseDoc | undefined;
       const referenced = e?.receiptId === rc.receiptId;
       const tombstoneOver = e?.deletedAt != null && t - millis(e.deletedAt) > RECEIPT_RETENTION.deletedExpenseMs;
@@ -261,6 +267,7 @@ export async function cleanupReceipts(db: Firestore, bucket: Bucket, now: Date):
         return true;
       }
       if (rc.status === 'PENDING' && idle > RECEIPT_RETENTION.pendingTtlMs) {
+        await deleteObject(bucket, rc.storagePath);
         tx.update(snap.ref, { status: 'FAILED', failureCode: 'EXPIRED', revision: rc.revision + 1, updatedAt: at, updatedByUid: SYSTEM });
         audit(db, tx, groupId, { type: 'RECEIPT_FAILED', actorUid: SYSTEM, at, subjectId: rc.receiptId, after: { failureCode: 'EXPIRED' } });
         report.expired++;
@@ -273,8 +280,8 @@ export async function cleanupReceipts(db: Firestore, bucket: Bucket, now: Date):
       report.purged++;
       await deleteObject(bucket, r.storagePath);
     } else if (purge === 'expired') {
-      await deleteObject(bucket, r.storagePath);
-    } else if (r.status !== 'FAILED') {
+      // Bytes were removed before exposing FAILED to a retrying client.
+    } else if (purge === 'changed' || r.status !== 'FAILED') {
       keep.add(r.storagePath);
     }
   }
@@ -284,9 +291,23 @@ export async function cleanupReceipts(db: Firestore, bucket: Bucket, now: Date):
   const [files] = await bucket.getFiles({ prefix: RECEIPTS_PREFIX });
   for (const f of files) {
     if (keep.has(f.name)) continue;
+    // The initial scan is not a live reference check: a retry or finalize
+    // may have made an omitted FAILED receipt usable in the meantime.
+    const ids = parseReceiptPath(f.name);
+    if (ids) {
+      const current = (await groupDoc(db, ids.groupId, 'receipts', ids.receiptId).get()).data() as ReceiptDoc | undefined;
+      if (current && current.status !== 'FAILED') continue;
+    }
     const created = Date.parse(String(f.metadata.timeCreated));
     if (Number.isFinite(created) && t - created <= RECEIPT_RETENTION.unreferencedGraceMs) continue;
-    await deleteObject(bucket, f.name);
+    try {
+      // A retry may have replaced the object since getFiles; never delete its
+      // new generation using the stale stray verdict.
+      await deleteObject(bucket, f.name, f.metadata.generation);
+    } catch (error) {
+      if ((error as { code?: number }).code === 412) continue;
+      throw error;
+    }
     report.strays++;
   }
   return report;

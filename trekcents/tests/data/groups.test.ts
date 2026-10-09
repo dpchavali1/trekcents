@@ -73,6 +73,19 @@ test('a removed group is not brought back by the listener, only by joining again
   expect(await groups.activeGroupIds('u1')).toEqual([GROUP]);
 });
 
+test.each(['PENDING', 'UPLOADED', 'FAILED'])('removal requires discard for a %s photo after its expense synced', async (state) => {
+  const { groups, repo, db } = await setup();
+  await groups.upsertMembership('u1', GROUP, 'editor', false);
+  await repo.addExpense('u1', expenseInput('e1', 1000, { receiptId: 'r1' }), 'op1', localReceipt('r1'));
+  await db.runAsync("UPDATE sync_outbox SET state = 'SYNCED'", []);
+  await db.runAsync('UPDATE receipt_local SET state = ?', [state]);
+  expect(await groups.removeFromPhone('u1', GROUP)).toEqual({ ok: false, pendingCount: 1 });
+  expect(await db.getAllAsync('SELECT * FROM receipt_local', [])).toHaveLength(1);
+  expect(await groups.removeFromPhone('u1', GROUP, { discardPending: true })).toEqual({ ok: true });
+  expect(await db.getAllAsync('SELECT * FROM receipt_local', [])).toHaveLength(0);
+  db.kill();
+});
+
 test('removing keeps shared caches another account on this phone still shows', async () => {
   const { groups } = await setup();
   await groups.upsertMembership('u1', GROUP, 'editor', false);

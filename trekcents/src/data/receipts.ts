@@ -46,6 +46,20 @@ export interface ReceiptPassResult {
   waiting: number;
 }
 
+// Serialize photo passes and recover the retained queue after an exception.
+// `active` also cancels passes queued before the account/provider stopped.
+export function createReceiptWorker(db: SqlDb, opts: ReceiptSyncOptions, onError: (error: unknown) => void, active = () => true) {
+  let queue: Promise<void> = Promise.resolve();
+  return {
+    trigger(): Promise<void> {
+      queue = queue.then(async () => {
+        if (active()) await syncReceipts(db, opts);
+      }).catch(onError);
+      return queue;
+    },
+  };
+}
+
 // Pending photos whose expense the server already has with this receipt id.
 const DUE = `
   SELECT r.* FROM receipt_local r

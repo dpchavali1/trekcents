@@ -59,6 +59,31 @@ describe('AT-036 Remove from this phone', () => {
 });
 
 describe('Group screen', () => {
+  test.each(['setLastPayer', 'setLastRate'] as const)('a failed %s preference does not report a committed expense as unsaved', async (method) => {
+    const h = await makeApp();
+    const warning = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(h.app.groups, method).mockRejectedValue(new Error('preference write failed'));
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    await screen.findByLabelText('Amount (INR)');
+    if (method === 'setLastRate') {
+      await user.press(screen.getByRole('button', { name: 'Paid in another currency ›' }));
+      await user.type(screen.getByLabelText('Search currencies'), 'dollar');
+      await user.press(screen.getByRole('button', { name: 'USD, US Dollar' }));
+      await user.type(screen.getByLabelText('Rate: 1 USD = how many INR?'), '83.2');
+    }
+    const amountLabel = method === 'setLastRate' ? 'Amount (USD)' : 'Amount (INR)';
+    await user.type(screen.getByLabelText(amountLabel), '10');
+    await user.type(screen.getByLabelText('What was it for?'), 'Dinner');
+    await user.press(screen.getByRole('button', { name: 'A' }));
+    await user.press(screen.getByRole('button', { name: '+ Add expense' }));
+    expect(await screen.findByText(/Saved on this phone; it uploads when you're online\./)).toBeOnTheScreen();
+    expect(screen.queryByText(/Nothing was added/)).not.toBeOnTheScreen();
+    expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(1);
+    expect(screen.getByLabelText(amountLabel)).toHaveDisplayValue('');
+    expect(h.app.groups[method]).toHaveBeenCalled();
+    warning.mockRestore();
+  });
   test('AT-036 delete: Cancel and back keep the expense; only the explicit button deletes', async () => {
     const h = await makeApp();
     await h.app.repo.addExpense('u1', expenseInput('e1', 1000, { description: 'Dinner' }), 'op1');

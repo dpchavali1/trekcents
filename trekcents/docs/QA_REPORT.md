@@ -97,3 +97,9 @@ Local run logs are `/private/tmp/trekcents-t13-{tests,lint,emulator,export}.log`
 ## Backout
 
 The diagnostic change does not change storage schemas, cloud contracts, money calculations or queued data. Reverting the T13 runtime change restores the previous logging behavior; it also restores the privacy defect. Tests and documents can be reverted independently. No backend or release deployment occurred.
+
+## Subsequent Android smoke — 2026-10-08
+
+A standalone test-signed APK was subsequently built and installed on Samsung SM-S948U1 / Android 17. Initial startup crashed because Hermes Intl.NumberFormat rejected BigInt; the formatter now uses a safe whole-part Number and exact fraction string. A host regression simulates the rejection. The corrected APK opens Home and the SQLite sample trip at INR 8,500.00. Updated automated checks pass: 229 Jest tests, 11 Node tests, typecheck and lint with zero errors. See `../BUILD_STATUS.md` for artifact/hash/build details.
+
+This adds basic physical Android startup/sample evidence to AT-031 and currency display. Full accessibility/language/export/offline/restart/performance tests, staging/two-device checks and iOS testing remain pending. The APK's cloud is unconfigured; it does not enable shared-group testing.

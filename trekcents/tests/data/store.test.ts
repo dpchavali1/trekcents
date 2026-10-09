@@ -1,6 +1,7 @@
 // Repo + sync worker against real SQLite files. AT numbers are spec §12.
 import { DB_VERSION, migrate } from '../../src/data/db';
 import { createRepo, newExpenseDraftIds } from '../../src/data/repo';
+import { createGroupStore } from '../../src/data/groups';
 import { createSyncWorker, recoverInterrupted, syncPass } from '../../src/data/sync';
 import { expenseInput, FakeServer, GROUP, localReceipt, openTestDb, seedGroup, testDeps, type TestDb } from './harness';
 
@@ -22,6 +23,21 @@ async function relaunch(db: TestDb, deps: ReturnType<typeof testDeps>) {
   await recoverInterrupted(reopened, deps.now());
   return { db: reopened, repo: createRepo(reopened, deps) };
 }
+
+test('discard during an in-flight send cancels later operations and ignores the late ACK', async () => {
+  const { db, deps, repo, server, opts } = await setup();
+  const groups = createGroupStore(db, repo, deps);
+  await repo.addExpense(U1, expenseInput('e1', 100), 'op1');
+  await repo.addExpense(U1, expenseInput('e2', 200), 'op2');
+  await syncPass(db, { ...opts(), send: async (op) => {
+    await groups.removeFromPhone(U1, GROUP, { discardPending: true });
+    return server.send(op);
+  } });
+  expect(server.calls.map((op) => op.entityId)).toEqual(['e1']);
+  expect(await repo.listOperations(U1)).toEqual([]);
+  expect(await db.getAllAsync('SELECT * FROM expenses', [])).toEqual([]);
+  db.kill();
+});
 
 describe('schema', () => {
   test('migrations are versioned and idempotent', async () => {
