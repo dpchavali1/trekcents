@@ -13,7 +13,7 @@ const d = URL_ ? describe : describe.skip;
 
 function phone() {
   let saved: string | null = null;
-  const client = createClient(URL_ as string, { get: async () => saved, set: async (v) => void (saved = v) });
+  const client = createClient(URL_ as string, { get: async () => saved, set: async (v) => void (saved = v), clear: async () => void (saved = null) });
   const cursors = new Map<string, number>();
   const store: CursorStore = { get: async (g) => cursors.get(g) ?? 0, set: async (g, s) => void cursors.set(g, s) };
   const seen = { expenses: [] as string[], memberships: new Map<string, string>(), errors: [] as string[] };
@@ -66,7 +66,7 @@ d('two devices against the Worker', () => {
   }, 30_000);
 
   it('a bad bearer token is refreshed once, a dead identity maps to AUTH_REQUIRED', async () => {
-    const dead = createClient(URL_ as string, { get: async () => JSON.stringify({ uid: 'nope', deviceSecret: 'x' }), set: async () => undefined });
+    const dead = createClient(URL_ as string, { get: async () => JSON.stringify({ uid: 'nope', deviceSecret: 'x' }), set: async () => undefined, clear: async () => undefined });
     const err = (await dead.call('v2CreateGroup', {}).catch((e) => e)) as { code: string; details: { code: string } };
     expect(err.code).toBe('unauthenticated');
   });

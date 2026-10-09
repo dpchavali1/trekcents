@@ -35,6 +35,8 @@ export interface AppData {
   uid: string | null;
   // After a create/join signed this phone in.
   adoptUid(uid: string): void;
+  // After "Reset TrekCents on this phone" deleted the cloud identity: stop syncing as that user.
+  dropUid(): void;
   version: number;
   changed(): void;
   // Run the outbox and photo queues now (after a save, on foreground).
@@ -207,6 +209,10 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     },
     [notify],
   );
+  const dropUid = useCallback(() => {
+    setUid(null);
+    changed();
+  }, [changed]);
   const sync = useCallback(() => syncRef.current(), []);
   const focusGroup = useCallback((g: string | null) => listenersRef.current?.setFocus(g), []);
 
@@ -217,13 +223,14 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
         deps: nativeDeps,
         uid,
         adoptUid,
+        dropUid,
         version,
         changed: notify,
         sync,
         focusGroup,
         cloudConfigured: getCloud() !== null,
       },
-    [core, uid, version, adoptUid, notify, sync, focusGroup],
+    [core, uid, version, adoptUid, dropUid, notify, sync, focusGroup],
   );
 
   if (!core) return <>{fallback(boot.kind === 'failed' ? boot.error : null)}</>;

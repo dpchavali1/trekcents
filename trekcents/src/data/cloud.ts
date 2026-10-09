@@ -2,6 +2,7 @@
 // EXPO_PUBLIC_API_URL. Dev builds default to a local `wrangler dev` (Android emulator:
 // http://10.0.2.2:8787); release builds with no URL get NOT_CONFIGURED, never a guessed server.
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import type { Call } from './expenseTransport';
 import type { PollApi } from './poller';
 import type { SessionDeps } from './session';
@@ -35,10 +36,25 @@ function cloudError(code: string, message: string, details?: Record<string, unkn
 }
 
 // Where the device identity lives; a parameter so tests can run two "phones" in one process.
-export interface IdentityStore { get(): Promise<string | null>; set(value: string): Promise<void> }
-const asyncIdentityStore: IdentityStore = {
-  get: () => AsyncStorage.getItem(IDENTITY_KEY),
-  set: (v) => AsyncStorage.setItem(IDENTITY_KEY, v),
+export interface IdentityStore { get(): Promise<string | null>; set(value: string): Promise<void>; clear(): Promise<void> }
+
+// deviceSecret is a long-lived login credential, so it lives in the iOS Keychain / Android Keystore.
+// Installs from before this change kept it in AsyncStorage: move it across on first read.
+export const secureIdentityStore: IdentityStore = {
+  async get() {
+    const v = await SecureStore.getItemAsync(IDENTITY_KEY);
+    if (v) return v;
+    const legacy = await AsyncStorage.getItem(IDENTITY_KEY);
+    if (!legacy) return null;
+    await SecureStore.setItemAsync(IDENTITY_KEY, legacy);
+    await AsyncStorage.removeItem(IDENTITY_KEY);
+    return legacy;
+  },
+  set: (v) => SecureStore.setItemAsync(IDENTITY_KEY, v),
+  async clear() {
+    await SecureStore.deleteItemAsync(IDENTITY_KEY);
+    await AsyncStorage.removeItem(IDENTITY_KEY);
+  },
 };
 
 async function readIdentity(store: IdentityStore): Promise<Identity | null> {
@@ -75,7 +91,7 @@ async function send(baseUrl: string, path: string, init: RequestInit): Promise<u
   throw cloudError(code, body?.error?.message ?? `HTTP ${res.status}`, body?.error?.details);
 }
 
-export function createClient(baseUrl: string, store: IdentityStore = asyncIdentityStore) {
+export function createClient(baseUrl: string, store: IdentityStore = secureIdentityStore) {
   let session: Session | null = null;
   let pending: Promise<Session> | null = null;
 
@@ -117,7 +133,14 @@ export function createClient(baseUrl: string, store: IdentityStore = asyncIdenti
       return r.uid;
     })().finally(() => { registering = null; }));
 
+  // Forget this phone's cloud identity: stored credential and cached token. Cloud groups are not touched.
+  async function forget(): Promise<void> {
+    await store.clear();
+    session = null;
+  }
+
   return {
+    forget,
     call: ((name, data) => authed(`/v1/call/${name}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data ?? {}),
     })) as Call,
@@ -136,6 +159,8 @@ function getClient() {
   return c ? (client ??= createClient(c.baseUrl)) : null;
 }
 
+// Deletes the stored identity. Any cloud group this phone belonged to becomes unreachable from it.
+export const resetCloudIdentity = async (): Promise<void> => { await getClient()?.forget(); };
 export const cloudSessionDeps = (): SessionDeps | null => getClient()?.session ?? null;
 // Transport for the sync worker (./expenseTransport): never registers, only runs for a stored identity.
 export const cloudCall = (): Call | null => getClient()?.call ?? null;

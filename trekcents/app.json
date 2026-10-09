@@ -28,7 +28,12 @@
     },
     "plugins": [
       "expo-notifications",
-      ["expo-local-authentication", { "faceIDPermission": "TrekCents uses Face ID to unlock the app." }],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "TrekCents uses Face ID to unlock the app."
+        }
+      ],
       [
         "expo-image-picker",
         {
@@ -39,7 +44,8 @@
       ],
       "expo-sqlite",
       "expo-router",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-secure-store"
     ],
     "web": {
       "favicon": "./assets/favicon.png"

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { Body, Button, ErrorText, Heading, Notice } from '../../components/ui';
 import { LanguagePicker } from '../../i18n/LanguagePicker';
+import { resetCloudIdentity } from '../../data/cloud';
 import { wipeAllData } from '../../data/wipe';
 import { nativeReceiptFiles } from '../../data/receiptFiles';
 import { sweepReceiptFiles } from '../../data/receipts';
@@ -18,7 +19,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const pending = useLive((a) => (a.uid ? a.repo.pendingOperationCount(a.uid) : Promise.resolve(0)), []);
   const [busy, setBusy] = useState(false);
   const [lockMessage, setLockMessage] = useState<string | null>(null);
-  const [confirmWipe, setConfirmWipe] = useState(false);
+  const [confirmWipe, setConfirmWipe] = useState<'data' | 'reset' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function toggleLock() {
@@ -30,13 +31,18 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     } finally { setBusy(false); }
   }
 
-  async function wipe() {
+  // 'data' keeps the cloud identity, so groups can sync back down. 'reset' also deletes the identity.
+  async function wipe(mode: 'data' | 'reset') {
     setBusy(true); setError(null);
     try {
       await wipeAllData(app.db);
       await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
+      if (mode === 'reset') {
+        await resetCloudIdentity();
+        app.dropUid();
+      }
       app.changed();
-      setConfirmWipe(false);
+      setConfirmWipe(null);
       onClose();
     } catch (e) {
       setError(rememberMessage("Couldn't delete: {0}", [errorMessage((e as Error).message)]));
@@ -71,21 +77,27 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         <LanguagePicker />
 
         <Heading level={3}>{tr("Your data")}</Heading>
-        <Body muted>{tr("Trips on this phone can be exported from each trip's share menu. Deleting here removes every trip, person and expense from this phone.")}</Body>
-        <Button title={tr("Delete all data on this phone")} tone="danger" onPress={() => setConfirmWipe(true)} testID="wipe-data" />
+        <Body muted>{tr("Trips on this phone can be exported from each trip's share menu. Removing trip data clears every trip from this phone, but this phone stays signed in, so trips you belong to in the cloud can download again.")}</Body>
+        <Button title={tr("Remove downloaded trip data")} tone="danger" onPress={() => setConfirmWipe('data')} testID="wipe-data" />
+        <Body muted>{tr("Resetting also signs this phone out of TrekCents for good. Cloud trips can't be reached again from this phone unless someone invites you back.")}</Body>
+        <Button title={tr("Reset TrekCents on this phone")} tone="danger" onPress={() => setConfirmWipe('reset')} testID="reset-app" />
       </Sheet>
       <ConfirmSheet
-        visible={confirmWipe}
+        visible={confirmWipe !== null}
         testID="confirm-wipe"
-        title={tr("Delete everything on this phone?")}
-        message={pending.value
-          ? tr("This permanently deletes every trip and {0} not yet uploaded. It can't be undone.", [plural(pending.value, 'change')])
-          : tr("This permanently deletes every trip, person and expense stored on this phone. Groups kept in the cloud are not deleted. It can't be undone.")}
-        confirmLabel={tr("Delete everything")}
+        title={confirmWipe === 'reset' ? tr("Reset TrekCents on this phone?") : tr("Remove trip data from this phone?")}
+        message={confirmWipe === 'reset'
+          ? (pending.value
+            ? tr("This deletes every trip and {0} not yet uploaded, and signs this phone out for good. You will lose access to your cloud trips from this phone. It can't be undone.", [plural(pending.value, 'change')])
+            : tr("This deletes every trip stored on this phone and signs it out for good. You will lose access to your cloud trips from this phone. It can't be undone."))
+          : (pending.value
+            ? tr("This removes every trip and {0} not yet uploaded from this phone. Cloud trips can download again. It can't be undone.", [plural(pending.value, 'change')])
+            : tr("This removes every trip stored on this phone. Cloud trips are not deleted and can download again."))}
+        confirmLabel={confirmWipe === 'reset' ? tr("Reset TrekCents") : tr("Remove trip data")}
         cancelLabel={tr("Keep my data")}
         busy={busy}
-        onConfirm={() => void wipe()}
-        onCancel={() => setConfirmWipe(false)}
+        onConfirm={() => confirmWipe && void wipe(confirmWipe)}
+        onCancel={() => setConfirmWipe(null)}
       >
         {error ? <ErrorText>{error}</ErrorText> : null}
       </ConfirmSheet>
