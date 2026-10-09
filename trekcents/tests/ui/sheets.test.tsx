@@ -1,6 +1,7 @@
 // T10 golden paths on the real Group screen: paid in another currency
 // (AT-010/013 UI, rate memory) and split with some people (spec 4.2, 3.3).
 import { makeApp } from './testApp';
+import { expenseInput } from '../data/harness';
 import { render, screen, userEvent, within } from '@testing-library/react-native';
 import React from 'react';
 import type { ParticipantDoc } from '../../src/domain/schema';
@@ -114,4 +115,52 @@ describe('Split with some people', () => {
     const [view] = await h.app.repo.listExpenses('u1', 'g1');
     expect(view.expense.explicitParticipantIds).toEqual(['c']);
   });
+});
+
+describe('People sheets', () => {
+  test('Add person validates and saves an offline participant', async () => {
+    const { h, user } = await open();
+    await user.press(screen.getByTestId('add-person-open'));
+    await user.press(screen.getByTestId('add-person-save'));
+    expect(screen.getByTestId('add-person-name')).toHaveProp('accessibilityHint', 'Enter a name.');
+    await user.type(screen.getByTestId('add-person-name'), 'Dev');
+    await user.press(screen.getByTestId('add-person-retroactive'));
+    await user.press(screen.getByTestId('add-person-save'));
+    await screen.findByText(/Added Dev\./);
+    expect((await h.app.repo.listParticipants('u1', 'g1')).find((v) => v.participant.displayName === 'Dev')).toMatchObject({ status: 'WAITING', participant: { joiningPolicy: 'RETROACTIVE' } });
+  });
+  test('rename can be cancelled without saving, then confirmed', async () => {
+    const { h, user } = await open();
+    await user.press(screen.getByTestId('view-people'));
+    await user.press(screen.getByTestId('person-a-rename'));
+    await user.clear(screen.getByTestId('person-a-name'));
+    await user.type(screen.getByTestId('person-a-name'), 'Asha');
+    await user.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await h.app.repo.pendingOperationCount('u1')).toBe(0);
+    await user.press(screen.getByTestId('person-a-rename'));
+    await user.clear(screen.getByTestId('person-a-name'));
+    await user.type(screen.getByTestId('person-a-name'), 'Asha');
+    await user.press(screen.getByTestId('person-a-save'));
+    await within(screen.getByTestId('person-a')).findByText('Asha');
+    expect((await h.app.repo.listParticipants('u1', 'g1')).find((v) => v.participant.participantId === 'a')).toMatchObject({ participant: { displayName: 'Asha', joiningPolicy: 'RETROACTIVE' }, status: 'WAITING' });
+  });
+});
+
+ test('AT-036: late-join card previews earlier shares; cancel changes nothing, confirm queues the change', async () => {
+  const { h, user } = await open(async (x) => {
+    await x.app.repo.upsertServerParticipant('g1', { participantId: 'dev', displayName: 'Dev', effectiveFromDate: '2026-10-04', joiningPolicy: 'PROSPECTIVE', addedAt: 0, addedByUid: 'u1', isActive: true, revision: 1, updatedAt: 0, updatedByUid: 'u1' });
+    await x.app.repo.addExpense('u1', expenseInput('early', 30000), 'early-op');
+  });
+  const count = await h.app.repo.pendingOperationCount('u1');
+  await user.press(screen.getByRole('button', { name: /People who joined later/ }));
+  await user.press(screen.getByTestId('late-dev-earlier'));
+  expect(screen.getByTestId('share-changes')).toHaveTextContent(/Changes who shares 1 expense/);
+  expect(screen.getByTestId('share-changes')).toHaveTextContent(/Share ₹0\.00 → ₹100\.00/);
+  await user.press(screen.getByRole('button', { name: 'Keep as it is' }));
+  expect(await h.app.repo.pendingOperationCount('u1')).toBe(count);
+  expect((await h.app.repo.listParticipants('u1', 'g1')).find((v) => v.participant.participantId === 'dev')?.participant.joiningPolicy).toBe('PROSPECTIVE');
+  await user.press(screen.getByTestId('late-dev-earlier'));
+  await user.press(screen.getByRole('button', { name: 'Share earlier costs' }));
+  await screen.findByText(/Dev now shares costs from the start/);
+  expect((await h.app.repo.listParticipants('u1', 'g1')).find((v) => v.participant.participantId === 'dev')).toMatchObject({ status: 'WAITING', participant: { joiningPolicy: 'RETROACTIVE' } });
 });

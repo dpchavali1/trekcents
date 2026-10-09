@@ -1,7 +1,7 @@
 // "Share earlier costs too" for someone who joined later (spec 3.3): shows
 // the proposed share changes first and acts only on the explicit button.
 // Only automatic splits change; splits chosen by person stay as they are.
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { ConfirmSheet } from '../../components/Sheet';
 import { Body, Notice } from '../../components/ui';
@@ -55,15 +55,16 @@ export function ShareEarlierSheet({
   const [problem, setProblem] = useState<string | null>(null);
   // One operation per confirmation sheet (AT-033).
   const opId = useRef<string | null>(null);
-  if (!person) {
+  useEffect(() => {
     opId.current = null;
-    return null;
-  }
-  opId.current ??= app.deps.uuid();
+  }, [person?.participantId]);
+  if (!person) return null;
   const after = people.map((p) => (p.participantId === person.participantId ? { ...p, joiningPolicy: 'RETROACTIVE' as const } : p));
   const preview = joinPreview(expenses, people, after, accountingStartDate);
 
   async function confirm() {
+    if (busy) return;
+    opId.current ??= app.deps.uuid();
     setBusy(true);
     setProblem(null);
     try {

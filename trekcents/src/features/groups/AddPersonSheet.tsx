@@ -48,13 +48,12 @@ export function AddPersonSheet({
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<TextInput>(null);
   // Same ids for every tap and retry from this sheet (AT-033).
-  const draft = useRef<{ participantId: string; clientOperationId: string } | null>(null);
-  draft.current ??= { participantId: app.deps.uuid(), clientOperationId: app.deps.uuid() };
+  const [draft, setDraft] = useState(() => ({ participantId: app.deps.uuid(), clientOperationId: app.deps.uuid() }));
 
   const trimmed = name.trim();
   const sameName = trimmed && people.some((p) => p.displayName.trim().toLowerCase() === trimmed.toLowerCase());
   const newcomer: ParticipantDoc = {
-    participantId: draft.current.participantId,
+    participantId: draft.participantId,
     displayName: trimmed || 'New person',
     joiningPolicy: policy,
     effectiveFromDate: policy === 'RETROACTIVE' ? accountingStartDate : from,
@@ -74,7 +73,7 @@ export function AddPersonSheet({
     setFrom(firstDay);
     setNameError(null);
     setProblem(null);
-    draft.current = null;
+    setDraft({ participantId: app.deps.uuid(), clientOperationId: app.deps.uuid() });
   }
 
   async function save() {
@@ -84,7 +83,7 @@ export function AddPersonSheet({
     if (trimmed.length > LIMITS.participantName) return fail(`Keep it under ${LIMITS.participantName} characters.`);
     setBusy(true);
     try {
-      const d = draft.current!;
+      const d = draft;
       await app.repo.addParticipant(
         app.uid,
         groupId,

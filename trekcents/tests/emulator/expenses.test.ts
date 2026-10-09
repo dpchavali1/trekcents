@@ -105,6 +105,37 @@ async function phone(uid: string, groupId: string) {
 const serverExpenses = async (groupId: string) => (await db.collection(`v2groups/${groupId}/expenses`).get()).docs.map((d) => d.data());
 const ledger = async (groupId: string) => (await db.collection(`v2groups/${groupId}/operations`).get()).docs.map((d) => d.data());
 
+describe('T10: offline participant changes precede dependent expenses', () => {
+  test('add Dev offline, sync an expense paid by Dev, then share earlier costs', async () => {
+    const { groupId, alice } = await trip();
+    const p = await phone(alice, groupId);
+    await p.repo.addParticipant(alice, groupId, {
+      participantId: 'dev', displayName: 'Dev', joiningPolicy: 'PROSPECTIVE', effectiveFromDate: '2026-10-04',
+    }, 'op-dev');
+    await p.repo.addExpense(alice, p.input('dev-expense', 30000, {
+      payerParticipantId: 'dev', expenseDate: '2026-10-04',
+    }), 'op-dev-expense');
+    p.net.mode = 'offline';
+    await p.sync();
+    expect(await serverExpenses(groupId)).toHaveLength(0);
+    expect((await db.doc(`v2groups/${groupId}/participants/dev`).get()).exists).toBe(false);
+    p.net.mode = 'up';
+    await p.sync();
+    await p.sync();
+    expect(await p.view('dev-expense')).toMatchObject({ status: 'SYNCED' });
+    expect((await db.doc(`v2groups/${groupId}/participants/dev`).get()).data()).toMatchObject({
+      displayName: 'Dev', joiningPolicy: 'PROSPECTIVE', revision: 1,
+    });
+    expect(await serverExpenses(groupId)).toHaveLength(1);
+    await p.repo.updateParticipant(alice, groupId, { participantId: 'dev', joiningPolicy: 'RETROACTIVE' }, 'op-dev-earlier');
+    expect(await p.sync()).toMatchObject({ synced: 1, failed: 0 });
+    expect((await db.doc(`v2groups/${groupId}/participants/dev`).get()).data()).toMatchObject({
+      joiningPolicy: 'RETROACTIVE', revision: 2,
+    });
+    expect((await p.repo.listParticipants(alice, groupId)).find((v) => v.participant.participantId === 'dev')).toMatchObject({ status: 'SYNCED' });
+  });
+});
+
 describe('AT-020: restore network and retry a queued expense', () => {
   test('offline, then a lost response, then success: exactly one server expense and the phone shows Synced', async () => {
     const { groupId, alice } = await trip();
