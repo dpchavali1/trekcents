@@ -1,0 +1,114 @@
+import { env, SELF } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import { signToken, verifyToken } from '../src/jwt';
+import { requireAccess, WRITE } from '../src/access';
+import { rateLimit } from '../src/ratelimit';
+
+const post = (path: string, body: unknown, token?: string, ip = '1.1.1.1') =>
+  SELF.fetch(`https://api.test${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  });
+const data = async (r: Response) => ((await r.json()) as { data: Record<string, any> }).data;
+const errorCode = async (r: Response) => ((await r.json()) as { error: { details: { code: string } } }).error.details.code;
+
+describe('device auth', () => {
+  it('register returns a uid, secret and a token that /v1/me accepts', async () => {
+    const reg = await data(await post('/v1/auth/register', {}));
+    expect(reg.uid).toMatch(/^[0-9a-f-]{36}$/);
+    expect(reg.deviceSecret.length).toBeGreaterThan(30);
+    const me = await SELF.fetch('https://api.test/v1/me', { headers: { Authorization: `Bearer ${reg.accessToken}` } });
+    expect(await data(me)).toEqual({ uid: reg.uid });
+  });
+
+  it('the secret is stored hashed, never in clear', async () => {
+    const reg = await data(await post('/v1/auth/register', {}, undefined, '2.2.2.2'));
+    const row = await env.DB.prepare('SELECT secret_hash FROM devices WHERE uid = ?').bind(reg.uid).first<{ secret_hash: string }>();
+    expect(row!.secret_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(row!.secret_hash).not.toContain(reg.deviceSecret);
+  });
+
+  it('missing, malformed and forged tokens are AUTH_REQUIRED', async () => {
+    const r1 = await post('/v1/call/v2CreateGroup', {});
+    expect(r1.status).toBe(401); expect(await errorCode(r1)).toBe('AUTH_REQUIRED');
+    expect(await errorCode(await post('/v1/call/v2CreateGroup', {}, 'not.a.jwt'))).toBe('AUTH_REQUIRED');
+    const forged = (await signToken('someone', ['another-secret-another-secret-12345'], Date.now())).token;
+    expect(await errorCode(await post('/v1/call/v2CreateGroup', {}, forged))).toBe('AUTH_REQUIRED');
+  });
+
+  it('an expired token is rejected, and a tampered payload fails the signature', async () => {
+    const secrets = [env.JWT_SECRET];
+    const old = await signToken('u1', secrets, Date.now() - 2 * 3600_000);
+    expect(await verifyToken(old.token, secrets, Date.now())).toBeNull();
+    const fresh = await signToken('u1', secrets, Date.now());
+    expect(await verifyToken(fresh.token, secrets, Date.now())).toBe('u1');
+    const [h, , s] = fresh.token.split('.');
+    const evil = btoa(JSON.stringify({ sub: 'admin', exp: 9999999999 })).replace(/=+$/, '');
+    expect(await verifyToken(`${h}.${evil}.${s}`, secrets, Date.now())).toBeNull();
+  });
+
+  it('a token signed with the previous secret still verifies during rotation', async () => {
+    const t = await signToken('u9', ['old-secret-old-secret-old-secret-123'], Date.now());
+    expect(await verifyToken(t.token, [env.JWT_SECRET, 'old-secret-old-secret-old-secret-123'], Date.now())).toBe('u9');
+  });
+
+  it('refresh works with the right secret and fails alike for a wrong secret or unknown uid', async () => {
+    const reg = await data(await post('/v1/auth/register', {}, undefined, '3.3.3.3'));
+    const ok = await post('/v1/auth/refresh', { uid: reg.uid, deviceSecret: reg.deviceSecret });
+    expect((await data(ok)).uid).toBe(reg.uid);
+    const wrong = await post('/v1/auth/refresh', { uid: reg.uid, deviceSecret: 'nope' });
+    const unknown = await post('/v1/auth/refresh', { uid: 'ghost', deviceSecret: reg.deviceSecret });
+    expect(wrong.status).toBe(401); expect(unknown.status).toBe(401);
+    expect(await errorCode(wrong)).toBe('AUTH_REQUIRED'); expect(await errorCode(unknown)).toBe('AUTH_REQUIRED');
+    expect(await errorCode(await post('/v1/auth/refresh', { uid: 5 }))).toBe('INVALID_ARGUMENT');
+  });
+
+  it('registration is rate limited per IP', async () => {
+    let last = 200;
+    for (let i = 0; i < 21; i++) last = (await post('/v1/auth/register', {}, undefined, '9.9.9.9')).status;
+    expect(last).toBe(429);
+  });
+});
+
+describe('router', () => {
+  it('unknown routes are 404 and unknown commands (authenticated) are not found', async () => {
+    expect((await SELF.fetch('https://api.test/nope')).status).toBe(404);
+    const reg = await data(await post('/v1/auth/register', {}, undefined, '4.4.4.4'));
+    const r = await post('/v1/call/doesNotExist', {}, reg.accessToken);
+    expect(r.status).toBe(404);
+    const proto = await post('/v1/call/constructor', {}, reg.accessToken);
+    expect(proto.status).toBe(404);
+  });
+  it('a non-JSON body is INVALID_ARGUMENT', async () => {
+    const reg = await data(await post('/v1/auth/register', {}, undefined, '5.5.5.5'));
+    const r = await SELF.fetch('https://api.test/v1/auth/refresh', { method: 'POST', body: 'x{' });
+    expect(r.status).toBe(400);
+    void reg;
+  });
+});
+
+describe('requireAccess', () => {
+  const grant = (uid: string, role: string, revokedAt: number | null = null) =>
+    env.DB.prepare('INSERT INTO access (group_id, uid, role, joined_at, revoked_at, revision, updated_at, updated_by) VALUES (?, ?, ?, 1, ?, 1, 1, ?)')
+      .bind('g1', uid, role, revokedAt, uid).run();
+  const code = async (p: Promise<unknown>) => p.then(() => 'ok', (e) => e.code as string);
+
+  it('answers ACCESS_DENIED for strangers and unknown groups alike, and enforces role and revocation', async () => {
+    await grant('owner1', 'owner'); await grant('viewer1', 'viewer'); await grant('gone1', 'editor', 5);
+    expect(await code(requireAccess(env.DB, 'owner1', 'g1', WRITE))).toBe('ok');
+    expect(await code(requireAccess(env.DB, 'stranger', 'g1', WRITE))).toBe('ACCESS_DENIED');
+    expect(await code(requireAccess(env.DB, 'owner1', 'no-such-group', WRITE))).toBe('ACCESS_DENIED');
+    expect(await code(requireAccess(env.DB, 'viewer1', 'g1', WRITE))).toBe('ROLE_FORBIDDEN');
+    expect(await code(requireAccess(env.DB, 'gone1', 'g1', WRITE))).toBe('ACCESS_REVOKED');
+    expect(await code(requireAccess(env.DB, 'owner1', '../etc', WRITE))).toBe('INVALID_ARGUMENT');
+  });
+});
+
+describe('rateLimit', () => {
+  it('allows up to the limit, blocks the next, and resets after the window', async () => {
+    for (let i = 0; i < 3; i++) await rateLimit(env.DB, 'k', 3, 1000, 10_000);
+    await expect(rateLimit(env.DB, 'k', 3, 1000, 10_500)).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    await expect(rateLimit(env.DB, 'k', 3, 1000, 11_001)).resolves.toBeUndefined();
+  });
+});
