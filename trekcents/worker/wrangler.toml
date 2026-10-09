@@ -7,7 +7,7 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "trekcents"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "7fa3127f-664e-4053-864e-06b15540efba"
 migrations_dir = "migrations"
 
 # Secrets (never committed): `wrangler secret put JWT_SECRET`
