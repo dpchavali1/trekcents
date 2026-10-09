@@ -2,6 +2,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon } from '../../components/Icon';
 import { tr } from '../../i18n';
 import { GUTTER, type as fontSize, useTheme } from '../../theme';
 
@@ -15,7 +16,7 @@ export function JoinBanner({ groupName, onOpen, onDismiss }: { groupName: string
         <Text style={{ color: t.good, fontSize: fontSize.body, fontWeight: '700' }}>{tr('Someone joined “{0}”', [groupName])}</Text>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={tr('Dismiss')} onPress={onDismiss} style={{ minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: t.good, fontSize: fontSize.body, fontWeight: '700' }}>✕</Text>
+        <Icon name="close" color={t.good} />
       </Pressable>
     </View>
   );

@@ -44,7 +44,7 @@ export function PeopleSheet({
       title={tr("People")}
       onClose={onClose}
       testID="people-sheet"
-      footer={readOnly ? null : <Button title={tr("+ Add person")} tone="secondary" onPress={onAddPerson} testID="people-add" />}
+      footer={readOnly ? null : <Button title={tr("Add person")} icon="userPlus" tone="secondary" onPress={onAddPerson} testID="people-add" />}
     >
       {people.map((v) => (
         <PersonRow

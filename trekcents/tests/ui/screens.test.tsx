@@ -76,7 +76,7 @@ describe('Group screen', () => {
     await user.type(screen.getByLabelText(amountLabel), '10');
     await user.type(screen.getByLabelText('What was it for?'), 'Dinner');
     await user.press(screen.getByRole('button', { name: 'A' }));
-    await user.press(screen.getByRole('button', { name: '+ Add expense' }));
+    await user.press(screen.getByRole('button', { name: 'Add expense' }));
     expect(await screen.findByText(/Saved on this phone; it uploads when you're online\./)).toBeOnTheScreen();
     expect(screen.queryByText(/Nothing was added/)).not.toBeOnTheScreen();
     expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(1);
@@ -112,7 +112,7 @@ describe('Group screen', () => {
     const user = userEvent.setup();
     await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
 
-    const add = await screen.findByRole('button', { name: '+ Add expense' });
+    const add = await screen.findByRole('button', { name: 'Add expense' });
     expect(add).toBeEnabled();
     await user.press(add);
     expect(screen.getByText(/Enter how much was paid\./)).toBeOnTheScreen();
@@ -133,7 +133,7 @@ describe('Group screen', () => {
     await user.type(description, ' to Hampi');
     expect(screen.getByText('Fuel & tolls')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'B' }));
-    await user.press(screen.getByRole('button', { name: '+ Add expense' }));
+    await user.press(screen.getByRole('button', { name: 'Add expense' }));
 
     expect(await screen.findByText(/Saved on this phone; it uploads when you're online\./)).toBeOnTheScreen();
     expect(screen.queryByText(/Synced/)).not.toBeOnTheScreen();
@@ -147,7 +147,7 @@ describe('Group screen', () => {
     });
     // The form resets for the next one but keeps the payer.
     expect(screen.getByLabelText('Amount (INR)')).toHaveDisplayValue('');
-    expect(screen.getByRole('button', { name: '✓ B' })).toBeSelected();
+    expect(screen.getByRole('button', { name: 'B' })).toBeSelected();
     // Overview and badge include the pending change (AT-044).
     expect(screen.getByTestId('dashboard-total')).toHaveTextContent('₹900.00');
     expect(screen.getByLabelText('1 waiting to upload')).toBeOnTheScreen();
@@ -157,7 +157,7 @@ describe('Group screen', () => {
     const h = await makeApp({ role: 'viewer' });
     await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
     expect(await screen.findByText(/Ask the organizer for an editor invite/)).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: '+ Add expense' })).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Add expense' })).not.toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Invite' })).not.toBeOnTheScreen();
   });
 });

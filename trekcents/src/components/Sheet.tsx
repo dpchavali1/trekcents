@@ -5,8 +5,8 @@ import { tr } from '../i18n/index';
 import React, { type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GUTTER, TOUCH, type as fontSize, useTheme } from '../theme';
-import { Button, Heading } from './ui';
+import { GUTTER, radius, shadow, type as fontSize, leading, useTheme } from '../theme';
+import { Button, Heading, IconButton } from './ui';
 
 export function Sheet({
   visible,
@@ -30,33 +30,30 @@ export function Sheet({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' }}>
+        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20,14,8,0.55)' }}>
           {/* Tapping the dimmed area closes, like Close; it is hidden from screen readers. */}
           <Pressable style={{ flex: 1 }} onPress={onClose} importantForAccessibility="no" accessible={false} />
           <View
             testID={testID}
             accessibilityViewIsModal
             style={{
-              backgroundColor: t.bg,
-              borderTopLeftRadius: 20,
-              borderTopRightRadius: 20,
+              backgroundColor: t.surface,
+              borderTopLeftRadius: radius.sheet,
+              borderTopRightRadius: radius.sheet,
+              ...shadow(3),
               maxHeight: '92%',
               paddingBottom: insets.bottom + 8,
             }}
           >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: GUTTER, paddingTop: 12 }}>
+            {/* Grabber: a visual cue only; closing is the X, back, or the scrim. */}
+            <View style={{ alignItems: 'center', paddingTop: 8 }} importantForAccessibility="no-hide-descendants">
+              <View style={{ width: 40, height: 5, borderRadius: radius.pill, backgroundColor: t.line }} />
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: GUTTER, paddingRight: 8, paddingTop: 4 }}>
               <View style={{ flex: 1 }}>
                 <Heading level={3}>{title}</Heading>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={closeLabel}
-                onPress={onClose}
-                testID={testID ? `${testID}-close` : undefined}
-                style={{ minHeight: TOUCH, minWidth: TOUCH, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: '700' }}>{closeLabel}</Text>
-              </Pressable>
+              <IconButton icon="close" accessibilityLabel={closeLabel} onPress={onClose} testID={testID ? `${testID}-close` : undefined} />
             </View>
             <ScrollView
               keyboardShouldPersistTaps="handled"
@@ -113,7 +110,7 @@ export function ConfirmSheet({
         </>
       }
     >
-      <Text style={{ color: t.ink, fontSize: fontSize.body }}>{message}</Text>
+      <Text style={{ color: t.ink, fontSize: fontSize.body, lineHeight: leading.body }}>{message}</Text>
       {children}
     </Sheet>
   );

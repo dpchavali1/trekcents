@@ -2,9 +2,10 @@ import { errorMessage } from '../i18n';
 // Shared V2 building blocks (spec 2.5): ≥48 dp targets, text that scales
 // with the OS font setting (no fixed heights on text containers), and
 // layouts that wrap at 320 dp instead of scrolling sideways.
-import React, { forwardRef, type ReactNode } from 'react';
+import React, { forwardRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Pressable,
   Text,
   TextInput,
@@ -14,14 +15,29 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { RADIUS, TOUCH, type as fontSize, useTheme } from '../theme';
+import { RADIUS, TOUCH, type as fontSize, leading, radius, space, surfaceStyle, useTheme, weight } from '../theme';
+import { useReduceMotion } from '../theme/motion';
+import { Icon, type IconName } from './Icon';
 
 type Tone = 'primary' | 'secondary' | 'danger' | 'quiet';
+
+// Shrinks slightly while pressed (skipped when the phone asks for less motion).
+export function usePressScale() {
+  const reduce = useReduceMotion();
+  const [scale] = useState(() => new Animated.Value(1));
+  const to = (value: number) => {
+    if (reduce) return;
+    Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 40, bounciness: 0 }).start();
+  };
+  return { scale, onPressIn: () => to(0.98), onPressOut: () => to(1) };
+}
 
 export function Button({
   title,
   onPress,
   tone = 'primary',
+  size = 'md',
+  icon,
   busy,
   disabled,
   accessibilityHint,
@@ -31,45 +47,92 @@ export function Button({
   title: string;
   onPress: () => void;
   tone?: Tone;
+  size?: 'md' | 'sm';
+  icon?: IconName;
   busy?: boolean; // duplicate prevention while a save/request runs (spec 2.5)
   disabled?: boolean;
   accessibilityHint?: string;
   testID?: string;
-  style?: StyleProp<ViewStyle>;
+  style?: StyleProp<ViewStyle>; // layout only (flexGrow, flexBasis…); applied to the outer wrapper
 }) {
   const t = useTheme();
-  const bg = { primary: t.accent, secondary: t.surface, danger: t.bad, quiet: 'transparent' }[tone];
-  const fg = { primary: t.accentInk, secondary: t.ink, danger: t.badInk, quiet: t.accent }[tone];
+  const press = usePressScale();
+  const bg = { primary: t.accent, secondary: t.accentSoft, danger: t.bad, quiet: 'transparent' }[tone];
+  const fg = { primary: t.accentInk, secondary: t.accent, danger: t.badInk, quiet: t.accent }[tone];
   const inactive = disabled || busy;
+  const small = size === 'sm';
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!inactive, busy: !!busy }}
-      accessibilityHint={accessibilityHint}
-      testID={testID}
-      onPress={onPress}
-      disabled={inactive}
-      style={({ pressed }) => [
-        {
+    <Animated.View style={[{ transform: [{ scale: press.scale }] }, style]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !!inactive, busy: !!busy }}
+        accessibilityHint={accessibilityHint}
+        testID={testID}
+        onPress={onPress}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        disabled={inactive}
+        style={({ pressed }) => ({
           minHeight: TOUCH,
           minWidth: TOUCH,
           borderRadius: RADIUS,
-          paddingHorizontal: 18,
-          paddingVertical: 10,
+          paddingHorizontal: small ? space.md : 18,
+          paddingVertical: small ? space.sm : 10,
           flexDirection: 'row',
-          gap: 8,
+          gap: space.sm,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: bg,
-          borderWidth: tone === 'secondary' ? 1 : 0,
-          borderColor: t.line,
-          opacity: disabled ? 0.55 : pressed ? 0.85 : 1,
-        },
-        style,
-      ]}
+          opacity: disabled ? 0.55 : pressed && tone !== 'primary' && tone !== 'danger' ? 0.8 : 1,
+        })}
+      >
+        {({ pressed }) => (
+          <>
+            {/* A darker fill while pressed on solid buttons. */}
+            {pressed && (tone === 'primary' || tone === 'danger') ? (
+              <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: RADIUS, backgroundColor: 'rgba(0,0,0,0.14)' }} />
+            ) : null}
+            {busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={small ? 18 : 20} color={fg} strokeWidth={2.2} /> : null}
+            <Text style={{ color: fg, fontSize: small ? fontSize.small : fontSize.body, lineHeight: small ? leading.small : leading.body, fontWeight: weight.semibold, textAlign: 'center' }}>{title}</Text>
+          </>
+        )}
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+// Round icon-only control; the label is for screen readers.
+export function IconButton({
+  icon,
+  accessibilityLabel,
+  onPress,
+  color,
+  testID,
+}: {
+  icon: IconName;
+  accessibilityLabel: string;
+  onPress: () => void;
+  color?: string;
+  testID?: string;
+}) {
+  const t = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      testID={testID}
+      hitSlop={4}
+      style={({ pressed }) => ({
+        minWidth: TOUCH,
+        minHeight: TOUCH,
+        borderRadius: radius.pill,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: pressed ? t.surface2 : 'transparent',
+      })}
     >
-      {busy ? <ActivityIndicator color={fg} /> : null}
-      <Text style={{ color: fg, fontSize: fontSize.body, fontWeight: '700', textAlign: 'center' }}>{title}</Text>
+      <Icon name={icon} color={color ?? t.ink2} />
     </Pressable>
   );
 }
@@ -99,16 +162,18 @@ export function Chip({
         minHeight: TOUCH,
         paddingHorizontal: 16,
         paddingVertical: 8,
-        borderRadius: 999,
+        borderRadius: radius.pill,
         borderWidth: selected ? 2 : 1,
         borderColor: selected ? t.violet : t.line,
         backgroundColor: selected ? t.violetSoft : t.surface,
-        justifyContent: 'center',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
         opacity: pressed ? 0.85 : 1,
       })}
     >
-      <Text style={{ color: selected ? t.violet : t.ink, fontSize: fontSize.body, fontWeight: selected ? '700' : '500' }}>
-        {selected ? '✓ ' : ''}
+      {selected ? <Icon name="check" size={18} color={t.violet} strokeWidth={2.4} /> : null}
+      <Text style={{ color: selected ? t.violet : t.ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: selected ? weight.semibold : weight.medium }}>
         {label}
       </Text>
     </Pressable>
@@ -122,23 +187,17 @@ export function ChipRow({ children }: { children: ReactNode }) {
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();
-  return (
-    <View
-      style={[
-        { backgroundColor: t.surface, borderColor: t.line, borderWidth: 1, borderRadius: 16, padding: 16, gap: 12 },
-        style,
-      ]}
-    >
-      {children}
-    </View>
-  );
+  return <View style={[surfaceStyle(t), { padding: space.lg, gap: space.md }, style]}>{children}</View>;
 }
 
 export function Heading({ children, level = 2, style }: { children: ReactNode; level?: 1 | 2 | 3; style?: StyleProp<TextStyle> }) {
   const t = useTheme();
-  const size = level === 1 ? fontSize.title : level === 2 ? fontSize.heading : fontSize.subheading;
+  const key = level === 1 ? 'title' : level === 2 ? 'heading' : 'subheading';
   return (
-    <Text accessibilityRole="header" style={[{ color: t.ink, fontSize: size, fontWeight: '800' }, style]}>
+    <Text
+      accessibilityRole="header"
+      style={[{ color: t.ink, fontSize: fontSize[key], lineHeight: leading[key], fontWeight: weight.bold, letterSpacing: level === 1 ? -0.4 : -0.2 }, style]}
+    >
       {children}
     </Text>
   );
@@ -161,7 +220,11 @@ export function Body({
 }) {
   const t = useTheme();
   return (
-    <Text testID={testID} selectable={selectable} style={[{ color: muted ? t.ink2 : t.ink, fontSize: small ? fontSize.small : fontSize.body }, style]}>
+    <Text
+      testID={testID}
+      selectable={selectable}
+      style={[{ color: muted ? t.ink2 : t.ink, fontSize: small ? fontSize.small : fontSize.body, lineHeight: small ? leading.small : leading.body }, style]}
+    >
       {children}
     </Text>
   );
@@ -175,7 +238,7 @@ export const Field = forwardRef<
   const t = useTheme();
   return (
     <View style={{ gap: 6 }}>
-      <Text nativeID={`${input.testID}-label`} style={{ color: t.ink2, fontSize: fontSize.small, fontWeight: '700' }}>
+      <Text nativeID={`${input.testID}-label`} style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>
         {label}
       </Text>
       <View
@@ -212,9 +275,19 @@ export const Field = forwardRef<
 export function ErrorText({ children, testID }: { children: ReactNode; testID?: string }) {
   const t = useTheme();
   return (
-    <Text testID={testID} accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: t.bad, fontSize: fontSize.small, fontWeight: '600' }}>
-      ⚠ {typeof children === 'string' ? errorMessage(children) : children}
-    </Text>
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
+      <View style={{ paddingTop: 1 }}>
+        <Icon name="alert" size={18} color={t.bad} />
+      </View>
+      <Text
+        testID={testID}
+        accessibilityLiveRegion="polite"
+        accessibilityRole="alert"
+        style={{ flex: 1, color: t.bad, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}
+      >
+        {typeof children === 'string' ? errorMessage(children) : children}
+      </Text>
+    </View>
   );
 }
 
@@ -227,8 +300,8 @@ export function Notice({ tone, children }: { tone: 'info' | 'warn' | 'bad' | 'go
     good: [t.good, t.goodBg],
   }[tone];
   return (
-    <View accessibilityLiveRegion="polite" style={{ backgroundColor: bg, borderRadius: 12, padding: 12, gap: 8 }}>
-      {typeof children === 'string' ? <Text style={{ color: fg, fontSize: fontSize.small, fontWeight: '600' }}>{errorMessage(children)}</Text> : children}
+    <View accessibilityLiveRegion="polite" style={{ backgroundColor: bg, borderRadius: radius.md, padding: space.md, gap: space.sm }}>
+      {typeof children === 'string' ? <Text style={{ color: fg, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>{errorMessage(children)}</Text> : children}
     </View>
   );
 }

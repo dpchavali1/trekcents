@@ -138,7 +138,7 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
         ))}
         {errors.people ? <ErrorText>{errors.people}</ErrorText> : null}
         {names.length < LIMITS.participants ? (
-          <Button title={tr("+ Add another name")} tone="secondary" onPress={() => setNames((all) => [...all, ''])} testID="add-name" />
+          <Button title={tr("Add another name")} icon="plus" tone="secondary" onPress={() => setNames((all) => [...all, ''])} testID="add-name" />
         ) : null}
         <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{tr("You can add people who join later from the group.")}</Text>
       </View>

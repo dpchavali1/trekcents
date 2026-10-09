@@ -88,12 +88,12 @@ test('AT028 language changes keep draft amount, description and chosen names ver
   await screen.findByTestId('entry-amount');
   await user.type(screen.getByTestId('entry-amount'), '125.75');
   await user.type(screen.getByTestId('entry-description'), 'Dinner తెలుగు हिन्दी');
-  await user.press(screen.getByTestId('language-hi'));
+  await act(async () => { await setLanguage('hi'); });
   expect(screen.getByTestId('entry-amount')).toHaveDisplayValue('125.75');
   expect(screen.getByTestId('entry-description')).toHaveDisplayValue('Dinner తెలుగు हिन्दी');
-  expect(screen.getByText('खर्च जोड़ें')).toBeOnTheScreen(); expect(screen.getByText('Other')).toBeOnTheScreen();
-  await user.press(screen.getByTestId('language-te'));
-  expect(screen.getByText('ఖర్చు చేర్చండి')).toBeOnTheScreen();
+  expect(screen.getAllByText('खर्च जोड़ें').length).toBeGreaterThan(0); expect(screen.getByText('Other')).toBeOnTheScreen();
+  await act(async () => { await setLanguage('te'); });
+  expect(screen.getAllByText('ఖర్చు చేర్చండి').length).toBeGreaterThan(0);
   expect(screen.getByTestId('entry-description')).toHaveDisplayValue('Dinner తెలుగు हिन्दी');
   expect(screen.getByText('Other')).toBeOnTheScreen();
   await act(async () => { await setLanguage('en'); await restoreLanguage(); });
@@ -118,7 +118,7 @@ test('preview precedes copy/share, excludes secrets and CSV never claims complet
   const h = await makeApp(); await h.app.repo.addExpense('u1', expenseInput('e1', 12500), 'op1');
   const user = userEvent.setup(); const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction });
   await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper }); await screen.findByTestId('entry-save');
-  await user.press(screen.getByTestId('export-open'));
+  await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('export-open'));
   const preview = screen.getByTestId('summary-preview').props.children;
   expect(preview).toContain('Suggested only; no payment sent.');
   expect(preview).toContain('INR 125.00'); expect(preview).toContain('PARTIAL');
@@ -153,7 +153,7 @@ test('copy failures and closing export leave the pending ledger intact', async (
   const before = await h.app.repo.listOperations('u1');
   jest.mocked(Clipboard.setStringAsync).mockResolvedValueOnce(false);
   const user = userEvent.setup(); await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
-  await screen.findByTestId('entry-save'); await user.press(screen.getByTestId('export-open'));
+  await screen.findByTestId('entry-save'); await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('export-open'));
   await user.press(screen.getByTestId('copy-summary'));
   expect(await screen.findByText(/Could not share\. Your data is unchanged\. Try again\./)).toBeOnTheScreen();
   await user.press(screen.getByTestId('export-sheet-close'));

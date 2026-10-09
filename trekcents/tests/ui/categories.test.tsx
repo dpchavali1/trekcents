@@ -37,7 +37,7 @@ test('Keep in Other suppresses the suggestion in this trip, persists locally and
   await user.press(screen.getByTestId('category-keep-other'));
   await waitFor(() => expect(screen.queryByTestId('category-suggestion')).not.toBeOnTheScreen());
   expect(classify('Passport photos', await h.app.repo.categoryContext('u1', 'g1'))).toMatchObject({ categoryId: 'other', source: 'OVERRIDE' });
-  await user.press(screen.getByTestId('manage-categories-open'));
+  await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('manage-categories-open'));
   await user.press(screen.getByRole('button', { name: 'Clear remembered choice' }));
   const before = await h.app.repo.pendingOperationCount('u1');
   await user.press(screen.getByRole('button', { name: 'Cancel' }));
@@ -69,7 +69,7 @@ test('AT-016/036: rename and archive cancel cleanly; archive preserves money and
     await x.app.repo.addExpense('u1', expenseInput('e', 12345, { categoryId: 'passport', description: 'Passport photos' }), 'e-op');
   });
   const before = (await h.app.repo.groupDashboard('u1', 'g1')).summary;
-  await user.press(screen.getByTestId('manage-categories-open'));
+  await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('manage-categories-open'));
   await user.press(screen.getByTestId('category-passport-rename'));
   await user.clear(screen.getByTestId('category-passport-name'));
   await user.type(screen.getByTestId('category-passport-name'), 'Visa photos');
@@ -99,7 +99,7 @@ test('AT-016/036: rename and archive cancel cleanly; archive preserves money and
 
 test('duplicate names stay inline with the draft; refused changes can be discarded only after confirmation', async () => {
   const { h, user } = await open();
-  await user.press(screen.getByTestId('manage-categories-open'));
+  await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('manage-categories-open'));
   await user.type(screen.getByTestId('new-category-name'), 'Other');
   await user.press(screen.getByRole('button', { name: 'Create category' }));
   expect(await screen.findByText(/A category with that name already exists/)).toBeOnTheScreen();
@@ -112,11 +112,11 @@ test('duplicate names stay inline with the draft; refused changes can be discard
   await syncPass(h.db, { uid: 'u1', now: h.app.deps.now, random: () => 0, send: createOutboxSend(async () => { throw { details: { code: 'CATEGORY_DUPLICATE' } }; }) });
   // Re-render from the same repository, as the provider does after a sync pass.
   await user.press(screen.getByTestId('manage-categories-close'));
-  await user.press(screen.getByTestId('manage-categories-open'));
+  await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('manage-categories-open'));
   // Changing sheets doesn't itself refresh the data; trigger another live read.
   await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
   await screen.findByLabelText('Amount (INR)');
-  await user.press(screen.getByTestId('manage-categories-open'));
+  await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('manage-categories-open'));
   await user.press(screen.getByRole('button', { name: 'Discard my change' }));
   await user.press(screen.getByRole('button', { name: 'Cancel' }));
   expect(await h.app.repo.pendingOperationCount('u1')).toBe(1);

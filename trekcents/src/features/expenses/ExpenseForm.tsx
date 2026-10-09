@@ -3,6 +3,7 @@ import { tr } from '../../i18n/index';
 // State and validation live in ./entryForm; this only renders them.
 import React, { forwardRef, useImperativeHandle, useRef } from 'react';
 import { AccessibilityInfo, Pressable, Text, View, type TextInput } from 'react-native';
+import { Icon, type IconName } from '../../components/Icon';
 import { Chip, ChipRow, ErrorText, Field } from '../../components/ui';
 import type { Category } from '../../domain/categories';
 import { BUILT_IN_CATEGORIES } from '../../domain/categories';
@@ -193,11 +194,11 @@ export const ExpenseForm = forwardRef<
       <View style={{ gap: 6 }}>
         <View ref={dateRef} accessible accessibilityLabel={tr("Date, {0}", [dayLabel(state.expenseDate, today)])} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
           <Text style={[label, { flexGrow: 1 }]}>{tr("Date")}</Text>
-          <StepButton label={tr("Previous day")} glyph="‹" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, -1) })} testID={`${testID}-date-prev`} />
+          <StepButton label={tr("Previous day")} icon="chevronLeft" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, -1) })} testID={`${testID}-date-prev`} />
           <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', minWidth: 96, textAlign: 'center' }} testID={`${testID}-date`}>
             {dayLabel(state.expenseDate, today)}
           </Text>
-          <StepButton label={tr("Next day")} glyph="›" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, 1) })} testID={`${testID}-date-next`} />
+          <StepButton label={tr("Next day")} icon="chevronRight" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, 1) })} testID={`${testID}-date-next`} />
         </View>
         {err('date') ? <ErrorText>{err('date')}</ErrorText> : null}
       </View>
@@ -211,7 +212,7 @@ export const ExpenseForm = forwardRef<
       </View>
 
       {photo.attached ? (
-        <Row label={tr("Bill photo")} value={tr("✓ Attached")} action={tr("Remove")} onPress={photo.onRemove} testID={`${testID}-photo-remove`} />
+        <Row label={tr("Bill photo")} value={tr("Attached")} action={tr("Remove")} onPress={photo.onRemove} testID={`${testID}-photo-remove`} />
       ) : (
         <Chip label={tr("📷 Add a bill photo")} onPress={photo.onAdd} testID={`${testID}-photo`} />
       )}
@@ -240,7 +241,7 @@ function Row({ label, value, action, onPress, testID }: { label: string; value: 
   );
 }
 
-export function StepButton({ label, glyph, onPress, testID }: { label: string; glyph: string; onPress: () => void; testID?: string }) {
+export function StepButton({ label, icon, onPress, testID }: { label: string; icon: IconName; onPress: () => void; testID?: string }) {
   const t = useTheme();
   return (
     <Pressable
@@ -250,7 +251,7 @@ export function StepButton({ label, glyph, onPress, testID }: { label: string; g
       testID={testID}
       style={{ minWidth: TOUCH, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface }}
     >
-      <Text style={{ color: t.ink, fontSize: 24, fontWeight: '700' }}>{glyph}</Text>
+      <Icon name={icon} color={t.ink} />
     </Pressable>
   );
 }
