@@ -18,6 +18,7 @@ import { plural } from '../format';
 import { CreateGroupSheet } from './CreateGroupSheet';
 import { GroupCard } from './GroupCard';
 import { JoinSheet } from './JoinSheet';
+import { SettingsSheet } from '../settings/SettingsSheet';
 import { RemoveFromPhone } from './RemoveFromPhone';
 
 type Open = { kind: 'none' } | { kind: 'create' } | { kind: 'join'; text?: string } | { kind: 'options'; card: HomeGroupCard } | { kind: 'remove'; card: HomeGroupCard } | { kind: 'settings' };
@@ -141,23 +142,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
 
       <RemoveFromPhone group={open.kind === 'remove' ? open.card : null} onRemoved={close} onCancel={close} />
 
-      {open.kind === 'settings' ? (
-        <Sheet visible title={tr("Settings")} onClose={close} testID="settings-sheet">
-          <Heading level={3}>{tr("Account")}</Heading>
-          <Body muted>
-            {!app.cloudConfigured
-              ? tr("No cloud account. Your trips are stored on this phone only; uninstalling the app deletes them. Export a CSV from a trip to keep a copy.")
-              : app.uid
-              ? tr("This phone is signed in without an account. Uninstalling the app loses access to your groups until account recovery arrives.")
-              : tr("You're not signed in yet. Creating or joining a group signs this phone in.")}
-          </Body>
-          {pending.value && app.cloudConfigured ? (
-            <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice>
-          ) : null}
-          <Heading level={3}>{tr("Language")}</Heading>
-          <LanguagePicker />
-        </Sheet>
-      ) : null}
+      {open.kind === 'settings' ? <SettingsSheet onClose={close} /> : null}
     </View>
   );
 }

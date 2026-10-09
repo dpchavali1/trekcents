@@ -8,6 +8,7 @@ import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Body, Heading } from '../components/ui';
+import { AppLockGate } from '../security/AppLockGate';
 import { AppDataProvider } from '../features/app/AppData';
 import { GUTTER, ThemeProvider, useTheme } from '../theme';
 
@@ -45,7 +46,9 @@ export default function RootLayout() {
       <ThemeProvider>
         <StatusBar style="auto" />
         <AppDataProvider fallback={(error) => <Boot error={error} />}>
-          <Navigator />
+          <AppLockGate>
+            <Navigator />
+          </AppLockGate>
         </AppDataProvider>
       </ThemeProvider>
     </SafeAreaProvider>

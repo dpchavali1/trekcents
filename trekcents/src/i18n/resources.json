@@ -1578,5 +1578,81 @@
   "No cloud account. Your trips are stored on this phone only; uninstalling the app deletes them. Export a CSV from a trip to keep a copy.": {
     "hi": "क्लाउड खाता नहीं है। आपकी यात्राएँ केवल इस फ़ोन पर हैं; ऐप हटाने पर वे मिट जाएँगी। प्रति रखने के लिए यात्रा से CSV निर्यात करें।",
     "te": "క్లౌడ్ ఖాతా లేదు. మీ ట్రిప్‌లు ఈ ఫోన్‌లో మాత్రమే ఉన్నాయి; యాప్ తొలగిస్తే అవి పోతాయి. కాపీ కోసం ట్రిప్ నుండి CSV ఎగుమతి చేయండి."
+  },
+  "Set a screen lock, fingerprint or face on this phone first, then try again.": {
+    "hi": "पहले इस फ़ोन पर स्क्रीन लॉक, फ़िंगरप्रिंट या चेहरा सेट करें, फिर दोबारा कोशिश करें।",
+    "te": "ముందుగా ఈ ఫోన్‌లో స్క్రీన్ లాక్, వేలిముద్ర లేదా ముఖం సెట్ చేసి, మళ్లీ ప్రయత్నించండి."
+  },
+  "The lock setting wasn't changed because the phone didn't confirm it was you.": {
+    "hi": "लॉक सेटिंग नहीं बदली गई क्योंकि फ़ोन ने पुष्टि नहीं की कि यह आप हैं।",
+    "te": "ఇది మీరేనని ఫోన్ నిర్ధారించకపోవడంతో లాక్ సెట్టింగ్ మార్చబడలేదు."
+  },
+  "Security": {
+    "hi": "सुरक्षा",
+    "te": "భద్రత"
+  },
+  "App lock asks for your fingerprint, face or phone screen lock when TrekCents opens and when you come back after 30 seconds away.": {
+    "hi": "ऐप लॉक चालू होने पर TrekCents खुलते समय और 30 सेकंड बाद लौटने पर आपका फ़िंगरप्रिंट, चेहरा या फ़ोन स्क्रीन लॉक माँगता है।",
+    "te": "యాప్ లాక్ ఉంటే TrekCents తెరిచినప్పుడు, 30 సెకన్ల తర్వాత తిరిగి వచ్చినప్పుడు మీ వేలిముద్ర, ముఖం లేదా ఫోన్ స్క్రీన్ లాక్ అడుగుతుంది."
+  },
+  "Turn off app lock": {
+    "hi": "ऐप लॉक बंद करें",
+    "te": "యాప్ లాక్ ఆఫ్ చేయండి"
+  },
+  "Turn on app lock": {
+    "hi": "ऐप लॉक चालू करें",
+    "te": "యాప్ లాక్ ఆన్ చేయండి"
+  },
+  "App lock is on.": {
+    "hi": "ऐप लॉक चालू है।",
+    "te": "యాప్ లాక్ ఆన్‌లో ఉంది."
+  },
+  "Your data": {
+    "hi": "आपका डेटा",
+    "te": "మీ డేటా"
+  },
+  "Trips on this phone can be exported from each trip's share menu. Deleting here removes every trip, person and expense from this phone.": {
+    "hi": "इस फ़ोन की यात्राएँ हर यात्रा के शेयर मेनू से निर्यात की जा सकती हैं। यहाँ हटाने से इस फ़ोन से हर यात्रा, व्यक्ति और खर्च मिट जाएगा।",
+    "te": "ఈ ఫోన్‌లోని ట్రిప్‌లను ప్రతి ట్రిప్ షేర్ మెనూ నుండి ఎగుమతి చేయవచ్చు. ఇక్కడ తొలగిస్తే ఈ ఫోన్ నుండి ప్రతి ట్రిప్, వ్యక్తి, ఖర్చు పోతాయి."
+  },
+  "Delete all data on this phone": {
+    "hi": "इस फ़ोन का सारा डेटा हटाएँ",
+    "te": "ఈ ఫోన్‌లోని డేటా అంతా తొలగించండి"
+  },
+  "Delete everything on this phone?": {
+    "hi": "इस फ़ोन पर सब कुछ हटाएँ?",
+    "te": "ఈ ఫోన్‌లో ప్రతిదీ తొలగించాలా?"
+  },
+  "This permanently deletes every trip and {0} not yet uploaded. It can't be undone.": {
+    "hi": "यह हर यात्रा और अपलोड न हुए {0} को हमेशा के लिए हटा देगा। इसे वापस नहीं किया जा सकता।",
+    "te": "ఇది ప్రతి ట్రిప్‌ను, అప్‌లోడ్ కాని {0}ను శాశ్వతంగా తొలగిస్తుంది. దీన్ని వెనక్కి తీసుకోలేరు."
+  },
+  "This permanently deletes every trip, person and expense stored on this phone. Groups kept in the cloud are not deleted. It can't be undone.": {
+    "hi": "यह इस फ़ोन पर रखी हर यात्रा, व्यक्ति और खर्च को हमेशा के लिए हटा देगा। क्लाउड में रखे समूह नहीं हटेंगे। इसे वापस नहीं किया जा सकता।",
+    "te": "ఇది ఈ ఫోన్‌లోని ప్రతి ట్రిప్, వ్యక్తి, ఖర్చును శాశ్వతంగా తొలగిస్తుంది. క్లౌడ్‌లోని గ్రూప్‌లు తొలగించబడవు. దీన్ని వెనక్కి తీసుకోలేరు."
+  },
+  "Delete everything": {
+    "hi": "सब कुछ हटाएँ",
+    "te": "ప్రతిదీ తొలగించండి"
+  },
+  "Keep my data": {
+    "hi": "मेरा डेटा रखें",
+    "te": "నా డేటాను ఉంచండి"
+  },
+  "Unlock TrekCents": {
+    "hi": "TrekCents अनलॉक करें",
+    "te": "TrekCents అన్‌లాక్ చేయండి"
+  },
+  "TrekCents is locked": {
+    "hi": "TrekCents लॉक है",
+    "te": "TrekCents లాక్ అయింది"
+  },
+  "Unlock with your fingerprint, face or phone screen lock.": {
+    "hi": "अपने फ़िंगरप्रिंट, चेहरे या फ़ोन स्क्रीन लॉक से अनलॉक करें।",
+    "te": "మీ వేలిముద్ర, ముఖం లేదా ఫోన్ స్క్రీన్ లాక్‌తో అన్‌లాక్ చేయండి."
+  },
+  "Unlock": {
+    "hi": "अनलॉक करें",
+    "te": "అన్‌లాక్ చేయండి"
   }
 }
