@@ -134,6 +134,8 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
         participant: (g, doc) => core.repo.upsertServerParticipant(g, doc),
         expense: (doc) => core.repo.upsertServerExpense(doc),
         receipt: (g, doc) => core.repo.upsertServerReceipt(g, doc),
+        category: (g, doc) => core.repo.upsertServerCategory(g, doc),
+        categoryOverride: (g, doc) => core.repo.upsertServerCategoryOverride(g, doc),
         receiptRemoved: (g, id) => core.repo.removeServerReceipt(g, id),
         changed,
         // Access loss shows through the access listener; log the rest.

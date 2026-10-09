@@ -192,3 +192,20 @@ test('receipt: issue, upload, finalize trigger marks READY, the other phone read
   expect(createHash('sha256').update(got).digest('hex')).toBe(sha256);
   expect(await call('v2GetReceiptUrl', stranger, { groupId, receiptId })).toEqual({ ok: false, code: 'ACCESS_DENIED' });
 });
+
+test('category callables: create, remember, rename, clear and archive cross the phone protocol', async () => {
+  const [alice, stranger] = await Promise.all([anonymousUser(), anonymousUser()]);
+  const groupId = randomUUID();
+  await call('v2CreateGroup', alice, { operationId: randomUUID(), groupId, name: 'Categories', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-10-01', participants: [{ participantId: 'a', displayName: 'A' }] });
+  const created = { operationId: randomUUID(), groupId, categoryId: 'passport', label: 'Passport photos' };
+  expect(await call('v2CreateCategory', stranger, created)).toEqual({ ok: false, code: 'ACCESS_DENIED' });
+  expect(await call('v2CreateCategory', alice, created)).toMatchObject({ ok: true, value: { revision: 1 } });
+  expect((await readAs(alice, `v2groups/${groupId}/categories`)).status).toBe(200);
+  expect((await readAs(stranger, `v2groups/${groupId}/categories`)).status).toBe(403);
+  const overrideId = createHash('sha256').update('passport photos').digest('hex');
+  const override = { operationId: randomUUID(), groupId, overrideId, phrase: 'Passport photos', categoryId: 'passport', expectedRevision: 0 };
+  expect(await call('v2SetCategoryOverride', alice, override)).toMatchObject({ ok: true, value: { revision: 1 } });
+  expect(await call('v2UpdateCategory', alice, { operationId: randomUUID(), groupId, categoryId: 'passport', expectedRevision: 1, label: 'Visa photos' })).toMatchObject({ ok: true, value: { revision: 2 } });
+  expect(await call('v2SetCategoryOverride', alice, { operationId: randomUUID(), groupId, overrideId, phrase: 'Passport photos', expectedRevision: 1, clear: true })).toMatchObject({ ok: true, value: { revision: 2, doc: { cleared: true } } });
+  expect(await call('v2UpdateCategory', alice, { operationId: randomUUID(), groupId, categoryId: 'passport', expectedRevision: 2, archive: true })).toMatchObject({ ok: true, value: { revision: 3 } });
+});

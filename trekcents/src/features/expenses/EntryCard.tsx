@@ -5,7 +5,9 @@ import React, { useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Card, Heading, Notice } from '../../components/ui';
 import { newExpenseDraftIds, type ExpenseView, type LocalReceipt } from '../../data/repo';
-import { BUILT_IN_CATEGORIES } from '../../domain/categories';
+import { CategoryPicker } from '../categories/CategoryPicker';
+import { CategorySuggestion } from '../categories/CategorySuggestion';
+import { builtInCategories } from '../../domain/categories';
 import { formatMoney } from '../../domain/money';
 import { quickPicks } from '../../domain/quickpicks';
 import type { ParticipantDoc } from '../../domain/schema';
@@ -17,7 +19,6 @@ import { SplitSheet } from './SplitSheet';
 import { PhotoSheet } from './PhotoSheet';
 import { PickSheet } from './PickSheet';
 
-const CATEGORY_OPTIONS = BUILT_IN_CATEGORIES.map((c) => ({ key: c.id, label: c.label }));
 
 export function EntryCard({
   ctx,
@@ -50,9 +51,9 @@ export function EntryCard({
     () =>
       quickPicks(
         expenses.filter((v) => !v.deleted).map((v, i) => ({ description: v.expense.description, categoryId: v.expense.categoryId, recency: i })),
-        BUILT_IN_CATEGORIES.map((c) => ({ categoryId: c.id, label: c.label, isBuiltIn: true })),
+        ctx.categories ?? builtInCategories(),
       ),
-    [expenses],
+    [expenses, ctx.categories],
   );
 
   const change = (patch: Partial<EntryState>) => {
@@ -128,16 +129,19 @@ export function EntryCard({
         onChangeSplit={() => setSheet('split')}
         photo={{ attached: !!receipt, onAdd: () => setSheet('photo'), onRemove: () => setReceipt(null) }}
       />
+      <CategorySuggestion description={state.description} chosenCategoryId={state.chosenCategoryId} ctx={ctx} onPick={(id) => change({ chosenCategoryId: id })} />
       <View style={{ gap: 10 }}>
         <Button title="+ Add expense" onPress={save} busy={busy} testID="entry-save" />
         {saveError ? <Notice tone="bad">{saveError}</Notice> : null}
         {saved ? <Notice tone="good">{`↑ ${saved}`}</Notice> : null}
       </View>
 
-      <PickSheet
+      <CategoryPicker
+        groupId={ctx.groupId}
         visible={sheet === 'category'}
-        title="Pick a category"
-        options={CATEGORY_OPTIONS}
+        categories={ctx.categories}
+        overrides={ctx.overrides}
+        description={state.description}
         selectedKey={state.chosenCategoryId}
         onPick={(key) => change({ chosenCategoryId: key })}
         onClose={() => setSheet('none')}

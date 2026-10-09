@@ -99,6 +99,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
         const views = await repo.listExpenses(uid, r.group_id);
         const live = views.filter((v) => !v.deleted);
         const last = live[live.length - 1]; // listExpenses is date-ascending
+        const pending = await repo.pendingGroupChanges(uid, r.group_id);
         cards.push({
           groupId: r.group_id,
           name: group.name,
@@ -108,8 +109,8 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
           peopleCount: people.length,
           totalMinor: live.reduce((s, v) => s + v.expense.convertedGroupAmountMinor, 0),
           latest: last ? { description: last.expense.description, expenseDate: last.expense.expenseDate } : null,
-          pendingCount: views.filter((v) => v.status !== 'SYNCED').length,
-          attentionCount: views.filter((v) => v.status === 'NEEDS_ATTENTION').length,
+          pendingCount: pending.pendingCount,
+          attentionCount: pending.attentionCount,
         });
       }
       // Revoked groups sink to the bottom; otherwise by name.
@@ -158,6 +159,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
         );
         await txn.runAsync('DELETE FROM sync_outbox WHERE uid = ? AND group_id = ?', [uid, groupId]);
         await txn.runAsync('DELETE FROM receipt_local WHERE uid = ? AND group_id = ?', [uid, groupId]);
+        await txn.runAsync('DELETE FROM category_local WHERE uid = ? AND group_id = ?', [uid, groupId]);
         await txn.runAsync('DELETE FROM participant_local WHERE uid = ? AND group_id = ?', [uid, groupId]);
         // Shared caches go only when no other account on this phone still shows the group.
         const others = await txn.getFirstAsync<{ n: number }>(
@@ -165,7 +167,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
           [groupId, uid],
         );
         if (!others?.n) {
-          for (const table of ['expenses', 'participants', 'receipts', 'groups']) {
+          for (const table of ['expenses', 'participants', 'receipts', 'category_settings', 'groups']) {
             await txn.runAsync(`DELETE FROM ${table} WHERE group_id = ?`, [groupId]);
           }
           await txn.runAsync(`DELETE FROM sync_state WHERE key LIKE ?`, [`rate:${groupId}:%`]);

@@ -14,7 +14,7 @@ import {
   type FirestoreError,
   type Unsubscribe,
 } from 'firebase/firestore';
-import type { ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc, Role } from '../domain/schema';
+import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc, Role } from '../domain/schema';
 import { V2_GROUPS } from '../domain/schema';
 
 export interface ListenerSink {
@@ -23,6 +23,8 @@ export interface ListenerSink {
   activeGroupIds(): Promise<string[]>;
   group(groupId: string, doc: GroupDoc): Promise<void>;
   participant(groupId: string, doc: ParticipantDoc): Promise<void>;
+  category(groupId: string, doc: CategoryDoc): Promise<void>;
+  categoryOverride(groupId: string, doc: CategoryOverrideDoc): Promise<void>;
   expense(doc: ExpenseDoc): Promise<void>;
   receipt(groupId: string, doc: ReceiptDoc): Promise<void>;
   receiptRemoved(groupId: string, receiptId: string): Promise<void>;
@@ -88,6 +90,12 @@ export function startListeners(fs: Firestore, uid: string, sink: ListenerSink): 
           }),
         failed('participants'),
       ),
+      onSnapshot(sub('categories'), (s) => apply('categories', async () => {
+        for (const c of s.docChanges()) if (c.type !== 'removed') await sink.category(groupId, asDoc<CategoryDoc>(c.doc.data()));
+      }), failed('categories')),
+      onSnapshot(sub('categoryOverrides'), (s) => apply('categoryOverrides', async () => {
+        for (const c of s.docChanges()) if (c.type !== 'removed') await sink.categoryOverride(groupId, asDoc<CategoryOverrideDoc>(c.doc.data()));
+      }), failed('categoryOverrides')),
       onSnapshot(
         sub('expenses'),
         (s) =>

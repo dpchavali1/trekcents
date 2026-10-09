@@ -9,6 +9,7 @@ import { onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onObjectFinalized } from 'firebase-functions/v2/storage';
 import type { CommandContext } from './command';
+import { createCategory, updateCategory, setCategoryOverride } from './categories';
 import { createExpense, deleteExpense, updateExpense } from './expenses';
 import { addParticipant, createGroup, revokeAccess, updateParticipant } from './groups';
 import { createInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
@@ -49,3 +50,7 @@ export const v2OnReceiptFinalized = onObjectFinalized((event) =>
 export const v2CleanupReceipts = onSchedule({ schedule: 'every day 03:30', timeZone: 'Asia/Kolkata' }, async () => {
   await cleanupReceipts(getFirestore(), getStorage().bucket(), new Date());
 });
+
+export const v2CreateCategory = command(createCategory);
+export const v2UpdateCategory = command(updateCategory);
+export const v2SetCategoryOverride = command(setCategoryOverride);

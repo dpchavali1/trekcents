@@ -109,6 +109,19 @@ const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (uid, group_id, participant_id)
   );
   `,
+  // v5 (T10c): trip category/override caches and account-scoped overlays.
+  `
+  CREATE TABLE category_settings (
+    group_id TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL,
+    server_json TEXT NOT NULL, server_revision INTEGER NOT NULL,
+    PRIMARY KEY (group_id, entity_type, entity_id)
+  );
+  CREATE TABLE category_local (
+    uid TEXT NOT NULL, group_id TEXT NOT NULL, entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL, local_json TEXT NOT NULL,
+    PRIMARY KEY (uid, group_id, entity_type, entity_id)
+  );
+  `,
 ];
 
 export const DB_VERSION = MIGRATIONS.length;

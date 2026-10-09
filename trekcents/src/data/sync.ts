@@ -2,8 +2,9 @@
 // user's outbox in localSequence order through an idempotent transport.
 // It runs only while the app is active; nothing here promises background
 // delivery. Queued rows simply wait in SQLite for the next launch (AT-040).
+import { clearCategoryOverlay, upsertCategorySetting } from './categoryStore';
+import type { CategoryDoc, CategoryOverrideDoc, ParticipantDoc } from '../domain/schema';
 import { transition, type SyncFailure } from './outbox';
-import type { ParticipantDoc } from '../domain/schema';
 import {
   clearParticipantOverlay,
   rowStatus,
@@ -82,7 +83,7 @@ export async function syncPass(db: SqlDb, opts: SyncOptions): Promise<PassResult
   );
   const result: PassResult = { synced: 0, failed: 0, waiting: 0 };
   // Dependencies (spec 6.2): later changes to the same entity wait for earlier
-  // ones, and a group's expenses wait for its queued membership changes.
+  // ones, and later expenses/overrides wait for queued membership/category changes.
   const blockedEntities = new Set<string>();
   const blockedGroups = new Set<string>();
   let offline = false;
@@ -107,7 +108,7 @@ export async function syncPass(db: SqlDb, opts: SyncOptions): Promise<PassResult
       result.waiting++;
     }
     blockedEntities.add(key);
-    if (row.entity_type === 'participant') blockedGroups.add(row.group_id);
+    if (row.entity_type !== 'expense') blockedGroups.add(row.group_id);
   }
   return result;
 }
@@ -154,6 +155,7 @@ async function sendOne(db: SqlDb, row: OutboxRow, opts: SyncOptions): Promise<'s
 
 async function applyServerVersion(txn: SqlExecutor, row: OutboxRow, v: ServerVersion) {
   if (row.entity_type === 'expense') await upsertServerExpense(txn, row.group_id, row.entity_id, v.revision, v.doc);
+  else if (row.entity_type === 'category' || row.entity_type === 'categoryOverride') await upsertCategorySetting(txn, row.group_id, row.entity_type, v.doc as CategoryDoc | CategoryOverrideDoc);
   else await upsertServerParticipant(txn, row.group_id, v.revision, v.doc as ParticipantDoc);
 }
 
@@ -161,14 +163,15 @@ async function applyServerVersion(txn: SqlExecutor, row: OutboxRow, v: ServerVer
 async function chainNext(txn: SqlExecutor, row: OutboxRow, revision: number) {
   await txn.runAsync(
     `UPDATE sync_outbox SET expected_revision = ? WHERE local_sequence = (
-       SELECT MIN(local_sequence) FROM sync_outbox WHERE group_id = ? AND entity_type = ? AND entity_id = ?
+       SELECT MIN(local_sequence) FROM sync_outbox WHERE group_id = ? AND entity_type = ? AND entity_id = ? AND uid = ?
          AND local_sequence > ? AND state != 'SYNCED'
      ) AND expected_revision IS NULL`,
-    [revision, row.group_id, row.entity_type, row.entity_id, row.local_sequence],
+    [revision, row.group_id, row.entity_type, row.entity_id, row.uid, row.local_sequence],
   );
 }
 
 async function clearOverlayIfSettled(txn: SqlExecutor, row: OutboxRow) {
+  if (row.entity_type === 'category' || row.entity_type === 'categoryOverride') return clearCategoryOverlay(txn, row.uid, row.group_id, row.entity_type, row.entity_id);
   if (row.entity_type === 'participant') return clearParticipantOverlay(txn, row.group_id, row.entity_id);
   await txn.runAsync(
     `UPDATE expenses SET local_json = NULL, local_deleted = 0, local_uid = NULL

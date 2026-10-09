@@ -52,16 +52,27 @@ export function participantRequest(op: OutboundOp): { name: string; data: unknow
     : { name: PARTICIPANT_CALLABLES.update, data: { ...base, expectedRevision: op.expectedRevision } };
 }
 
+export function categoryRequest(op: OutboundOp): { name: string; data: unknown } | null {
+  if (op.opType === 'delete') return null;
+  const name = op.entityType === 'categoryOverride' ? 'v2SetCategoryOverride' : op.opType === 'create' ? 'v2CreateCategory' : 'v2UpdateCategory';
+  return { name, data: { operationId: op.clientOperationId, groupId: op.groupId, ...(op.payload as object), ...(op.opType === 'create' ? {} : { expectedRevision: op.expectedRevision }) } };
+}
+
 // The reason shown after "Could not sync: " (English until T11).
 export function syncReason(code: CommandErrorCode, entity: EntityType = 'expense'): string {
   switch (code) {
+    case 'CATEGORY_DUPLICATE':
+      return 'A category with this name already exists. Choose it or rename your category.';
+    case 'CATEGORY_ARCHIVED':
+      return 'This category was archived. Choose another category; your change is kept on this phone.';
     case 'CONFLICT':
+      if (entity === 'category' || entity === 'categoryOverride') return 'This category setting changed on another phone';
       return entity === 'participant' ? 'This person was changed on another phone' : 'This expense changed on another phone';
     case 'ACCESS_REVOKED':
     case 'ACCESS_DENIED':
       return 'Your access to this group was removed. Your change is kept on this phone and can be exported.';
     case 'ROLE_FORBIDDEN':
-      return "Your role in this group can't add or change expenses. Your change is kept on this phone.";
+      return "Your role in this group can't make this change. Your change is kept on this phone.";
     case 'PAYER_BEFORE_JOIN':
       return entity === 'participant'
         ? 'They already paid for something before that date. Change that expense first.'
@@ -104,7 +115,7 @@ export function failureOf(e: unknown, entity: EntityType = 'expense'): { failure
 
 export function createOutboxSend(call: Call): Send {
   return async (op) => {
-    const req = op.entityType === 'expense' ? expenseRequest(op) : participantRequest(op);
+    const req = op.entityType === 'expense' ? expenseRequest(op) : op.entityType === 'participant' ? participantRequest(op) : categoryRequest(op);
     if (!req) return { kind: 'failed', failure: { kind: 'rejected', code: 'UNSUPPORTED', message: 'Not supported' } };
     let res: ServerVersion;
     try {

@@ -1,5 +1,6 @@
 // Group (spec 2.2, 2.4): the second and last top-level screen. Entry card
 // first, then the overview; everything else is a sheet. No tabs.
+import { ManageCategoriesSheet } from '../categories/ManageCategoriesSheet';
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -32,7 +33,7 @@ export function goHome() {
 export function GroupScreen({ groupId }: { groupId: string }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const [sheet, setSheet] = useState<'none' | 'invite' | 'people' | 'remove' | 'add-person'>('none');
+  const [sheet, setSheet] = useState<'none' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories'>('none');
   const [openExpense, setOpenExpense] = useState<string | null>(null);
   const [shareEarlier, setShareEarlier] = useState<ParticipantDoc | null>(null);
   // "Changed membership" (spec 10.3): what changed, above the updated overview.
@@ -45,6 +46,9 @@ export function GroupScreen({ groupId }: { groupId: string }) {
       if (!detail) return null;
       const expenses = await a.repo.listExpenses(a.uid, groupId);
       const lastPayer = await a.groups.lastPayer(a.uid, groupId);
+      const categoryContext = await a.repo.categoryContext(a.uid, groupId);
+      const pendingChanges = await a.repo.pendingGroupChanges(a.uid, groupId);
+      const categorySettings = await a.repo.listCategorySettings(a.uid, groupId);
       const people = await a.repo.listParticipants(a.uid, groupId);
       let dashboard = null;
       try {
@@ -53,7 +57,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         // An expense names a person whose record hasn't arrived yet: the
         // overview waits rather than showing wrong balances.
       }
-      return { detail, expenses, lastPayer, dashboard, people };
+      return { detail, expenses, lastPayer, dashboard, people, categoryContext, categorySettings, pendingChanges };
     },
     [groupId],
   );
@@ -68,6 +72,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
             currencyCode: d.detail.group.groupCurrencyCode,
             accountingStartDate: d.detail.group.accountingStartDate,
             participants: d.detail.participants,
+            ...d.categoryContext,
           }
         : null,
     [d, groupId],
@@ -89,7 +94,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const { detail, expenses, dashboard } = d;
   const g = detail.group;
   const active = detail.participants.filter((p) => p.isActive);
-  const status = dashboard ? groupStatus(dashboard.pendingCount, dashboard.attentionCount) : null;
+  const status = dashboard ? groupStatus(d.pendingChanges.pendingCount, d.pendingChanges.attentionCount) : null;
   const readOnly = detail.revoked || detail.role === 'viewer';
   const selected: ExpenseView | undefined = expenses.find((v) => v.expense.expenseId === openExpense);
   const initialPayer = d.lastPayer && active.some((p) => p.participantId === d.lastPayer) ? d.lastPayer : null;
@@ -129,6 +134,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
             ) : null}
             <Button title={`View people (${active.length})`} tone="secondary" onPress={() => setSheet('people')} style={{ flexGrow: 1 }} testID="view-people" />
           </View>
+          <Button title="Manage categories" tone="quiet" testID="manage-categories-open" onPress={() => setSheet('categories')} />
         </View>
 
         {notice ? (
@@ -157,7 +163,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
 
         {dashboard ? (
           <Dashboard
-            model={buildDashboard(dashboard.summary, detail.participants, g.accountingStartDate)}
+            model={buildDashboard(dashboard.summary, detail.participants, g.accountingStartDate, new Map(d.categoryContext.categories.map((c) => [c.categoryId, c.label])))}
             currencyCode={g.groupCurrencyCode}
             today={today}
             pendingCount={dashboard.pendingCount}
@@ -192,6 +198,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
           onClose={() => setOpenExpense(null)}
         />
       ) : null}
+      <ManageCategoriesSheet visible={sheet === 'categories'} groupId={groupId} settings={d.categorySettings} expenses={expenses} readOnly={readOnly} onClose={() => setSheet('none')} />
       <InviteSheet visible={sheet === 'invite'} groupId={groupId} groupName={g.name} onClose={() => setSheet('none')} />
       <PeopleSheet
         visible={sheet === 'people' && !shareEarlier}

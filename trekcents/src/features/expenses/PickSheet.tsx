@@ -1,5 +1,5 @@
 // A simple single-choice list in a sheet: category "change", and the
-// quick-pick "More (n)" list. Managing custom categories is T10.
+// quick-pick "More (n)" list. CategoryPicker adds opt-in trip memory.
 import React from 'react';
 import { Sheet } from '../../components/Sheet';
 import { Chip, ChipRow } from '../../components/ui';

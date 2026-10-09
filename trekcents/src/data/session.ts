@@ -77,6 +77,10 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return 'Your access to this group was removed.';
     case 'ROLE_FORBIDDEN':
       return "Your role in this group can't do that.";
+    case 'CATEGORY_DUPLICATE':
+      return 'A category with that name already exists. Choose it or use another name.';
+    case 'CATEGORY_ARCHIVED':
+      return 'This category is archived. Choose another category.';
     case 'INVALID_ARGUMENT':
       return 'Something in the request was not valid.';
     case 'CONFLICT':

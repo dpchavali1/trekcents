@@ -9,7 +9,7 @@ import { Body, Button, Notice } from '../../components/ui';
 import { retryReceipt } from '../../data/receipts';
 import type { ExpenseView, LocalReceipt, OutboxRow } from '../../data/repo';
 import { cloudErrorMessage } from '../../data/session';
-import { BUILT_IN_CATEGORIES } from '../../domain/categories';
+import { CategoryPicker } from '../categories/CategoryPicker';
 import { conversionText, formatMoney } from '../../domain/money';
 import type { ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
@@ -17,10 +17,8 @@ import { CurrencySheet } from './CurrencySheet';
 import { entryFromExpense, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
 import { categoryLabel, ExpenseForm, splitLabel, type ExpenseFormHandle } from './ExpenseForm';
 import { PhotoSheet } from './PhotoSheet';
-import { PickSheet } from './PickSheet';
 import { SplitSheet } from './SplitSheet';
 
-const CATEGORY_OPTIONS = BUILT_IN_CATEGORIES.map((c) => ({ key: c.id, label: c.label }));
 
 export function ExpenseSheet({
   view,
@@ -42,7 +40,7 @@ export function ExpenseSheet({
   const [mode, setMode] = useState<'view' | 'edit' | 'confirm-delete' | 'confirm-latest' | 'category' | 'photo' | 'currency' | 'split'>(
     'view',
   );
-  const [state, setState] = useState<EntryState>(() => entryFromExpense(e, ctx));
+  const [state, setState] = useState<EntryState>(() => ({ ...entryFromExpense(e, ctx), chosenCategoryId: e.categoryId }));
   const [errors, setErrors] = useState<EntryError[]>([]);
   const [newReceipt, setNewReceipt] = useState<LocalReceipt | null>(null);
   const [busy, setBusy] = useState(false);
@@ -94,7 +92,7 @@ export function ExpenseSheet({
     // An unchanged rate keeps its original entry time (spec 5.1 "stable").
     const sameRate =
       r.expense.originalCurrencyCode === e.originalCurrencyCode && r.expense.rateToGroupCurrency === e.rateToGroupCurrency;
-    const expense = { ...r.expense, expenseId: e.expenseId, rateEnteredAt: sameRate ? e.rateEnteredAt : r.expense.rateEnteredAt };
+    const expense = { ...r.expense, categorySource: r.expense.categoryId === e.categoryId ? e.categorySource : r.expense.categorySource, expenseId: e.expenseId, rateEnteredAt: sameRate ? e.rateEnteredAt : r.expense.rateEnteredAt };
     act(async () => {
       await app.repo.updateExpense(uid, expense, opId.current, newReceipt ?? undefined);
       if (!sameRate && expense.rateSource === 'MANUAL') {
@@ -260,10 +258,12 @@ export function ExpenseSheet({
           </>
         )}
       </Sheet>
-      <PickSheet
+      <CategoryPicker
+        groupId={ctx.groupId}
         visible={mode === 'category'}
-        title="Pick a category"
-        options={CATEGORY_OPTIONS}
+        categories={ctx.categories}
+        overrides={ctx.overrides}
+        description={state.description}
         selectedKey={state.chosenCategoryId}
         onPick={(key) => setState((s) => ({ ...s, chosenCategoryId: key }))}
         onClose={() => setMode('edit')}

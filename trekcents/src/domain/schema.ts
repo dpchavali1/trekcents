@@ -94,6 +94,7 @@ export interface CategoryDoc extends Revisioned {
 
 // Trip-scoped "this phrase means that category" mapping (spec 4.3).
 export interface CategoryOverrideDoc extends Revisioned {
+  cleared?: boolean; // tombstone keeps revision for safe concurrent clearing
   overrideId: string;
   phrase: string; // normalized
   categoryId: string | null; // null = "Keep in Other" suppression
@@ -142,6 +143,10 @@ export interface LegacyMapDoc {
 }
 
 export type AuditType =
+  | 'CATEGORY_CREATED'
+  | 'CATEGORY_RENAMED'
+  | 'CATEGORY_ARCHIVED'
+  | 'CATEGORY_OVERRIDE_CHANGED'
   | 'GROUP_CREATED'
   | 'PARTICIPANT_ADDED'
   | 'PARTICIPANT_RENAMED'

@@ -1,9 +1,12 @@
 // Local repository: the only way the UI reads or changes group data (spec 6.1).
 // Every user-visible change and its outbox row commit in one exclusive
 // transaction, so "Saved on this phone" is only shown once both are durable.
+import { checkNewCategory, type CategoryInput, type CategoryPatch } from '../domain/categoryCommands';
+import { normalize } from '../domain/categories';
+import { clearCategoryOverlay, readCategories, readCategorySettings, upsertCategorySetting, writeCategoryOverlay, type CategoryEntity, type CategorySettingDoc } from './categoryStore';
 import type { Expense, Participant } from '../domain/allocate';
 import { LIMITS, nextEffectiveFrom, type AddParticipantRequest, type UpdateParticipantRequest } from '../domain/groupCommands';
-import type { ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc } from '../domain/schema';
+import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc } from '../domain/schema';
 import { summarize, type GroupSummary } from '../domain/settle';
 import { newOpStatus, transition, userStatus, type OpState, type OpStatus, type UserSyncStatus } from './outbox';
 import type { DataDeps, SqlDb, SqlExecutor } from './sql';
@@ -14,7 +17,7 @@ export type ExpenseInput = Omit<
   'revision' | 'updatedAt' | 'updatedByUid' | 'createdAt' | 'createdByUid' | 'clientOperationId' | 'schemaVersion'
 >;
 
-export type EntityType = 'expense' | 'participant';
+export type EntityType = 'expense' | 'participant' | CategoryEntity;
 export type OpType = 'create' | 'update' | 'delete';
 
 export interface OutboxRow {
@@ -193,10 +196,10 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
 
   // An edit made while an earlier change to the same entity is still queued
   // chains on that change's result revision (filled in on its ACK).
-  async function expectedRevisionFor(txn: SqlExecutor, groupId: string, type: EntityType, id: string, serverRevision: number | null) {
+  async function expectedRevisionFor(txn: SqlExecutor, groupId: string, type: EntityType, id: string, serverRevision: number | null, uid: string) {
     const pending = await txn.getFirstAsync<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM sync_outbox WHERE group_id = ? AND entity_type = ? AND entity_id = ? AND ${UNSYNCED}`,
-      [groupId, type, id],
+      `SELECT COUNT(*) AS n FROM sync_outbox WHERE group_id = ? AND entity_type = ? AND entity_id = ? AND uid = ? AND ${UNSYNCED}`,
+      [groupId, type, id, uid],
     );
     return pending && pending.n > 0 ? null : serverRevision;
   }
@@ -254,7 +257,7 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
         if (row.local_deleted || (row.server_json && JSON.parse(row.server_json).deletedAt)) {
           throw new Error('Expense was deleted');
         }
-        const expected = await expectedRevisionFor(txn, op.groupId, 'expense', op.entityId, row.server_revision);
+        const expected = await expectedRevisionFor(txn, op.groupId, 'expense', op.entityId, row.server_revision, uid);
         if (!(await insertOp(txn, op, hash, expected, now))) return false;
         await txn.runAsync(
           'UPDATE expenses SET local_json = ?, local_uid = ? WHERE group_id = ? AND expense_id = ?',
@@ -268,6 +271,79 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
         return true;
       });
     },
+
+    async addCategory(uid: string, groupId: string, input: CategoryInput, clientOperationId: string): Promise<SaveResult> {
+      const payload = { ...input, label: input.label.trim() };
+      const op: NewOp = { uid, groupId, clientOperationId, entityType: 'category', entityId: input.categoryId, opType: 'create', payload };
+      return save(op, async (txn, hash, now) => {
+        if (!(await insertOp(txn, op, hash, 0, now))) return false;
+        await accountingStart(txn, groupId);
+        const categories = await readCategories(txn, uid, groupId);
+        if (categories.some((c) => c.categoryId === input.categoryId)) throw new Error('Category already exists');
+        checkNewCategory(payload.label, categories);
+        await writeCategoryOverlay(txn, uid, groupId, 'category', { ...payload, isBuiltIn: false, createdByUid: uid, revision: 0, updatedAt: now, updatedByUid: uid });
+        return true;
+      });
+    },
+
+    async updateCategory(uid: string, groupId: string, patch: CategoryPatch, clientOperationId: string): Promise<SaveResult> {
+      const payload = { ...patch, ...(patch.label !== undefined ? { label: patch.label.trim() } : {}) };
+      const op: NewOp = { uid, groupId, clientOperationId, entityType: 'category', entityId: patch.categoryId, opType: 'update', payload };
+      return save(op, async (txn, hash, now) => {
+        const categories = await readCategories(txn, uid, groupId);
+        const cur = (await readCategorySettings<CategoryDoc>(txn, uid, groupId, 'category')).find((c) => c.categoryId === patch.categoryId);
+        if (!cur || cur.isBuiltIn || cur.archivedAt != null) throw new Error('This custom category is unavailable.');
+        if ((patch.label === undefined) === (patch.archive === undefined) || (patch.archive !== undefined && patch.archive !== true)) throw new Error('Choose rename or archive.');
+        if (payload.label !== undefined) checkNewCategory(payload.label, categories, patch.categoryId);
+        const server = await txn.getFirstAsync<{ server_revision: number }>('SELECT server_revision FROM category_settings WHERE group_id = ? AND entity_type = ? AND entity_id = ?', [groupId, 'category', patch.categoryId]);
+        const expected = await expectedRevisionFor(txn, groupId, 'category', patch.categoryId, server?.server_revision ?? null, uid);
+        if (!(await insertOp(txn, op, hash, expected, now))) return false;
+        await writeCategoryOverlay(txn, uid, groupId, 'category', { ...cur, ...(payload.label !== undefined ? { label: payload.label } : { archivedAt: now }), updatedAt: now, updatedByUid: uid });
+        return true;
+      });
+    },
+
+    // A deterministic id means two phones updating one phrase conflict, rather
+    // than creating indistinguishable overrides. Clearing keeps a revision.
+    async setCategoryOverride(uid: string, groupId: string, phraseText: string, choice: { categoryId: string | null } | { clear: true }, clientOperationId: string): Promise<SaveResult> {
+      const phrase = normalize(phraseText);
+      if (!phrase || phrase.length > 100 || phraseText.trim().length > 100) throw new Error('Use a meaningful phrase of at most 100 characters.');
+      const overrideId = await deps.sha256Hex(phrase);
+      const payload = { overrideId, phrase, ...choice };
+      const op: NewOp = { uid, groupId, clientOperationId, entityType: 'categoryOverride', entityId: overrideId, opType: 'update', payload };
+      return save(op, async (txn, hash, now) => {
+        await accountingStart(txn, groupId);
+        if ('categoryId' in choice && choice.categoryId !== null && !(await readCategories(txn, uid, groupId)).some((c) => c.categoryId === choice.categoryId && !c.archived)) throw new Error('Choose an active category.');
+        const cur = (await readCategorySettings<CategoryOverrideDoc>(txn, uid, groupId, 'categoryOverride')).find((c) => c.overrideId === overrideId);
+        const server = await txn.getFirstAsync<{ server_revision: number }>('SELECT server_revision FROM category_settings WHERE group_id = ? AND entity_type = ? AND entity_id = ?', [groupId, 'categoryOverride', overrideId]);
+        const expected = await expectedRevisionFor(txn, groupId, 'categoryOverride', overrideId, server?.server_revision ?? 0, uid);
+        if (!(await insertOp(txn, op, hash, expected, now))) return false;
+        await writeCategoryOverlay(txn, uid, groupId, 'categoryOverride', { overrideId, phrase, categoryId: 'clear' in choice ? null : choice.categoryId, cleared: 'clear' in choice, revision: cur?.revision ?? 0, updatedAt: now, updatedByUid: uid });
+        return true;
+      });
+    },
+
+    async categoryContext(uid: string, groupId: string) {
+      const categories = await readCategories(db, uid, groupId);
+      const overrides = (await readCategorySettings<CategoryOverrideDoc>(db, uid, groupId, 'categoryOverride')).filter((o) => !o.cleared);
+      return { categories, overrides };
+    },
+
+    async listCategorySettings(uid: string, groupId: string): Promise<CategorySettingView[]> {
+      const ops = await db.getAllAsync<OutboxRow>(`SELECT * FROM sync_outbox WHERE uid = ? AND group_id = ? AND entity_type IN ('category', 'categoryOverride') AND ${UNSYNCED} ORDER BY local_sequence`, [uid, groupId]);
+      const views: CategorySettingView[] = [];
+      for (const type of ['category', 'categoryOverride'] as const) {
+        for (const doc of await readCategorySettings(db, uid, groupId, type)) {
+          const id = type === 'category' ? (doc as CategoryDoc).categoryId : (doc as CategoryOverrideDoc).overrideId;
+          const mine = ops.filter((o) => o.entity_type === type && o.entity_id === id);
+          views.push({ type, doc, ...combinedStatus(mine), attentionOperationId: mine.find((o) => o.state === 'NEEDS_ATTENTION')?.client_operation_id ?? null });
+        }
+      }
+      return views;
+    },
+
+    async upsertServerCategory(groupId: string, doc: CategoryDoc) { await upsertCategorySetting(db, groupId, 'category', doc); },
+    async upsertServerCategoryOverride(groupId: string, doc: CategoryOverrideDoc) { await upsertCategorySetting(db, groupId, 'categoryOverride', doc); },
 
     // "+ Add person" (spec 3.3). Ids come from the sheet's draft, like expenses.
     async addParticipant(uid: string, groupId: string, input: ParticipantInput, clientOperationId: string): Promise<SaveResult> {
@@ -312,7 +388,7 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
           'SELECT server_revision FROM participants WHERE group_id = ? AND participant_id = ?',
           [groupId, patch.participantId],
         );
-        const expected = await expectedRevisionFor(txn, groupId, 'participant', patch.participantId, server?.server_revision ?? null);
+        const expected = await expectedRevisionFor(txn, groupId, 'participant', patch.participantId, server?.server_revision ?? null, uid);
         if (!(await insertOp(txn, op, hash, expected, now))) return false;
         const start = await accountingStart(txn, groupId);
         const policy = patch.joiningPolicy ?? cur.joiningPolicy;
@@ -352,7 +428,7 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
       return save(op, async (txn, hash, now) => {
         const row = await getExpenseRow(txn, groupId, expenseId);
         if (!row) throw new Error('Unknown expense');
-        const expected = await expectedRevisionFor(txn, groupId, 'expense', expenseId, row.server_revision);
+        const expected = await expectedRevisionFor(txn, groupId, 'expense', expenseId, row.server_revision, uid);
         if (!(await insertOp(txn, op, hash, expected, now))) return false;
         await txn.runAsync(
           `UPDATE expenses SET local_json = COALESCE(local_json, server_json), local_deleted = 1, local_uid = ?
@@ -431,6 +507,7 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
         ).map((r) => [r.receipt_id, JSON.parse(r.server_json) as ReceiptDoc]),
       );
 
+      const archived = new Set((await readCategories(db, uid, groupId)).filter((c) => c.archived).map((c) => c.categoryId));
       const views: ExpenseView[] = [];
       for (const r of rows) {
         // Another account's unsynced overlay is never shown (spec 6.2).
@@ -440,7 +517,7 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
         const expense = JSON.parse(json) as ExpenseInput & { deletedAt?: unknown };
         const { status, reason } = combinedStatus(opsByEntity.get(r.expense_id) ?? []);
         views.push({
-          expense,
+          expense: archived.has(expense.categoryId) ? { ...expense, categoryId: 'other', categorySource: 'USER' } : expense,
           deleted: mine ? r.local_deleted === 1 : Boolean(expense.deletedAt),
           status,
           reason,
@@ -482,6 +559,11 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
       return db.getAllAsync<OutboxRow>('SELECT * FROM sync_outbox WHERE uid = ? ORDER BY local_sequence', [uid]);
     },
 
+    async pendingGroupChanges(uid: string, groupId: string) {
+      const rows = await db.getAllAsync<OutboxRow>(`SELECT * FROM sync_outbox WHERE uid = ? AND group_id = ? AND ${UNSYNCED}`, [uid, groupId]);
+      return { pendingCount: rows.length, attentionCount: rows.filter((r) => r.state === 'NEEDS_ATTENTION').length };
+    },
+
     async listReceiptDrafts(uid: string, expenseId: string) {
       return db.getAllAsync<{ receipt_id: string; local_uri: string }>(
         'SELECT receipt_id, local_uri FROM receipt_local WHERE uid = ? AND expense_id = ? ORDER BY created_at',
@@ -507,9 +589,10 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
                   'SELECT server_revision FROM participants WHERE group_id = ? AND participant_id = ?',
                   [row.group_id, row.entity_id],
                 )
-              : await getExpenseRow(txn, row.group_id, row.entity_id);
+              : row.entity_type === 'expense' ? await getExpenseRow(txn, row.group_id, row.entity_id)
+              : await txn.getFirstAsync<{ server_revision: number }>('SELECT server_revision FROM category_settings WHERE group_id = ? AND entity_type = ? AND entity_id = ?', [row.group_id, row.entity_type, row.entity_id]);
           await txn.runAsync('UPDATE sync_outbox SET expected_revision = ? WHERE local_sequence = ?', [
-            e?.server_revision ?? null,
+            e?.server_revision ?? (row.entity_type === 'categoryOverride' ? 0 : null),
             row.local_sequence,
           ]);
         }
@@ -533,6 +616,10 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
              AND local_sequence >= ? AND ${UNSYNCED}`,
           [uid, row.group_id, row.entity_type, row.entity_id, row.local_sequence],
         );
+        if (row.entity_type === 'category' || row.entity_type === 'categoryOverride') {
+          await clearCategoryOverlay(txn, uid, row.group_id, row.entity_type, row.entity_id);
+          return;
+        }
         if (row.entity_type === 'participant') {
           await clearParticipantOverlay(txn, row.group_id, row.entity_id);
           return;
@@ -558,6 +645,14 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
     },
   };
   return api;
+}
+
+export interface CategorySettingView {
+  type: CategoryEntity;
+  doc: CategorySettingDoc;
+  status: UserSyncStatus;
+  reason: string | null;
+  attentionOperationId: string | null;
 }
 
 export type Repo = ReturnType<typeof createRepo>;

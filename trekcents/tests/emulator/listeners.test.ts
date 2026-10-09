@@ -13,6 +13,9 @@ import type { Firestore as ClientFirestore } from 'firebase/firestore';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { CommandContext } from '../../functions/src/command';
+import { createCategory, updateCategory, setCategoryOverride } from '../../functions/src/categories';
+import { sha256 } from '../../functions/src/command';
+import { classify } from '../../src/domain/categories';
 import { createExpense } from '../../functions/src/expenses';
 import { createGroup, revokeAccess } from '../../functions/src/groups';
 import { createInvite, redeemInvite } from '../../functions/src/invites';
@@ -65,6 +68,8 @@ async function phoneOf(uid: string) {
     participant: (g, doc) => repo.upsertServerParticipant(g, doc),
     expense: (doc) => repo.upsertServerExpense(doc),
     receipt: (g, doc) => repo.upsertServerReceipt(g, doc),
+    category: (g, doc) => repo.upsertServerCategory(g, doc),
+    categoryOverride: (g, doc) => repo.upsertServerCategoryOverride(g, doc),
     receiptRemoved: (g, id) => repo.removeServerReceipt(g, id),
     changed: () => void changes++,
     error: (where, e) => void errors.push(`${where}:${e.code}`),
@@ -104,6 +109,17 @@ test('a joined phone fills Home and the group from listeners, then sees its acce
     const { groupId: _g2, ...more } = expenseInput('e2', 100_00, { groupId, description: 'Tea' });
     await createExpense(db, ctx(alice), { operationId: randomUUID(), groupId, expense: more });
     await until(async () => (await phone.groups.homeCards(bob))[0]?.totalMinor === 1350_00, 'second expense');
+
+    // T10c: shared categories and overrides reach the other phone through rules.
+    await createCategory(db, ctx(alice), { operationId: randomUUID(), groupId, categoryId: 'passport', label: 'Passport photos' });
+    await setCategoryOverride(db, ctx(alice), { operationId: randomUUID(), groupId, overrideId: sha256('passport photos'), phrase: 'passport photos', categoryId: 'passport', expectedRevision: 0 });
+    await until(async () => classify('passport photos', await phone.repo.categoryContext(bob, groupId)).categoryId === 'passport', 'custom category and override');
+    await updateCategory(db, ctx(alice), { operationId: randomUUID(), groupId, categoryId: 'passport', label: 'Visa photos', expectedRevision: 1 });
+    await until(async () => (await phone.repo.categoryContext(bob, groupId)).categories.some((c) => c.label === 'Visa photos'), 'category rename');
+    await setCategoryOverride(db, ctx(alice), { operationId: randomUUID(), groupId, overrideId: sha256('passport photos'), phrase: 'passport photos', clear: true, expectedRevision: 1 });
+    await until(async () => (await phone.repo.categoryContext(bob, groupId)).overrides.length === 0, 'cleared override');
+    await updateCategory(db, ctx(alice), { operationId: randomUUID(), groupId, categoryId: 'passport', archive: true, expectedRevision: 2 });
+    await until(async () => (await phone.repo.categoryContext(bob, groupId)).categories.some((c) => c.categoryId === 'passport' && c.archived), 'archived category');
 
     await revokeAccess(db, ctx(alice), { operationId: randomUUID(), groupId, targetUid: bob });
     await until(async () => (await phone.groups.homeCards(bob))[0]?.revoked === true, 'revocation');

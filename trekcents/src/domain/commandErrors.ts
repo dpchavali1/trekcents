@@ -9,6 +9,8 @@ const CODES = [
   'ACCESS_REVOKED', // caller's access doc has revokedAt
   'ROLE_FORBIDDEN', // caller's role can't perform this action
   'INVALID_ARGUMENT',
+  'CATEGORY_DUPLICATE',
+  'CATEGORY_ARCHIVED',
   'CONFLICT', // stale expectedRevision; details.server has the current version
   'OPERATION_REUSED', // same operationId sent with a different request
   'PAYER_BEFORE_JOIN', // details.date: the blocking expense date (AT-007), or the payer's first eligible date
