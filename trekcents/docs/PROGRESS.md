@@ -182,3 +182,8 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 - **Not done, on purpose:** the `firebase` dependency, `firebaseConfig`, `firestore.rules`, `functions/` and `listeners.ts` `startListeners` stay: V1 (`src/firebase.js`, legacy screens) still imports Firebase, and `ListenerSink` types live in `listeners.ts`. Remove with V1.
 - **OWNER / C8:** deploy the Worker, then build the APK with `EXPO_PUBLIC_API_URL=<worker url>` (set in EAS). The APK was not rebuilt here.
 - Next: C8 (deploy).
+
+## Cloudflare backend: C8 deploy (2026-10-08)
+
+- `scripts/smoke.sh <worker url>` (register, createGroup, changes feed) written and verified against a local Worker. Not yet run against production.
+- Deploy steps (OWNER, in `worker/`): `npx wrangler r2 bucket create trekcents-receipts`; `npx wrangler secret put JWT_SECRET`; `npx wrangler secret put RECEIPT_SECRET`; `npx wrangler d1 migrations apply trekcents --remote`; `npx wrangler deploy`; `scripts/smoke.sh <url>`; set `EXPO_PUBLIC_API_URL` in EAS and rebuild the APK.
