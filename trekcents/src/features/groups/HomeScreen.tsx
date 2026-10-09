@@ -4,14 +4,13 @@ import { ensureSampleTrip, SAMPLE_GROUP, SAMPLE_UID } from '../../data/sample';
 // Home (spec 2.2, 2.3): the first of the two top-level screens. Everything
 // else here opens as a sheet.
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sheet } from '../../components/Sheet';
 import { Body, Button, Heading, Notice } from '../../components/ui';
 import type { HomeGroupCard } from '../../data/groups';
 import { todayIn } from '../../domain/dates';
-import { loadGroups } from '../../store';
 import { GUTTER, TOUCH, useTheme } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
 import { plural } from '../format';
@@ -38,12 +37,8 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const pending = useLive((a) => (a.uid ? a.repo.pendingOperationCount(a.uid) : Promise.resolve(0)), []);
   const [sampleBusy, setSampleBusy] = useState(false);
   const [sampleError, setSampleError] = useState(false);
-  const [legacyCount, setLegacyCount] = useState(0);
   const today = todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone);
 
-  useEffect(() => {
-    loadGroups().then((g: unknown[]) => setLegacyCount(g.length));
-  }, []);
   // A new invite link while Home is open: the route remounts this screen
   // (key = token in src/app/index.tsx), so `open` starts from it again.
 
@@ -115,14 +110,6 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           />
         ))}
 
-        {legacyCount ? (
-          <Button
-            title={tr("Groups from the earlier version ({0})", [legacyCount])}
-            tone="secondary"
-            onPress={() => router.push('/legacy')}
-            testID="legacy-groups"
-          />
-        ) : null}
       </ScrollView>
 
       <CreateGroupSheet visible={open.kind === 'create'} onClose={close} onCreated={openGroup} />

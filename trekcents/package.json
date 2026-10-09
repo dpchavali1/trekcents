@@ -19,7 +19,6 @@
     "expo-sharing": "~57.0.22",
     "expo-sqlite": "~57.0.4",
     "expo-status-bar": "~57.0.1",
-    "firebase": "^13.0.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
@@ -34,14 +33,12 @@
     "build:android": "expo run:android",
     "build:ios": "expo run:ios",
     "web": "expo start --web",
-    "test": "npm run test:node && npm run test:jest && npm run test:functions",
+    "test": "npm run test:node && npm run test:jest",
     "test:node": "node --test tests/*.test.mjs",
     "test:jest": "jest --passWithNoTests",
     "test:e2e": "scripts/e2e.sh",
-    "test:functions": "jest -c jest.functions.config.js --runInBand",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint",
-    "test:emulator": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,storage,functions --project demo-trekcents \"jest -c jest.emulator.config.js --runInBand\""
+    "lint": "expo lint"
   },
   "jest": {
     "preset": "jest-expo",
@@ -50,9 +47,7 @@
     ],
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "<rootDir>/tests/emulator/",
-      "<rootDir>/tests/e2e/",
-      "<rootDir>/tests/functions/"
+      "<rootDir>/tests/e2e/"
     ]
   },
   "engines": {
@@ -60,14 +55,12 @@
   },
   "private": true,
   "devDependencies": {
-    "@firebase/rules-unit-testing": "6.0.0",
     "@testing-library/react-native": "^14.1.0",
     "@types/jest": "29.5.14",
     "@types/node": "~26.6.4",
     "@types/react": "~19.2.4",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~57.0.2",
-    "firebase-tools": "15.33.0",
     "globals": "^17.13.0",
     "jest": "~29.7.0",
     "jest-expo": "~57.0.5",

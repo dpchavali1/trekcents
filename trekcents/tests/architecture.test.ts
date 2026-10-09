@@ -21,7 +21,6 @@ const STORAGE_SDK = /(?:from\s+|require\(\s*|import\(\s*)['"](?:firebase|@fireba
 
 test('AT-045: V2 runtime logging goes through the privacy-safe diagnostics boundary', () => {
   const files = ['app', 'components', 'data', 'domain', 'features', 'i18n', 'theme'].flatMap(dir => sources(join(ROOT, 'src', dir)));
-  files.push(...sources(join(ROOT, 'functions/src')));
   const offenders: string[] = [];
   for (const file of files.filter(f => !f.endsWith('/data/diagnostics.ts'))) {
     const ast = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
@@ -57,10 +56,10 @@ test('AT-041: receipts upload through expo-file-system to a server-issued target
 });
 
 // T09 / spec 2.2: only two top-level screens (Home, Group) and no tabs.
-// join/[token] only redirects to Home; legacy is the V1 app until cutover.
+// join/[token] only redirects to Home.
 test('T09: routes are Home and Group only, and nothing uses tabs', () => {
   const routes = sources(join(ROOT, 'src/app')).map((f) => f.slice(join(ROOT, 'src/app').length + 1)).sort();
-  expect(routes).toEqual(['_layout.tsx', 'group/[id].tsx', 'index.tsx', 'join/[token].tsx', 'legacy.tsx']);
+  expect(routes).toEqual(['_layout.tsx', 'group/[id].tsx', 'index.tsx', 'join/[token].tsx']);
   expect(readFileSync(join(ROOT, 'src/app/join/[token].tsx'), 'utf8')).toMatch(/<Redirect href=\{\{ pathname: '\/'/);
   const V2 = APP_SOURCES.filter((f) => !/\/src\/(screens|tabs|legacy)\//.test(f));
   const TABS = /(?:from\s+|require\(\s*)['"](?:@react-navigation\/(?:bottom|material-top)-tabs|expo-router\/(?:unstable-native-)?tabs)['"]|\bTabs\b/;

@@ -1,7 +1,7 @@
 import { tr } from '../i18n';
 // Two top-level screens, Home and Group, in one stack (spec 2.2). No tabs;
 // supporting actions are sheets inside those screens. `join/[token]` is
-// only the invite deep link and `legacy` the unchanged V1 app until cutover.
+// only the invite deep link.
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
@@ -35,7 +35,6 @@ function Navigator() {
       <Stack.Screen name="index" />
       <Stack.Screen name="group/[id]" />
       <Stack.Screen name="join/[token]" />
-      <Stack.Screen name="legacy" options={{ headerShown: true, title: tr('Earlier version'), headerTintColor: t.accent }} />
     </Stack>
   );
 }
