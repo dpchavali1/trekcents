@@ -1,23 +1,25 @@
 import { Link, useParams } from 'react-router';
+import { useSession } from '../auth/session';
 import { t, useLanguage } from '../i18n';
 
 export function Home() {
   useLanguage();
+  const { state, signOut } = useSession();
+  if (state.status === 'loading') return <p aria-live="polite">{t('Loading…')}</p>;
+  if (state.status === 'out') {
+    return (
+      <section className="card stack">
+        <h1>{t('Your groups')}</h1>
+        <p>{t('Your groups will appear here once you sign in.')}</p>
+        <Link className="btn" to="/sign-in">{t('Sign in')}</Link>
+      </section>
+    );
+  }
   return (
     <section className="card stack">
       <h1>{t('Your groups')}</h1>
-      <p>{t('Your groups will appear here once you sign in.')}</p>
-      <Link className="btn" to="/sign-in">{t('Sign in')}</Link>
-    </section>
-  );
-}
-
-export function SignIn() {
-  useLanguage();
-  return (
-    <section className="card stack">
-      <h1>{t('Sign in')}</h1>
-      <p>{t('Sign-in is coming soon.')}</p>
+      <p>{t('Signed in as {0}', [state.session.email ?? state.session.uid])}</p>
+      <button type="button" className="btn secondary" onClick={() => void signOut()}>{t('Sign out')}</button>
     </section>
   );
 }

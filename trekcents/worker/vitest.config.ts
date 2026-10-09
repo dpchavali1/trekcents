@@ -11,7 +11,7 @@ export default defineWorkersConfig(async () => {
         workers: {
           isolatedStorage: false, // isolated storage trips over R2's SQLite -shm files; tests use unique ids instead
           wrangler: { configPath: './wrangler.toml' },
-          miniflare: { bindings: { TEST_MIGRATIONS: migrations, JWT_SECRET: 'test-secret-test-secret-test-secret!', RECEIPT_SECRET: 'receipt-secret-receipt-secret-receipt!' } },
+          miniflare: { bindings: { TEST_MIGRATIONS: migrations, JWT_SECRET: 'test-secret-test-secret-test-secret!', RECEIPT_SECRET: 'receipt-secret-receipt-secret-receipt!', SESSION_SECRET: 'session-secret-session-secret-session!', WEB_AUTH_MODE: 'mock' } },
         },
       },
     },

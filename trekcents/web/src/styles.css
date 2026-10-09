@@ -18,3 +18,9 @@ select { min-height: 44px; padding: 0 var(--space-sm); border: 1px solid var(--l
 .stack { display: flex; flex-direction: column; gap: var(--space-md); align-items: flex-start; }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 var(--space-xl); border: 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
 .banner { background: var(--warn-bg); color: var(--warn); padding: var(--space-sm) var(--space-lg); font-weight: 600; text-align: center; }
+.full { width: 100%; }
+.field { display: flex; flex-direction: column; gap: var(--space-xs); width: 100%; font-weight: 600; }
+input { min-height: 48px; padding: 0 var(--space-md); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; width: 100%; }
+.btn.secondary { background: var(--surface2); color: var(--ink); border: 1px solid var(--line); }
+.link { background: none; border: 0; padding: var(--space-sm) 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; min-height: 44px; }
+.error { color: var(--bad); font-weight: 600; }

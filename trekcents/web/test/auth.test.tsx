@@ -1,0 +1,127 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { RouterProvider } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SessionProvider } from '../src/auth/session';
+import { setLanguage } from '../src/i18n';
+import { createTestRouter } from '../src/routes/router';
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+const out = () => json(401, { error: { details: { code: 'AUTH_REQUIRED' } } });
+const sessionBody = { data: { uid: 'u1', email: 'a@b.co', csrfToken: 'tok' } };
+
+type Handler = (url: string, init?: RequestInit) => Response | Promise<Response>;
+function mockApi(handler: Handler) {
+  const fn = vi.fn(async (url: string, init?: RequestInit) => handler(url, init));
+  vi.stubGlobal('fetch', fn);
+  return fn;
+}
+const app = (path: string) => render(<SessionProvider><RouterProvider router={createTestRouter(path)} /></SessionProvider>);
+beforeEach(() => { setLanguage('en'); });
+
+describe('web sign-in', () => {
+  it('email → code → signed in, sending credentials same-origin and the CSRF token on later posts', async () => {
+    let signedIn = false;
+    const fetchMock = mockApi((url, init) => {
+      if (url === '/api/v1/auth/session') return signedIn ? json(200, sessionBody) : out();
+      if (url === '/api/v1/auth/email/start') return json(200, { data: { sent: true } });
+      if (url === '/api/v1/auth/email/verify') { signedIn = true; return json(200, { data: { uid: 'u1', csrfToken: 'tok' } }); }
+      if (url === '/api/v1/auth/logout') { signedIn = false; return json(200, { data: { ok: true } }); }
+      return json(404, {});
+    });
+    app('/sign-in');
+    await userEvent.type(await screen.findByLabelText('Email'), 'a@b.co');
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
+    await userEvent.type(await screen.findByLabelText('6-digit code'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText('Signed in as a@b.co')).toBeInTheDocument();
+    const verify = fetchMock.mock.calls.find((c) => c[0] === '/api/v1/auth/verify' || c[0] === '/api/v1/auth/email/verify')!;
+    expect(JSON.parse(verify[1]!.body as string)).toEqual({ email: 'a@b.co', code: '123456' });
+    expect(verify[1]).toMatchObject({ credentials: 'same-origin', cache: 'no-store' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    const logout = fetchMock.mock.calls.find((c) => c[0] === '/api/v1/auth/logout')!;
+    expect((logout[1]!.headers as Record<string, string>)['X-TrekCents-CSRF']).toBe('tok');
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+  });
+
+  it('shows one generic message for a bad code and does not reveal which part failed', async () => {
+    mockApi((url) => (url === '/api/v1/auth/email/start' ? json(200, { data: { sent: true } }) : url.endsWith('/verify') ? json(401, { error: { details: { code: 'AUTH_REQUIRED' } } }) : out()));
+    app('/sign-in');
+    await userEvent.type(await screen.findByLabelText('Email'), 'a@b.co');
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
+    await userEvent.type(await screen.findByLabelText('6-digit code'), '000000');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('That code is not valid. Request a new one.');
+  });
+
+  it('only accepts digits in the code field', async () => {
+    mockApi((url) => (url.endsWith('/start') ? json(200, { data: { sent: true } }) : out()));
+    app('/sign-in');
+    await userEvent.type(await screen.findByLabelText('Email'), 'a@b.co');
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
+    const input = await screen.findByLabelText('6-digit code');
+    await userEvent.type(input, '12ab34 56');
+    expect(input).toHaveValue('123456');
+  });
+
+  it('the Google button is a plain top-level link to the server flow (no Google script in the page)', async () => {
+    mockApi(() => out());
+    app('/sign-in');
+    const link = await screen.findByRole('link', { name: 'Continue with Google' });
+    expect(link).toHaveAttribute('href', '/api/v1/auth/google/start?returnTo=%2F');
+    expect(document.querySelector('script[src]')).toBeNull();
+  });
+
+  it('shows an error when Google redirects back with ?error', async () => {
+    mockApi(() => out());
+    app('/sign-in?error=1');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Google sign-in did not complete');
+  });
+
+  it('a signed-in visitor on /sign-in goes home', async () => {
+    mockApi(() => json(200, sessionBody));
+    app('/sign-in');
+    expect(await screen.findByText('Signed in as a@b.co')).toBeInTheDocument();
+  });
+});
+
+describe('session lifecycle', () => {
+  it('another tab signing out signs this one out (BroadcastChannel)', async () => {
+    mockApi(() => json(200, sessionBody));
+    app('/');
+    expect(await screen.findByText('Signed in as a@b.co')).toBeInTheDocument();
+    const other = new BroadcastChannel('trekcents-auth');
+    other.postMessage({ type: 'logout' });
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+    other.close();
+  });
+
+  it('revalidates on bfcache restore, so Back after logout cannot show a signed-in page', async () => {
+    let signedIn = true;
+    mockApi(() => (signedIn ? json(200, sessionBody) : out()));
+    app('/');
+    await screen.findByText('Signed in as a@b.co');
+    signedIn = false; // logged out elsewhere while this page sat in the back/forward cache
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument());
+  });
+
+  it('a network failure does not look like a logout', async () => {
+    let fail = false;
+    mockApi(() => { if (fail) throw new TypeError('offline'); return json(200, sessionBody); });
+    app('/');
+    await screen.findByText('Signed in as a@b.co');
+    fail = true;
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByText('Signed in as a@b.co')).toBeInTheDocument();
+  });
+
+  it('hi and te have the sign-in strings', async () => {
+    mockApi(() => out());
+    setLanguage('te');
+    app('/sign-in');
+    expect(await screen.findByLabelText('ఇమెయిల్')).toBeInTheDocument();
+  });
+});

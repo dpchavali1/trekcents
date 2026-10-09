@@ -8,5 +8,11 @@ export interface Env {
   FCM_SERVICE_ACCOUNT?: string;
   // Previous secret kept during rotation (optional).
   JWT_SECRET_PREVIOUS?: string;
+  // Web sign-in. SESSION_SECRET keys email-code hashes and CSRF tokens. WEB_AUTH_MODE='mock' enables the fake Google flow and the
+  // console email sender for local dev and tests only; anything else (including unset) is live.
+  SESSION_SECRET?: string;
+  WEB_AUTH_MODE?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
 }
 export const jwtSecrets = (env: Env) => [env.JWT_SECRET, ...(env.JWT_SECRET_PREVIOUS ? [env.JWT_SECRET_PREVIOUS] : [])];

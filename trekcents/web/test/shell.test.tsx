@@ -8,18 +8,21 @@ import { dark, light } from '@shared/theme/tokens';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { setLanguage, t } from '../src/i18n';
 import webResources from '../src/i18n/webResources.json';
+import { SessionProvider } from '../src/auth/session';
 import { createTestRouter } from '../src/routes/router';
 import { paletteVars, tokensCss } from '../src/theme/cssVars';
 
-const app = (path = '/') => render(<RouterProvider router={createTestRouter(path)} />);
-beforeEach(() => { setLanguage('en'); localStorage.clear(); document.documentElement.removeAttribute('data-theme'); });
+const app = (path = '/') => render(<SessionProvider><RouterProvider router={createTestRouter(path)} /></SessionProvider>);
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { details: { code: 'AUTH_REQUIRED' } } }), { status: 401 }))); // signed out
+  setLanguage('en'); localStorage.clear(); document.documentElement.removeAttribute('data-theme'); });
 
 describe('routes', () => {
   it.each([
     ['/', 'Your groups'], ['/sign-in', 'Sign in'], ['/join/abc123', 'Join a group'], ['/nope/x', 'Page not found'],
-  ])('renders %s', (path, heading) => {
+  ])('renders %s', async (path, heading) => {
     app(path);
-    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
   });
   it('never renders the invite token', () => {
     app('/join/SECRETTOKEN');
@@ -31,6 +34,7 @@ describe('routes', () => {
 describe('i18n', () => {
   it('switches language, sets <html lang>, and persists', async () => {
     app('/');
+    await screen.findByRole('heading', { name: 'Your groups' });
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Language' }), 'hi');
     expect(document.documentElement.lang).toBe('hi');
     expect(screen.getByRole('heading', { name: 'आपके समूह' })).toBeInTheDocument();
@@ -40,7 +44,7 @@ describe('i18n', () => {
     for (const [key, v] of Object.entries(webResources)) {
       expect(v.hi.trim(), key).not.toBe('');
       expect(v.te.trim(), key).not.toBe('');
-      for (const lang of ['hi', 'te'] as const) { setLanguage(lang); expect(t(key)).toBe(v[lang]); }
+      for (const lang of ['hi', 'te'] as const) { setLanguage(lang); expect(t(key, ['X'])).toBe(v[lang].replace('{0}', 'X')); }
     }
   });
   it('falls back to the shared mobile strings', () => {
@@ -95,6 +99,7 @@ describe('theme tokens', () => {
 describe('accessibility smoke (axe)', () => {
   it.each(['/', '/sign-in', '/join/abc', '/missing'])('no violations on %s', async (path) => {
     app(path);
+    await screen.findByRole('heading');
     // jsdom has no layout, so colour contrast is covered by the shared CONTRAST_PAIRS jest test instead.
     const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
     expect(res.violations.map((v) => v.id)).toEqual([]);
