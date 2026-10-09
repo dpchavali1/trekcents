@@ -1,4 +1,5 @@
 import { authenticate, refresh, register } from './auth';
+import { createCategory, setCategoryOverride, updateCategory } from './categories';
 import type { Env } from './env';
 import { commandError, errorResponse } from './errors';
 import { createExpense, deleteExpense, updateExpense } from './expenses';
@@ -10,6 +11,7 @@ export type Handler = (env: Env, uid: string, data: unknown, now: number, ip: st
 export const CALLS: Record<string, Handler> = {
   v2CreateGroup: createGroup, v2AddParticipant: addParticipant, v2UpdateParticipant: updateParticipant, v2RevokeAccess: revokeAccess,
   v2CreateExpense: createExpense, v2UpdateExpense: updateExpense, v2DeleteExpense: deleteExpense,
+  v2CreateCategory: createCategory, v2UpdateCategory: updateCategory, v2SetCategoryOverride: setCategoryOverride,
   v2CreateInvite: createInvite, v2RevokeInvite: revokeInvite, v2RedeemInvite: redeemInvite, v2RedeemLegacyCode: redeemLegacyCode,
 };
 

@@ -143,5 +143,11 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 
 - `worker/src/expenses.ts`: v2CreateExpense / v2UpdateExpense / v2DeleteExpense. Full `ExpenseDoc` is kept in `doc_json` (timestamps as millis) with promoted columns for payer/date/category/receipt. Group-level serialization uses the same `changes` seq collision as C2, so an expense cannot interleave with a join-date change validated against older state; revision lock via `guardedBump`.
 - `worker/test/expenses.test.ts` (9): replay and racing duplicate sends, group validation (payer, converted amount, payer-before-join, custom category, receipt owner), CONFLICT+server, concurrent updates (one wins), delete beats stale edit, EXPENSE_DELETED, and the app's real `createOutboxSend` run against the Worker (ok for create/update/delete, typed conflict). 46 worker tests pass, `tsc` clean.
-- Next: C4 (categories).
 
+## Cloudflare backend — C4 categories (2026-10-08)
+
+- `worker/src/categories.ts`: v2CreateCategory / v2UpdateCategory / v2SetCategoryOverride. Every write reads the group's `next_seq` first, then its rows, and takes that seq, so it serializes against expense and other category writes (racing same-label creates: one wins, one gets CATEGORY_DUPLICATE).
+- **Archive is set-based:** one `UPDATE expenses ... json_set(doc_json, ...)` moves the category's expenses to `other` (revision+1, `categorySource` USER, stamped with the operation id), then `INSERT ... SELECT` writes the per-expense `changes` rows (seq+1.. via `row_number()`) and `EXPENSE_UPDATED` audit rows, so the batch size does not grow with the trip. A stale pending expense edit then gets CONFLICT.
+- Override ids are verified as sha256 of the normalized phrase; clearing keeps a tombstone row.
+- Tests: `worker/test/categories.test.ts` (6). 52 worker tests pass, `tsc` clean. Not committed to a deploy (C8).
+- Next: C5 (changes feed + client poller).
