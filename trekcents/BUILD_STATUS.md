@@ -1,3 +1,13 @@
+# TrekCents internal Android APK — rebuilt October 9, 2026 (review fixes)
+
+Built from `c05c019` (branch `fix/review-findings`, same command and production URL). SHA-256 `e6a61fada2f4bac1003ca926f6bddd72434aac32f6a1f471d36a7df1ad3b07de`; the bundle contains the production URL and the new join-confirm screen.
+
+- An invite the server can't preview now asks before joining; unknown errors no longer leave Join spinning; archived revoked groups open their options sheet.
+- Production worker deployed with per-attempt receipt keys (version `a91e2617-ac5e-4760-9bd4-2ba016790319`, no migration). Older receipts keep their stored keys.
+- Not yet installed: the SM-S948U1 disconnected from adb before install.
+
+---- Previous build (kept for history) ----
+
 # TrekCents internal Android APK — rebuilt October 9, 2026 (tappable https invite links)
 
 Built from `1edd200` (same command and production URL) and installed with `adb install -r`. SHA-256 `99d2f6d2ef1d4b823c7a33e3f48b72c2c75b78d477c79b8d71cd190543d2253f`.
