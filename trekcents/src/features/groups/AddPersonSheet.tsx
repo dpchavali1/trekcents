@@ -152,12 +152,12 @@ export function AddPersonSheet({
             <View accessible accessibilityLabel={tr("Joining day, {0}", [dayLabel(from, today)])} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
               <Text style={[label, { flexGrow: 1 }]}>{tr("Joining day")}</Text>
               {compareDates(from, accountingStartDate) > 0 ? (
-                <StepButton label={tr("Previous day")} glyph="‹" onPress={() => setFrom(shiftDate(from, -1))} testID="add-person-date-prev" />
+                <StepButton label={tr("Previous day")} icon="chevronLeft" onPress={() => setFrom(shiftDate(from, -1))} testID="add-person-date-prev" />
               ) : null}
               <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', minWidth: 96, textAlign: 'center' }} testID="add-person-date">
                 {dayLabel(from, today)}
               </Text>
-              <StepButton label={tr("Next day")} glyph="›" onPress={() => setFrom(shiftDate(from, 1))} testID="add-person-date-next" />
+              <StepButton label={tr("Next day")} icon="chevronRight" onPress={() => setFrom(shiftDate(from, 1))} testID="add-person-date-next" />
             </View>
             <Body small muted>{tr("They share expenses dated {0} or later, even ones added afterwards. Earlier ones stay as they are.", [dateLabel(from)])}</Body>
           </View>

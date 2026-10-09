@@ -6,7 +6,7 @@ import {
   LIMITS, nextEffectiveFrom, parseAddParticipant, parseCreateGroup, parseRevokeAccess, parseUpdateParticipant,
 } from '../../src/domain/groupCommands';
 import type { AccessDoc, GroupDoc, ParticipantDoc } from '../../src/domain/schema';
-import { OWNER, WRITE, requireAccess } from './access';
+import { OWNER, WRITE, accessGuard, requireAccess } from './access';
 import {
   RATES, auditStmt, beginOperation, changeStmts, consumeRate, guardedBump, parse, recordOperation, withRetry, type Versioned,
 } from './command';
@@ -71,7 +71,7 @@ export async function addParticipant(env: Env, uid: string, data: unknown, now: 
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'addParticipant', request: req };
 
   return withRetry(async () => {
-    await requireAccess(db, uid, req.groupId, WRITE);
+    const me = await requireAccess(db, uid, req.groupId, WRITE);
     const begun = await beginOperation<Versioned<ParticipantDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
     const group = await loadGroup(db, req.groupId);
@@ -91,6 +91,7 @@ export async function addParticipant(env: Env, uid: string, data: unknown, now: 
     };
     const result: Versioned<ParticipantDoc> = { revision: 1, doc: participantDoc(row) };
     await db.batch([
+      accessGuard(db, req.groupId, uid, me.revision),
       db.prepare(`INSERT INTO participants (group_id, participant_id, display_name, effective_from, joining_policy, is_active, claimed_by_uid,
           added_at, added_by, revision, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, 1, NULL, ?, ?, 1, ?, ?)`)
         .bind(req.groupId, req.participantId, req.displayName, eff, req.joiningPolicy, now, uid, now, uid),
@@ -111,7 +112,7 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'updateParticipant', request: req };
 
   return withRetry(async () => {
-    await requireAccess(db, uid, req.groupId, WRITE);
+    const me = await requireAccess(db, uid, req.groupId, WRITE);
     const begun = await beginOperation<Versioned<ParticipantDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
     const group = await loadGroup(db, req.groupId);
@@ -150,6 +151,7 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
         after: { joiningPolicy: policy, effectiveFromDate: eff } }, group.next_seq));
     }
     await db.batch([
+      accessGuard(db, req.groupId, uid, me.revision),
       guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', cur.revision, revision,
         [req.groupId, req.participantId], 'display_name = ?, joining_policy = ?, effective_from = ?, updated_at = ?, updated_by = ?',
         [name, policy, eff, now, uid]),
@@ -169,7 +171,7 @@ export async function revokeAccess(env: Env, uid: string, data: unknown, now: nu
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'revokeAccess', request: req };
 
   return withRetry(async () => {
-    await requireAccess(db, uid, req.groupId, OWNER);
+    const me = await requireAccess(db, uid, req.groupId, OWNER);
     const begun = await beginOperation<Versioned<AccessDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
     const cur = await db.prepare('SELECT * FROM access WHERE group_id = ? AND uid = ?').bind(req.groupId, req.targetUid).first<AccessRow>();
@@ -184,6 +186,7 @@ export async function revokeAccess(env: Env, uid: string, data: unknown, now: nu
     const next: AccessRow = { ...cur, revoked_at: now, revision, updated_at: now, updated_by: uid };
     const result: Versioned<AccessDoc> = { revision, doc: accessDoc(next) };
     await db.batch([
+      accessGuard(db, req.groupId, uid, me.revision),
       guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', cur.revision, revision, [req.groupId, req.targetUid],
         'revoked_at = ?, updated_at = ?, updated_by = ?', [now, now, uid]),
       auditStmt(db, { groupId: req.groupId, type: 'ACCESS_REVOKED', actorUid: uid, at: now, subjectId: req.targetUid, before: { role: cur.role } }),

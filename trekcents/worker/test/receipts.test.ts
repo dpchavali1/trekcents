@@ -2,6 +2,7 @@
 import { env, SELF } from 'cloudflare:test';
 import { cleanupReceipts, signCap } from "../src/receipts";
 import { describe, expect, it } from 'vitest';
+import { raceBeforeWrite } from './race';
 
 let n = Math.floor(Math.random() * 1e7); // storage is shared across test files, so ids start at a random offset
 interface User { uid: string; token: string; ip: string }
@@ -70,6 +71,28 @@ describe('issue + upload + read', () => {
     expect(r.status).toBe(200); expect(r.headers.get('Content-Type')).toBe('image/jpeg');
     expect(new Uint8Array(await r.arrayBuffer())).toEqual(bytes);
     expect((await call(await user(), 'v2GetReceiptUrl', { groupId: g, receiptId: 'r1' })).code).toBe('ACCESS_DENIED');
+  });
+
+  it("a removed member's already-issued read and upload links stop working", async () => {
+    const { alice, g } = await withExpense(); const bytes = jpeg(300);
+    const member = async (role: string) => {
+      const inv = (await call(alice, 'v2CreateInvite', { groupId: g, role })).data;
+      const u = await user(); await call(u, 'v2RedeemInvite', { token: inv.token });
+      return u;
+    };
+    const remove = (u: User) => call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: u.uid });
+
+    const bob = await member('editor');
+    const up = await issue(bob, g, bytes);
+    await remove(bob);
+    expect((await put(up.data.target.url, bytes)).status).toBe(403);
+    expect(await env.RECEIPTS.head(`receipts/${g}/r1.jpg`)).toBeNull();
+
+    await put((await issue(alice, g, bytes)).data.target.url, bytes);
+    const viewer = await member('viewer');
+    const link = (await call(viewer, 'v2GetReceiptUrl', { groupId: g, receiptId: 'r1' })).data.url;
+    await remove(viewer);
+    expect((await SELF.fetch(link.replace(/^https?:\/\/[^/]+/, 'https://api.test'))).status).toBe(403);
   });
 
   it('viewers cannot issue; the expense must name the receipt', async () => {
@@ -165,6 +188,16 @@ describe('cleanupReceipts (cron)', () => {
     const f = (await get(alice, `/v1/groups/${g}/changes?since=${seqBefore}`)).data.items;
     expect(f).toContainEqual(expect.objectContaining({ entityType: 'receipt', removed: true, id: 'r3' }));
     expect(f.find((i: any) => i.id === undefined && i.doc?.receiptId === 'r2').doc).toMatchObject({ status: 'FAILED', failureCode: 'EXPIRED' });
+  });
+
+  it('an upload that finishes while cleanup expires its stale PENDING receipt keeps its bytes', async () => {
+    const { alice, g } = await withExpense(); const bytes = jpeg(150);
+    const a = await issue(alice, g, bytes);
+    await env.DB.prepare('UPDATE receipts SET updated_at = 1 WHERE group_id = ?').bind(g).run(); // stale in cleanup's snapshot
+    const raced = raceBeforeWrite(env, async () => expect((await put(a.data.target.url, bytes)).status).toBe(200));
+    await cleanupReceipts(raced, Date.now());
+    expect(await rec(g, 'r1')).toMatchObject({ status: 'READY' });
+    expect((await env.RECEIPTS.head(`receipts/${g}/r1.jpg`))?.size).toBe(150);
   });
 
   it('keeps a deleted expense photo until the 30-day tombstone passes', async () => {

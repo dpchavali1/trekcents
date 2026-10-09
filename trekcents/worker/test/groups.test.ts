@@ -2,6 +2,9 @@
 // AT-006/007/008/025/043). Every call goes through the real router with a real device token.
 import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { addParticipant } from '../src/groups';
+import { redeemInvite } from '../src/invites';
+import { raceBeforeWrite } from './race';
 
 let n = Math.floor(Math.random() * 1e7); // storage is shared across test files, so ids start at a random offset
 const next = () => ++n;
@@ -211,6 +214,13 @@ describe('invites (spec 3.4, AT-023)', () => {
     expect(rs.map((r) => r.status).sort()).toEqual([200, 404]);
   });
 
+  it('a revoke that commits between the redeem checks and its write still wins', async () => {
+    const { alice, g } = await trip(); const bob = await user(); const inv = await invite(alice, g);
+    const raced = raceBeforeWrite(env, () => call(alice, 'v2RevokeInvite', { groupId: g, inviteId: inv.inviteId }));
+    await expect(redeemInvite(raced, bob.uid, { token: inv.token }, Date.now())).rejects.toMatchObject({ code: 'INVITE_INVALID' });
+    expect(await rows('SELECT 1 FROM access WHERE group_id = ? AND uid = ?', g, bob.uid)).toHaveLength(0);
+  });
+
   it('editors invite within limits, never as owner; viewers cannot invite', async () => {
     const { alice, g } = await trip(); const ed = await join(alice, g); const viewer = await join(alice, g, 'viewer');
     expect((await call(ed, 'v2CreateInvite', { groupId: g, maxUses: 11 })).code).toBe('ROLE_FORBIDDEN');
@@ -284,6 +294,46 @@ describe('invites (spec 3.4, AT-023)', () => {
   });
 });
 
+describe('invite preview', () => {
+  it('names the group, its people and the inviter without joining or using a slot', async () => {
+    const { alice, g } = await trip(); const bob = await user(); const inv = await invite(alice, g, { maxUses: 1 });
+    const r = await call(bob, 'v2PreviewInvite', { token: inv.token });
+    expect(r.data).toEqual({ groupName: 'Goa Weekend', peopleCount: 3, invitedBy: 'Asha', role: 'editor', expiresAt: inv.expiresAt, alreadyMember: false });
+    expect(await rows('SELECT 1 FROM access WHERE group_id = ? AND uid = ?', g, bob.uid)).toHaveLength(0);
+    expect((await rows('SELECT uses FROM invites WHERE invite_id = ?', inv.inviteId))[0].uses).toBe(0);
+    expect((await call(bob, 'v2RedeemInvite', { token: inv.token })).status).toBe(200);
+  });
+
+  it('an inviter with no linked person shows as unknown; a member sees alreadyMember', async () => {
+    const { alice, g } = await trip(); const ed = await join(alice, g);
+    const inv = await invite(ed, g);
+    expect((await call(await user(), 'v2PreviewInvite', { token: inv.token })).data).toMatchObject({ invitedBy: null, alreadyMember: false });
+    expect((await call(alice, 'v2PreviewInvite', { token: inv.token })).data).toMatchObject({ role: 'owner', alreadyMember: true });
+  });
+
+  it('fails with INVITE_INVALID wherever redeeming would', async () => {
+    const { alice, g } = await trip(); const eve = await user();
+    const expired = await invite(alice, g);
+    await env.DB.prepare('UPDATE invites SET expires_at = 1 WHERE invite_id = ?').bind(expired.inviteId).run();
+    const revoked = await invite(alice, g);
+    await call(alice, 'v2RevokeInvite', { groupId: g, inviteId: revoked.inviteId });
+    const once = await invite(alice, g, { maxUses: 1 });
+    await call(await user(), 'v2RedeemInvite', { token: once.token });
+    for (const t of ['D'.repeat(22), expired.token, revoked.token, once.token]) {
+      expect((await call(eve, 'v2PreviewInvite', { token: t })).code).toBe('INVITE_INVALID');
+    }
+    expect((await call(null, 'v2PreviewInvite', { token: 'D'.repeat(22) })).code).toBe('AUTH_REQUIRED');
+    expect((await call(eve, 'v2PreviewInvite', { token: 'short' })).code).toBe('INVALID_ARGUMENT');
+  });
+
+  it('is rate limited on its own budget, leaving joins untouched', async () => {
+    const { alice, g } = await trip(); const bob = await user(); const inv = await invite(alice, g);
+    for (let i = 0; i < 30; i++) await call(bob, 'v2PreviewInvite', { token: 'E'.repeat(22) });
+    expect((await call(bob, 'v2PreviewInvite', { token: inv.token })).code).toBe('RATE_LIMITED');
+    expect((await call(bob, 'v2RedeemInvite', { token: inv.token })).status).toBe(200);
+  });
+});
+
 describe('AT-043: one legacy code, two claimants', () => {
   it('both get editor, nobody gets owner, both claims are audited', async () => {
     const { g } = await trip();
@@ -312,6 +362,21 @@ describe('AT-043: one legacy code, two claimants', () => {
 });
 
 describe('access (AT-023/024)', () => {
+  it('a removal that commits between a write\'s access check and its batch stops the write', async () => {
+    const { alice, g } = await trip(); const bob = await join(alice, g);
+    const raced = raceBeforeWrite(env, () => call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: bob.uid }));
+    const body = { operationId: op(), groupId: g, participantId: 'pD', displayName: 'Dev', joiningPolicy: 'PROSPECTIVE', effectiveFromDate: day(4) };
+    await expect(addParticipant(raced, bob.uid, body, Date.now())).rejects.toMatchObject({ code: 'ACCESS_REVOKED' });
+    expect(await rows('SELECT 1 FROM participants WHERE group_id = ? AND participant_id = ?', g, 'pD')).toHaveLength(0);
+  });
+
+  it("an inviter's removal mid-redeem stops the join", async () => {
+    const { alice, g } = await trip(); const ed = await join(alice, g); const inv = await invite(ed, g); const carl = await user();
+    const raced = raceBeforeWrite(env, () => call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: ed.uid }));
+    await expect(redeemInvite(raced, carl.uid, { token: inv.token }, Date.now())).rejects.toMatchObject({ code: 'INVITE_INVALID' });
+    expect(await rows('SELECT 1 FROM access WHERE group_id = ? AND uid = ?', g, carl.uid)).toHaveLength(0);
+  });
+
   it('strangers and unknown groups are denied alike; a viewer cannot write', async () => {
     const { alice, g } = await trip(); const viewer = await join(alice, g, 'viewer'); const eve = await user();
     const add = (u: User, group: string) => call(u, 'v2AddParticipant', { operationId: op(), groupId: group, participantId: 'pZ', displayName: 'Z', joiningPolicy: 'PROSPECTIVE', effectiveFromDate: day(4) });

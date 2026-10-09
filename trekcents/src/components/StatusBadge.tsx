@@ -3,13 +3,14 @@ import { tr } from '../i18n/index';
 import React from 'react';
 import { Text, View } from 'react-native';
 import type { UserSyncStatus } from '../data/outbox';
-import { type as fontSize, useTheme } from '../theme';
+import { leading, radius, type as fontSize, useTheme, weight } from '../theme';
+import { Icon, type IconName } from './Icon';
 
-const LABEL: Record<UserSyncStatus, { glyph: string; text: string }> = {
-  WAITING: { glyph: '↑', text: tr("Saved on phone") },
-  SYNCING: { glyph: '↻', text: tr("Syncing") },
-  SYNCED: { glyph: '✓', text: tr("Synced") },
-  NEEDS_ATTENTION: { glyph: '!', text: tr("Needs attention") },
+const LABEL: Record<UserSyncStatus, { icon: IconName; text: string }> = {
+  WAITING: { icon: 'upload', text: tr("Saved on phone") },
+  SYNCING: { icon: 'sync', text: tr("Syncing") },
+  SYNCED: { icon: 'check', text: tr("Synced") },
+  NEEDS_ATTENTION: { icon: 'alert', text: tr("Needs attention") },
 };
 
 export function statusText(status: UserSyncStatus): string {
@@ -24,17 +25,17 @@ export function StatusBadge({ status, count, testID }: { status: UserSyncStatus;
     SYNCED: [t.good, t.goodBg],
     NEEDS_ATTENTION: [t.bad, t.badBg],
   }[status];
-  const { glyph, text } = LABEL[status];
+  const { icon, text } = LABEL[status];
   const label = count && status !== 'SYNCED' ? `${count} ${status === 'NEEDS_ATTENTION' ? tr("need attention") : tr("waiting to upload")}` : tr(text);
   return (
     <View
       testID={testID}
       accessible
       accessibilityLabel={label}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: bg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, alignSelf: 'flex-start' }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4, alignSelf: 'flex-start' }}
     >
-      <Text style={{ color: fg, fontSize: fontSize.small, fontWeight: '800' }}>{glyph}</Text>
-      <Text style={{ color: fg, fontSize: fontSize.small, fontWeight: '700' }}>{label}</Text>
+      <Icon name={icon} size={16} color={fg} strokeWidth={2.4} />
+      <Text style={{ color: fg, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>{label}</Text>
     </View>
   );
 }

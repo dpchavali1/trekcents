@@ -1,3 +1,37 @@
+# TrekCents internal Android APK — rebuilt October 9, 2026 (tappable https invite links)
+
+Built from `1edd200` (same command and production URL) and installed with `adb install -r`. SHA-256 `99d2f6d2ef1d4b823c7a33e3f48b72c2c75b78d477c79b8d71cd190543d2253f`.
+
+- Invites are now shared as `https://trekcents-api.trekcents-contact.workers.dev/join/<token>`, which chat apps make tappable. The worker's `/join/<token>` page opens `trekcents://join/<token>` (an `intent:` URL on Android) and shows the link to paste if the app is missing. Worker version `1f9fc644-335d-46ab-862b-d12e7192aba5`.
+- On-device check: opening such a link in Chrome on the SM-S948U1 opened TrekCents' Join sheet and requested the preview (a fake token, so `INVITE_INVALID` was shown as expected). Tapping a link inside WhatsApp itself is not yet tested.
+
+---- Previous build (kept for history) ----
+
+# TrekCents internal Android APK — rebuilt October 9, 2026 (invite preview)
+
+Built from `6be80e9` with the same command and production URL as the entry below, and installed with `adb install -r`. SHA-256 `6c4abcc5dfeb86ecb1afbb996020781e1bc9511b4cc81362125b67389acae836`, approximately 64 MB.
+
+- New: opening an invite link shows the group name, people count, inviter and expiry before **Join**.
+- Production worker deployed with `v2PreviewInvite` (version `7b7cf053-b28e-4639-a5ee-d77d2cbaf883`, no migration). A smoke call with a fake token returned `INVITE_INVALID`. The real link-to-preview-to-join flow has not been tried between two phones yet.
+
+---- Previous build (kept for history) ----
+
+# TrekCents internal Android APK — rebuilt October 9, 2026 (production cloud, premium UI pass 1)
+
+Built locally from `23f630f` (branch `feat/premium-ui-1`) with Node 22 and Java 17, reusing the existing generated `android/` (no new `expo prebuild`). Installed with `adb install -r` over the existing app on the Samsung SM-S948U1; local data kept.
+
+- SHA-256: `af48a4ace711c264f6b8be9817bbd153f8bf33c475cec23796d6ce00c9b1b3bd`; approximately 64 MB, same package and debug signing key. Not a store build.
+- Cloud: `EXPO_PUBLIC_API_URL=https://trekcents-api.trekcents-contact.workers.dev` (the `production` profile in `eas.json`), confirmed present in the extracted `index.android.bundle`. Groups and expenses created with this build go to **production**, not staging.
+- The production worker answers its root URL with its own JSON 404. Sign-in, group create/join and sync have not been tested on the device, and it is unverified whether the deployed worker version matches this app.
+- Gradle does not track `EXPO_PUBLIC_*` env vars: changing the backend URL leaves `createBundleReleaseJsAndAssets` UP-TO-DATE with the old URL. Rebuild with `--rerun-tasks` and grep the bundle for the URL.
+
+```sh
+EXPO_PUBLIC_API_URL=https://trekcents-api.trekcents-contact.workers.dev \
+  ./gradlew :app:assembleRelease --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --rerun-tasks
+```
+
+---- Previous build (kept for history) ----
+
 # TrekCents internal Android APK — rebuilt October 8, 2026 (with local groups, Settings, app lock)
 
 Rebuilt locally with Node 24 and Java 17 (Java 21 was not installed; Gradle accepted 17) after `expo prebuild`. Installed with `adb install -r` over the existing app on the Samsung SM-S948U1. Build time 2m 9s.

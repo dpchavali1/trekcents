@@ -1,10 +1,11 @@
-import { rememberMessage, errorMessage, tr, useLanguage } from '../../i18n/index';
+import { rememberMessage, errorMessage, locale, tr, useLanguage } from '../../i18n/index';
 // "Join with code" (spec 3.4). Accepts an invite link or token, or an old
 // group code; the old code needs an explicit confirmation (AT-043).
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Sheet } from '../../components/Sheet';
 import { Body, Button, Field, Notice } from '../../components/ui';
-import { cloudErrorMessage } from '../../data/session';
+import type { InvitePreview } from '../../data/groupActions';
+import { cloudErrorMessage, type CloudResult } from '../../data/session';
 import { parseJoinInput, type JoinInput } from '../../domain/joinInput';
 import { useAppData } from '../app/AppData';
 
@@ -25,9 +26,16 @@ export function JoinSheet({
   const [error, setError] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [legacy, setLegacy] = useState<Extract<JoinInput, { kind: 'legacy' }> | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<{ token: string; info: InvitePreview } | null>(null);
+  // Opened from a link (the sheet is mounted per link): look it up straight away.
+  const [linkToken] = useState(() => {
+    const input = parseJoinInput(initialText ?? '');
+    return input.kind === 'invite' ? input.token : null;
+  });
+  const [busy, setBusy] = useState(linkToken != null);
 
   function close() {
+    setPreview(null);
     setLegacy(null);
     setError(null);
     setFailure(null);
@@ -46,8 +54,32 @@ export function JoinSheet({
     app.adoptUid(r.value.uid);
     setText('');
     setLegacy(null);
+    setPreview(null);
     onJoined(r.value.groupId);
   }
+
+  // Look the link up before joining, so two invites can be told apart.
+  async function check(token: string) {
+    setBusy(true);
+    setFailure(null);
+    previewed(token, await app.actions.previewInvite(token));
+  }
+
+  function previewed(token: string, r: CloudResult<InvitePreview>) {
+    setBusy(false);
+    if (r.ok) setPreview({ token, info: r.value });
+    // A server without previews answers INVALID_ARGUMENT; joining still works there.
+    else if (r.code === 'INVALID_ARGUMENT') void run({ kind: 'invite', token });
+    else setFailure(cloudErrorMessage(r.code));
+  }
+
+  useEffect(() => {
+    if (!linkToken) return;
+    let live = true;
+    app.actions.previewInvite(linkToken).then((r) => { if (live) previewed(linkToken, r); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkToken]);
 
   function submit() {
     setError(null);
@@ -60,7 +92,47 @@ export function JoinSheet({
       setLegacy(input);
       return;
     }
-    run(input);
+    void check(input.token);
+  }
+
+  if (preview) {
+    const { info } = preview;
+    const until = new Date(info.expiresAt).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
+    return (
+      <Sheet
+        visible={visible}
+        title={tr("Join “{0}”?", [info.groupName])}
+        onClose={close}
+        testID="join-preview"
+        footer={
+          <>
+            {failure ? <Notice tone="bad">{errorMessage(failure)}</Notice> : null}
+            <Button
+              title={info.alreadyMember ? tr("Open group") : tr("Join")}
+              onPress={() => run({ kind: 'invite', token: preview.token })}
+              busy={busy}
+              testID="join-confirm"
+            />
+            <Button title={tr("Back")} tone="secondary" onPress={() => setPreview(null)} testID="join-preview-back" />
+          </>
+        }
+      >
+        <Body>{tr("People in the group: {0}", [info.peopleCount])}</Body>
+        {info.invitedBy ? <Body>{tr("Invited by {0}.", [info.invitedBy])}</Body> : null}
+        {info.alreadyMember ? (
+          <Body muted>{tr("You’re already in this group.")}</Body>
+        ) : (
+          <>
+            <Body muted>
+              {info.role === 'viewer'
+                ? tr("You’ll join as a viewer: you can see expenses but not change them.")
+                : tr("You’ll join as an editor: you can add and change expenses.")}
+            </Body>
+            <Body muted small>{tr("Works until {0}.", [until])}</Body>
+          </>
+        )}
+      </Sheet>
+    );
   }
 
   if (legacy) {

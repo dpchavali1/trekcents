@@ -7,7 +7,8 @@ import type { Env } from './env';
 import { commandError, errorResponse } from './errors';
 import { createExpense, deleteExpense, updateExpense } from './expenses';
 import { addParticipant, createGroup, revokeAccess, updateParticipant } from './groups';
-import { createInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
+import { joinPage } from './joinPage';
+import { createInvite, previewInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
 
 // Mutations will be `POST /v1/call/:name` (same names and bodies as the Firebase callables), added in C2+.
 export type Handler = (env: Env, uid: string, data: unknown, now: number, ip: string, origin: string, defer?: (p: Promise<unknown>) => void) => Promise<unknown>;
@@ -17,7 +18,7 @@ export const CALLS: Record<string, Handler> = {
   v2IssueReceiptUpload: issueReceiptUpload, v2GetReceiptUrl: getReceiptUrl,
   v2CreateCategory: createCategory, v2UpdateCategory: updateCategory, v2SetCategoryOverride: setCategoryOverride,
   v2RegisterPushToken: registerPushToken, v2UnregisterPushToken: unregisterPushToken,
-  v2CreateInvite: createInvite, v2RevokeInvite: revokeInvite, v2RedeemInvite: redeemInvite, v2RedeemLegacyCode: redeemLegacyCode,
+  v2CreateInvite: createInvite, v2RevokeInvite: revokeInvite, v2PreviewInvite: previewInvite, v2RedeemInvite: redeemInvite, v2RedeemLegacyCode: redeemLegacyCode,
 };
 
 async function readJson(request: Request): Promise<unknown> {
@@ -48,6 +49,8 @@ export default {
         const uid = await authenticate(env, request, now);
         return Response.json({ data: await getChanges(env.DB, uid, feed[1], url.searchParams.get('since'), url.searchParams.get('limit')) });
       }
+      const joinLink = /^\/join\/([^/]{1,64})$/.exec(url.pathname);
+      if (request.method === 'GET' && joinLink) return joinPage(joinLink[1], url.host);
       if (request.method === 'GET' && url.pathname === '/v1/me/groups') return Response.json({ data: await myGroups(env.DB, await authenticate(env, request, now)) });
       if (request.method === 'GET' && url.pathname === '/v1/me') return Response.json({ data: { uid: await authenticate(env, request, now) } });
       return Response.json({ error: { status: 'not-found', message: 'Not found.', details: {} } }, { status: 404 });

@@ -84,13 +84,15 @@ export const CONTRAST_PAIRS: readonly [keyof Palette, keyof Palette][] = [
   ['ink', 'bg'], ['ink2', 'bg'], ['ink3', 'bg'],
   ['ink', 'surface'], ['ink2', 'surface'], ['ink3', 'surface'],
   ['ink', 'surface2'], ['ink2', 'surface2'],
-  ['accentInk', 'accent'], ['accent', 'surface'], ['accent', 'bg'], ['ink', 'accentSoft'],
+  ['accentInk', 'accent'], ['accent', 'surface'], ['accent', 'bg'], ['ink', 'accentSoft'], ['accent', 'accentSoft'],
   ['violetInk', 'violet'], ['violet', 'surface'], ['violet', 'violetSoft'],
   ['good', 'goodBg'], ['warn', 'warnBg'], ['bad', 'badBg'], ['bad', 'surface'], ['badInk', 'bad'],
 ];
 
 export const type = {
   // Spec 2.5: body ~17–18, form ~18, headings 24–32. All scale with the OS setting.
+  display: 40,
+  hero: 34,
   title: 30,
   heading: 24,
   subheading: 19,
@@ -99,7 +101,44 @@ export const type = {
   small: 15,
 } as const;
 
+// Line heights (~1.2 for big numbers and headings, ~1.4 for reading text).
+export const leading = {
+  display: 46,
+  hero: 40,
+  title: 36,
+  heading: 30,
+  subheading: 25,
+  body: 24,
+  input: 24,
+  small: 20,
+} as const;
+
+// Headings 700, labels and buttons 600, body 400; 800 is kept for hero numbers.
+export const weight = { hero: '800', bold: '700', semibold: '600', medium: '500', regular: '400' } as const;
+
+// Money lines up in columns and doesn't jiggle as digits change.
+export const tabularNums: { fontVariant: 'tabular-nums'[] } = { fontVariant: ['tabular-nums'] };
+
+export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
+
+export const radius = { sm: 10, md: 14, lg: 20, sheet: 24, pill: 999 } as const;
+
+// Warm, soft elevation (shadow tinted toward ink, not pure black). Android
+// uses `elevation`; dark mode relies on a hairline border instead (shadows
+// barely show on dark surfaces), see `surfaceStyle`.
+export function shadow(level: 1 | 2 | 3) {
+  const [height, blur, opacity, elevation] = ({ 1: [1, 3, 0.08, 1], 2: [3, 10, 0.1, 3], 3: [8, 24, 0.14, 8] } as const)[level];
+  return { shadowColor: '#3B2A17', shadowOffset: { width: 0, height }, shadowRadius: blur, shadowOpacity: opacity, elevation };
+}
+
+// A raised surface: shadow in light mode, hairline border in dark mode.
+export function surfaceStyle(t: Palette, level: 1 | 2 | 3 = 1) {
+  return t.dark
+    ? { backgroundColor: t.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: t.line }
+    : { backgroundColor: t.surface, borderRadius: radius.lg, ...shadow(level) };
+}
+
 // Spec 2.5: ≥44 dp hit targets; 48 suits Android.
 export const TOUCH = 48;
-export const RADIUS = 14;
-export const GUTTER = 16;
+export const RADIUS = radius.md;
+export const GUTTER = space.lg;

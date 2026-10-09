@@ -7,7 +7,10 @@ export const INVITE_SCHEME = 'trekcents';
 
 export type JoinInput = { kind: 'invite'; token: string } | { kind: 'legacy'; code: string } | { kind: 'invalid' };
 
-export function inviteLink(token: string): string {
+// Chat apps only make https:// links tappable, so a link is shared through the server's
+// /join page when there is one; trekcents:// is what that page (and a bare install) opens.
+export function inviteLink(token: string, webBase?: string | null): string {
+  if (webBase?.startsWith('https://')) return `${webBase}/join/${token}`;
   return `${INVITE_SCHEME}://join/${token}`;
 }
 

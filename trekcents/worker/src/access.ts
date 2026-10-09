@@ -20,3 +20,11 @@ export async function requireAccess(db: D1Database, uid: string, groupId: unknow
   if (!allowed.includes(row.role)) throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Your role cannot do this.');
   return { role: row.role, linkedParticipantId: row.linked_participant_id, revision: row.revision };
 }
+
+// Re-asserts, inside a write's batch, the access row `requireAccess` read. Every change to an access row
+// (revoke, re-grant) bumps its revision, so if one committed in between, the SET yields NULL into a NOT NULL
+// column and the whole batch aborts; the retry's `requireAccess` then gives the real answer. Put it first in the
+// batch, before anything else touches the same row.
+export const accessGuard = (db: D1Database, groupId: string, uid: string, revision: number) =>
+  db.prepare('UPDATE access SET revision = CASE WHEN revision = ? AND revoked_at IS NULL THEN revision ELSE NULL END WHERE group_id = ? AND uid = ?')
+    .bind(revision, groupId, uid);

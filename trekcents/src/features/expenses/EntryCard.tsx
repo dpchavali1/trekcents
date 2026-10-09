@@ -140,7 +140,7 @@ export function EntryCard({
       />
       <CategorySuggestion description={state.description} chosenCategoryId={state.chosenCategoryId} ctx={ctx} onPick={(id) => change({ chosenCategoryId: id })} />
       <View style={{ gap: 10 }}>
-        <Button title={tr("+ Add expense")} onPress={save} busy={busy} testID="entry-save" />
+        <Button title={tr("Add expense")} icon="plus" onPress={save} busy={busy} testID="entry-save" />
         {saveError ? <Notice tone="bad">{tr(saveError)}</Notice> : null}
         {saved ? <Notice tone="good">{`↑ ${saved}`}</Notice> : null}
       </View>

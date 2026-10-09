@@ -1,17 +1,16 @@
-import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { tr } from '../../i18n/index';
 import { ensureSampleTrip, isSample, SAMPLE_GROUP, SAMPLE_UID } from '../../data/sample';
 // Home (spec 2.2, 2.3): the first of the two top-level screens. Everything
 // else here opens as a sheet.
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sheet } from '../../components/Sheet';
-import { Body, Button, Heading, Notice } from '../../components/ui';
+import { Body, Button, Heading, IconButton, Notice } from '../../components/ui';
 import type { HomeGroupCard } from '../../data/groups';
 import { todayIn } from '../../domain/dates';
-import { GUTTER, TOUCH, useTheme } from '../../theme';
+import { GUTTER, radius, space, useTheme } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
 import { plural } from '../format';
 import { CreateGroupSheet } from './CreateGroupSheet';
@@ -66,48 +65,28 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, gap: 16 }}
         testID="home"
       >
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-          <View style={{ flex: 1, gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <View style={{ flex: 1 }}>
             <Heading level={1}>TrekCents</Heading>
-            <Body muted>{tr("Split group expenses without the guesswork.")}</Body>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={tr("Settings")}
-            onPress={() => setOpen({ kind: 'settings' })}
-            testID="settings"
-            style={{ minWidth: TOUCH, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <Text style={{ color: t.ink2, fontSize: 24 }}>⚙</Text>
-          </Pressable>
+          <IconButton icon="settings" accessibilityLabel={tr("Settings")} onPress={() => setOpen({ kind: 'settings' })} testID="settings" />
         </View>
 
-        {!app.cloudConfigured ? <Notice tone="info">{tr("Groups are saved on this phone only. Sharing and joining groups needs a cloud account, which this build doesn’t have yet.")}</Notice> : null}
-
-        <LanguagePicker />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          <Button title={tr("+ New group")} onPress={() => setOpen({ kind: 'create' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="new-group" />
-          <Button title={tr("Join with code")} tone="secondary" onPress={() => setOpen({ kind: 'join' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="join-group" />
+          <Button title={tr("New group")} icon="plus" size="sm" onPress={() => setOpen({ kind: 'create' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="new-group" />
+          <Button title={tr("Join with code")} tone="secondary" size="sm" onPress={() => setOpen({ kind: 'join' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="join-group" />
         </View>
 
-        <Button title={tr("Try a sample trip locally")} tone="quiet" testID="sample-trip" busy={sampleBusy} onPress={async () => {
-          if (sampleBusy) return;
-          setSampleBusy(true); setSampleError(false);
-          try { await ensureSampleTrip(app.repo, app.groups); app.changed(); openGroup(SAMPLE_GROUP); }
-          catch { setSampleError(true); }
-          finally { setSampleBusy(false); }
-        }} />
-        {sampleError ? <Notice tone="bad">{tr('Could not open the sample trip. Try again.')}</Notice> : null}
-
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap' }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', paddingTop: space.sm }}>
           <Heading level={2}>{tr("Your groups")}</Heading>
           {list.length ? <Body muted small>{plural(list.length, 'group')}</Body> : null}
         </View>
 
         {cards.error ? <Notice tone="bad">{tr("Couldn't read your groups: {0}", [cards.error.message])}</Notice> : null}
         {cards.value && !all.length ? (
-          <View style={{ gap: 6, padding: 16, borderRadius: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line }}>
+          <View style={{ gap: 6, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line }}>
             <Body>{tr("No groups on this phone yet.")}</Body>
+            <Body muted small>{tr("Split group expenses without the guesswork.")}</Body>
             <Body muted small>{tr("Start one for your next trip, or join with the invite link a friend sent you.")}</Body>
           </View>
         ) : null}
@@ -137,10 +116,20 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           </>
         ) : null}
 
+        {!app.cloudConfigured ? <Notice tone="info">{tr("Groups are saved on this phone only. Sharing and joining groups needs a cloud account, which this build doesn’t have yet.")}</Notice> : null}
+
+        <Button title={tr("Try a sample trip locally")} tone="quiet" testID="sample-trip" busy={sampleBusy} onPress={async () => {
+          if (sampleBusy) return;
+          setSampleBusy(true); setSampleError(false);
+          try { await ensureSampleTrip(app.repo, app.groups); app.changed(); openGroup(SAMPLE_GROUP); }
+          catch { setSampleError(true); }
+          finally { setSampleBusy(false); }
+        }} />
+        {sampleError ? <Notice tone="bad">{tr('Could not open the sample trip. Try again.')}</Notice> : null}
       </ScrollView>
 
       <CreateGroupSheet visible={open.kind === 'create'} onClose={close} onCreated={openGroup} />
-      <JoinSheet visible={open.kind === 'join'} initialText={open.kind === 'join' ? open.text : undefined} onClose={close} onJoined={openGroup} />
+      <JoinSheet key={open.kind === 'join' ? `join:${open.text ?? ''}` : 'join'} visible={open.kind === 'join'} initialText={open.kind === 'join' ? open.text : undefined} onClose={close} onJoined={openGroup} />
 
       {open.kind === 'options' ? (
         <Sheet visible title={open.card.name} onClose={close} testID="group-options">

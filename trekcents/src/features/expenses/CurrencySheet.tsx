@@ -4,6 +4,7 @@ import { tr, locale } from '../../i18n/index';
 // currency" and for a new group's currency.
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { Icon } from '../../components/Icon';
 import { Sheet } from '../../components/Sheet';
 import { Body, Field } from '../../components/ui';
 import { allCurrencyCodes, PINNED_CURRENCIES } from '../../domain/currencies';
@@ -67,9 +68,12 @@ export function CurrencySheet({
             testID={`${testID}-${code}`}
             style={{ minHeight: TOUCH, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.line, gap: 2 }}
           >
-            <Text style={{ color: code === selected ? t.violet : t.ink, fontSize: fontSize.body, fontWeight: '700' }}>
-              {`${code === selected ? '✓ ' : ''}${code} · ${currencyName(code)}`}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {code === selected ? <Icon name="check" size={18} color={t.violet} strokeWidth={2.4} /> : null}
+              <Text style={{ flexShrink: 1, color: code === selected ? t.violet : t.ink, fontSize: fontSize.body, fontWeight: '700' }}>
+                {`${code} · ${currencyName(code)}`}
+              </Text>
+            </View>
             {/* Example amount: shows the decimals this currency uses. */}
             <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{formatMoneyCode(123456, code)}</Text>
           </Pressable>

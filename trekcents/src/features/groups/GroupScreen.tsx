@@ -1,4 +1,3 @@
-import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { tr } from '../../i18n/index';
 import { SAMPLE_UID, isSample } from '../../data/sample';
 import { ExportSheet } from '../sharing/ExportSheet';
@@ -10,10 +9,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { groupStatus, StatusBadge } from '../../components/StatusBadge';
-import { Body, Button, Heading, Notice } from '../../components/ui';
+import { Icon } from '../../components/Icon';
+import { Sheet } from '../../components/Sheet';
+import { Body, Button, Heading, IconButton, Notice } from '../../components/ui';
 import type { ExpenseView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
-import { GUTTER, TOUCH, type as fontSize, useTheme } from '../../theme';
+import { GUTTER, TOUCH, type as fontSize, leading, space, useTheme, weight } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
 import { buildDashboard } from '../dashboard/dashboardModel';
 import { Dashboard } from '../dashboard/Dashboard';
@@ -44,7 +45,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   }, [focusGroup, groupId]);
   const sample = isSample(groupId);
   const insets = useSafeAreaInsets();
-  const [sheet, setSheet] = useState<'none' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export'>('none');
+  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export'>('none');
   const [openExpense, setOpenExpense] = useState<string | null>(null);
   const [shareEarlier, setShareEarlier] = useState<ParticipantDoc | null>(null);
   // "Changed membership" (spec 10.3): what changed, above the updated overview.
@@ -120,37 +121,33 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         keyboardShouldPersistTaps="handled"
         testID="group"
       >
-        <View style={{ gap: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <View style={{ gap: space.sm }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginLeft: -space.sm }}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={tr("Back to your groups")}
               onPress={goHome}
               testID="back"
-              style={{ minWidth: TOUCH, minHeight: TOUCH, justifyContent: 'center' }}
+              style={({ pressed }) => ({ minWidth: TOUCH, minHeight: TOUCH, paddingRight: space.sm, flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.7 : 1 })}
             >
-              <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: '700' }}>{tr("‹ Back")}</Text>
+              <Icon name="chevronLeft" color={t.accent} />
+              <Text style={{ color: t.accent, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.semibold }}>{tr("Back")}</Text>
             </Pressable>
             <View style={{ flex: 1 }} />
-            {!readOnly ? (
-              <Button title={tr("Invite")} tone="secondary" onPress={() => setSheet('invite')} testID="invite" />
-            ) : null}
+            <IconButton icon="more" accessibilityLabel={tr("More options for this group")} onPress={() => setSheet('more')} testID="group-more" />
           </View>
           <Heading level={1}>{g.name}</Heading>
-          <LanguagePicker />
           {sample ? <Notice tone="info">{tr("Local sample trip. Read-only example; nothing is sent to the cloud.")}</Notice> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
             <Body muted>{`${plural(active.length, 'person', 'people')} · ${g.groupCurrencyCode}`}</Body>
-            {status ? <StatusBadge status={status.status} count={status.count} testID="group-status" /> : null}
+            {status && status.status !== 'SYNCED' ? <StatusBadge status={status.status} count={status.count} testID="group-status" /> : null}
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: space.xs }}>
             {!readOnly ? (
-              <Button title={tr("+ Add person")} tone="secondary" onPress={() => setSheet('add-person')} style={{ flexGrow: 1 }} testID="add-person-open" />
+              <Button title={tr("Invite")} icon="userPlus" tone="secondary" size="sm" onPress={() => setSheet('invite')} style={{ flexGrow: 1, flexBasis: 120 }} testID="invite" />
             ) : null}
-            <Button title={tr("View people ({0})", [active.length])} tone="secondary" onPress={() => setSheet('people')} style={{ flexGrow: 1 }} testID="view-people" />
+            <Button title={tr("View people ({0})", [active.length])} icon="users" tone="secondary" size="sm" onPress={() => setSheet('people')} style={{ flexGrow: 1, flexBasis: 120 }} testID="view-people" />
           </View>
-          <Button title={tr("Share and export")} tone="secondary" testID="export-open" onPress={() => setSheet('export')} />
-          <Button title={tr("Manage categories")} tone="quiet" testID="manage-categories-open" onPress={() => setSheet('categories')} />
         </View>
 
         {notice ? (
@@ -215,6 +212,13 @@ export function GroupScreen({ groupId }: { groupId: string }) {
           onClose={() => setOpenExpense(null)}
         />
       ) : null}
+      <Sheet visible={sheet === 'more'} title={g.name} onClose={() => setSheet('none')} testID="group-more-sheet">
+        {!readOnly ? (
+          <Button title={tr("Add person")} icon="userPlus" tone="secondary" onPress={() => setSheet('add-person')} testID="add-person-open" />
+        ) : null}
+        <Button title={tr("Share and export")} icon="share" tone="secondary" testID="export-open" onPress={() => setSheet('export')} />
+        <Button title={tr("Manage categories")} icon="tag" tone="secondary" testID="manage-categories-open" onPress={() => setSheet('categories')} />
+      </Sheet>
       {sheet === 'export' ? <ExportSheet snapshot={{ detail, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample }} onClose={() => setSheet('none')} /> : null}
       <ManageCategoriesSheet visible={sheet === 'categories'} groupId={groupId} settings={d.categorySettings} expenses={expenses} readOnly={readOnly} onClose={() => setSheet('none')} />
       <InviteSheet visible={sheet === 'invite'} groupId={groupId} groupName={g.name} onClose={() => setSheet('none')} />

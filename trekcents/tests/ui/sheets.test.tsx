@@ -29,7 +29,7 @@ describe('Paid in another currency', () => {
     expect(screen.getByTestId('entry-conversion')).toHaveTextContent('USD 25.00 × 83.2 = INR 2,080.00');
     await user.type(screen.getByLabelText('What was it for?'), 'Dinner');
     await user.press(screen.getByRole('button', { name: 'A' }));
-    await user.press(screen.getByRole('button', { name: '+ Add expense' }));
+    await user.press(screen.getByRole('button', { name: 'Add expense' }));
 
     expect(await screen.findByText(/Added “Dinner”, ₹2,080\.00/)).toBeOnTheScreen();
     const [view] = await h.app.repo.listExpenses('u1', 'g1');
@@ -57,7 +57,7 @@ describe('Paid in another currency', () => {
     await user.type(screen.getByLabelText('Rate: 1 EUR = how many INR?'), '9O');
     await user.type(screen.getByLabelText('What was it for?'), 'Tea');
     await user.press(screen.getByRole('button', { name: 'A' }));
-    await user.press(screen.getByRole('button', { name: '+ Add expense' }));
+    await user.press(screen.getByRole('button', { name: 'Add expense' }));
 
     expect(screen.getByText(/Type the rate as a number, like 83\.2\. Your entry is kept\./)).toBeOnTheScreen();
     expect(screen.getByLabelText('Rate: 1 EUR = how many INR?')).toHaveDisplayValue('9O');
@@ -84,7 +84,7 @@ describe('Split with some people', () => {
     await user.press(within(screen.getByTestId('split-sheet')).getByRole('button', { name: 'A' }));
     await user.press(screen.getByRole('button', { name: 'Done' }));
     expect(screen.getByText('Only A')).toBeOnTheScreen();
-    await user.press(screen.getByRole('button', { name: '+ Add expense' }));
+    await user.press(screen.getByRole('button', { name: 'Add expense' }));
 
     await screen.findByText(/Added “Snacks”/);
     const [view] = await h.app.repo.listExpenses('u1', 'g1');
@@ -109,7 +109,7 @@ describe('Split with some people', () => {
     await user.press(screen.getByRole('button', { name: 'Chitra (joins 1 Jan 2099)' }));
     expect(screen.getByText('This cost is before Chitra joined. Include them anyway?')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Include them and save split' }));
-    await user.press(screen.getByRole('button', { name: '+ Add expense' }));
+    await user.press(screen.getByRole('button', { name: 'Add expense' }));
 
     await screen.findByText(/Added “Gift”/);
     const [view] = await h.app.repo.listExpenses('u1', 'g1');
@@ -120,7 +120,7 @@ describe('Split with some people', () => {
 describe('People sheets', () => {
   test('Add person validates and saves an offline participant', async () => {
     const { h, user } = await open();
-    await user.press(screen.getByTestId('add-person-open'));
+    await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('add-person-open'));
     await user.press(screen.getByTestId('add-person-save'));
     expect(screen.getByTestId('add-person-name')).toHaveProp('accessibilityHint', 'Enter a name.');
     await user.type(screen.getByTestId('add-person-name'), 'Dev');

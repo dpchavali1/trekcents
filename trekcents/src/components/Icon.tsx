@@ -1,0 +1,51 @@
+// Line icons drawn on a 24-unit grid, so they look the same on every phone
+// (Unicode glyphs like ⚙ and ⋯ render differently per OS). Icons are
+// decorative: the control that holds one carries the text label or
+// accessibilityLabel.
+import React from 'react';
+import Svg, { Circle, Path } from 'react-native-svg';
+
+// [cx, cy, r, filled]
+type Dot = readonly [number, number, number, boolean?];
+const ICONS = {
+  plus: { paths: ['M12 5v14', 'M5 12h14'] },
+  close: { paths: ['M6 6l12 12', 'M18 6L6 18'] },
+  check: { paths: ['M5 12.5l4.5 4.5L19 7'] },
+  chevronDown: { paths: ['M6 9l6 6 6-6'] },
+  chevronLeft: { paths: ['M15 6l-6 6 6 6'] },
+  chevronRight: { paths: ['M9 6l6 6-6 6'] },
+  more: { dots: [[5, 12, 1.7, true], [12, 12, 1.7, true], [19, 12, 1.7, true]] },
+  settings: { paths: ['M4 7h10', 'M18 7h2', 'M4 17h4', 'M12 17h8'], dots: [[16, 7, 2], [10, 17, 2]] },
+  alert: { paths: ['M12 3.5L2.5 20h19L12 3.5z', 'M12 10v4.5'], dots: [[12, 17.3, 1.1, true]] },
+  upload: { paths: ['M12 16V5', 'M7 10l5-5 5 5', 'M5 19h14'] },
+  sync: { paths: ['M20 12a8 8 0 0 1-14.3 4.9', 'M4 12a8 8 0 0 1 14.3-4.9', 'M18.3 3.2v3.9h-3.9', 'M5.7 20.8v-3.9h3.9'] },
+  users: { paths: ['M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5', 'M16 4.8a3.2 3.2 0 0 1 0 6.4', 'M17.5 13.7c2 .6 3.5 2.4 3.5 5.3'], dots: [[9, 8, 3.2]] },
+  userPlus: { paths: ['M4 19c0-3.3 2.7-5.5 6-5.5 1.3 0 2.5.3 3.4.9', 'M18 13v6', 'M15 16h6'], dots: [[10, 8, 3.2]] },
+  share: { paths: ['M12 15V4', 'M8 8l4-4 4 4', 'M7 11H5v9h14v-9h-2'] },
+  tag: { paths: ['M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z'], dots: [[8, 8, 1.3, true]] },
+  removed: { paths: ['M9 9l6 6', 'M15 9l-6 6'], dots: [[12, 12, 9]] },
+} satisfies Record<string, { paths?: readonly string[]; dots?: readonly Dot[] }>;
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, size = 24, color, strokeWidth = 2 }: { name: IconName; size?: number; color: string; strokeWidth?: number }) {
+  const icon: { paths?: readonly string[]; dots?: readonly Dot[] } = ICONS[name];
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false} importantForAccessibility="no-hide-descendants">
+      {icon.paths?.map((d) => (
+        <Path key={d} d={d} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+      ))}
+      {icon.dots?.map(([cx, cy, r, filled]) => (
+        <Circle
+          key={`${cx},${cy}`}
+          cx={cx}
+          cy={cy}
+          r={r}
+          fill={filled ? color : 'none'}
+          stroke={filled ? 'none' : color}
+          strokeWidth={strokeWidth}
+        />
+      ))}
+    </Svg>
+  );
+}
