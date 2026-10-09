@@ -3,7 +3,7 @@
 Built from `8bb3116` (branch `feat/expense-history`, same command and production URL). SHA-256 `564fad8c5b4df1d1a69e07cc504289b4a8ad708d35e908eb05c05177a4582d6b`, approximately 61 MB; the bundle contains the production URL.
 
 - Adds expense history, restore, "This is me" links and change pushes.
-- `8bb3116` also changes the worker (`expenses.ts`, `groups.ts`, `history.ts`, `push.ts`); this entry does not record a worker deploy, so these features may not work against production until it is deployed.
+- Production worker deployed from `8bb3116` after the APK was found failing with "Something in the request was not valid." (the old worker lacked `v2LinkSelf`, `v2GetHistory`, `v2RestoreExpense`). Version `a1e8e478-021d-46ec-b7fe-ddabbf4cb61b`, no migration; 91 worker tests passed first.
 - Installed with `adb install -r` on the SM-S948U1 and launched (process running). The new flows have not been exercised on the device.
 
 ---- Previous build (kept for history) ----
