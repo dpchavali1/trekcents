@@ -122,6 +122,14 @@ const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (uid, group_id, entity_type, entity_id)
   );
   `,
+  // v(next): newest-first ordering on Home and a per-phone Archive flag.
+  // added_at is set when the group lands on this phone (never bumped by
+  // listener updates); archived_at is local only and never synced.
+  `
+  ALTER TABLE memberships ADD COLUMN added_at INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE memberships ADD COLUMN archived_at INTEGER;
+  UPDATE memberships SET added_at = updated_at;
+  `,
 ];
 
 export const DB_VERSION = MIGRATIONS.length;

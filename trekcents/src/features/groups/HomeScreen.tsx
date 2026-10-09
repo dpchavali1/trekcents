@@ -1,6 +1,6 @@
 import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { tr } from '../../i18n/index';
-import { ensureSampleTrip, SAMPLE_GROUP, SAMPLE_UID } from '../../data/sample';
+import { ensureSampleTrip, isSample, SAMPLE_GROUP, SAMPLE_UID } from '../../data/sample';
 // Home (spec 2.2, 2.3): the first of the two top-level screens. Everything
 // else here opens as a sheet.
 import { router } from 'expo-router';
@@ -37,16 +37,27 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const pending = useLive((a) => (a.uid ? a.repo.pendingOperationCount(a.uid) : Promise.resolve(0)), []);
   const [sampleBusy, setSampleBusy] = useState(false);
   const [sampleError, setSampleError] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const today = todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone);
 
   // A new invite link while Home is open: the route remounts this screen
   // (key = token in src/app/index.tsx), so `open` starts from it again.
 
-  const list = cards.value ?? [];
+  const all = cards.value ?? [];
+  const list = all.filter((c) => !c.archived);
+  const archivedList = all.filter((c) => c.archived);
   const close = () => setOpen({ kind: 'none' });
   const openGroup = (groupId: string) => {
     close();
     router.push({ pathname: '/group/[id]', params: { id: groupId } });
+  };
+
+  const setArchived = async (card: HomeGroupCard, archived: boolean) => {
+    const uid = isSample(card.groupId) ? SAMPLE_UID : app.uid;
+    if (!uid) return;
+    await app.groups.setArchived(uid, card.groupId, archived);
+    app.changed();
+    close();
   };
 
   return (
@@ -94,7 +105,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         </View>
 
         {cards.error ? <Notice tone="bad">{tr("Couldn't read your groups: {0}", [cards.error.message])}</Notice> : null}
-        {cards.value && !list.length ? (
+        {cards.value && !all.length ? (
           <View style={{ gap: 6, padding: 16, borderRadius: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line }}>
             <Body>{tr("No groups on this phone yet.")}</Body>
             <Body muted small>{tr("Start one for your next trip, or join with the invite link a friend sent you.")}</Body>
@@ -110,6 +121,22 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           />
         ))}
 
+        {archivedList.length ? (
+          <>
+            <Button
+              title={showArchived ? tr("Hide archived ({0})", [String(archivedList.length)]) : tr("Show archived ({0})", [String(archivedList.length)])}
+              tone="quiet"
+              onPress={() => setShowArchived((v) => !v)}
+              testID="toggle-archived"
+            />
+            {showArchived
+              ? archivedList.map((card) => (
+                  <GroupCard key={card.groupId} card={card} today={today} onOpen={() => openGroup(card.groupId)} onOptions={() => setOpen({ kind: 'options', card })} />
+                ))
+              : null}
+          </>
+        ) : null}
+
       </ScrollView>
 
       <CreateGroupSheet visible={open.kind === 'create'} onClose={close} onCreated={openGroup} />
@@ -122,7 +149,14 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           ) : (
             <Button title={tr("Open group")} onPress={() => openGroup(open.card.groupId)} testID="options-open" />
           )}
+          <Button
+            title={open.card.archived ? tr("Unarchive group") : tr("Archive group")}
+            tone="secondary"
+            onPress={() => setArchived(open.card, !open.card.archived)}
+            testID="options-archive"
+          />
           <Button title={tr("Remove from this phone")} tone="secondary" onPress={() => setOpen({ kind: 'remove', card: open.card })} testID="options-remove" />
+          <Body muted small>{tr("Archiving hides the group from your main list on this phone. Nothing is deleted.")}</Body>
           <Body muted small>{tr("Removing only affects this phone. It doesn’t delete the group or leave it for anyone else.")}</Body>
         </Sheet>
       ) : null}

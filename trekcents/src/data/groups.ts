@@ -14,6 +14,8 @@ export interface HomeGroupCard {
   currencyCode: string;
   role: Role;
   revoked: boolean;
+  archived: boolean;
+  addedAt: number;
   peopleCount: number;
   // Includes changes saved on this phone but not yet confirmed (spec 2.2).
   totalMinor: number;
@@ -51,10 +53,10 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
     async upsertMembership(uid: string, groupId: string, role: Role, revoked: boolean) {
       const state: MembershipState = revoked ? 'REVOKED' : 'ACTIVE';
       await db.runAsync(
-        `INSERT INTO memberships (uid, group_id, role, state, updated_at) VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO memberships (uid, group_id, role, state, updated_at, added_at) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (uid, group_id) DO UPDATE SET role = excluded.role, updated_at = excluded.updated_at,
            state = CASE WHEN memberships.state = 'REMOVED' THEN 'REMOVED' ELSE excluded.state END`,
-        [uid, groupId, role, state, deps.now()],
+        [uid, groupId, role, state, deps.now(), deps.now()],
       );
     },
 
@@ -62,10 +64,17 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
     // it was removed earlier.
     async joinedOnThisPhone(uid: string, groupId: string, role: Role) {
       await db.runAsync(
-        `INSERT INTO memberships (uid, group_id, role, state, updated_at) VALUES (?, ?, ?, 'ACTIVE', ?)
-         ON CONFLICT (uid, group_id) DO UPDATE SET role = excluded.role, state = 'ACTIVE', updated_at = excluded.updated_at`,
-        [uid, groupId, role, deps.now()],
+        `INSERT INTO memberships (uid, group_id, role, state, updated_at, added_at) VALUES (?, ?, ?, 'ACTIVE', ?, ?)
+         ON CONFLICT (uid, group_id) DO UPDATE SET role = excluded.role, state = 'ACTIVE', updated_at = excluded.updated_at,
+           added_at = excluded.added_at, archived_at = NULL`,
+        [uid, groupId, role, deps.now(), deps.now()],
       );
+    },
+
+    // Archive is per phone: it hides the group from the main list, nothing
+    // is deleted or synced, and the group can be restored any time.
+    async setArchived(uid: string, groupId: string, archived: boolean) {
+      await db.runAsync('UPDATE memberships SET archived_at = ? WHERE uid = ? AND group_id = ?', [archived ? deps.now() : null, uid, groupId]);
     },
 
     async membershipState(uid: string, groupId: string): Promise<MembershipState | null> {
@@ -86,8 +95,8 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
     },
 
     async homeCards(uid: string): Promise<HomeGroupCard[]> {
-      const rows = await db.getAllAsync<{ group_id: string; role: Role; state: MembershipState; server_json: string }>(
-        `SELECT m.group_id, m.role, m.state, g.server_json FROM memberships m
+      const rows = await db.getAllAsync<{ group_id: string; role: Role; state: MembershipState; server_json: string; added_at: number; archived_at: number | null }>(
+        `SELECT m.group_id, m.role, m.state, m.added_at, m.archived_at, g.server_json FROM memberships m
          JOIN groups g ON g.group_id = m.group_id
          WHERE m.uid = ? AND m.state != 'REMOVED'`,
         [uid],
@@ -106,6 +115,8 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
           currencyCode: group.groupCurrencyCode,
           role: r.role,
           revoked: r.state === 'REVOKED',
+          archived: r.archived_at != null,
+          addedAt: r.added_at,
           peopleCount: people.length,
           totalMinor: live.reduce((s, v) => s + v.expense.convertedGroupAmountMinor, 0),
           latest: last ? { description: last.expense.description, expenseDate: last.expense.expenseDate } : null,
@@ -113,8 +124,8 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
           attentionCount: pending.attentionCount,
         });
       }
-      // Revoked groups sink to the bottom; otherwise by name.
-      return cards.sort((a, b) => Number(a.revoked) - Number(b.revoked) || a.name.localeCompare(b.name));
+      // Newest first; revoked groups sink to the bottom.
+      return cards.sort((a, b) => Number(a.revoked) - Number(b.revoked) || b.addedAt - a.addedAt || a.name.localeCompare(b.name));
     },
 
     async groupDetail(uid: string, groupId: string): Promise<GroupDetail | null> {
