@@ -1,6 +1,6 @@
 import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { tr } from '../../i18n/index';
-import { ensureSampleTrip, SAMPLE_GROUP } from '../../data/sample';
+import { ensureSampleTrip, SAMPLE_GROUP, SAMPLE_UID } from '../../data/sample';
 // Home (spec 2.2, 2.3): the first of the two top-level screens. Everything
 // else here opens as a sheet.
 import { router } from 'expo-router';
@@ -27,7 +27,13 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState<Open>(joinToken ? { kind: 'join', text: joinToken } : { kind: 'none' });
-  const cards = useLive((a) => (a.uid ? a.groups.homeCards(a.uid) : Promise.resolve([])), []);
+  const cards = useLive(async (a) => {
+    const [local, account] = await Promise.all([
+      a.groups.homeCards(SAMPLE_UID),
+      a.uid && a.uid !== SAMPLE_UID ? a.groups.homeCards(a.uid) : Promise.resolve([]),
+    ]);
+    return [...local, ...account.filter((card) => !local.some((sample) => sample.groupId === card.groupId))];
+  }, []);
   const pending = useLive((a) => (a.uid ? a.repo.pendingOperationCount(a.uid) : Promise.resolve(0)), []);
   const [sampleBusy, setSampleBusy] = useState(false);
   const [sampleError, setSampleError] = useState(false);
