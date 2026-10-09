@@ -10,4 +10,13 @@ database_name = "trekcents"
 database_id = "7fa3127f-664e-4053-864e-06b15540efba"
 migrations_dir = "migrations"
 
-# Secrets (never committed): `wrangler secret put JWT_SECRET`
+# OWNER: `wrangler r2 bucket create trekcents-receipts` (not created yet; tests use Miniflare's local R2).
+[[r2_buckets]]
+binding = "RECEIPTS"
+bucket_name = "trekcents-receipts"
+
+# Daily receipt cleanup (RECEIPT_RETENTION).
+[triggers]
+crons = ["17 3 * * *"]
+
+# Secrets (never committed): `wrangler secret put JWT_SECRET`, `wrangler secret put RECEIPT_SECRET`

@@ -159,3 +159,16 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 - **Not wired yet (C7):** AppData still uses `startListeners`; the real `PollApi` (`cloud.ts`), the `sync_cursor` store, AppState/`setFocus`/outbox-ack hooks, and `ACCESS_REVOKED` handling in AppData's `error` callback (it only ignores `permission-denied` today).
 - Note: root `npx tsc --noEmit` also type-checks `worker/` tests and reports implicit-any noise there (pre-existing); the worker's own `tsc` is clean.
 - Next: C6 (receipts via R2).
+
+## Cloudflare backend — C6 receipts via R2 (2026-10-08)
+
+- `worker/src/receipts.ts`: `v2IssueReceiptUpload` (same decision table as Firebase: expense must name the receipt, READY replays, FAILED can be retried, rate limit), `v2GetReceiptUrl`, `PUT /v1/receipts/upload/:token`, `GET /v1/receipts/read/:token`, and a daily cron `cleanupReceipts` (`[triggers] crons` in wrangler.toml). Tokens are HMAC-SHA256 capabilities (`RECEIPT_SECRET`, upload 10 min / read 5 min, kind-bound, constant-time compare).
+- **Upload verifies before storing:** Content-Type, Content-Length == issued size (≤ 5 MB, checked before reading the body), capped body read, JPEG magic and sha256; bad bytes are never written to R2 and the receipt goes FAILED (SIZE/TYPE/HASH) in the same request. Create-only `put` (`etagDoesNotMatch: '*'`) plus a `head` check give the 412-on-second-PUT the client already treats as "exists"; racing uploads: one 200, the rest 412. A pre-flight Content-Length mismatch leaves the receipt PENDING.
+- Receipt state changes write `changes` rows; the feed now includes `receipt` docs and `{removed:true,id}` for purged ones.
+- Cleanup ports the retention rules (unreferenced > 24 h, deleted expense > 30 d, PENDING > 7 d -> FAILED/EXPIRED, stray R2 objects). Purge deletes bytes only if its guarded `DELETE ... AND revision = ?` removed the row. Known gap vs Firebase: stray-object delete has no generation precondition (R2 has none); a retry landing between list and delete is covered only by the live-metadata check.
+- Handlers got a 6th `origin` argument (URL base for capability links).
+- 9 new tests (`receipts.test.ts`): full flow with viewer read, hash/type/size rejections, tamper/expiry/wrong-kind tokens, upload race, cleanup incl. 30-day tombstone. 67 worker tests pass (stable over repeated runs).
+- Test infra: R2 + vitest isolated storage fails on SQLite `-shm` files, so `isolatedStorage: false` and `fileParallelism: false`; test files now start ids/IPs at a random offset. Cleanup tests assert per-trip state only.
+- **OWNER (not done):** `wrangler r2 bucket create trekcents-receipts`, `wrangler secret put RECEIPT_SECRET`. Plan flagged that R2 may need a payment method even on the free plan; unconfirmed. Nothing deployed.
+- Client side is unchanged (C7): the `UploadFile` target is a PUT with `Content-Type: image/jpeg`, same shape as before.
+- Next: C7 (client cutover + APK).

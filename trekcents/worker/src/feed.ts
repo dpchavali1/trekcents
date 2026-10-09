@@ -6,7 +6,7 @@ import { groupDoc, participantDoc, type AccessRow, type GroupRow, type Participa
 import { commandError } from './errors';
 
 const MAX_LIMIT = 200;
-export interface FeedItem { seq: number; entityType: string; doc: unknown }
+export interface FeedItem { seq: number; entityType: string; doc?: unknown; removed?: boolean; id?: string }
 export interface Feed { items: FeedItem[]; nextSeq: number; hasMore: boolean }
 
 // Entity tables the feed reads. `ids` travel as one JSON-array bind (D1 caps bound parameters per query).
@@ -19,6 +19,8 @@ const TABLES: Record<string, { sql: string; key: (r: any) => string; doc: (r: an
     key: (r) => r.category_id, doc: (r) => JSON.parse(r.doc_json) },
   categoryOverride: { sql: 'SELECT override_id, doc_json FROM category_overrides WHERE group_id = ? AND override_id IN (SELECT value FROM json_each(?))',
     key: (r) => r.override_id, doc: (r) => JSON.parse(r.doc_json) },
+  receipt: { sql: 'SELECT receipt_id, doc_json FROM receipts WHERE group_id = ? AND receipt_id IN (SELECT value FROM json_each(?))',
+    key: (r) => r.receipt_id, doc: (r) => JSON.parse(r.doc_json) },
 };
 
 export async function getChanges(db: D1Database, uid: string, groupId: string, sinceRaw: string | null, limitRaw: string | null): Promise<Feed> {
@@ -51,7 +53,11 @@ export async function getChanges(db: D1Database, uid: string, groupId: string, s
     const g = await db.prepare('SELECT * FROM groups WHERE group_id = ?').bind(groupId).first<GroupRow>();
     if (g) items.push({ seq: 0, entityType: 'group', doc: groupDoc(g) });
   }
-  for (const [k, c] of latest) if (docs.has(k)) items.push({ seq: c.seq, entityType: c.type, doc: docs.get(k) });
+  for (const [k, c] of latest) {
+    if (docs.has(k)) items.push({ seq: c.seq, entityType: c.type, doc: docs.get(k) });
+    // Only receipts are ever purged; the client drops the row.
+    else if (c.type === 'receipt') items.push({ seq: c.seq, entityType: 'receipt', removed: true, id: c.id } as FeedItem);
+  }
   return { items, nextSeq: rows.length ? rows[rows.length - 1].seq : since, hasMore };
 }
 

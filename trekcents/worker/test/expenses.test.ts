@@ -3,10 +3,10 @@ import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { createOutboxSend } from '../../src/data/expenseTransport';
 
-let n = 0;
+let n = Math.floor(Math.random() * 1e7); // storage is shared across test files, so ids start at a random offset
 interface User { uid: string; token: string; ip: string }
 async function user(): Promise<User> {
-  const ip = `10.2.${Math.floor(++n / 250)}.${n % 250}`;
+  const ip = `10.${(++n >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`;
   const r = await SELF.fetch('https://api.test/v1/auth/register', { method: 'POST', headers: { 'CF-Connecting-IP': ip }, body: '{}' });
   const d = ((await r.json()) as any).data;
   return { uid: d.uid, token: d.accessToken, ip };

@@ -1,5 +1,6 @@
 import { authenticate, refresh, register } from './auth';
 import { createCategory, setCategoryOverride, updateCategory } from './categories';
+import { cleanupReceipts, getReceiptUrl, issueReceiptUpload, readReceipt, uploadReceipt } from './receipts';
 import { getChanges, myGroups } from './feed';
 import type { Env } from './env';
 import { commandError, errorResponse } from './errors';
@@ -8,10 +9,11 @@ import { addParticipant, createGroup, revokeAccess, updateParticipant } from './
 import { createInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
 
 // Mutations will be `POST /v1/call/:name` (same names and bodies as the Firebase callables), added in C2+.
-export type Handler = (env: Env, uid: string, data: unknown, now: number, ip: string) => Promise<unknown>;
+export type Handler = (env: Env, uid: string, data: unknown, now: number, ip: string, origin: string) => Promise<unknown>;
 export const CALLS: Record<string, Handler> = {
   v2CreateGroup: createGroup, v2AddParticipant: addParticipant, v2UpdateParticipant: updateParticipant, v2RevokeAccess: revokeAccess,
   v2CreateExpense: createExpense, v2UpdateExpense: updateExpense, v2DeleteExpense: deleteExpense,
+  v2IssueReceiptUpload: issueReceiptUpload, v2GetReceiptUrl: getReceiptUrl,
   v2CreateCategory: createCategory, v2UpdateCategory: updateCategory, v2SetCategoryOverride: setCategoryOverride,
   v2CreateInvite: createInvite, v2RevokeInvite: revokeInvite, v2RedeemInvite: redeemInvite, v2RedeemLegacyCode: redeemLegacyCode,
 };
@@ -33,8 +35,12 @@ export default {
         const uid = await authenticate(env, request, now);
         const handler = Object.hasOwn(CALLS, call[1]) ? CALLS[call[1]] : undefined;
         if (!handler) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown command.');
-        return Response.json({ data: await handler(env, uid, await readJson(request), now, ip) });
+        return Response.json({ data: await handler(env, uid, await readJson(request), now, ip, url.origin) });
       }
+      const up = /^\/v1\/receipts\/upload\/([A-Za-z0-9_.-]{1,2048})$/.exec(url.pathname);
+      if (request.method === 'PUT' && up) return Response.json({ data: await uploadReceipt(env, request, up[1], now) });
+      const rd = /^\/v1\/receipts\/read\/([A-Za-z0-9_.-]{1,2048})$/.exec(url.pathname);
+      if (request.method === 'GET' && rd) return await readReceipt(env, rd[1], now);
       const feed = /^\/v1\/groups\/([A-Za-z0-9_-]{1,64})\/changes$/.exec(url.pathname);
       if (request.method === 'GET' && feed) {
         const uid = await authenticate(env, request, now);
@@ -46,5 +52,8 @@ export default {
     } catch (e) {
       return errorResponse(e);
     }
+  },
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(cleanupReceipts(env, Date.now()).then((r) => console.log('receipt cleanup', JSON.stringify(r))));
   },
 } satisfies ExportedHandler<Env>;
