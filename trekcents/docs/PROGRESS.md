@@ -17,7 +17,15 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 | T09 | `v2/t09-home-group` | Done (local + emulator); **device tap-through owed** | Expo Router (Home + Group only, no tabs; `join/[token]` → Home's Join sheet; `legacy` = V1 app). jest 160/160 (45 new): AT-036 (remove-from-phone two-step + delete expense; Cancel/Close/Android back change nothing), AT-018 UI, inline validation, "Saved on this phone" + pending totals (AT-044), no-tabs/route architecture test, theme contrast ≥4.5:1 light+dark. `test:emulator` 82/82 (2 new: listeners fill Home through rules; revocation → card marked, unfollowed, purge only on explicit remove). tsc ✓; lint 0 errors; expo-doctor 21/21. iOS sim (Expo Go): Home light, Join sheet via deep link in dark + largest a11y font: no clipping, primary action reachable |
 | T10 | `v2/t10-sheets` | Done (local + emulator); **device tap-through owed** | Currency/split, people and custom category sheets. Jest 207/207; Node 11/11; emulator 90/90; tsc ✓; lint 0 errors (23 legacy warnings); functions build ✓ |
 | T11 | `codex/t11-ux` | Done (local + emulator); **device + native-speaker review owed** | English/Hindi/Telugu, CSV, summary preview/copy/share, isolated local sample; Jest 224/224, Node 11/11, emulator 90/90, tsc ✓, lint 0 errors (23 legacy warnings) |
-| T12–T14 | — | Not started | |
+| T12 | — | Not applicable — fresh launch | Owner confirmed no existing V1 app/users/data to preserve; legacy migration and upgrade acceptance tests AT-029/030 are not applicable |
+| T13 | `codex/t13-qa` | Local QA complete; **staging/device/recovery gates open** | Jest 228/228, Node 11/11, emulator 90/90, tsc ✓, lint 0 errors (23 legacy warnings), Functions build ✓, Android/iOS Hermes exports ✓; AT-035 cold SQLite reopen and AT-045 diagnostic privacy added; `docs/QA_REPORT.md`, `docs/TEST_GUIDE.md` |
+| T14 | — | Deferred by owner — no production release planned | Revisit production release preparation when requested; internal preview/device testing can proceed independently |
+
+## Fresh-launch scope decision
+
+- Owner confirmed this is a new app with no old installation or legacy data to preserve. T12 is not applicable: skip V1 data/receipt conversion, legacy membership upgrade, legacy-code redemption/ownership migration, and old-install upgrade compatibility testing. AT-029/030 and the legacy ownership-race portion of AT-043 are not applicable; ordinary access/revocation checks remain required.
+- Keep SQLite schema upgrades for future app versions and backup/recovery planning for data created after launch. Existing legacy code remains in the repository; removing unused legacy screens/paths is a launch cleanup item, not completed by this documentation update.
+- Current scope: local development and T13 QA. Owner has deferred T14 because no production release is planned. Internal preview builds and device testing can proceed independently when requested; outstanding device/staging evidence and native-speaker review remain recorded.
 
 ## T11 continuation (2026-10-08)
 
@@ -26,7 +34,16 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
 - Group exports preview the summary before clipboard/native sharing. CSV uses UTF-8 BOM, RFC 4180 escaping, formula neutralization, ISO dates and exact dot-decimal amounts. Real cached groups are always labeled PARTIAL because listener data does not prove completeness; metadata and the UI warn that other-phone records may be missing.
 - Read-only local sample is available before sign-in: four expenses totaling INR 8,500, with a prospective late joiner. Reserved sample IDs are blocked from cloud actions and sync, including accidentally queued operations under a real account.
 - Automated checks: 224 Jest tests across 25 suites, 11 Node tests, typecheck, and lint with zero errors (23 existing legacy warnings). Functions build and the full Firebase emulator regression suite (90/90 tests) pass. Emulator execution required localhost access outside the sandbox.
-- Device checks intentionally deferred by owner until after T14: OS CSV sharing/clipboard, Hindi/Telugu rendering and large fonts, language persistence after restart, and sample without network/sign-in. Translation quality still needs native-speaker review.
+- Device checks previously deferred until after T14; with T14 now deferred, these remain pending for a future internal install: OS CSV sharing/clipboard, Hindi/Telugu rendering and large fonts, language persistence after restart, and sample without network/sign-in. Translation quality still needs native-speaker review.
+
+## T13 local QA (2026-10-08)
+
+- Full acceptance traceability and remaining staging/device procedures are in [QA_REPORT.md](QA_REPORT.md) and [TEST_GUIDE.md](TEST_GUIDE.md). AT-029/030 and legacy ownership migration are not applicable for the fresh launch.
+- Fixed raw error logging in sync/receipt cleanup and group-specific listener logging: fixed diagnostic events + allowlisted error codes only. Added sensitive-payload/hostile-error tests and a V2 logging architecture guard (AT-045).
+- Added real SQLite 20-person/1,000-expense reopen fixture with queued edit/delete/create; exact independent paid/share/balance checks, matching Home totals, queue persistence and settlement conservation (AT-035). Host dashboard read/calculation observed 15 ms and Home data read 5 ms; these do not satisfy mobile timing/rendering budgets.
+- Passed 228 Jest tests across 27 suites, 11 Node tests, 90 Firebase emulator tests across 9 suites, app typecheck, Functions build and lint with zero errors (23 existing legacy warnings). Android/iOS production-mode JS/Hermes exports compiled with emulator configuration; no signed native build or device installation was performed. Expo's offline dependency map reports up to date, with the CLI's offline-validation limitation recorded in the report.
+- T13 remains open: `STAGING_CONFIG` is null; two-device staging and signed Android/iOS tests are pending. Anonymous identity recovery is unimplemented and remains a public-release gap. Hindi/Telugu native-speaker review and 320 dp/200% font, OS sharing, actual receipt transport and mid-range Android performance checks remain owed.
+- T14 is now deferred by owner: no production release is planned. Recovery and public-release gates remain future requirements, not prerequisites for continuing local development. Internal builds/device QA can be requested separately. Existing legacy screens are still present; no deployment or production mutation occurred.
 
 ## Notes for next session
 
@@ -38,7 +55,7 @@ Plan: `docs/V2_PHASE0_PLAN.md`. One branch per ticket, stacked; nothing pushed o
     - DB v5: `category_settings` server cache + `category_local` account-scoped overlays; same outbox, transport, ACK, retry/rebase/discard path as expenses/participants. Queued category changes block later expenses/overrides in that group. Revision chains are scoped to uid. Archive is a read overlay locally so a refused archive can be discarded without losing original categories. Listeners propagate categories/overrides; remove-from-phone purges their cache/overlays. Home and Group badges now include pending category and participant operations.
     - UI: unmatched description offers Create / Keep in Other; custom categories in pickers (add + edit), quick picks, and dashboard labels; manual category pick offers an explicit trip-memory confirmation; Manage categories creates/renames/archives and clears remembered choices, with sync badges, refusal reasons and confirmed discard. Cancel and Android back on archive do not write. Future mapping changes never reclassify saved expenses; amount-only edits preserve their stored category and source.
     - Evidence: `tests/data/categories.test.ts`, `tests/domain/categoryCommands.test.ts`, `tests/ui/categories.test.tsx` (AT-015/016/036), `tests/emulator/categories.test.ts`, listeners and callable HTTP checks. All 207 Jest, 11 Node and 90 emulator tests pass; typecheck and functions build pass; lint 0 errors (23 existing V1 warnings).
-  - **Next in queue: T12** — migration dry-run, backup/restore and legacy redemption.
+  - **Next:** continue local development or internal device QA when requested. T13 staging/device evidence remains pending; recovery remains a future public-release requirement. T14 is deferred (no production release planned), and T12 legacy migration is not applicable.
 
   - Owed for T10 overall: device tap-through (currency sheet, split, Add person and custom category offline → force-stop/relaunch → synced, archive/override sheets with large accessibility fonts).
 

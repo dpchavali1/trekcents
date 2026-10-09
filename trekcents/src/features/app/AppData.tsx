@@ -4,6 +4,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { cloudCall, cloudSessionDeps, getCloud } from '../../data/cloud';
+import { reportDiagnostic } from '../../data/diagnostics';
 import { createOutboxSend } from '../../data/expenseTransport';
 import { createGroupActions, type GroupActions } from '../../data/groupActions';
 import { createGroupStore, type GroupStore } from '../../data/groups';
@@ -120,12 +121,12 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
           if (receipts) photoRun = photoRun.then(() => syncReceipts(core.db, { uid, transport: receipts, now: nativeDeps.now, random: Math.random }));
           return photoRun;
         })
-        .catch((e: unknown) => console.warn('[sync]', e))
+        .catch((e: unknown) => reportDiagnostic('sync_failed', e))
         .finally(() => !stopped && changed());
     };
     syncRef.current = run;
 
-    sweepReceiptFiles(core.db, nativeReceiptFiles, nativeDeps.now()).catch((e: unknown) => console.warn('[sweep]', e));
+    sweepReceiptFiles(core.db, nativeReceiptFiles, nativeDeps.now()).catch((e: unknown) => reportDiagnostic('receipt_cleanup_failed', e));
     if (cloud) {
       listenersRef.current = startListeners(cloud.firestore, uid, {
         membership: (g, role, revoked) => core.groups.upsertMembership(uid, g, role, revoked),
@@ -139,8 +140,8 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
         receiptRemoved: (g, id) => core.repo.removeServerReceipt(g, id),
         changed,
         // Access loss shows through the access listener; log the rest.
-        error: (where, e) => {
-          if (e.code !== 'permission-denied') console.warn('[listen]', where, e.code);
+        error: (_where, e) => {
+          if (e.code !== 'permission-denied') reportDiagnostic('listener_failed', e);
         },
       });
     }

@@ -4,6 +4,7 @@
 // eslint rule catches static imports; this also catches require()/import().
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import ts from 'typescript';
 
 const ROOT = join(__dirname, '..');
 
@@ -17,6 +18,21 @@ function sources(dir: string): string[] {
 
 const APP_SOURCES = sources(join(ROOT, 'src'));
 const STORAGE_SDK = /(?:from\s+|require\(\s*|import\(\s*)['"](?:firebase|@firebase)\/storage['"]/;
+
+test('AT-045: V2 runtime logging goes through the privacy-safe diagnostics boundary', () => {
+  const files = ['app', 'components', 'data', 'domain', 'features', 'i18n', 'theme'].flatMap(dir => sources(join(ROOT, 'src', dir)));
+  files.push(...sources(join(ROOT, 'functions/src')));
+  const offenders: string[] = [];
+  for (const file of files.filter(f => !f.endsWith('/data/diagnostics.ts'))) {
+    const ast = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    function visit(node: ts.Node) {
+      if (ts.isCallExpression(node) && /^(?:console|logger)(?:\.|\[)/.test(node.expression.getText(ast))) offenders.push(file);
+      ts.forEachChild(node, visit);
+    }
+    visit(ast);
+  }
+  expect(offenders).toEqual([]);
+});
 
 test('AT-041: no app code loads the Firebase JS Storage SDK', () => {
   const offenders = APP_SOURCES.filter((f) => STORAGE_SDK.test(readFileSync(f, 'utf8')));
