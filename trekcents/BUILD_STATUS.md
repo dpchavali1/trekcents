@@ -1,3 +1,12 @@
+# TrekCents internal Android APK — rebuilt October 9, 2026 (sample trip fixes)
+
+Built from `fcd9328` (branch `fix/review-findings`, same command and production URL). SHA-256 `a3137c994e3c59264a97b1ec6fd0383145afb02be227a49b345fa053cb8e843b`; the bundle contains the production URL and no longer seeds the "Test ·" groups.
+
+- "Try a sample trip locally" shows only when Home has no groups; reopening a removed sample restores it instead of an empty screen.
+- Installed with `adb install -r` on the SM-S948U1 and launched (process running). The new flows have not been exercised on the device.
+
+---- Previous build (kept for history) ----
+
 # TrekCents internal Android APK — rebuilt October 9, 2026 (review fixes)
 
 Built from `c05c019` (branch `fix/review-findings`, same command and production URL). SHA-256 `e6a61fada2f4bac1003ca926f6bddd72434aac32f6a1f471d36a7df1ad3b07de`; the bundle contains the production URL and the new join-confirm screen.
