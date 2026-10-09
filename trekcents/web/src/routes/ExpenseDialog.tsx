@@ -10,6 +10,8 @@ import { newId } from '../groups/api';
 import { createExpense, deleteExpense, updateExpense } from '../groups/mutations';
 import type { GroupSnapshot } from '../groups/store';
 import { t } from '../i18n';
+import { ReceiptError, processReceipt, receiptProblemMessage, type Processed } from '../receipts/process';
+import { uploadReceipt } from '../receipts/upload';
 
 const CURRENCIES = [...PINNED_CURRENCIES, ...allCurrencyCodes().filter((c) => !(PINNED_CURRENCIES as readonly string[]).includes(c))];
 
@@ -46,6 +48,8 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [photo, setPhoto] = useState<{ receiptId: string; processed: Processed; name: string } | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   // One operationId per distinct submission: reused on retry (and a double click), renewed when the content changes.
   const op = useRef<string | null>(null);
@@ -57,11 +61,21 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const late = lateInSplit(form, ctx);
   const key = preJoinKey(form, ctx);
 
-  async function run(fn: (operationId: string) => Promise<unknown>, done: string) {
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    setPhotoError(null);
+    try {
+      const processed = await processReceipt(file);
+      // A new photo is a new receipt id; the expense must name it before bytes can be sent.
+      setPhoto({ receiptId: newId(), processed, name: file.name }); op.current = null;
+    } catch (e) { setPhotoError(t(receiptProblemMessage[e instanceof ReceiptError ? e.problem : 'UNREADABLE'])); }
+  }
+
+  async function run(fn: (operationId: string) => Promise<unknown>, done: string, after?: () => void) {
     if (busy) return;
     setBusy(true); setFailure(null);
     op.current ??= newId();
-    try { await fn(op.current); op.current = null; onDone(done); }
+    try { await fn(op.current); op.current = null; after?.(); onDone(done); }
     catch (e) {
       const err = e as ApiError;
       if (err?.code === 'CONFLICT' && err.server) { setConflict(err.server as Conflict); op.current = null; }
@@ -71,12 +85,15 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
 
   function submit(ev: FormEvent, expectedRevision = revision) {
     ev.preventDefault();
-    const r = validateEntry(form, ctx, Date.now());
+    const r = validateEntry(photo ? { ...form, receiptId: photo.receiptId } : form, ctx, Date.now());
     if (!r.ok) { setErrors(r.errors.map((x) => entryErrorMessage(x, ctx))); return; }
     setErrors([]);
+    const expenseId = expense?.expenseId ?? newId();
+    // The upload starts only after the server has the expense naming this receipt; a failed upload never undoes the save.
+    const after = photo ? () => { void uploadReceipt(groupId, expenseId, photo.receiptId, photo.processed); } : undefined;
     void run((operationId) => expense
-      ? updateExpense(operationId, groupId, expectedRevision, { ...r.expense, expenseId: expense.expenseId } as never)
-      : createExpense(operationId, groupId, { ...r.expense, expenseId: newId() } as never), t('Saved'));
+      ? updateExpense(operationId, groupId, expectedRevision, { ...r.expense, expenseId } as never)
+      : createExpense(operationId, groupId, { ...r.expense, expenseId } as never), t('Saved'), after);
   }
 
   const yours = (ev: FormEvent) => { if (conflict) { setRevision(conflict.revision); const c = conflict; setConflict(null); submit(ev, c.revision); } };
@@ -138,6 +155,15 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
             {categories.filter((c) => !c.archived).map((c) => <option key={c.categoryId} value={c.categoryId}>{c.label}</option>)}
           </select>
         </label>
+        <fieldset className="stack">
+          <legend>{t('Receipt photo')}</legend>
+          {photo ? <p>{t('Photo ready: {0}', [photo.name])}</p> : form.receiptId && <p>{t('This expense has a photo.')}</p>}
+          <label className="field">{t('Add or replace photo')}
+            <input type="file" accept="image/*" capture="environment" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+          {photoError && <p role="alert" className="error">{photoError}</p>}
+          {(photo || form.receiptId) && <button type="button" className="btn secondary" onClick={() => { setPhoto(null); patch({ receiptId: null }); }}>{t('Remove photo')}</button>}
+        </fieldset>
         <button className="btn" type="submit" disabled={busy || !!conflict}>{t('Save')}</button>
         <button className="btn secondary" type="button" onClick={onCancel}>{t('Cancel')}</button>
       </form>

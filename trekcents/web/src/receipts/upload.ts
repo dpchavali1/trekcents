@@ -1,0 +1,59 @@
+import type { IssueReceiptUploadResult } from '../../../src/domain/receipts';
+import { call } from '../auth/api';
+import type { Processed } from './process';
+
+export type UploadState = 'UPLOADING' | 'FAILED';
+export interface LocalReceipt { groupId: string; expenseId: string; receiptId: string; processed: Processed; state: UploadState }
+
+// Bytes live in memory only: a reload drops them, and the expense shows "photo unavailable" until a new one is added.
+const items = new Map<string, LocalReceipt>();
+let snapshot: LocalReceipt[] = [];
+const listeners = new Set<() => void>();
+const publish = () => { snapshot = [...items.values()]; listeners.forEach((l) => l()); };
+export const subscribeReceipts = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+export const localReceipts = () => snapshot;
+export const clearLocalReceipts = () => { items.clear(); publish(); };
+
+/** Capability URLs are fetched without cookies or referrer and never stored, logged or put in the DOM. */
+async function put(url: string, headers: Record<string, string>, blob: Blob): Promise<number> {
+  const res = await fetch(url, { method: 'PUT', headers, body: blob, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+  return res.status;
+}
+
+/** Ask the Worker for an upload capability and send the bytes. Returns true once the server has them (or already had them). */
+async function attempt(r: LocalReceipt): Promise<boolean> {
+  const issued = await call<IssueReceiptUploadResult>('v2IssueReceiptUpload', {
+    groupId: r.groupId, expenseId: r.expenseId, receiptId: r.receiptId, sha256: r.processed.sha256, byteSize: r.processed.byteSize,
+  });
+  if (issued.status === 'READY') return true;
+  const status = await put(issued.target.url, issued.target.headers, r.processed.blob);
+  return (status >= 200 && status < 300) || status === 412; // 412: an earlier upload landed; the server's verdict decides
+}
+
+/** Start (or retry) the upload for an already-saved expense. The expense is never rolled back if this fails. */
+export async function uploadReceipt(groupId: string, expenseId: string, receiptId: string, processed: Processed): Promise<boolean> {
+  const r: LocalReceipt = { groupId, expenseId, receiptId, processed, state: 'UPLOADING' };
+  items.set(receiptId, r); publish();
+  let ok = false;
+  try { ok = await attempt(r); } catch { ok = false; }
+  if (ok) items.delete(receiptId); else items.set(receiptId, { ...r, state: 'FAILED' });
+  publish();
+  return ok;
+}
+
+export const retryUpload = (receiptId: string) => {
+  const r = items.get(receiptId);
+  return r ? uploadReceipt(r.groupId, r.expenseId, r.receiptId, r.processed) : Promise.resolve(false);
+};
+export const discardLocalReceipt = (receiptId: string) => { items.delete(receiptId); publish(); };
+
+/**
+ * Fetch a short-lived read capability and the bytes, and hand back an object URL for an <img>.
+ * The caller must revoke it. The capability URL itself never leaves this function.
+ */
+export async function viewReceipt(groupId: string, receiptId: string): Promise<string> {
+  const cap = await call<{ url: string }>('v2GetReceiptUrl', { groupId, receiptId });
+  const res = await fetch(cap.url, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+  if (!res.ok) throw { status: res.status, code: 'RECEIPT_UNAVAILABLE' };
+  return URL.createObjectURL(await res.blob());
+}

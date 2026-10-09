@@ -1,4 +1,4 @@
-import type { CategoryDoc, ExpenseDoc, GroupDoc, ParticipantDoc } from '../../../src/domain/schema';
+import type { CategoryDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc } from '../../../src/domain/schema';
 import { FEED_PAGE_LIMIT, type FeedItem, type FeedPage } from '../../../src/domain/apiContract';
 import { request } from '../auth/api';
 
@@ -15,6 +15,7 @@ export interface GroupSnapshot {
   participants: ParticipantDoc[];
   expenses: ExpenseDoc[]; // live and tombstoned; callers filter
   categories: CategoryDoc[];
+  receipts: ReceiptDoc[]; // metadata only; bytes are fetched on demand
 }
 
 export type FetchPage = (groupId: string, since: number, limit: number) => Promise<FeedPage>;
@@ -34,6 +35,7 @@ export class GroupStore {
   private participants = new Map<string, ParticipantDoc>();
   private expenses = new Map<string, ExpenseDoc>();
   private categories = new Map<string, CategoryDoc>();
+  private receipts = new Map<string, ReceiptDoc>();
   private status: Completeness = 'LOADING';
   private everComplete = false;
   private running: Promise<void> | null = null;
@@ -48,7 +50,7 @@ export class GroupStore {
   private build(): GroupSnapshot {
     return {
       status: this.status, group: this.group, participants: [...this.participants.values()],
-      expenses: [...this.expenses.values()], categories: [...this.categories.values()],
+      expenses: [...this.expenses.values()], categories: [...this.categories.values()], receipts: [...this.receipts.values()],
     };
   }
   private publish() { this.snap = this.build(); this.listeners.forEach((fn) => fn()); }
@@ -59,13 +61,19 @@ export class GroupStore {
       case 'participant': { const d = i.doc as ParticipantDoc; put(this.participants, d.participantId, d); break; }
       case 'expense': { const d = i.doc as ExpenseDoc; put(this.expenses, d.expenseId, d); break; }
       case 'category': { const d = i.doc as CategoryDoc; put(this.categories, d.categoryId, d); break; }
-      default: break; // receipts, overrides and newer entities are not needed to read a group
+      case 'receipt': {
+        // A purged receipt arrives as a removal; otherwise keep the newest revision.
+        if (i.removed) { if (i.id) this.receipts.delete(i.id); }
+        else { const d = i.doc as ReceiptDoc; put(this.receipts, d.receiptId, d); }
+        break;
+      }
+      default: break; // overrides and newer entities are not needed to read a group
     }
   }
 
   private reset() {
     this.cursor = 0; this.group = null;
-    this.participants.clear(); this.expenses.clear(); this.categories.clear();
+    this.participants.clear(); this.expenses.clear(); this.categories.clear(); this.receipts.clear();
   }
 
   /** Loop pages from the cursor until hasMore=false. Returns false if the cursor misbehaved. */

@@ -10,6 +10,8 @@ import { restoreExpense } from '../groups/mutations';
 import { newId } from '../groups/api';
 import { getStore } from '../groups/store';
 import { ExpenseDialog, serverMessage } from './ExpenseDialog';
+import { ExportPanel } from './ExportPanel';
+import { PhotoViewer, ReceiptStatus } from '../receipts/ReceiptStatus';
 import { t, useLanguage } from '../i18n';
 
 const POLL_MS = 5_000;
@@ -70,6 +72,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const [scrollTop, setScrollTop] = useState(0);
   const [role, setRole] = useState<Role | null>(null);
   const [editing, setEditing] = useState<ExpenseDoc | 'new' | null>(null);
+  const [viewing, setViewing] = useState<ExpenseDoc | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const canWrite = role === 'owner' || role === 'editor';
@@ -152,6 +155,8 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             </select>
           </label>
         </div>
+        {viewing && <PhotoViewer key={viewing.receiptId} groupId={groupId} expense={viewing} onClose={() => setViewing(null)} />}
+        <ExportPanel snap={snap} refresh={sync} />
         <p aria-live="polite">{t('{0} expenses', [rows.length])}</p>
         {rows.length > 0 && (
           // Only the rows in view are mounted; the spacer keeps the scroll height of the full list.
@@ -160,7 +165,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             <ul className="list" style={{ height: rows.length * ROW_HEIGHT, position: 'relative' }}>
               {rows.slice(range.start, range.end).map((e, i) => (
                 <li key={e.expenseId} className="vrow" style={{ top: (range.start + i) * ROW_HEIGHT, height: ROW_HEIGHT }}>
-                  <span><strong>{e.description}</strong><br /><small>{e.expenseDate} · {names.get(e.payerParticipantId) ?? ''} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small></span>
+                  <span><strong>{e.description}</strong><br /><small>{e.expenseDate} · {names.get(e.payerParticipantId) ?? ''} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <><br /><ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} /></>}</span>
                   <span>{canWrite && <button type="button" className="btn secondary" aria-label={t('Edit {0}', [e.description])} onClick={() => { setNotice(null); setEditing(e); }}>{t('Edit')}</button>} {money(e.convertedGroupAmountMinor)}{e.originalCurrencyCode !== g.groupCurrencyCode && <><br /><small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small></>}</span>
                 </li>
               ))}
