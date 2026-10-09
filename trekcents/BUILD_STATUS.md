@@ -4,7 +4,7 @@ Built from `c05c019` (branch `fix/review-findings`, same command and production 
 
 - An invite the server can't preview now asks before joining; unknown errors no longer leave Join spinning; archived revoked groups open their options sheet.
 - Production worker deployed with per-attempt receipt keys (version `a91e2617-ac5e-4760-9bd4-2ba016790319`, no migration). Older receipts keep their stored keys.
-- Not yet installed: the SM-S948U1 disconnected from adb before install.
+- Installed with `adb install -r` on the SM-S948U1 and launched (process running). The new flows have not been exercised on the device.
 
 ---- Previous build (kept for history) ----
 
