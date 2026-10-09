@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { Share } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { Body, Button, Notice } from '../../components/ui';
+import { apiBaseUrl } from '../../data/cloud';
 import { cloudErrorMessage } from '../../data/session';
 import { inviteLink } from '../../domain/joinInput';
 import { useAppData } from '../app/AppData';
@@ -21,7 +22,7 @@ export function InviteSheet({ visible, groupId, groupName, onClose }: { visible:
     setFailure(null);
     const r = await app.actions.createInvite(groupId);
     setBusy(false);
-    if (r.ok) setInvite({ link: inviteLink(r.value.token), expiresAt: r.value.expiresAt });
+    if (r.ok) setInvite({ link: inviteLink(r.value.token, apiBaseUrl()), expiresAt: r.value.expiresAt });
     else setFailure(cloudErrorMessage(r.code));
   }
 
