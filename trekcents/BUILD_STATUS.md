@@ -1,3 +1,19 @@
+# TrekCents internal Android APK — rebuilt October 9, 2026 (production cloud, premium UI pass 1)
+
+Built locally from `23f630f` (branch `feat/premium-ui-1`) with Node 22 and Java 17, reusing the existing generated `android/` (no new `expo prebuild`). Installed with `adb install -r` over the existing app on the Samsung SM-S948U1; local data kept.
+
+- SHA-256: `af48a4ace711c264f6b8be9817bbd153f8bf33c475cec23796d6ce00c9b1b3bd`; approximately 64 MB, same package and debug signing key. Not a store build.
+- Cloud: `EXPO_PUBLIC_API_URL=https://trekcents-api.trekcents-contact.workers.dev` (the `production` profile in `eas.json`), confirmed present in the extracted `index.android.bundle`. Groups and expenses created with this build go to **production**, not staging.
+- The production worker answers its root URL with its own JSON 404. Sign-in, group create/join and sync have not been tested on the device, and it is unverified whether the deployed worker version matches this app.
+- Gradle does not track `EXPO_PUBLIC_*` env vars: changing the backend URL leaves `createBundleReleaseJsAndAssets` UP-TO-DATE with the old URL. Rebuild with `--rerun-tasks` and grep the bundle for the URL.
+
+```sh
+EXPO_PUBLIC_API_URL=https://trekcents-api.trekcents-contact.workers.dev \
+  ./gradlew :app:assembleRelease --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --rerun-tasks
+```
+
+---- Previous build (kept for history) ----
+
 # TrekCents internal Android APK — rebuilt October 8, 2026 (with local groups, Settings, app lock)
 
 Rebuilt locally with Node 24 and Java 17 (Java 21 was not installed; Gradle accepted 17) after `expo prebuild`. Installed with `adb install -r` over the existing app on the Samsung SM-S948U1. Build time 2m 9s.
