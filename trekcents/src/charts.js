@@ -11,14 +11,13 @@ export function Donut({ byCat, total, sel, onSelect, cur }) {
   const C = 2 * Math.PI * R;
   const active = CATS.filter((c) => (byCat[c.id] || 0) > 0);
   const gap = active.length > 1 ? 2.4 : 0;
-  let off = 0;
-  const segs = active.map((c) => {
+  const segs = active.reduce((acc, c) => {
     const len = (byCat[c.id] / total) * C;
     const dash = Math.max(len - gap, 0.6);
-    const seg = { c, dash, off: -(off + gap / 2) };
-    off += len;
-    return seg;
-  });
+    acc.list.push({ c, dash, off: -(acc.off + gap / 2) });
+    acc.off += len;
+    return acc;
+  }, { list: [], off: 0 }).list;
   const s = sel ? catOf(sel) : null;
   const amt = s ? byCat[s.id] : total;
   return (

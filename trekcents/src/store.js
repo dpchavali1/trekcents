@@ -13,24 +13,24 @@ export async function loadGroups() {
       raw = await AsyncStorage.getItem(LEGACY_GROUPS);
       if (raw !== null) {
         // Migrated data remains readable even if the new write fails.
-        try { await AsyncStorage.setItem(GROUPS, raw); } catch (e) {}
+        try { await AsyncStorage.setItem(GROUPS, raw); } catch {}
       }
     }
     const list = raw ? JSON.parse(raw) : [];
     return Array.isArray(list) ? list : [];
-  } catch (e) {
+  } catch {
     return [];
   }
 }
 export async function rememberGroup(g) {
   const list = (await loadGroups()).filter((x) => x.code !== g.code);
   list.unshift({ code: g.code, name: g.name, members: g.members, currency: g.currency });
-  try { await AsyncStorage.setItem(GROUPS, JSON.stringify(list)); } catch (e) {}
+  try { await AsyncStorage.setItem(GROUPS, JSON.stringify(list)); } catch {}
   return list;
 }
 export async function forgetGroup(code) {
   const list = (await loadGroups()).filter((x) => x.code !== code);
-  try { await AsyncStorage.setItem(GROUPS, JSON.stringify(list)); } catch (e) {}
+  try { await AsyncStorage.setItem(GROUPS, JSON.stringify(list)); } catch {}
   return list;
 }
 export async function loadPayer(code) {
@@ -39,13 +39,13 @@ export async function loadPayer(code) {
     if (current !== null) return current;
     const legacy = await AsyncStorage.getItem(legacyPayerKey(code));
     if (legacy !== null) {
-      try { await AsyncStorage.setItem(payerKey(code), legacy); } catch (e) {}
+      try { await AsyncStorage.setItem(payerKey(code), legacy); } catch {}
     }
     return legacy;
-  } catch (e) { return null; }
+  } catch { return null; }
 }
 export async function savePayer(code, name) {
-  try { await AsyncStorage.setItem(payerKey(code), name); } catch (e) {}
+  try { await AsyncStorage.setItem(payerKey(code), name); } catch {}
 }
 
 // Group codes skip look-alike characters (0/O, 1/I/L) so they are easy to read out and type.

@@ -66,7 +66,7 @@ export default function InsightsTab({ group, D }) {
 
       <Card>
         <H2>Who paid</H2>
-        {D.total ? <PayerBars members={group.members} paid={D.paid} share={D.share} cur={cur} /> : <Empty>Each person's total paid shows here.</Empty>}
+        {D.total ? <PayerBars members={group.members} paid={D.paid} share={D.share} cur={cur} /> : <Empty>Each person&apos;s total paid shows here.</Empty>}
       </Card>
 
       <Card>

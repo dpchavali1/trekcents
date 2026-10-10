@@ -57,7 +57,7 @@ The installed optional animation libraries were newer than SDK 57’s bundled ve
 - Web unit/component tests: 95 passed, including complete retry payloads, deferred logout responses, cancelled uploads, paginated onboarding, error recovery, and axe checks.
 - Worker tests: 149 passed across 13 suites, including authentication/CSRF, authorization, linking races, receipts, feed pagination, and bounded JSON streams.
 - Type checking: app, web, Worker passed. Web production build passed.
-- Lint: zero errors; 9 warnings, all in legacy code (the unused Home value was removed in the follow-up).
+- Lint: zero errors and zero warnings (the 9 legacy warnings in `store.js`, `charts.js` and `InsightsTab.js` were cleared in a later follow-up).
 - Browser testing: 4 scenarios × 3 engines (Chromium, Firefox, WebKit) = 12 runs passed, covering two-person join/edit/conflict/revocation and 320px light/dark layout, receipt upload/control bounds, and serious/critical axe violations. Logout/Back checks use the updated welcome selector.
 
 Tests are local. Live Google/email delivery, production secrets/configuration, native binaries, real push delivery, device biometrics, and live recovery/deployment behavior were not exercised. Known test-harness console warnings include React act configuration, jsdom canvas, and Worker request-stream diagnostics; test assertions still complete successfully.
