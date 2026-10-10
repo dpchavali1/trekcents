@@ -57,6 +57,8 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   // One operationId per distinct submission: reused on retry (and a double click), renewed when the content changes.
   const op = useRef<string | null>(null);
   const createdExpenseId = useRef<string | null>(null);
+  // A create that answers CONFLICT means an earlier, unacknowledged attempt of this same sheet landed. Later saves update it.
+  const createLanded = useRef(false);
   const submittedAt = useRef(0);
   useEffect(() => heading.current?.focus(), []);
   const patch = (p: Partial<EntryState>) => { op.current = null; setForm((f) => ({ ...f, ...p })); };
@@ -83,7 +85,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
     try { await fn(op.current); op.current = null; after?.(); onDone(done); }
     catch (e) {
       const err = e as ApiError;
-      if (err?.code === 'CONFLICT' && err.server) { setConflict(err.server as Conflict); op.current = null; }
+      if (err?.code === 'CONFLICT' && err.server) { if (!expense) createLanded.current = true; setConflict(err.server as Conflict); op.current = null; }
       else setFailure(err?.code === 'PAYER_BEFORE_JOIN' && err.date ? t('The payer had not joined by {0}.', [err.date]) : serverMessage(e));
     } finally { setBusy(false); }
   }
@@ -97,7 +99,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
     const expenseId = expense?.expenseId ?? (createdExpenseId.current ??= newId());
     // The upload starts only after the server has the expense naming this receipt; a failed upload never undoes the save.
     const after = photo ? () => { void uploadReceipt(groupId, expenseId, photo.receiptId, photo.processed); } : undefined;
-    void run((operationId) => expense
+    void run((operationId) => expense || createLanded.current
       ? updateExpense(operationId, groupId, expectedRevision, { ...r.expense, expenseId } as never)
       : createExpense(operationId, groupId, { ...r.expense, expenseId } as never), t('Saved'), after);
   }

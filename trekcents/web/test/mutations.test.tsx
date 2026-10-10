@@ -108,6 +108,20 @@ describe('expense mutations', () => {
     expect(calls[1].body.operationId).not.toBe(calls[0].body.operationId);
   });
 
+  it('an unacknowledged create that actually landed becomes an update of that expense, not a second create', async () => {
+    const landed = { ...exp1, expenseId: 'ignored', description: 'Dinner', revision: 1 };
+    const calls = mockApi('editor', (_c, n) => n === 1
+      ? json(409, { error: { details: { code: 'CONFLICT', server: { revision: 1, doc: landed } } } })
+      : ok({}));
+    await open(); await fillBasic();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep mine' }));
+    await screen.findByText('Saved');
+    expect(calls[0].name).toBe('v2CreateExpense');
+    expect(calls[1]).toMatchObject({ name: 'v2UpdateExpense', body: { expectedRevision: 1, expense: { expenseId: calls[0].body.expense.expenseId } } });
+  });
+
   it('deletes only after an explicit confirm', async () => {
     const calls = mockApi('editor', () => ok({}));
     await open();
