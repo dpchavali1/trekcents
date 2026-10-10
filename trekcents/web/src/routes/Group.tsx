@@ -38,10 +38,10 @@ function usePolling(sync: () => Promise<void>, enabled: boolean) {
     };
     const now = () => void tick();
     void tick();
-    addEventListener('focus', now); addEventListener('online', now); document.addEventListener('visibilitychange', now);
+    addEventListener('focus', now); addEventListener('online', now); addEventListener(RECEIPT_UPLOADED, now); document.addEventListener('visibilitychange', now);
     return () => {
       stopped = true; clearTimeout(timer);
-      removeEventListener('focus', now); removeEventListener('online', now); document.removeEventListener('visibilitychange', now);
+      removeEventListener('focus', now); removeEventListener('online', now); removeEventListener(RECEIPT_UPLOADED, now); document.removeEventListener('visibilitychange', now);
     };
   }, [sync, enabled]);
 }

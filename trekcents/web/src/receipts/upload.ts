@@ -2,6 +2,9 @@ import type { IssueReceiptUploadResult } from '../../../src/domain/receipts';
 import { call } from '../auth/api';
 import type { Processed } from './process';
 
+/** Fired when the server has the bytes, so open groups re-read receipt status now instead of showing "unavailable" until the next poll. */
+export const RECEIPT_UPLOADED = 'trekcents:receipt-uploaded';
+
 export type UploadState = 'UPLOADING' | 'FAILED';
 export interface LocalReceipt { groupId: string; expenseId: string; receiptId: string; processed: Processed; state: UploadState }
 
@@ -42,7 +45,7 @@ export async function uploadReceipt(groupId: string, expenseId: string, receiptI
   try { ok = await attempt(r); } catch { ok = false; }
   // Logout, discard, or a newer retry owns the entry now. Never resurrect its private bytes.
   if (items.get(receiptId) !== r) return false;
-  if (ok) items.delete(receiptId); else items.set(receiptId, { ...r, state: 'FAILED' });
+  if (ok) { items.delete(receiptId); window.dispatchEvent(new Event(RECEIPT_UPLOADED)); } else items.set(receiptId, { ...r, state: 'FAILED' });
   publish();
   return ok;
 }
