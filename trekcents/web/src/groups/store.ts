@@ -18,9 +18,9 @@ export interface GroupSnapshot {
   receipts: ReceiptDoc[]; // metadata only; bytes are fetched on demand
 }
 
-export type FetchPage = (groupId: string, since: number, limit: number) => Promise<FeedPage>;
-export const fetchPage: FetchPage = (groupId, since, limit) =>
-  request<FeedPage>('GET', `/v1/groups/${encodeURIComponent(groupId)}/changes?since=${since}&limit=${limit}`);
+export type FetchPage = (groupId: string, since: number, limit: number, signal?: AbortSignal) => Promise<FeedPage>;
+export const fetchPage: FetchPage = (groupId, since, limit, signal) =>
+  request<FeedPage>('GET', `/v1/groups/${encodeURIComponent(groupId)}/changes?since=${since}&limit=${limit}`, undefined, signal);
 
 interface Rev { revision: number }
 // An older revision never replaces a newer one, so a replayed page is harmless.
@@ -40,6 +40,7 @@ export class GroupStore {
   private everComplete = false;
   private running: Promise<void> | null = null;
   private disposed = false;
+  private readonly abort = new AbortController();
   private listeners = new Set<() => void>();
   private snap: GroupSnapshot;
 
@@ -49,7 +50,7 @@ export class GroupStore {
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
 
   dispose() {
-    this.disposed = true; this.reset(); this.everComplete = false; this.status = 'LOADING';
+    this.disposed = true; this.abort.abort(); this.reset(); this.everComplete = false; this.status = 'LOADING';
     this.publish(); this.listeners.clear();
   }
 
@@ -86,7 +87,7 @@ export class GroupStore {
   private async drain(): Promise<boolean> {
     for (;;) {
       const since = this.cursor;
-      const page = await this.fetch(this.groupId, since, FEED_PAGE_LIMIT);
+      const page = await this.fetch(this.groupId, since, FEED_PAGE_LIMIT, this.abort.signal);
       if (this.disposed) return false;
       if (page.nextSeq < since) return false; // cursor went backwards: the server's sequence is not ours
       for (const i of page.items) this.apply(i);

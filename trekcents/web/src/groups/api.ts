@@ -10,13 +10,13 @@ interface Feed { items: { entityType: string; doc?: unknown }[]; hasMore?: boole
 export const INVITE_TOKEN = /^[A-Za-z0-9_-]{22}$/;
 export const newId = () => crypto.randomUUID();
 
-const feed = (groupId: string, limit: number, since = 0) => request<Feed>('GET', `/v1/groups/${encodeURIComponent(groupId)}/changes?since=${since}&limit=${limit}`);
+const feed = (groupId: string, limit: number, since = 0, signal?: AbortSignal) => request<Feed>('GET', `/v1/groups/${encodeURIComponent(groupId)}/changes?since=${since}&limit=${limit}`, undefined, signal);
 
 /** A transient read failure must not turn a known group into a missing group. */
-export async function loadGroups(): Promise<GroupSummary[]> {
-  const mine = (await request<MyGroup[]>('GET', '/v1/me/groups')).filter((g) => !g.revoked);
+export async function loadGroups(signal?: AbortSignal): Promise<GroupSummary[]> {
+  const mine = (await request<MyGroup[]>('GET', '/v1/me/groups', undefined, signal)).filter((g) => !g.revoked);
   // The feed always opens with the group doc, so one change row is enough.
-  const docs = await Promise.all(mine.map((g) => feed(g.groupId, 1).then((f) => f.items.find((i) => i.entityType === 'group')?.doc as GroupDoc | undefined).catch((e) => { if (e?.status === 403 || e?.status === 404) return undefined; throw e; })));
+  const docs = await Promise.all(mine.map((g) => feed(g.groupId, 1, 0, signal).then((f) => f.items.find((i) => i.entityType === 'group')?.doc as GroupDoc | undefined).catch((e) => { if (e?.status === 403 || e?.status === 404) return undefined; throw e; })));
   return mine.flatMap((g, i) => (docs[i] ? [{ ...g, group: docs[i]! }] : []));
 }
 
