@@ -9,15 +9,16 @@ import { serverMessage } from './ExpenseDialog';
  * Guided "add people, then invite" controls. Adding a person here only names them for splitting; an invite is what
  * lets a real account see and edit the group. Tokens are shown once and never stored.
  */
-export function Members({ groupId, startDate, people, uid, canWrite, onChanged }: {
-  groupId: string; startDate: string; people: readonly ParticipantDoc[]; uid: string; canWrite: boolean; onChanged: () => void;
+export function Members({ groupId, startDate, people, uid, canWrite, isOwner, onChanged }: {
+  groupId: string; startDate: string; people: readonly ParticipantDoc[]; uid: string; canWrite: boolean; isOwner: boolean; onChanged: () => void;
 }) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [role, setRole] = useState<'editor' | 'viewer'>('editor');
-  const [link, setLink] = useState<string | null>(null);
+  const [link, setLink] = useState<{ url: string; inviteId: string } | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   // One operationId per distinct name, reused on retry so a lost reply cannot add the person twice.
   const addOp = useRef<{ name: string; operationId: string; participantId: string } | null>(null);
   const linked = people.some((p) => p.claimedByUid === uid);
@@ -39,13 +40,25 @@ export function Members({ groupId, startDate, people, uid, canWrite, onChanged }
     if (busy) return;
     setBusy(true); setError(null); setNotice(null);
     try {
-      const r = await call<{ token: string }>('v2CreateInvite', { groupId, role });
-      setLink(`${location.origin}/join/${r.token}`);
+      const r = await call<{ token: string; inviteId: string }>('v2CreateInvite', { groupId, role });
+      setLink({ url: `${location.origin}/join/${r.token}`, inviteId: r.inviteId });
     } catch (e) { setError(serverMessage(e)); } finally { setBusy(false); }
   }
 
   async function copy() {
-    try { await navigator.clipboard.writeText(link!); setNotice(t('Link copied.')); } catch { setNotice(t('Select the link and copy it.')); }
+    try { await navigator.clipboard.writeText(link!.url); setNotice(t('Link copied.')); } catch { setNotice(t('Select the link and copy it.')); }
+  }
+
+  async function turnOff() {
+    if (busy || !link) return;
+    setBusy(true); setError(null); setNotice(null);
+    try { await call('v2RevokeInvite', { groupId, inviteId: link.inviteId }); setLink(null); setNotice(t('The link no longer works.')); } catch (e) { setError(serverMessage(e)); } finally { setBusy(false); }
+  }
+
+  async function remove(targetUid: string) {
+    if (busy) return;
+    setBusy(true); setError(null); setNotice(null);
+    try { await call('v2RevokeAccess', { operationId: newId(), groupId, targetUid }); setRemoving(null); setNotice(t('Access removed.')); onChanged(); } catch (e) { setError(serverMessage(e)); } finally { setBusy(false); }
   }
 
   async function me(participantId: string) {
@@ -85,12 +98,29 @@ export function Members({ groupId, startDate, people, uid, canWrite, onChanged }
             {link && (
               <div className="stack">
                 <p>{t('Share this link. It works for 10 people and expires in 7 days.')}</p>
-                <input readOnly value={link} aria-label={t('Invite link')} onFocus={(e) => e.currentTarget.select()} />
+                <input readOnly value={link.url} aria-label={t('Invite link')} onFocus={(e) => e.currentTarget.select()} />
                 <button type="button" className="btn secondary" onClick={() => void copy()}>{t('Copy link')}</button>
+                <button type="button" className="btn secondary" disabled={busy} onClick={() => void turnOff()}>{t('Turn off this link')}</button>
               </div>
             )}
           </div>
         </>
+      )}
+      {isOwner && people.some((p) => p.claimedByUid && p.claimedByUid !== uid) && (
+        <div className="stack">
+          <h3>{t('Remove access')}</h3>
+          <ul className="list">{people.filter((p) => p.claimedByUid && p.claimedByUid !== uid).map((p) => (
+            <li key={p.participantId}>{p.displayName}{' '}
+              {removing === p.participantId ? (
+                <>
+                  <span>{t('They will no longer see this group. Their past expenses stay.')}</span>{' '}
+                  <button type="button" className="btn" disabled={busy} aria-label={t('Confirm removing {0}', [p.displayName])} onClick={() => void remove(p.claimedByUid!)}>{t('Remove')}</button>{' '}
+                  <button type="button" className="btn secondary" onClick={() => setRemoving(null)}>{t('Cancel')}</button>
+                </>
+              ) : <button type="button" className="btn secondary" aria-label={t('Remove access for {0}', [p.displayName])} onClick={() => setRemoving(p.participantId)}>{t('Remove access')}</button>}
+            </li>
+          ))}</ul>
+        </div>
       )}
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status">{notice}</p>}

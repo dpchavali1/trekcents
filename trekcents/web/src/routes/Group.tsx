@@ -137,7 +137,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 <tbody>{dash.people.map((p) => <tr key={p.participantId}><th scope="row">{p.name}</th><td>{money(p.totals.paidMinor)}</td><td>{money(p.totals.shareMinor)}</td><td>{money(p.totals.balanceMinor)}</td></tr>)}</tbody>
               </table>
             </div>
-            <Members groupId={groupId} startDate={g.accountingStartDate} people={snap.participants} uid={uid} canWrite={canWrite} onChanged={() => { void store.sync().catch(() => undefined); void myRole(groupId).then(setRole, () => undefined); }} />
+            <Members groupId={groupId} startDate={g.accountingStartDate} people={snap.participants} uid={uid} canWrite={canWrite} isOwner={role === 'owner'} onChanged={() => { void store.sync().catch(() => undefined); void myRole(groupId).then(setRole, () => undefined); }} />
             <h2>{t('By category')}</h2>
             <ul className="list">{dash.categories.map((c) => <li key={c.categoryId}>{c.label}: {money(c.minor)}</li>)}</ul>
           </>

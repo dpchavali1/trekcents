@@ -15,12 +15,12 @@ const exp1 = { expenseId: 'e1', description: 'Lunch', expenseDate: '2026-02-01',
 const feed = { items: [{ seq: 1, entityType: 'group', doc: grp }, { seq: 2, entityType: 'participant', doc: person('a', 'u1') }, { seq: 3, entityType: 'participant', doc: person('b') }, { seq: 4, entityType: 'expense', doc: exp1 }, { seq: 5, entityType: 'expense', doc: { ...exp1, expenseId: 'e2', description: 'Taxi', revision: 5, deletedAt: 9 } }], nextSeq: 5, hasMore: false };
 
 type Call = { name: string; body: any };
-function mockApi(role: string, onCall: (c: Call, n: number) => Response | Promise<Response>) {
+function mockApi(role: string, onCall: (c: Call, n: number) => Response | Promise<Response>, theFeed: unknown = feed) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/v1/auth/session') return ok({ uid: 'u1', email: 'a@b.co', csrfToken: 'tok' });
     if (url === '/api/v1/me/groups') return ok([{ groupId: 'g1', role, revoked: false, members: 2 }]);
-    if (url.includes('/changes')) return ok(feed);
+    if (url.includes('/changes')) return ok(theFeed);
     const m = /\/v1\/call\/(\w+)/.exec(url);
     if (m) { const c = { name: m[1], body: JSON.parse(init!.body as string) }; calls.push(c); return onCall(c, calls.length); }
     return json(404, {});
@@ -57,5 +57,33 @@ describe('members panel', () => {
     await open(); await screen.findByText('Lunch');
     expect(screen.queryByRole('button', { name: 'Add person' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Create invite link' })).toBeNull();
+  });
+
+  const twoLinked = { ...feed, items: feed.items.map((i) => (i.entityType === 'participant' && (i.doc as { participantId: string }).participantId === 'b' ? { ...i, doc: person('b', 'u2') } : i)) };
+
+  it('an owner removes access only after confirming; an editor cannot see the control', async () => {
+    const calls = mockApi('owner', () => ok({}), twoLinked);
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove access for B' }));
+    expect(calls).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm removing B' }));
+    expect(await screen.findByText('Access removed.')).toBeInTheDocument();
+    expect(calls[0]).toMatchObject({ name: 'v2RevokeAccess', body: { groupId: 'g1', targetUid: 'u2' } });
+  });
+
+  it('only owners see Remove access', async () => {
+    mockApi('editor', () => ok({}), twoLinked);
+    await open(); await screen.findByText('Lunch');
+    expect(screen.queryByRole('button', { name: /Remove access/ })).toBeNull();
+  });
+
+  it('turns off the invite link just created', async () => {
+    const calls = mockApi('owner', (c) => (c.name === 'v2CreateInvite' ? ok({ token: 'T'.repeat(22), inviteId: 'inv1' }) : ok({})));
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn off this link' }));
+    expect(await screen.findByText('The link no longer works.')).toBeInTheDocument();
+    expect(calls[1]).toMatchObject({ name: 'v2RevokeInvite', body: { groupId: 'g1', inviteId: 'inv1' } });
+    expect(screen.queryByLabelText('Invite link')).toBeNull();
   });
 });
