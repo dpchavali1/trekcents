@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { SessionUnavailable } from '../auth/Unavailable';
 import { Link } from 'react-router';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
 import { useSession } from '../auth/session';
@@ -95,6 +96,7 @@ function HomeView() {
   }, [signedIn, reload]);
 
   if (state.status === 'loading') return <p aria-live="polite">{t('Loading…')}</p>;
+  if (state.status === 'unavailable') return <SessionUnavailable />;
   if (state.status === 'out') {
     return (
       <div className="welcome-layout">

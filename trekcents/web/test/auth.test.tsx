@@ -160,6 +160,17 @@ describe('session lifecycle', () => {
     expect(screen.getByText('Signed in as a@b.co')).toBeInTheDocument();
   });
 
+  it('an unreachable first lookup shows a retry screen, not the sign-in form, and recovers', async () => {
+    let offline = true;
+    mockApi((url) => { if (url === '/api/v1/auth/session') { if (offline) throw new TypeError('offline'); return json(200, sessionBody); } return json(200, { data: [] }); });
+    app('/');
+    expect(await screen.findByText(/Could not reach TrekCents/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /sign in/i })).toBeNull();
+    offline = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Signed in as a@b.co')).toBeInTheDocument();
+  });
+
   it('retains CSRF after an offline refresh so a later sign-out works', async () => {
     let offline = false;
     const fetchMock = mockApi((url) => {

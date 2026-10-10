@@ -3,7 +3,7 @@ import { clearStores } from '../groups/store';
 import { clearLocalReceipts } from '../receipts/upload';
 import { getSession, logoutRequest, setCsrf, type SessionInfo } from './api';
 
-type State = { status: 'loading' } | { status: 'out' } | { status: 'in'; session: SessionInfo };
+type State = { status: 'loading' } | { status: 'out' } | { status: 'unavailable' } | { status: 'in'; session: SessionInfo };
 interface Ctx { state: State; refresh: () => Promise<void>; signOut: () => Promise<void> }
 const SessionContext = createContext<Ctx | null>(null);
 const CHANNEL = 'trekcents-auth';
@@ -32,7 +32,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (current !== generation.current) return;
       // Only a 401 means "signed out"; a network failure must not look like a logout.
       if ((e as { status?: number })?.status === 401) clearLocal();
-      else setState((s) => (s.status === 'loading' ? { status: 'out' } : s));
+      else setState((s) => (s.status === 'loading' || s.status === 'unavailable' ? { status: 'unavailable' } : s));
     }
   }, [clearLocal]);
 

@@ -1,4 +1,5 @@
 import type { ExpenseDoc, Role } from '../../../src/domain/schema';
+import { SessionUnavailable } from '../auth/Unavailable';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router';
 import { BUILT_IN_CATEGORIES } from '../../../src/domain/categories';
@@ -54,6 +55,7 @@ export function Group() {
   const { state } = useSession();
   const uid = state.status === 'in' ? state.session.uid : null;
   if (state.status === 'loading') return <p aria-live="polite">{t('Loading…')}</p>;
+  if (state.status === 'unavailable') return <SessionUnavailable />;
   if (!uid) {
     return (
       <section className="card stack">

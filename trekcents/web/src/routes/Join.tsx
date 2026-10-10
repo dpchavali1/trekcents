@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SessionUnavailable } from '../auth/Unavailable';
 import { Link, useNavigate, useParams } from 'react-router';
 import type { ParticipantDoc } from '../../../src/domain/schema';
 import type { ApiError } from '../auth/api';
@@ -104,6 +105,7 @@ function JoinView({ token }: { token: string }) {
 
   if (invalid) return <Invalid />;
   if (state.status === 'loading') return <Shell><p aria-live="polite">{t('Loading…')}</p></Shell>;
+  if (state.status === 'unavailable') return <Shell><SessionUnavailable /></Shell>;
   if (state.status === 'out') {
     return (
       <Shell>

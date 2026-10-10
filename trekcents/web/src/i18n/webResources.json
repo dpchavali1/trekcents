@@ -686,5 +686,9 @@
   "Turn off link created {0}": {
     "hi": "{0} को बना लिंक बंद करें",
     "te": "{0} న సృష్టించిన లింక్‌ను ఆపండి"
+  },
+  "Could not reach TrekCents. Check your connection and try again.": {
+    "hi": "TrekCents तक नहीं पहुँच सके। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
+    "te": "TrekCents ను చేరుకోలేకపోయాము. మీ కనెక్షన్‌ని తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
   }
 }

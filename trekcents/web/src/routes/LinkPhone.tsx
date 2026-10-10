@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { SessionUnavailable } from '../auth/Unavailable';
 import { Link, Navigate } from 'react-router';
 import { linkPhone, type ApiError } from '../auth/api';
 import { useSession } from '../auth/session';
@@ -15,6 +16,7 @@ export function LinkPhone() {
 
   if (state.status === 'out') return <Navigate to="/sign-in" replace />;
   if (state.status === 'loading') return <p aria-live="polite">{t('Loading…')}</p>;
+  if (state.status === 'unavailable') return <SessionUnavailable />;
 
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
