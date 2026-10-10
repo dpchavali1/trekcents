@@ -9,6 +9,7 @@ import { myRole } from '../groups/api';
 import { restoreExpense } from '../groups/mutations';
 import { newId } from '../groups/api';
 import { getStore } from '../groups/store';
+import { RECEIPT_UPLOADED } from '../receipts/upload';
 import { ExpenseDialog, serverMessage } from './ExpenseDialog';
 import { ExportPanel } from './ExportPanel';
 import { PhotoViewer, ReceiptStatus } from '../receipts/ReceiptStatus';
