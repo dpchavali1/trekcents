@@ -1,13 +1,16 @@
 export interface ApiError { status: number; code: string; server?: { revision: number; doc: unknown }; date?: string }
 export interface SessionInfo { uid: string; email: string | null; csrfToken: string }
 
+// A hung connection must surface as a retryable network failure instead of an endless spinner.
+const REQUEST_TIMEOUT_MS = 20_000;
+
 let csrf: string | null = null;
 export const setCsrf = (t: string | null) => { csrf = t; };
 
 export async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   if (method === 'POST') { headers['Content-Type'] = 'application/json'; if (csrf) headers['X-TrekCents-CSRF'] = csrf; }
-  const res = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), body: body === undefined ? undefined : JSON.stringify(body) });
   const json = await res.json().catch(() => null) as { data?: T; error?: { details?: { code?: string; server?: { revision: number; doc: unknown }; date?: string } } } | null;
   if (!res.ok || !json || json.data === undefined) {
     // A rejected authenticated request means the page must stop showing private data.

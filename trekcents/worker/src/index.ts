@@ -1,6 +1,7 @@
 import { readJson } from './body';
 import { refresh, register } from './auth';
 import { createCategory, setCategoryOverride, updateCategory } from './categories';
+import { cleanupExpiredAuth } from './cleanup';
 import { cleanupReceipts, getReceiptUrl, issueReceiptUpload, readReceipt, uploadReceipt } from './receipts';
 import { getChanges, myGroups } from './feed';
 import { registerPushToken, unregisterPushToken } from './push';
@@ -42,6 +43,7 @@ export default {
   },
   async scheduled(_event, env, ctx) {
     ctx.waitUntil(cleanupReceipts(env, Date.now()).then((r) => log('receipt-cleanup', { ...r }, 'log')));
+    ctx.waitUntil(cleanupExpiredAuth(env.DB, Date.now()).then((r) => log('auth-cleanup', { ...r }, 'log')));
   },
 } satisfies ExportedHandler<Env>;
 

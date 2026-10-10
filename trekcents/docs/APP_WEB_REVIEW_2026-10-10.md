@@ -2,7 +2,7 @@
 
 ## Scope
 
-Reviewed the Expo app, React web app, shared expense calculations/export code, and Cloudflare Worker. Checked authentication, account linking, authorization, sync lifecycle, data deletion, receipt handling, retries, navigation, loading/error states, accessibility, narrow-screen layout, and installed dependencies. Changes are local and uncommitted; no deployment or production database changes were performed.
+Reviewed the Expo app, React web app, shared expense calculations/export code, and Cloudflare Worker. Checked authentication, account linking, authorization, sync lifecycle, data deletion, receipt handling, retries, navigation, loading/error states, accessibility, narrow-screen layout, and installed dependencies. Changes are committed (`ef1b5c9` and the follow-up below); no deployment or production database changes were performed.
 
 ## Issues fixed
 
@@ -41,14 +41,22 @@ The installed optional animation libraries were newer than SDK 57’s bundled ve
 7. **P2 — Accessibility and localization.** Add VoiceOver/TalkBack and physical keyboard testing, large text checks, complete Hindi/Telugu journey testing, translated role labels on web group cards, and safe adaptive row sizing for user font preferences. Automated axe checks cannot verify comprehension or screen-reader behavior.
 8. **P3 — Performance and maintainability.** Measure startup/bundle size and pagination on slow devices/network; profile frequent full participant-feed reads. Resolve the existing legacy lint warnings and the test renderer’s React peer mismatch. Keep modern app/web design components aligned while retaining platform-native navigation.
 
+## Follow-up (same day, re-verified)
+
+- **Expired-row cleanup** (item 6, partly): the daily cron now also deletes expired web sessions, auth flows, email codes, link codes (24 h grace) and stale rate-limit keys (`worker/src/cleanup.ts`, logged as `auth-cleanup`, with a test). Production cron execution, backups and alerting still need checking in the deployment.
+- **Mock auth**: `WEB_AUTH_MODE=mock` appears only in `worker/wrangler.e2e.toml`, not in `wrangler.toml` or the staging env. Still confirm no production secret/var sets it.
+- **Web request timeout** (item 5, partly): API requests abort after 20 s so a hung connection becomes a retryable failure. Navigation cancellation, persisted mutation receipts and upload metadata refresh remain.
+- **Dependency audit** (item 1): the remaining advisory roots are `braces`/`sprintf-js` (via jest tooling), `node-forge` (via `@expo/cli`), `decode-uri-component` (via expo-router's `query-string`) and `uuid` (via `xcode`). All are build or test tooling reached through Expo/Jest; they appear to be build-time only (not traced into the app bundle; confirm with a bundle inspection). The audit's suggested fixes (Expo 44, a major jest bump) are not applied. Re-check after the next Expo SDK patch.
+- Not done, needs product decisions or devices: native account recovery/session management, web participant/invite management, native release and app-switcher privacy verification, accessibility/localization device testing.
+
 ## Verification
 
-- App: 295 tests passed across 40 suites after the dependency correction. The final poller suite also passed with a new background-start regression, bringing the covered app tests to 296.
+- App: 295 tests passed across 40 suites after the dependency correction. Total after the final poller regression: 296 tests.
 - Node tests: 9 passed.
 - Web unit/component tests: 95 passed, including complete retry payloads, deferred logout responses, cancelled uploads, paginated onboarding, error recovery, and axe checks.
 - Worker tests: 149 passed across 13 suites, including authentication/CSRF, authorization, linking races, receipts, feed pagination, and bounded JSON streams.
 - Type checking: app, web, Worker passed. Web production build passed.
-- Lint: zero errors; 10 pre-existing warnings in legacy code and an unused Home value.
-- Browser testing: 12 scenarios passed across Chromium, Firefox, WebKit cover two-person join/edit/conflict/revocation and 320px light/dark layout, receipt upload/control bounds, and serious/critical axe violations. Logout/Back checks use the updated welcome selector.
+- Lint: zero errors; 9 warnings, all in legacy code (the unused Home value was removed in the follow-up).
+- Browser testing: 4 scenarios × 3 engines (Chromium, Firefox, WebKit) = 12 runs passed, covering two-person join/edit/conflict/revocation and 320px light/dark layout, receipt upload/control bounds, and serious/critical axe violations. Logout/Back checks use the updated welcome selector.
 
 Tests are local. Live Google/email delivery, production secrets/configuration, native binaries, real push delivery, device biometrics, and live recovery/deployment behavior were not exercised. Known test-harness console warnings include React act configuration, jsdom canvas, and Worker request-stream diagnostics; test assertions still complete successfully.

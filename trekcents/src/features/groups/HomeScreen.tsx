@@ -33,7 +33,6 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
     ]);
     return [...local, ...account.filter((card) => !local.some((sample) => sample.groupId === card.groupId))];
   }, []);
-  const pending = useLive((a) => (a.uid ? a.repo.pendingOperationCount(a.uid) : Promise.resolve(0)), []);
   const [sampleBusy, setSampleBusy] = useState(false);
   const [sampleError, setSampleError] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
