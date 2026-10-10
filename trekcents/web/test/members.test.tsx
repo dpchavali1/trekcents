@@ -132,6 +132,19 @@ describe('members panel', () => {
     expect(screen.queryByText('Active invite links')).toBeNull();
   });
 
+  it('shows the get-started steps until the first expense exists', async () => {
+    const empty = { ...feed, items: feed.items.filter((i) => i.entityType !== 'expense') };
+    mockApi('owner', () => ok({}), empty);
+    await open();
+    expect(await screen.findByText('Get started')).toBeInTheDocument();
+  });
+
+  it('hides the get-started steps once there is an expense', async () => {
+    mockApi('owner', () => ok({}));
+    await open(); await screen.findByText('Lunch');
+    expect(screen.queryByText('Get started')).toBeNull();
+  });
+
   it('turns off the invite link just created', async () => {
     const calls = mockApi('owner', (c) => (c.name === 'v2CreateInvite' ? ok({ token: 'T'.repeat(22), inviteId: 'inv1' }) : ok({})));
     await open();

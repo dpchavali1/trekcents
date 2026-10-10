@@ -132,6 +132,16 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             {dash.transfers.length === 0 ? <p>{t('Everyone is settled up.')}</p> : (
               <ul className="list">{dash.transfers.map((x) => <li key={x.fromParticipantId + x.toParticipantId}>{t('{0} pays {1} {2}', [names.get(x.fromParticipantId) ?? '', names.get(x.toParticipantId) ?? '', money(x.amountMinor)])}</li>)}</ul>
             )}
+            {canWrite && !snap.expenses.some((e) => !e.deletedAt) && (
+              <section className="stack" aria-labelledby="first-steps">
+                <h2 id="first-steps">{t('Get started')}</h2>
+                <ol className="list">
+                  <li>{snap.participants.length > 1 ? '✓ ' : ''}{t('Add the people on this trip (below).')}</li>
+                  <li>{t('Create an invite link so they can see and add expenses (below).')}</li>
+                  <li>{t('Add the first expense.')}</li>
+                </ol>
+              </section>
+            )}
             <h2>{t('People')}</h2>
             <div className="scroll-x full" tabIndex={0} role="region" aria-label={t('People')}>
               <table>
