@@ -42,7 +42,7 @@ describe('web sign-in', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     const logout = fetchMock.mock.calls.find((c) => c[0] === '/api/v1/auth/logout')!;
     expect((logout[1]!.headers as Record<string, string>)['X-TrekCents-CSRF']).toBe('tok');
-    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Sign in to get started' })).toBeInTheDocument();
   });
 
   it('shows one generic message for a bad code and does not reveal which part failed', async () => {
@@ -111,7 +111,7 @@ describe('session lifecycle', () => {
     expect(screen.getByText('Signed in as a@b.co')).toBeInTheDocument();
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
-    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Sign in to get started' })).toBeInTheDocument();
   });
 
   it('clears private data when an active API request reports an expired session', async () => {
@@ -125,7 +125,7 @@ describe('session lifecycle', () => {
     await screen.findByText('Signed in as a@b.co');
     expired = true;
     window.dispatchEvent(new Event('focus'));
-    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Sign in to get started' })).toBeInTheDocument();
     expect(screen.queryByText('Signed in as a@b.co')).toBeNull();
   });
 
@@ -135,7 +135,7 @@ describe('session lifecycle', () => {
     expect(await screen.findByText('Signed in as a@b.co')).toBeInTheDocument();
     const other = new BroadcastChannel('trekcents-auth');
     other.postMessage({ type: 'logout' });
-    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Sign in to get started' })).toBeInTheDocument();
     other.close();
   });
 
@@ -146,7 +146,7 @@ describe('session lifecycle', () => {
     await screen.findByText('Signed in as a@b.co');
     signedIn = false; // logged out elsewhere while this page sat in the back/forward cache
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Sign in to get started' })).toBeInTheDocument());
   });
 
   it('a network failure does not look like a logout', async () => {

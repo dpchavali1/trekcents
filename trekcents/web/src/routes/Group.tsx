@@ -102,29 +102,33 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
 
   return (
     <div className="stack full">
-      <section className="card stack full">
-        <Link to="/">{t('Back to groups')}</Link>
+      <section className="card stack full group-overview">
+        <Link className="back-link" to="/">← {t('Back to groups')}</Link>
+        <span className="eyebrow">{t('Group overview')}</span>
         <h1>{g.name}</h1>
+        {canWrite && <button type="button" className="btn group-primary-action" onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')} <span aria-hidden="true">＋</span></button>}
         {snap.status === 'PARTIAL' && <p role="status">{t('Loading all expenses… totals appear when everything has loaded.')}</p>}
         {snap.status === 'REFRESHING' && <p role="status">{t('Refreshing…')}</p>}
         {snap.status === 'OFFLINE_STALE' && <p role="status">{t('Could not refresh. Showing what was last loaded.')}</p>}
         {dash === 'ERROR' && <p role="alert" className="error">{t('Could not work out the totals for this group.')}</p>}
         {dash && dash !== 'ERROR' && (
           <>
-            <p><span>{t('Group total')}</span> <strong>{money(dash.totalMinor)}</strong></p>
-            {dash.you
-              ? <p><span>{t('Your position')}</span> <strong>{dash.you.balanceMinor >= 0 ? t('You get back {0}', [money(dash.you.balanceMinor)]) : t('You owe {0}', [money(-dash.you.balanceMinor)])}</strong></p>
-              : <p>{t('Your account is not linked to a person in this group, so no balance is shown.')}</p>}
+            <div className="summary-grid full">
+              <div className="summary-tile"><span>{t('Group total')}</span><strong>{money(dash.totalMinor)}</strong></div>
+              {dash.you
+                ? <div className="summary-tile accent-tile"><span>{t('Your position')}</span><strong>{dash.you.balanceMinor >= 0 ? t('You get back {0}', [money(dash.you.balanceMinor)]) : t('You owe {0}', [money(-dash.you.balanceMinor)])}</strong></div>
+                : <div className="summary-tile"><span>{t('Your position')}</span><p>{t('Your account is not linked to a person in this group, so no balance is shown.')}</p></div>}
+            </div>
             <h2>{t('Settle up')}</h2>
             {dash.transfers.length === 0 ? <p>{t('Everyone is settled up.')}</p> : (
               <ul className="list">{dash.transfers.map((x) => <li key={x.fromParticipantId + x.toParticipantId}>{t('{0} pays {1} {2}', [names.get(x.fromParticipantId) ?? '', names.get(x.toParticipantId) ?? '', money(x.amountMinor)])}</li>)}</ul>
             )}
             <h2>{t('People')}</h2>
             <div className="scroll-x full" tabIndex={0} role="region" aria-label={t('People')}>
-            <table>
-              <thead><tr><th scope="col">{t('Person')}</th><th scope="col">{t('Paid')}</th><th scope="col">{t('Share')}</th><th scope="col">{t('Balance')}</th></tr></thead>
-              <tbody>{dash.people.map((p) => <tr key={p.participantId}><th scope="row">{p.name}</th><td>{money(p.totals.paidMinor)}</td><td>{money(p.totals.shareMinor)}</td><td>{money(p.totals.balanceMinor)}</td></tr>)}</tbody>
-            </table>
+              <table>
+                <thead><tr><th scope="col">{t('Person')}</th><th scope="col">{t('Paid')}</th><th scope="col">{t('Share')}</th><th scope="col">{t('Balance')}</th></tr></thead>
+                <tbody>{dash.people.map((p) => <tr key={p.participantId}><th scope="row">{p.name}</th><td>{money(p.totals.paidMinor)}</td><td>{money(p.totals.shareMinor)}</td><td>{money(p.totals.balanceMinor)}</td></tr>)}</tbody>
+              </table>
             </div>
             <h2>{t('By category')}</h2>
             <ul className="list">{dash.categories.map((c) => <li key={c.categoryId}>{c.label}: {money(c.minor)}</li>)}</ul>
@@ -132,15 +136,16 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         )}
       </section>
 
-      <section className="card stack full" aria-label={t('Expenses')}>
-        <h2>{t('Expenses')}</h2>
+      <section className="card stack full expenses-card" aria-label={t('Expenses')}>
+        <div className="section-heading full">
+          <div><span className="eyebrow">{t('Your activity')}</span><h2>{t('Expenses')}</h2></div>
+        </div>
         {notice && <p role="status">{notice}</p>}
-        {canWrite && <button type="button" className="btn" onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')}</button>}
         {editing !== null && dash !== 'ERROR' && (
           <ExpenseDialog key={editing === 'new' ? 'new' : editing.expenseId + editing.revision} groupId={groupId} snap={snap} uid={uid} expense={editing === 'new' ? null : editing}
             canDelete={canWrite} onDone={finish} onCancel={() => setEditing(null)} />
         )}
-        <div className="stack">
+        <div className="filters full">
           <label className="field">{t('Search')}
             <input type="search" value={filters.text} onChange={(e) => { setFilters({ ...filters, text: e.target.value }); setScrollTop(0); }} />
           </label>

@@ -32,27 +32,36 @@ export function SignIn() {
   const submitCode = (ev: FormEvent) => { ev.preventDefault(); void run(async () => { await verifyEmail(email, code); await refresh(); }); };
 
   return (
-    <section className="card stack">
-      <h1>{t('Sign in')}</h1>
-      {error && <p role="alert" className="error">{error}</p>}
-      {step === 'email' ? (
-        <form className="stack full" onSubmit={sendCode}>
-          <label className="field">{t('Email')}
-            <input type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          </label>
-          <button className="btn" type="submit" disabled={busy}>{t('Email me a code')}</button>
-        </form>
-      ) : (
-        <form className="stack full" onSubmit={submitCode}>
-          <p>{t('We sent a 6-digit code to {0}. It works for 10 minutes.', [email])}</p>
-          <label className="field">{t('6-digit code')}
-            <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
-          </label>
-          <button className="btn" type="submit" disabled={busy || code.length !== 6}>{t('Sign in')}</button>
-          <button className="link" type="button" onClick={() => { setStep('email'); setCode(''); setError(null); }}>{t('Use a different email')}</button>
-        </form>
-      )}
-      <a className="btn secondary" href={googleStartUrl('/sign-in')}>{t('Continue with Google')}</a>
-    </section>
+    <div className="auth-layout">
+      <section className="auth-intro stack">
+        <span className="eyebrow">{t('Shared expenses, made simple')}</span>
+        <h1>{t('A clearer way to share the cost.')}</h1>
+        <p>{t('Your groups, expenses, and balances are ready whenever you are.')}</p>
+      </section>
+      <section className="card stack auth-card">
+        <span className="eyebrow">{t('Welcome back')}</span>
+        <h2>{t('Sign in')}</h2>
+        {error && <p role="alert" className="error">{error}</p>}
+        <a className="btn full" href={googleStartUrl('/sign-in')}>{t('Continue with Google')} <span aria-hidden="true">→</span></a>
+        <div className="auth-divider"><span>{t('or')}</span></div>
+        {step === 'email' ? (
+          <form className="stack full" onSubmit={sendCode}>
+            <label className="field">{t('Email')}
+              <input type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <button className="btn secondary full" type="submit" disabled={busy}>{t('Email me a code')}</button>
+          </form>
+        ) : (
+          <form className="stack full" onSubmit={submitCode}>
+            <p>{t('We sent a 6-digit code to {0}. It works for 10 minutes.', [email])}</p>
+            <label className="field">{t('6-digit code')}
+              <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+            </label>
+            <button className="btn secondary full" type="submit" disabled={busy || code.length !== 6}>{t('Sign in')}</button>
+            <button className="link" type="button" onClick={() => { setStep('email'); setCode(''); setError(null); }}>{t('Use a different email')}</button>
+          </form>
+        )}
+      </section>
+    </div>
   );
 }

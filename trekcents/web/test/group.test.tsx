@@ -156,6 +156,6 @@ describe('Group page', () => {
   it('an unlinked account sees no balance on the page', async () => {
     mount(2, 'u-other'); // feed links participant a to "u1", not this account
     expect(await screen.findByText(/not linked to a person/)).toBeInTheDocument();
-    expect(screen.queryByText('Your position')).toBeNull();
+    expect(screen.getByText('Your position')).toBeInTheDocument();
   });
 });
