@@ -35,7 +35,7 @@ export interface AppData {
   uid: string | null;
   // After a create/join signed this phone in.
   adoptUid(uid: string): void;
-  // After "Reset TrekCents on this phone" deleted the cloud identity: stop syncing as that user.
+  // After "Reset MoniSplit on this phone" deleted the cloud identity: stop syncing as that user.
   dropUid(): void;
   version: number;
   changed(): void;

@@ -59,7 +59,7 @@ export function Dashboard({
         ) : (
           <Body muted>{tr("Everyone is even. Nobody needs to pay anyone.")}</Body>
         )}
-        <Body muted small>{tr("Suggested payments. TrekCents never moves money.")}</Body>
+        <Body muted small>{tr("Suggested payments. MoniSplit never moves money.")}</Body>
       </Collapsible>
 
       <Collapsible title={tr("Paid / Share / Balance")} summary={tr("By person")} testID="section-people">

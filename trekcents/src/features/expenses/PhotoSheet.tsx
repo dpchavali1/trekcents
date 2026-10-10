@@ -41,7 +41,7 @@ export function PhotoSheet({ visible, onClose, onAttached }: { visible: boolean;
       <Button title={tr("Choose from gallery")} tone="secondary" onPress={() => go('library')} busy={busy === 'library'} disabled={busy !== null} />
       {problem === 'denied' ? (
         <Notice tone="warn">
-          <Body small>{tr("Camera access is off for TrekCents. You can turn it on in Settings, or choose a photo from the gallery.")}</Body>
+          <Body small>{tr("Camera access is off for MoniSplit. You can turn it on in Settings, or choose a photo from the gallery.")}</Body>
           <Button title={tr("Open Settings")} tone="secondary" onPress={() => Linking.openSettings()} />
         </Notice>
       ) : problem ? (

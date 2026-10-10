@@ -1,4 +1,4 @@
--- TrekCents D1 schema (docs/CLOUDFLARE_PLAN.md 2.2). Timestamps are epoch millis.
+-- MoniSplit D1 schema (docs/CLOUDFLARE_PLAN.md 2.2). Timestamps are epoch millis.
 CREATE TABLE devices (uid TEXT PRIMARY KEY, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, secret_hash TEXT NOT NULL);
 
 CREATE TABLE groups (

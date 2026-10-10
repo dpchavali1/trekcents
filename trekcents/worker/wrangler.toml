@@ -4,6 +4,16 @@ compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
+# Custom domains (zone monisplit.com lives in this Cloudflare account, so DNS + certs are created on deploy).
+# The Worker serves the web app, /v1/*, /api/* and /join/* all from this one origin.
+routes = [
+  { pattern = "monisplit.com", custom_domain = true },
+  { pattern = "www.monisplit.com", custom_domain = true },
+]
+
+[vars]
+APP_ORIGIN = "https://monisplit.com"
+
 # OWNER: `wrangler d1 create trekcents` then paste the printed database_id here.
 [[d1_databases]]
 binding = "DB"
@@ -35,6 +45,10 @@ run_worker_first = ["/v1/*", "/join/*", "/api/*"]
 [env.staging]
 name = "trekcents-api-staging"
 workers_dev = true
+routes = [{ pattern = "staging.monisplit.com", custom_domain = true }]
+
+[env.staging.vars]
+APP_ORIGIN = "https://staging.monisplit.com"
 
 # OWNER: `wrangler d1 create trekcents-staging` then paste the printed database_id here.
 [[env.staging.d1_databases]]

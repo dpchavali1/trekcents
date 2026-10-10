@@ -193,7 +193,7 @@ export function JoinSheet({
           </>
         }
       >
-        <Body>{tr("This code is from the earlier version of TrekCents. It lets you add and edit expenses, but it never makes you the group’s organizer. Ask the organizer for an invite link if you need more.")}</Body>
+        <Body>{tr("This code is from the earlier version of MoniSplit. It lets you add and edit expenses, but it never makes you the group’s organizer. Ask the organizer for an invite link if you need more.")}</Body>
       </Sheet>
     );
   }
@@ -218,7 +218,7 @@ export function JoinSheet({
           setText(v);
           setError(null);
         }}
-        placeholder="trekcents://join/… or ABCD-1234"
+        placeholder="monisplit://join/… or ABCD-1234"
         autoCapitalize="none"
         autoCorrect={false}
         error={error}

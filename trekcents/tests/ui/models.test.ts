@@ -15,14 +15,14 @@ const TOKEN = 'AbCdEfGhIjKlMnOpQrStUv';
 
 test('invite links are https through the server when it has an https address', () => {
   expect(inviteLink(TOKEN, 'https://api.example')).toBe(`https://api.example/join/${TOKEN}`);
-  expect(inviteLink(TOKEN, 'http://127.0.0.1:8787')).toBe(`trekcents://join/${TOKEN}`);
-  expect(inviteLink(TOKEN, null)).toBe(`trekcents://join/${TOKEN}`);
+  expect(inviteLink(TOKEN, 'http://127.0.0.1:8787')).toBe(`monisplit://join/${TOKEN}`);
+  expect(inviteLink(TOKEN, null)).toBe(`monisplit://join/${TOKEN}`);
 });
 
 describe('join input', () => {
   test.each([
     [inviteLink(TOKEN), { kind: 'invite', token: TOKEN }],
-    [`Join "Goa" on TrekCents: ${inviteLink(TOKEN)} see you!`, { kind: 'invite', token: TOKEN }],
+    [`Join "Goa" on MoniSplit: ${inviteLink(TOKEN)} see you!`, { kind: 'invite', token: TOKEN }],
     [`https://trekcents.app/join/${TOKEN}`, { kind: 'invite', token: TOKEN }],
     [`Join "Goa": ${inviteLink(TOKEN, 'https://api.example')}`, { kind: 'invite', token: TOKEN }],
     [` ${TOKEN} `, { kind: 'invite', token: TOKEN }],
@@ -30,7 +30,7 @@ describe('join input', () => {
     ['ABCD 1234', { kind: 'legacy', code: 'ABCD1234' }],
     ['', { kind: 'invalid' }],
     ['ABC-123', { kind: 'invalid' }],
-    [`trekcents://join/${TOKEN}x`, { kind: 'invalid' }],
+    [`monisplit://join/${TOKEN}x`, { kind: 'invalid' }],
   ])('%j', (text, expected) => {
     expect(parseJoinInput(text)).toEqual(expected);
   });

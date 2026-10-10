@@ -1,5 +1,5 @@
 // Paid / Share / Balance per participant and suggested transfers (spec 5.2, 5.4).
-// TrekCents only suggests payments; it never moves money.
+// MoniSplit only suggests payments; it never moves money.
 import { allocate, type Expense, type Participant } from './allocate';
 import type { LocalDate } from './dates';
 

@@ -1,8 +1,8 @@
-# Privacy Policy for TrekCents
+# Privacy Policy for MoniSplit
 
 Last updated: [DATE]
 
-TrekCents ("the app") is published by [YOUR NAME]. You can reach me at [YOUR EMAIL].
+MoniSplit ("the app") is published by [YOUR NAME]. You can reach me at [YOUR EMAIL].
 
 ## What the app stores
 

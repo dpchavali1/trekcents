@@ -10,7 +10,7 @@ export function Layout() {
       <a className="skip" href="#main">{t('Skip to content')}</a>
       <OfflineBanner />
       <header className="bar">
-        <Link to="/" className="brand">TrekCents</Link>
+        <Link to="/" className="brand">MoniSplit</Link>
         <Preferences />
       </header>
       <main id="main" tabIndex={-1} className="page">

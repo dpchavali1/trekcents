@@ -14,13 +14,13 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://trekcents-api-staging.trekcents-contact.workers.dev"
+        "EXPO_PUBLIC_API_URL": "https://staging.monisplit.com"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://trekcents-api.trekcents-contact.workers.dev"
+        "EXPO_PUBLIC_API_URL": "https://monisplit.com"
       }
     }
   },

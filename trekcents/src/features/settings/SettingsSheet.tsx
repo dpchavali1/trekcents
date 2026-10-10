@@ -65,7 +65,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         ) : null}
 
         <Heading level={3}>{tr("Security")}</Heading>
-        <Body muted>{tr("App lock asks for your fingerprint, face or phone screen lock when TrekCents opens and when you come back after 30 seconds away.")}</Body>
+        <Body muted>{tr("App lock asks for your fingerprint, face or phone screen lock when MoniSplit opens and when you come back after 30 seconds away.")}</Body>
         <Button
           title={lock.enabled ? tr("Turn off app lock") : tr("Turn on app lock")}
           tone="secondary" busy={busy} onPress={() => void toggleLock()} testID="toggle-lock"
@@ -79,13 +79,13 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         <Heading level={3}>{tr("Your data")}</Heading>
         <Body muted>{tr("Trips on this phone can be exported from each trip's share menu. Removing trip data clears every trip from this phone, but this phone stays signed in, so trips you belong to in the cloud can download again.")}</Body>
         <Button title={tr("Remove downloaded trip data")} tone="danger" onPress={() => setConfirmWipe('data')} testID="wipe-data" />
-        <Body muted>{tr("Resetting also signs this phone out of TrekCents for good. Cloud trips can't be reached again from this phone unless someone invites you back.")}</Body>
-        <Button title={tr("Reset TrekCents on this phone")} tone="danger" onPress={() => setConfirmWipe('reset')} testID="reset-app" />
+        <Body muted>{tr("Resetting also signs this phone out of MoniSplit for good. Cloud trips can't be reached again from this phone unless someone invites you back.")}</Body>
+        <Button title={tr("Reset MoniSplit on this phone")} tone="danger" onPress={() => setConfirmWipe('reset')} testID="reset-app" />
       </Sheet>
       <ConfirmSheet
         visible={confirmWipe !== null}
         testID="confirm-wipe"
-        title={confirmWipe === 'reset' ? tr("Reset TrekCents on this phone?") : tr("Remove trip data from this phone?")}
+        title={confirmWipe === 'reset' ? tr("Reset MoniSplit on this phone?") : tr("Remove trip data from this phone?")}
         message={confirmWipe === 'reset'
           ? (pending.value
             ? tr("This deletes every trip and {0} not yet uploaded, and signs this phone out for good. You will lose access to your cloud trips from this phone. It can't be undone.", [plural(pending.value, 'change')])
@@ -93,7 +93,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           : (pending.value
             ? tr("This removes every trip and {0} not yet uploaded from this phone. Cloud trips can download again. It can't be undone.", [plural(pending.value, 'change')])
             : tr("This removes every trip stored on this phone. Cloud trips are not deleted and can download again."))}
-        confirmLabel={confirmWipe === 'reset' ? tr("Reset TrekCents") : tr("Remove trip data")}
+        confirmLabel={confirmWipe === 'reset' ? tr("Reset MoniSplit") : tr("Remove trip data")}
         cancelLabel={tr("Keep my data")}
         busy={busy}
         onConfirm={() => confirmWipe && void wipe(confirmWipe)}

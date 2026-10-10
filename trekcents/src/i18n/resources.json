@@ -123,9 +123,9 @@
     "hi": "व्यक्ति के अनुसार",
     "te": "వ్యక్తి వారీగా"
   },
-  "Camera access is off for TrekCents. You can turn it on in Settings, or choose a photo from the gallery.": {
-    "hi": "TrekCents के लिए कैमरा अनुमति बंद है। सेटिंग में चालू करें या गैलरी से फ़ोटो चुनें।",
-    "te": "TrekCents కెమెరా అనుమతి ఆఫ్‌లో ఉంది. సెట్టింగ్‌లలో ఆన్ చేయండి లేదా గ్యాలరీ నుంచి ఫోటో ఎంచుకోండి."
+  "Camera access is off for MoniSplit. You can turn it on in Settings, or choose a photo from the gallery.": {
+    "hi": "MoniSplit के लिए कैमरा अनुमति बंद है। सेटिंग में चालू करें या गैलरी से फ़ोटो चुनें।",
+    "te": "MoniSplit కెమెరా అనుమతి ఆఫ్‌లో ఉంది. సెట్టింగ్‌లలో ఆన్ చేయండి లేదా గ్యాలరీ నుంచి ఫోటో ఎంచుకోండి."
   },
   "Cancel": {
     "hi": "रद्द करें",
@@ -447,9 +447,9 @@
     "hi": "कोड से जुड़ें",
     "te": "కోడ్‌తో చేరండి"
   },
-  "Join “{0}” on TrekCents to split our expenses: {1}": {
-    "hi": "खर्च बाँटने के लिए TrekCents पर “{0}” से जुड़ें: {1}",
-    "te": "ఖర్చులు పంచుకోవడానికి TrekCentsలో “{0}”లో చేరండి: {1}"
+  "Join “{0}” on MoniSplit to split our expenses: {1}": {
+    "hi": "खर्च बाँटने के लिए MoniSplit पर “{0}” से जुड़ें: {1}",
+    "te": "ఖర్చులు పంచుకోవడానికి MoniSplitలో “{0}”లో చేరండి: {1}"
   },
   "Joining day": {
     "hi": "जुड़ने की तारीख",
@@ -871,9 +871,9 @@
     "hi": "केवल सुझाव; कोई भुगतान नहीं भेजा गया।",
     "te": "సూచన మాత్రమే; చెల్లింపు పంపలేదు."
   },
-  "Suggested payments. TrekCents never moves money.": {
-    "hi": "सुझाए भुगतान। TrekCents पैसे नहीं भेजता।",
-    "te": "సూచించిన చెల్లింపులు. TrekCents డబ్బు బదిలీ చేయదు."
+  "Suggested payments. MoniSplit never moves money.": {
+    "hi": "सुझाए भुगतान। MoniSplit पैसे नहीं भेजता।",
+    "te": "సూచించిన చెల్లింపులు. MoniSplit డబ్బు బదిలీ చేయదు."
   },
   "Suggested transfers": {
     "hi": "सुझाए हस्तांतरण",
@@ -939,9 +939,9 @@
     "hi": "यह बदलाव सिंक नहीं हुआ।",
     "te": "ఈ మార్పు సింక్ కాలేదు."
   },
-  "This code is from the earlier version of TrekCents. It lets you add and edit expenses, but it never makes you the group’s organizer. Ask the organizer for an invite link if you need more.": {
-    "hi": "यह TrekCents के पुराने संस्करण का कोड है। इससे खर्च जोड़ या संपादित कर सकते हैं, पर आयोजक नहीं बनते। अधिक अधिकार के लिए आयोजक से आमंत्रण लिंक माँगें।",
-    "te": "ఇది TrekCents పాత వెర్షన్ కోడ్. ఖర్చులు చేర్చడం, సవరించడం చేయవచ్చు కానీ గ్రూప్ నిర్వాహకుడు కాలేరు. మరిన్ని హక్కుల కోసం నిర్వాహకుడిని ఆహ్వాన లింక్ అడగండి."
+  "This code is from the earlier version of MoniSplit. It lets you add and edit expenses, but it never makes you the group’s organizer. Ask the organizer for an invite link if you need more.": {
+    "hi": "यह MoniSplit के पुराने संस्करण का कोड है। इससे खर्च जोड़ या संपादित कर सकते हैं, पर आयोजक नहीं बनते। अधिक अधिकार के लिए आयोजक से आमंत्रण लिंक माँगें।",
+    "te": "ఇది MoniSplit పాత వెర్షన్ కోడ్. ఖర్చులు చేర్చడం, సవరించడం చేయవచ్చు కానీ గ్రూప్ నిర్వాహకుడు కాలేరు. మరిన్ని హక్కుల కోసం నిర్వాహకుడిని ఆహ్వాన లింక్ అడగండి."
   },
   "This cost is before {0} joined. Include them anyway?": {
     "hi": "यह खर्च {0} के जुड़ने से पहले का है। फिर भी शामिल करें?",
@@ -1375,17 +1375,17 @@
     "hi": "हटाया गया",
     "te": "తొలగించారు"
   },
-  "TrekCents couldn’t open its data": {
-    "hi": "TrekCents अपना डेटा नहीं खोल सका",
-    "te": "TrekCents తన డేటాను తెరవలేకపోయింది"
+  "MoniSplit couldn’t open its data": {
+    "hi": "MoniSplit अपना डेटा नहीं खोल सका",
+    "te": "MoniSplit తన డేటాను తెరవలేకపోయింది"
   },
   "Nothing was deleted. Close the app and open it again.": {
     "hi": "कुछ नहीं मिटा। ऐप बंद करके फिर खोलें।",
     "te": "ఏదీ తొలగించలేదు. యాప్ మూసివేసి మళ్లీ తెరవండి."
   },
-  "Opening TrekCents": {
-    "hi": "TrekCents खुल रहा है",
-    "te": "TrekCents తెరుస్తోంది"
+  "Opening MoniSplit": {
+    "hi": "MoniSplit खुल रहा है",
+    "te": "MoniSplit తెరుస్తోంది"
   },
   "Earlier version": {
     "hi": "पुराना संस्करण",
@@ -1595,9 +1595,9 @@
     "hi": "सुरक्षा",
     "te": "భద్రత"
   },
-  "App lock asks for your fingerprint, face or phone screen lock when TrekCents opens and when you come back after 30 seconds away.": {
-    "hi": "ऐप लॉक चालू होने पर TrekCents खुलते समय और 30 सेकंड बाद लौटने पर आपका फ़िंगरप्रिंट, चेहरा या फ़ोन स्क्रीन लॉक माँगता है।",
-    "te": "యాప్ లాక్ ఉంటే TrekCents తెరిచినప్పుడు, 30 సెకన్ల తర్వాత తిరిగి వచ్చినప్పుడు మీ వేలిముద్ర, ముఖం లేదా ఫోన్ స్క్రీన్ లాక్ అడుగుతుంది."
+  "App lock asks for your fingerprint, face or phone screen lock when MoniSplit opens and when you come back after 30 seconds away.": {
+    "hi": "ऐप लॉक चालू होने पर MoniSplit खुलते समय और 30 सेकंड बाद लौटने पर आपका फ़िंगरप्रिंट, चेहरा या फ़ोन स्क्रीन लॉक माँगता है।",
+    "te": "యాప్ లాక్ ఉంటే MoniSplit తెరిచినప్పుడు, 30 సెకన్ల తర్వాత తిరిగి వచ్చినప్పుడు మీ వేలిముద్ర, ముఖం లేదా ఫోన్ స్క్రీన్ లాక్ అడుగుతుంది."
   },
   "Turn off app lock": {
     "hi": "ऐप लॉक बंद करें",
@@ -1631,13 +1631,13 @@
     "hi": "मेरा डेटा रखें",
     "te": "నా డేటాను ఉంచండి"
   },
-  "Unlock TrekCents": {
-    "hi": "TrekCents अनलॉक करें",
-    "te": "TrekCents అన్‌లాక్ చేయండి"
+  "Unlock MoniSplit": {
+    "hi": "MoniSplit अनलॉक करें",
+    "te": "MoniSplit అన్‌లాక్ చేయండి"
   },
-  "TrekCents is locked": {
-    "hi": "TrekCents लॉक है",
-    "te": "TrekCents లాక్ అయింది"
+  "MoniSplit is locked": {
+    "hi": "MoniSplit लॉक है",
+    "te": "MoniSplit లాక్ అయింది"
   },
   "Unlock with your fingerprint, face or phone screen lock.": {
     "hi": "अपने फ़िंगरप्रिंट, चेहरे या फ़ोन स्क्रीन लॉक से अनलॉक करें।",
@@ -1663,17 +1663,17 @@
     "hi": "डाउनलोड की गई यात्रा का डेटा हटाएँ",
     "te": "డౌన్‌లోడ్ చేసిన ట్రిప్ డేటాను తొలగించండి"
   },
-  "Resetting also signs this phone out of TrekCents for good. Cloud trips can't be reached again from this phone unless someone invites you back.": {
-    "hi": "रीसेट करने से यह फ़ोन TrekCents से हमेशा के लिए साइन-आउट हो जाता है। जब तक कोई आपको दोबारा आमंत्रित न करे, इस फ़ोन से क्लाउड की यात्राओं तक नहीं पहुँचा जा सकेगा।",
-    "te": "రీసెట్ చేస్తే ఈ ఫోన్ TrekCents నుండి శాశ్వతంగా సైన్ అవుట్ అవుతుంది. ఎవరైనా మిమ్మల్ని మళ్లీ ఆహ్వానిస్తే తప్ప, ఈ ఫోన్ నుండి క్లౌడ్ ట్రిప్‌లను చేరుకోలేరు."
+  "Resetting also signs this phone out of MoniSplit for good. Cloud trips can't be reached again from this phone unless someone invites you back.": {
+    "hi": "रीसेट करने से यह फ़ोन MoniSplit से हमेशा के लिए साइन-आउट हो जाता है। जब तक कोई आपको दोबारा आमंत्रित न करे, इस फ़ोन से क्लाउड की यात्राओं तक नहीं पहुँचा जा सकेगा।",
+    "te": "రీసెట్ చేస్తే ఈ ఫోన్ MoniSplit నుండి శాశ్వతంగా సైన్ అవుట్ అవుతుంది. ఎవరైనా మిమ్మల్ని మళ్లీ ఆహ్వానిస్తే తప్ప, ఈ ఫోన్ నుండి క్లౌడ్ ట్రిప్‌లను చేరుకోలేరు."
   },
-  "Reset TrekCents on this phone": {
-    "hi": "इस फ़ोन पर TrekCents रीसेट करें",
-    "te": "ఈ ఫోన్‌లో TrekCents రీసెట్ చేయండి"
+  "Reset MoniSplit on this phone": {
+    "hi": "इस फ़ोन पर MoniSplit रीसेट करें",
+    "te": "ఈ ఫోన్‌లో MoniSplit రీసెట్ చేయండి"
   },
-  "Reset TrekCents on this phone?": {
-    "hi": "इस फ़ोन पर TrekCents रीसेट करें?",
-    "te": "ఈ ఫోన్‌లో TrekCents రీసెట్ చేయాలా?"
+  "Reset MoniSplit on this phone?": {
+    "hi": "इस फ़ोन पर MoniSplit रीसेट करें?",
+    "te": "ఈ ఫోన్‌లో MoniSplit రీసెట్ చేయాలా?"
   },
   "Remove trip data from this phone?": {
     "hi": "इस फ़ोन से यात्रा डेटा हटाएँ?",
@@ -1695,9 +1695,9 @@
     "hi": "यह इस फ़ोन में सहेजी हर यात्रा हटा देता है। क्लाउड यात्राएँ नहीं हटतीं और दोबारा डाउनलोड हो सकती हैं।",
     "te": "ఇది ఈ ఫోన్‌లో నిల్వ ఉన్న ప్రతి ట్రిప్‌ను తొలగిస్తుంది. క్లౌడ్ ట్రిప్‌లు తొలగించబడవు, మళ్లీ డౌన్‌లోడ్ కావచ్చు."
   },
-  "Reset TrekCents": {
-    "hi": "TrekCents रीसेट करें",
-    "te": "TrekCents రీసెట్ చేయండి"
+  "Reset MoniSplit": {
+    "hi": "MoniSplit रीसेट करें",
+    "te": "MoniSplit రీసెట్ చేయండి"
   },
   "Remove trip data": {
     "hi": "यात्रा डेटा हटाएँ",

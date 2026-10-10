@@ -18,11 +18,11 @@ function Boot({ error }: { error: Error | null }) {
     <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: 'center', padding: GUTTER, gap: 12 }}>
       {error ? (
         <>
-          <Heading level={2}>{tr('TrekCents couldn’t open its data')}</Heading>
+          <Heading level={2}>{tr('MoniSplit couldn’t open its data')}</Heading>
           <Body muted>{tr('Nothing was deleted. Close the app and open it again.')}</Body>
         </>
       ) : (
-        <ActivityIndicator color={t.accent} accessibilityLabel={tr('Opening TrekCents')} />
+        <ActivityIndicator color={t.accent} accessibilityLabel={tr('Opening MoniSplit')} />
       )}
     </View>
   );

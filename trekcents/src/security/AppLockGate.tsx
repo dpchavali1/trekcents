@@ -23,7 +23,7 @@ export function AppLockGate({ children, now = Date.now }: { children: ReactNode;
     if (prompting.current) return;
     prompting.current = true;
     try {
-      if (await authenticate(tr("Unlock TrekCents"))) setLocked(false);
+      if (await authenticate(tr("Unlock MoniSplit"))) setLocked(false);
     } finally {
       prompting.current = false;
     }
@@ -77,7 +77,7 @@ export function AppLockGate({ children, now = Date.now }: { children: ReactNode;
         >
           {enabled ? (
             <>
-              <Heading level={2}>{tr("TrekCents is locked")}</Heading>
+              <Heading level={2}>{tr("MoniSplit is locked")}</Heading>
               <Body muted>{tr("Unlock with your fingerprint, face or phone screen lock.")}</Body>
               <Button title={tr("Unlock")} onPress={() => void unlock()} testID="unlock" />
             </>

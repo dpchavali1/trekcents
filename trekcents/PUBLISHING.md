@@ -1,6 +1,6 @@
-# TrekCents: run it, then publish it
+# MoniSplit: run it, then publish it
 
-TrekCents is an Expo (React Native) app for Android and iOS. Groups of friends create a group, share an 8-character code, add expenses (with an optional bill photo from the camera or gallery), and see live charts and who owes whom.
+MoniSplit is an Expo (React Native) app for Android and iOS. Groups of friends create a group, share an 8-character code, add expenses (with an optional bill photo from the camera or gallery), and see live charts and who owes whom.
 
 The Expo source supports both platforms and the automated money/settlement tests pass, but no signed Android or iOS app binary has been built yet. This project has **not** been tested on real phones or submitted to either store, so do step 2 before publishing.
 
@@ -48,11 +48,11 @@ Install **Expo Go** on two phones, scan the QR code, and test this:
 
 Edit `app.json`:
 
-- `name`: the name shown under the icon (TrekCents).
+- `name`: the name shown under the icon (MoniSplit).
 - `ios.bundleIdentifier` and `android.package` are both set to `com.trekcents.app`, the selected production identifier. Confirm it is available to register in Google Play and Apple Developer before publishing. Once your app is published, treat this identifier as permanent.
 - `version`: 1.0.0. Build numbers go up automatically.
 
-The icon and Play Store graphics are in `assets/` and `store-assets/`. The Play feature graphic has been updated for TrekCents; the original multicolour spending-wheel symbol is retained. The iOS icon must be a square PNG with no transparency, which `assets/icon.png` already is.
+The icon and Play Store graphics are in `assets/` and `store-assets/`. The Play feature graphic has been updated for MoniSplit; the original multicolour spending-wheel symbol is retained. The iOS icon must be a square PNG with no transparency, which `assets/icon.png` already is.
 
 ## 4. Build with EAS (cloud builds)
 
@@ -95,14 +95,14 @@ Source: [Google Play testing requirements for new personal accounts](https://sup
 
 ## Store listing copy
 
-- **Name:** TrekCents
+- **Name:** MoniSplit
 - **iOS subtitle (30 characters):** Split trip costs, settle up
 - **Play short description (80 characters):** Track shared trip expenses, see live charts and settle up fairly.
 - **iOS keywords (100 characters):** expense,split,trip,group,bill,budget,travel,share,settle,friends,money
 - **Category:** Finance (secondary: Travel)
 - **Long description:**
 
-> TrekCents keeps everyone's spending in one place on trips, weekends away, shared flats and group outings.
+> MoniSplit keeps everyone's spending in one place on trips, weekends away, shared flats and group outings.
 >
 > Create a group, share its code, and everyone sees the same live list.
 >

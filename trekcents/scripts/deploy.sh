@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Manual deploy of MoniSplit (web app + API, one Cloudflare Worker).
+#
+# Usage:  scripts/deploy.sh staging|production [--skip-checks] [--yes]
+#
+# Steps: checks -> build web -> D1 migrations -> wrangler deploy -> smoke test.
+# Stops on the first failure. Requires: `npx wrangler login` once (or CLOUDFLARE_API_TOKEN set).
+set -euo pipefail
+
+ENV_NAME="${1:-}"; shift || true
+SKIP_CHECKS=0; YES=0
+for a in "$@"; do
+  case "$a" in
+    --skip-checks) SKIP_CHECKS=1 ;;
+    --yes|-y) YES=1 ;;
+    *) echo "unknown option: $a" >&2; exit 2 ;;
+  esac
+done
+
+case "$ENV_NAME" in
+  staging)    URL="https://staging.monisplit.com"; DB="trekcents-staging"; WRANGLER_ENV=(--env staging) ;;
+  production) URL="https://monisplit.com";         DB="trekcents";         WRANGLER_ENV=() ;;
+  *) echo "usage: scripts/deploy.sh staging|production [--skip-checks] [--yes]" >&2; exit 2 ;;
+esac
+
+cd "$(dirname "$0")/.."   # repo's app folder (the one with package.json)
+ROOT="$PWD"
+
+step() { printf '\n==> %s\n' "$*"; }
+
+# --- preflight -------------------------------------------------------------
+step "Preflight ($ENV_NAME -> $URL)"
+BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "Uncommitted changes in tracked files. Commit or stash first." >&2; exit 1
+fi
+if [ "$ENV_NAME" = production ] && [ "$BRANCH" != main ]; then
+  echo "Production deploys must be from 'main' (you are on '$BRANCH')." >&2; exit 1
+fi
+if grep -q 'REPLACE_WITH_STAGING_D1_ID' worker/wrangler.toml && [ "$ENV_NAME" = staging ]; then
+  echo "Staging D1 id not set in worker/wrangler.toml. Run: (cd worker && npx wrangler d1 create trekcents-staging)" >&2; exit 1
+fi
+( cd worker && npx wrangler whoami ) >/dev/null 2>&1 || { echo "Not logged in to Cloudflare. Run: (cd worker && npx wrangler login)" >&2; exit 1; }
+
+if [ "$ENV_NAME" = production ] && [ "$YES" -ne 1 ]; then
+  read -r -p "Deploy $(git rev-parse --short HEAD) ($BRANCH) to PRODUCTION $URL? [y/N] " ans
+  [ "$ans" = y ] || [ "$ans" = Y ] || { echo "Aborted."; exit 1; }
+fi
+
+# --- install + checks ------------------------------------------------------
+step "Install dependencies"
+npm ci --silent
+npm ci --silent --prefix worker
+npm ci --silent --prefix web
+
+if [ "$SKIP_CHECKS" -ne 1 ]; then
+  step "Typecheck + tests"
+  npm run typecheck
+  npm test
+  npm run typecheck --prefix worker
+  npm test --prefix worker
+  npm run typecheck --prefix web
+  npm test --prefix web
+else
+  echo "(checks skipped)"
+fi
+
+# --- build web (served by the Worker as static assets) ---------------------
+step "Build web"
+npm run build --prefix web
+
+# --- database + worker -----------------------------------------------------
+step "Apply D1 migrations to $DB"
+( cd worker && npx wrangler d1 migrations apply "$DB" "${WRANGLER_ENV[@]}" --remote )
+
+step "Deploy Worker"
+( cd worker && npx wrangler deploy "${WRANGLER_ENV[@]}" )
+
+# --- verify ----------------------------------------------------------------
+step "Smoke test $URL"
+# Custom-domain DNS/certs can take a minute on the very first deploy.
+for i in 1 2 3 4 5 6; do
+  if curl -fsS -o /dev/null "$URL/"; then break; fi
+  echo "waiting for $URL ... ($i/6)"; sleep 10
+done
+curl -fsS "$URL/join/AAAAAAAAAAAAAAAAAAAAAA" | grep -q 'MoniSplit' || { echo "join page does not mention MoniSplit" >&2; exit 1; }
+sh "$ROOT/scripts/smoke.sh" "$URL"
+
+step "Done: $URL"

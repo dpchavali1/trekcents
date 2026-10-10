@@ -69,7 +69,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <View style={{ flex: 1 }}>
-            <Heading level={1}>TrekCents</Heading>
+            <Heading level={1}>MoniSplit</Heading>
           </View>
           <IconButton icon="settings" accessibilityLabel={tr("Settings")} onPress={() => setOpen({ kind: 'settings' })} testID="settings" />
         </View>

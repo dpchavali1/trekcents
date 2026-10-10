@@ -1,4 +1,4 @@
-// trekcents://join/<token>: opens Home with the Join sheet filled in, so
+// monisplit://join/<token>: opens Home with the Join sheet filled in, so
 // joining is still an explicit tap (spec 3.4).
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import React from 'react';

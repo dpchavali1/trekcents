@@ -26,7 +26,7 @@ export function InviteSheet({ visible, groupId, groupName, onClose }: { visible:
     else setFailure(cloudErrorMessage(r.code));
   }
 
-  const message = invite ? tr("Join “{0}” on TrekCents to split our expenses: {1}", [groupName, invite.link]) : '';
+  const message = invite ? tr("Join “{0}” on MoniSplit to split our expenses: {1}", [groupName, invite.link]) : '';
   return (
     <Sheet visible={visible} title={tr("Invite people")} onClose={onClose} testID="invite-sheet">
       <Body muted>{tr("Anyone with the link can join as an editor and add expenses until it expires. Share it only with people in this group.")}</Body>

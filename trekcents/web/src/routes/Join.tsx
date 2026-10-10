@@ -71,7 +71,7 @@ export function Join() {
   if (state.status === 'out') {
     return (
       <Shell>
-        <p>{t('You were invited to split expenses on TrekCents. Sign in to see which group it is before you join.')}</p>
+        <p>{t('You were invited to split expenses on MoniSplit. Sign in to see which group it is before you join.')}</p>
         <button type="button" className="btn" onClick={() => { stashInvite(token); navigate('/sign-in'); }}>{t('Sign in to continue')}</button>
       </Shell>
     );

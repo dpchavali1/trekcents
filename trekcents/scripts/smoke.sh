@@ -1,6 +1,6 @@
 #!/bin/sh
 # Smoke test for a deployed Worker: register, createGroup, changes feed.
-# Usage: scripts/smoke.sh https://trekcents-api.<account>.workers.dev
+# Usage: scripts/smoke.sh https://monisplit.com
 set -e
 API="${1:?usage: smoke.sh <worker url>}"
 J='Content-Type: application/json'

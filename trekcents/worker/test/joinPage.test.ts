@@ -11,16 +11,16 @@ describe('GET /join/:token', () => {
     expect(r.headers.get('cache-control')).toBe('no-store');
     expect(r.headers.get('referrer-policy')).toBe('no-referrer');
     const html = await r.text();
-    expect(html).toContain(`trekcents://join/${TOKEN}`);
-    expect(html).toContain(`intent://join/${TOKEN}#Intent;scheme=trekcents;package=com.trekcents.app;end`);
+    expect(html).toContain(`monisplit://join/${TOKEN}`);
+    expect(html).toContain(`intent://join/${TOKEN}#Intent;scheme=monisplit;package=com.trekcents.app;end`);
     expect(html).toContain(`https://api.test/join/${TOKEN}`);
   });
 
-  it('has no automatic redirect, and no browser link until the app origin is configured', async () => {
+  it('has no automatic redirect, and offers a browser link on the configured app origin', async () => {
     const html = await (await SELF.fetch(`https://api.test/join/${TOKEN}`)).text();
     expect(html).not.toContain('location.replace');
-    expect(html).toContain('Open in TrekCents app');
-    expect(html).not.toContain('Open in browser');
+    expect(html).toContain('Open in MoniSplit app');
+    expect(html).toContain(`href="https://monisplit.com/join/${TOKEN}">Open in browser`);
   });
 
   it('refuses anything that is not a token, so nothing else reaches the page', async () => {

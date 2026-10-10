@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "TrekCents",
+    "name": "MoniSplit",
     "slug": "trekcents",
-    "scheme": "trekcents",
+    "scheme": "monisplit",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -31,14 +31,14 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "TrekCents uses Face ID to unlock the app."
+          "faceIDPermission": "MoniSplit uses Face ID to unlock the app."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "TrekCents uses your photos so you can attach a bill to an expense.",
-          "cameraPermission": "TrekCents uses the camera so you can photograph a bill and attach it to an expense.",
+          "photosPermission": "MoniSplit uses your photos so you can attach a bill to an expense.",
+          "cameraPermission": "MoniSplit uses the camera so you can photograph a bill and attach it to an expense.",
           "microphonePermission": false
         }
       ],

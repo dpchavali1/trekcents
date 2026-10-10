@@ -4,11 +4,11 @@ import { readFile } from 'node:fs/promises';
 
 const json = async (relative) => JSON.parse(await readFile(new URL(relative, import.meta.url), 'utf8'));
 
-test('TrekCents app metadata matches on Android and iOS', async () => {
+test('MoniSplit app metadata matches on Android and iOS', async () => {
   const app = (await json('../app.json')).expo;
   const pkg = await json('../package.json');
   const lock = await json('../package-lock.json');
-  assert.equal(app.name, 'TrekCents');
+  assert.equal(app.name, 'MoniSplit');
   assert.equal(app.slug, 'trekcents');
   assert.equal(app.android.package, 'com.trekcents.app');
   assert.equal(app.ios.bundleIdentifier, 'com.trekcents.app');
