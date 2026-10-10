@@ -1,0 +1,158 @@
+// Account linking (docs/ACCOUNT_LINKING_PLAN.md): a phone shows a short-lived code, the signed-in web session redeems it
+// and from then on acts as the phone's uid. Owner decisions: merge the web-only uid's groups; one phone per web account.
+import { env, SELF } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import { outbox } from '../src/webauth/email';
+
+const ORIGIN = 'https://app.test';
+let n = Math.floor(Math.random() * 1e7);
+const next = () => ++n;
+const ipOf = () => `10.${(next() >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`;
+const pair = (c: string) => c.split(';')[0];
+
+interface Phone { uid: string; token: string; ip: string }
+async function phone(): Promise<Phone> {
+  const ip = ipOf();
+  const r = await SELF.fetch('https://api.test/v1/auth/register', { method: 'POST', headers: { 'CF-Connecting-IP': ip }, body: '{}' });
+  const d = ((await r.json()) as any).data;
+  return { uid: d.uid, token: d.accessToken, ip };
+}
+async function phoneCall(p: Phone, name: string, body: unknown) {
+  const r = await SELF.fetch(`https://api.test/v1/call/${name}`, { method: 'POST', headers: { Authorization: `Bearer ${p.token}`, 'CF-Connecting-IP': p.ip }, body: JSON.stringify(body) });
+  const j = (await r.json()) as any;
+  return { status: r.status, data: j.data, code: j.error?.details?.code };
+}
+const group = (id: string) => ({
+  operationId: `op-${next()}`, groupId: id, name: 'Goa', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-11-01',
+  participants: [{ participantId: 'pA', displayName: 'Asha' }, { participantId: 'pB', displayName: 'Bala' }], creatorParticipantId: 'pA',
+});
+
+interface Web { cookie: string; csrf: string; uid: string; ip: string }
+async function webUser(): Promise<Web> {
+  const ip = ipOf(); const email = `link${next()}@example.test`;
+  await SELF.fetch(`${ORIGIN}/api/v1/auth/email/start`, { method: 'POST', headers: { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+  const code = outbox.filter((m) => m.to === email).at(-1)!.code;
+  const res = await SELF.fetch(`${ORIGIN}/api/v1/auth/email/verify`, { method: 'POST', headers: { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, code }) });
+  const d = ((await res.json()) as any).data;
+  return { cookie: pair(res.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!), csrf: d.csrfToken, uid: d.uid, ip };
+}
+function webApi(w: Web, method: string, path: string, body?: unknown, o: { csrf?: string | null } = {}) {
+  const h: Record<string, string> = { 'CF-Connecting-IP': w.ip, Cookie: w.cookie };
+  if (method !== 'GET') { h.Origin = ORIGIN; h['Content-Type'] = 'application/json'; }
+  if (o.csrf !== null) h['X-TrekCents-CSRF'] = o.csrf ?? w.csrf;
+  return SELF.fetch(`${ORIGIN}${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+}
+const link = async (w: Web, code: string) => {
+  const r = await webApi(w, 'POST', '/api/v1/auth/link', { code });
+  const j = (await r.json()) as any;
+  return { status: r.status, data: j.data, code: j.error?.details?.code };
+};
+const mintCode = async (p: Phone) => (await phoneCall(p, 'v2CreateWebLinkCode', {})).data.code as string;
+const groupsOf = async (w: Web) => JSON.stringify(((await (await webApi(w, 'GET', '/api/v1/me/groups')).json()) as any).data);
+
+describe('v2CreateWebLinkCode', () => {
+  it('returns an 8-digit code that expires in about five minutes', async () => {
+    const p = await phone();
+    const r = await phoneCall(p, 'v2CreateWebLinkCode', {});
+    expect(r.status).toBe(200);
+    expect(r.data.code).toMatch(/^\d{8}$/);
+    expect(r.data.expiresAt - Date.now()).toBeGreaterThan(4 * 60_000);
+    expect(r.data.expiresAt - Date.now()).toBeLessThanOrEqual(5 * 60_000);
+  });
+
+  it('never stores the code itself', async () => {
+    const p = await phone();
+    const code = await mintCode(p);
+    const rows = await env.DB.prepare('SELECT * FROM link_codes WHERE uid = ?').bind(p.uid).all();
+    expect(rows.results).toHaveLength(1);
+    expect(JSON.stringify(rows.results)).not.toContain(code);
+  });
+});
+
+describe('POST /api/v1/auth/link', () => {
+  it('makes the web session act as the phone uid, so the phone groups appear', async () => {
+    const p = await phone(); const gid = `link-${next()}`;
+    expect((await phoneCall(p, 'v2CreateGroup', group(gid))).status).toBe(200);
+    const w = await webUser();
+    expect(await groupsOf(w)).not.toContain(gid);
+    const r = await link(w, await mintCode(p));
+    expect(r.status).toBe(200);
+    expect(r.data.uid).toBe(p.uid);
+    expect(await groupsOf(w)).toContain(gid);
+    const s = ((await (await webApi(w, 'GET', '/api/v1/auth/session')).json()) as any).data;
+    expect(s.uid).toBe(p.uid);
+  });
+
+  it('keeps groups the web-only uid already had (merge)', async () => {
+    const p = await phone(); const w = await webUser(); const webGid = `weblink-${next()}`;
+    // The web uid creates a group through its own session before linking.
+    const created = await webApi(w, 'POST', '/api/v1/call/v2CreateGroup', group(webGid));
+    expect(created.status).toBe(200);
+    expect((await link(w, await mintCode(p))).status).toBe(200);
+    expect(await groupsOf(w)).toContain(webGid);
+  });
+
+  it('copes with a group both identities already belong to', async () => {
+    const p = await phone(); const w = await webUser(); const gid = `both-${next()}`;
+    expect((await phoneCall(p, 'v2CreateGroup', group(gid))).status).toBe(200);
+    const inv = (await phoneCall(p, 'v2CreateInvite', { operationId: `op-${next()}`, groupId: gid, role: 'member', maxUses: 1, expiresInHours: 1 })).data;
+    const token = inv?.token ?? inv?.inviteToken;
+    if (token) await webApi(w, 'POST', '/api/v1/call/v2RedeemInvite', { operationId: `op-${next()}`, token, participantId: 'pB' });
+    expect((await link(w, await mintCode(p))).status).toBe(200);
+    expect(await groupsOf(w)).toContain(gid);
+  });
+
+  it('accepts a code only once', async () => {
+    const p = await phone(); const code = await mintCode(p);
+    expect((await link(await webUser(), code)).status).toBe(200);
+    const again = await link(await webUser(), code);
+    expect(again.status).not.toBe(200);
+    expect(again.code).toBe('LINK_CODE_INVALID');
+  });
+
+  it('refuses an expired code with the same answer as a wrong one', async () => {
+    const p = await phone(); const code = await mintCode(p);
+    await env.DB.prepare('UPDATE link_codes SET expires_at = ? WHERE uid = ?').bind(Date.now() - 1, p.uid).run();
+    const expired = await link(await webUser(), code);
+    const wrong = await link(await webUser(), '00000000');
+    expect(expired.status).toBe(wrong.status);
+    expect(expired.code).toBe('LINK_CODE_INVALID');
+    expect(wrong.code).toBe('LINK_CODE_INVALID');
+  });
+
+  it('refuses a malformed code', async () => {
+    expect((await link(await webUser(), 'abc')).code).toBe('INVALID_ARGUMENT');
+  });
+
+  it('needs the CSRF header like every other web mutation', async () => {
+    const p = await phone(); const w = await webUser();
+    const r = await webApi(w, 'POST', '/api/v1/auth/link', { code: await mintCode(p) }, { csrf: null });
+    expect(r.status).toBe(403);
+  });
+
+  it('needs a web session', async () => {
+    const p = await phone();
+    const r = await SELF.fetch(`${ORIGIN}/api/v1/auth/link`, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ code: await mintCode(p) }) });
+    expect(r.status).toBe(401);
+  });
+
+  it('allows one web account per phone: a second account is refused', async () => {
+    const p = await phone();
+    expect((await link(await webUser(), await mintCode(p))).status).toBe(200);
+    const second = await link(await webUser(), await mintCode(p));
+    expect(second.status).not.toBe(200);
+    expect(second.code).toBe('ALREADY_LINKED');
+  });
+
+  it('is a no-op success when the session is already the phone uid', async () => {
+    const p = await phone(); const w = await webUser();
+    expect((await link(w, await mintCode(p))).status).toBe(200);
+    expect((await link(w, await mintCode(p))).status).toBe(200);
+  });
+
+  it('rate-limits redemption attempts per session', async () => {
+    const w = await webUser(); let last = 0;
+    for (let i = 0; i < 12; i++) last = (await link(w, '00000000')).status;
+    expect(last).toBe(429);
+  });
+});

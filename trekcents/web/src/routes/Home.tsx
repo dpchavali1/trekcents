@@ -108,6 +108,7 @@ export function Home() {
             <ul className="stack full list">{archived.map((g) => <GroupRow key={g.groupId} g={g} />)}</ul>
           </details>
         )}
+        <Link className="btn secondary" to="/link">{t('Link my phone')}</Link>
         <button type="button" className="btn secondary" onClick={() => void signOut()}>{t('Sign out')}</button>
       </section>
       <CreateGroup onCreated={() => void reload()} />

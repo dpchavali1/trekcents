@@ -103,5 +103,9 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return "This photo isn't available yet.";
     case 'PARTICIPANT_CLAIMED':
       return 'Someone else in the group already picked this name.';
+    case 'LINK_CODE_INVALID':
+      return 'That code has expired or was already used. Get a new one on your phone.';
+    case 'ALREADY_LINKED':
+      return 'This phone is already linked to a web account.';
   }
 }

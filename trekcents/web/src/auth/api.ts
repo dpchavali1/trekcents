@@ -19,6 +19,7 @@ export async function request<T>(method: 'GET' | 'POST', path: string, body?: un
 export const getSession = () => request<SessionInfo>('GET', '/v1/auth/session');
 export const startEmail = (email: string) => request<{ sent: true }>('POST', '/v1/auth/email/start', { email });
 export const verifyEmail = (email: string, code: string) => request<{ uid: string; csrfToken: string }>('POST', '/v1/auth/email/verify', { email, code });
+export const linkPhone = (code: string) => request<{ uid: string }>('POST', '/v1/auth/link', { code });
 export const logoutRequest = () => request<{ ok: true }>('POST', '/v1/auth/logout', {});
 export const googleStartUrl = (returnTo: string) => `/api/v1/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`;
 

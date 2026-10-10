@@ -20,6 +20,8 @@ const CODES = [
   'INVITE_INVALID', // unknown, expired, revoked or used up: one answer, nothing leaked
   'RECEIPT_UNAVAILABLE', // no such receipt for this expense, or not READY yet
   'PARTICIPANT_CLAIMED', // "This is me" on a person another live member already is
+  'LINK_CODE_INVALID', // web account linking: unknown, expired or already used code
+  'ALREADY_LINKED', // web account linking: this phone already has a web account
 ] as const;
 
 export type CommandErrorCode = (typeof CODES)[number];

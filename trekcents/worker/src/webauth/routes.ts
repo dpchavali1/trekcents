@@ -3,6 +3,7 @@ import { commandError } from '../errors';
 import { FLOW_COOKIE, SESSION_COOKIE, clearCookie, readCookie, setCookie } from './cookies';
 import { startEmail, verifyEmail } from './email';
 import { finishGoogle, startGoogle } from './google';
+import { redeemWebLink } from './link';
 import { requireMutationGuards } from './principal';
 import { ABSOLUTE_MS, csrfToken, revokeSession, sessionFromRequest } from './session';
 
@@ -45,6 +46,12 @@ export async function webAuthRoute(env: Env, request: Request, url: URL, ip: str
     if (!s) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
     const email = await env.DB.prepare('SELECT normalized_email AS email FROM web_identities WHERE uid = ? ORDER BY last_login_at DESC LIMIT 1').bind(s.uid).first<{ email: string | null }>();
     return Response.json({ data: { uid: s.uid, email: email?.email ?? null, csrfToken: await csrfToken(env, s.sessionId) } });
+  }
+  if (request.method === 'POST' && p === '/v1/auth/link') {
+    const s = await sessionFromRequest(env, request, now);
+    if (!s) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
+    await requireMutationGuards(env, request, s.sessionId);
+    return Response.json({ data: await redeemWebLink(env, s.uid, await readJson(), ip, now) });
   }
   if (request.method === 'POST' && p === '/v1/auth/logout') {
     const s = await sessionFromRequest(env, request, now);

@@ -3,7 +3,8 @@ import React, { useState } from 'react';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { Body, Button, ErrorText, Heading, Notice } from '../../components/ui';
 import { LanguagePicker } from '../../i18n/LanguagePicker';
-import { resetCloudIdentity } from '../../data/cloud';
+import { cloudCall, resetCloudIdentity } from '../../data/cloud';
+import { formatLinkCode, requestWebLinkCode } from '../../data/webLink';
 import { wipeAllData } from '../../data/wipe';
 import { nativeReceiptFiles } from '../../data/receiptFiles';
 import { sweepReceiptFiles } from '../../data/receipts';
@@ -21,6 +22,17 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [lockMessage, setLockMessage] = useState<string | null>(null);
   const [confirmWipe, setConfirmWipe] = useState<'data' | 'reset' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [webCode, setWebCode] = useState<string | null>(null);
+  const [webCodeError, setWebCodeError] = useState<string | null>(null);
+
+  async function showWebCode() {
+    const call = cloudCall();
+    if (!call) return;
+    setBusy(true); setWebCode(null); setWebCodeError(null);
+    try { setWebCode((await requestWebLinkCode(call)).code); }
+    catch { setWebCodeError(tr("Couldn't get a code. Check your connection and try again.")); }
+    finally { setBusy(false); }
+  }
 
   async function toggleLock() {
     setBusy(true); setLockMessage(null);
@@ -62,6 +74,14 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         </Body>
         {pending.value && app.cloudConfigured ? (
           <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice>
+        ) : null}
+
+        {app.cloudConfigured && app.uid ? (
+          <>
+            <Button title={tr("Use MoniSplit on the web")} tone="secondary" busy={busy} onPress={() => void showWebCode()} testID="web-link" />
+            {webCode ? <Notice tone="good">{tr("Enter {0} at monisplit.com/link within 5 minutes.", [formatLinkCode(webCode)])}</Notice> : null}
+            {webCodeError ? <Notice tone="warn">{webCodeError}</Notice> : null}
+          </>
         ) : null}
 
         <Heading level={3}>{tr("Security")}</Heading>

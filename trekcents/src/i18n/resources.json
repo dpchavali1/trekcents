@@ -1607,6 +1607,18 @@
     "hi": "ऐप लॉक चालू करें",
     "te": "యాప్ లాక్ ఆన్ చేయండి"
   },
+  "Use MoniSplit on the web": {
+    "hi": "वेब पर MoniSplit इस्तेमाल करें",
+    "te": "వెబ్‌లో MoniSplit వాడండి"
+  },
+  "Enter {0} at monisplit.com/link within 5 minutes.": {
+    "hi": "5 मिनट के भीतर monisplit.com/link पर {0} दर्ज करें।",
+    "te": "5 నిమిషాల్లో monisplit.com/link వద్ద {0} నమోదు చేయండి."
+  },
+  "Couldn't get a code. Check your connection and try again.": {
+    "hi": "कोड नहीं मिला। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
+    "te": "కోడ్ రాలేదు. మీ కనెక్షన్ చూసి మళ్లీ ప్రయత్నించండి."
+  },
   "App lock is on.": {
     "hi": "ऐप लॉक चालू है।",
     "te": "యాప్ లాక్ ఆన్‌లో ఉంది."
