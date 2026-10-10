@@ -326,6 +326,31 @@ describe('sync worker', () => {
     expect(server.calls).toHaveLength(0);
   });
 
+  test('pausing drains the current ACK and leaves later operations queued', async () => {
+    const { db, repo, server, opts } = await setup();
+    await repo.addExpense(U1, expenseInput('e1', 100), 'op1');
+    await repo.addExpense(U1, expenseInput('e2', 200), 'op2');
+    let active = true;
+    let started!: () => void;
+    const sending = new Promise<void>((r) => { started = r; });
+    let release!: () => void;
+    const wait = new Promise<void>((r) => { release = r; });
+    const worker = createSyncWorker(db, { ...opts(), send: async (op) => { started(); await wait; return server.send(op); } }, () => active);
+    const pass = worker.trigger();
+    await sending;
+    active = false;
+    void worker.trigger(); // even a queued rerun must remain paused
+    let drained = false;
+    const settled = worker.settled().then(() => { drained = true; });
+    await Promise.resolve(); expect(drained).toBe(false);
+    release(); await pass; await settled;
+    expect(server.calls.map((op) => op.entityId)).toEqual(['e1']);
+    active = true;
+    await worker.trigger();
+    expect(server.calls.map((op) => op.entityId)).toEqual(['e1', 'e2']);
+    db.kill();
+  });
+
   test('single-flight worker coalesces triggers', async () => {
     const { db, repo, server, opts } = await setup();
     await repo.addExpense(U1, expenseInput('e1', 10000), 'op1');

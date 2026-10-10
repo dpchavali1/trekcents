@@ -41,6 +41,8 @@ export interface AppData {
   changed(): void;
   // Run the outbox and photo queues now (after a save, on foreground).
   sync(): void;
+  // Stop new sync work and wait for existing writes before deleting local data.
+  withSyncPaused<T>(task: () => Promise<T>): Promise<T>;
   // The group screen being viewed polls fast; null (Home) goes back to the idle rate.
   focusGroup(groupId: string | null): void;
   cloudConfigured: boolean;
@@ -57,19 +59,22 @@ export function useAppData(): AppData {
 // Re-runs `load` whenever the data version changes.
 export function useLive<T>(load: (app: AppData) => Promise<T>, deps: readonly unknown[]): { value: T | undefined; error: Error | null } {
   const app = useAppData();
-  const [state, setState] = useState<{ value: T | undefined; error: Error | null }>({ value: undefined, error: null });
+  const keys = [app.db, app.uid, ...deps];
+  const same = (previous: readonly unknown[]) => keys.length === previous.length && keys.every((key, i) => Object.is(key, previous[i]));
+  const [state, setState] = useState<{ keys: readonly unknown[]; value: T | undefined; error: Error | null }>({ keys, value: undefined, error: null });
   useEffect(() => {
     let live = true;
     load(app).then(
-      (value) => live && setState({ value, error: null }),
-      (error: Error) => live && setState((s) => ({ value: s.value, error })),
+      (value) => live && setState({ keys, value, error: null }),
+      (error: Error) => live && setState((s) => ({ keys, value: same(s.keys) ? s.value : undefined, error })),
     );
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [app.version, app.uid, ...deps]);
-  return state;
+  }, [app.db, app.version, app.uid, ...deps]);
+  // Preserve data during ordinary refreshes, but never show a different account or group's previous result.
+  return same(state.keys) ? { value: state.value, error: state.error } : { value: undefined, error: null };
 }
 
 type Boot = { kind: 'loading' } | { kind: 'failed'; error: Error } | { kind: 'ready'; db: SqlDb; uid: string | null };
@@ -117,27 +122,31 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
   }, [joined]);
   const syncRef = useRef<() => void>(() => undefined);
   const listenersRef = useRef<Poller | null>(null);
+  const shutdownRef = useRef<() => Promise<void>>(async () => {});
+  const [syncGeneration, setSyncGeneration] = useState(0);
   useEffect(() => {
     if (!core || !uid) return;
     const call = cloudCall();
     const pollApi = cloudPollApi();
     let stopped = false;
+    let foreground = AppState.currentState === 'active';
+    const active = () => !stopped && foreground;
     const worker = call
-      ? createSyncWorker(core.db, { uid, send: createOutboxSend(call), now: nativeDeps.now, random: Math.random })
+      ? createSyncWorker(core.db, { uid, send: createOutboxSend(call), now: nativeDeps.now, random: Math.random }, active)
       : null;
     const receipts = call ? createReceiptTransport(call, uploadReceiptFile) : null;
     const photoWorker = receipts ? createReceiptWorker(
       core.db, { uid, transport: receipts, now: nativeDeps.now, random: Math.random },
-      (e) => reportDiagnostic('receipt_sync_failed', e), () => !stopped,
+      (e) => reportDiagnostic('receipt_sync_failed', e), active,
     ) : null;
 
     const run = () => {
-      if (stopped || !worker) return;
+      if (!active() || !worker) return;
       worker
         .trigger()
         .then(() => {
           // Photos only upload once their expense is on the server.
-          return photoWorker?.trigger();
+          return active() ? photoWorker?.trigger() : undefined;
         })
         .catch((e: unknown) => reportDiagnostic('sync_failed', e))
         .finally(() => {
@@ -148,7 +157,7 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     };
     syncRef.current = run;
 
-    sweepReceiptFiles(core.db, nativeReceiptFiles, nativeDeps.now()).catch((e: unknown) => reportDiagnostic('receipt_cleanup_failed', e));
+    const sweeping = sweepReceiptFiles(core.db, nativeReceiptFiles, nativeDeps.now()).catch((e: unknown) => reportDiagnostic('receipt_cleanup_failed', e));
     const watch = createMemberWatch(core.db);
     if (pollApi) {
       listenersRef.current = startPoller(pollApi, {
@@ -171,31 +180,40 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
         error: (_where, e) => {
           if (e.code !== 'permission-denied') reportDiagnostic('listener_failed', e);
         },
-      }, createCursorStore(core.db));
+      }, createCursorStore(core.db), undefined, foreground);
     }
+    const poller = listenersRef.current;
+    poller?.setActive(foreground);
     const push = call ? startPushRegistration(call, nativePush, (e) => reportDiagnostic('push_register_failed', e)) : null;
     const stopPush = () => push?.();
     const stopOpen = call ? onNotificationOpen((g) => router.push({ pathname: '/group/[id]', params: { id: g } })) : () => {};
     run();
     const timer = setInterval(run, SYNC_INTERVAL_MS);
     const sub = AppState.addEventListener('change', (s) => {
+      foreground = s === 'active';
       listenersRef.current?.setActive(s === 'active');
       if (s === 'active') {
         run();
         push?.retry();
       }
     });
-    return () => {
+    const stop = () => {
+      if (stopped) return;
       stopped = true;
       clearInterval(timer);
       sub.remove();
       stopPush();
       stopOpen();
-      listenersRef.current?.stop();
+      poller?.stop();
       listenersRef.current = null;
       syncRef.current = () => undefined;
     };
-  }, [core, uid, changed]);
+    shutdownRef.current = async () => {
+      stop();
+      await Promise.allSettled([worker?.settled(), photoWorker?.settled(), poller?.settled(), sweeping]);
+    };
+    return stop;
+  }, [core, uid, changed, syncGeneration]);
 
   // Membership changes (create, join, remove) also re-pick the followed groups.
   const notify = useCallback(() => {
@@ -214,6 +232,11 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     changed();
   }, [changed]);
   const sync = useCallback(() => syncRef.current(), []);
+  const withSyncPaused = useCallback(async <T,>(task: () => Promise<T>): Promise<T> => {
+    await shutdownRef.current();
+    try { return await task(); }
+    finally { setSyncGeneration((v) => v + 1); }
+  }, []);
   const focusGroup = useCallback((g: string | null) => listenersRef.current?.setFocus(g), []);
 
   const value = useMemo<AppData | null>(
@@ -227,10 +250,11 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
         version,
         changed: notify,
         sync,
+        withSyncPaused,
         focusGroup,
         cloudConfigured: getCloud() !== null,
       },
-    [core, uid, version, adoptUid, dropUid, notify, sync, focusGroup],
+    [core, uid, version, adoptUid, dropUid, notify, sync, withSyncPaused, focusGroup],
   );
 
   if (!core) return <>{fallback(boot.kind === 'failed' ? boot.error : null)}</>;

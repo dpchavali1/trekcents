@@ -70,7 +70,7 @@ export async function recoverInterrupted(db: SqlDb, now: number): Promise<number
 
 const entityKey = (r: OutboxRow) => `${r.group_id}\u0000${r.entity_type}\u0000${r.entity_id}`;
 
-export async function syncPass(db: SqlDb, opts: SyncOptions): Promise<PassResult> {
+export async function syncPass(db: SqlDb, opts: SyncOptions, active = () => true): Promise<PassResult> {
   const { uid } = opts;
   if (uid === SAMPLE_UID || uid === LOCAL_UID) return { synced: 0, failed: 0, waiting: 0 };
   await db.withExclusiveTransactionAsync(async (txn) => {
@@ -91,9 +91,11 @@ export async function syncPass(db: SqlDb, opts: SyncOptions): Promise<PassResult
   let offline = false;
 
   for (const snapshot of rows) {
+    if (!active()) break;
     if (isSample(snapshot.group_id)) { result.waiting++; continue; }
     // Re-read: an ACK earlier in this pass may have chained expected_revision.
     const row = await db.getFirstAsync<OutboxRow>('SELECT * FROM sync_outbox WHERE local_sequence = ?', [snapshot.local_sequence]);
+    if (!active()) break;
     if (!row) continue;
     const key = entityKey(row);
     const blocked = blockedEntities.has(key) || (row.entity_type !== 'participant' && blockedGroups.has(row.group_id));
@@ -195,18 +197,19 @@ async function clearOverlayIfSettled(txn: SqlExecutor, row: OutboxRow) {
 
 // Single-flight wrapper: triggers (launch, foreground, reconnect, new save)
 // coalesce into at most one running pass plus one queued rerun.
-export function createSyncWorker(db: SqlDb, opts: SyncOptions) {
+export function createSyncWorker(db: SqlDb, opts: SyncOptions, active = () => true) {
   let running: Promise<PassResult> | null = null;
   let rerun = false;
   async function loop(): Promise<PassResult> {
     let last: PassResult;
     do {
       rerun = false;
-      last = await syncPass(db, opts);
-    } while (rerun);
+      last = active() ? await syncPass(db, opts, active) : { synced: 0, failed: 0, waiting: 0 };
+    } while (rerun && active());
     return last;
   }
   return {
+    settled(): Promise<unknown> { return running ?? Promise.resolve(); },
     trigger(): Promise<PassResult> {
       if (running) {
         rerun = true;

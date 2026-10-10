@@ -44,6 +44,28 @@ describe('GroupStore hydration', () => {
     expect(store.getSnapshot().expenses).toHaveLength(1000);
   });
 
+  it('drops private data and ignores an in-flight response after logout disposal', async () => {
+    const f = feedOf(5);
+    let release!: () => void;
+    const wait = new Promise<void>((r) => { release = r; });
+    const store = new GroupStore('g-private', async (g, s, l) => { await wait; return f(g, s, l); });
+    const pending = store.sync(); store.dispose(); release(); await pending;
+    expect(store.getSnapshot()).toMatchObject({ group: null, participants: [], expenses: [] });
+    await store.sync();
+    expect(f.calls).toHaveLength(1);
+  });
+
+  it('reports an initial error and can recover on retry', async () => {
+    const f = feedOf(5);
+    let fail = true;
+    const store = new GroupStore('g-error', async (g, s, l) => { if (fail) throw { status: 503 }; return f(g, s, l); });
+    await expect(store.sync()).rejects.toBeTruthy();
+    expect(store.getSnapshot().status).toBe('ERROR');
+    fail = false; await store.sync();
+    expect(store.getSnapshot().status).toBe('COMPLETE');
+    expect(store.getSnapshot().expenses).toHaveLength(5);
+  });
+
   it('shows no totals while PARTIAL', async () => {
     const f = feedOf(500);
     let n = 0;

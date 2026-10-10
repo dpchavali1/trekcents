@@ -12,20 +12,20 @@ export function ReceiptStatus({ expense, receipts, canWrite, onView }: { expense
   const local = useSyncExternalStore(subscribeReceipts, localReceipts).find((r) => r.receiptId === expense.receiptId);
   if (!expense.receiptId) return null;
 
-  if (local?.state === 'UPLOADING') return <small role="status">{t('Saved. Photo uploading…')}</small>;
+  if (local?.state === 'UPLOADING') return <small className="receipt-status" role="status">{t('Saved. Photo uploading…')}</small>;
   if (local?.state === 'FAILED') {
     return (
-      <small role="alert">{t('Saved, but the photo did not upload.')}{' '}
+      <small className="receipt-status" role="alert"><span>{t('Saved, but the photo did not upload.')}</span>
         {canWrite && <button type="button" className="btn secondary" onClick={() => void retryUpload(local.receiptId)}>{t('Try the photo again')}</button>}
       </small>
     );
   }
   const doc = receipts.find((r) => r.receiptId === expense.receiptId);
-  if (doc?.status === 'FAILED') return <small>{t('The photo could not be saved. Edit the expense to add it again.')}</small>;
-  if (doc?.status !== 'READY') return <small>{t('Photo unavailable')}</small>;
+  if (doc?.status === 'FAILED') return <small className="receipt-status">{t('The photo could not be saved. Edit the expense to add it again.')}</small>;
+  if (doc?.status !== 'READY') return <small className="receipt-status">{t('Photo unavailable')}</small>;
 
   return (
-    <small>
+    <small className="receipt-status">
       <button type="button" className="btn secondary" aria-label={t('View photo for {0}', [expense.description])} onClick={() => onView(expense)}>{t('View photo')}</button>
     </small>
   );

@@ -53,10 +53,11 @@ export function createReceiptWorker(db: SqlDb, opts: ReceiptSyncOptions, onError
   return {
     trigger(): Promise<void> {
       queue = queue.then(async () => {
-        if (active()) await syncReceipts(db, opts);
+        if (active()) await syncReceipts(db, opts, active);
       }).catch(onError);
       return queue;
     },
+    settled(): Promise<void> { return queue; },
   };
 }
 
@@ -68,11 +69,12 @@ const DUE = `
     AND ((r.state = 'PENDING' AND r.next_attempt_at <= ?) OR (r.state = 'UPLOADED' AND r.updated_at <= ?))
   ORDER BY r.created_at`;
 
-export async function syncReceipts(db: SqlDb, opts: ReceiptSyncOptions): Promise<ReceiptPassResult> {
+export async function syncReceipts(db: SqlDb, opts: ReceiptSyncOptions, active = () => true): Promise<ReceiptPassResult> {
   const result: ReceiptPassResult = { uploaded: 0, ready: 0, failed: 0, waiting: 0 };
   const now = opts.now();
   const rows = await db.getAllAsync<ReceiptLocalRow>(DUE, [opts.uid, now, now - UPLOAD_VERDICT_WAIT_MS]);
   for (const [i, row] of rows.entries()) {
+    if (!active()) { result.waiting += rows.length - i; break; }
     const outcome = await uploadOne(db, row, opts);
     if (outcome === 'offline') {
       result.waiting += rows.length - i; // the rest wait for the next pass

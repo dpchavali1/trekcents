@@ -47,12 +47,14 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   async function wipe(mode: 'data' | 'reset') {
     setBusy(true); setError(null);
     try {
-      await wipeAllData(app.db);
-      await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
-      if (mode === 'reset') {
-        await resetCloudIdentity();
-        app.dropUid();
-      }
+      await app.withSyncPaused(async () => {
+        await wipeAllData(app.db);
+        await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
+        if (mode === 'reset') {
+          await resetCloudIdentity();
+          app.dropUid();
+        }
+      });
       app.changed();
       setConfirmWipe(null);
       onClose();

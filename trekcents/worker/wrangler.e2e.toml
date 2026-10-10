@@ -1,0 +1,30 @@
+# Local browser tests only: no production domains or credentials.
+name = "trekcents-e2e"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+routes = []
+
+[vars]
+WEB_AUTH_MODE = "mock"
+APP_ORIGIN = "https://127.0.0.1:8787"
+JWT_SECRET = "local-e2e-jwt-secret-at-least-32-characters"
+SESSION_SECRET = "local-e2e-session-secret-at-least-32-characters"
+RECEIPT_SECRET = "local-e2e-receipt-secret-at-least-32-characters"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "trekcents-e2e"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "RECEIPTS"
+bucket_name = "trekcents-e2e-receipts"
+
+[assets]
+directory = "../web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/v1/*", "/join/*", "/api/*"]

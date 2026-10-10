@@ -10,6 +10,8 @@ import { AppLockGate, useAppLock } from '../../src/security/AppLockGate';
 import { ThemeProvider } from '../../src/theme';
 
 jest.mock('expo-local-authentication', () => ({
+  SecurityLevel: { NONE: 0, SECRET: 1, BIOMETRIC_STRONG: 3 },
+  getEnrolledLevelAsync: jest.fn(async () => 3),
   hasHardwareAsync: jest.fn(async () => true),
   isEnrolledAsync: jest.fn(async () => true),
   authenticateAsync: jest.fn(async () => ({ success: true })),
@@ -51,7 +53,7 @@ test('a failed confirmation leaves the lock setting unchanged', async () => {
 });
 
 test('no screen lock on the phone: refuses to turn the lock on', async () => {
-  (LocalAuthentication.isEnrolledAsync as jest.Mock).mockResolvedValueOnce(false);
+  (LocalAuthentication.getEnrolledLevelAsync as jest.Mock).mockResolvedValueOnce(0);
   gate();
   await waitFor(() => expect(screen.queryByTestId('lock-screen')).toBeNull());
   await act(async () => { fireEvent.press(screen.getByTestId('toggle')); });
@@ -77,4 +79,25 @@ test('delete all data empties every trip table', async () => {
   expect(await h.app.repo.listExpenses('u1', 'g1')).toEqual([]);
   expect(await h.app.repo.listParticipants('u1', 'g1')).toEqual([]);
   h.db.kill();
+});
+
+test('a PIN-only phone can enable app lock without enrolled biometrics', async () => {
+  (LocalAuthentication.getEnrolledLevelAsync as jest.Mock).mockResolvedValueOnce(1);
+  gate();
+  await waitFor(() => expect(screen.queryByTestId('lock-screen')).toBeNull());
+  await act(async () => { fireEvent.press(screen.getByTestId('toggle')); });
+  expect(screen.getByTestId('toggle').props.children).toBe('on');
+});
+
+test('a failed settings read keeps private screens covered and offers a retry', async () => {
+  await AsyncStorage.setItem('trekcents.appLock.v1', '1');
+  (AsyncStorage.getItem as jest.Mock).mockRejectedValueOnce(new Error('storage unavailable'));
+  auth.mockResolvedValueOnce({ success: false });
+  gate();
+  await waitFor(() => expect(screen.getByTestId('retry-lock')).toBeTruthy());
+  expect(screen.getByTestId('lock-screen')).toBeTruthy();
+  expect(auth).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.press(screen.getByTestId('retry-lock')); });
+  await waitFor(() => expect(auth).toHaveBeenCalledTimes(1));
+  expect(screen.getByTestId('lock-screen')).toBeTruthy();
 });

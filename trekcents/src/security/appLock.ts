@@ -9,7 +9,7 @@ const KEY = 'trekcents.appLock.v1';
 export const RELOCK_AFTER_MS = 30_000;
 
 export async function readLockEnabled(): Promise<boolean> {
-  try { return (await AsyncStorage.getItem(KEY)) === '1'; } catch { return false; }
+  return (await AsyncStorage.getItem(KEY)) === '1';
 }
 export async function writeLockEnabled(on: boolean): Promise<void> {
   if (on) await AsyncStorage.setItem(KEY, '1'); else await AsyncStorage.removeItem(KEY);
@@ -18,7 +18,7 @@ export async function writeLockEnabled(on: boolean): Promise<void> {
 // True when the phone has a biometric or screen lock the app can ask for.
 export async function lockAvailable(): Promise<boolean> {
   try {
-    return (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
+    return (await LocalAuthentication.getEnrolledLevelAsync()) !== LocalAuthentication.SecurityLevel.NONE;
   } catch { return false; }
 }
 

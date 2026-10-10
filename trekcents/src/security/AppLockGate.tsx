@@ -14,6 +14,8 @@ export function AppLockGate({ children, now = Date.now }: { children: ReactNode;
   const t = useTheme();
   const [enabled, setEnabledState] = useState<boolean | null>(null);
   const [locked, setLocked] = useState(true);
+  const [readFailed, setReadFailed] = useState(false);
+  const [readAttempt, setReadAttempt] = useState(0);
   const leftAt = useRef<number | null>(null);
   // The system prompt itself backgrounds the app; that must not re-lock it.
   const prompting = useRef(false);
@@ -36,9 +38,9 @@ export function AppLockGate({ children, now = Date.now }: { children: ReactNode;
       enabledRef.current = on;
       setEnabledState(on);
       if (on) void unlock(); else setLocked(false);
-    });
+    }).catch(() => { if (live) setReadFailed(true); });
     return () => { live = false; };
-  }, [unlock]);
+  }, [unlock, readAttempt]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
@@ -75,7 +77,12 @@ export function AppLockGate({ children, now = Date.now }: { children: ReactNode;
           testID="lock-screen"
           style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: t.bg, justifyContent: 'center', padding: GUTTER, gap: 12 }}
         >
-          {enabled ? (
+          {readFailed ? (
+            <>
+              <Body>{tr("Something went wrong. Please try again.")}</Body>
+              <Button title={tr("Try again")} onPress={() => { setReadFailed(false); setReadAttempt((n) => n + 1); }} testID="retry-lock" />
+            </>
+          ) : enabled ? (
             <>
               <Heading level={2}>{tr("MoniSplit is locked")}</Heading>
               <Body muted>{tr("Unlock with your fingerprint, face or phone screen lock.")}</Body>

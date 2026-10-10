@@ -25,6 +25,7 @@ async function attempt(r: LocalReceipt): Promise<boolean> {
   const issued = await call<IssueReceiptUploadResult>('v2IssueReceiptUpload', {
     groupId: r.groupId, expenseId: r.expenseId, receiptId: r.receiptId, sha256: r.processed.sha256, byteSize: r.processed.byteSize,
   });
+  if (items.get(r.receiptId) !== r) return false;
   if (issued.status === 'READY') return true;
   const status = await put(issued.target.url, issued.target.headers, r.processed.blob);
   return (status >= 200 && status < 300) || status === 412; // 412: an earlier upload landed; the server's verdict decides
@@ -36,6 +37,8 @@ export async function uploadReceipt(groupId: string, expenseId: string, receiptI
   items.set(receiptId, r); publish();
   let ok = false;
   try { ok = await attempt(r); } catch { ok = false; }
+  // Logout, discard, or a newer retry owns the entry now. Never resurrect its private bytes.
+  if (items.get(receiptId) !== r) return false;
   if (ok) items.delete(receiptId); else items.set(receiptId, { ...r, state: 'FAILED' });
   publish();
   return ok;

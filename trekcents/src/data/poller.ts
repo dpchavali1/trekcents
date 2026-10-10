@@ -14,6 +14,8 @@ export interface PollTiming { focusedMs: number; idleMs: number }
 export const DEFAULT_TIMING: PollTiming = { focusedMs: 5_000, idleMs: 30_000 };
 
 export interface Poller extends Listeners {
+  // Resolves after the current pass has finished, including a database write already started.
+  settled(): Promise<void>;
   // Poll everything now (after the outbox acked a write, or AppState became active).
   poll(): void;
   // false while the app is backgrounded: cancels the timer and issues no requests.
@@ -29,10 +31,13 @@ type MineRow = Omit<MyGroupRow, 'members'> & { members?: number };
 const QUIET = new Set(['network-error', 'timeout', 'unavailable']);
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 
-export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorStore, timing: PollTiming = DEFAULT_TIMING): Poller {
-  let stopped = false, active = true, focus: string | null = null;
+export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorStore, timing: PollTiming = DEFAULT_TIMING, initialActive = true): Poller {
+  let stopped = false, active = initialActive, focus: string | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running = false, again = false, lastFull = 0;
+  let generation = 0;
+  const waiting = new Set<() => void>();
+  const live = (current: number) => !stopped && active && current === generation;
   const seen = new Map<string, string>(); // membership as last stored, so an unchanged poll doesn't re-render
 
   const clear = () => { if (timer) clearTimeout(timer); timer = null; };
@@ -54,42 +59,55 @@ export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorSto
     }
   }
 
-  async function pollGroup(groupId: string): Promise<boolean> {
+  async function pollGroup(groupId: string, current: number): Promise<boolean> {
     let touched = false;
     for (;;) {
       const since = await cursors.get(groupId);
+      if (!live(current)) return false;
       const feed = (await api.get(`/v1/groups/${groupId}/changes?since=${since}`)) as Feed;
-      for (const i of feed.items) await apply(groupId, i);
+      for (const i of feed.items) {
+        if (!live(current)) return false;
+        await apply(groupId, i);
+      }
+      if (!live(current)) return false;
       if (feed.items.length) touched = true;
       if (feed.nextSeq > since) await cursors.set(groupId, feed.nextSeq);
+      if (!live(current)) return false;
       if (!feed.hasMore || feed.nextSeq <= since) return touched;
     }
   }
 
   async function once() {
+    const current = generation;
     const full = !focus || Date.now() - lastFull >= timing.idleMs;
     if (full) lastFull = Date.now();
     let touched = false;
     try {
       for (const m of (await api.get('/v1/me/groups')) as MineRow[]) {
+        if (!live(current)) return;
         await sink.membership(m.groupId, m.role, m.revoked);
+        if (!live(current)) return;
         if (!m.revoked && typeof m.members === 'number') await sink.members?.(m.groupId, m.members);
         const key = `${m.role}:${m.revoked}`;
         if (seen.get(m.groupId) !== key) { seen.set(m.groupId, key); touched = true; }
       }
+      if (!live(current)) return;
       const ids = await sink.activeGroupIds();
       for (const id of full ? ids : ids.filter((x) => x === focus)) {
+        if (!live(current)) return;
         try {
-          if (await pollGroup(id)) touched = true;
+          if (await pollGroup(id, current)) touched = true;
         } catch (e) {
+          if (!live(current)) return;
           if (QUIET.has(codeOf(e) ?? '')) throw e;
           sink.error(`group:${id}`, e as { code?: string });
         }
       }
     } catch (e) {
+      if (!live(current)) return;
       if (!QUIET.has(codeOf(e) ?? '')) sink.error('poll', e as { code?: string });
     }
-    if (touched) sink.changed();
+    if (touched && live(current)) sink.changed();
   }
 
   async function cycle() {
@@ -101,16 +119,19 @@ export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorSto
       do { again = false; await once(); } while (again && !stopped && active);
     } finally {
       running = false;
+      waiting.forEach((resolve) => resolve()); waiting.clear();
       schedule();
     }
   }
 
   void cycle();
   return {
-    stop() { stopped = true; clear(); },
+    settled() { return running ? new Promise((resolve) => waiting.add(resolve)) : Promise.resolve(); },
+    stop() { stopped = true; generation++; clear(); },
     refresh() { void cycle(); },
     poll() { void cycle(); },
     setActive(a) {
+      if (active !== a) generation++;
       active = a;
       if (a) void cycle(); else clear();
     },

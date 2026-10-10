@@ -1,3 +1,4 @@
+import { readCapped } from './body';
 // Receipts through R2 (docs/CLOUDFLARE_PLAN.md 2.6), ported from functions/src/receipts.ts. Workers can't hand out
 // signed bucket URLs on the free plan, so uploads and reads are Worker routes guarded by short-lived HMAC capability
 // tokens. The upload route verifies size, JPEG magic and sha256 BEFORE writing to R2 and flips the receipt to
@@ -126,22 +127,6 @@ export async function getReceiptUrl(env: Env, uid: string, data: unknown, now: n
 }
 
 // ---- routes -----------------------------------------------------------------------------------------------------
-// Reads at most `max` bytes; null when the stream is longer.
-async function readCapped(body: ReadableStream<Uint8Array> | null, max: number): Promise<Uint8Array | null> {
-  if (!body) return new Uint8Array();
-  const chunks: Uint8Array[] = []; let n = 0;
-  const reader = body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    n += value.length;
-    if (n > max) { await reader.cancel(); return null; }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(n); let o = 0;
-  for (const c of chunks) { out.set(c, o); o += c.length; }
-  return out;
-}
 
 export async function uploadReceipt(env: Env, request: Request, token: string, now: number): Promise<{ ok: true }> {
   const cap = await openCap(env, token, 'u', now);

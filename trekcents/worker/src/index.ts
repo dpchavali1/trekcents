@@ -1,3 +1,4 @@
+import { readJson } from './body';
 import { refresh, register } from './auth';
 import { createCategory, setCategoryOverride, updateCategory } from './categories';
 import { cleanupReceipts, getReceiptUrl, issueReceiptUpload, readReceipt, uploadReceipt } from './receipts';
@@ -28,14 +29,6 @@ export const CALLS: Record<string, Handler> = {
   v2CreateInvite: createInvite, v2RevokeInvite: revokeInvite, v2PreviewInvite: previewInvite, v2RedeemInvite: redeemInvite, v2RedeemLegacyCode: redeemLegacyCode,
 };
 
-const MAX_BODY_BYTES = 256 * 1024;
-async function readJson(request: Request): Promise<unknown> {
-  if (Number(request.headers.get('Content-Length') ?? 0) > MAX_BODY_BYTES) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Request is too large.');
-  let text: string;
-  try { text = await request.text(); } catch { throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Body must be JSON.'); }
-  if (text.length > MAX_BODY_BYTES) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Request is too large.');
-  try { return JSON.parse(text); } catch { throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Body must be JSON.'); }
-}
 
 export default {
   // `/api/v1/*` is the same-origin mount for the web app: cookie sessions, CSRF and no-store headers. Bare `/v1/*` stays bearer-only for native.

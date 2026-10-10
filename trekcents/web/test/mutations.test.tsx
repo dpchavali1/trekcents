@@ -70,7 +70,7 @@ describe('expense mutations', () => {
     expect(await screen.findByText(/Could not save/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Saved');
-    expect(calls[1].body.operationId).toBe(calls[0].body.operationId);
+    expect(calls[1].body).toEqual(calls[0].body);
   });
 
   it('converts a 3-decimal currency exactly like the app (KWD → INR, half-up)', async () => {

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clearStores } from '../groups/store';
 import { clearLocalReceipts } from '../receipts/upload';
 import { getSession, logoutRequest, setCsrf, type SessionInfo } from './api';
@@ -10,21 +10,31 @@ const CHANNEL = 'trekcents-auth';
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: 'loading' });
+  const generation = useRef(0);
+  const uid = useRef<string | null>(null);
+
+  const clearLocal = useCallback(() => {
+    generation.current++;
+    uid.current = null;
+    setCsrf(null); clearStores(); clearLocalReceipts(); setState({ status: 'out' });
+  }, []);
 
   const refresh = useCallback(async () => {
+    const current = ++generation.current;
     try {
       const session = await getSession();
+      if (current !== generation.current) return;
+      if (uid.current && uid.current !== session.uid) { clearStores(); clearLocalReceipts(); }
+      uid.current = session.uid;
       setCsrf(session.csrfToken);
       setState({ status: 'in', session });
     } catch (e) {
-      setCsrf(null);
+      if (current !== generation.current) return;
       // Only a 401 means "signed out"; a network failure must not look like a logout.
-      if ((e as { status?: number })?.status === 401) setState({ status: 'out' });
+      if ((e as { status?: number })?.status === 401) clearLocal();
       else setState((s) => (s.status === 'loading' ? { status: 'out' } : s));
     }
-  }, []);
-
-  const clearLocal = useCallback(() => { setCsrf(null); clearStores(); clearLocalReceipts(); setState({ status: 'out' }); }, []);
+  }, [clearLocal]);
 
   const signOut = useCallback(async () => {
     // Keep the signed-in state if the request failed: the server may still accept the cookie.
@@ -45,7 +55,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const onExpired = () => clearLocal();
     addEventListener('pageshow', onShow);
     addEventListener('trekcents:session-expired', onExpired);
-    return () => { channel?.close(); removeEventListener('pageshow', onShow); removeEventListener('trekcents:session-expired', onExpired); };
+    return () => { generation.current++; channel?.close(); removeEventListener('pageshow', onShow); removeEventListener('trekcents:session-expired', onExpired); };
   }, [refresh, clearLocal]);
 
   const value = useMemo(() => ({ state, refresh, signOut }), [state, refresh, signOut]);

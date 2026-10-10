@@ -56,6 +56,8 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   useDialog(box, onCancel);
   // One operationId per distinct submission: reused on retry (and a double click), renewed when the content changes.
   const op = useRef<string | null>(null);
+  const createdExpenseId = useRef<string | null>(null);
+  const submittedAt = useRef(0);
   useEffect(() => heading.current?.focus(), []);
   const patch = (p: Partial<EntryState>) => { op.current = null; setForm((f) => ({ ...f, ...p })); };
 
@@ -88,10 +90,11 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
 
   function submit(ev: FormEvent, expectedRevision = revision) {
     ev.preventDefault();
-    const r = validateEntry(photo ? { ...form, receiptId: photo.receiptId } : form, ctx, Date.now());
+    if (!op.current) submittedAt.current = Date.now();
+    const r = validateEntry(photo ? { ...form, receiptId: photo.receiptId } : form, ctx, submittedAt.current);
     if (!r.ok) { setErrors(r.errors.map((x) => entryErrorMessage(x, ctx))); return; }
     setErrors([]);
-    const expenseId = expense?.expenseId ?? newId();
+    const expenseId = expense?.expenseId ?? (createdExpenseId.current ??= newId());
     // The upload starts only after the server has the expense naming this receipt; a failed upload never undoes the save.
     const after = photo ? () => { void uploadReceipt(groupId, expenseId, photo.receiptId, photo.processed); } : undefined;
     void run((operationId) => expense

@@ -35,7 +35,13 @@ export async function redeemWebLink(env: Env, webUid: string, data: unknown, ip:
   if (!row || row.used_at !== 0 || row.expires_at <= now) throw invalidCode();
   const phoneUid = row.uid;
   const db = env.DB;
-  const markUsed = db.prepare('UPDATE link_codes SET used_at = CASE WHEN used_at = 0 THEN ? ELSE NULL END WHERE code_hash = ?').bind(now, codeHash);
+  // A plain UPDATE succeeds with zero affected rows if the phone replaced the code after our lookup.
+  // The NOT NULL guard must also reject that missing row inside the same transaction as the merge.
+  const markUsed = db.prepare(`INSERT INTO link_codes (code_hash, uid, created_at, expires_at, used_at)
+    SELECT ?1, ?2, 0, 0, CASE WHEN EXISTS (
+      SELECT 1 FROM link_codes WHERE code_hash = ?1 AND uid = ?2 AND used_at = 0 AND expires_at > ?3
+    ) THEN ?3 ELSE NULL END
+    ON CONFLICT (code_hash) DO UPDATE SET used_at = excluded.used_at`).bind(codeHash, phoneUid, now);
   try {
     if (phoneUid === webUid) { await markUsed.run(); return { uid: phoneUid }; }
     const taken = await db.prepare('SELECT 1 AS x FROM web_identities WHERE uid = ? LIMIT 1').bind(phoneUid).first();

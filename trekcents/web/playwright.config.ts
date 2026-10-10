@@ -18,7 +18,7 @@ export default defineConfig({
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: {
-    command: `rm -rf ../web/.e2e-state && npx wrangler d1 migrations apply trekcents --local --persist-to ../web/.e2e-state && npx wrangler dev --local --port ${PORT} --ip 127.0.0.1 --local-protocol https --persist-to ../web/.e2e-state`,
+    command: `rm -rf ../web/.e2e-state && npx wrangler d1 migrations apply trekcents-e2e --config wrangler.e2e.toml --local --persist-to ../web/.e2e-state && npx wrangler dev --config wrangler.e2e.toml --local --port ${PORT} --ip 127.0.0.1 --local-protocol https --var WEB_AUTH_MODE:mock --var APP_ORIGIN:https://127.0.0.1:${PORT} --var JWT_SECRET:local-e2e-jwt-secret-at-least-32-characters --var SESSION_SECRET:local-e2e-session-secret-at-least-32-characters --var RECEIPT_SECRET:local-e2e-receipt-secret-at-least-32-characters --persist-to ../web/.e2e-state`,
     cwd: '../worker',
     url: `https://127.0.0.1:${PORT}/sign-in`,
     ignoreHTTPSErrors: true,

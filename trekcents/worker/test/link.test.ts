@@ -3,6 +3,8 @@
 import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { outbox } from '../src/webauth/email';
+import { createWebLinkCode, redeemWebLink } from '../src/webauth/link';
+import { raceBeforeWrite } from './race';
 
 const ORIGIN = 'https://app.test';
 let n = Math.floor(Math.random() * 1e7);
@@ -118,6 +120,14 @@ describe('POST /api/v1/auth/link', () => {
     expect(expired.status).toBe(wrong.status);
     expect(expired.code).toBe('LINK_CODE_INVALID');
     expect(wrong.code).toBe('LINK_CODE_INVALID');
+  });
+
+  it('rejects a code replaced between its lookup and the merge transaction', async () => {
+    const p = await phone(); const w = await webUser(); const code = await mintCode(p);
+    const racing = raceBeforeWrite(env, () => createWebLinkCode(env, p.uid, {}, Date.now()));
+    await expect(redeemWebLink(racing, w.uid, { code }, w.ip, Date.now())).rejects.toMatchObject({ code: 'LINK_CODE_INVALID' });
+    const session = ((await (await webApi(w, 'GET', '/api/v1/auth/session')).json()) as any).data;
+    expect(session.uid).toBe(w.uid);
   });
 
   it('refuses a malformed code', async () => {

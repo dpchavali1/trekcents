@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { secureIdentityStore } from '../../src/data/cloud';
+import { createClient, secureIdentityStore } from '../../src/data/cloud';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -32,4 +32,37 @@ test('clear removes the identity from both stores', async () => {
   mockSecure.set(KEY, 'y');
   await secureIdentityStore.clear();
   expect(await secureIdentityStore.get()).toBeNull();
+});
+
+test('reset cannot be undone by a registration response arriving late', async () => {
+  let saved: string | null = null;
+  let release!: (response: unknown) => void;
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(() => new Promise((r) => { release = r; }) as never);
+  const client = createClient('https://api.test', { get: async () => saved, set: async (v) => { saved = v; }, clear: async () => { saved = null; } });
+  try {
+    const registering = client.session.signInAnonymously();
+    const rejected = expect(registering).rejects.toMatchObject({ code: 'cancelled' });
+    const forgetting = client.forget();
+    release({ ok: true, json: async () => ({ data: { uid: 'old', deviceSecret: 'secret', accessToken: 'token', expiresAt: Date.now() + 3600000 } }) });
+    await rejected; await forgetting;
+    expect(await client.session.currentUid()).toBeNull();
+    expect(saved).toBeNull();
+  } finally { fetchMock.mockRestore(); }
+});
+
+test('reset discards an in-flight token refresh before it can issue an authenticated request', async () => {
+  let saved: string | null = JSON.stringify({ uid: 'old', deviceSecret: 'secret' });
+  let release!: (response: unknown) => void;
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(() => new Promise((r) => { release = r; }) as never);
+  const client = createClient('https://api.test', { get: async () => saved, set: async (v) => { saved = v; }, clear: async () => { saved = null; } });
+  try {
+    const request = client.poll.get('/v1/me/groups');
+    const rejected = expect(request).rejects.toMatchObject({ code: 'cancelled' });
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    const forgetting = client.forget();
+    release({ ok: true, json: async () => ({ data: { accessToken: 'token', expiresAt: Date.now() + 3600000 } }) });
+    await rejected; await forgetting;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await client.session.currentUid()).toBeNull();
+  } finally { fetchMock.mockRestore(); }
 });

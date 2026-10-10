@@ -16,7 +16,7 @@ import { t, useLanguage } from '../i18n';
 
 const POLL_MS = 5_000;
 const MAX_BACKOFF_MS = 60_000;
-export const ROW_HEIGHT = 64;
+export const ROW_HEIGHT = 112;
 export const VIEWPORT = 480;
 
 /** One timer per page: 5 s while visible, paused while hidden, immediate on focus/online, jittered backoff on failure. */
@@ -60,7 +60,7 @@ export function Group() {
       </section>
     );
   }
-  return <GroupView uid={uid} groupId={groupId} />;
+  return <GroupView key={`${uid}:${groupId}`} uid={uid} groupId={groupId} />;
 }
 
 function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
@@ -96,6 +96,11 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
     return <section className="card stack"><p role="alert">{t('Your access to this group was removed.')}</p><Link className="btn" to="/">{t('Back to groups')}</Link></section>;
   }
   const g = snap.group;
+  if (!g && snap.status === 'ERROR') return <section className="card stack">
+    <p role="alert">{t('Something went wrong. Please try again.')}</p>
+    <button type="button" className="btn" onClick={() => void sync().catch(() => undefined)}>{t('Try again')}</button>
+    <Link className="back-link" to="/">{t('Back to groups')}</Link>
+  </section>;
   if (!g) return <p aria-live="polite">{t('Loading…')}</p>;
   const money = (n: number) => formatMoney(n, g.groupCurrencyCode);
   const range = visibleRange(rows.length, scrollTop, VIEWPORT, ROW_HEIGHT);
@@ -172,7 +177,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             <ul className="list" style={{ height: rows.length * ROW_HEIGHT, position: 'relative' }}>
               {rows.slice(range.start, range.end).map((e, i) => (
                 <li key={e.expenseId} className="vrow" style={{ top: (range.start + i) * ROW_HEIGHT, height: ROW_HEIGHT }}>
-                  <span><strong>{e.description}</strong><br /><small>{e.expenseDate} · {names.get(e.payerParticipantId) ?? ''} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <><br /><ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} /></>}</span>
+                  <span><strong>{e.description}</strong><br /><small>{e.expenseDate} · {names.get(e.payerParticipantId) ?? ''} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span>
                   <span>{canWrite && <button type="button" className="btn secondary" aria-label={t('Edit {0}', [e.description])} onClick={() => { setNotice(null); setEditing(e); }}>{t('Edit')}</button>} {money(e.convertedGroupAmountMinor)}{e.originalCurrencyCode !== g.groupCurrencyCode && <><br /><small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small></>}</span>
                 </li>
               ))}

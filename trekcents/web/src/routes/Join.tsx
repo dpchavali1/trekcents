@@ -11,6 +11,7 @@ import { t, useLanguage } from '../i18n';
 type Step =
   | { name: 'preview' }
   | { name: 'ready'; preview: InvitePreview }
+  | { name: 'people'; groupId: string }
   | { name: 'who'; groupId: string; people: ParticipantDoc[] };
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -33,8 +34,13 @@ function Invalid() {
 }
 
 export function Join() {
-  useLanguage();
   const { token = '' } = useParams();
+  const { state } = useSession();
+  return <JoinView key={`${state.status === 'in' ? state.session.uid : 'anonymous'}:${token}`} token={token} />;
+}
+
+function JoinView({ token }: { token: string }) {
+  useLanguage();
   const { state } = useSession();
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>({ name: 'preview' });
@@ -61,14 +67,24 @@ export function Join() {
   // Leaves the token URL for good: Back must not return to the invite.
   const finish = () => { clearInvite(); navigate('/', { replace: true }); };
 
+  const choosePeople = async (groupId: string) => {
+    setBusy(true); setError(null);
+    try {
+      const people = (await loadParticipants(groupId)).filter((p) => p.isActive && !p.claimedByUid);
+      if (people.length === 0) finish(); else setStep({ name: 'who', groupId, people });
+    } catch {
+      setError(t('Something went wrong. Please try again.'));
+    } finally { setBusy(false); }
+  };
+
   const join = async () => {
     if (busy) return;
     setBusy(true); setError(null);
     try {
       const res = await redeemInvite(token);
       clearInvite();
-      const people = (await loadParticipants(res.groupId).catch(() => [])).filter((p) => p.isActive && !p.claimedByUid);
-      if (people.length === 0) finish(); else setStep({ name: 'who', groupId: res.groupId, people });
+      setStep({ name: 'people', groupId: res.groupId });
+      await choosePeople(res.groupId);
     } catch (e) {
       if ((e as ApiError).status === 401) return; // the session provider shows the sign-in step
       if ((e as ApiError).status === 429) setError(t('Too many tries. Wait a while and try again.'));
@@ -101,6 +117,9 @@ export function Join() {
   if (step.name === 'preview') return <Shell>{err}{error
     ? <button type="button" className="btn" onClick={() => { setError(null); setPreviewAttempt((n) => n + 1); }}>{t('Try again')}</button>
     : <p aria-live="polite">{t('Opening your invite…')}</p>}</Shell>;
+  if (step.name === 'people') return <Shell>{err}{error
+    ? <button type="button" className="btn" disabled={busy} onClick={() => void choosePeople(step.groupId)}>{t('Try again')}</button>
+    : <p aria-live="polite">{t('Loading…')}</p>}</Shell>;
   if (step.name === 'ready') {
     const p = step.preview;
     return (

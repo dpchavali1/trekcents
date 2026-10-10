@@ -61,6 +61,8 @@ describe('accessibility on signed-in screens', () => {
     await userEvent.click(trigger);
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(trigger.closest('[inert]')).not.toBeNull();
+    expect(document.querySelector('header')?.closest('[inert]')).not.toBeNull();
     expect(dialog.contains(document.activeElement)).toBe(true);
     expect(await violations()).toEqual([]);
     await userEvent.keyboard('{Escape}');

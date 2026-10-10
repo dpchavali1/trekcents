@@ -3,11 +3,11 @@ import { FEED_PAGE_LIMIT, type FeedItem, type FeedPage } from '../../../src/doma
 import { request } from '../auth/api';
 
 /**
- * LOADING: nothing yet. PARTIAL: some pages applied, hydration not finished (totals must not be shown).
+ * LOADING: nothing yet. ERROR: initial read failed. PARTIAL: hydration not finished (totals must not be shown).
  * COMPLETE: every page up to hasMore=false applied. REFRESHING: complete once, re-reading from 0.
  * OFFLINE_STALE: complete once, latest poll failed. REVOKED: server said 403, data dropped.
  */
-export type Completeness = 'LOADING' | 'PARTIAL' | 'COMPLETE' | 'REFRESHING' | 'OFFLINE_STALE' | 'REVOKED';
+export type Completeness = 'LOADING' | 'ERROR' | 'PARTIAL' | 'COMPLETE' | 'REFRESHING' | 'OFFLINE_STALE' | 'REVOKED';
 
 export interface GroupSnapshot {
   status: Completeness;
@@ -39,6 +39,7 @@ export class GroupStore {
   private status: Completeness = 'LOADING';
   private everComplete = false;
   private running: Promise<void> | null = null;
+  private disposed = false;
   private listeners = new Set<() => void>();
   private snap: GroupSnapshot;
 
@@ -46,6 +47,11 @@ export class GroupStore {
 
   getSnapshot = () => this.snap;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
+
+  dispose() {
+    this.disposed = true; this.reset(); this.everComplete = false; this.status = 'LOADING';
+    this.publish(); this.listeners.clear();
+  }
 
   private build(): GroupSnapshot {
     return {
@@ -81,6 +87,7 @@ export class GroupStore {
     for (;;) {
       const since = this.cursor;
       const page = await this.fetch(this.groupId, since, FEED_PAGE_LIMIT);
+      if (this.disposed) return false;
       if (page.nextSeq < since) return false; // cursor went backwards: the server's sequence is not ours
       for (const i of page.items) this.apply(i);
       this.cursor = page.nextSeq;
@@ -93,17 +100,22 @@ export class GroupStore {
 
   /** One sync cycle: hydrate from 0 the first time, then read from the cursor. Calls are coalesced. */
   sync(): Promise<void> {
+    if (this.disposed) return Promise.resolve();
     return (this.running ??= this.run().finally(() => { this.running = null; }));
   }
 
   private async run() {
     try {
-      if (!(await this.drain())) await this.rehydrate();
+      const complete = await this.drain();
+      if (this.disposed) return;
+      if (!complete) await this.rehydrate();
+      if (this.disposed) return;
       this.status = 'COMPLETE'; this.everComplete = true;
     } catch (e) {
+      if (this.disposed) return;
       if ((e as { status?: number } | null)?.status === 403) { this.reset(); this.status = 'REVOKED'; this.everComplete = false; }
       else {
-        this.status = this.everComplete ? 'OFFLINE_STALE' : this.group ? 'PARTIAL' : 'LOADING';
+        this.status = this.everComplete ? 'OFFLINE_STALE' : this.group ? 'PARTIAL' : 'ERROR';
         this.publish();
         throw e;
       }
@@ -129,4 +141,4 @@ export function getStore(uid: string, groupId: string, fetch?: FetchPage): Group
   if (!s) { s = new GroupStore(groupId, fetch); stores.set(key, s); }
   return s;
 }
-export const clearStores = () => stores.clear();
+export const clearStores = () => { stores.forEach((s) => s.dispose()); stores.clear(); };

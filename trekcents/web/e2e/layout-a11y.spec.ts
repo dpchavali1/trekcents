@@ -36,10 +36,25 @@ for (const mode of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Add expense' }).click();
     await page.getByLabel('Amount').fill('1234.5');
     await page.getByLabel('Description').fill('A very long description that must wrap rather than push the page sideways');
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement('canvas'); canvas.width = 20; canvas.height = 20;
+      const context = canvas.getContext('2d')!; context.fillStyle = 'white'; context.fillRect(0, 0, 20, 20);
+      return canvas.toDataURL('image/png').split(',')[1];
+    });
+    await page.getByLabel('Add or replace photo').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await expect(page.getByText('Photo ready: receipt.png')).toBeVisible();
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     expect(await noSideScroll(page)).toBe(true);
     expect(await serious(page)).toEqual([]);
+
+    const photo = page.getByRole('button', { name: /^View photo for/ });
+    await expect(photo).toBeVisible({ timeout: 10000 });
+    const row = photo.locator('xpath=ancestor::li');
+    const photoBounds = await photo.boundingBox();
+    const rowBounds = await row.boundingBox();
+    expect(photoBounds!.y).toBeGreaterThanOrEqual(rowBounds!.y);
+    expect(photoBounds!.y + photoBounds!.height).toBeLessThanOrEqual(rowBounds!.y + rowBounds!.height);
 
     await page.getByRole('button', { name: /^Edit / }).click();
     const dialog = page.getByRole('dialog');

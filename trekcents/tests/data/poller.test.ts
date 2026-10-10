@@ -43,6 +43,14 @@ beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
 describe('startPoller', () => {
+  test('a provider started in the background waits for foreground before requesting data', async () => {
+    const s = setup({ '/v1/me/groups': () => mine, '/v1/groups/g1/changes': empty });
+    const p = startPoller(s.api, s.sink, s.cursors, T, false);
+    await flush(); expect(s.calls).toEqual([]);
+    p.setActive(true); await flush();
+    expect(s.calls).toContain('/v1/me/groups'); p.stop();
+  });
+
   test('reports the live member count for non-revoked groups only when the sink wants it', async () => {
     const s = setup({
       '/v1/me/groups': () => [{ groupId: 'g1', role: 'owner', revoked: false, members: 3 }, { groupId: 'g2', role: 'viewer', revoked: true, members: 9 }],
@@ -134,6 +142,45 @@ describe('startPoller', () => {
     await tick(30_000);
     expect(s.calls).toContain('/v1/groups/g2/changes?since=0');
     p.stop();
+  });
+
+  test.each(['stop', 'background'])('ignores an in-flight feed after %s', async (action) => {
+    let release!: (feed: unknown) => void;
+    const s = setup({ '/v1/me/groups': () => mine, '/v1/groups/g1/changes': () => new Promise((r) => { release = r; }) });
+    const p = startPoller(s.api, s.sink, s.cursors, T);
+    await flush();
+    s.log.length = 0;
+    if (action === 'stop') p.stop(); else p.setActive(false);
+    release({ items: [{ seq: 1, entityType: 'expense', doc: { expenseId: 'private' } }], nextSeq: 1, hasMore: true });
+    await flush();
+    expect(s.log).toEqual([]);
+    expect(s.store.size).toBe(0);
+    expect(s.calls.filter((c) => c.includes('changes'))).toHaveLength(1);
+    p.stop();
+  });
+
+  test('settled waits for a database apply already in flight', async () => {
+    let started!: () => void;
+    const applying = new Promise<void>((r) => { started = r; });
+    let release!: () => void;
+    const wait = new Promise<void>((r) => { release = r; });
+    const s = setup({ '/v1/me/groups': () => mine, '/v1/groups/g1/changes': () => ({ items: [{ seq: 1, entityType: 'group', doc: {} }], nextSeq: 1, hasMore: false }) });
+    const p = startPoller(s.api, { ...s.sink, group: async () => { started(); await wait; } }, s.cursors, T);
+    await applying; p.stop();
+    let settled = false;
+    const drained = p.settled().then(() => { settled = true; });
+    await flush(); expect(settled).toBe(false);
+    release(); await drained;
+    expect(s.store.size).toBe(0);
+  });
+
+  test('ignores membership responses received after stop', async () => {
+    let release!: (rows: unknown) => void;
+    const s = setup({ '/v1/me/groups': () => new Promise((r) => { release = r; }) });
+    const p = startPoller(s.api, s.sink, s.cursors, T);
+    p.stop(); release(mine); await flush();
+    expect(s.log).toEqual([]);
+    expect(s.calls).toEqual(['/v1/me/groups']);
   });
 
   test('inactive and stopped pollers make no requests; setActive(true) polls right away', async () => {

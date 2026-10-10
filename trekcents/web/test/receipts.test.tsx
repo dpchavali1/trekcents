@@ -177,6 +177,19 @@ describe('receipt upload', () => {
     expect(puts).toHaveLength(2); // the READY answer sent nothing
   });
 
+  it.each(['clear', 'discard'])('does not restore private bytes after %s during an upload', async (action) => {
+    let release!: (response: Response) => void;
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => { release = resolve; }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { uploadReceipt, localReceipts, discardLocalReceipt } = await import('../src/receipts/upload');
+    const pending = uploadReceipt('g1', 'e1', 'r1', processed);
+    if (action === 'clear') clearLocalReceipts(); else discardLocalReceipt('r1');
+    release(ok({ status: 'UPLOAD', revision: 1, target }));
+    expect(await pending).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1); // no byte upload after cancellation
+    expect(localReceipts()).toEqual([]);
+  });
+
   it('treats a network error as a failure, not a throw', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
     const { uploadReceipt } = await import('../src/receipts/upload');

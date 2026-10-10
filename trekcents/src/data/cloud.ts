@@ -94,6 +94,11 @@ async function send(baseUrl: string, path: string, init: RequestInit): Promise<u
 export function createClient(baseUrl: string, store: IdentityStore = secureIdentityStore) {
   let session: Session | null = null;
   let pending: Promise<Session> | null = null;
+  let generation = 0;
+  let resetting = false;
+  const current = (g: number) => {
+    if (resetting || g !== generation) throw cloudError('cancelled', 'Identity was reset.');
+  };
 
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
     send(baseUrl, path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
@@ -102,18 +107,25 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
 
   // One refresh at a time; the poller and the outbox both hit this at once after expiry.
   async function ensureSession(force: boolean): Promise<Session> {
+    const g = generation;
+    current(g);
     if (!force && session && session.expiresAt - EXPIRY_SLACK_MS > Date.now()) return session;
     pending ??= (async () => {
       const id = await readIdentity(store);
+      current(g);
       if (!id) throw cloudError('unauthenticated', 'Sign-in required.', { code: 'AUTH_REQUIRED' });
-      return keep((await post('/v1/auth/refresh', id)) as { accessToken: string; expiresAt: number });
+      const response = (await post('/v1/auth/refresh', id)) as { accessToken: string; expiresAt: number };
+      current(g);
+      return keep(response);
     })().finally(() => { pending = null; });
     return pending;
   }
 
   async function authed(path: string, init: RequestInit): Promise<unknown> {
+    const g = generation;
     const go = async (force: boolean) => {
       const s = await ensureSession(force);
+      current(g);
       return send(baseUrl, path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${s.token}` } });
     };
     try {
@@ -125,18 +137,27 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
   }
 
   let registering: Promise<string> | null = null;
-  const register = () =>
-    (registering ??= (async () => {
+  const register = () => {
+    const g = generation;
+    if (resetting) return Promise.reject(cloudError('cancelled', 'Identity was reset.'));
+    return (registering ??= (async () => {
       const r = (await post('/v1/auth/register', {})) as Identity & { accessToken: string; expiresAt: number };
+      current(g);
       await store.set(JSON.stringify({ uid: r.uid, deviceSecret: r.deviceSecret }));
+      current(g);
       keep(r);
       return r.uid;
     })().finally(() => { registering = null; }));
+  };
 
   // Forget this phone's cloud identity: stored credential and cached token. Cloud groups are not touched.
   async function forget(): Promise<void> {
-    await store.clear();
-    session = null;
+    resetting = true; generation++; session = null;
+    try {
+      // A secure-store write already started cannot be cancelled; clear only after it settles.
+      await Promise.allSettled([pending, registering]);
+      await store.clear();
+    } finally { session = null; resetting = false; }
   }
 
   return {

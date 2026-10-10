@@ -47,6 +47,35 @@ describe('Home', () => {
     expect(archived).toHaveTextContent('Old trip');
   });
 
+  it('keeps known groups visible when a later group read fails', async () => {
+    let unavailable = false;
+    mockApi(true, (url) => {
+      if (url === '/api/v1/me/groups') return ok([{ groupId: 'g1', role: 'owner', revoked: false, members: 2 }]);
+      if (url.includes('g1/changes')) return unavailable ? fail(503, 'UNAVAILABLE') : ok({ items: [gdoc('Goa trip', 'INR')] });
+    });
+    app('/'); await screen.findByText('Goa trip');
+    unavailable = true; window.dispatchEvent(new Event('focus'));
+    await screen.findByRole('alert');
+    expect(screen.getByText('Goa trip')).toBeInTheDocument();
+  });
+
+  it('retries a group creation with the exact same IDs and payload', async () => {
+    let attempts = 0;
+    const calls = mockApi(true, (url) => {
+      if (url === '/api/v1/me/groups') return ok([]);
+      if (url.endsWith('v2CreateGroup')) return ++attempts === 1 ? fail(503, 'UNAVAILABLE') : ok({});
+    });
+    app('/');
+    await userEvent.type(await screen.findByLabelText('Group name'), 'Trip');
+    await userEvent.type(screen.getByLabelText('Your name in this group'), 'Asha');
+    await userEvent.click(screen.getByRole('button', { name: 'Create group' }));
+    await screen.findByRole('alert');
+    await userEvent.click(screen.getByRole('button', { name: 'Create group' }));
+    await waitFor(() => expect(attempts).toBe(2));
+    const creates = calls.filter((c) => c.url.endsWith('v2CreateGroup'));
+    expect(creates[1].body).toEqual(creates[0].body);
+  });
+
   it('creates a group with the CSRF token and a creator participant', async () => {
     const calls = mockApi(true, (url) => {
       if (url === '/api/v1/me/groups') return ok([]);
@@ -101,6 +130,35 @@ describe('/join/:token', () => {
     await screen.findByRole('heading', { name: 'Your groups' });
     expect(calls.find((c) => c.url.endsWith('v2LinkSelf'))!.body).toMatchObject({ groupId: 'g1', participantId: 'p2' });
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it('retries loading people after joining without redeeming the invite again', async () => {
+    let attempts = 0;
+    const calls = mockApi(true, (url) => {
+      if (url.endsWith('v2PreviewInvite')) return ok({ groupName: 'Goa trip', peopleCount: 2, invitedBy: null, role: 'editor', expiresAt: 9, alreadyMember: false });
+      if (url.endsWith('v2RedeemInvite')) return ok({ groupId: 'g1', role: 'editor', alreadyMember: false });
+      if (url.includes('g1/changes')) return ++attempts === 1 ? fail(503, 'UNAVAILABLE') : ok({ items: [{ entityType: 'participant', doc: { participantId: 'p2', displayName: 'Asha', isActive: true } }] });
+    });
+    app(`/join/${TOKEN}`); await screen.findByText('Goa trip');
+    await userEvent.click(screen.getByRole('button', { name: 'Join group' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('heading', { name: 'Your groups' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Asha' })).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.endsWith('v2RedeemInvite'))).toHaveLength(1);
+  });
+
+  it('loads people added beyond the first feed page', async () => {
+    const calls = mockApi(true, (url) => {
+      if (url.endsWith('v2PreviewInvite')) return ok({ groupName: 'Goa trip', peopleCount: 2, invitedBy: null, role: 'editor', expiresAt: 9, alreadyMember: false });
+      if (url.endsWith('v2RedeemInvite')) return ok({ groupId: 'g1', role: 'editor', alreadyMember: false });
+      if (url.includes('since=0')) return ok({ items: [], nextSeq: 200, hasMore: true });
+      if (url.includes('since=200')) return ok({ items: [{ entityType: 'participant', doc: { participantId: 'p2', displayName: 'Asha', isActive: true } }], nextSeq: 201, hasMore: false });
+    });
+    app(`/join/${TOKEN}`); await screen.findByText('Goa trip');
+    await userEvent.click(screen.getByRole('button', { name: 'Join group' }));
+    expect(await screen.findByRole('button', { name: 'Asha' })).toBeInTheDocument();
+    expect(calls.some((c) => c.url.includes('since=200'))).toBe(true);
   });
 
   it('offers phone linking with instructions, and comes back to the invite afterwards', async () => {

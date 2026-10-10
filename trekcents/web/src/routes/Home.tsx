@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
 import { useSession } from '../auth/session';
-import { createGroup, loadGroups, type GroupSummary } from '../groups/api';
+import { prepareCreateGroup, loadGroups, type GroupSummary } from '../groups/api';
 import { t, useLanguage } from '../i18n';
 
 const POLL_MS = 30_000;
@@ -26,11 +26,15 @@ function CreateGroup({ onCreated }: { onCreated: () => void }) {
   const [currency, setCurrency] = useState<string>(CURRENCIES[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const attempt = useRef<{ key: string; send: () => Promise<unknown> } | null>(null);
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     if (busy) return;
     setBusy(true); setError(null);
-    try { await createGroup({ name: name.trim(), currency, yourName: yourName.trim() }); setName(''); onCreated(); }
+    const input = { name: name.trim(), currency, yourName: yourName.trim() };
+    const key = JSON.stringify(input);
+    if (attempt.current?.key !== key) attempt.current = { key, send: prepareCreateGroup(input) };
+    try { await attempt.current.send(); attempt.current = null; setName(''); onCreated(); }
     catch { setError(t('Could not create the group. Check the details and try again.')); }
     finally { setBusy(false); }
   };
@@ -57,6 +61,11 @@ function CreateGroup({ onCreated }: { onCreated: () => void }) {
 }
 
 export function Home() {
+  const { state } = useSession();
+  return <HomeView key={state.status === 'in' ? state.session.uid : state.status} />;
+}
+
+function HomeView() {
   useLanguage();
   const { state, signOut } = useSession();
   const [groups, setGroups] = useState<GroupSummary[] | null>(null);

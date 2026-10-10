@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useEffectEvent, type RefObject } from 'react';
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
@@ -7,14 +7,22 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([typ
  * and focus returns to whatever opened it (or to <main> if that control is gone).
  */
 export function useDialog(ref: RefObject<HTMLElement | null>, onClose: () => void) {
+  const close = useEffectEvent(onClose);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const siblings = Array.from(dialog.parentElement?.children ?? []).filter((el) => el !== dialog && !el.hasAttribute('inert'));
+    const siblings: Element[] = [];
+    // Dialogs can be nested inside a section: isolate siblings at every ancestor level.
+    for (let branch: Element = dialog; branch.parentElement; branch = branch.parentElement) {
+      for (const sibling of branch.parentElement.children) {
+        if (sibling !== branch && !sibling.hasAttribute('inert')) siblings.push(sibling);
+      }
+      if (branch.parentElement === document.body) break;
+    }
     siblings.forEach((el) => el.setAttribute('inert', ''));
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); onClose(); return; }
+      if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); close(); return; }
       if (e.key !== 'Tab') return;
       const items = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
       if (items.length === 0) { e.preventDefault(); return; }
@@ -30,7 +38,5 @@ export function useDialog(ref: RefObject<HTMLElement | null>, onClose: () => voi
       siblings.forEach((el) => el.removeAttribute('inert'));
       if (opener?.isConnected) opener.focus(); else document.getElementById('main')?.focus();
     };
-    // onClose is read at event time through the latest render's closure only when it changes identity; keep the trap stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ref]);
 }

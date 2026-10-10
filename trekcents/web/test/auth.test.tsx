@@ -160,6 +160,41 @@ describe('session lifecycle', () => {
     expect(screen.getByText('Signed in as a@b.co')).toBeInTheDocument();
   });
 
+  it('retains CSRF after an offline refresh so a later sign-out works', async () => {
+    let offline = false;
+    const fetchMock = mockApi((url) => {
+      if (url === '/api/v1/auth/session') { if (offline) throw new TypeError('offline'); return json(200, sessionBody); }
+      if (url === '/api/v1/auth/logout') return json(200, { data: { ok: true } });
+      return json(200, { data: [] });
+    });
+    app('/'); await screen.findByText('Signed in as a@b.co');
+    offline = true;
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    await waitFor(() => expect(fetchMock.mock.calls.filter((c) => c[0].endsWith('/session'))).toHaveLength(2));
+    offline = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await screen.findByRole('link', { name: 'Sign in to get started' });
+    const logout = fetchMock.mock.calls.find((c) => c[0].endsWith('/logout'))!;
+    expect((logout[1]!.headers as Record<string, string>)['X-TrekCents-CSRF']).toBe('tok');
+  });
+
+  it('does not revive a session when an older refresh finishes after logout', async () => {
+    let release!: (response: Response) => void;
+    let reads = 0;
+    mockApi((url) => {
+      if (url === '/api/v1/auth/session') return ++reads === 1 ? json(200, sessionBody) : new Promise((r) => { release = r; });
+      return json(200, { data: [] });
+    });
+    app('/'); await screen.findByText('Signed in as a@b.co');
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    await waitFor(() => expect(reads).toBe(2));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await screen.findByRole('link', { name: 'Sign in to get started' });
+    release(json(200, sessionBody));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText('Signed in as a@b.co')).toBeNull();
+  });
+
   it('hi and te have the sign-in strings', async () => {
     mockApi(() => out());
     setLanguage('te');
