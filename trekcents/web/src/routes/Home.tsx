@@ -74,8 +74,11 @@ function HomeView() {
   const [signingOut, setSigningOut] = useState(false);
   const signedIn = state.status === 'in';
 
+  // Only the latest read may update state: a slow earlier read must not overwrite it, or outlive this page.
+  const latest = useRef(0);
   const reload = useCallback(async () => {
-    try { setGroups(await loadGroups()); setFailed(false); } catch { setFailed(true); }
+    const mine = ++latest.current;
+    try { const g = await loadGroups(); if (mine === latest.current) { setGroups(g); setFailed(false); } } catch { if (mine === latest.current) setFailed(true); }
   }, []);
 
   // Home polls every 30 s, and straight away on focus or reconnect.
@@ -85,7 +88,7 @@ function HomeView() {
     const timer = setInterval(() => { if (document.visibilityState === 'visible') void reload(); }, POLL_MS);
     const now = () => void reload();
     addEventListener('focus', now); addEventListener('online', now);
-    return () => { clearInterval(timer); removeEventListener('focus', now); removeEventListener('online', now); };
+    return () => { latest.current++; clearInterval(timer); removeEventListener('focus', now); removeEventListener('online', now); };
   }, [signedIn, reload]);
 
   if (state.status === 'loading') return <p aria-live="polite">{t('Loading…')}</p>;

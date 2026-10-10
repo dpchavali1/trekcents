@@ -5,6 +5,9 @@ import type { Processed } from './process';
 export type UploadState = 'UPLOADING' | 'FAILED';
 export interface LocalReceipt { groupId: string; expenseId: string; receiptId: string; processed: Processed; state: UploadState }
 
+// A stalled byte transfer must fail (and show Retry) instead of leaving the photo "uploading" forever.
+const BYTES_TIMEOUT_MS = 60_000;
+
 // Bytes live in memory only: a reload drops them, and the expense shows "photo unavailable" until a new one is added.
 const items = new Map<string, LocalReceipt>();
 let snapshot: LocalReceipt[] = [];
@@ -16,7 +19,7 @@ export const clearLocalReceipts = () => { items.clear(); publish(); };
 
 /** Capability URLs are fetched without cookies or referrer and never stored, logged or put in the DOM. */
 async function put(url: string, headers: Record<string, string>, blob: Blob): Promise<number> {
-  const res = await fetch(url, { method: 'PUT', headers, body: blob, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+  const res = await fetch(url, { method: 'PUT', headers, body: blob, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(BYTES_TIMEOUT_MS) });
   return res.status;
 }
 
@@ -56,7 +59,7 @@ export const discardLocalReceipt = (receiptId: string) => { items.delete(receipt
  */
 export async function viewReceipt(groupId: string, receiptId: string): Promise<string> {
   const cap = await call<{ url: string }>('v2GetReceiptUrl', { groupId, receiptId });
-  const res = await fetch(cap.url, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+  const res = await fetch(cap.url, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(BYTES_TIMEOUT_MS) });
   if (!res.ok) throw { status: res.status, code: 'RECEIPT_UNAVAILABLE' };
   return URL.createObjectURL(await res.blob());
 }
