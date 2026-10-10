@@ -77,6 +77,23 @@ describe('members panel', () => {
     expect(screen.queryByRole('button', { name: /Remove access/ })).toBeNull();
   });
 
+  it('an unlinked account picks "This is me" and only unclaimed people are offered', async () => {
+    const unlinked = { ...feed, items: feed.items.map((i) => (i.entityType === 'participant' && (i.doc as { participantId: string }).participantId === 'a' ? { ...i, doc: person('a', 'u9') } : i)) };
+    const calls = mockApi('viewer', () => ok({}), unlinked);
+    await open();
+    expect(await screen.findByText('Which person are you?')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'I am A' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'I am B' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toMatchObject({ name: 'v2LinkSelf', body: { groupId: 'g1', participantId: 'b' } });
+  });
+
+  it('a linked account is not asked which person it is', async () => {
+    mockApi('viewer', () => ok({}));
+    await open(); await screen.findByText('Lunch');
+    expect(screen.queryByText('Which person are you?')).toBeNull();
+  });
+
   it('turns off the invite link just created', async () => {
     const calls = mockApi('owner', (c) => (c.name === 'v2CreateInvite' ? ok({ token: 'T'.repeat(22), inviteId: 'inv1' }) : ok({})));
     await open();
