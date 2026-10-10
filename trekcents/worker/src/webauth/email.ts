@@ -34,8 +34,11 @@ function sixDigits(): string {
   return String(buf[0] % 1_000_000).padStart(6, '0');
 }
 
-// Same response whether or not the address is known, whether or not mail went out.
+// All addresses get the same response when delivery is configured. Without a sender,
+// reject every address before creating a code that nobody can receive.
 export async function startEmail(env: Env, body: unknown, ip: string, now: number): Promise<{ sent: true }> {
+  const sender = senderFor(env);
+  if (!sender) throw commandError('failed-precondition', 'NOT_CONFIGURED', 'Email sign-in is not available.');
   const email = normalizeEmail((body as { email?: unknown } | null)?.email);
   const emailHash = await sha256Hex(email);
   await rateLimit(env.DB, `email-start-ip:${ip}`, 20, HOUR, now);
@@ -45,7 +48,7 @@ export async function startEmail(env: Env, body: unknown, ip: string, now: numbe
     `INSERT INTO email_codes (email_hash, code_hash, attempts, expires_at, used_at) VALUES (?1, ?2, 0, ?3, NULL)
      ON CONFLICT (email_hash) DO UPDATE SET code_hash = ?2, attempts = 0, expires_at = ?3, used_at = NULL`,
   ).bind(emailHash, await hmacWithSecret(env, 'email-code', `${emailHash}:${code}`), now + CODE_TTL_MS).run();
-  await senderFor(env)?.sendCode(email, code);
+  await sender.sendCode(email, code);
   return { sent: true };
 }
 

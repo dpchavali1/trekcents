@@ -27,9 +27,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const clearLocal = useCallback(() => { setCsrf(null); clearStores(); clearLocalReceipts(); setState({ status: 'out' }); }, []);
 
   const signOut = useCallback(async () => {
-    try { await logoutRequest(); } catch { /* the cookie is cleared server-side on success; local state is cleared either way */ }
+    // Keep the signed-in state if the request failed: the server may still accept the cookie.
+    await logoutRequest();
     clearLocal();
-    try { new BroadcastChannel(CHANNEL).postMessage({ type: 'logout' }); } catch { /* BroadcastChannel unavailable */ }
+    try { const channel = new BroadcastChannel(CHANNEL); channel.postMessage({ type: 'logout' }); channel.close(); } catch { /* BroadcastChannel unavailable */ }
   }, [clearLocal]);
 
   useEffect(() => {
@@ -41,8 +42,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch { /* BroadcastChannel unavailable */ }
     // Back/forward cache can show a signed-in page after logout; re-check before trusting it.
     const onShow = (e: PageTransitionEvent) => { if (e.persisted) void refresh(); };
+    const onExpired = () => clearLocal();
     addEventListener('pageshow', onShow);
-    return () => { channel?.close(); removeEventListener('pageshow', onShow); };
+    addEventListener('trekcents:session-expired', onExpired);
+    return () => { channel?.close(); removeEventListener('pageshow', onShow); removeEventListener('trekcents:session-expired', onExpired); };
   }, [refresh, clearLocal]);
 
   const value = useMemo(() => ({ state, refresh, signOut }), [state, refresh, signOut]);

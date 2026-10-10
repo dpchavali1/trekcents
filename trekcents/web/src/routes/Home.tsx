@@ -56,6 +56,8 @@ export function Home() {
   const { state, signOut } = useSession();
   const [groups, setGroups] = useState<GroupSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const signedIn = state.status === 'in';
 
   const reload = useCallback(async () => {
@@ -109,7 +111,11 @@ export function Home() {
           </details>
         )}
         <Link className="btn secondary" to="/link">{t('Link my phone')}</Link>
-        <button type="button" className="btn secondary" onClick={() => void signOut()}>{t('Sign out')}</button>
+        {signOutError && <p role="alert" className="error">{t('Could not sign out. Check your connection and try again.')}</p>}
+        <button type="button" className="btn secondary" disabled={signingOut} onClick={() => {
+          setSigningOut(true); setSignOutError(false);
+          void signOut().catch(() => setSignOutError(true)).finally(() => setSigningOut(false));
+        }}>{t('Sign out')}</button>
       </section>
       <CreateGroup onCreated={() => void reload()} />
     </div>

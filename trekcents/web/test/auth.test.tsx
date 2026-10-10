@@ -55,6 +55,16 @@ describe('web sign-in', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('That code is not valid. Request a new one.');
   });
 
+  it('explains when email delivery is unavailable', async () => {
+    mockApi((url) => url === '/api/v1/auth/email/start'
+      ? json(412, { error: { details: { code: 'NOT_CONFIGURED' } } }) : out());
+    app('/sign-in');
+    await userEvent.type(await screen.findByLabelText('Email'), 'a@b.co');
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Email sign-in is unavailable. Continue with Google.');
+    expect(screen.getByRole('link', { name: 'Continue with Google' })).toBeInTheDocument();
+  });
+
   it('only accepts digits in the code field', async () => {
     mockApi((url) => (url.endsWith('/start') ? json(200, { data: { sent: true } }) : out()));
     app('/sign-in');
@@ -87,6 +97,38 @@ describe('web sign-in', () => {
 });
 
 describe('session lifecycle', () => {
+  it('keeps the user signed in and shows an error when server sign-out fails', async () => {
+    let fail = true;
+    mockApi((url) => {
+      if (url === '/api/v1/auth/session') return json(200, sessionBody);
+      if (url === '/api/v1/auth/logout') return fail ? json(503, {}) : json(200, { data: { ok: true } });
+      return json(200, { data: [] });
+    });
+    app('/');
+    await screen.findByText('Signed in as a@b.co');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not sign out');
+    expect(screen.getByText('Signed in as a@b.co')).toBeInTheDocument();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+  });
+
+  it('clears private data when an active API request reports an expired session', async () => {
+    let expired = false;
+    mockApi((url) => {
+      if (url === '/api/v1/auth/session') return json(200, sessionBody);
+      if (url === '/api/v1/me/groups') return expired ? out() : json(200, { data: [] });
+      return json(404, {});
+    });
+    app('/');
+    await screen.findByText('Signed in as a@b.co');
+    expired = true;
+    window.dispatchEvent(new Event('focus'));
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.queryByText('Signed in as a@b.co')).toBeNull();
+  });
+
   it('another tab signing out signs this one out (BroadcastChannel)', async () => {
     mockApi(() => json(200, sessionBody));
     app('/');

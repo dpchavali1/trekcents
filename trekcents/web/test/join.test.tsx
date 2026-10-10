@@ -132,6 +132,38 @@ describe('/join/:token', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('This invite link is not valid');
   });
 
+  it('offers a retry after a temporary preview failure without discarding the invite', async () => {
+    let attempts = 0;
+    mockApi(true, (url) => {
+      if (url.endsWith('v2PreviewInvite')) return ++attempts === 1
+        ? fail(503, 'UNAVAILABLE')
+        : ok({ groupName: 'Goa trip', peopleCount: 2, invitedBy: null, role: 'editor', expiresAt: 9, alreadyMember: false });
+    });
+    app(`/join/${TOKEN}`);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not open this invite');
+    expect(screen.queryByText('This invite link is not valid')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Goa trip')).toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
+
+  it('allows another join attempt after a temporary server failure', async () => {
+    let attempts = 0;
+    mockApi(true, (url) => {
+      if (url.endsWith('v2PreviewInvite')) return ok({ groupName: 'Goa trip', peopleCount: 2, invitedBy: null, role: 'editor', expiresAt: 9, alreadyMember: false });
+      if (url.endsWith('v2RedeemInvite')) return ++attempts === 1 ? fail(503, 'UNAVAILABLE') : ok({ groupId: 'g1', role: 'editor', alreadyMember: false });
+      if (url.includes('g1/changes')) return ok({ items: [] });
+      if (url === '/api/v1/me/groups') return ok([]);
+    });
+    app(`/join/${TOKEN}`);
+    await screen.findByText('Goa trip');
+    await userEvent.click(screen.getByRole('button', { name: 'Join group' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not open this invite');
+    await userEvent.click(screen.getByRole('button', { name: 'Join group' }));
+    expect(await screen.findByRole('heading', { name: 'Your groups' })).toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
+
   it('survives sign-in: stashed in this tab only, resumed after the session appears', async () => {
     let signedIn = false;
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {

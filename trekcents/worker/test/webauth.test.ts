@@ -275,11 +275,12 @@ describe('Google sign-in (mocked)', () => {
     expect(cookieOf(cb, '__Host-trekcents_session')).toBeUndefined();
   });
 
-  it('live mode sends no email without a configured sender (OWNER D3) but answers identically', async () => {
+  it('live mode reports unavailable when no email sender is configured', async () => {
     const before = outbox.length;
     const { ip, email } = fresh();
     const r = await worker.fetch(new Request(`${ORIGIN}/api/v1/auth/email/start`, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify({ email }) }), { ...env, WEB_AUTH_MODE: 'live' } as any, createExecutionContext());
-    expect(r.status).toBe(200);
+    expect(r.status).toBe(412);
+    expect(((await r.json()) as any).error.details.code).toBe('NOT_CONFIGURED');
     expect(outbox.length).toBe(before);
   });
 });

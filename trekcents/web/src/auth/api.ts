@@ -10,6 +10,9 @@ export async function request<T>(method: 'GET' | 'POST', path: string, body?: un
   const res = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body) });
   const json = await res.json().catch(() => null) as { data?: T; error?: { details?: { code?: string; server?: { revision: number; doc: unknown }; date?: string } } } | null;
   if (!res.ok || !json || json.data === undefined) {
+    // A rejected authenticated request means the page must stop showing private data.
+    // Auth endpoints have their own flow (including expected 401s for bad sign-in codes).
+    if (res.status === 401 && !path.startsWith('/v1/auth/')) window.dispatchEvent(new Event('trekcents:session-expired'));
     const d = json?.error?.details;
     throw { status: res.status, code: d?.code ?? 'UNKNOWN', server: d?.server, date: d?.date } satisfies ApiError;
   }

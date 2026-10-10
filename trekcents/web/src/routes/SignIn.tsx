@@ -21,8 +21,11 @@ export function SignIn() {
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError(null);
     try { await fn(); } catch (e) {
-      const status = (e as ApiError)?.status;
-      setError(status === 429 ? t('Too many tries. Wait a while and try again.') : step === 'code' ? t('That code is not valid. Request a new one.') : t('Enter a valid email address.'));
+      const { status, code: errorCode } = (e as ApiError) ?? {};
+      setError(errorCode === 'NOT_CONFIGURED' ? t('Email sign-in is unavailable. Continue with Google.')
+        : status === 429 ? t('Too many tries. Wait a while and try again.')
+        : !status || status >= 500 ? t('Could not sign in. Check your connection and try again.')
+        : step === 'code' ? t('That code is not valid. Request a new one.') : t('Enter a valid email address.'));
     } finally { setBusy(false); }
   };
   const sendCode = (ev: FormEvent) => { ev.preventDefault(); void run(async () => { await startEmail(email); setStep('code'); }); };

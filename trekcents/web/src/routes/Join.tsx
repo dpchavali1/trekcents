@@ -41,15 +41,22 @@ export function Join() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [invalid, setInvalid] = useState(!INVITE_TOKEN.test(token));
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   const signedIn = state.status === 'in';
 
   useEffect(() => {
     if (!signedIn || invalid) return;
     let live = true;
-    previewInvite(token).then((p) => { if (live) setStep({ name: 'ready', preview: p }); })
-      .catch((e: ApiError) => { if (!live) return; if (e.status === 429) setError(t('Too many tries. Wait a while and try again.')); else { clearInvite(); setInvalid(true); } });
+    previewInvite(token).then((p) => { if (live) { setError(null); setStep({ name: 'ready', preview: p }); } })
+      .catch((e: ApiError) => {
+        if (!live) return;
+        if (e.status === 401) return; // the session provider shows the sign-in step
+        if (e.status === 429) setError(t('Too many tries. Wait a while and try again.'));
+        else if (!e.status || e.status >= 500) setError(t('Could not open this invite. Check your connection and try again.'));
+        else { clearInvite(); setInvalid(true); }
+      });
     return () => { live = false; };
-  }, [signedIn, invalid, token]);
+  }, [signedIn, invalid, token, previewAttempt]);
 
   // Leaves the token URL for good: Back must not return to the invite.
   const finish = () => { clearInvite(); navigate('/', { replace: true }); };
@@ -63,8 +70,10 @@ export function Join() {
       const people = (await loadParticipants(res.groupId).catch(() => [])).filter((p) => p.isActive && !p.claimedByUid);
       if (people.length === 0) finish(); else setStep({ name: 'who', groupId: res.groupId, people });
     } catch (e) {
+      if ((e as ApiError).status === 401) return; // the session provider shows the sign-in step
       if ((e as ApiError).status === 429) setError(t('Too many tries. Wait a while and try again.'));
       else if ((e as ApiError).code === 'ACCESS_REVOKED') setError(t('Your access to this group was removed.'));
+      else if (!(e as ApiError).status || (e as ApiError).status >= 500) setError(t('Could not open this invite. Check your connection and try again.'));
       else { clearInvite(); setInvalid(true); }
     } finally { setBusy(false); }
   };
@@ -89,7 +98,9 @@ export function Join() {
     );
   }
   const err = error && <p role="alert" className="error">{error}</p>;
-  if (step.name === 'preview') return <Shell>{err}{!error && <p aria-live="polite">{t('Opening your invite…')}</p>}</Shell>;
+  if (step.name === 'preview') return <Shell>{err}{error
+    ? <button type="button" className="btn" onClick={() => { setError(null); setPreviewAttempt((n) => n + 1); }}>{t('Try again')}</button>
+    : <p aria-live="polite">{t('Opening your invite…')}</p>}</Shell>;
   if (step.name === 'ready') {
     const p = step.preview;
     return (
