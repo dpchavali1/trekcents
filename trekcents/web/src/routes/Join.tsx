@@ -17,6 +17,17 @@ function Shell({ children }: { children: React.ReactNode }) {
   return <section className="card stack"><h1>{t('Join a group')}</h1>{children}</section>;
 }
 
+// Phone users have a different web account until they link; this says how, before they join under the wrong one.
+function LinkHint({ onLink }: { onLink?: () => void }) {
+  return (
+    <div className="stack">
+      <p><strong>{t('Already use MoniSplit on your phone?')}</strong> {t('Link it so your phone groups and this invite end up under one account.')}</p>
+      <p>{t('On your phone, open Settings, then "Use MoniSplit on the web", and enter the 8-digit code it shows.')}</p>
+      {onLink && <button type="button" className="btn secondary" onClick={onLink}>{t('Link my phone')}</button>}
+    </div>
+  );
+}
+
 function Invalid() {
   return <Shell><p role="alert">{t('This invite link is not valid. Ask the person who sent it for a new one.')}</p><Link className="btn" to="/">{t('Go home')}</Link></Shell>;
 }
@@ -73,6 +84,7 @@ export function Join() {
       <Shell>
         <p>{t('You were invited to split expenses on MoniSplit. Sign in to see which group it is before you join.')}</p>
         <button type="button" className="btn" onClick={() => { stashInvite(token); navigate('/sign-in'); }}>{t('Sign in to continue')}</button>
+        <LinkHint />
       </Shell>
     );
   }
@@ -87,7 +99,7 @@ export function Join() {
         <p>{p.invitedBy && `${t('{0} invited you.', [p.invitedBy])} `}{t('{0} people so far.', [p.peopleCount])}</p>
         {p.alreadyMember
           ? <><p>{t('You are already in this group.')}</p><button type="button" className="btn" onClick={finish}>{t('Go home')}</button></>
-          : <button type="button" className="btn" disabled={busy} onClick={() => void join()}>{t('Join group')}</button>}
+          : <><button type="button" className="btn" disabled={busy} onClick={() => void join()}>{t('Join group')}</button><LinkHint onLink={() => { stashInvite(token); navigate('/link'); }} /></>}
       </Shell>
     );
   }

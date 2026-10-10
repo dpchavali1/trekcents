@@ -103,6 +103,29 @@ describe('/join/:token', () => {
     expect(sessionStorage.length).toBe(0);
   });
 
+  it('offers phone linking with instructions, and comes back to the invite afterwards', async () => {
+    let linked = false;
+    mockApi(true, (url) => {
+      if (url.endsWith('v2PreviewInvite')) return ok({ groupName: 'Goa trip', peopleCount: 2, invitedBy: 'Ravi', role: 'editor', expiresAt: 9, alreadyMember: linked });
+      if (url === '/api/v1/auth/link') { linked = true; return ok({ uid: 'phone-uid' }); }
+    });
+    app(`/join/${TOKEN}`);
+    await screen.findByText('Goa trip');
+    expect(screen.getByText(/Already use MoniSplit on your phone\?/)).toBeInTheDocument();
+    expect(screen.getByText(/Settings, then "Use MoniSplit on the web"/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Link my phone' }));
+    await userEvent.type(await screen.findByLabelText('8-digit code from your phone'), '12345678');
+    await userEvent.click(screen.getByRole('button', { name: 'Link my phone' }));
+    await userEvent.click(await screen.findByRole('link', { name: 'Back to your invite' }));
+    expect(await screen.findByText('You are already in this group.')).toBeInTheDocument();
+  });
+
+  it('signed out: the landing page also says how to link a phone account', async () => {
+    mockApi(false, () => undefined);
+    app(`/join/${TOKEN}`);
+    expect(await screen.findByText(/Already use MoniSplit on your phone\?/)).toBeInTheDocument();
+  });
+
   it('every server failure looks the same', async () => {
     mockApi(true, (url) => (url.endsWith('v2PreviewInvite') ? fail(404, 'INVITE_INVALID') : undefined));
     app(`/join/${TOKEN}`);

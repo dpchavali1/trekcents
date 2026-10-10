@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router';
 import { linkPhone, type ApiError } from '../auth/api';
 import { useSession } from '../auth/session';
+import { pendingInvite } from '../groups/api';
 import { t, useLanguage } from '../i18n';
 
 export function LinkPhone() {
@@ -26,7 +27,8 @@ export function LinkPhone() {
     } finally { setBusy(false); }
   };
 
-  if (done) return <section className="card stack"><p role="status">{t('Your phone is linked. Your groups are now here.')}</p><Link className="btn" to="/">{t('Your groups')}</Link></section>;
+  const invite = pendingInvite();
+  if (done) return <section className="card stack"><p role="status">{t('Your phone is linked. Your groups are now here.')}</p>{invite ? <Link className="btn" to={`/join/${invite}`}>{t('Back to your invite')}</Link> : <Link className="btn" to="/">{t('Your groups')}</Link>}</section>;
   return (
     <form className="card stack full" onSubmit={submit}>
       <h1>{t('Link my phone')}</h1>

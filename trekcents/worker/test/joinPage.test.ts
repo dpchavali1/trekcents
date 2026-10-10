@@ -16,6 +16,12 @@ describe('GET /join/:token', () => {
     expect(html).toContain(`https://api.test/join/${TOKEN}`);
   });
 
+  it('tells people who already use MoniSplit on a phone how to link it', async () => {
+    const html = await (await SELF.fetch(`https://api.test/join/${TOKEN}`)).text();
+    expect(html).toContain('Already use MoniSplit on your phone?');
+    expect(html).toContain('Use MoniSplit on the web');
+  });
+
   it('has no automatic redirect, and offers a browser link on the configured app origin', async () => {
     const html = await (await SELF.fetch(`https://api.test/join/${TOKEN}`)).text();
     expect(html).not.toContain('location.replace');

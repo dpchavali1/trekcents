@@ -33,6 +33,7 @@ const page = (token: string, host: string, appOrigin?: string) => {
   <h1>Join a group on MoniSplit</h1>
   <p>You were invited to split expenses. Opening this in MoniSplit shows which group it is before you join.</p>
   ${appOrigin ? `<p><a class="button" href="${appOrigin}/join/${token}?web=1">Open in browser</a></p>\n  ` : ''}<p><a class="button" id="open" href="${app}">Open in MoniSplit app</a></p>
+  <p><strong>Already use MoniSplit on your phone?</strong> To see your phone groups in the browser, sign in on the web, choose <strong>Link my phone</strong>, and enter the code from your phone's Settings, <strong>Use MoniSplit on the web</strong>.</p>
   <p>Nothing happens? Install MoniSplit, then tap <strong>Join with code</strong> and paste this link:</p>
   <code>https://${host}/join/${token}</code>
 </div></main>
