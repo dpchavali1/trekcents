@@ -13,6 +13,8 @@ export interface Env {
   SESSION_SECRET?: string;
   // Canonical https origin of the web app (no trailing slash); the legacy join page links there once set (OWNER D4).
   APP_ORIGIN?: string;
+  // Static assets (the web app build). /join/<token>?web=1 is served from here so "Open in browser" reaches the SPA instead of this page again.
+  ASSETS?: { fetch(request: Request): Promise<Response> };
   WEB_AUTH_MODE?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;

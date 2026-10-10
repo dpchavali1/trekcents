@@ -20,7 +20,7 @@ describe('GET /join/:token', () => {
     const html = await (await SELF.fetch(`https://api.test/join/${TOKEN}`)).text();
     expect(html).not.toContain('location.replace');
     expect(html).toContain('Open in MoniSplit app');
-    expect(html).toContain(`href="https://monisplit.com/join/${TOKEN}">Open in browser`);
+    expect(html).toContain(`href="https://monisplit.com/join/${TOKEN}?web=1">Open in browser`);
   });
 
   it('refuses anything that is not a token, so nothing else reaches the page', async () => {
@@ -35,7 +35,7 @@ describe('joinPage with an app origin', () => {
   it('offers a user-initiated browser link on the app domain, and ignores a malformed origin', async () => {
     const { joinPage } = await import('../src/joinPage');
     const ok = await joinPage(TOKEN, 'api.test', 'https://app.example.com').text();
-    expect(ok).toContain(`href="https://app.example.com/join/${TOKEN}">Open in browser`);
+    expect(ok).toContain(`href="https://app.example.com/join/${TOKEN}?web=1">Open in browser`);
     for (const bad of ['http://app.example.com', 'https://app.example.com/"><script>', 'javascript:alert(1)']) {
       expect(await joinPage(TOKEN, 'api.test', bad).text()).not.toContain('Open in browser');
     }
