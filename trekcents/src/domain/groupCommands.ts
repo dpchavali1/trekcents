@@ -243,6 +243,11 @@ export interface RevokeInviteRequest {
   inviteId: string;
 }
 
+export function parseListInvites(v: unknown): { groupId: string } {
+  const r = record(v, ['groupId']);
+  return { groupId: id(r, 'groupId') };
+}
+
 export function parseRevokeInvite(v: unknown): RevokeInviteRequest {
   const r = record(v, ['groupId', 'inviteId']);
   return { groupId: id(r, 'groupId'), inviteId: id(r, 'inviteId') };

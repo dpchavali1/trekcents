@@ -16,7 +16,7 @@ import { resolvePrincipal } from './webauth/principal';
 import { webAuthRoute } from './webauth/routes';
 import { createWebLinkCode } from './webauth/link';
 import { withApiHeaders } from './webauth/headers';
-import { createInvite, previewInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
+import { createInvite, listInvites, previewInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
 
 // Mutations will be `POST /v1/call/:name` (same names and bodies as the Firebase callables), added in C2+.
 export type Handler = (env: Env, uid: string, data: unknown, now: number, ip: string, origin: string, defer?: (p: Promise<unknown>) => void) => Promise<unknown>;
@@ -27,7 +27,7 @@ export const CALLS: Record<string, Handler> = {
   v2CreateCategory: createCategory, v2UpdateCategory: updateCategory, v2SetCategoryOverride: setCategoryOverride,
   v2CreateWebLinkCode: createWebLinkCode,
   v2RegisterPushToken: registerPushToken, v2UnregisterPushToken: unregisterPushToken,
-  v2CreateInvite: createInvite, v2RevokeInvite: revokeInvite, v2PreviewInvite: previewInvite, v2RedeemInvite: redeemInvite, v2RedeemLegacyCode: redeemLegacyCode,
+  v2CreateInvite: createInvite, v2ListInvites: listInvites, v2RevokeInvite: revokeInvite, v2PreviewInvite: previewInvite, v2RedeemInvite: redeemInvite, v2RedeemLegacyCode: redeemLegacyCode,
 };
 
 

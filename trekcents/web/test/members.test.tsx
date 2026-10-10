@@ -9,6 +9,7 @@ import { createTestRouter } from '../src/routes/router';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const ok = (data: unknown) => json(200, { data });
+let listResponse: unknown = [];
 const grp = { name: 'Goa', groupCurrencyCode: 'INR', currencyExponent: 2, accountingTimeZone: 'UTC', accountingStartDate: '2026-01-01' };
 const person = (id: string, claimedByUid?: string) => ({ participantId: id, displayName: id.toUpperCase(), effectiveFromDate: '2026-01-01', joiningPolicy: 'RETROACTIVE', isActive: true, claimedByUid, revision: 1 });
 const exp1 = { expenseId: 'e1', description: 'Lunch', expenseDate: '2026-02-01', payerParticipantId: 'a', splitMode: 'AUTO_ELIGIBLE', convertedGroupAmountMinor: 1000, originalAmountMinor: 1000, originalCurrencyCode: 'INR', originalCurrencyExponent: 2, rateToGroupCurrency: '1', rateSource: 'SAME_CURRENCY', rateEnteredAt: 1, categoryId: 'food', categorySource: 'AUTO', revision: 3 };
@@ -22,6 +23,7 @@ function mockApi(role: string, onCall: (c: Call, n: number) => Response | Promis
     if (url === '/api/v1/me/groups') return ok([{ groupId: 'g1', role, revoked: false, members: 2 }]);
     if (url.includes('/changes')) return ok(theFeed);
     const m = /\/v1\/call\/(\w+)/.exec(url);
+    if (m && m[1] === 'v2ListInvites') return ok(listResponse);
     if (m) { const c = { name: m[1], body: JSON.parse(init!.body as string) }; calls.push(c); return onCall(c, calls.length); }
     return json(404, {});
   }));
@@ -31,7 +33,7 @@ const open = async () => {
   render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>);
   return screen.findByText('Goa');
 };
-beforeEach(() => { setLanguage('en'); clearStores(); });
+beforeEach(() => { listResponse = []; setLanguage('en'); clearStores(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 
@@ -92,6 +94,42 @@ describe('members panel', () => {
     mockApi('viewer', () => ok({}));
     await open(); await screen.findByText('Lunch');
     expect(screen.queryByText('Which person are you?')).toBeNull();
+  });
+
+  it('renames a person once, with expectedRevision and a stable operationId', async () => {
+    const calls = mockApi('editor', (c, n) => (n === 1 ? json(503, { error: { details: {} } }) : ok({})));
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename B' }));
+    const box = screen.getByLabelText('Name', { selector: 'input[value="B"]' });
+    await userEvent.clear(box); await userEvent.type(box, 'Bhanu');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/Could not save/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Name changed.')).toBeInTheDocument();
+    expect(calls[0]).toMatchObject({ name: 'v2UpdateParticipant', body: { groupId: 'g1', participantId: 'b', expectedRevision: 1, displayName: 'Bhanu' } });
+    expect(calls[1].body.operationId).toBe(calls[0].body.operationId);
+  });
+
+  it('lists active invite links and turns an older one off; viewers do not load them', async () => {
+    const now = Date.now();
+    const list = [
+      { inviteId: 'i1', role: 'editor', mine: true, createdAt: now - 1000, expiresAt: now + 86400000, maxUses: 10, uses: 2, revokedAt: null },
+      { inviteId: 'i2', role: 'viewer', mine: false, createdAt: now - 1000, expiresAt: now + 86400000, maxUses: 10, uses: 0, revokedAt: now },
+    ];
+    listResponse = list;
+    const calls = mockApi('owner', () => ok({}));
+    await open();
+    expect(await screen.findByText(/2 of 10 used/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Turn off link created/ })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: /Turn off link created/ }));
+    await waitFor(() => expect(calls.some((c) => c.name === 'v2RevokeInvite' && c.body.inviteId === 'i1')).toBe(true));
+  });
+
+  it('viewers never request the invite list', async () => {
+    listResponse = [{ inviteId: 'i1', role: 'editor', mine: true, createdAt: 1, expiresAt: Date.now() + 1e6, maxUses: 10, uses: 0, revokedAt: null }];
+    mockApi('viewer', () => ok({}));
+    await open(); await screen.findByText('Lunch');
+    expect(screen.queryByText('Active invite links')).toBeNull();
   });
 
   it('turns off the invite link just created', async () => {

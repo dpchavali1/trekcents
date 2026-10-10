@@ -242,6 +242,22 @@ describe('invites (spec 3.4, AT-023)', () => {
     expect((await call(await user(), 'v2RedeemInvite', { token: again.token })).code).toBe('INVITE_INVALID');
   });
 
+  it('lists invites: owners see all, editors only theirs, viewers none, never a token', async () => {
+    const { alice, g } = await trip(); const ed = await join(alice, g); const viewer = await join(alice, g, 'viewer');
+    const mine = await invite(ed, g); const owners = await invite(alice, g);
+    await call(alice, 'v2RevokeInvite', { groupId: g, inviteId: owners.inviteId });
+    const all = await call(alice, 'v2ListInvites', { groupId: g });
+    expect(all.data.map((i: any) => i.inviteId)).toEqual(expect.arrayContaining([mine.inviteId, owners.inviteId]));
+    expect(all.data.find((i: any) => i.inviteId === owners.inviteId)).toMatchObject({ mine: true, revokedAt: expect.any(Number) });
+    expect(JSON.stringify(all.data)).not.toMatch(/token/i);
+    const own = await call(ed, 'v2ListInvites', { groupId: g });
+    expect(own.data.map((i: any) => i.inviteId)).toContain(mine.inviteId);
+    expect(own.data.map((i: any) => i.inviteId)).not.toContain(owners.inviteId);
+    expect(own.data.every((i: any) => i.mine)).toBe(true);
+    expect((await call(viewer, 'v2ListInvites', { groupId: g })).code).toBe('ROLE_FORBIDDEN');
+    expect((await call(await user(), 'v2ListInvites', { groupId: g })).status).not.toBe(200);
+  });
+
   it('an invite id from another group cannot be revoked through this one', async () => {
     const a = await trip(); const b = await trip();
     const inv = await invite(b.alice, b.g);

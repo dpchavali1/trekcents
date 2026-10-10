@@ -1,7 +1,7 @@
 // Invites and legacy-code redemption (spec 3.4, 9.1 step 7; ADR-004 §6–7), ported from functions/src/invites.ts.
 // Every way a token can fail gives the same INVITE_INVALID answer.
 import {
-  INVITE_LIMITS, parseCreateInvite, parseRedeemInvite, parseRedeemLegacyCode, parseRevokeInvite,
+  INVITE_LIMITS, parseCreateInvite, parseListInvites, parseRedeemInvite, parseRedeemLegacyCode, parseRevokeInvite,
 } from '../../src/domain/groupCommands';
 import type { Role } from '../../src/domain/schema';
 import { WRITE, accessGuard, requireAccess } from './access';
@@ -45,6 +45,22 @@ export async function createInvite(env: Env, uid: string, data: unknown, now: nu
     ]);
     return { inviteId, token, role: req.role, expiresAt };
   });
+}
+
+// Owners see every invite of the group, editors only their own. Never returns a token or its hash
+// (only the creator saw the token, once, at creation).
+export async function listInvites(env: Env, uid: string, data: unknown, _now: number) {
+  const db = env.DB;
+  const req = parse(parseListInvites, data);
+  const access = await requireAccess(db, uid, req.groupId, WRITE);
+  const rows = await db.prepare(
+    `SELECT invite_id, role, created_by, created_at, expires_at, max_uses, uses, revoked_at FROM invites
+     WHERE group_id = ? ${access.role === 'owner' ? '' : 'AND created_by = ?'} ORDER BY created_at DESC LIMIT 100`,
+  ).bind(...(access.role === 'owner' ? [req.groupId] : [req.groupId, uid])).all<InviteRow>();
+  return rows.results.map((r) => ({
+    inviteId: r.invite_id, role: r.role, mine: r.created_by === uid, createdAt: r.created_at,
+    expiresAt: r.expires_at, maxUses: r.max_uses, uses: r.uses, revokedAt: r.revoked_at,
+  }));
 }
 
 // Owners may revoke any invite; editors only their own.
