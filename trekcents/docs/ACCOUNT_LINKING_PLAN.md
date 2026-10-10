@@ -23,7 +23,7 @@ Status: PLAN, not started. Written 2026-10-10 after the MoniSplit rebrand/deploy
 - App is rebranded MoniSplit; domain `monisplit.com` (+ www, staging.monisplit.com in wrangler.toml). Internal ids deliberately unchanged (see `MONISPLIT_CUTOVER.md`).
 - Production Worker `trekcents-api` has secrets: JWT_SECRET, RECEIPT_SECRET, SESSION_SECRET, GOOGLE_CLIENT_ID/SECRET, FCM_SERVICE_ACCOUNT. Staging Worker does not exist yet.
 - Deploy: `cd trekcents && ./scripts/deploy.sh production` (NEVER with sudo; it once left root-owned files in node_modules).
-- Join-link fix `26fd7bf` (`/join/<token>?web=1` serves the SPA) is on `main`; confirm it was deployed.
+- Join-link fix `26fd7bf` (`/join/<token>?web=1` serves the SPA) is on `main` and DEPLOYED to production (owner confirmed the invite link works).
 - Local Android build works: `android/` is generated (gitignored); needs `android/local.properties` with `sdk.dir=/Users/dchavali/Library/Android/sdk`, then
   `cd android && EXPO_PUBLIC_API_URL=https://monisplit.com ./gradlew app:assembleRelease -x lint -x test` and `adb install -r app/build/outputs/apk/release/app-release.apk`. Keep Gradle at 9.3.1 (9.4.1 breaks the Kotlin plugins). `expo prebuild` rewrites `package.json` scripts: `git checkout package.json` afterwards.
 - Known leftovers: some root-owned files remain (run `sudo chown -R dchavali:staff ~/GitHub/trekcents` in a real Terminal). Cloudflare auto-injected Web Analytics beacon is blocked by CSP (harmless; disable auto-injection in the dashboard).
