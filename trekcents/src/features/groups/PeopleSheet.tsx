@@ -100,6 +100,7 @@ function PersonRow({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [busy, setBusy] = useState(false);
   const opId = useRef<string>('');
   const from = effectiveFrom(p, accountingStartDate);
@@ -177,6 +178,26 @@ function PersonRow({
       ) : null}
       {isOwner && p.claimedByUid && !isMe && !hasLeftGroup(p) ? (
         <Button title={tr("Remove from group")} tone="quiet" size="sm" onPress={() => onRemove(p.claimedByUid!, p.displayName)} testID={`person-${p.participantId}-remove`} />
+      ) : null}
+      {isOwner && !readOnly && p.isActive && !p.claimedByUid && !hasLeftGroup(p) ? (
+        confirmRemove ? (
+          <Notice tone="bad">
+            <Body small>{tr("{0} stays in past costs but is left out of new ones.", [p.displayName])}</Body>
+            <Button
+              title={tr("Remove {0}", [p.displayName])}
+              tone="danger"
+              busy={busy}
+              onPress={async () => {
+                opId.current = app.deps.uuid();
+                if (await run(() => app.repo.updateParticipant(app.uid!, groupId, { participantId: p.participantId, isActive: false }, opId.current))) setConfirmRemove(false);
+              }}
+              testID={`person-${p.participantId}-remove-yes`}
+            />
+            <Button title={tr("Cancel")} tone="secondary" onPress={() => setConfirmRemove(false)} />
+          </Notice>
+        ) : (
+          <Button title={tr("Remove person")} tone="quiet" size="sm" onPress={() => setConfirmRemove(true)} testID={`person-${p.participantId}-remove-person`} />
+        )
       ) : null}
       {readOnly ? null : renaming !== null ? (
         <View style={{ gap: 8 }}>

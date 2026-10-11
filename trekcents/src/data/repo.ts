@@ -401,6 +401,7 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
           displayName: patch.displayName ?? cur.displayName,
           joiningPolicy: policy,
           effectiveFromDate: eff,
+          isActive: patch.isActive ?? cur.isActive,
           updatedAt: now,
           updatedByUid: uid,
         });

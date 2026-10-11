@@ -123,6 +123,12 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
     if (cur.revision !== req.expectedRevision) {
       throw commandError('aborted', 'CONFLICT', 'Participant changed.', { server: { revision: cur.revision, doc: participantDoc(cur) } });
     }
+    if (req.isActive === false) {
+      if (me.role !== 'owner') throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only the owner can remove people.');
+      if (cur.claimed_by_uid != null || cur.left_date != null) {
+        throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'Use remove from group for people with an account.');
+      }
+    }
     const start = group.start_date;
     const curDoc = participantDoc(cur);
     const policy = req.joiningPolicy ?? curDoc.joiningPolicy;
@@ -139,7 +145,8 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
 
     const name = req.displayName ?? cur.display_name;
     const revision = cur.revision + 1;
-    const next: ParticipantRow = { ...cur, display_name: name, joining_policy: policy, effective_from: eff, revision, updated_at: now, updated_by: uid };
+    const active = req.isActive === false ? 0 : cur.is_active;
+    const next: ParticipantRow = { ...cur, display_name: name, joining_policy: policy, effective_from: eff, is_active: active, revision, updated_at: now, updated_by: uid };
     const result: Versioned<ParticipantDoc> = { revision, doc: participantDoc(next) };
     const audits = [];
     if (name !== cur.display_name) {
@@ -151,11 +158,15 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
         before: { joiningPolicy: cur.joining_policy, effectiveFromDate: cur.effective_from },
         after: { joiningPolicy: policy, effectiveFromDate: eff } }, group.next_seq));
     }
+    if (active !== cur.is_active) {
+      audits.push(auditStmt(db, { groupId: req.groupId, type: 'PARTICIPANT_REMOVED', actorUid: uid, at: now, subjectId: req.participantId,
+        before: { isActive: true }, after: { isActive: false } }, group.next_seq));
+    }
     await db.batch([
       accessGuard(db, req.groupId, uid, me.revision),
       guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', cur.revision, revision,
-        [req.groupId, req.participantId], 'display_name = ?, joining_policy = ?, effective_from = ?, updated_at = ?, updated_by = ?',
-        [name, policy, eff, now, uid]),
+        [req.groupId, req.participantId], 'display_name = ?, joining_policy = ?, effective_from = ?, is_active = ?, updated_at = ?, updated_by = ?',
+        [name, policy, eff, active, now, uid]),
       ...changeStmts(db, req.groupId, group.next_seq, [{ entityType: 'participant', entityId: req.participantId, revision }]),
       ...audits,
       recordOperation(db, op, begun.requestHash, result, now),

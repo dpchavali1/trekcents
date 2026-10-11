@@ -166,11 +166,13 @@ export interface UpdateParticipantRequest {
   displayName?: string;
   joiningPolicy?: JoiningPolicy;
   effectiveFromDate?: LocalDate;
+  // Owner-only; false takes the person out of new splits ("no longer sharing"). History is kept.
+  isActive?: false;
 }
 
 export function parseUpdateParticipant(v: unknown): UpdateParticipantRequest {
   const r = record(v, [
-    'operationId', 'groupId', 'participantId', 'expectedRevision', 'displayName', 'joiningPolicy', 'effectiveFromDate',
+    'operationId', 'groupId', 'participantId', 'expectedRevision', 'displayName', 'joiningPolicy', 'effectiveFromDate', 'isActive',
   ]);
   const req: UpdateParticipantRequest = {
     operationId: id(r, 'operationId'),
@@ -180,8 +182,9 @@ export function parseUpdateParticipant(v: unknown): UpdateParticipantRequest {
     displayName: optional(r, 'displayName', (rr, k) => text(rr, k, LIMITS.participantName)),
     joiningPolicy: optional(r, 'joiningPolicy', (rr, k) => oneOf(rr, k, POLICIES)),
     effectiveFromDate: optional(r, 'effectiveFromDate', date),
+    isActive: optional(r, 'isActive', (rr, k) => { if (rr[k] !== false) throw new ValidationError(k); return false as const; }),
   };
-  if (req.displayName === undefined && req.joiningPolicy === undefined && req.effectiveFromDate === undefined) {
+  if (req.displayName === undefined && req.joiningPolicy === undefined && req.effectiveFromDate === undefined && req.isActive === undefined) {
     throw new ValidationError('request');
   }
   return req;
