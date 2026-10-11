@@ -17,9 +17,36 @@ export const consoleSender: EmailSender = {
   async sendCode(to, code) { outbox.push({ to, code }); },
 };
 
-/** Live sending is an OWNER decision (D3). Until a provider is wired, live mode sends nothing. */
+const DEFAULT_FROM = 'MoniSplit <no-reply@monisplit.com>';
+
+/** Resend HTTP API sender. Errors are generic on purpose: no key, address or code ever reaches a message or log. */
+export function resendSender(env: Env): EmailSender {
+  return {
+    async sendCode(to, code) {
+      const mins = CODE_TTL_MS / 60_000;
+      let res: Response;
+      try {
+        res = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            from: env.EMAIL_FROM || DEFAULT_FROM,
+            to: [to],
+            subject: 'Your MoniSplit sign-in code',
+            text: `Your MoniSplit sign-in code is ${code}. It expires in ${mins} minutes. If you did not request it, ignore this email.`,
+            html: `<p>Your MoniSplit sign-in code is:</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">${code}</p><p>It expires in ${mins} minutes. If you did not request it, ignore this email.</p>`,
+          }),
+        });
+      } catch { throw new Error('email delivery failed'); }
+      if (!res.ok) throw new Error('email delivery failed');
+    },
+  };
+}
+
+/** Mock mode -> in-memory outbox; otherwise Resend when RESEND_API_KEY is set; otherwise no email sign-in. */
 export function senderFor(env: Env): EmailSender | null {
-  return env.WEB_AUTH_MODE === 'mock' ? consoleSender : null;
+  if (env.WEB_AUTH_MODE === 'mock') return consoleSender;
+  return env.RESEND_API_KEY ? resendSender(env) : null;
 }
 
 export function normalizeEmail(raw: unknown): string {
@@ -48,7 +75,11 @@ export async function startEmail(env: Env, body: unknown, ip: string, now: numbe
     `INSERT INTO email_codes (email_hash, code_hash, attempts, expires_at, used_at) VALUES (?1, ?2, 0, ?3, NULL)
      ON CONFLICT (email_hash) DO UPDATE SET code_hash = ?2, attempts = 0, expires_at = ?3, used_at = NULL`,
   ).bind(emailHash, await hmacWithSecret(env, 'email-code', `${emailHash}:${code}`), now + CODE_TTL_MS).run();
-  await sender.sendCode(email, code);
+  try { await sender.sendCode(email, code); } catch {
+    // Don't leave a usable code the person never received; same generic failure whatever the address.
+    await env.DB.prepare('DELETE FROM email_codes WHERE email_hash = ?').bind(emailHash).run();
+    throw commandError('internal', 'NOT_CONFIGURED', 'We could not send the code. Try again shortly.');
+  }
   return { sent: true };
 }
 

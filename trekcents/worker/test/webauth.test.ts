@@ -350,3 +350,60 @@ describe('GET /v1/auth/methods', () => {
     expect(authMethods({ ...live, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's' })).toEqual({ email: false, google: true });
   });
 });
+
+describe('Resend email sender', () => {
+  const live = { ...env, WEB_AUTH_MODE: 'live', RESEND_API_KEY: 're_secret_key' } as typeof env;
+  const withFetch = async (impl: (u: any, i: any) => Promise<Response>, fn: (calls: any[]) => Promise<void>) => {
+    const orig = globalThis.fetch; const calls: any[] = [];
+    globalThis.fetch = (async (u: any, i: any) => { calls.push([u, i]); return impl(u, i); }) as any;
+    try { await fn(calls); } finally { globalThis.fetch = orig; }
+  };
+  it('senderFor / authMethods follow the key', async () => {
+    const { authMethods } = await import('../src/webauth/routes');
+    const { senderFor, consoleSender } = await import('../src/webauth/email');
+    expect(authMethods({ ...live, RESEND_API_KEY: undefined }).email).toBe(false);
+    expect(authMethods(live).email).toBe(true);
+    expect(senderFor({ ...live, WEB_AUTH_MODE: 'mock' } as typeof env)).toBe(consoleSender);
+  });
+  it('posts to Resend with bearer key, default from, code and validity', async () => {
+    const { startEmail } = await import('../src/webauth/email');
+    await withFetch(async () => new Response('{}', { status: 200 }), async (calls) => {
+      expect(await startEmail(live, { email: fresh().email }, fresh().ip, Date.now())).toEqual({ sent: true });
+      expect(calls).toHaveLength(1);
+      const [url, init] = calls[0];
+      expect(url).toBe('https://api.resend.com/emails');
+      expect(init.method).toBe('POST');
+      expect(init.headers.Authorization).toBe('Bearer re_secret_key');
+      const b = JSON.parse(init.body);
+      expect(b.from).toBe('MoniSplit <no-reply@monisplit.com>');
+      expect(b.subject).toBe('Your MoniSplit sign-in code');
+      expect(b.text).toMatch(/\b\d{6}\b/); expect(b.text).toContain('10 minutes'); expect(b.html).toMatch(/\d{6}/);
+      expect(b.to).toHaveLength(1);
+    });
+  });
+  it('honours EMAIL_FROM', async () => {
+    const { startEmail } = await import('../src/webauth/email');
+    await withFetch(async () => new Response('{}'), async (calls) => {
+      await startEmail({ ...live, EMAIL_FROM: 'X <a@mail.monisplit.com>' } as typeof env, { email: fresh().email }, fresh().ip, Date.now());
+      expect(JSON.parse(calls[0][1].body).from).toBe('X <a@mail.monisplit.com>');
+    });
+  });
+  it.each([['non-2xx', async () => new Response('key re_secret_key bad', { status: 403 })], ['network', async () => { throw new Error('boom re_secret_key'); }]])(
+    '%s failure: generic error, no leak, no usable code left', async (_n, impl) => {
+      const { ip, email } = fresh();
+      const logs: string[] = []; const spies = ['log', 'warn', 'error'].map((k) => { const o = (console as any)[k]; (console as any)[k] = (...a: any[]) => logs.push(a.join(' ')); return [k, o] as const; });
+      let res: Response;
+      try {
+        await withFetch(impl as any, async () => {
+          const { startEmail } = await import('../src/webauth/email');
+          const { errorResponse } = await import('../src/errors');
+          res = errorResponse(await startEmail(live, { email }, ip, Date.now()).then(() => null, (e) => e));
+        });
+      } finally { for (const [k, o] of spies) (console as any)[k] = o; }
+      const text = await res!.text();
+      expect(res!.status).toBe(500);
+      for (const s of [text, ...logs]) { expect(s).not.toContain('re_secret_key'); expect(s).not.toContain(email.toLowerCase()); }
+      const row = await env.DB.prepare('SELECT 1 FROM email_codes WHERE email_hash = ?').bind(await sha256Hex(email.toLowerCase())).first();
+      expect(row).toBeNull();
+    });
+});

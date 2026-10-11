@@ -16,6 +16,9 @@ export interface Env {
   // Static assets (the web app build). /join/<token>?web=1 is served from here so "Open in browser" reaches the SPA instead of this page again.
   ASSETS?: { fetch(request: Request): Promise<Response> };
   WEB_AUTH_MODE?: string;
+  // Resend API key (secret) enables email-code sign-in in live mode; EMAIL_FROM overrides the default sender address.
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
 }

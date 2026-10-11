@@ -65,4 +65,5 @@ bucket_name = "trekcents-receipts-staging"
 [env.staging.triggers]
 crons = ["17 3 * * *"]
 
-# Secrets (never committed, set per environment: add `--env staging` for staging): `wrangler secret put JWT_SECRET`, `wrangler secret put RECEIPT_SECRET`
+# Secrets (never committed, set per environment: add `--env staging` for staging): `wrangler secret put JWT_SECRET`, `wrangler secret put RECEIPT_SECRET`, `wrangler secret put RESEND_API_KEY` (enables email-code sign-in via Resend).
+# Optional var EMAIL_FROM (e.g. "MoniSplit <no-reply@mail.monisplit.com>") overrides the default sender "MoniSplit <no-reply@monisplit.com>"; the domain must be verified in Resend.
