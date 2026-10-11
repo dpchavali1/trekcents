@@ -54,13 +54,16 @@ export function buildDashboard(
   accountingStartDate: LocalDate,
   customCategories: ReadonlyMap<string, string> = new Map(),
 ): Dashboard {
-  const name = (id: string) => participants.find((p) => p.participantId === id)?.displayName ?? '?';
+  const name = (id: string) => {
+    const p = participants.find((x) => x.participantId === id);
+    return p ? (p.leftDate ? tr("{0} (left)", [p.displayName]) : p.displayName) : '?';
+  };
   const people = [...summary.people.entries()]
     .map(([participantId, t]) => ({ participantId, name: name(participantId), ...t }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.participantId.localeCompare(b.participantId));
   return {
     totalMinor: summary.totalMinor,
-    peopleCount: participants.filter((p) => p.isActive).length,
+    peopleCount: participants.filter((p) => p.isActive && !p.leftDate).length,
     transfers: suggestTransfers(summary.people).map((t) => ({
       fromId: t.fromParticipantId,
       toId: t.toParticipantId,

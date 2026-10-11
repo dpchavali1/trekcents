@@ -13,7 +13,7 @@ export function WhoAreYou({ groupId, people, canAddPerson }: { groupId: string; 
   const app = useAppData();
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const open = people.filter((p) => p.isActive && !p.claimedByUid);
+  const open = people.filter((p) => p.isActive && !p.leftDate && !p.claimedByUid);
 
   async function pick(participantId: string) {
     setBusy(participantId);

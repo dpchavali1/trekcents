@@ -3,6 +3,8 @@ import { SessionUnavailable } from '../auth/Unavailable';
 import { Link } from 'react-router';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
 import { useSession } from '../auth/session';
+import { DeleteAccount } from './DeleteAccount';
+import { recalledVotes } from '../groups/membership';
 import { prepareCreateGroup, loadGroups, type GroupSummary } from '../groups/api';
 import { t, useLanguage } from '../i18n';
 
@@ -15,6 +17,7 @@ function GroupRow({ g }: { g: GroupSummary }) {
       <Link className="group-link" to={`/groups/${encodeURIComponent(g.groupId)}`}>
         <span className="group-avatar" aria-hidden="true">{g.group.name.trim().slice(0, 1).toLocaleUpperCase()}</span>
         <span className="group-row-copy"><strong>{g.group.name}</strong><small>{t('{0} people', [g.members])} · {g.role}</small></span>
+        {recalledVotes(g.groupId) > 0 && <span className="badge" aria-label={t('{0} waiting for your vote', [recalledVotes(g.groupId)])}>{recalledVotes(g.groupId)}</span>}
         <span className="group-arrow" aria-hidden="true">→</span>
       </Link>
     </li>
@@ -156,6 +159,7 @@ function HomeView() {
               setSigningOut(true); setSignOutError(false);
               void signOut().catch(() => setSignOutError(true)).finally(() => setSigningOut(false));
             }}>{t('Sign out')}</button></div>
+          <DeleteAccount />
           {signOutError && <p role="alert" className="error">{t('Could not sign out. Check your connection and try again.')}</p>}
         </section>
       </div>

@@ -113,6 +113,22 @@ export function failureOf(e: unknown, entity: EntityType = 'expense'): { failure
   }
 }
 
+// A group that needs approval refuses direct edits and deletes. The same change goes out as a request instead
+// (the operation id carries over, so a retry can't ask twice) and the local copy stops: it is terminal, not retried.
+export const APPROVAL_SENT_REASON = 'Sent for approval. It changes once everyone affected agrees. Discard your local copy meanwhile.';
+
+export function approvalRequest(op: OutboundOp): { name: string; data: unknown } | null {
+  if (op.entityType !== 'expense' || op.opType === 'create') return null;
+  const direct = expenseRequest(op).data as { expense?: unknown };
+  return {
+    name: 'v2RequestExpenseChange',
+    data: {
+      operationId: op.clientOperationId, groupId: op.groupId, kind: op.opType, expenseId: op.entityId,
+      expectedRevision: op.expectedRevision, ...(op.opType === 'update' && { expense: direct.expense }),
+    },
+  };
+}
+
 export function createOutboxSend(call: Call): Send {
   return async (op) => {
     const req = op.entityType === 'expense' ? expenseRequest(op) : op.entityType === 'participant' ? participantRequest(op) : categoryRequest(op);
@@ -121,6 +137,15 @@ export function createOutboxSend(call: Call): Send {
     try {
       res = (await call(req.name, req.data)) as ServerVersion;
     } catch (e) {
+      const approval = (e as { details?: { code?: unknown } } | null)?.details?.code === 'APPROVAL_REQUIRED' ? approvalRequest(op) : null;
+      if (approval) {
+        try {
+          await call(approval.name, approval.data);
+          return { kind: 'failed', failure: { kind: 'rejected', code: 'APPROVAL_SENT', message: APPROVAL_SENT_REASON } };
+        } catch (e2) {
+          return { kind: 'failed', ...failureOf(e2, op.entityType) } satisfies SendResult;
+        }
+      }
       return { kind: 'failed', ...failureOf(e, op.entityType) } satisfies SendResult;
     }
     return { kind: 'ok', revision: res.revision, doc: res.doc };

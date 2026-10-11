@@ -35,7 +35,11 @@ import type { ParticipantDoc } from '../../domain/schema';
 import { AddPersonSheet } from './AddPersonSheet';
 import { InviteSheet } from './InviteSheet';
 import { PeopleSheet } from './PeopleSheet';
+import { MembershipSheet, type MembershipTarget } from './MembershipSheet';
+import { hasLeftGroup } from './membershipModel';
 import { RemoveFromPhone } from './RemoveFromPhone';
+import { RequestsSheet, useRequests } from './RequestsSheet';
+import { TransferOwnerSheet } from './TransferOwnerSheet';
 import { ShareEarlierSheet } from './ShareEarlierSheet';
 
 export function goHome() {
@@ -53,7 +57,9 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   }, [focusGroup, groupId]);
   const sample = isSample(groupId);
   const insets = useSafeAreaInsets();
-  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity'>('none');
+  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner'>('none');
+  const [membership, setMembership] = useState<MembershipTarget | null>(null);
+  const [optionBusy, setOptionBusy] = useState(false);
   const [openExpense, setOpenExpense] = useState<string | null>(null);
   const [entryOpen, setEntryOpen] = useState(false);
   const [shareEarlier, setShareEarlier] = useState<ParticipantDoc | null>(null);
@@ -92,6 +98,8 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   );
 
   const d = data.value;
+  const sharedGroup = !sample && app.cloudConfigured && !!d && d.detail.group.createdByUid !== LOCAL_UID && !d.detail.revoked;
+  const requests = useRequests(groupId, sharedGroup);
   const today = d ? todayIn(d.detail.group.accountingTimeZone) : '';
   const ctx = useMemo<EntryContext | null>(
     () =>
@@ -126,7 +134,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
 
   const { detail, expenses, dashboard } = d;
   const g = detail.group;
-  const active = detail.participants.filter((p) => p.isActive);
+  const active = detail.participants.filter((p) => p.isActive && !hasLeftGroup(p));
   const status = dashboard ? groupStatus(d.pendingChanges.pendingCount, d.pendingChanges.attentionCount) : null;
   const readOnly = detail.revoked || detail.role === 'viewer' || sample;
   const selected: ExpenseView | undefined = expenses.find((v) => v.expense.expenseId === openExpense);
@@ -168,6 +176,26 @@ export function GroupScreen({ groupId }: { groupId: string }) {
     }
   }
 
+  async function toggleApproval() {
+    const next = !requests.list?.approvalRequired;
+    setOptionBusy(true);
+    const r = await app.actions.setApprovalRequired(groupId, next);
+    setOptionBusy(false);
+    if (!r.ok) return setNotice(rememberMessage("Couldn't change that: {0}", [errorMessage(r.code)]));
+    await requests.reload();
+  }
+
+  async function claimOwner() {
+    setOptionBusy(true);
+    const r = await app.actions.claimOwnership(groupId);
+    setOptionBusy(false);
+    setSheet('none');
+    if (!r.ok) return setNotice(rememberMessage("Couldn't change that: {0}", [errorMessage(r.code)]));
+    setNotice(tr("Sent. The group can approve you as the new owner under Requests."));
+    await requests.reload();
+    app.changed();
+  }
+
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <ScrollView
@@ -201,6 +229,9 @@ export function GroupScreen({ groupId }: { groupId: string }) {
               <Button title={tr("Invite")} icon="userPlus" tone="secondary" size="sm" onPress={() => setSheet('invite')} style={{ flexGrow: 1, flexBasis: 120 }} testID="invite" />
             ) : null}
             <Button title={tr("View people ({0})", [active.length])} icon="users" tone="secondary" size="sm" onPress={() => setSheet('people')} style={{ flexGrow: 1, flexBasis: 120 }} testID="view-people" />
+            {shared && !detail.revoked && requests.pending > 0 ? (
+              <Button title={tr("Requests ({0})", [requests.pending])} tone={requests.needsVote ? 'primary' : 'secondary'} size="sm" onPress={() => setSheet('requests')} style={{ flexGrow: 1, flexBasis: 120 }} testID="group-requests" />
+            ) : null}
             {shared ? (
               <Button title={tr('Activity')} icon="clock" tone="secondary" size="sm" onPress={() => setSheet('activity')} style={{ flexGrow: 1, flexBasis: 120 }} testID="group-activity" />
             ) : null}
@@ -310,7 +341,40 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         ) : null}
         <Button title={tr("Share and export")} icon="share" tone="secondary" testID="export-open" onPress={() => setSheet('export')} />
         <Button title={tr("Manage categories")} icon="tag" tone="secondary" testID="manage-categories-open" onPress={() => setSheet('categories')} />
+        {shared && !detail.revoked ? (
+          <>
+            <Button title={requests.pending ? tr("Requests ({0})", [requests.pending]) : tr("Requests")} icon="clock" tone="secondary" testID="requests-open" onPress={() => setSheet('requests')} />
+            {detail.role === 'owner' ? (
+              <>
+                <Button
+                  title={requests.list?.approvalRequired ? tr("Approval for edits and deletes: on") : tr("Approval for edits and deletes: off")}
+                  tone="secondary" busy={optionBusy} testID="approval-toggle" onPress={() => void toggleApproval()}
+                />
+                <Body small muted>{tr("When on, deleting or changing an expense asks everyone else to approve first.")}</Body>
+                <Button title={tr("Make someone else owner")} tone="secondary" testID="transfer-owner-open" onPress={() => setSheet('transfer-owner')} />
+              </>
+            ) : (
+              <Button title={tr("Take over as owner")} tone="secondary" busy={optionBusy} testID="claim-owner" onPress={() => void claimOwner()} />
+            )}
+            <Button title={tr("Leave group")} tone="danger" testID="leave-group" onPress={() => { setSheet('none'); setMembership({ uid: null, name: tr("You") }); }} />
+          </>
+        ) : null}
       </Sheet>
+      {sheet === 'requests' ? <RequestsSheet requests={requests} currencyCode={g.groupCurrencyCode} onClose={() => setSheet('none')} onChanged={() => void requests.reload()} /> : null}
+      {sheet === 'transfer-owner' ? <TransferOwnerSheet groupId={groupId} people={detail.participants} onClose={() => setSheet('none')} onDone={(m) => { setSheet('none'); setNotice(m); app.changed(); }} /> : null}
+      {membership ? (
+        <MembershipSheet
+          key={membership.uid ?? 'self'}
+          groupId={groupId}
+          role={detail.role}
+          target={membership}
+          onClose={() => { setMembership(null); void requests.reload(); }}
+          onLeft={() => { setMembership(null); goHome(); }}
+          onChanged={() => void requests.reload()}
+          onOpenRequests={() => { setMembership(null); setSheet('requests'); }}
+          onTransferOwnership={() => { setMembership(null); setSheet('transfer-owner'); }}
+        />
+      ) : null}
       {sheet === 'export' ? <ExportSheet snapshot={{ detail, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample }} onClose={() => setSheet('none')} /> : null}
       <ManageCategoriesSheet visible={sheet === 'categories'} groupId={groupId} settings={d.categorySettings} expenses={expenses} readOnly={readOnly} onClose={() => setSheet('none')} />
       {shared ? (
@@ -332,6 +396,8 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         accountingStartDate={g.accountingStartDate}
         today={today}
         readOnly={readOnly}
+        isOwner={detail.role === 'owner' && !detail.revoked}
+        onRemove={(uid, name) => { setSheet('none'); setMembership({ uid, name }); }}
         canLink={shared && !detail.revoked}
         onShareEarlier={setShareEarlier}
         onAddPerson={() => setSheet('add-person')}

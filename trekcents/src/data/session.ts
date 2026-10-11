@@ -109,5 +109,17 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return 'This phone is already linked to a web account.';
     case 'RECOVERY_CODE_INVALID':
       return 'That recovery code has expired or was already used. Make a new one on the web.';
+    case 'BALANCE_NOT_ZERO':
+      return "This person's balance isn't settled yet. Settle it first.";
+    case 'PENDING_REQUESTS':
+      return 'A request for this person is still waiting for answers.';
+    case 'APPROVAL_REQUIRED':
+      return 'This group needs everyone affected to approve this change.';
+    case 'OWNER_MUST_TRANSFER':
+      return "You're the only owner. Make someone else the owner first.";
+    case 'REQUEST_CLOSED':
+      return 'This request was already answered or has closed.';
+    case 'NOT_ELIGIBLE':
+      return "You can't do that right now.";
   }
 }

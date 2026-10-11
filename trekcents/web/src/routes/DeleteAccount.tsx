@@ -1,0 +1,47 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import type { ApiError } from '../auth/api';
+import { useSession } from '../auth/session';
+import { deleteAccount } from '../groups/membership';
+import { t } from '../i18n';
+import { serverMessage } from './ExpenseDialog';
+
+const WORD = 'DELETE';
+
+/** Account deletion: explains what is kept and erased, asks for a typed confirmation, then ends the session. */
+export function DeleteAccount() {
+  const { forget } = useSession();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function confirm() {
+    if (busy || text.trim() !== WORD) return;
+    setBusy(true); setError(null);
+    try { await deleteAccount(); forget(); navigate('/'); }
+    catch (e) {
+      const b = (e as ApiError & { balanceMinor?: number })?.code;
+      setError(b === 'BALANCE_NOT_ZERO' ? t('You still have a balance in a group. Settle up or leave that group first.') : serverMessage(e));
+    } finally { setBusy(false); }
+  }
+
+  if (!open) return <button type="button" className="link" onClick={() => setOpen(true)}>{t('Delete my account')}</button>;
+  return (
+    <div className="card stack" role="group" aria-label={t('Delete my account')}>
+      <h3>{t('Delete my account')}</h3>
+      <p>{t('Erased: your sign-in, your phone link and your access to every group.')}</p>
+      <p>{t('Kept: expenses you added stay in each group so everyone\'s balances stay correct. Your name on them is replaced with "Former member".')}</p>
+      <p>{t('Groups you own need a new owner first, and balances must be zero.')}</p>
+      <label className="field">{t('Type {0} to confirm', [WORD])}
+        <input value={text} autoComplete="off" onChange={(e) => setText(e.target.value)} />
+      </label>
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="account-actions">
+        <button type="button" className="btn" disabled={busy || text.trim() !== WORD} onClick={() => void confirm()}>{t('Delete account permanently')}</button>
+        <button type="button" className="btn secondary" disabled={busy} onClick={() => { setOpen(false); setText(''); setError(null); }}>{t('Cancel')}</button>
+      </div>
+    </div>
+  );
+}

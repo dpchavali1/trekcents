@@ -23,6 +23,12 @@ const CODES = [
   'LINK_CODE_INVALID', // web account linking: unknown, expired or already used code
   'ALREADY_LINKED', // web account linking: this phone already has a web account
   'RECOVERY_CODE_INVALID', // account recovery: unknown, expired or already used code
+  'BALANCE_NOT_ZERO', // leaving or removal needs a zero balance; details.balanceMinor says how far off
+  'PENDING_REQUESTS', // the person still has an open change request
+  'APPROVAL_REQUIRED', // this group needs everyone affected to agree; use v2RequestExpenseChange
+  'OWNER_MUST_TRANSFER', // the only owner can't leave or delete their account until someone else owns the group
+  'REQUEST_CLOSED', // the change request was already approved, rejected, cancelled or expired
+  'NOT_ELIGIBLE', // not allowed to answer or start this request
 ] as const;
 
 export type CommandErrorCode = (typeof CODES)[number];
@@ -31,6 +37,8 @@ export interface CommandErrorDetails {
   code: CommandErrorCode;
   server?: { revision: number; doc: unknown };
   date?: string;
+  balanceMinor?: number; // BALANCE_NOT_ZERO: the person's balance (positive: owed to them)
+  requestId?: string; // PENDING_REQUESTS: the request in the way
 }
 
 export function isCommandErrorCode(v: unknown): v is CommandErrorCode {

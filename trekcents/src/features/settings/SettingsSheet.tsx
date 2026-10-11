@@ -37,6 +37,9 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [recoverCode, setRecoverCode] = useState('');
   const [recoverError, setRecoverError] = useState<string | null>(null);
   const [recoverConfirm, setRecoverConfirm] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteText, setDeleteText] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [appearanceError, setAppearanceError] = useState(false);
   const [section, setSection] = useState<Section>('home');
   const [defaultCurrency, setDefaultCurrency] = useState('INR');
@@ -143,9 +146,37 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     } finally { setBusy(false); }
   }
 
+  // Deletes the cloud account for good (store policy), then clears this phone and returns to the signed-out state.
+  async function deleteAccount() {
+    if (deleteText.trim().toUpperCase() !== 'DELETE') { setDeleteError(tr("Type DELETE to confirm.")); return; }
+    setBusy(true); setDeleteError(null);
+    const r = await app.actions.deleteAccount();
+    if (!r.ok) {
+      setBusy(false);
+      setDeleteError(r.code === 'BALANCE_NOT_ZERO' || r.code === 'OWNER_MUST_TRANSFER'
+        ? `${cloudErrorMessage(r.code)} ${tr("Leave or settle up in your groups first, then try again.")}`
+        : cloudErrorMessage(r.code));
+      return;
+    }
+    try {
+      await app.withSyncPaused(async () => {
+        await wipeAllData(app.db);
+        await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
+        await resetCloudIdentity();
+        app.dropUid();
+      });
+    } catch {
+      // The account is already gone; a failed local cleanup is retried by "Remove downloaded trip data".
+    }
+    setBusy(false);
+    setDeleteOpen(false);
+    app.changed();
+    onClose();
+  }
+
   return (
     <>
-      <Sheet visible={!confirmWipe && !recoverConfirm && !currencyPicker} title={section === 'home' ? tr("Settings") : tr(({ account: 'Account and recovery', appearance: 'Appearance and language', expense: 'Expense preferences', notifications: 'Notifications', security: 'Privacy and security', data: 'Data and sync', help: 'Help and about' } as const)[section])} onClose={section === 'home' ? onClose : () => setSection('home')} testID="settings-sheet">
+      <Sheet visible={!confirmWipe && !deleteOpen && !recoverConfirm && !currencyPicker} title={section === 'home' ? tr("Settings") : tr(({ account: 'Account and recovery', appearance: 'Appearance and language', expense: 'Expense preferences', notifications: 'Notifications', security: 'Privacy and security', data: 'Data and sync', help: 'Help and about' } as const)[section])} onClose={section === 'home' ? onClose : () => setSection('home')} testID="settings-sheet">
         {section !== 'home' ? <Button title={tr("Back to settings")} tone="quiet" onPress={() => setSection('home')} testID="settings-back" /> : null}
         {section === 'home' ? (
           <>
@@ -196,6 +227,9 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             <Button title={tr("Use MoniSplit on the web")} tone="secondary" busy={busy} onPress={() => void showWebCode()} testID="web-link" />
             {webCode ? <Notice tone="good">{tr("Enter {0} at monisplit.com/link within 5 minutes.", [formatLinkCode(webCode)])}</Notice> : null}
             {webCodeError ? <Notice tone="warn">{webCodeError}</Notice> : null}
+            <Heading level={3}>{tr("Delete account")}</Heading>
+            <Body muted>{tr("Deletes your MoniSplit account and removes you from every group. What you added stays in those groups' history under a generic name. You must settle your balances and hand over any group you own first. This can't be undone.")}</Body>
+            <Button title={tr("Delete my account")} tone="danger" onPress={() => { setDeleteText(''); setDeleteError(null); setDeleteOpen(true); }} testID="delete-account" />
           </>
         ) : null}
         </> : null}
@@ -271,6 +305,19 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         testID="confirm-recovery"
       >
         {recoverError ? <ErrorText>{recoverError}</ErrorText> : null}
+      </ConfirmSheet>
+      <ConfirmSheet
+        visible={deleteOpen}
+        testID="confirm-delete-account"
+        title={tr("Delete your account?")}
+        message={pending.value ? tr("Your account and access to every group will be deleted for good, and {0} not yet uploaded will be lost. This can't be undone.", [plural(pending.value, 'change')]) : tr("Your account and access to every group will be deleted for good. This can't be undone.")}
+        confirmLabel={tr("Delete account")}
+        cancelLabel={tr("Keep my account")}
+        busy={busy}
+        onConfirm={() => void deleteAccount()}
+        onCancel={() => setDeleteOpen(false)}
+      >
+        <Field label={tr("Type DELETE to confirm")} value={deleteText} onChangeText={(v) => { setDeleteText(v); setDeleteError(null); }} autoCapitalize="characters" autoCorrect={false} error={deleteError} testID="delete-account-text" />
       </ConfirmSheet>
       <ConfirmSheet
         visible={confirmWipe !== null}

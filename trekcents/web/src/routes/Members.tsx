@@ -3,6 +3,10 @@ import type { ParticipantDoc } from '../../../src/domain/schema';
 import { call } from '../auth/api';
 import { linkSelf, newId } from '../groups/api';
 import { t } from '../i18n';
+import { formatMoney } from '../../../src/domain/money';
+import { setApprovalRequired, transferOwnership, type RequestList } from '../groups/membership';
+import { Requests } from './Requests';
+import { Resolution } from './Resolution';
 import { serverMessage } from './ExpenseDialog';
 
 interface InviteInfo { inviteId: string; role: 'editor' | 'viewer'; mine: boolean; createdAt: number; expiresAt: number; maxUses: number; uses: number; revokedAt: number | null; participantName?: string | null }
@@ -13,8 +17,8 @@ interface MemberList { claimApproval: boolean; members: MemberInfo[] }
  * Guided "add people, then invite" controls. Adding a person here only names them for splitting; an invite is what
  * lets a real account see and edit the group. Tokens are shown once and never stored.
  */
-export function Members({ groupId, startDate, people, uid, canWrite, isOwner, onChanged }: {
-  groupId: string; startDate: string; people: readonly ParticipantDoc[]; uid: string; canWrite: boolean; isOwner: boolean; onChanged: () => void;
+export function Members({ groupId, startDate, people, uid, canWrite, isOwner, currency = 'USD', balances = new Map(), onChanged }: {
+  groupId: string; startDate: string; people: readonly ParticipantDoc[]; uid: string; canWrite: boolean; isOwner: boolean; currency?: string; balances?: ReadonlyMap<string, number>; onChanged: () => void;
 }) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -22,7 +26,17 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, on
   const [notice, setNotice] = useState<string | null>(null);
   const [role, setRole] = useState<'editor' | 'viewer'>('editor');
   const [link, setLink] = useState<{ url: string; inviteId: string } | null>(null);
-  const [removing, setRemoving] = useState<string | null>(null);
+  // Leaving / removing goes through a preview sheet; `leaving` is the member's uid.
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const [makeOwner, setMakeOwner] = useState<string | null>(null);
+  const [approvalRequired, setApprovalOn] = useState(false);
+  const [reqKey, setReqKey] = useState(0);
+  const isLeft = (p: ParticipantDoc) => !!p.leftDate;
+  const balanceCue = (id: string) => {
+    const b = balances.get(id);
+    if (b === undefined) return null;
+    return b === 0 ? t('settled') : b > 0 ? t('is owed {0}', [formatMoney(b, currency)]) : t('owes {0}', [formatMoney(-b, currency)]);
+  };
   // One operationId per distinct name, reused on retry so a lost reply cannot add the person twice.
   const addOp = useRef<{ name: string; operationId: string; participantId: string } | null>(null);
   const [invites, setInvites] = useState<InviteInfo[] | null>(null);
@@ -33,6 +47,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, on
   const [inviteFor, setInviteFor] = useState('');
   const [assign, setAssign] = useState<Record<string, string>>({});
   const nameOf = (id: string | null) => people.find((p) => p.participantId === id)?.displayName ?? '';
+  const nameOfUid = (u: string) => people.find((p) => p.claimedByUid === u)?.displayName ?? t('a member');
 
   async function loadRoster() {
     try { const r = await call<MemberList>('v2ListMembers', { groupId }); setRoster(r && Array.isArray(r.members) ? r : null); } catch { setRoster(null); }
@@ -104,11 +119,9 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, on
     try { await call('v2RevokeInvite', { groupId, inviteId: link.inviteId }); setLink(null); setNotice(t('The link no longer works.')); void loadInvites(); } catch (e) { setError(serverMessage(e)); } finally { setBusy(false); }
   }
 
-  async function remove(targetUid: string) {
-    if (busy) return;
-    setBusy(true); setError(null); setNotice(null);
-    try { await call('v2RevokeAccess', { operationId: newId(), groupId, targetUid }); setRemoving(null); setNotice(t('Access removed.')); onChanged(); } catch (e) { setError(serverMessage(e)); } finally { setBusy(false); }
-  }
+  const resolved = (msg: string) => { setLeaving(null); setNotice(msg); setReqKey((k) => k + 1); onChanged(); };
+  const makeOwnerNow = (successor: string) => act(async () => { await transferOwnership(groupId, successor); setMakeOwner(null); setReqKey((k) => k + 1); }, t('Done. If others must agree, it shows under Requests.'));
+  const toggleApproval = (enabled: boolean) => act(async () => { await setApprovalRequired(groupId, enabled); setApprovalOn(enabled); }, enabled ? t('Expense changes now need everyone affected to agree.') : t('Expense changes no longer need approval.'));
 
   async function me(participantId: string) {
     if (busy) return;
@@ -122,10 +135,10 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, on
 
   return (
     <div className="stack full members">
-      {!linked && people.some((p) => !p.claimedByUid) && (
+      {!linked && people.some((p) => !p.claimedByUid && !isLeft(p)) && (
         <div className="stack">
           <h3>{t('Which person are you?')}</h3>
-          <ul className="list">{people.filter((p) => !p.claimedByUid).map((p) => (
+          <ul className="list">{people.filter((p) => !p.claimedByUid && !isLeft(p)).map((p) => (
             <li key={p.participantId}>{p.displayName} <button type="button" className="btn secondary" disabled={busy} aria-label={t('I am {0}', [p.displayName])} onClick={() => void me(p.participantId)}>{t('This is me')}</button></li>
           ))}</ul>
         </div>
@@ -147,11 +160,11 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, on
                 <option value="viewer">{t('Only view')}</option>
               </select>
             </label>
-            {isOwner && people.some((p) => p.isActive && !p.claimedByUid) && (
+            {isOwner && people.some((p) => p.isActive && !isLeft(p) && !p.claimedByUid) && (
               <label className="field">{t('Invite for')}
                 <select value={inviteFor} onChange={(e) => { setInviteFor(e.target.value); setLink(null); }}>
                   <option value="">{t('Anyone (they choose who they are)')}</option>
-                  {people.filter((p) => p.isActive && !p.claimedByUid).map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}</option>)}
+                  {people.filter((p) => p.isActive && !isLeft(p) && !p.claimedByUid).map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}</option>)}
                 </select>
               </label>
             )}
@@ -178,7 +191,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, on
                     <button type="button" className="btn secondary" onClick={() => setRenaming(null)}>{t('Cancel')}</button>
                   </form>
                 ) : (
-                  <>{p.displayName}{' '}
+                  <>{p.displayName}{isLeft(p) && <> ({t('left')})</>}{balanceCue(p.participantId) && <> · <small>{balanceCue(p.participantId)}</small></>}{' '}
                     <button type="button" className="btn secondary" aria-label={t('Rename {0}', [p.displayName])} onClick={() => setRenaming({ id: p.participantId, name: p.displayName, operationId: newId() })}>{t('Rename')}</button>
                   </>
                 )}
@@ -213,7 +226,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, on
           ))}
           {roster.members.filter((m) => m.uid !== uid && !m.linkedParticipantId && !m.pendingParticipantId).map((m) => {
             const joined = new Date(m.joinedAt).toISOString().slice(0, 10);
-            const options = people.filter((p) => p.isActive && !p.claimedByUid);
+            const options = people.filter((p) => p.isActive && !isLeft(p) && !p.claimedByUid);
             return (
               <div key={m.uid} className="stack">
                 <label className="field">{t('Member who joined {0} ({1})', [joined, m.role])}
@@ -228,23 +241,33 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, on
           })}
         </div>
       )}
-      {isOwner && people.some((p) => p.claimedByUid && p.claimedByUid !== uid) && (
+      {isOwner && people.some((p) => p.claimedByUid && p.claimedByUid !== uid && !isLeft(p)) && (
         <div className="stack">
           <h3>{t('Remove access')}</h3>
-          <ul className="list">{people.filter((p) => p.claimedByUid && p.claimedByUid !== uid).map((p) => (
-            <li key={p.participantId}>{p.displayName}{' '}
+          <ul className="list">{people.filter((p) => p.claimedByUid && p.claimedByUid !== uid && !isLeft(p)).map((p) => (
+            <li key={p.participantId}>{p.displayName}{balanceCue(p.participantId) && <> · <small>{balanceCue(p.participantId)}</small></>}{' '}
               <button type="button" className="btn secondary" disabled={busy} aria-label={t('Unlink {0}', [p.displayName])} onClick={() => void setLinkFor(p.claimedByUid!, null)}>{t('Unlink')}</button>{' '}
-              {removing === p.participantId ? (
+              <button type="button" className="btn secondary" disabled={busy} aria-label={t('Remove access for {0}', [p.displayName])} onClick={() => { setNotice(null); setLeaving(p.claimedByUid!); }}>{t('Remove access')}</button>{' '}
+              {makeOwner === p.claimedByUid ? (
                 <>
-                  <span>{t('They will no longer see this group. Their past expenses stay.')}</span>{' '}
-                  <button type="button" className="btn" disabled={busy} aria-label={t('Confirm removing {0}', [p.displayName])} onClick={() => void remove(p.claimedByUid!)}>{t('Remove')}</button>{' '}
-                  <button type="button" className="btn secondary" onClick={() => setRemoving(null)}>{t('Cancel')}</button>
+                  <span>{t('Make {0} the owner? You will become an editor.', [p.displayName])}</span>{' '}
+                  <button type="button" className="btn" disabled={busy} aria-label={t('Confirm making {0} the owner', [p.displayName])} onClick={() => void makeOwnerNow(p.claimedByUid!)}>{t('Make owner')}</button>{' '}
+                  <button type="button" className="btn secondary" onClick={() => setMakeOwner(null)}>{t('Cancel')}</button>
                 </>
-              ) : <button type="button" className="btn secondary" aria-label={t('Remove access for {0}', [p.displayName])} onClick={() => setRemoving(p.participantId)}>{t('Remove access')}</button>}
+              ) : <button type="button" className="btn secondary" disabled={busy} aria-label={t('Make {0} the owner', [p.displayName])} onClick={() => setMakeOwner(p.claimedByUid!)}>{t('Make owner')}</button>}
             </li>
           ))}</ul>
         </div>
       )}
+      {isOwner && (
+        <label>
+          <input type="checkbox" checked={approvalRequired} disabled={busy} onChange={(e) => void toggleApproval(e.target.checked)} /> {t('Ask everyone affected before expenses are changed or deleted')}
+        </label>
+      )}
+      {leaving && <Resolution key={leaving} groupId={groupId} targetUid={leaving} self={leaving === uid} onClose={() => setLeaving(null)} onDone={resolved} />}
+      <Requests groupId={groupId} uid={uid} currency={currency} nameOf={nameOfUid} isOwner={isOwner} refreshKey={reqKey} onChanged={onChanged}
+        onLoaded={(l: RequestList) => setApprovalOn(l.approvalRequired)} />
+      {linked && !leaving && <button type="button" className="btn secondary" disabled={busy} onClick={() => { setNotice(null); setLeaving(uid); }}>{t('Leave this group')}</button>}
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
     </div>

@@ -291,7 +291,7 @@ describe('invites (spec 3.4, AT-023)', () => {
     const first = await call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: bob.uid });
     const second = await call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: bob.uid });
     expect(second.data.revision).toBe(first.data.revision);
-    expect((await rows('SELECT 1 FROM audit WHERE group_id = ? AND type = ?', g, 'ACCESS_REVOKED'))).toHaveLength(1);
+    expect((await rows('SELECT 1 FROM audit WHERE group_id = ? AND type = ?', g, 'MEMBER_REMOVED'))).toHaveLength(1);
   });
 
   it('the 11th join in an hour is RATE_LIMITED, and per-IP joins are limited too', async () => {

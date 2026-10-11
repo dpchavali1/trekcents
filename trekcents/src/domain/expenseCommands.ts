@@ -2,7 +2,7 @@
 // transport builds these from outbox rows and Cloud Functions re-validate
 // them with the same parsers; checkExpenseInGroup needs the group and its
 // participants, so the server runs it inside the command's transaction.
-import { AllocationFailure, payerError, splitParticipantIds, type Participant, type SplitMode } from './allocate';
+import { AllocationFailure, hasLeft, payerError, splitParticipantIds, type Participant, type SplitMode } from './allocate';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from './categories';
 import { currencyExponent, isCurrencyCode } from './currencies';
 import type { LocalDate } from './dates';
@@ -157,6 +157,10 @@ export function checkExpenseInGroup(
   const payer = payerError(e, participants, start);
   if (payer?.code === 'UNKNOWN_PAYER') return invalid('payerParticipantId');
   if (payer?.code === 'PAYER_BEFORE_JOIN') return { code: 'PAYER_BEFORE_JOIN', date: payer.effectiveFromDate };
+  // New explicit splits can't include someone who has left; old ones keep counting them (allocate.ts only filters automatic splits).
+  if (e.splitMode === 'EXPLICIT_EQUAL' && participants.some((p) => hasLeft(p, e.expenseDate) && e.explicitParticipantIds?.includes(p.participantId))) {
+    return invalid('explicitParticipantIds');
+  }
   try {
     splitParticipantIds(e, participants, start);
   } catch (err) {

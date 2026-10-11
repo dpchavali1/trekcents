@@ -1,0 +1,51 @@
+import type { AdjustmentEntry, RequestKind, RequestStatus, ResolutionMethod } from '../../../src/domain/membershipCommands';
+import { resolutionEntries } from '../../../src/domain/membershipCommands';
+import type { PersonTotals } from '../../../src/domain/settle';
+import { call } from '../auth/api';
+import { newId } from './api';
+
+export type Blocker = 'OWNER_MUST_TRANSFER' | 'BALANCE_NOT_ZERO' | 'PENDING_REQUESTS';
+export interface PlanEntry { from: string; to: string; amountMinor: number; fromName: string; toName: string }
+export interface MembershipPreview {
+  version: number; currencyCode: string; currencyExponent: number; targetUid: string; role: string; participantId: string | null; displayName: string;
+  balanceMinor: number; canLeaveNow: boolean; blockers: Blocker[]; plan: PlanEntry[]; pendingRequestIds: string[];
+  candidates: { participantId: string; displayName: string; hasAccount: boolean }[];
+}
+export interface RequestView {
+  requestId: string; groupId: string; kind: RequestKind; subjectId: string; requestedBy: string; status: RequestStatus;
+  createdAt: number; expiresAt: number; resolvedAt: number | null;
+  payload: { mode?: string; participantId?: string; method?: ResolutionMethod; entries?: AdjustmentEntry[]; names?: Record<string, string>; balanceMinor?: number; currencyCode?: string; summary?: { description: string; amountMinor: number; expenseDate: string } };
+  votes: { uid: string; vote: 'approve' | 'reject' | null }[];
+}
+export interface RequestList { approvalRequired: boolean; requests: RequestView[] }
+
+export const previewMembership = (groupId: string, targetUid?: string) => call<MembershipPreview>('v2PreviewMembership', { groupId, ...(targetUid && { targetUid }) });
+export const leaveGroup = (groupId: string) => call('v2LeaveGroup', { operationId: newId(), groupId });
+export const removeMember = (groupId: string, targetUid: string) => call('v2RemoveMember', { operationId: newId(), groupId, targetUid });
+export const proposeResolution = (b: { groupId: string; targetUid: string; method: ResolutionMethod; recipientParticipantIds?: string[]; remainderParticipantId?: string; version: number }) =>
+  call<RequestView>('v2ProposeResolution', { operationId: newId(), ...b });
+export const respondToRequest = (requestId: string, approve: boolean) => call('v2RespondToRequest', { operationId: newId(), requestId, approve });
+export const cancelRequest = (requestId: string) => call('v2CancelRequest', { operationId: newId(), requestId });
+export const listRequests = (groupId: string) => call<RequestList>('v2ListRequests', { groupId });
+export const transferOwnership = (groupId: string, successorUid: string) => call('v2TransferOwnership', { operationId: newId(), groupId, successorUid });
+export const claimOwnership = (groupId: string) => call('v2ClaimOwnership', { operationId: newId(), groupId });
+export const setApprovalRequired = (groupId: string, enabled: boolean) => call('v2SetApprovalRequired', { groupId, enabled });
+export const requestExpenseChange = (groupId: string, kind: 'delete' | 'update', expenseId: string, expectedRevision: number, expense?: Record<string, unknown>) =>
+  call('v2RequestExpenseChange', { operationId: newId(), groupId, kind, expenseId, expectedRevision, ...(expense && { expense }) });
+export const deleteAccount = () => call<{ deleted: true }>('v2DeleteAccount', { confirm: true });
+
+/** Entries the chosen option would record. SETTLE and WRITE_OFF use the server's plan; TRANSFER splits the balance across recipients. */
+export function entriesFor(p: MembershipPreview, method: ResolutionMethod, recipients: string[], remainder?: string): { entries: PlanEntry[]; remainderId?: string } {
+  if (method !== 'TRANSFER') return { entries: p.plan };
+  if (!p.participantId) return { entries: [] };
+  const r = resolutionEntries('TRANSFER', p.participantId, new Map([[p.participantId, { balanceMinor: p.balanceMinor } as PersonTotals]]), recipients, remainder);
+  const name = (id: string) => (id === p.participantId ? p.displayName : p.candidates.find((c) => c.participantId === id)?.displayName ?? '');
+  return { entries: r.entries.map((e) => ({ ...e, fromName: name(e.from), toName: name(e.to) })), remainderId: r.remainderId };
+}
+
+/** Pending requests that still need my vote. */
+export const needsMyVote = (list: RequestView[], uid: string) => list.filter((r) => r.status === 'pending' && r.votes.some((v) => v.uid === uid && v.vote === null));
+
+const VOTES = 'trekcents.votes.';
+export function rememberVotes(groupId: string, n: number) { try { sessionStorage.setItem(VOTES + groupId, String(n)); } catch { /* storage unavailable */ } }
+export function recalledVotes(groupId: string): number { try { return Number(sessionStorage.getItem(VOTES + groupId)) || 0; } catch { return 0; } }

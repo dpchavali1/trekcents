@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import { createTestRouter } from '../src/routes/router';
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const ok = (data: unknown) => json(200, { data });
 let listResponse: unknown = [];
+let requestsResponse: unknown = null;
 let membersResponse: unknown = null;
 const grp = { name: 'Goa', groupCurrencyCode: 'INR', currencyExponent: 2, accountingTimeZone: 'UTC', accountingStartDate: '2026-01-01' };
 const person = (id: string, claimedByUid?: string) => ({ participantId: id, displayName: id.toUpperCase(), effectiveFromDate: '2026-01-01', joiningPolicy: 'RETROACTIVE', isActive: true, claimedByUid, revision: 1 });
@@ -25,6 +26,7 @@ function mockApi(role: string, onCall: (c: Call, n: number) => Response | Promis
     if (url.includes('/changes')) return ok(theFeed);
     const m = /\/v1\/call\/(\w+)/.exec(url);
     if (m && m[1] === 'v2ListInvites') return ok(listResponse);
+    if (m && m[1] === 'v2ListRequests') return requestsResponse ? ok(requestsResponse) : json(403, { error: { details: {} } });
     if (m && m[1] === 'v2ListMembers') return membersResponse ? ok(membersResponse) : json(403, { error: { details: {} } });
     if (m) { const c = { name: m[1], body: JSON.parse(init!.body as string) }; calls.push(c); return onCall(c, calls.length); }
     return json(404, {});
@@ -35,7 +37,7 @@ const open = async () => {
   render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>);
   return screen.findByText('Goa');
 };
-beforeEach(() => { listResponse = []; membersResponse = null; setLanguage('en'); clearStores(); });
+beforeEach(() => { listResponse = []; requestsResponse = null; membersResponse = null; setLanguage('en'); clearStores(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 
@@ -65,14 +67,15 @@ describe('members panel', () => {
 
   const twoLinked = { ...feed, items: feed.items.map((i) => (i.entityType === 'participant' && (i.doc as { participantId: string }).participantId === 'b' ? { ...i, doc: person('b', 'u2') } : i)) };
 
-  it('an owner removes access only after confirming; an editor cannot see the control', async () => {
-    const calls = mockApi('owner', () => ok({}), twoLinked);
+  it('an owner removes a settled member only after the preview, with v2RemoveMember', async () => {
+    const calls = mockApi('owner', (c) => c.name === 'v2PreviewMembership' ? ok({ version: 1, currencyCode: 'INR', currencyExponent: 2, targetUid: 'u2', role: 'editor', participantId: 'b', displayName: 'B', balanceMinor: 0, canLeaveNow: true, blockers: [], plan: [], pendingRequestIds: [], candidates: [] }) : ok({}), twoLinked);
     await open();
     await userEvent.click(await screen.findByRole('button', { name: 'Remove access for B' }));
-    expect(calls).toHaveLength(0);
-    await userEvent.click(screen.getByRole('button', { name: 'Confirm removing B' }));
-    expect(await screen.findByText('Access removed.')).toBeInTheDocument();
-    expect(calls[0]).toMatchObject({ name: 'v2RevokeAccess', body: { groupId: 'g1', targetUid: 'u2' } });
+    expect(calls.filter((c) => c.name === 'v2RemoveMember')).toHaveLength(0);
+    expect(await screen.findByText('B has no balance in this group.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByText('B was removed.')).toBeInTheDocument();
+    expect(calls.find((c) => c.name === 'v2RemoveMember')).toMatchObject({ body: { groupId: 'g1', targetUid: 'u2' } });
   });
 
   it('only owners see Remove access', async () => {
@@ -230,5 +233,76 @@ describe('members panel', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'I am B' }));
       expect(await screen.findByText('Waiting for the owner to approve.')).toBeInTheDocument();
     });
+  });
+});
+
+const preview = (over: object = {}) => ({ version: 7, currencyCode: 'INR', currencyExponent: 2, targetUid: 'u2', role: 'editor', participantId: 'b', displayName: 'B', balanceMinor: -5000, canLeaveNow: false, blockers: ['BALANCE_NOT_ZERO'], plan: [{ from: 'b', to: 'a', amountMinor: 5000, fromName: 'B', toName: 'A' }], pendingRequestIds: [], candidates: [{ participantId: 'a', displayName: 'A', hasAccount: true }, { participantId: 'c', displayName: 'C', hasAccount: false }], ...over });
+const linked2 = { ...feed, items: feed.items.map((i) => (i.entityType === 'participant' && (i.doc as { participantId: string }).participantId === 'b' ? { ...i, doc: person('b', 'u2') } : i)) };
+
+describe('membership resolution', () => {
+  it('shows who owes whom and proposes a transfer to the chosen recipient with the preview version', async () => {
+    const calls = mockApi('owner', (c) => c.name === 'v2PreviewMembership' ? ok(preview()) : ok({}), linked2);
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove access for B' }));
+    expect(await screen.findByText('B owes ₹50.00.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: /Transfer to others/ }));
+    expect(screen.getByRole('button', { name: 'Ask to remove' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'C' }));
+    expect(screen.getByRole('list', { name: 'Entries that will be recorded' })).toHaveTextContent('B pays C');
+    await userEvent.click(screen.getByRole('button', { name: 'Ask to remove' }));
+    expect(await screen.findByText('Sent for approval. Everyone affected will be asked.')).toBeInTheDocument();
+    expect(calls.find((c) => c.name === 'v2ProposeResolution')?.body).toMatchObject({ groupId: 'g1', targetUid: 'u2', method: 'TRANSFER', recipientParticipantIds: ['c'], version: 7 });
+  });
+
+  it('explains the blocker when the only owner tries to leave', async () => {
+    mockApi('owner', (c) => c.name === 'v2PreviewMembership' ? ok(preview({ targetUid: 'u1', participantId: 'a', displayName: 'A', balanceMinor: 0, blockers: ['OWNER_MUST_TRANSFER'] })) : ok({}), linked2);
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave this group' }));
+    expect(await screen.findByText(/only owner/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Leave group' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ask to leave' })).toBeNull();
+  });
+
+  const req = (over: object) => ({ requestId: 'r1', groupId: 'g1', kind: 'EXPENSE_DELETE', subjectId: 'e1', requestedBy: 'u2', status: 'pending', createdAt: 1, expiresAt: 2, resolvedAt: null, payload: { summary: { description: 'Lunch', amountMinor: 1000, expenseDate: '2026-02-01' } }, votes: [{ uid: 'u1', vote: null }, { uid: 'u2', vote: 'approve' }], ...over });
+
+  it('lists a request needing my vote and sends the approval', async () => {
+    requestsResponse = { approvalRequired: true, requests: [req({}), req({ requestId: 'r2', requestedBy: 'u1', kind: 'OWNER_TRANSFER', subjectId: 'u2', payload: {} , votes: [{ uid: 'u1', vote: 'approve' }, { uid: 'u2', vote: null }] }), req({ requestId: 'r3', status: 'rejected' })] };
+    const calls = mockApi('owner', () => ok({}), linked2);
+    await open();
+    expect(await screen.findByLabelText('1 waiting for your vote')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Ask everyone affected/ })).toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: /^Approve: Delete expense: Lunch/ }));
+    await waitFor(() => expect(calls.find((c) => c.name === 'v2RespondToRequest')).toBeDefined());
+    expect(calls.find((c) => c.name === 'v2RespondToRequest')?.body).toMatchObject({ requestId: 'r1', approve: true });
+    expect(screen.getByRole('button', { name: /^Cancel request: Make B the owner/ })).toBeInTheDocument();
+  });
+
+  it('sends an expense edit as a request when approval is required', async () => {
+    const calls = mockApi('editor', (c) => c.name === 'v2UpdateExpense' ? json(409, { error: { details: { code: 'APPROVAL_REQUIRED' } } }) : ok({}));
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Lunch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Sent for approval. Everyone affected will be asked.')).toBeInTheDocument();
+    expect(calls.find((c) => c.name === 'v2RequestExpenseChange')?.body).toMatchObject({ groupId: 'g1', kind: 'update', expenseId: 'e1', expectedRevision: 3 });
+  });
+
+  it('sends an expense delete as a request when approval is required', async () => {
+    const calls = mockApi('editor', (c) => c.name === 'v2DeleteExpense' ? json(409, { error: { details: { code: 'APPROVAL_REQUIRED' } } }) : ok({}));
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Lunch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete expense' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('Sent for approval. Everyone affected will be asked.')).toBeInTheDocument();
+    expect(calls.find((c) => c.name === 'v2RequestExpenseChange')?.body).toMatchObject({ kind: 'delete', expenseId: 'e1', expectedRevision: 3 });
+  });
+
+  it('shows people who left as former members and keeps them out of pickers', async () => {
+    const left = { ...feed, items: feed.items.map((i) => (i.entityType === 'participant' && (i.doc as { participantId: string }).participantId === 'b' ? { ...i, doc: { ...person('b'), leftDate: '2026-03-01' } } : i)) };
+    mockApi('editor', () => ok({}), left);
+    await open();
+    expect(await screen.findByText('(Former member)')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add expense' }));
+    const payer = within(await screen.findByRole('dialog')).getByLabelText('Paid by');
+    expect(Array.from((payer as HTMLSelectElement).options).map((o) => o.text)).not.toContain('B');
   });
 });

@@ -4,7 +4,7 @@ import { clearLocalReceipts } from '../receipts/upload';
 import { getSession, logoutRequest, setCsrf, type SessionInfo } from './api';
 
 type State = { status: 'loading' } | { status: 'out' } | { status: 'unavailable' } | { status: 'in'; session: SessionInfo };
-interface Ctx { state: State; refresh: () => Promise<void>; signOut: () => Promise<void> }
+interface Ctx { state: State; refresh: () => Promise<void>; signOut: () => Promise<void>; forget: () => void }
 const SessionContext = createContext<Ctx | null>(null);
 const CHANNEL = 'trekcents-auth';
 
@@ -36,6 +36,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [clearLocal]);
 
+  /** The account no longer exists server-side: drop everything local without calling logout. */
+  const forget = useCallback(() => {
+    clearLocal();
+    try { const channel = new BroadcastChannel(CHANNEL); channel.postMessage({ type: 'logout' }); channel.close(); } catch { /* BroadcastChannel unavailable */ }
+  }, [clearLocal]);
+
   const signOut = useCallback(async () => {
     // Keep the signed-in state if the request failed: the server may still accept the cookie.
     await logoutRequest();
@@ -58,7 +64,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { generation.current++; channel?.close(); removeEventListener('pageshow', onShow); removeEventListener('trekcents:session-expired', onExpired); };
   }, [refresh, clearLocal]);
 
-  const value = useMemo(() => ({ state, refresh, signOut }), [state, refresh, signOut]);
+  const value = useMemo(() => ({ state, refresh, signOut, forget }), [state, refresh, signOut, forget]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

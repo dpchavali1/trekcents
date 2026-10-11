@@ -333,36 +333,3 @@ export async function setClaimApproval(env: Env, uid: string, data: unknown, now
     return { claimApproval: req.enabled };
   });
 }
-
-// Owner-only (spec 3.5). An owner can't be removed this way (spec 3.4).
-export async function revokeAccess(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<AccessDoc>> {
-  const db = env.DB;
-  const req = parse(parseRevokeAccess, data);
-  await requireAccess(db, uid, req.groupId, OWNER);
-  const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'revokeAccess', request: req };
-
-  return withRetry(async () => {
-    const me = await requireAccess(db, uid, req.groupId, OWNER);
-    const begun = await beginOperation<Versioned<AccessDoc>>(db, op);
-    if ('replay' in begun) return begun.replay;
-    const cur = await db.prepare('SELECT * FROM access WHERE group_id = ? AND uid = ?').bind(req.groupId, req.targetUid).first<AccessRow>();
-    if (!cur) throw commandError('not-found', 'INVALID_ARGUMENT', 'Not a member.');
-    if (cur.role === 'owner') throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Owners cannot be removed.');
-    if (cur.revoked_at != null) {
-      const result = { revision: cur.revision, doc: accessDoc(cur) };
-      await recordOperation(db, op, begun.requestHash, result, now).run();
-      return result;
-    }
-    const revision = cur.revision + 1;
-    const next: AccessRow = { ...cur, revoked_at: now, revision, updated_at: now, updated_by: uid };
-    const result: Versioned<AccessDoc> = { revision, doc: accessDoc(next) };
-    await db.batch([
-      accessGuard(db, req.groupId, uid, me.revision),
-      guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', cur.revision, revision, [req.groupId, req.targetUid],
-        'revoked_at = ?, updated_at = ?, updated_by = ?', [now, now, uid]),
-      auditStmt(db, { groupId: req.groupId, type: 'ACCESS_REVOKED', actorUid: uid, at: now, subjectId: req.targetUid, before: { role: cur.role } }),
-      recordOperation(db, op, begun.requestHash, result, now),
-    ]);
-    return result;
-  });
-}

@@ -1,0 +1,71 @@
+import { useCallback, useEffect, useState } from 'react';
+import { formatMoney } from '../../../src/domain/money';
+import { cancelRequest, claimOwnership, listRequests, needsMyVote, rememberVotes, respondToRequest, type RequestList, type RequestView } from '../groups/membership';
+import { t } from '../i18n';
+import { serverMessage } from './ExpenseDialog';
+
+const STATUS: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled', expired: 'Expired', stale: 'No longer applies' };
+
+export function describe(r: RequestView, nameOf: (uid: string) => string, currency = 'USD'): string {
+  const p = r.payload;
+  switch (r.kind) {
+    case 'REMOVAL': {
+      const who = (p.participantId && p.names?.[p.participantId]) || nameOf(r.subjectId);
+      const money = formatMoney(Math.abs(p.balanceMinor ?? 0), p.currencyCode ?? currency);
+      const how = p.method === 'TRANSFER' ? t('transferred to others') : p.method === 'WRITE_OFF' ? t('written off') : t('settled up');
+      return p.mode === 'leave' ? t('{0} wants to leave. Balance {1} {2}.', [who, money, how]) : t('Remove {0}. Balance {1} {2}.', [who, money, how]);
+    }
+    case 'OWNER_TRANSFER': return t('Make {0} the owner.', [nameOf(r.subjectId)]);
+    case 'OWNER_TAKEOVER': return t('{0} asks to become the owner.', [nameOf(r.subjectId)]);
+    case 'EXPENSE_DELETE': return t('Delete expense: {0} ({1}).', [p.summary?.description ?? '', p.summary ? formatMoney(p.summary.amountMinor, p.currencyCode ?? currency) : '']);
+    default: return t('Change expense: {0} ({1}).', [p.summary?.description ?? '', p.summary ? formatMoney(p.summary.amountMinor, p.currencyCode ?? currency) : '']);
+  }
+}
+
+/** Requests inbox: what needs my vote, what I started, and recent closed ones. Fetched once when the group opens. */
+export function Requests({ groupId, uid, currency, nameOf, isOwner, refreshKey, onChanged, onLoaded }: {
+  groupId: string; uid: string; currency: string; nameOf: (uid: string) => string; isOwner: boolean; refreshKey?: number; onChanged: () => void; onLoaded?: (l: RequestList) => void;
+}) {
+  const [list, setList] = useState<RequestList | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    try { const l = await listRequests(groupId); if (!Array.isArray(l?.requests)) throw new Error('bad shape'); setList(l); rememberVotes(groupId, needsMyVote(l.requests, uid).length); onLoaded?.(l); } catch { setList(null); }
+  }, [groupId, uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, [load, refreshKey]);
+
+  async function act(fn: () => Promise<unknown>, done: string) {
+    if (busy) return;
+    setBusy(true); setError(null); setNotice(null);
+    try { await fn(); setNotice(done); onChanged(); } catch (e) { setError(serverMessage(e)); } finally { setBusy(false); await load(); }
+  }
+  if (!list) return null;
+  const mine = needsMyVote(list.requests, uid);
+  const started = list.requests.filter((r) => r.status === 'pending' && r.requestedBy === uid);
+  const others = list.requests.filter((r) => r.status === 'pending' && !mine.includes(r) && r.requestedBy !== uid);
+  const closed = list.requests.filter((r) => r.status !== 'pending').slice(0, 5);
+  const votesLine = (r: RequestView) => t('{0} of {1} approved', [r.votes.filter((v) => v.vote === 'approve').length, r.votes.length]);
+
+  return (
+    <section className="stack" aria-labelledby="requests-title">
+      <h3 id="requests-title">{t('Requests')}{mine.length > 0 && <> <span className="badge" aria-label={t('{0} waiting for your vote', [mine.length])}>{mine.length}</span></>}</h3>
+      {list.requests.length === 0 && <p>{t('No requests.')}</p>}
+      {mine.length > 0 && <ul className="list" aria-label={t('Waiting for your vote')}>{mine.map((r) => (
+        <li key={r.requestId}>{describe(r, nameOf, currency)}{' '}
+          <button type="button" className="btn" disabled={busy} aria-label={t('Approve: {0}', [describe(r, nameOf, currency)])} onClick={() => void act(() => respondToRequest(r.requestId, true), t('Approved.'))}>{t('Approve')}</button>{' '}
+          <button type="button" className="btn secondary" disabled={busy} aria-label={t('Reject: {0}', [describe(r, nameOf, currency)])} onClick={() => void act(() => respondToRequest(r.requestId, false), t('Rejected.'))}>{t('Reject')}</button>
+        </li>))}</ul>}
+      {started.length > 0 && <ul className="list" aria-label={t('Your requests')}>{started.map((r) => (
+        <li key={r.requestId}>{describe(r, nameOf, currency)} · {votesLine(r)}{' '}
+          <button type="button" className="btn secondary" disabled={busy} aria-label={t('Cancel request: {0}', [describe(r, nameOf, currency)])} onClick={() => void act(() => cancelRequest(r.requestId), t('Request cancelled.'))}>{t('Cancel request')}</button>
+        </li>))}</ul>}
+      {others.length > 0 && <ul className="list">{others.map((r) => <li key={r.requestId}>{describe(r, nameOf, currency)} · {votesLine(r)}</li>)}</ul>}
+      {closed.length > 0 && <details><summary>{t('Recent ({0})', [closed.length])}</summary>
+        <ul className="list">{closed.map((r) => <li key={r.requestId}>{describe(r, nameOf, currency)} · {t(STATUS[r.status])}</li>)}</ul></details>}
+      {!isOwner && <details><summary>{t('Owner not responding?')}</summary><p>{t('If the owner has been away for 14 days, you can take over this group.')}</p><button type="button" className="btn secondary" disabled={busy} onClick={() => void act(() => claimOwnership(groupId), t('You are now the owner.'))}>{t('Take over as owner')}</button></details>}
+      {error && <p role="alert" className="error">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+    </section>
+  );
+}

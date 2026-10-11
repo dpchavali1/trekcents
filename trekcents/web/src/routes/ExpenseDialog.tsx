@@ -8,7 +8,8 @@ import { formatMoney } from '../../../src/domain/money';
 import { todayIn } from '../../../src/domain/dates';
 import type { ApiError } from '../auth/api';
 import { newId } from '../groups/api';
-import { createExpense, deleteExpense, updateExpense } from '../groups/mutations';
+import { requestExpenseChange } from '../groups/membership';
+import { createExpense, deleteExpense, fields, updateExpense } from '../groups/mutations';
 import type { GroupSnapshot } from '../groups/store';
 import { t } from '../i18n';
 import { ReceiptError, processReceipt, receiptProblemMessage, type Processed } from '../receipts/process';
@@ -25,6 +26,12 @@ const SERVER_MESSAGES: Record<string, string> = {
   CATEGORY_ARCHIVED: 'That category was archived. Pick another one.',
   RATE_LIMITED: 'Too many requests. Wait a moment and try again.',
   OPERATION_REUSED: 'Something changed while sending. Press Save again.',
+  BALANCE_NOT_ZERO: 'The balance must be zero first. Settle up, transfer or write it off.',
+  PENDING_REQUESTS: 'A request is already open for this person.',
+  APPROVAL_REQUIRED: 'This group needs everyone affected to agree first.',
+  OWNER_MUST_TRANSFER: 'Transfer ownership to someone else first.',
+  REQUEST_CLOSED: 'That request was already answered or has closed.',
+  NOT_ELIGIBLE: 'You cannot do this right now.',
 };
 export const serverMessage = (e: unknown) => t(SERVER_MESSAGES[(e as ApiError | null)?.code ?? ''] ?? 'Could not save. Check your connection and try again.');
 
@@ -60,6 +67,8 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   // A create that answers CONFLICT means an earlier, unacknowledged attempt of this same sheet landed. Later saves update it.
   const createLanded = useRef(false);
   const submittedAt = useRef(0);
+  // The request-for-approval twin of the save/delete in flight; used only if the server answers APPROVAL_REQUIRED.
+  const pendingChange = useRef<(() => Promise<unknown>) | null>(null);
   useEffect(() => heading.current?.focus(), []);
   const patch = (p: Partial<EntryState>) => { op.current = null; setForm((f) => ({ ...f, ...p })); };
 
@@ -85,6 +94,13 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
     try { await fn(op.current); op.current = null; after?.(); onDone(done); }
     catch (e) {
       const err = e as ApiError;
+      if (err?.code === 'APPROVAL_REQUIRED' && expense) {
+        // The group asks everyone affected first: send the same change as a request instead.
+        try { await (pendingChange.current ?? (() => Promise.reject(e)))(); op.current = null; onDone(t('Sent for approval. Everyone affected will be asked.')); }
+        catch (e2) { setFailure(serverMessage(e2)); }
+        finally { setBusy(false); }
+        return;
+      }
       if (err?.code === 'CONFLICT' && err.server) { if (!expense) createLanded.current = true; setConflict(err.server as Conflict); op.current = null; }
       else setFailure(err?.code === 'PAYER_BEFORE_JOIN' && err.date ? t('The payer had not joined by {0}.', [err.date]) : serverMessage(e));
     } finally { setBusy(false); }
@@ -99,6 +115,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
     const expenseId = expense?.expenseId ?? (createdExpenseId.current ??= newId());
     // The upload starts only after the server has the expense naming this receipt; a failed upload never undoes the save.
     const after = photo ? () => { void uploadReceipt(groupId, expenseId, photo.receiptId, photo.processed); } : undefined;
+    pendingChange.current = expense ? () => requestExpenseChange(groupId, 'update', expenseId, expectedRevision, fields({ ...r.expense, expenseId })) : null;
     void run((operationId) => expense || createLanded.current
       ? updateExpense(operationId, groupId, expectedRevision, { ...r.expense, expenseId } as never)
       : createExpense(operationId, groupId, { ...r.expense, expenseId } as never), t('Saved'), after);
@@ -140,7 +157,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
         <label className="field">{t('Paid by')}
           <select value={form.payerId ?? ''} onChange={(e) => patch({ payerId: e.target.value || null })}>
             <option value="">{t('Choose…')}</option>
-            {snap.participants.filter((p) => p.isActive).map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}</option>)}
+            {snap.participants.filter((p) => p.isActive && !p.leftDate).map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}</option>)}
           </select>
         </label>
         <label className="field">{t('Date')}
@@ -148,8 +165,8 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
         </label>
         <fieldset className="stack">
           <legend>{t('Split between')}</legend>
-          <label><input type="checkbox" checked={form.splitIds === null} onChange={(e) => patch({ splitIds: e.target.checked ? null : snap.participants.filter((p) => p.isActive).map((p) => p.participantId) })} /> {t('Everyone sharing on this date')}</label>
-          {form.splitIds && snap.participants.filter((p) => p.isActive).map((p) => (
+          <label><input type="checkbox" checked={form.splitIds === null} onChange={(e) => patch({ splitIds: e.target.checked ? null : snap.participants.filter((p) => p.isActive && !p.leftDate).map((p) => p.participantId) })} /> {t('Everyone sharing on this date')}</label>
+          {form.splitIds && snap.participants.filter((p) => p.isActive && !p.leftDate).map((p) => (
             <label key={p.participantId}><input type="checkbox" checked={form.splitIds!.includes(p.participantId)}
               onChange={(e) => patch({ splitIds: e.target.checked ? [...form.splitIds!, p.participantId] : form.splitIds!.filter((i) => i !== p.participantId) })} /> {p.displayName}</label>
           ))}
@@ -178,7 +195,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
       {expense && canDelete && (confirmDelete ? (
         <div className="stack">
           <p>{t('Delete this expense? You can restore it afterwards.')}</p>
-          <button className="btn" type="button" disabled={busy} onClick={() => void run((operationId) => deleteExpense(operationId, groupId, expense.expenseId, revision), t('Deleted'))}>{t('Delete')}</button>
+          <button className="btn" type="button" disabled={busy} onClick={() => { pendingChange.current = () => requestExpenseChange(groupId, 'delete', expense.expenseId, revision); void run((operationId) => deleteExpense(operationId, groupId, expense.expenseId, revision), t('Deleted')); }}>{t('Delete')}</button>
           <button className="btn secondary" type="button" onClick={() => setConfirmDelete(false)}>{t('Keep it')}</button>
         </div>
       ) : <button className="btn secondary" type="button" onClick={() => setConfirmDelete(true)}>{t('Delete expense')}</button>)}

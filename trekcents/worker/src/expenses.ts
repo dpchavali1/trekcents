@@ -6,6 +6,7 @@ import {
 } from '../../src/domain/expenseCommands';
 import type { ExpenseDoc } from '../../src/domain/schema';
 import { WRITE, accessGuard, requireAccess } from './access';
+import { assertNoApprovalNeeded } from './approvals';
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type Versioned,
 } from './command';
@@ -53,7 +54,7 @@ async function checkAgainstGroup(db: D1Database, groupId: string, e: ExpenseFiel
   return group.next_seq;
 }
 
-function buildDoc(
+export function buildDoc(
   groupId: string, e: ExpenseFields, created: { createdByUid: string; createdAt: number },
   stamp: { operationId: string; revision: number; at: number; uid: string },
 ): ExpenseDoc {
@@ -69,7 +70,7 @@ const cols = (d: ExpenseDoc) => [d.payerParticipantId, d.expenseDate, d.category
 
 // The whole expense as the audit log keeps it, so history can show exactly what changed (src/domain/history.ts).
 // The operation id is retry plumbing, not something a person changed.
-const snapshot = (d: ExpenseDoc): Record<string, unknown> => {
+export const snapshot = (d: ExpenseDoc): Record<string, unknown> => {
   const { clientOperationId: _op, ...rest } = d;
   return rest;
 };
@@ -94,6 +95,12 @@ function pushAfter(env: Env, groupId: string, uid: string, doc: ExpenseDoc, kind
   const task = notifyExpense(env, groupId, uid, doc, kind, now).catch((e) => log('expense-push-failed', { name: errorName(e) }));
   if (defer) defer(task); else return task;
 }
+
+// Inserts a finished expense row, for entries the server itself writes (balance adjustments).
+export const insertExpenseStmt = (db: D1Database, doc: ExpenseDoc, now: number, uid: string, operationId: string) =>
+  db.prepare(`INSERT INTO expenses (group_id, expense_id, payer_participant_id, expense_date, category_id, receipt_id, deleted_at, doc_json,
+      revision, created_at, created_by, updated_at, updated_by, client_operation_id) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 1, ?, ?, ?, ?, ?)`)
+    .bind(doc.groupId, doc.expenseId, ...cols(doc), JSON.stringify(doc), now, uid, now, uid, operationId);
 
 export async function createExpense(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<ExpenseDoc>> {
   const db = env.DB;
@@ -127,7 +134,8 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
 }
 
 // Stale revisions are a typed CONFLICT carrying the server version (spec 6.3).
-export async function updateExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer): Promise<Versioned<ExpenseDoc>> {
+// `approved` is set only by a change request whose voters all agreed (membership.ts).
+export async function updateExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer, approved = false): Promise<Versioned<ExpenseDoc>> {
   const db = env.DB;
   const req = parse(parseUpdateExpense, data);
   await requireAccess(db, uid, req.groupId, WRITE);
@@ -147,6 +155,7 @@ export async function updateExpense(env: Env, uid: string, data: unknown, now: n
     const revision = cur.revision + 1;
     const next = buildDoc(req.groupId, req.expense, { createdByUid: cur.createdByUid, createdAt: cur.createdAt as number },
       { operationId: req.operationId, revision, at: now, uid });
+    if (!approved) await assertNoApprovalNeeded(db, req.groupId, cur, next, uid, now);
     const result: Versioned<ExpenseDoc> = { revision, doc: next };
     await db.batch([
       accessGuard(db, req.groupId, uid, me.revision),
@@ -164,7 +173,7 @@ export async function updateExpense(env: Env, uid: string, data: unknown, now: n
 }
 
 // Tombstone, not removal (spec 4.1). Deletion beats edits it hasn't seen, so a stale expectedRevision does not block it.
-export async function deleteExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer): Promise<Versioned<ExpenseDoc>> {
+export async function deleteExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer, approved = false): Promise<Versioned<ExpenseDoc>> {
   const db = env.DB;
   const req = parse(parseDeleteExpense, data);
   await requireAccess(db, uid, req.groupId, WRITE);
@@ -182,6 +191,7 @@ export async function deleteExpense(env: Env, uid: string, data: unknown, now: n
       await recordOperation(db, op, begun.requestHash, same, now).run();
       return same;
     }
+    if (!approved) await assertNoApprovalNeeded(db, req.groupId, cur, null, uid, now);
     const group = await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(req.groupId).first<{ next_seq: number }>();
     const seq = group!.next_seq;
     const revision = cur.revision + 1;

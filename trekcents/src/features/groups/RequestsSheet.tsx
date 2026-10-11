@@ -1,0 +1,123 @@
+import { rememberMessage, tr, useLanguage } from '../../i18n/index';
+// The group's requests inbox: what needs my answer, what I started, what is waiting on others, and recent results.
+import React, { useCallback, useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { Sheet } from '../../components/Sheet';
+import { Body, Button, Card, Heading, Notice } from '../../components/ui';
+import type { RequestList, RequestView } from '../../data/membershipActions';
+import { cloudErrorMessage } from '../../data/session';
+import { formatMoney } from '../../i18n/money';
+import { useAppData } from '../app/AppData';
+import { requestBuckets } from './membershipModel';
+
+const POLL_MS = 60_000;
+
+// Cheap indicator: one small call when the group opens, then once a minute while it stays open.
+export function useRequests(groupId: string, enabled: boolean) {
+  const app = useAppData();
+  const [list, setList] = useState<RequestList | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { actions, uid } = app;
+  const reload = useCallback(async () => {
+    if (!enabled || !uid) return;
+    const r = await actions.listRequests(groupId);
+    if (r.ok) { setList(r.value); setError(null); } else setError(cloudErrorMessage(r.code));
+  }, [actions, uid, groupId, enabled]);
+  useEffect(() => {
+    if (!enabled || !uid) return;
+    let live = true;
+    const pull = () => actions.listRequests(groupId).then((r) => {
+      if (!live) return;
+      if (r.ok) { setList(r.value); setError(null); } else setError(cloudErrorMessage(r.code));
+    });
+    void pull();
+    const timer = setInterval(() => void pull(), POLL_MS);
+    return () => { live = false; clearInterval(timer); };
+  }, [actions, uid, groupId, enabled]);
+  const buckets = requestBuckets(list, uid);
+  return { list, error, reload, needsVote: buckets.vote.length, pending: buckets.vote.length + buckets.mine.length + buckets.waiting.length };
+}
+
+function title(r: RequestView): string {
+  const p = r.payload;
+  const who = (p.participantId && p.names?.[p.participantId]) || tr("a member");
+  switch (r.kind) {
+    case 'REMOVAL': return p.mode === 'leave' ? rememberMessage("{0} wants to leave", [who]) : rememberMessage("Remove {0}", [who]);
+    case 'OWNER_TRANSFER': return tr("Hand over ownership");
+    case 'OWNER_TAKEOVER': return tr("Take over as owner");
+    case 'EXPENSE_DELETE': return rememberMessage("Delete “{0}”", [p.summary?.description ?? '']);
+    case 'EXPENSE_UPDATE': return rememberMessage("Change “{0}”", [p.summary?.description ?? '']);
+  }
+}
+
+function detail(r: RequestView, fallbackCode: string): string[] {
+  const p = r.payload;
+  const money = (m: number) => formatMoney(m, p.currencyCode ?? fallbackCode);
+  const lines: string[] = [];
+  if (r.kind === 'REMOVAL' && p.entries) {
+    const method = p.method === 'TRANSFER' ? tr("Transfer") : p.method === 'WRITE_OFF' ? tr("Write off") : tr("Settle");
+    lines.push(method);
+    for (const e of p.entries) lines.push(tr("{0} pays {1} {2}", [p.names?.[e.from] ?? '?', p.names?.[e.to] ?? '?', money(e.amountMinor)]));
+  }
+  if (p.summary) lines.push(`${p.summary.description} · ${money(p.summary.amountMinor)}`);
+  return lines;
+}
+
+const statusLabel = (s: RequestView['status']) => ({
+  pending: tr("Waiting"), approved: tr("Approved"), rejected: tr("Rejected"), cancelled: tr("Cancelled"), expired: tr("Expired"), stale: tr("Out of date"),
+})[s];
+
+export function RequestsSheet({ requests, currencyCode, onClose, onChanged }: {
+  currencyCode: string; requests: ReturnType<typeof useRequests>; onClose: () => void; onChanged: () => void;
+}) {
+  useLanguage();
+  const app = useAppData();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const b = requestBuckets(requests.list, app.uid);
+
+  async function act(id: string, work: () => ReturnType<typeof app.actions.cancelRequest>) {
+    setBusy(id); setProblem(null);
+    const r = await work();
+    setBusy(null);
+    if (!r.ok) setProblem(cloudErrorMessage(r.code));
+    await requests.reload();
+    if (r.ok) { app.changed(); onChanged(); }
+  }
+
+  const card = (r: RequestView, actions?: React.ReactNode) => (
+    <Card key={r.requestId}>
+      <View style={{ gap: 6 }} testID={`request-${r.requestId}`}>
+        <Body style={{ fontWeight: '700' }}>{title(r)}</Body>
+        {detail(r, currencyCode).map((l, i) => <Body key={i} small muted>{l}</Body>)}
+        <Body small muted>{r.status === 'pending'
+          ? tr("{0} of {1} approved", [r.votes.filter((v) => v.vote === 'approve').length, r.votes.length])
+          : statusLabel(r.status)}</Body>
+        {actions}
+      </View>
+    </Card>
+  );
+
+  const section = (label: string, rows: RequestView[], actions?: (r: RequestView) => React.ReactNode) =>
+    rows.length ? <><Heading level={3}>{label}</Heading>{rows.map((r) => card(r, actions?.(r)))}</> : null;
+
+  const empty = !requests.list || (b.vote.length + b.mine.length + b.waiting.length + b.closed.length === 0);
+  return (
+    <Sheet visible title={tr("Requests")} onClose={onClose} testID="requests-sheet">
+      {requests.error ? <Notice tone="bad">{requests.error}</Notice> : null}
+      {problem ? <Notice tone="bad">{problem}</Notice> : null}
+      {section(tr("Needs your answer"), b.vote, (r) => (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Button title={tr("Approve")} busy={busy === r.requestId} onPress={() => void act(r.requestId, () => app.actions.respondToRequest(r.requestId, true))} style={{ flex: 1 }} testID={`approve-${r.requestId}`} />
+          <Button title={tr("Reject")} tone="secondary" busy={busy === r.requestId} onPress={() => void act(r.requestId, () => app.actions.respondToRequest(r.requestId, false))} style={{ flex: 1 }} testID={`reject-${r.requestId}`} />
+        </View>
+      ))}
+      {section(tr("Started by you"), b.mine, (r) => (
+        <Button title={tr("Cancel request")} tone="secondary" busy={busy === r.requestId} onPress={() => void act(r.requestId, () => app.actions.cancelRequest(r.requestId))} testID={`cancel-${r.requestId}`} />
+      ))}
+      {section(tr("Waiting on others"), b.waiting)}
+      {section(tr("Recent"), b.closed)}
+      {empty ? <Body muted>{tr("No requests right now.")}</Body> : null}
+    </Sheet>
+  );
+}

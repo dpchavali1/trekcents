@@ -60,3 +60,29 @@ test('send returns the server version on success and never throws', async () => 
   });
   expect(await down(op())).toMatchObject({ kind: 'failed', failure: { kind: 'transient' } });
 });
+
+test('APPROVAL_REQUIRED on an edit or delete is resent as a change request and stops (terminal, not retried)', async () => {
+  const calls: { name: string; data: any }[] = [];
+  const call = async (name: string, data: unknown) => {
+    calls.push({ name, data });
+    if (name === 'v2UpdateExpense' || name === 'v2DeleteExpense') throw callableError('APPROVAL_REQUIRED');
+    return {};
+  };
+  const send = createOutboxSend(call);
+  const upd = await send(op({ opType: 'update', expectedRevision: 3 }));
+  expect(upd).toMatchObject({ kind: 'failed', failure: { kind: 'rejected', code: 'APPROVAL_SENT' } });
+  expect(calls[1]).toMatchObject({ name: 'v2RequestExpenseChange', data: { operationId: 'op1', groupId: GROUP, kind: 'update', expenseId: 'e1', expectedRevision: 3 } });
+  expect(calls[1].data.expense).toBeDefined();
+  const del = await send(op({ opType: 'delete', expectedRevision: 3 }));
+  expect(del).toMatchObject({ kind: 'failed', failure: { kind: 'rejected', code: 'APPROVAL_SENT' } });
+  expect(calls[3].data).toEqual({ operationId: 'op1', groupId: GROUP, kind: 'delete', expenseId: 'e1', expectedRevision: 3 });
+});
+
+test('APPROVAL_REQUIRED with the request call offline stays retryable', async () => {
+  const call = async (name: string) => {
+    if (name === 'v2RequestExpenseChange') throw Object.assign(new Error('x'), { code: 'network-error' });
+    throw callableError('APPROVAL_REQUIRED');
+  };
+  const res = await createOutboxSend(call)(op({ opType: 'delete', expectedRevision: 3 }));
+  expect(res).toMatchObject({ kind: 'failed', failure: { kind: 'offline' } });
+});

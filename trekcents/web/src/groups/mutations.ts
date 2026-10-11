@@ -4,7 +4,7 @@ import { call } from '../auth/api';
 
 // Same request bodies as the mobile transport (`expenseRequest`): contract fields only, so a doc read from the
 // feed can be passed straight in without leaking revision/createdAt, which the server rejects as unknown.
-function fields(e: Record<string, unknown>) {
+export function fields(e: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
   for (const k of EXPENSE_FIELDS) {
     if (e[k] === undefined) continue;

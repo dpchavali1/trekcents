@@ -9,6 +9,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { Body, Button, Field, Notice } from '../../components/ui';
 import type { ParticipantView } from '../../data/repo';
 import { cloudErrorMessage } from '../../data/session';
+import { hasLeftGroup } from './membershipModel';
 import { effectiveFrom } from '../../domain/allocate';
 import { compareDates, type LocalDate } from '../../domain/dates';
 import { LIMITS } from '../../domain/groupCommands';
@@ -25,6 +26,8 @@ export function PeopleSheet({
   today,
   readOnly,
   canLink,
+  isOwner,
+  onRemove,
   onShareEarlier,
   onAddPerson,
   onClose,
@@ -37,6 +40,8 @@ export function PeopleSheet({
   readOnly: boolean;
   // A shared group this account is still in: people can say which one they are.
   canLink: boolean;
+  isOwner: boolean;
+  onRemove: (uid: string, name: string) => void;
   onShareEarlier: (p: ParticipantDoc) => void;
   onAddPerson: () => void;
   onClose: () => void;
@@ -59,6 +64,8 @@ export function PeopleSheet({
           today={today}
           readOnly={readOnly}
           canLink={canLink}
+          isOwner={isOwner}
+          onRemove={onRemove}
           onShareEarlier={onShareEarlier}
         />
       ))}
@@ -73,6 +80,8 @@ function PersonRow({
   today,
   readOnly,
   canLink,
+  isOwner,
+  onRemove,
   onShareEarlier,
 }: {
   view: ParticipantView;
@@ -81,6 +90,8 @@ function PersonRow({
   today: string;
   readOnly: boolean;
   canLink: boolean;
+  isOwner: boolean;
+  onRemove: (uid: string, name: string) => void;
   onShareEarlier: (p: ParticipantDoc) => void;
 }) {
   const app = useAppData();
@@ -132,7 +143,7 @@ function PersonRow({
 
   return (
     <View style={{ gap: 6, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.line }} testID={`person-${p.participantId}`}>
-      <Body style={{ fontWeight: '700' }}>{p.displayName + (isMe ? tr(' (you)') : '') + (p.isActive ? '' : tr(" (no longer sharing)"))}</Body>
+      <Body style={{ fontWeight: '700' }}>{p.displayName + (isMe ? tr(' (you)') : '') + (hasLeftGroup(p) ? tr(" (left)") : p.isActive ? '' : tr(" (no longer sharing)"))}</Body>
       <Body small muted>{late ? tr("Shares from {0}", [dayLabel(from, today)]) : tr("Shares from the start of the group")}</Body>
       {view.status !== 'SYNCED' ? <StatusBadge status={view.status} /> : null}
 
@@ -163,6 +174,9 @@ function PersonRow({
           onPress={() => link(isMe ? null : p.participantId)}
           testID={`person-${p.participantId}-${isMe ? 'unlink' : 'link'}`}
         />
+      ) : null}
+      {isOwner && p.claimedByUid && !isMe && !hasLeftGroup(p) ? (
+        <Button title={tr("Remove from group")} tone="quiet" size="sm" onPress={() => onRemove(p.claimedByUid!, p.displayName)} testID={`person-${p.participantId}-remove`} />
       ) : null}
       {readOnly ? null : renaming !== null ? (
         <View style={{ gap: 8 }}>

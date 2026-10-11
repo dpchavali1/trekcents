@@ -44,7 +44,7 @@ describe('Which one is you?', () => {
 
     expect(await screen.findByText('Which one is you?')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'I’m B' }));
-    expect(server.calls).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ groupId: 'g1', participantId: 'b' }) }]);
+    expect(server.calls.filter((c) => c.name !== 'v2ListRequests')).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ groupId: 'g1', participantId: 'b' }) }]);
     // B is now this account: the question goes away and People says "(you)".
     await user.press(screen.getByRole('button', { name: 'View people (2)' }));
     expect(await screen.findByText('B (you)')).toBeOnTheScreen();

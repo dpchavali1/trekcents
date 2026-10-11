@@ -10,8 +10,12 @@ import { commandError, errorResponse } from './errors';
 import { createExpense, deleteExpense, restoreExpense, updateExpense } from './expenses';
 import { getHistory } from './history';
 import { log } from './log';
-import { addParticipant, createGroup, linkSelf, listMembers, resolveClaim, revokeAccess, setClaimApproval, setLink, updateParticipant } from './groups';
+import { addParticipant, createGroup, linkSelf, listMembers, resolveClaim, setClaimApproval, setLink, updateParticipant } from './groups';
 import { joinPage } from './joinPage';
+import {
+  cancelRequest, claimOwnership, deleteAccount, leaveGroup, listRequests, previewMembership, proposeResolution, requestExpenseChange,
+  respondToRequest, revokeAccess, setApprovalRequired, sweepRequests, transferOwnership,
+} from './membership';
 import { resolvePrincipal } from './webauth/principal';
 import { webAuthRoute } from './webauth/routes';
 import { createWebLinkCode } from './webauth/link';
@@ -29,6 +33,9 @@ export const CALLS: Record<string, Handler> = {
   v2CreateCategory: createCategory, v2UpdateCategory: updateCategory, v2SetCategoryOverride: setCategoryOverride,
   v2CreateWebLinkCode: createWebLinkCode, v2RecoverAccount: recoverAccount,
   v2RegisterPushToken: registerPushToken, v2UnregisterPushToken: unregisterPushToken,
+  v2PreviewMembership: previewMembership, v2LeaveGroup: leaveGroup, v2RemoveMember: revokeAccess, v2ProposeResolution: proposeResolution,
+  v2RespondToRequest: respondToRequest, v2CancelRequest: cancelRequest, v2ListRequests: listRequests, v2TransferOwnership: transferOwnership,
+  v2ClaimOwnership: claimOwnership, v2SetApprovalRequired: setApprovalRequired, v2RequestExpenseChange: requestExpenseChange, v2DeleteAccount: deleteAccount,
   v2CreateInvite: createInvite, v2ListInvites: listInvites, v2RevokeInvite: revokeInvite, v2PreviewInvite: previewInvite, v2RedeemInvite: redeemInvite, v2RedeemLegacyCode: redeemLegacyCode,
 };
 
@@ -45,6 +52,7 @@ export default {
   },
   async scheduled(_event, env, ctx) {
     ctx.waitUntil(cleanupReceipts(env, Date.now()).then((r) => log('receipt-cleanup', { ...r }, 'log')));
+    ctx.waitUntil(sweepRequests(env, Date.now()).then((r) => log('request-sweep', { ...r }, 'log')));
     ctx.waitUntil(cleanupExpiredAuth(env.DB, Date.now()).then((r) => log('auth-cleanup', { ...r }, 'log')));
   },
 } satisfies ExportedHandler<Env>;

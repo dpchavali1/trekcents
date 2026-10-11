@@ -11,6 +11,7 @@ import { useSession } from '../auth/session';
 import { buildDashboard, filterExpenses, liveExpenses, NO_FILTERS, visibleRange, type Filters } from '../groups/dashboard';
 import { myRole } from '../groups/api';
 import { createExpense, deleteExpense, restoreExpense } from '../groups/mutations';
+import { requestExpenseChange } from '../groups/membership';
 import { newId } from '../groups/api';
 import { getStore } from '../groups/store';
 import { RECEIPT_UPLOADED } from '../receipts/upload';
@@ -114,11 +115,17 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
       await deleteExpense(newId(), groupId, deletingPayment.expenseId, deletingPayment.revision);
       setDeletingPayment(null);
       finish(t('Deleted'));
-    } catch (e) { setRepayError(serverMessage(e)); } finally { setRepayBusy(false); }
+    } catch (e) {
+      if ((e as { code?: string })?.code === 'APPROVAL_REQUIRED') {
+        try { await requestExpenseChange(groupId, 'delete', deletingPayment.expenseId, deletingPayment.revision); setDeletingPayment(null); finish(t('Sent for approval. Everyone affected will be asked.')); }
+        catch (e2) { setRepayError(serverMessage(e2)); }
+      } else setRepayError(serverMessage(e));
+    } finally { setRepayBusy(false); }
   };
 
   const dash = useMemo(() => buildDashboard(snap, uid), [snap, uid]);
   const names = useMemo(() => new Map(snap.participants.map((p) => [p.participantId, p.displayName])), [snap.participants]);
+  const left = useMemo(() => new Set(snap.participants.filter((p) => p.leftDate).map((p) => p.participantId)), [snap.participants]);
   const rows = useMemo(() => filterExpenses(liveExpenses(snap), filters, (e) => e.categoryId === SETTLEMENT_CATEGORY ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : ''), [snap, filters, names]);
   const catLabels = useMemo(() => {
     const m = new Map<string, string>(BUILT_IN_CATEGORIES.map((c) => [c.id, c.label]));
@@ -194,10 +201,10 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             <div className="scroll-x full" tabIndex={0} role="region" aria-label={t('People')}>
               <table>
                 <thead><tr><th scope="col">{t('Person')}</th><th scope="col">{t('Paid')}</th><th scope="col">{t('Share')}</th><th scope="col">{t('Balance')}</th></tr></thead>
-                <tbody>{dash.people.map((p) => <tr key={p.participantId}><th scope="row">{p.name}</th><td>{money(p.totals.paidMinor)}</td><td>{money(p.totals.shareMinor)}</td><td>{money(p.totals.balanceMinor)}</td></tr>)}</tbody>
+                <tbody>{dash.people.map((p) => <tr key={p.participantId}><th scope="row">{p.name}{left.has(p.participantId) && <> <small>({t('Former member')})</small></>}</th><td>{money(p.totals.paidMinor)}</td><td>{money(p.totals.shareMinor)}</td><td>{money(p.totals.balanceMinor)}</td></tr>)}</tbody>
               </table>
             </div>
-            <Members groupId={groupId} startDate={g.accountingStartDate} people={snap.participants} uid={uid} canWrite={canWrite} isOwner={role === 'owner'} onChanged={() => { void store.sync().catch(() => undefined); void myRole(groupId).then(setRole, () => undefined); }} />
+            <Members groupId={groupId} startDate={g.accountingStartDate} people={snap.participants} uid={uid} canWrite={canWrite} isOwner={role === 'owner'} currency={g.groupCurrencyCode} balances={new Map(dash.people.map((p) => [p.participantId, p.totals.balanceMinor]))} onChanged={() => { void store.sync().catch(() => undefined); void myRole(groupId).then(setRole, () => undefined); }} />
             <h2>{t('By category')}</h2>
             <ul className="list">{dash.categories.map((c) => <li key={c.categoryId}>{c.label}: {money(c.minor)}</li>)}</ul>
           </>
@@ -226,7 +233,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
           <label className="field">{t('Paid by')}
             <select value={filters.payerId} onChange={(e) => { setFilters({ ...filters, payerId: e.target.value }); setScrollTop(0); }}>
               <option value="">{t('Anyone')}</option>
-              {snap.participants.map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}</option>)}
+              {snap.participants.map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}{p.leftDate ? ` (${t('left')})` : ''}</option>)}
             </select>
           </label>
         </div>

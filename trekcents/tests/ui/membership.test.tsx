@@ -1,0 +1,51 @@
+import { makeApp } from './testApp';
+import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
+import React from 'react';
+import { MembershipSheet } from '../../src/features/groups/MembershipSheet';
+import { RequestsSheet } from '../../src/features/groups/RequestsSheet';
+
+const preview = (o: object = {}) => ({
+  version: 3, currencyCode: 'INR', currencyExponent: 2, targetUid: 'u1', role: 'editor', participantId: 'a', displayName: 'A',
+  balanceMinor: -1000, canLeaveNow: false, blockers: ['BALANCE_NOT_ZERO'], pendingRequestIds: [],
+  plan: [{ from: 'a', to: 'b', amountMinor: 1000, fromName: 'A', toName: 'B' }], candidates: [{ participantId: 'b', displayName: 'B', hasAccount: true }], ...o,
+});
+const noop = jest.fn();
+const sheet = (h: Awaited<ReturnType<typeof makeApp>>) =>
+  render(<MembershipSheet groupId="g1" role="editor" target={{ uid: null, name: 'You' }} onClose={noop} onLeft={noop} onChanged={noop} onOpenRequests={noop} onTransferOwnership={noop} />, { wrapper: h.wrapper });
+
+test('leaving with a balance previews it and proposes a resolution with the preview version', async () => {
+  const calls: { name: string; data: any }[] = [];
+  const h = await makeApp({ call: async (name, data) => { calls.push({ name, data: data as any }); return name === 'v2PreviewMembership' ? preview() : { status: 'pending' }; } });
+  await sheet(h);
+  expect(await screen.findByText('A owes the group ₹10.00.')).toBeTruthy();
+  expect(screen.getByText('A pays B ₹10.00')).toBeTruthy();
+  await userEvent.setup().press(await screen.findByTestId('resolution-send'));
+  await waitFor(() => expect(calls.some((c) => c.name === 'v2ProposeResolution')).toBe(true));
+  expect(calls.find((c) => c.name === 'v2ProposeResolution')!.data).toMatchObject({ groupId: 'g1', targetUid: 'u1', method: 'SETTLE', version: 3 });
+  expect(await screen.findByText(/Sent for approval/)).toBeTruthy();
+});
+
+test('a sole owner is told to hand over ownership', async () => {
+  const h = await makeApp({ call: async () => preview({ balanceMinor: 0, blockers: ['OWNER_MUST_TRANSFER'], plan: [] }) });
+  await sheet(h);
+  expect(await screen.findByTestId('membership-transfer')).toBeTruthy();
+  expect(screen.queryByTestId('membership-confirm')).toBeNull();
+});
+
+test('requests: approve what needs my vote, cancel what I started', async () => {
+  const calls: string[] = [];
+  const list = {
+    approvalRequired: true,
+    requests: [
+      { requestId: 'r1', groupId: 'g1', kind: 'EXPENSE_DELETE', subjectId: 'e', requestedBy: 'u2', status: 'pending', createdAt: 1, expiresAt: 9, resolvedAt: null, payload: { summary: { description: 'Dinner', amountMinor: 500, expenseDate: '2026-10-02' } }, votes: [{ uid: 'u1', vote: null }] },
+      { requestId: 'r2', groupId: 'g1', kind: 'OWNER_TAKEOVER', subjectId: 'u1', requestedBy: 'u1', status: 'pending', createdAt: 1, expiresAt: 9, resolvedAt: null, payload: {}, votes: [{ uid: 'u2', vote: null }] },
+    ],
+  };
+  const h = await makeApp({ call: async (name) => { calls.push(name); return name === 'v2ListRequests' ? list : {}; } });
+  const requests = { list, error: null, reload: async () => undefined, needsVote: 1, pending: 2 } as any;
+  await render(<RequestsSheet requests={requests} currencyCode="INR" onClose={noop} onChanged={noop} />, { wrapper: h.wrapper });
+  const user = userEvent.setup();
+  await user.press(await screen.findByTestId('approve-r1'));
+  await user.press(await screen.findByTestId('cancel-r2'));
+  await waitFor(() => expect(calls).toEqual(['v2RespondToRequest', 'v2CancelRequest']));
+});
