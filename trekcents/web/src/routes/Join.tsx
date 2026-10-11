@@ -13,6 +13,7 @@ type Step =
   | { name: 'preview' }
   | { name: 'ready'; preview: InvitePreview }
   | { name: 'people'; groupId: string }
+  | { name: 'pending'; personName: string }
   | { name: 'who'; groupId: string; people: ParticipantDoc[] };
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -84,21 +85,27 @@ function JoinView({ token }: { token: string }) {
     try {
       const res = await redeemInvite(token);
       clearInvite();
+      // A link made for one person already linked us to them: nothing left to choose.
+      if (res.participantId) { finish(); return; }
       setStep({ name: 'people', groupId: res.groupId });
       await choosePeople(res.groupId);
     } catch (e) {
       if ((e as ApiError).status === 401) return; // the session provider shows the sign-in step
       if ((e as ApiError).status === 429) setError(t('Too many tries. Wait a while and try again.'));
       else if ((e as ApiError).code === 'ACCESS_REVOKED') setError(t('Your access to this group was removed.'));
+      else if ((e as ApiError).code === 'PARTICIPANT_CLAIMED') setError(t('That person was already taken. Ask the person who invited you for a new link.'));
       else if (!(e as ApiError).status || (e as ApiError).status >= 500) setError(t('Could not open this invite. Check your connection and try again.'));
       else { clearInvite(); setInvalid(true); }
     } finally { setBusy(false); }
   };
 
-  const claim = async (groupId: string, participantId: string) => {
+  const claim = async (groupId: string, participantId: string, personName: string) => {
     if (busy) return;
     setBusy(true); setError(null);
-    try { await linkSelf(groupId, participantId); finish(); }
+    try {
+      const r = await linkSelf(groupId, participantId);
+      if (r?.doc?.pendingParticipantId) { clearInvite(); setStep({ name: 'pending', personName }); } else finish();
+    }
     catch (e) { setError((e as ApiError).code === 'PARTICIPANT_CLAIMED' ? t('Someone else already chose that person.') : t('Something went wrong. Please try again.')); }
     finally { setBusy(false); }
   };
@@ -122,6 +129,7 @@ function JoinView({ token }: { token: string }) {
   if (step.name === 'people') return <Shell>{err}{error
     ? <button type="button" className="btn" disabled={busy} onClick={() => void choosePeople(step.groupId)}>{t('Try again')}</button>
     : <p aria-live="polite">{t('Loading…')}</p>}</Shell>;
+  if (step.name === 'pending') return <Shell><p role="status">{t('Waiting for the group owner to confirm you are {0}.', [step.personName])}</p><button type="button" className="btn" onClick={finish}>{t('Go home')}</button></Shell>;
   if (step.name === 'ready') {
     const p = step.preview;
     return (
@@ -129,6 +137,7 @@ function JoinView({ token }: { token: string }) {
         {err}
         <p><strong>{p.groupName}</strong></p>
         <p>{p.invitedBy && `${t('{0} invited you.', [p.invitedBy])} `}{t('{0} people so far.', [p.peopleCount])}</p>
+        {!p.alreadyMember && p.participantName && <p>{t("You're joining as {0}.", [p.participantName])}</p>}
         {p.alreadyMember
           ? <><p>{t('You are already in this group.')}</p><button type="button" className="btn" onClick={finish}>{t('Go home')}</button></>
           : <><button type="button" className="btn" disabled={busy} onClick={() => void join()}>{t('Join group')}</button><LinkHint onLink={() => { stashInvite(token); navigate('/link'); }} /></>}
@@ -141,7 +150,7 @@ function JoinView({ token }: { token: string }) {
       {err}
       <ul className="stack full list">
         {step.people.map((p) => (
-          <li key={p.participantId}><button type="button" className="btn secondary full" disabled={busy} onClick={() => void claim(step.groupId, p.participantId)}>{p.displayName}</button></li>
+          <li key={p.participantId}><button type="button" className="btn secondary full" disabled={busy} onClick={() => void claim(step.groupId, p.participantId, p.displayName)}>{p.displayName}</button></li>
         ))}
       </ul>
       <button type="button" className="link" onClick={finish}>{t('None of these')}</button>

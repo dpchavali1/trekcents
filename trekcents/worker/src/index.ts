@@ -10,7 +10,7 @@ import { commandError, errorResponse } from './errors';
 import { createExpense, deleteExpense, restoreExpense, updateExpense } from './expenses';
 import { getHistory } from './history';
 import { log } from './log';
-import { addParticipant, createGroup, linkSelf, revokeAccess, updateParticipant } from './groups';
+import { addParticipant, createGroup, linkSelf, listMembers, resolveClaim, revokeAccess, setClaimApproval, setLink, updateParticipant } from './groups';
 import { joinPage } from './joinPage';
 import { resolvePrincipal } from './webauth/principal';
 import { webAuthRoute } from './webauth/routes';
@@ -22,6 +22,7 @@ import { createInvite, listInvites, previewInvite, redeemInvite, redeemLegacyCod
 export type Handler = (env: Env, uid: string, data: unknown, now: number, ip: string, origin: string, defer?: (p: Promise<unknown>) => void) => Promise<unknown>;
 export const CALLS: Record<string, Handler> = {
   v2CreateGroup: createGroup, v2AddParticipant: addParticipant, v2UpdateParticipant: updateParticipant, v2RevokeAccess: revokeAccess, v2LinkSelf: linkSelf,
+  v2SetLink: setLink, v2ResolveClaim: resolveClaim, v2ListMembers: listMembers, v2SetClaimApproval: setClaimApproval,
   v2CreateExpense: createExpense, v2UpdateExpense: updateExpense, v2DeleteExpense: deleteExpense, v2RestoreExpense: restoreExpense, v2GetHistory: getHistory,
   v2IssueReceiptUpload: issueReceiptUpload, v2GetReceiptUrl: getReceiptUrl,
   v2CreateCategory: createCategory, v2UpdateCategory: updateCategory, v2SetCategoryOverride: setCategoryOverride,

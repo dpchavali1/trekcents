@@ -10,6 +10,7 @@ import { createTestRouter } from '../src/routes/router';
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const ok = (data: unknown) => json(200, { data });
 let listResponse: unknown = [];
+let membersResponse: unknown = null;
 const grp = { name: 'Goa', groupCurrencyCode: 'INR', currencyExponent: 2, accountingTimeZone: 'UTC', accountingStartDate: '2026-01-01' };
 const person = (id: string, claimedByUid?: string) => ({ participantId: id, displayName: id.toUpperCase(), effectiveFromDate: '2026-01-01', joiningPolicy: 'RETROACTIVE', isActive: true, claimedByUid, revision: 1 });
 const exp1 = { expenseId: 'e1', description: 'Lunch', expenseDate: '2026-02-01', payerParticipantId: 'a', splitMode: 'AUTO_ELIGIBLE', convertedGroupAmountMinor: 1000, originalAmountMinor: 1000, originalCurrencyCode: 'INR', originalCurrencyExponent: 2, rateToGroupCurrency: '1', rateSource: 'SAME_CURRENCY', rateEnteredAt: 1, categoryId: 'food', categorySource: 'AUTO', revision: 3 };
@@ -24,6 +25,7 @@ function mockApi(role: string, onCall: (c: Call, n: number) => Response | Promis
     if (url.includes('/changes')) return ok(theFeed);
     const m = /\/v1\/call\/(\w+)/.exec(url);
     if (m && m[1] === 'v2ListInvites') return ok(listResponse);
+    if (m && m[1] === 'v2ListMembers') return membersResponse ? ok(membersResponse) : json(403, { error: { details: {} } });
     if (m) { const c = { name: m[1], body: JSON.parse(init!.body as string) }; calls.push(c); return onCall(c, calls.length); }
     return json(404, {});
   }));
@@ -33,7 +35,7 @@ const open = async () => {
   render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>);
   return screen.findByText('Goa');
 };
-beforeEach(() => { listResponse = []; setLanguage('en'); clearStores(); });
+beforeEach(() => { listResponse = []; membersResponse = null; setLanguage('en'); clearStores(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 
@@ -153,5 +155,80 @@ describe('members panel', () => {
     expect(await screen.findByText('The link no longer works.')).toBeInTheDocument();
     expect(calls[1]).toMatchObject({ name: 'v2RevokeInvite', body: { groupId: 'g1', inviteId: 'inv1' } });
     expect(screen.queryByLabelText('Invite link')).toBeNull();
+  });
+
+  describe('claim trust (owner)', () => {
+    const roster = (extra: object = {}) => ({ claimApproval: false, members: [
+      { uid: 'u1', role: 'owner', joinedAt: 0, linkedParticipantId: 'a', pendingParticipantId: null },
+      { uid: 'u2', role: 'editor', joinedAt: 86400000, linkedParticipantId: null, pendingParticipantId: 'b' },
+      { uid: 'u3', role: 'viewer', joinedAt: 172800000, linkedParticipantId: null, pendingParticipantId: null }], ...extra });
+
+    it('approves a pending claim and rejects it with the right target', async () => {
+      membersResponse = roster();
+      const calls = mockApi('owner', () => ok({}));
+      await open();
+      await userEvent.click(await screen.findByRole('button', { name: 'Approve request for B' }));
+      expect(await screen.findByText('Claim approved.')).toBeInTheDocument();
+      expect(calls[0]).toMatchObject({ name: 'v2ResolveClaim', body: { groupId: 'g1', targetUid: 'u2', approve: true } });
+      await userEvent.click(screen.getByRole('button', { name: 'Reject request for B' }));
+      await screen.findByText('Claim rejected.');
+      expect(calls[1].body).toMatchObject({ targetUid: 'u2', approve: false });
+    });
+
+    it('assigns an unlinked member to an unclaimed person', async () => {
+      membersResponse = roster();
+      const calls = mockApi('owner', () => ok({}));
+      await open();
+      const pick = await screen.findByLabelText('Member who joined 1970-01-03 (viewer)');
+      expect(screen.getByRole('button', { name: 'Assign member who joined 1970-01-03' })).toBeDisabled();
+      await userEvent.selectOptions(pick, 'b');
+      await userEvent.click(screen.getByRole('button', { name: 'Assign member who joined 1970-01-03' }));
+      await screen.findByText('Linked.');
+      expect(calls[0]).toMatchObject({ name: 'v2SetLink', body: { groupId: 'g1', targetUid: 'u3', participantId: 'b' } });
+    });
+
+    it('turns the approval setting on', async () => {
+      membersResponse = roster();
+      const calls = mockApi('owner', () => ok({}));
+      await open();
+      await userEvent.click(await screen.findByLabelText('Owner approves who is who'));
+      await screen.findByText('Claims now need your approval.');
+      expect(calls[0]).toMatchObject({ name: 'v2SetClaimApproval', body: { groupId: 'g1', enabled: true } });
+    });
+
+    it('unlinks a claimed person', async () => {
+      membersResponse = roster();
+      const calls = mockApi('owner', () => ok({}), { ...feed, items: feed.items.map((i) => (i.entityType === 'participant' && (i.doc as { participantId: string }).participantId === 'b' ? { ...i, doc: person('b', 'u2') } : i)) });
+      await open();
+      await userEvent.click(await screen.findByRole('button', { name: 'Unlink B' }));
+      await screen.findByText('Unlinked.');
+      expect(calls[0]).toMatchObject({ name: 'v2SetLink', body: { targetUid: 'u2', participantId: null } });
+    });
+
+    it('creates an invite for one person', async () => {
+      const calls = mockApi('owner', (c) => (c.name === 'v2CreateInvite' ? ok({ token: 'T'.repeat(22), inviteId: 'i1' }) : ok({})));
+      await open();
+      await userEvent.selectOptions(await screen.findByLabelText('Invite for'), 'b');
+      await userEvent.click(screen.getByRole('button', { name: 'Create invite link' }));
+      expect(await screen.findByText(/works once, for B/)).toBeInTheDocument();
+      expect(calls[0]).toMatchObject({ name: 'v2CreateInvite', body: { groupId: 'g1', participantId: 'b' } });
+    });
+
+    it('editors and viewers never load or see the trust controls', async () => {
+      membersResponse = roster();
+      const calls = mockApi('editor', () => ok({}));
+      await open(); await screen.findByText('Lunch');
+      expect(screen.queryByText('Who is who')).toBeNull();
+      expect(screen.queryByLabelText('Invite for')).toBeNull();
+      expect(calls.some((c) => c.name === 'v2ListMembers')).toBe(false);
+    });
+
+    it('a pending self-claim tells the person to wait', async () => {
+      const unlinked = { ...feed, items: feed.items.map((i) => (i.entityType === 'participant' && (i.doc as { participantId: string }).participantId === 'a' ? { ...i, doc: person('a', 'u9') } : i)) };
+      mockApi('viewer', () => ok({ revision: 2, doc: { pendingParticipantId: 'b' } }), unlinked);
+      await open();
+      await userEvent.click(await screen.findByRole('button', { name: 'I am B' }));
+      expect(await screen.findByText('Waiting for the owner to approve.')).toBeInTheDocument();
+    });
   });
 });

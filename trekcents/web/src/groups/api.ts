@@ -4,7 +4,7 @@ import { call, request } from '../auth/api';
 
 export interface MyGroup { groupId: string; role: Role; revoked: boolean; members: number }
 export interface GroupSummary extends MyGroup { group: GroupDoc }
-export interface InvitePreview { groupName: string; peopleCount: number; invitedBy: string | null; role: Role; expiresAt: number; alreadyMember: boolean }
+export interface InvitePreview { groupName: string; peopleCount: number; invitedBy: string | null; role: Role; expiresAt: number; alreadyMember: boolean; participantName?: string }
 interface Feed { items: { entityType: string; doc?: unknown }[]; hasMore?: boolean; nextSeq?: number }
 
 export const INVITE_TOKEN = /^[A-Za-z0-9_-]{22}$/;
@@ -52,8 +52,9 @@ export function prepareCreateGroup({ name, currency, yourName }: NewGroup) {
 export const createGroup = (input: NewGroup) => prepareCreateGroup(input)();
 
 export const previewInvite = (token: string) => call<InvitePreview>('v2PreviewInvite', { token });
-export const redeemInvite = (token: string) => call<{ groupId: string; role: Role; alreadyMember: boolean }>('v2RedeemInvite', { token });
-export const linkSelf = (groupId: string, participantId: string) => call('v2LinkSelf', { operationId: newId(), groupId, participantId });
+export const redeemInvite = (token: string) => call<{ groupId: string; role: Role; alreadyMember: boolean; participantId?: string }>('v2RedeemInvite', { token });
+/** `pendingParticipantId` comes back instead of a link when the group's owner must approve claims. */
+export const linkSelf = (groupId: string, participantId: string) => call<{ revision: number; doc: { linkedParticipantId?: string; pendingParticipantId?: string } }>('v2LinkSelf', { operationId: newId(), groupId, participantId });
 
 // The invite token survives a sign-in redirect in this tab's sessionStorage only: never in a URL, a log or Google's redirect.
 const PENDING = 'trekcents.pendingInvite';

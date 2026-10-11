@@ -132,6 +132,44 @@ describe('/join/:token', () => {
     expect(sessionStorage.length).toBe(0);
   });
 
+  it('a link made for one person says who you join as and skips the picker', async () => {
+    const calls = mockApi(true, (url) => {
+      if (url.endsWith('v2PreviewInvite')) return ok({ groupName: 'Goa trip', peopleCount: 2, invitedBy: 'Ravi', role: 'editor', expiresAt: 9, alreadyMember: false, participantName: 'Asha' });
+      if (url.endsWith('v2RedeemInvite')) return ok({ groupId: 'g1', role: 'editor', alreadyMember: false, participantId: 'p2' });
+      if (url === '/api/v1/me/groups') return ok([]);
+    });
+    app(`/join/${TOKEN}`);
+    expect(await screen.findByText("You're joining as Asha.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Join group' }));
+    await screen.findByRole('heading', { name: 'Your groups' });
+    expect(calls.some((c) => c.url.includes('/changes') || c.url.endsWith('v2LinkSelf'))).toBe(false);
+  });
+
+  it('a taken person on a one-person link gives a clear message and no picker', async () => {
+    mockApi(true, (url) => {
+      if (url.endsWith('v2PreviewInvite')) return ok({ groupName: 'Goa trip', peopleCount: 2, invitedBy: null, role: 'editor', expiresAt: 9, alreadyMember: false, participantName: 'Asha' });
+      if (url.endsWith('v2RedeemInvite')) return fail(412, 'PARTICIPANT_CLAIMED');
+    });
+    app(`/join/${TOKEN}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Join group' }));
+    expect(await screen.findByText(/already taken/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Which person are you?' })).toBeNull();
+  });
+
+  it('when the owner must approve, picking a person shows a waiting message', async () => {
+    mockApi(true, (url) => {
+      if (url.endsWith('v2PreviewInvite')) return ok({ groupName: 'Goa trip', peopleCount: 2, invitedBy: 'Ravi', role: 'editor', expiresAt: 9, alreadyMember: false });
+      if (url.endsWith('v2RedeemInvite')) return ok({ groupId: 'g1', role: 'editor', alreadyMember: false });
+      if (url.includes('g1/changes')) return ok({ items: [{ entityType: 'participant', doc: { participantId: 'p2', displayName: 'Asha', isActive: true } }] });
+      if (url.endsWith('v2LinkSelf')) return ok({ revision: 2, doc: { pendingParticipantId: 'p2' } });
+    });
+    app(`/join/${TOKEN}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Join group' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Asha' }));
+    expect(await screen.findByText('Waiting for the group owner to confirm you are Asha.')).toBeInTheDocument();
+    expect(sessionStorage.length).toBe(0);
+  });
+
   it('retries loading people after joining without redeeming the invite again', async () => {
     let attempts = 0;
     const calls = mockApi(true, (url) => {

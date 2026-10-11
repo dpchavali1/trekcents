@@ -3,7 +3,8 @@ import { effectiveFrom } from '../../src/domain/allocate';
 import { currencyExponent } from '../../src/domain/currencies';
 import { compareDates } from '../../src/domain/dates';
 import {
-  LIMITS, nextEffectiveFrom, parseAddParticipant, parseCreateGroup, parseLinkSelf, parseRevokeAccess, parseUpdateParticipant,
+  LIMITS, nextEffectiveFrom, parseAddParticipant, parseCreateGroup, parseLinkSelf, parseListInvites, parseResolveClaim, parseRevokeAccess,
+  parseSetClaimApproval, parseSetLink, parseUpdateParticipant,
 } from '../../src/domain/groupCommands';
 import type { AccessDoc, GroupDoc, ParticipantDoc } from '../../src/domain/schema';
 import { OWNER, READ, WRITE, accessGuard, requireAccess } from './access';
@@ -163,9 +164,60 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
   });
 }
 
+const accessRow = (db: D1Database, groupId: string, uid: string) =>
+  db.prepare('SELECT * FROM access WHERE group_id = ? AND uid = ?').bind(groupId, uid).first<AccessRow>();
+const personRow = (db: D1Database, groupId: string, pid: string) =>
+  db.prepare('SELECT * FROM participants WHERE group_id = ? AND participant_id = ?').bind(groupId, pid).first<ParticipantRow>();
+
+// A person already linked to another live member is taken; one whose account was removed can be claimed again.
+export async function assertFree(db: D1Database, groupId: string, target: ParticipantRow, forUid: string) {
+  if (target.claimed_by_uid == null || target.claimed_by_uid === forUid) return;
+  const holder = await db.prepare('SELECT revoked_at FROM access WHERE group_id = ? AND uid = ?')
+    .bind(groupId, target.claimed_by_uid).first<{ revoked_at: number | null }>();
+  if (holder && holder.revoked_at == null) throw commandError('failed-precondition', 'PARTICIPANT_CLAIMED', 'Someone else is this person.');
+}
+
+type Op = Parameters<typeof beginOperation>[1];
+
+// Links `me` (a live access row) to one person, or unlinks (null), clearing any pending claim. Shared by "this is
+// me", the owner's assign/unlink and the owner approving a claim; `actor` is who did it.
+async function applyLink(db: D1Database, op: Op, requestHash: string, me: AccessRow, participantId: string | null, actor: string, now: number,
+  audit: string, groupId: string): Promise<Versioned<AccessDoc>> {
+  const from = me.linked_participant_id;
+  if (from === participantId && me.pending_participant_id == null) {
+    const same = { revision: me.revision, doc: accessDoc(me) };
+    await recordOperation(db, op, requestHash, same, now).run();
+    return same;
+  }
+  const target = participantId === null ? null : await personRow(db, groupId, participantId);
+  if (participantId !== null && !target) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown participant.');
+  if (target) await assertFree(db, groupId, target, me.uid);
+  const old = from === null ? null : await personRow(db, groupId, from);
+  const group = await loadGroup(db, groupId);
+
+  const revision = me.revision + 1;
+  const next: AccessRow = { ...me, linked_participant_id: participantId, pending_participant_id: null, revision, updated_at: now, updated_by: actor };
+  const result: Versioned<AccessDoc> = { revision, doc: accessDoc(next) };
+  const claim = (p: ParticipantRow, claimer: string | null) =>
+    guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', p.revision, p.revision + 1,
+      [groupId, p.participant_id], 'claimed_by_uid = ?, updated_at = ?, updated_by = ?', [claimer, now, actor]);
+  // Only drop the account's own claim on the old person; a takeover may already have moved it to someone else.
+  const touched = [...(old && old.participant_id !== target?.participant_id && old.claimed_by_uid === me.uid ? [old] : []), ...(target ? [target] : [])];
+  await db.batch([
+    guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', me.revision, revision, [groupId, me.uid],
+      'linked_participant_id = ?, pending_participant_id = NULL, updated_at = ?, updated_by = ?', [participantId, now, actor]),
+    ...touched.map((p) => claim(p, p === target ? me.uid : null)),
+    ...changeStmts(db, groupId, group.next_seq, touched.map((p) => ({ entityType: 'participant', entityId: p.participant_id, revision: p.revision + 1 }))),
+    auditStmt(db, { groupId, type: audit, actorUid: actor, at: now, subjectId: me.uid,
+      before: { participantId: from }, after: { participantId } }, group.next_seq),
+    recordOperation(db, op, requestHash, result, now),
+  ]);
+  return result;
+}
+
 // "This is me": links the caller's account to one person so history and the cards can name who changed what.
-// Any member may link themselves (viewers too), never someone else. A person already linked to another live
-// member is taken; one whose account was removed from the group can be claimed again.
+// Any member may link themselves (viewers too), never someone else. In a group with claim approval on, a non-owner's
+// pick only becomes a pending request until an owner approves it (unlinking is always immediate).
 export async function linkSelf(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<AccessDoc>> {
   const db = env.DB;
   const req = parse(parseLinkSelf, data);
@@ -176,43 +228,109 @@ export async function linkSelf(env: Env, uid: string, data: unknown, now: number
     await requireAccess(db, uid, req.groupId, READ);
     const begun = await beginOperation<Versioned<AccessDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
-    const me = (await db.prepare('SELECT * FROM access WHERE group_id = ? AND uid = ?').bind(req.groupId, uid).first<AccessRow>())!;
-    const from = me.linked_participant_id;
-    if (from === req.participantId) {
-      const same = { revision: me.revision, doc: accessDoc(me) };
-      await recordOperation(db, op, begun.requestHash, same, now).run();
-      return same;
-    }
-    const people = async (pid: string) => db.prepare('SELECT * FROM participants WHERE group_id = ? AND participant_id = ?')
-      .bind(req.groupId, pid).first<ParticipantRow>();
-    const target = req.participantId === null ? null : await people(req.participantId);
-    if (req.participantId !== null && !target) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown participant.');
-    if (target?.claimed_by_uid != null && target.claimed_by_uid !== uid) {
-      const holder = await db.prepare('SELECT revoked_at FROM access WHERE group_id = ? AND uid = ?')
-        .bind(req.groupId, target.claimed_by_uid).first<{ revoked_at: number | null }>();
-      if (holder && holder.revoked_at == null) throw commandError('failed-precondition', 'PARTICIPANT_CLAIMED', 'Someone else is this person.');
-    }
-    const old = from === null ? null : await people(from);
+    const me = (await accessRow(db, req.groupId, uid))!;
     const group = await loadGroup(db, req.groupId);
+    if (group.claim_approval === 1 && me.role !== 'owner' && req.participantId !== null && req.participantId !== me.linked_participant_id) {
+      if (me.pending_participant_id === req.participantId) {
+        const same = { revision: me.revision, doc: accessDoc(me) };
+        await recordOperation(db, op, begun.requestHash, same, now).run();
+        return same;
+      }
+      const target = await personRow(db, req.groupId, req.participantId);
+      if (!target) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown participant.');
+      await assertFree(db, req.groupId, target, uid);
+      const revision = me.revision + 1;
+      const result: Versioned<AccessDoc> = { revision, doc: accessDoc({ ...me, pending_participant_id: req.participantId, revision, updated_at: now, updated_by: uid }) };
+      await db.batch([
+        guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', me.revision, revision, [req.groupId, uid],
+          'pending_participant_id = ?, updated_at = ?, updated_by = ?', [req.participantId, now, uid]),
+        auditStmt(db, { groupId: req.groupId, type: 'CLAIM_REQUESTED', actorUid: uid, at: now, subjectId: uid, after: { participantId: req.participantId } }),
+        recordOperation(db, op, begun.requestHash, result, now),
+      ]);
+      return result;
+    }
+    return applyLink(db, op, begun.requestHash, me, req.participantId, uid, now, 'ACCESS_LINKED', req.groupId);
+  });
+}
 
-    const revision = me.revision + 1;
-    const next: AccessRow = { ...me, linked_participant_id: req.participantId, revision, updated_at: now, updated_by: uid };
-    const result: Versioned<AccessDoc> = { revision, doc: accessDoc(next) };
-    const claim = (p: ParticipantRow, claimer: string | null) =>
-      guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', p.revision, p.revision + 1,
-        [req.groupId, p.participant_id], 'claimed_by_uid = ?, updated_at = ?, updated_by = ?', [claimer, now, uid]);
-    // Only drop our own claim on the old person; a takeover may already have moved it to someone else.
-    const touched = [...(old?.claimed_by_uid === uid ? [old] : []), ...(target ? [target] : [])];
+// Owner-only: link another live member to a person, or unlink them. A person held by a different live member is
+// refused (PARTICIPANT_CLAIMED); unlink the holder first so a takeover is always two explicit steps.
+export async function setLink(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<AccessDoc>> {
+  const db = env.DB;
+  const req = parse(parseSetLink, data);
+  await requireAccess(db, uid, req.groupId, OWNER);
+  const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'setLink', request: req };
+
+  return withRetry(async () => {
+    await requireAccess(db, uid, req.groupId, OWNER);
+    const begun = await beginOperation<Versioned<AccessDoc>>(db, op);
+    if ('replay' in begun) return begun.replay;
+    const member = await accessRow(db, req.groupId, req.targetUid);
+    if (!member || member.revoked_at != null) throw commandError('not-found', 'INVALID_ARGUMENT', 'Not a member.');
+    return applyLink(db, op, begun.requestHash, member, req.participantId, uid, now, 'ACCESS_LINKED', req.groupId);
+  });
+}
+
+// Owner-only: approve (links the requested person) or reject a member's pending claim.
+export async function resolveClaim(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<AccessDoc>> {
+  const db = env.DB;
+  const req = parse(parseResolveClaim, data);
+  await requireAccess(db, uid, req.groupId, OWNER);
+  const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'resolveClaim', request: req };
+
+  return withRetry(async () => {
+    await requireAccess(db, uid, req.groupId, OWNER);
+    const begun = await beginOperation<Versioned<AccessDoc>>(db, op);
+    if ('replay' in begun) return begun.replay;
+    const member = await accessRow(db, req.groupId, req.targetUid);
+    if (!member || member.revoked_at != null) throw commandError('not-found', 'INVALID_ARGUMENT', 'Not a member.');
+    const pending = member.pending_participant_id;
+    if (pending == null) throw commandError('failed-precondition', 'CONFLICT', 'No claim is waiting.');
+    if (req.approve) return applyLink(db, op, begun.requestHash, member, pending, uid, now, 'CLAIM_APPROVED', req.groupId);
+    const revision = member.revision + 1;
+    const result: Versioned<AccessDoc> = { revision, doc: accessDoc({ ...member, pending_participant_id: null, revision, updated_at: now, updated_by: uid }) };
     await db.batch([
-      guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', me.revision, revision, [req.groupId, uid],
-        'linked_participant_id = ?, updated_at = ?, updated_by = ?', [req.participantId, now, uid]),
-      ...touched.map((p) => claim(p, p === target ? uid : null)),
-      ...changeStmts(db, req.groupId, group.next_seq, touched.map((p) => ({ entityType: 'participant', entityId: p.participant_id, revision: p.revision + 1 }))),
-      auditStmt(db, { groupId: req.groupId, type: 'ACCESS_LINKED', actorUid: uid, at: now, subjectId: uid,
-        before: { participantId: from }, after: { participantId: req.participantId } }, group.next_seq),
+      guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', member.revision, revision, [req.groupId, req.targetUid],
+        'pending_participant_id = NULL, updated_at = ?, updated_by = ?', [now, uid]),
+      auditStmt(db, { groupId: req.groupId, type: 'CLAIM_REJECTED', actorUid: uid, at: now, subjectId: req.targetUid, before: { participantId: pending } }),
       recordOperation(db, op, begun.requestHash, result, now),
     ]);
     return result;
+  });
+}
+
+// Owner-only: who has access and what they are linked to or waiting for, plus the approval setting.
+export async function listMembers(env: Env, uid: string, data: unknown, _now: number) {
+  const db = env.DB;
+  const req = parse(parseListInvites, data);
+  await requireAccess(db, uid, req.groupId, OWNER);
+  const [group, rows] = await Promise.all([
+    loadGroup(db, req.groupId),
+    db.prepare('SELECT * FROM access WHERE group_id = ? AND revoked_at IS NULL ORDER BY joined_at, uid').bind(req.groupId).all<AccessRow>(),
+  ]);
+  return {
+    claimApproval: group.claim_approval === 1,
+    members: rows.results.map((r) => ({
+      uid: r.uid, role: r.role, joinedAt: r.joined_at, linkedParticipantId: r.linked_participant_id, pendingParticipantId: r.pending_participant_id,
+    })),
+  };
+}
+
+// Owner-only. Idempotent by nature (sets a value), so it carries no operationId.
+export async function setClaimApproval(env: Env, uid: string, data: unknown, now: number) {
+  const db = env.DB;
+  const req = parse(parseSetClaimApproval, data);
+  return withRetry(async () => {
+    const me = await requireAccess(db, uid, req.groupId, OWNER);
+    const group = await loadGroup(db, req.groupId);
+    if ((group.claim_approval === 1) !== req.enabled) {
+      await db.batch([
+        accessGuard(db, req.groupId, uid, me.revision),
+        db.prepare('UPDATE groups SET claim_approval = ? WHERE group_id = ?').bind(req.enabled ? 1 : 0, req.groupId),
+        auditStmt(db, { groupId: req.groupId, type: 'CLAIM_APPROVAL_SET', actorUid: uid, at: now, after: { enabled: req.enabled } }),
+      ]);
+    }
+    return { claimApproval: req.enabled };
   });
 }
 

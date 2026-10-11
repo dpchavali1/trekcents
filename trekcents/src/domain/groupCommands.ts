@@ -217,6 +217,47 @@ export function parseLinkSelf(v: unknown): LinkSelfRequest {
   };
 }
 
+// Owner links (or unlinks, participantId null) another member to a person.
+export interface SetLinkRequest {
+  operationId: string;
+  groupId: string;
+  targetUid: string;
+  participantId: string | null;
+}
+
+const uidOf = (r: Rec) => {
+  if (typeof r.targetUid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(r.targetUid)) throw new ValidationError('targetUid');
+  return r.targetUid;
+};
+
+export function parseSetLink(v: unknown): SetLinkRequest {
+  const r = record(v, ['operationId', 'groupId', 'targetUid', 'participantId']);
+  return {
+    operationId: id(r, 'operationId'), groupId: id(r, 'groupId'), targetUid: uidOf(r),
+    participantId: r.participantId === null ? null : id(r, 'participantId'),
+  };
+}
+
+// Owner answers a member's pending claim.
+export interface ResolveClaimRequest {
+  operationId: string;
+  groupId: string;
+  targetUid: string;
+  approve: boolean;
+}
+
+export function parseResolveClaim(v: unknown): ResolveClaimRequest {
+  const r = record(v, ['operationId', 'groupId', 'targetUid', 'approve']);
+  if (typeof r.approve !== 'boolean') throw new ValidationError('approve');
+  return { operationId: id(r, 'operationId'), groupId: id(r, 'groupId'), targetUid: uidOf(r), approve: r.approve };
+}
+
+export function parseSetClaimApproval(v: unknown): { groupId: string; enabled: boolean } {
+  const r = record(v, ['groupId', 'enabled']);
+  if (typeof r.enabled !== 'boolean') throw new ValidationError('enabled');
+  return { groupId: id(r, 'groupId'), enabled: r.enabled };
+}
+
 export type InviteRole = 'editor' | 'viewer';
 
 export interface CreateInviteRequest {
@@ -224,12 +265,15 @@ export interface CreateInviteRequest {
   role: InviteRole;
   maxUses: number;
   ttlHours: number;
+  /** Bound invite: whoever redeems it is linked to this person (a trusted claim). */
+  participantId?: string;
 }
 
 export function parseCreateInvite(v: unknown): CreateInviteRequest {
-  const r = record(v, ['groupId', 'role', 'maxUses', 'ttlHours']);
+  const r = record(v, ['groupId', 'role', 'maxUses', 'ttlHours', 'participantId']);
   const o = INVITE_LIMITS.owner;
   return {
+    ...(r.participantId !== undefined && { participantId: id(r, 'participantId') }),
     groupId: id(r, 'groupId'),
     // Spec 3.4: editor unless the issuer picks viewer. Never owner.
     role: r.role === undefined ? 'editor' : oneOf(r, 'role', ['editor', 'viewer'] as const),

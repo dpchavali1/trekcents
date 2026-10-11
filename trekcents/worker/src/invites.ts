@@ -5,21 +5,23 @@ import {
 } from '../../src/domain/groupCommands';
 import type { Role } from '../../src/domain/schema';
 import { WRITE, accessGuard, requireAccess } from './access';
-import { RATES, auditStmt, consumeRate, guardedBump, parse, withRetry } from './command';
+import { RATES, auditStmt, changeStmts, consumeRate, guardedBump, parse, withRetry } from './command';
 import { randomToken, sha256Hex } from './crypto';
-import type { AccessRow } from './docs';
+import type { AccessRow, ParticipantRow } from './docs';
+import { assertFree } from './groups';
 import type { Env } from './env';
 import { memberTokens, sendPush } from './push';
 import { commandError } from './errors';
 
 type Defer = (p: Promise<unknown>) => void;
-export interface JoinResult { groupId: string; role: Role; alreadyMember: boolean }
+// `participantId` is present only when a bound invite linked the joiner to that person.
+export interface JoinResult { groupId: string; role: Role; alreadyMember: boolean; participantId?: string }
 
 const invalid = () => commandError('not-found', 'INVITE_INVALID', 'Invite is not valid.');
 
 interface InviteRow {
   invite_id: string; group_id: string; role: 'editor' | 'viewer'; created_by: string; created_at: number;
-  expires_at: number; max_uses: number; uses: number; revoked_at: number | null;
+  expires_at: number; max_uses: number; uses: number; revoked_at: number | null; participant_id: string | null;
 }
 
 export async function createInvite(env: Env, uid: string, data: unknown, now: number) {
@@ -32,18 +34,28 @@ export async function createInvite(env: Env, uid: string, data: unknown, now: nu
     if (req.maxUses > bounds.maxUses || req.ttlHours > bounds.maxTtlHours) {
       throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Invite exceeds what your role allows.');
     }
+    // Binding an invite to a person is a trust decision, so only owners make one; it admits exactly one account.
+    let bound: ParticipantRow | null = null;
+    if (req.participantId !== undefined) {
+      if (access.role !== 'owner') throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only an owner can invite for a specific person.');
+      bound = await db.prepare('SELECT * FROM participants WHERE group_id = ? AND participant_id = ? AND is_active = 1')
+        .bind(req.groupId, req.participantId).first<ParticipantRow>();
+      if (!bound) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown participant.');
+      await assertFree(db, req.groupId, bound, ''); // nobody is exempt: a held person can't be offered
+    }
+    const maxUses = bound ? 1 : req.maxUses;
     // 128 bits from a CSPRNG; only its hash is stored.
     const token = randomToken(16);
     const inviteId = crypto.randomUUID();
     const expiresAt = now + req.ttlHours * 3600_000;
     await db.batch([
       accessGuard(db, req.groupId, uid, access.revision),
-      db.prepare(`INSERT INTO invites (invite_id, group_id, token_hash, role, created_by, created_at, expires_at, max_uses, uses)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`).bind(inviteId, req.groupId, await sha256Hex(token), req.role, uid, now, expiresAt, req.maxUses),
+      db.prepare(`INSERT INTO invites (invite_id, group_id, token_hash, role, created_by, created_at, expires_at, max_uses, uses, participant_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`).bind(inviteId, req.groupId, await sha256Hex(token), req.role, uid, now, expiresAt, maxUses, bound?.participant_id ?? null),
       auditStmt(db, { groupId: req.groupId, type: 'INVITE_CREATED', actorUid: uid, at: now, subjectId: inviteId,
-        after: { role: req.role, maxUses: req.maxUses, expiresAt } }),
+        after: { role: req.role, maxUses, expiresAt, ...(bound && { participantId: bound.participant_id }) } }),
     ]);
-    return { inviteId, token, role: req.role, expiresAt };
+    return { inviteId, token, role: req.role, expiresAt, ...(bound && { participantId: bound.participant_id }) };
   });
 }
 
@@ -54,12 +66,14 @@ export async function listInvites(env: Env, uid: string, data: unknown, _now: nu
   const req = parse(parseListInvites, data);
   const access = await requireAccess(db, uid, req.groupId, WRITE);
   const rows = await db.prepare(
-    `SELECT invite_id, role, created_by, created_at, expires_at, max_uses, uses, revoked_at FROM invites
-     WHERE group_id = ? ${access.role === 'owner' ? '' : 'AND created_by = ?'} ORDER BY created_at DESC LIMIT 100`,
-  ).bind(...(access.role === 'owner' ? [req.groupId] : [req.groupId, uid])).all<InviteRow>();
+    `SELECT i.invite_id, i.role, i.created_by, i.created_at, i.expires_at, i.max_uses, i.uses, i.revoked_at, i.participant_id, p.display_name AS participant_name
+     FROM invites i LEFT JOIN participants p ON p.group_id = i.group_id AND p.participant_id = i.participant_id
+     WHERE i.group_id = ? ${access.role === 'owner' ? '' : 'AND i.created_by = ?'} ORDER BY i.created_at DESC LIMIT 100`,
+  ).bind(...(access.role === 'owner' ? [req.groupId] : [req.groupId, uid])).all<InviteRow & { participant_name: string | null }>();
   return rows.results.map((r) => ({
     inviteId: r.invite_id, role: r.role, mine: r.created_by === uid, createdAt: r.created_at,
     expiresAt: r.expires_at, maxUses: r.max_uses, uses: r.uses, revokedAt: r.revoked_at,
+    participantId: r.participant_id, participantName: r.participant_name,
   }));
 }
 
@@ -119,6 +133,8 @@ async function pushJoin(res: JoinResult, env: Env, uid: string, now: number, def
 
 export interface InvitePreview {
   groupName: string; peopleCount: number; invitedBy: string | null; role: Role; expiresAt: number; alreadyMember: boolean;
+  /** Set when the link is for one specific person; joining links you to them. */
+  participantName?: string;
 }
 
 // What a link is for, before joining: holding the token already lets you join, so showing the
@@ -130,21 +146,26 @@ export async function previewInvite(env: Env, uid: string, data: unknown, now: n
   if (ip) await consumeRate(db, RATES.previewPerIp, ip, now);
   const inv = await db.prepare('SELECT * FROM invites WHERE token_hash = ?').bind(await sha256Hex(token)).first<InviteRow>();
   if (!inv) throw invalid();
-  const [prev, issuer, group, people, inviter] = await Promise.all([
+  const [prev, issuer, group, people, inviter, bound] = await Promise.all([
     accessOf(db, inv.group_id, uid),
     accessOf(db, inv.group_id, inv.created_by),
     db.prepare('SELECT name FROM groups WHERE group_id = ?').bind(inv.group_id).first<{ name: string }>(),
     db.prepare('SELECT COUNT(*) AS n FROM participants WHERE group_id = ? AND is_active = 1').bind(inv.group_id).first<{ n: number }>(),
     db.prepare(`SELECT p.display_name FROM access a JOIN participants p ON p.group_id = a.group_id AND p.participant_id = a.linked_participant_id
         WHERE a.group_id = ? AND a.uid = ?`).bind(inv.group_id, inv.created_by).first<{ display_name: string }>(),
+    inv.participant_id == null ? null
+      : db.prepare('SELECT display_name FROM participants WHERE group_id = ? AND participant_id = ? AND is_active = 1')
+        .bind(inv.group_id, inv.participant_id).first<{ display_name: string }>(),
   ]);
   if (!group) throw invalid();
   const alreadyMember = prev != null && prev.revoked_at == null;
   const usable = inv.revoked_at == null && inv.expires_at > now && inv.uses < inv.max_uses && issuer != null && issuer.revoked_at == null;
   if (!alreadyMember && !usable) throw invalid();
+  if (!alreadyMember && inv.participant_id != null && !bound) throw invalid();
   return {
     groupName: group.name, peopleCount: people?.n ?? 0, invitedBy: inviter?.display_name ?? null,
     role: alreadyMember ? (prev.role as Role) : inv.role, expiresAt: inv.expires_at, alreadyMember,
+    ...(!alreadyMember && bound && { participantName: bound.display_name }),
   };
 }
 
@@ -169,6 +190,15 @@ export async function redeemInvite(env: Env, uid: string, data: unknown, now: nu
     if (prev && !(issuer.role === 'owner' && inv.created_at > (prev.revoked_at ?? 0))) {
       throw commandError('permission-denied', 'ACCESS_REVOKED', 'Access was removed.');
     }
+    // A bound invite links the joiner to its person in the same batch; a person already taken fails the join
+    // without using up the invite.
+    const bound = inv.participant_id == null ? null
+      : await db.prepare('SELECT * FROM participants WHERE group_id = ? AND participant_id = ? AND is_active = 1').bind(groupId, inv.participant_id).first<ParticipantRow>();
+    if (inv.participant_id != null) {
+      if (!bound) throw invalid();
+      await assertFree(db, groupId, bound, uid);
+    }
+    const seq = bound ? (await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(groupId).first<{ next_seq: number }>())!.next_seq : 0;
     await db.batch([
       // The inviter's removal ends their invites, even one being redeemed right now.
       accessGuard(db, groupId, inv.created_by, issuer.revision),
@@ -178,8 +208,16 @@ export async function redeemInvite(env: Env, uid: string, data: unknown, now: nu
       db.prepare('UPDATE invites SET uses = CASE WHEN uses = ? AND revoked_at IS NULL THEN ? ELSE NULL END WHERE invite_id = ?')
         .bind(inv.uses, inv.uses + 1, inv.invite_id),
       auditStmt(db, { groupId, type: 'ACCESS_GRANTED', actorUid: uid, at: now, subjectId: uid, after: { role: inv.role, inviteId: inv.invite_id } }),
+      ...(bound ? [
+        // The person's revision is checked so a claim that landed since the read aborts the batch (the retry reports it).
+        guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', bound.revision, bound.revision + 1,
+          [groupId, bound.participant_id], 'claimed_by_uid = ?, updated_at = ?, updated_by = ?', [uid, now, uid]),
+        db.prepare('UPDATE access SET linked_participant_id = ?, pending_participant_id = NULL WHERE group_id = ? AND uid = ?').bind(bound.participant_id, groupId, uid),
+        ...changeStmts(db, groupId, seq, [{ entityType: 'participant', entityId: bound.participant_id, revision: bound.revision + 1 }]),
+        auditStmt(db, { groupId, type: 'ACCESS_LINKED', actorUid: uid, at: now, subjectId: uid, after: { participantId: bound.participant_id, inviteId: inv.invite_id } }, seq),
+      ] : []),
     ]);
-    return { groupId, role: inv.role, alreadyMember: false };
+    return { groupId, role: inv.role, alreadyMember: false, ...(bound && { participantId: bound.participant_id }) };
   });
   await pushJoin(res, env, uid, now, defer);
   return res;

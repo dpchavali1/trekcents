@@ -6,7 +6,7 @@ import type { JoiningPolicy } from '../../src/domain/allocate';
 export interface GroupRow {
   group_id: string; name: string; description: string | null; currency_code: string; currency_exponent: number;
   tz: string; start_date: string; created_at: number; created_by: string; revision: number; updated_at: number;
-  updated_by: string; next_seq: number;
+  updated_by: string; next_seq: number; claim_approval: number;
 }
 export interface ParticipantRow {
   group_id: string; participant_id: string; display_name: string; effective_from: string; joining_policy: string;
@@ -16,6 +16,7 @@ export interface ParticipantRow {
 export interface AccessRow {
   group_id: string; uid: string; role: string; linked_participant_id: string | null; joined_at: number;
   invited_by: string | null; revoked_at: number | null; revision: number; updated_at: number; updated_by: string;
+  pending_participant_id: string | null;
 }
 
 export const groupDoc = (r: GroupRow): GroupDoc => ({
@@ -36,5 +37,6 @@ export const accessDoc = (r: AccessRow): AccessDoc => ({
   uid: r.uid, role: r.role as Role, joinedAt: r.joined_at, ...(r.invited_by != null && { invitedByUid: r.invited_by }),
   ...(r.revoked_at != null && { revokedAt: r.revoked_at }),
   ...(r.linked_participant_id != null && { linkedParticipantId: r.linked_participant_id }),
+  ...(r.pending_participant_id != null && { pendingParticipantId: r.pending_participant_id }),
   revision: r.revision, updatedAt: r.updated_at, updatedByUid: r.updated_by,
 });
