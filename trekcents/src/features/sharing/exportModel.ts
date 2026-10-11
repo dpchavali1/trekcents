@@ -1,4 +1,5 @@
 import { formatMoneyCode } from '../../i18n/money';
+import { SETTLEMENT_CATEGORY } from '../../domain/categories';
 import { splitParticipantIds } from '../../domain/allocate';
 import { minorToDecimalString } from '../../domain/money';
 import { summarize, suggestTransfers } from '../../domain/settle';
@@ -47,7 +48,7 @@ export function exportCsv(s: ExportSnapshot): string {
     let split: string[];
     try { split = splitParticipantIds(e, participants, g.accountingStartDate).map(name); }
     catch { split = ['UNKNOWN — participant data incomplete']; }
-    rows.push([g.name, g.groupCurrencyCode, e.expenseId, e.expenseDate, e.description, s.categories.get(e.categoryId) ?? e.categoryId,
+    rows.push([g.name, g.groupCurrencyCode, e.expenseId, e.expenseDate, e.description, e.categoryId === SETTLEMENT_CATEGORY ? 'Payment' : s.categories.get(e.categoryId) ?? e.categoryId,
       name(e.payerParticipantId), e.splitMode, JSON.stringify(split), e.originalCurrencyCode,
       minorToDecimalString(e.originalAmountMinor, e.originalCurrencyCode), e.rateToGroupCurrency,
       minorToDecimalString(e.convertedGroupAmountMinor, g.groupCurrencyCode), e.receiptId || v.receipt ? 'YES' : 'NO',

@@ -11,6 +11,7 @@ export async function cleanupExpiredAuth(db: D1Database, now: number): Promise<R
     authFlows: await run('DELETE FROM auth_flows WHERE expires_at < ?1', cutoff),
     emailCodes: await run('DELETE FROM email_codes WHERE expires_at < ?1', cutoff),
     linkCodes: await run('DELETE FROM link_codes WHERE expires_at < ?1', cutoff),
+    recoveryCodes: await run('DELETE FROM recovery_codes WHERE expires_at < ?1', cutoff),
     rateLimits: await run('DELETE FROM rate_limits WHERE window_start < ?1', now - RATE_LIMIT_MAX_AGE_MS),
   };
 }

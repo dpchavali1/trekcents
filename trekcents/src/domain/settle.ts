@@ -1,6 +1,7 @@
 // Paid / Share / Balance per participant and suggested transfers (spec 5.2, 5.4).
 // MoniSplit only suggests payments; it never moves money.
 import { allocate, type Expense, type Participant } from './allocate';
+import { SETTLEMENT_CATEGORY } from './categories';
 import type { LocalDate } from './dates';
 
 export interface PersonTotals {
@@ -8,6 +9,8 @@ export interface PersonTotals {
   shareMinor: number;
   // Positive: should receive. Negative: should pay.
   balanceMinor: number;
+  // Repayments sent minus received (already in balanceMinor); absent when the person has none.
+  settledMinor?: number;
 }
 
 export interface GroupSummary {
@@ -22,6 +25,10 @@ export interface Transfer {
   toParticipantId: string;
   amountMinor: number;
 }
+
+// A repayment is an expense in the settlement category, paid by the person who handed money over and
+// "split" only to the person who got it. It changes balances, never spending totals.
+export const isSettlement = (e: { categoryId?: string }) => e.categoryId === SETTLEMENT_CATEGORY;
 
 const add = <K>(m: Map<K, number>, k: K, v: number) => m.set(k, (m.get(k) ?? 0) + v);
 
@@ -41,6 +48,13 @@ export function summarize(
     if (e.deletedAt) continue;
     const payer = people.get(e.payerParticipantId);
     if (!payer) throw new Error('Expense ' + e.expenseId + ' has unknown payer');
+    if (isSettlement(e)) {
+      const payee = e.explicitParticipantIds?.length === 1 ? people.get(e.explicitParticipantIds[0]) : undefined;
+      if (!payee || payee === payer) throw new Error('Repayment ' + e.expenseId + ' needs one other person to receive it');
+      payer.settledMinor = (payer.settledMinor ?? 0) + e.convertedGroupAmountMinor;
+      payee.settledMinor = (payee.settledMinor ?? 0) - e.convertedGroupAmountMinor;
+      continue;
+    }
     totalMinor += e.convertedGroupAmountMinor;
     payer.paidMinor += e.convertedGroupAmountMinor;
     for (const [id, share] of allocate(e, participants, accountingStartDate)) {
@@ -49,7 +63,7 @@ export function summarize(
     add(byCategoryMinor, e.categoryId ?? 'other', e.convertedGroupAmountMinor);
     add(byDateMinor, e.expenseDate, e.convertedGroupAmountMinor);
   }
-  for (const p of people.values()) p.balanceMinor = p.paidMinor - p.shareMinor;
+  for (const p of people.values()) p.balanceMinor = p.paidMinor - p.shareMinor + (p.settledMinor ?? 0);
   if (!Number.isSafeInteger(totalMinor)) throw new Error('Group total exceeds safe integer range');
   return { totalMinor, people, byCategoryMinor, byDateMinor };
 }

@@ -4,6 +4,7 @@ import { FLOW_COOKIE, SESSION_COOKIE, clearCookie, readCookie, setCookie } from 
 import { startEmail, verifyEmail } from './email';
 import { finishGoogle, startGoogle } from './google';
 import { redeemWebLink } from './link';
+import { createRecoveryCode } from './recovery';
 import { requireMutationGuards } from './principal';
 import { ABSOLUTE_MS, csrfToken, revokeSession, sessionFromRequest } from './session';
 
@@ -52,6 +53,12 @@ export async function webAuthRoute(env: Env, request: Request, url: URL, ip: str
     if (!s) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
     await requireMutationGuards(env, request, s.sessionId);
     return Response.json({ data: await redeemWebLink(env, s.uid, await readJson(), ip, now) });
+  }
+  if (request.method === 'POST' && p === '/v1/auth/recovery-code') {
+    const s = await sessionFromRequest(env, request, now);
+    if (!s) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
+    await requireMutationGuards(env, request, s.sessionId);
+    return Response.json({ data: await createRecoveryCode(env, s.uid, now) });
   }
   if (request.method === 'POST' && p === '/v1/auth/logout') {
     const s = await sessionFromRequest(env, request, now);

@@ -150,6 +150,23 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
     })().finally(() => { registering = null; }));
   };
 
+  // Account recovery: sign in as the account behind a recovery code. A phone with no identity gets a throwaway one first
+  // (the call needs a caller); the server merges anything that identity already holds, retires it, and hands back the
+  // account's uid with a new device secret, which replaces the stored identity.
+  async function recover(code: string): Promise<string> {
+    const g = generation;
+    current(g);
+    if (!(await readIdentity(store))) await register();
+    const r = (await authed('/v1/call/v2RecoverAccount', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
+    })) as Identity & { accessToken: string; expiresAt: number };
+    current(g);
+    await store.set(JSON.stringify({ uid: r.uid, deviceSecret: r.deviceSecret }));
+    current(g);
+    keep(r);
+    return r.uid;
+  }
+
   // Forget this phone's cloud identity: stored credential and cached token. Cloud groups are not touched.
   async function forget(): Promise<void> {
     resetting = true; generation++; session = null;
@@ -162,6 +179,7 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
 
   return {
     forget,
+    recover,
     call: ((name, data) => authed(`/v1/call/${name}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data ?? {}),
     })) as Call,
@@ -181,6 +199,7 @@ function getClient() {
 }
 
 // Deletes the stored identity. Any cloud group this phone belonged to becomes unreachable from it.
+export const recoverCloudAccount = (code: string): Promise<string> | null => getClient()?.recover(code) ?? null;
 export const resetCloudIdentity = async (): Promise<void> => { await getClient()?.forget(); };
 export const cloudSessionDeps = (): SessionDeps | null => getClient()?.session ?? null;
 // Transport for the sync worker (./expenseTransport): never registers, only runs for a stored identity.

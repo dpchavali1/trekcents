@@ -142,3 +142,38 @@ describe('outbox transport against the Worker', () => {
     expect(await send(mk('delete', 2))).toMatchObject({ kind: 'ok', revision: 3 });
   });
 });
+
+describe('repayments', () => {
+  const repay = (id: string, more: object = {}) => exp(id, {
+    description: 'Repayment', payerParticipantId: 'pB', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['pA'],
+    categoryId: 'settlement', categorySource: 'USER', ...more,
+  });
+
+  it('stores a repayment like any expense: history, delete and restore all work', async () => {
+    const { alice, g } = await trip();
+    const made = await create(alice, g, repay('r1'));
+    expect(made.status).toBe(200);
+    expect(made.data.doc).toMatchObject({ categoryId: 'settlement', payerParticipantId: 'pB', explicitParticipantIds: ['pA'] });
+    expect((await rows('SELECT type FROM audit WHERE group_id = ? ORDER BY id DESC LIMIT 1', g))[0].type).toBe('EXPENSE_CREATED');
+    const gone = await del(alice, g, 'r1', made.data.revision);
+    expect(gone.status).toBe(200);
+    const back = await call(alice, 'v2RestoreExpense', { operationId: op(), groupId: g, expenseId: 'r1', expectedRevision: gone.data.revision });
+    expect(back.status).toBe(200);
+    expect(back.data.doc.deletedAt).toBeNull();
+  });
+
+  it('refuses malformed repayments: to oneself, to several people, a non-equal split, another currency', async () => {
+    const { alice, g } = await trip();
+    expect((await create(alice, g, repay('a', { explicitParticipantIds: ['pB'] }))).code).toBe('INVALID_ARGUMENT');
+    expect((await create(alice, g, repay('b', { explicitParticipantIds: ['pA', 'pB'] }))).code).toBe('INVALID_ARGUMENT');
+    expect((await create(alice, g, repay('c', { splitMode: 'AUTO_ELIGIBLE', explicitParticipantIds: undefined }))).code).toBe('INVALID_ARGUMENT');
+    expect((await create(alice, g, repay('d', { originalCurrencyCode: 'USD', rateSource: 'MANUAL', rateToGroupCurrency: '83', originalAmountMinor: 100, convertedGroupAmountMinor: 8300 }))).code).toBe('INVALID_ARGUMENT');
+  });
+
+  it('cannot turn an ordinary expense into a malformed repayment by editing', async () => {
+    const { alice, g } = await trip();
+    const made = await create(alice, g, exp('e1'));
+    const bad = await update(alice, g, repay('e1', { explicitParticipantIds: ['pB'] }), made.data.revision);
+    expect(bad.code).toBe('INVALID_ARGUMENT');
+  });
+});

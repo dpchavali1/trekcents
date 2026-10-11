@@ -1,0 +1,63 @@
+import { makeApp } from './testApp';
+import { expenseInput } from '../data/harness';
+import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
+import React from 'react';
+import { GroupScreen } from '../../src/features/groups/GroupScreen';
+
+async function open(role: 'owner' | 'viewer' = 'owner') {
+  const h = await makeApp({ role });
+  await h.app.repo.addExpense('u1', expenseInput('e1', 1000, { description: 'Dinner' }), 'op1'); // A paid; B owes A 500
+  const user = userEvent.setup();
+  await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+  return { h, user };
+}
+const live = async (h: Awaited<ReturnType<typeof makeApp>>) => (await h.app.repo.listExpenses('u1', 'g1')).filter((v) => !v.deleted);
+
+test('Mark as paid asks first, then records a repayment that evens things out; Undo takes it back', async () => {
+  const { h, user } = await open();
+  expect(await screen.findByText('B pays A')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
+  expect(screen.getByText('Record this payment?')).toBeOnTheScreen();
+  expect(await live(h)).toHaveLength(1); // nothing yet
+  await user.press(screen.getByRole('button', { name: 'Record payment' }));
+
+  expect(await screen.findByText('Recorded: B paid A ₹5.00.')).toBeOnTheScreen();
+  expect(await screen.findByText('Everyone is even. Nobody needs to pay anyone.')).toBeOnTheScreen();
+  const repaid = (await live(h)).find((v) => v.expense.categoryId === 'settlement')!;
+  expect(repaid.expense).toMatchObject({ payerParticipantId: 'b', explicitParticipantIds: ['a'], convertedGroupAmountMinor: 500, splitMode: 'EXPLICIT_EQUAL' });
+  expect(screen.getByTestId('dashboard-total')).toHaveTextContent('₹10.00'); // a repayment is not spending
+
+  await user.press(screen.getByRole('button', { name: 'Undo' }));
+  await waitFor(async () => expect(await live(h)).toHaveLength(1));
+  expect(await screen.findByText('B pays A')).toBeOnTheScreen();
+});
+
+test('Cancel in the confirmation records nothing', async () => {
+  const { h, user } = await open();
+  await user.press(await screen.findByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
+  await user.press(screen.getByRole('button', { name: 'Cancel' }));
+  expect(await live(h)).toHaveLength(1);
+});
+
+test('a recorded payment shows in the list as who paid whom and can be deleted after a confirmation', async () => {
+  const { h, user } = await open();
+  await user.press(await screen.findByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
+  await user.press(screen.getByRole('button', { name: 'Record payment' }));
+  await screen.findByText('Recorded: B paid A ₹5.00.');
+  await user.press(screen.getByRole('button', { name: 'OK' }));
+
+  await user.press(await screen.findByRole('button', { name: /All expenses/ }));
+  await user.press(screen.getByRole('button', { name: /^B paid A, ₹5\.00, payment/ }));
+  expect(screen.getByTestId('repayment-sheet')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Delete payment' }));
+  expect(screen.getByText('Delete this payment?')).toBeOnTheScreen();
+  await user.press(screen.getAllByRole('button', { name: 'Delete payment' }).at(-1)!);
+  await waitFor(async () => expect(await live(h)).toHaveLength(1));
+  expect(await screen.findByText('B pays A')).toBeOnTheScreen();
+});
+
+test('viewers cannot record payments', async () => {
+  await open('viewer');
+  expect(await screen.findByText('B pays A')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: /Mark as paid/ })).not.toBeOnTheScreen();
+});

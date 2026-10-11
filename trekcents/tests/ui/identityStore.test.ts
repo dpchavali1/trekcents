@@ -66,3 +66,54 @@ test('reset discards an in-flight token refresh before it can issue an authentic
     expect(await client.session.currentUid()).toBeNull();
   } finally { fetchMock.mockRestore(); }
 });
+
+describe('recover', () => {
+  const reply = (data: unknown, ok = true) => ({ ok, status: ok ? 200 : 404, json: async () => (ok ? { data } : data) }) as never;
+  const mk = (initial: string | null) => {
+    let saved = initial;
+    return { client: createClient('https://api.test', { get: async () => saved, set: async (v) => { saved = v; }, clear: async () => { saved = null; } }), saved: () => saved };
+  };
+
+  test('takes over the account: stores its uid and new secret and signs in as it', async () => {
+    const t = mk(JSON.stringify({ uid: 'fresh', deviceSecret: 'fs' }));
+    const fetchMock = jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(reply({ accessToken: 'tok1', expiresAt: Date.now() + 3600000 })) // refresh as the fresh install
+      .mockResolvedValueOnce(reply({ uid: 'acct', deviceSecret: 'new', accessToken: 'tok2', expiresAt: Date.now() + 3600000 }));
+    try {
+      expect(await t.client.recover('12345678')).toBe('acct');
+      expect(JSON.parse(t.saved()!)).toEqual({ uid: 'acct', deviceSecret: 'new' });
+      expect(await t.client.session.currentUid()).toBe('acct');
+      const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+      expect(url).toBe('https://api.test/v1/call/v2RecoverAccount');
+      expect(JSON.parse(init.body as string)).toEqual({ code: '12345678' });
+      // The new token is used without another refresh.
+      fetchMock.mockResolvedValueOnce(reply({ ok: 1 }));
+      await t.client.poll.get('/v1/me');
+      expect((fetchMock.mock.calls[2][1] as RequestInit).headers).toMatchObject({ Authorization: 'Bearer tok2' });
+    } finally { fetchMock.mockRestore(); }
+  });
+
+  test('registers a throwaway identity first when the phone has none', async () => {
+    const t = mk(null);
+    const fetchMock = jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(reply({ uid: 'tmp', deviceSecret: 's', accessToken: 'tok1', expiresAt: Date.now() + 3600000 }))
+      .mockResolvedValueOnce(reply({ uid: 'acct', deviceSecret: 'new', accessToken: 'tok2', expiresAt: Date.now() + 3600000 }));
+    try {
+      expect(await t.client.recover('12345678')).toBe('acct');
+      expect((fetchMock.mock.calls[0] as [string])[0]).toBe('https://api.test/v1/auth/register');
+      expect(JSON.parse(t.saved()!).uid).toBe('acct');
+    } finally { fetchMock.mockRestore(); }
+  });
+
+  test('a rejected code leaves the stored identity alone', async () => {
+    const before = JSON.stringify({ uid: 'fresh', deviceSecret: 'fs' });
+    const t = mk(before);
+    const fetchMock = jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(reply({ accessToken: 'tok1', expiresAt: Date.now() + 3600000 }))
+      .mockResolvedValueOnce(reply({ error: { status: 'not-found', message: 'no', details: { code: 'RECOVERY_CODE_INVALID' } } }, false));
+    try {
+      await expect(t.client.recover('00000000')).rejects.toMatchObject({ details: { code: 'RECOVERY_CODE_INVALID' } });
+      expect(t.saved()).toBe(before);
+    } finally { fetchMock.mockRestore(); }
+  });
+});

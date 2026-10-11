@@ -22,6 +22,7 @@ const CODES = [
   'PARTICIPANT_CLAIMED', // "This is me" on a person another live member already is
   'LINK_CODE_INVALID', // web account linking: unknown, expired or already used code
   'ALREADY_LINKED', // web account linking: this phone already has a web account
+  'RECOVERY_CODE_INVALID', // account recovery: unknown, expired or already used code
 ] as const;
 
 export type CommandErrorCode = (typeof CODES)[number];

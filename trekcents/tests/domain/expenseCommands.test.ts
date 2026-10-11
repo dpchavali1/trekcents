@@ -3,11 +3,13 @@
 import type { Participant } from '../../src/domain/allocate';
 import {
   checkExpenseInGroup,
+  isBuiltInCategory,
   parseCreateExpense,
   parseDeleteExpense,
   parseExpenseFields,
   parseUpdateExpense,
 } from '../../src/domain/expenseCommands';
+import { BUILT_IN_CATEGORIES } from '../../src/domain/categories';
 import { ValidationError } from '../../src/domain/groupCommands';
 
 const fields = {
@@ -109,5 +111,28 @@ describe('checkExpenseInGroup', () => {
     expect(check({ ...usd, rateSource: 'SAME_CURRENCY', convertedGroupAmountMinor: 102669 })).toEqual({
       code: 'INVALID_ARGUMENT', field: 'rateSource',
     });
+  });
+});
+
+describe('repayments', () => {
+  const repay = { categoryId: 'settlement', categorySource: 'USER', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['pB'] };
+  const check = (more: Record<string, unknown>) => checkExpenseInGroup(parseExpenseFields({ ...fields, ...repay, ...more }), group, people);
+
+  test('settlement is a known category but not one people can pick', () => {
+    expect(isBuiltInCategory('settlement')).toBe(true);
+    expect(BUILT_IN_CATEGORIES.some((c) => (c.id as string) === 'settlement')).toBe(false);
+  });
+
+  test('one person pays exactly one other person, in the group currency', () => {
+    expect(check({})).toBeNull();
+    expect(check({ explicitParticipantIds: ['pB', 'pD'] })).toEqual({ code: 'INVALID_ARGUMENT', field: 'explicitParticipantIds' });
+    expect(check({ explicitParticipantIds: ['pA'] })).toEqual({ code: 'INVALID_ARGUMENT', field: 'explicitParticipantIds' });
+    expect(check({ splitMode: 'AUTO_ELIGIBLE', explicitParticipantIds: undefined })).toEqual({ code: 'INVALID_ARGUMENT', field: 'splitMode' });
+    expect(check({ originalCurrencyCode: 'USD', originalCurrencyExponent: 2, rateSource: 'MANUAL', rateToGroupCurrency: '1' }))
+      .toEqual({ code: 'INVALID_ARGUMENT', field: 'originalCurrencyCode' });
+  });
+
+  test('the payer must still have joined by the date', () => {
+    expect(check({ payerParticipantId: 'pD' })).toEqual({ code: 'PAYER_BEFORE_JOIN', date: '2026-11-04' });
   });
 });

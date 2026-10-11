@@ -1,5 +1,6 @@
 import { AllocationFailure } from '../../../src/domain/allocate';
 import { BUILT_IN_CATEGORIES } from '../../../src/domain/categories';
+import { matchesFilters, NO_FILTERS, type ExpenseFilters } from '../../../src/domain/expenseFilter';
 import { summarize, suggestTransfers, type PersonTotals, type Transfer } from '../../../src/domain/settle';
 import type { ExpenseDoc } from '../../../src/domain/schema';
 import type { GroupSnapshot } from './store';
@@ -39,13 +40,12 @@ export function buildDashboard(s: GroupSnapshot, uid: string): Dashboard | null 
   }
 }
 
-export interface Filters { text: string; categoryId: string; payerId: string }
-export const NO_FILTERS: Filters = { text: '', categoryId: '', payerId: '' };
+export type Filters = ExpenseFilters;
+export { NO_FILTERS };
 
-export function filterExpenses(list: readonly ExpenseDoc[], f: Filters): ExpenseDoc[] {
-  const q = f.text.trim().toLowerCase();
+export function filterExpenses(list: readonly ExpenseDoc[], f: Filters, label: (e: ExpenseDoc) => string = () => ''): ExpenseDoc[] {
   return list
-    .filter((e) => (!q || e.description.toLowerCase().includes(q)) && (!f.categoryId || (e.categoryId ?? 'other') === f.categoryId) && (!f.payerId || e.payerParticipantId === f.payerId))
+    .filter((e) => matchesFilters(e, f, label(e)))
     .sort((a, b) => (a.expenseDate < b.expenseDate ? 1 : a.expenseDate > b.expenseDate ? -1 : a.expenseId < b.expenseId ? -1 : 1));
 }
 

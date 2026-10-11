@@ -20,7 +20,7 @@ button:disabled { opacity: .52; cursor: not-allowed; }
 .brand small { display: block; padding-top: 3px; color: var(--ink3); font-size: .68rem; font-weight: 600; letter-spacing: .02em; }
 .brand-mark { display: grid; place-items: center; width: 39px; height: 39px; flex: none; border-radius: 13px; background: var(--accent); color: var(--accent-ink); font-size: 1.28rem; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 22%, transparent); }
 .prefs { display: flex; gap: 8px; }
-.prefs select { width: auto; min-height: 40px; padding: 0 30px 0 11px; font-size: .82rem; }
+.prefs select { width: auto; min-height: 44px; padding: 0 30px 0 11px; font-size: .82rem; }
 .page { width: min(100%, 1200px); min-height: calc(100vh - 79px); margin: 0 auto; padding: 48px 32px 80px; }
 .page:focus { outline: none; }
 .card { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 28px; box-shadow: 0 12px 32px color-mix(in srgb, var(--ink) 5%, transparent); }
@@ -38,7 +38,7 @@ button:disabled { opacity: .52; cursor: not-allowed; }
 input, select { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); color: var(--ink); font-size: .96rem; }
 input:hover, select:hover { border-color: var(--ink3); }
 input:focus, select:focus { border-color: var(--accent); }
-input[type="checkbox"] { width: 18px; min-height: 18px; margin: 0 8px 0 0; accent-color: var(--accent); vertical-align: middle; }
+input[type="checkbox"] { width: 22px; min-height: 22px; margin: 0 8px 0 0; accent-color: var(--accent); vertical-align: middle; }
 input[type="file"] { height: auto; padding: 10px; }
 fieldset { width: 100%; min-width: 0; margin: 0; padding: 17px; border: 1px solid var(--line); border-radius: 12px; }
 fieldset label { color: var(--ink2); }
@@ -103,7 +103,7 @@ details[open] > summary { margin-bottom: 12px; }
 .group-overview { gap: 18px; }
 .group-overview h1 { font-size: clamp(2rem, 3.5vw, 2.8rem); }
 .group-primary-action { margin: 0 0 4px; }
-.back-link { color: var(--ink3); font-size: .85rem; font-weight: 700; text-decoration: none; }
+.back-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink3); font-size: .9rem; font-weight: 700; text-decoration: none; }
 .summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; margin: 8px 0 6px; }
 .summary-tile { display: flex; flex-direction: column; justify-content: center; gap: 7px; min-width: 0; min-height: 116px; padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface2); }
 .summary-tile span { color: var(--ink3); font-size: .82rem; font-weight: 700; }
@@ -128,8 +128,8 @@ th { color: var(--ink2); font-weight: 750; }
 .vrow > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vrow > span:last-child { flex: none; text-align: right; font-size: .92rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .vrow strong { color: var(--ink); }
-.vrow small { color: var(--ink3); font-size: .72rem; font-weight: 500; }
-.vrow .btn { min-height: 34px; margin-right: 7px; padding: 5px 10px; border-radius: 9px; font-size: .75rem; }
+.vrow small { color: var(--ink3); font-size: .8rem; font-weight: 500; }
+.vrow .btn { min-height: 44px; margin-right: 7px; padding: 5px 12px; border-radius: 9px; font-size: .85rem; }
 .vrow .receipt-status { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; }
 .vrow .receipt-status > span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .vrow .receipt-status .btn { display: block; margin-top: 3px; }
@@ -172,3 +172,5 @@ th { color: var(--ink2); font-weight: 750; }
   .prefs select { max-width: 70px; padding-left: 5px; padding-right: 17px; font-size: .7rem; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }

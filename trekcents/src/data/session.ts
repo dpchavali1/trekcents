@@ -107,5 +107,7 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return 'That code has expired or was already used. Get a new one on your phone.';
     case 'ALREADY_LINKED':
       return 'This phone is already linked to a web account.';
+    case 'RECOVERY_CODE_INVALID':
+      return 'That recovery code has expired or was already used. Make a new one on the web.';
   }
 }

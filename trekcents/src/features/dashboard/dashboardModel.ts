@@ -16,6 +16,8 @@ export interface PersonRow {
 }
 
 export interface TransferRow {
+  fromId: string;
+  toId: string;
   from: string;
   to: string;
   amountMinor: number;
@@ -60,6 +62,8 @@ export function buildDashboard(
     totalMinor: summary.totalMinor,
     peopleCount: participants.filter((p) => p.isActive).length,
     transfers: suggestTransfers(summary.people).map((t) => ({
+      fromId: t.fromParticipantId,
+      toId: t.toParticipantId,
       from: name(t.fromParticipantId),
       to: name(t.toParticipantId),
       amountMinor: t.amountMinor,

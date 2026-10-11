@@ -55,7 +55,7 @@ test('dashboard rows: names, who pays whom, bars and late joiners', () => {
     ['Balu', 900, 600, 300],
     ['Chitra', 0, 300, -300],
   ]);
-  expect(d.transfers).toEqual([{ from: 'Chitra', to: 'Balu', amountMinor: 300 }]);
+  expect(d.transfers).toEqual([{ fromId: 'c', toId: 'b', from: 'Chitra', to: 'Balu', amountMinor: 300 }]);
   expect(d.byCategory.map((b) => [b.label, b.minor, b.fraction])).toEqual([
     ['Stay & accommodation', 900, 1],
     ['Food & drinks', 600, 600 / 900],

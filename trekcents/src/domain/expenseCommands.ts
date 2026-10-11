@@ -3,7 +3,7 @@
 // them with the same parsers; checkExpenseInGroup needs the group and its
 // participants, so the server runs it inside the command's transaction.
 import { AllocationFailure, payerError, splitParticipantIds, type Participant, type SplitMode } from './allocate';
-import { BUILT_IN_CATEGORIES } from './categories';
+import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from './categories';
 import { currencyExponent, isCurrencyCode } from './currencies';
 import type { LocalDate } from './dates';
 import {
@@ -69,7 +69,8 @@ const SPLIT_MODES: readonly SplitMode[] = ['AUTO_ELIGIBLE', 'EXPLICIT_EQUAL'];
 const RATE_SOURCES: readonly RateSource[] = ['SAME_CURRENCY', 'MANUAL'];
 const CATEGORY_SOURCES: readonly CategorySource[] = ['AUTO', 'USER', 'CUSTOM'];
 
-export const isBuiltInCategory = (categoryId: string) => BUILT_IN_CATEGORIES.some((c) => c.id === categoryId);
+export const isBuiltInCategory = (categoryId: string) =>
+  categoryId === SETTLEMENT_CATEGORY || BUILT_IN_CATEGORIES.some((c) => c.id === categoryId);
 
 function participantIds(r: Rec, k: string): string[] {
   const v = r[k];
@@ -161,6 +162,13 @@ export function checkExpenseInGroup(
   } catch (err) {
     if (err instanceof AllocationFailure) return invalid('explicitParticipantIds');
     throw err;
+  }
+
+  if (e.categoryId === SETTLEMENT_CATEGORY) {
+    // A repayment: one person hands money to exactly one other, in the group's own currency.
+    if (e.splitMode !== 'EXPLICIT_EQUAL') return invalid('splitMode');
+    if (e.explicitParticipantIds?.length !== 1 || e.explicitParticipantIds[0] === e.payerParticipantId) return invalid('explicitParticipantIds');
+    if (e.originalCurrencyCode !== group.groupCurrencyCode) return invalid('originalCurrencyCode');
   }
 
   const same = e.originalCurrencyCode === group.groupCurrencyCode;

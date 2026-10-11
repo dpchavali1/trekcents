@@ -1,4 +1,4 @@
-import { tr } from '../../i18n/index';
+import { errorMessage, rememberMessage, tr } from '../../i18n/index';
 import { LOCAL_UID, SAMPLE_UID, isSample } from '../../data/sample';
 import { HistorySheet } from '../history/HistorySheet';
 import { WhoAreYou } from './WhoAreYou';
@@ -8,11 +8,11 @@ import { ExportSheet } from '../sharing/ExportSheet';
 import { ManageCategoriesSheet } from '../categories/ManageCategoriesSheet';
 import { router } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { groupStatus, StatusBadge } from '../../components/StatusBadge';
 import { Icon } from '../../components/Icon';
-import { Sheet } from '../../components/Sheet';
+import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { Body, Button, Heading, IconButton, Notice } from '../../components/ui';
 import type { ExpenseView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
@@ -23,6 +23,12 @@ import { Dashboard } from '../dashboard/Dashboard';
 import { EntryCard } from '../expenses/EntryCard';
 import { ExpenseList } from '../expenses/ExpenseList';
 import { ExpenseSheet } from '../expenses/ExpenseSheet';
+import { RepaymentSheet } from '../expenses/RepaymentSheet';
+import { newExpenseDraftIds } from '../../data/repo';
+import { repaymentFields } from '../../domain/repayment';
+import { isSettlement } from '../../domain/settle';
+import { formatMoney } from '../../i18n/money';
+import type { TransferRow } from '../dashboard/dashboardModel';
 import type { EntryContext } from '../expenses/entryForm';
 import { plural } from '../format';
 import type { ParticipantDoc } from '../../domain/schema';
@@ -52,6 +58,11 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const [shareEarlier, setShareEarlier] = useState<ParticipantDoc | null>(null);
   // "Changed membership" (spec 10.3): what changed, above the updated overview.
   const [notice, setNotice] = useState<string | null>(null);
+  // "Mark as paid": the suggested payment awaiting confirmation, and the repayment that can still be undone.
+  const [repay, setRepay] = useState<TransferRow | null>(null);
+  const [repayBusy, setRepayBusy] = useState(false);
+  const [repayError, setRepayError] = useState<string | null>(null);
+  const [undoable, setUndoable] = useState<{ expenseId: string } | null>(null);
 
   const data = useLive(
     async (a) => {
@@ -96,7 +107,11 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   );
 
   if (data.value === undefined && !data.error) {
-    return <View style={{ flex: 1, backgroundColor: t.bg }} />;
+    return (
+      <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center' }} accessible accessibilityRole="progressbar" accessibilityLabel={tr("Loading…")} testID="group-loading">
+        <ActivityIndicator color={t.accent} />
+      </View>
+    );
   }
   if (!d || !ctx) {
     return (
@@ -120,6 +135,37 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const shared = !sample && app.cloudConfigured && g.createdByUid !== LOCAL_UID;
   const askWho = shared && !detail.revoked && !!app.uid && !d.whoDismissed
     && !detail.participants.some((p) => p.claimedByUid === app.uid);
+
+  async function recordRepayment() {
+    if (!repay || !app.uid) return;
+    setRepayBusy(true); setRepayError(null);
+    try {
+      const ids = newExpenseDraftIds(app.deps);
+      const expense = {
+        groupId, expenseId: ids.expenseId,
+        ...repaymentFields({ from: repay.fromId, to: repay.toId, amountMinor: repay.amountMinor, currencyCode: g.groupCurrencyCode, date: today, note: tr("Repayment"), now: app.deps.now() }),
+      };
+      await app.repo.addExpense(app.uid, expense, ids.clientOperationId);
+      setUndoable({ expenseId: ids.expenseId });
+      setNotice(rememberMessage("Recorded: {0} paid {1} {2}.", [repay.from, repay.to, formatMoney(repay.amountMinor, g.groupCurrencyCode)]));
+      setRepay(null);
+      app.changed(); app.sync();
+    } catch (e) {
+      setRepayError(errorMessage((e as Error).message));
+    } finally { setRepayBusy(false); }
+  }
+
+  async function undoRepayment() {
+    if (!undoable || !app.uid) return;
+    const { expenseId } = undoable;
+    setUndoable(null); setNotice(null);
+    try {
+      await app.repo.deleteExpense(app.uid, groupId, expenseId, app.deps.uuid());
+      app.changed(); app.sync();
+    } catch (e) {
+      setNotice(rememberMessage("Couldn't undo: {0}", [errorMessage((e as Error).message)]));
+    }
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
@@ -163,7 +209,8 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         {notice ? (
           <Notice tone="good">
             <Body small>{tr(notice)}</Body>
-            <Button title="OK" tone="quiet" onPress={() => setNotice(null)} testID="notice-ok" />
+            {undoable ? <Button title={tr("Undo")} tone="quiet" onPress={() => void undoRepayment()} testID="notice-undo" /> : null}
+            <Button title={tr("OK")} tone="quiet" onPress={() => { setNotice(null); setUndoable(null); }} testID="notice-ok" />
           </Notice>
         ) : null}
 
@@ -193,6 +240,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
             currencyCode={g.groupCurrencyCode}
             today={today}
             pendingCount={dashboard.pendingCount}
+            onMarkPaid={readOnly || sample ? undefined : setRepay}
             onShareEarlier={
               readOnly
                 ? undefined
@@ -205,6 +253,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
                 currencyCode={g.groupCurrencyCode}
                 today={today}
                 me={sample ? SAMPLE_UID : app.uid}
+                categories={d.categoryContext.categories}
                 onOpen={(v) => setOpenExpense(v.expense.expenseId)}
               />
             }
@@ -214,7 +263,29 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         )}
       </ScrollView>
 
-      {selected ? (
+      <ConfirmSheet
+        visible={repay !== null}
+        testID="confirm-repayment"
+        title={tr("Record this payment?")}
+        message={repay ? tr("{0} paid {1} {2}. This updates everyone's balances. You can undo it right after, or delete it later.", [repay.from, repay.to, formatMoney(repay.amountMinor, g.groupCurrencyCode)]) : ''}
+        confirmLabel={tr("Record payment")}
+        busy={repayBusy}
+        onConfirm={() => void recordRepayment()}
+        onCancel={() => { setRepay(null); setRepayError(null); }}
+      >
+        {repayError ? <Notice tone="bad">{repayError}</Notice> : null}
+      </ConfirmSheet>
+      {selected && isSettlement(selected.expense) ? (
+        <RepaymentSheet
+          key={selected.expense.expenseId}
+          view={selected}
+          participants={detail.participants}
+          currencyCode={g.groupCurrencyCode}
+          today={today}
+          readOnly={readOnly}
+          onClose={() => setOpenExpense(null)}
+        />
+      ) : selected ? (
         <ExpenseSheet
           key={selected.expense.expenseId}
           view={selected}

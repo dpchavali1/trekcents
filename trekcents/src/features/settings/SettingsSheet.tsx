@@ -1,9 +1,10 @@
 import { errorMessage, rememberMessage, tr, useLanguage } from '../../i18n/index';
 import React, { useState } from 'react';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
-import { Body, Button, ErrorText, Heading, Notice } from '../../components/ui';
+import { Body, Button, ErrorText, Field, Heading, Notice } from '../../components/ui';
 import { LanguagePicker } from '../../i18n/LanguagePicker';
-import { cloudCall, resetCloudIdentity } from '../../data/cloud';
+import { cloudCall, recoverCloudAccount, resetCloudIdentity } from '../../data/cloud';
+import { cloudErrorMessage } from '../../data/session';
 import { formatLinkCode, requestWebLinkCode } from '../../data/webLink';
 import { wipeAllData } from '../../data/wipe';
 import { nativeReceiptFiles } from '../../data/receiptFiles';
@@ -24,6 +25,9 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [webCode, setWebCode] = useState<string | null>(null);
   const [webCodeError, setWebCodeError] = useState<string | null>(null);
+  const [recovering, setRecovering] = useState(false);
+  const [recoverCode, setRecoverCode] = useState('');
+  const [recoverError, setRecoverError] = useState<string | null>(null);
 
   async function showWebCode() {
     const call = cloudCall();
@@ -32,6 +36,32 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     try { setWebCode((await requestWebLinkCode(call)).code); }
     catch { setWebCodeError(tr("Couldn't get a code. Check your connection and try again.")); }
     finally { setBusy(false); }
+  }
+
+  // Account recovery: sign in as the web-linked account, then replace what this phone holds with that account's trips.
+  async function recoverTrips() {
+    const digits = recoverCode.replace(/\D/g, '');
+    if (digits.length !== 8) { setRecoverError(tr("Enter the 8-digit code.")); return; }
+    setBusy(true); setRecoverError(null);
+    let recovered: string | null = null;
+    try {
+      await app.withSyncPaused(async () => {
+        const signingIn = recoverCloudAccount(digits);
+        if (!signingIn) return;
+        recovered = await signingIn;
+        await wipeAllData(app.db);
+        await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
+      });
+    } catch (e) {
+      const code = (e as { details?: { code?: unknown } } | null)?.details?.code;
+      setRecoverError(code === 'RECOVERY_CODE_INVALID' || code === 'RATE_LIMITED' ? cloudErrorMessage(code) : tr("Couldn't recover. Check your connection and try again."));
+    }
+    setBusy(false);
+    if (recovered) {
+      app.adoptUid(recovered);
+      app.changed();
+      onClose();
+    }
   }
 
   async function toggleLock() {
@@ -71,11 +101,29 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           {!app.cloudConfigured
             ? tr("No cloud account. Your trips are stored on this phone only; uninstalling the app deletes them. Export a CSV from a trip to keep a copy.")
             : app.uid
-            ? tr("This phone is signed in without an account. Uninstalling the app loses access to your groups until account recovery arrives.")
+            ? tr("This phone is signed in without an account. To get your groups back after uninstalling or changing phones, link a web account first with “Use MoniSplit on the web”.")
             : tr("You're not signed in yet. Creating or joining a group signs this phone in.")}
         </Body>
         {pending.value && app.cloudConfigured ? (
           <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice>
+        ) : null}
+
+        {app.cloudConfigured ? (
+          <>
+            <Button title={tr("Recover my trips")} tone="secondary" onPress={() => { setRecovering((r) => !r); setRecoverError(null); }} testID="recover-open" />
+            {recovering ? (
+              <>
+                <Body muted>{tr("On the web, sign in and open monisplit.com/recover to get a code. Recovering replaces the trips now on this phone with your account's trips.")}</Body>
+                {pending.value ? <Notice tone="warn">{tr("Changes still waiting to upload will be lost.")}</Notice> : null}
+                <Field
+                  label={tr("8-digit recovery code")} testID="recover-code" value={recoverCode} keyboardType="number-pad"
+                  maxLength={9} autoComplete="one-time-code" error={recoverError}
+                  onChangeText={(v) => setRecoverCode(v.replace(/[^\d ]/g, ''))}
+                />
+                <Button title={tr("Recover")} busy={busy} onPress={() => void recoverTrips()} testID="recover-submit" />
+              </>
+            ) : null}
+          </>
         ) : null}
 
         {app.cloudConfigured && app.uid ? (

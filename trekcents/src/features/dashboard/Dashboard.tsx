@@ -8,7 +8,7 @@ import { Body, Button, Card, Heading } from '../../components/ui';
 import { formatMoney } from '../../i18n/money';
 import { type as fontSize, useTheme } from '../../theme';
 import { dayLabel, plural } from '../format';
-import type { BarRow, Dashboard as Model } from './dashboardModel';
+import type { BarRow, Dashboard as Model, TransferRow } from './dashboardModel';
 
 export function Dashboard({
   model,
@@ -17,6 +17,7 @@ export function Dashboard({
   pendingCount,
   expenses,
   onShareEarlier,
+  onMarkPaid,
 }: {
   model: Model;
   currencyCode: string;
@@ -25,6 +26,8 @@ export function Dashboard({
   expenses: ReactNode;
   // Editors only (spec 3.5): offered on the "People who joined later" card.
   onShareEarlier?: (participantId: string) => void;
+  // Editors only: records that a suggested payment was made.
+  onMarkPaid?: (transfer: TransferRow) => void;
 }) {
   const t = useTheme();
   const money = (m: number) => formatMoney(m, currencyCode);
@@ -51,15 +54,24 @@ export function Dashboard({
       <Collapsible title={tr("Who pays whom")} summary={model.transfers.length ? plural(model.transfers.length, 'payment') : tr("Everyone is even")} initiallyOpen testID="section-settle">
         {model.transfers.length ? (
           model.transfers.map((transfer, i) => (
-            <View key={i} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
-              <Body style={{ flexShrink: 1 }}>{tr("{0} pays {1}", [transfer.from, transfer.to])}</Body>
-              <Body style={{ fontWeight: '700' }}>{money(transfer.amountMinor)}</Body>
+            <View key={`${transfer.fromId}-${transfer.toId}`} style={{ gap: 6 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+                <Body style={{ flexShrink: 1 }}>{tr("{0} pays {1}", [transfer.from, transfer.to])}</Body>
+                <Body style={{ fontWeight: '700' }}>{money(transfer.amountMinor)}</Body>
+              </View>
+              {onMarkPaid ? (
+                <Button
+                  title={tr("Mark as paid")} tone="secondary" size="sm" onPress={() => onMarkPaid(transfer)}
+                  accessibilityLabel={tr("Mark as paid: {0} pays {1} {2}", [transfer.from, transfer.to, money(transfer.amountMinor)])}
+                  testID={`mark-paid-${transfer.fromId}-${transfer.toId}`}
+                />
+              ) : null}
             </View>
           ))
         ) : (
           <Body muted>{tr("Everyone is even. Nobody needs to pay anyone.")}</Body>
         )}
-        <Body muted small>{tr("Suggested payments. MoniSplit never moves money.")}</Body>
+        <Body muted small>{tr("Suggested payments. MoniSplit never moves money. Mark a payment as paid once it has happened.")}</Body>
       </Collapsible>
 
       <Collapsible title={tr("Paid / Share / Balance")} summary={tr("By person")} testID="section-people">

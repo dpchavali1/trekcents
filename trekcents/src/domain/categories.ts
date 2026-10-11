@@ -21,6 +21,8 @@ export const BUILT_IN_CATEGORIES = [
 
 export type BuiltInCategoryId = (typeof BUILT_IN_CATEGORIES)[number]['id'];
 export const OTHER = 'other';
+// A repayment between two people is stored as an expense with this category (never offered as a choice for spending).
+export const SETTLEMENT_CATEGORY = 'settlement';
 
 export interface Category {
   categoryId: string;

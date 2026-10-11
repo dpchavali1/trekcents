@@ -5,6 +5,7 @@ import { Home } from './Home';
 import { Join } from './Join';
 import { LinkPhone } from './LinkPhone';
 import { NotFound } from './pages';
+import { RecoverPhone } from './RecoverPhone';
 import { SignIn } from './SignIn';
 
 export const routes: RouteObject[] = [
@@ -15,6 +16,7 @@ export const routes: RouteObject[] = [
       { path: '/groups/:groupId', element: <Group /> },
       { path: '/sign-in', element: <SignIn /> },
       { path: '/link', element: <LinkPhone /> },
+      { path: '/recover', element: <RecoverPhone /> },
       { path: '/join/:token', element: <Join /> },
       { path: '*', element: <NotFound /> },
     ],

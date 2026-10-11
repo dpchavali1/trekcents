@@ -21,6 +21,8 @@ jest.mock('../../src/data/cloud', () => ({
   cloudCall: () => null,
   cloudSessionDeps: () => null,
   cloudPollApi: () => null,
+  recoverCloudAccount: jest.fn(),
+  resetCloudIdentity: jest.fn(async () => undefined),
 }));
 jest.mock('../../src/data/native', () => ({}));
 jest.mock('../../src/data/pushNative', () => ({ nativePush: {}, onNotificationOpen: () => () => undefined }));
@@ -30,7 +32,7 @@ jest.mock('../../src/data/receiptFiles', () => ({
   prepareReceipt: jest.fn(),
   ReceiptTooLargeError: class extends Error {},
   uploadReceiptFile: jest.fn(),
-  nativeReceiptFiles: {},
+  nativeReceiptFiles: { list: async () => [], remove: async () => undefined },
 }));
 
 export interface Harness {

@@ -15,6 +15,7 @@ import { joinPage } from './joinPage';
 import { resolvePrincipal } from './webauth/principal';
 import { webAuthRoute } from './webauth/routes';
 import { createWebLinkCode } from './webauth/link';
+import { recoverAccount } from './webauth/recovery';
 import { withApiHeaders } from './webauth/headers';
 import { createInvite, listInvites, previewInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
 
@@ -26,7 +27,7 @@ export const CALLS: Record<string, Handler> = {
   v2CreateExpense: createExpense, v2UpdateExpense: updateExpense, v2DeleteExpense: deleteExpense, v2RestoreExpense: restoreExpense, v2GetHistory: getHistory,
   v2IssueReceiptUpload: issueReceiptUpload, v2GetReceiptUrl: getReceiptUrl,
   v2CreateCategory: createCategory, v2UpdateCategory: updateCategory, v2SetCategoryOverride: setCategoryOverride,
-  v2CreateWebLinkCode: createWebLinkCode,
+  v2CreateWebLinkCode: createWebLinkCode, v2RecoverAccount: recoverAccount,
   v2RegisterPushToken: registerPushToken, v2UnregisterPushToken: unregisterPushToken,
   v2CreateInvite: createInvite, v2ListInvites: listInvites, v2RevokeInvite: revokeInvite, v2PreviewInvite: previewInvite, v2RedeemInvite: redeemInvite, v2RedeemLegacyCode: redeemLegacyCode,
 };

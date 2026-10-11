@@ -2,12 +2,15 @@ import type { ExpenseDoc, Role } from '../../../src/domain/schema';
 import { SessionUnavailable } from '../auth/Unavailable';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router';
-import { BUILT_IN_CATEGORIES } from '../../../src/domain/categories';
+import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from '../../../src/domain/categories';
+import { todayIn } from '../../../src/domain/dates';
+import { repaymentFields } from '../../../src/domain/repayment';
+import type { Transfer } from '../../../src/domain/settle';
 import { formatMoney } from '../../../src/domain/money';
 import { useSession } from '../auth/session';
 import { buildDashboard, filterExpenses, liveExpenses, NO_FILTERS, visibleRange, type Filters } from '../groups/dashboard';
 import { myRole } from '../groups/api';
-import { restoreExpense } from '../groups/mutations';
+import { createExpense, deleteExpense, restoreExpense } from '../groups/mutations';
 import { newId } from '../groups/api';
 import { getStore } from '../groups/store';
 import { RECEIPT_UPLOADED } from '../receipts/upload';
@@ -80,6 +83,11 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const canWrite = role === 'owner' || role === 'editor';
+  // "Mark as paid": the suggested payment awaiting confirmation. One operation id per attempt, so a retry is not a second payment.
+  const [repaying, setRepaying] = useState<{ transfer: Transfer; operationId: string; expenseId: string; at: number; date: string } | null>(null);
+  const [repayBusy, setRepayBusy] = useState(false);
+  const [repayError, setRepayError] = useState<string | null>(null);
+  const [deletingPayment, setDeletingPayment] = useState<ExpenseDoc | null>(null);
   useEffect(() => { void myRole(groupId).then(setRole, () => undefined); }, [groupId]);
   const finish = (msg: string) => { setEditing(null); setNotice(msg); void store.sync().catch(() => undefined); };
   const restore = async (e: ExpenseDoc) => {
@@ -87,12 +95,35 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
     try { await restoreExpense(newId(), groupId, e.expenseId, e.revision); finish(t('Restored')); } catch (err) { setRestoreError(serverMessage(err)); }
   };
 
+  const recordPayment = async (currency: string, name: (id: string) => string, money: (n: number) => string) => {
+    if (!repaying) return;
+    const { transfer: x, operationId, expenseId, at, date } = repaying;
+    setRepayBusy(true); setRepayError(null);
+    try {
+      await createExpense(operationId, groupId, {
+        groupId, expenseId, ...repaymentFields({ from: x.fromParticipantId, to: x.toParticipantId, amountMinor: x.amountMinor, currencyCode: currency, date, note: t('Repayment'), now: at }),
+      } as never);
+      setRepaying(null);
+      finish(t('Recorded: {0} paid {1} {2}.', [name(x.fromParticipantId), name(x.toParticipantId), money(x.amountMinor)]));
+    } catch (e) { setRepayError(serverMessage(e)); } finally { setRepayBusy(false); }
+  };
+  const removePayment = async () => {
+    if (!deletingPayment) return;
+    setRepayBusy(true); setRepayError(null);
+    try {
+      await deleteExpense(newId(), groupId, deletingPayment.expenseId, deletingPayment.revision);
+      setDeletingPayment(null);
+      finish(t('Deleted'));
+    } catch (e) { setRepayError(serverMessage(e)); } finally { setRepayBusy(false); }
+  };
+
   const dash = useMemo(() => buildDashboard(snap, uid), [snap, uid]);
   const names = useMemo(() => new Map(snap.participants.map((p) => [p.participantId, p.displayName])), [snap.participants]);
-  const rows = useMemo(() => filterExpenses(liveExpenses(snap), filters), [snap, filters]);
+  const rows = useMemo(() => filterExpenses(liveExpenses(snap), filters, (e) => e.categoryId === SETTLEMENT_CATEGORY ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : ''), [snap, filters, names]);
   const catLabels = useMemo(() => {
     const m = new Map<string, string>(BUILT_IN_CATEGORIES.map((c) => [c.id, c.label]));
     for (const c of snap.categories) m.set(c.categoryId, c.label);
+    m.set(SETTLEMENT_CATEGORY, t('Payment'));
     return m;
   }, [snap.categories]);
 
@@ -130,7 +161,24 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             </div>
             <h2>{t('Settle up')}</h2>
             {dash.transfers.length === 0 ? <p>{t('Everyone is settled up.')}</p> : (
-              <ul className="list">{dash.transfers.map((x) => <li key={x.fromParticipantId + x.toParticipantId}>{t('{0} pays {1} {2}', [names.get(x.fromParticipantId) ?? '', names.get(x.toParticipantId) ?? '', money(x.amountMinor)])}</li>)}</ul>
+              <ul className="list">{dash.transfers.map((x) => {
+                const label = t('{0} pays {1} {2}', [names.get(x.fromParticipantId) ?? '', names.get(x.toParticipantId) ?? '', money(x.amountMinor)]);
+                return (
+                  <li key={x.fromParticipantId + x.toParticipantId}>{label}
+                    {canWrite && <> <button type="button" className="btn secondary" aria-label={t('Mark as paid: {0}', [label])} onClick={() => { setNotice(null); setRepayError(null); setRepaying({ transfer: x, operationId: newId(), expenseId: newId(), at: Date.now(), date: todayIn(g.accountingTimeZone) }); }}>{t('Mark as paid')}</button></>}
+                  </li>
+                );
+              })}</ul>
+            )}
+            {repaying && (
+              <div className="card stack" role="group" aria-label={t('Record this payment?')}>
+                <p>{t('Record that {0} paid {1} {2}? This updates everyone\'s balances.', [names.get(repaying.transfer.fromParticipantId) ?? '', names.get(repaying.transfer.toParticipantId) ?? '', money(repaying.transfer.amountMinor)])}</p>
+                {repayError && <p role="alert" className="error">{repayError}</p>}
+                <div className="account-actions">
+                  <button type="button" className="btn" autoFocus disabled={repayBusy} onClick={() => void recordPayment(g.groupCurrencyCode, (id) => names.get(id) ?? '', money)}>{t('Record payment')}</button>
+                  <button type="button" className="btn secondary" disabled={repayBusy} onClick={() => { setRepaying(null); setRepayError(null); }}>{t('Cancel')}</button>
+                </div>
+              </div>
             )}
             {canWrite && !snap.expenses.some((e) => !e.deletedAt) && (
               <section className="stack" aria-labelledby="first-steps">
@@ -190,13 +238,29 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
           <div className="vlist full" style={{ height: Math.min(VIEWPORT, rows.length * ROW_HEIGHT) }} tabIndex={0} role="region" aria-label={t('Expense list')}
             onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
             <ul className="list" style={{ height: rows.length * ROW_HEIGHT, position: 'relative' }}>
-              {rows.slice(range.start, range.end).map((e, i) => (
+              {rows.slice(range.start, range.end).map((e, i) => {
+                const payment = e.categoryId === SETTLEMENT_CATEGORY;
+                const title = payment ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : e.description;
+                return (
                 <li key={e.expenseId} className="vrow" style={{ top: (range.start + i) * ROW_HEIGHT, height: ROW_HEIGHT }}>
-                  <span><strong>{e.description}</strong><br /><small>{e.expenseDate} · {names.get(e.payerParticipantId) ?? ''} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span>
-                  <span>{canWrite && <button type="button" className="btn secondary" aria-label={t('Edit {0}', [e.description])} onClick={() => { setNotice(null); setEditing(e); }}>{t('Edit')}</button>} {money(e.convertedGroupAmountMinor)}{e.originalCurrencyCode !== g.groupCurrencyCode && <><br /><small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small></>}</span>
+                  <span><strong>{title}</strong><br /><small>{e.expenseDate} · {names.get(e.payerParticipantId) ?? ''} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span>
+                  <span>{canWrite && (payment
+                    ? <button type="button" className="btn secondary" aria-label={t('Delete payment: {0}', [title])} onClick={() => { setNotice(null); setRepayError(null); setDeletingPayment(e); }}>{t('Delete')}</button>
+                    : <button type="button" className="btn secondary" aria-label={t('Edit {0}', [e.description])} onClick={() => { setNotice(null); setEditing(e); }}>{t('Edit')}</button>)} {money(e.convertedGroupAmountMinor)}{e.originalCurrencyCode !== g.groupCurrencyCode && <><br /><small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small></>}</span>
                 </li>
-              ))}
+                );
+              })}
             </ul>
+          </div>
+        )}
+        {deletingPayment && (
+          <div className="card stack" role="group" aria-label={t('Delete this payment?')}>
+            <p>{t('Delete this payment? The amount is owed again.')}</p>
+            {repayError && <p role="alert" className="error">{repayError}</p>}
+            <div className="account-actions">
+              <button type="button" className="btn" autoFocus disabled={repayBusy} onClick={() => void removePayment()}>{t('Delete payment')}</button>
+              <button type="button" className="btn secondary" disabled={repayBusy} onClick={() => { setDeletingPayment(null); setRepayError(null); }}>{t('Cancel')}</button>
+            </div>
           </div>
         )}
         {canWrite && snap.expenses.some((e) => e.deletedAt) && (
@@ -204,7 +268,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             <summary>{t('Deleted expenses ({0})', [snap.expenses.filter((e) => e.deletedAt).length])}</summary>
             {restoreError && <p role="alert" className="error">{restoreError}</p>}
             <ul className="list">{snap.expenses.filter((e) => e.deletedAt).map((e) => (
-              <li key={e.expenseId}>{e.description} · {money(e.convertedGroupAmountMinor)} <button type="button" className="btn secondary" onClick={() => void restore(e)}>{t('Restore')}</button></li>
+              <li key={e.expenseId}>{e.categoryId === SETTLEMENT_CATEGORY ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : e.description} · {money(e.convertedGroupAmountMinor)} <button type="button" className="btn secondary" onClick={() => void restore(e)}>{t('Restore')}</button></li>
             ))}</ul>
           </details>
         )}

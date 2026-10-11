@@ -151,6 +151,7 @@ function HomeView() {
         <section className="account-bar full">
           <span>{t('Signed in as {0}', [state.session.email ?? state.session.uid])}</span>
           <div className="account-actions"><Link className="link" to="/link">{t('Link my phone')}</Link>
+            <Link className="link" to="/recover">{t('Recover on a new phone')}</Link>
             <button type="button" className="link" disabled={signingOut} onClick={() => {
               setSigningOut(true); setSignOutError(false);
               void signOut().catch(() => setSignOutError(true)).finally(() => setSigningOut(false));

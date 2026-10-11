@@ -1,5 +1,6 @@
 import { allocate, AllocationFailure, payerError, type Expense, type Participant } from '../../src/domain/allocate';
-import { summarize, suggestTransfers, type GroupSummary } from '../../src/domain/settle';
+import { SETTLEMENT_CATEGORY } from '../../src/domain/categories';
+import { isSettlement, summarize, suggestTransfers, type GroupSummary } from '../../src/domain/settle';
 import { isLocalDate, todayIn } from '../../src/domain/dates';
 import { day, expense, lateJoin, person, START } from './fixtures';
 
@@ -192,4 +193,64 @@ test('local dates', () => {
   const now = new Date(Date.UTC(2026, 9, 8, 20, 0));
   expect(todayIn('Asia/Kolkata', now)).toBe('2026-10-09');
   expect(todayIn('America/Chicago', now)).toBe('2026-10-08');
+});
+
+describe('repayments (settlement entries)', () => {
+  const ppl = () => [person('a'), person('b'), person('c')];
+  const repay = (from: string, to: string, minor: number, more: Partial<Expense> = {}) =>
+    expense(day(2), minor, from, { categoryId: SETTLEMENT_CATEGORY, splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: [to], ...more });
+
+  test('a repayment moves the payer toward even and the payee away, and nets to zero', () => {
+    const base = [expense(day(1), 9000, 'a')]; // a paid 9000 for a, b, c: b and c owe 3000 each
+    const before = summarize(base, ppl(), START);
+    expect(before.people.get('b')!.balanceMinor).toBe(-3000);
+    const withRepay = [...base, repay('b', 'a', 3000)];
+    const s = summarize(withRepay, ppl(), START);
+    expect(s.people.get('b')!.balanceMinor).toBe(0);
+    expect(s.people.get('a')!.balanceMinor).toBe(3000);
+    expect([...s.people.values()].reduce((n, p) => n + p.balanceMinor, 0)).toBe(0);
+    expect(suggestTransfers(s.people)).toEqual([{ fromParticipantId: 'c', toParticipantId: 'a', amountMinor: 3000 }]);
+  });
+
+  test('a repayment is not spending: it leaves the total, categories, days, paid and share alone', () => {
+    const base = [expense(day(1), 9000, 'a', { categoryId: 'food' })];
+    const s = summarize([...base, repay('b', 'a', 3000)], ppl(), START);
+    const plain = summarize(base, ppl(), START);
+    expect(s.totalMinor).toBe(9000);
+    expect(s.byCategoryMinor).toEqual(plain.byCategoryMinor);
+    expect(s.byDateMinor).toEqual(plain.byDateMinor);
+    expect(s.people.get('b')!.paidMinor).toBe(0);
+    expect(s.people.get('a')!.shareMinor).toBe(plain.people.get('a')!.shareMinor);
+  });
+
+  test('paying everything suggested leaves everyone even', () => {
+    const base = [expense(day(1), 9000, 'a')];
+    const s0 = summarize(base, ppl(), START);
+    const paid = suggestTransfers(s0.people).map((t) => repay(t.fromParticipantId, t.toParticipantId, t.amountMinor));
+    const s = summarize([...base, ...paid], ppl(), START);
+    expect([...s.people.values()].map((p) => p.balanceMinor)).toEqual([0, 0, 0]);
+    expect(suggestTransfers(s.people)).toEqual([]);
+  });
+
+  test('an overpayment flips the direction and still nets to zero', () => {
+    const s = summarize([expense(day(1), 9000, 'a'), repay('b', 'a', 5000)], ppl(), START);
+    expect(s.people.get('b')!.balanceMinor).toBe(2000);
+    expect([...s.people.values()].reduce((n, p) => n + p.balanceMinor, 0)).toBe(0);
+    expect(suggestTransfers(s.people)).toContainEqual({ fromParticipantId: 'c', toParticipantId: 'b', amountMinor: 2000 });
+  });
+
+  test('a deleted repayment no longer counts', () => {
+    const base = [expense(day(1), 9000, 'a')];
+    const s = summarize([...base, repay('b', 'a', 3000, { deletedAt: 1 })], ppl(), START);
+    expect(s.people.get('b')!.balanceMinor).toBe(-3000);
+  });
+
+  test('a repayment to someone unknown is rejected', () => {
+    expect(() => summarize([repay('b', 'zz', 100)], ppl(), START)).toThrow();
+  });
+
+  test('isSettlement recognises only the settlement category', () => {
+    expect(isSettlement(repay('b', 'a', 1))).toBe(true);
+    expect(isSettlement(expense(day(1), 1, 'a', { categoryId: 'food' }))).toBe(false);
+  });
 });

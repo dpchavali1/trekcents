@@ -266,3 +266,27 @@ Any owner/editor can still edit or delete any expense; every change is now visib
 - **Not verified:** a real browser run, the real two-account flow against a deployed worker, applying migration 0005 to staging/production D1.
 - **Not done:** mobile UI (still links immediately; against an approval-on group it now shows the person as not yet linked, with no "waiting" text), a pending-claim indicator for the claimant after a reload (the pending state is only in the response to the claim), owner notification push for new requests, web unlink for owners' own link.
 - **Flaky:** `worker/test/link.test.ts` "keeps groups the web-only uid already had (merge)" failed once in one full run and passed in the next five runs and in isolation; not investigated.
+
+## Recovery, repayments, mobile filters, UX polish — 2026-10-10
+
+Migrations to apply (deploy.sh does it): `0006_recovery_codes.sql`. Mobile changes need an APK rebuild.
+
+**1. Account recovery**
+- Built: web `/recover` (signed in) → `POST /api/v1/auth/recovery-code` gives an 8-digit single-use code (5 min, hashed, a new code replaces the unused ones, 10/h per account). A fresh install enters it in Settings → **Recover my trips** → `v2RecoverAccount {code}`: in one batch the code is consumed, the account's `devices` row gets a new secret (the old phone's stops working), the throwaway uid's groups/claims/push tokens are merged onto the account (the account's own row wins), and the throwaway device is deleted. The phone stores the returned `{uid, deviceSecret}`, wipes local data and re-syncs as the account. The Settings warning now says to link a web account first (the account must hold the phone's uid, which "Use MoniSplit on the web" does). Rate limits: 5/10 min per caller uid, 30/h per IP.
+- Verified: worker `recovery.test.ts` (15: hashing, expiry, single use, concurrent redeem, code replaced mid-flight, old secret revoked, merge, push tokens, rate limits, link codes not accepted), web (4), mobile client + Settings (7).
+- Not verified: a real reinstall on a device, real browser.
+- Gaps: access tokens already issued to the old phone stay valid until they expire (≤ their TTL); unsent changes on a fresh install are lost on recovery (the sheet warns); a user who never linked a web account cannot recover; no brute-force limit across many IPs beyond the 5-minute lifetime of an 8-digit code.
+
+**2. Repayments**
+- Built: a repayment is an ordinary expense in category `settlement` (not in the picker): payer = who handed money over, split `EXPLICIT_EQUAL` to exactly one other person, group currency only (`checkExpenseInGroup`, so the worker enforces it). `summarize` keeps it out of total/categories/days/paid/share and moves balances via `settledMinor`, so balances still net to zero. `repaymentFields` (src/domain/repayment.ts) builds the fields for both clients. Mobile: **Mark as paid** per suggested payment (editors) → confirm → recorded with an Undo notice; list rows read "B paid A"; tapping one opens a Payment sheet with a confirmed delete. Web: same on Settle up, inline confirm, retry keeps one operation id, Delete on repayment rows, "Payment" category filter. Delete/restore/history/audit come free (Activity restores a deleted payment). CSV labels the category "Payment".
+- Verified: domain (settle 7, expenseCommands 3, repayment 2), worker (3 incl. restore and malformed shapes), mobile UI (4), web (6).
+- Not done: partial/custom amount or other currency, editing a repayment (delete and record again), push text for repayments.
+
+**3. Mobile search and filters**
+- Built: search box plus Category / Paid by chips on "All expenses" (only categories and payers in use), "n of m expenses", Clear filters. Shared `src/domain/expenseFilter.ts` (web now uses it too; a repayment is also found by "B paid A"). Verified: domain (4), mobile UI (3).
+
+**4. UI/UX polish** (clear wins only)
+- Web: expense-row buttons 34 → 44 px with larger text, 11.5 px row captions → 12.8 px, "Back" link and language select to 44 px, checkboxes 22 px, global reduced-motion rule, confirm panels focus their primary button. Mobile: group screen shows a labelled spinner while loading (was a blank screen), the notice "OK" button is translated.
+- Not changed (judgement calls): fixed 112 px web row height can clip very long names/receipt status; two "A" payer chips on one mobile screen (entry card and filters) are ambiguous to screen readers; hi/te strings are my translations; no measured contrast or VoiceOver/TalkBack pass was run.
+
+**Verified overall:** root jest 326, worker 186, web 129, node 9, tsc (root, web, worker) clean, `expo lint` clean, web build ok. Not run: device or browser.
