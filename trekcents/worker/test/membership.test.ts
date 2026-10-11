@@ -188,9 +188,13 @@ describe('removal with a balance', () => {
     const { g, alice, bob } = await owing();
     const p = await propose(alice, g, bob.uid, (await preview(alice, g, bob.uid)).version);
     const day = 24 * 3600_000;
-    expect((await sweepRequests(env as any, Date.now() + 3 * day)).reminded).toBeGreaterThanOrEqual(1);
+    // sweepRequests is global and test files share one DB (and can overlap), so never sweep with a future clock:
+    // that would expire other files' live requests. Age only this request, then sweep at the real time.
+    await env.DB.prepare('UPDATE change_requests SET created_at = created_at - ? WHERE request_id = ?').bind(3 * day, p.data.requestId).run();
+    expect((await sweepRequests(env as any, Date.now())).reminded).toBeGreaterThanOrEqual(1);
     expect((await one('SELECT reminders FROM change_requests WHERE request_id = ?', p.data.requestId)).reminders).toBe(1);
-    await sweepRequests(env as any, Date.now() + 8 * day);
+    await env.DB.prepare('UPDATE change_requests SET expires_at = ? WHERE request_id = ?').bind(Date.now() - 1, p.data.requestId).run();
+    await sweepRequests(env as any, Date.now());
     expect((await one('SELECT status FROM change_requests WHERE request_id = ?', p.data.requestId)).status).toBe('expired');
     expect((await balances(g)).pB).toBe(-10000);
   });
