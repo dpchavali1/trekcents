@@ -54,7 +54,7 @@ APP_ORIGIN = "https://staging.monisplit.com"
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "trekcents-staging"
-database_id = "REPLACE_WITH_STAGING_D1_ID"
+database_id = "84e7709a-40e1-4d35-b50e-74a88e5d2e70"
 migrations_dir = "migrations"
 
 # OWNER: `wrangler r2 bucket create trekcents-receipts-staging`
