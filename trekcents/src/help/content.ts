@@ -136,3 +136,15 @@ export const HELP: HelpGroup[] = [
 export function helpFor(platform: HelpPlatform): HelpGroup[] {
   return HELP.map((g) => ({ ...g, entries: g.entries.filter((x) => x.on === 'both' || x.on === platform) })).filter((g) => g.entries.length > 0);
 }
+
+// Narrated walkthroughs, shown at the top of Help. The files live in
+// assets/tutorials (app, bundled) and web/public/tutorials (web, served).
+export type HelpVideo = { id: string; title: L };
+export const HELP_VIDEOS: HelpVideo[] = [
+  { id: '1-open-group-who-pays-whom', title: { en: 'Open a group and see who pays whom', hi: 'समूह खोलें और देखें कि किसे किसको देना है', te: 'గ్రూప్ తెరిచి ఎవరు ఎవరికి ఇవ్వాలో చూడండి' } },
+  { id: '2-view-people', title: { en: 'View the people in a group', hi: 'समूह के लोगों को देखें', te: 'గ్రూప్‌లోని వ్యక్తులను చూడండి' } },
+  { id: '3-add-expense', title: { en: 'Add an expense', hi: 'खर्च जोड़ें', te: 'ఖర్చును జోడించండి' } },
+  { id: '4-mark-payment-paid', title: { en: 'Mark a payment as paid', hi: 'भुगतान को चुकाया हुआ चिह्नित करें', te: 'చెల్లింపును చెల్లించినట్లు గుర్తించండి' } },
+  { id: '5-group-activity', title: { en: 'See group activity', hi: 'समूह की गतिविधि देखें', te: 'గ్రూప్ కార్యకలాపాన్ని చూడండి' } },
+  { id: '6-text-size-and-help', title: { en: 'Change text size and find Help', hi: 'अक्षर आकार बदलें और सहायता खोजें', te: 'అక్షర పరిమాణం మార్చండి, సహాయం కనుగొనండి' } },
+];
