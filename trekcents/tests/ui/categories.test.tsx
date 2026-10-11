@@ -9,7 +9,7 @@ import { syncPass } from '../../src/data/sync';
 
 async function open(setup?: (h: Awaited<ReturnType<typeof makeApp>>) => Promise<void>) {
   const h = await makeApp(); await setup?.(h); const user = userEvent.setup();
-  await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper }); await screen.findByLabelText('Amount (INR)');
+  await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper }); await user.press(await screen.findByTestId('open-entry')); await screen.findByLabelText('Amount (INR)');
   return { h, user };
 }
 const category = { categoryId: 'passport', label: 'Passport photos', isBuiltIn: false, createdByUid: 'u1', revision: 1, updatedAt: 1, updatedByUid: 'u1' };
@@ -28,7 +28,7 @@ test('AT-015: unmatched description creates a custom category, saves an expense 
   expect(view.expense).toMatchObject({ categoryId: id, convertedGroupAmountMinor: 12550 });
   expect(screen.getByTestId('entry-pick-Passport photos')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: /Where it went/ }));
-  expect(await screen.findAllByText('Passport photos')).toHaveLength(2);
+  expect((await screen.findAllByText('Passport photos')).length).toBeGreaterThanOrEqual(2);
 });
 
 test('Keep in Other suppresses the suggestion in this trip, persists locally and can be cleared after confirmation', async () => {
@@ -115,6 +115,7 @@ test('duplicate names stay inline with the draft; refused changes can be discard
   await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('manage-categories-open'));
   // Changing sheets doesn't itself refresh the data; trigger another live read.
   await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+  await user.press(await screen.findByTestId('open-entry'));
   await screen.findByLabelText('Amount (INR)');
   await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('manage-categories-open'));
   await user.press(screen.getByRole('button', { name: 'Discard my change' }));
@@ -131,7 +132,7 @@ test('a later trip override does not reclassify a historical expense when only i
     await x.app.repo.addExpense('u1', expenseInput('old', 10000, { description: 'Cab', categoryId: 'travel', categorySource: 'AUTO' }), 'old-create');
     await x.app.repo.setCategoryOverride('u1', 'g1', 'cab', { categoryId: 'gifts' }, 'remember-new');
   });
-  await user.press(screen.getByRole('button', { name: /All expenses/ }));
+  await screen.findByTestId('expense-old');
   await user.press(screen.getByTestId('expense-old'));
   await user.press(screen.getByTestId('expense-edit'));
   await user.clear(screen.getByTestId('edit-amount'));

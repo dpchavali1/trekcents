@@ -12,6 +12,7 @@ async function open(setup?: (h: Awaited<ReturnType<typeof makeApp>>) => Promise<
   await setup?.(h);
   const user = userEvent.setup();
   await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+  await user.press(await screen.findByTestId('open-entry'));
   await screen.findByLabelText('Amount (INR)');
   return { h, user };
 }

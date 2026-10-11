@@ -46,7 +46,7 @@ test('a recorded payment shows in the list as who paid whom and can be deleted a
   await screen.findByText('Recorded: B paid A ₹5.00.');
   await user.press(screen.getByRole('button', { name: 'OK' }));
 
-  await user.press(await screen.findByRole('button', { name: /All expenses/ }));
+  await screen.findByTestId('expense-e1');
   await user.press(screen.getByRole('button', { name: /^B paid A, ₹5\.00, payment/ }));
   expect(screen.getByTestId('repayment-sheet')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Delete payment' }));

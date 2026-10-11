@@ -47,7 +47,7 @@ export function ExpenseList({
   const rows = useMemo(() => all.filter((v) => matchesFilters(v.expense, filters, label(v.expense))), [all, filters]); // eslint-disable-line react-hooks/exhaustive-deps
   const usedCategories = useMemo(() => [...new Set(all.map((v) => v.expense.categoryId))], [all]);
   const usedPayers = useMemo(() => [...new Set(all.map((v) => v.expense.payerParticipantId))], [all]);
-  if (!all.length) return <Body muted>{tr("No expenses yet. Add the first one above.")}</Body>;
+  if (!all.length) return <Body muted>{tr("No expenses yet. Use Add expense to record the first one.")}</Body>;
   const active = filtersActive(filters);
   return (
     <View style={{ gap: 8 }}>

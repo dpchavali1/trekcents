@@ -3,8 +3,8 @@ import { LOCAL_UID, SAMPLE_UID, isSample } from '../../data/sample';
 import { HistorySheet } from '../history/HistorySheet';
 import { WhoAreYou } from './WhoAreYou';
 import { ExportSheet } from '../sharing/ExportSheet';
-// Group (spec 2.2, 2.4): the second and last top-level screen. Entry card
-// first, then the overview; everything else is a sheet. No tabs.
+// Group (spec 2.2, 2.4): overview and expenses are visible; adding an expense
+// opens the composer from a persistent action. No tabs.
 import { ManageCategoriesSheet } from '../categories/ManageCategoriesSheet';
 import { router } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -55,6 +55,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const insets = useSafeAreaInsets();
   const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity'>('none');
   const [openExpense, setOpenExpense] = useState<string | null>(null);
+  const [entryOpen, setEntryOpen] = useState(false);
   const [shareEarlier, setShareEarlier] = useState<ParticipantDoc | null>(null);
   // "Changed membership" (spec 10.3): what changed, above the updated overview.
   const [notice, setNotice] = useState<string | null>(null);
@@ -127,7 +128,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const g = detail.group;
   const active = detail.participants.filter((p) => p.isActive);
   const status = dashboard ? groupStatus(d.pendingChanges.pendingCount, d.pendingChanges.attentionCount) : null;
-  const readOnly = detail.revoked || detail.role === 'viewer';
+  const readOnly = detail.revoked || detail.role === 'viewer' || sample;
   const selected: ExpenseView | undefined = expenses.find((v) => v.expense.expenseId === openExpense);
   const initialPayer = d.lastPayer && active.some((p) => p.participantId === d.lastPayer) ? d.lastPayer : null;
   const liveExpenses = expenses.filter((v) => !v.deleted).map((v) => v.expense);
@@ -170,7 +171,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <ScrollView
-        contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40, gap: 16 }}
+        contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + 8, paddingBottom: insets.bottom + (readOnly ? 40 : 112), gap: 16 }}
         keyboardShouldPersistTaps="handled"
         testID="group"
       >
@@ -222,17 +223,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
             <Button title={tr("Remove from this phone")} tone="secondary" onPress={() => setSheet('remove')} />
           </Notice>
         ) : null}
-
-        <EntryCard
-          key={groupId}
-          ctx={ctx}
-          payers={active}
-          expenses={expenses}
-          today={today}
-          initialPayerId={initialPayer}
-          readOnlyMessage={sample ? tr("Local sample trip. Read-only example; nothing is sent to the cloud.") : undefined}
-          readOnly={readOnly}
-        />
+        {detail.role === 'viewer' && !detail.revoked ? <Notice tone="info">{tr("You can view this group. Ask the organizer for an editor invite to add expenses.")}</Notice> : null}
 
         {dashboard ? (
           <Dashboard
@@ -241,6 +232,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
             today={today}
             pendingCount={dashboard.pendingCount}
             onMarkPaid={readOnly || sample ? undefined : setRepay}
+            myParticipantId={detail.participants.find((p) => p.claimedByUid === app.uid)?.participantId ?? null}
             onShareEarlier={
               readOnly
                 ? undefined
@@ -262,11 +254,27 @@ export function GroupScreen({ groupId }: { groupId: string }) {
           <Notice tone="info">{tr("Getting the latest people for this group… The overview appears once they arrive.")}</Notice>
         )}
       </ScrollView>
+      {!readOnly && !entryOpen ? (
+        <View style={{ paddingHorizontal: GUTTER, paddingTop: space.sm, paddingBottom: insets.bottom + space.sm, backgroundColor: t.bg, borderTopWidth: 1, borderTopColor: t.line }}>
+          <Button title={tr("Add expense")} icon="plus" onPress={() => setEntryOpen(true)} testID="open-entry" />
+        </View>
+      ) : null}
+      {!readOnly ? <EntryCard
+        key={groupId}
+        ctx={ctx}
+        payers={active}
+        expenses={expenses}
+        today={today}
+        initialPayerId={initialPayer}
+        visible={entryOpen}
+        onClose={() => setEntryOpen(false)}
+      /> : null}
 
       <ConfirmSheet
         visible={repay !== null}
         testID="confirm-repayment"
         title={tr("Record this payment?")}
+        tone="primary"
         message={repay ? tr("{0} paid {1} {2}. This updates everyone's balances. You can undo it right after, or delete it later.", [repay.from, repay.to, formatMoney(repay.amountMinor, g.groupCurrencyCode)]) : ''}
         confirmLabel={tr("Record payment")}
         busy={repayBusy}

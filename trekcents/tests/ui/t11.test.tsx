@@ -85,6 +85,7 @@ test('AT028 language changes keep draft amount, description and chosen names ver
   const h = await makeApp();
   await h.app.repo.updateParticipant('u1', 'g1', { participantId: 'a', displayName: 'Other' }, 'rename');
   const user = userEvent.setup(); await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+  await user.press(await screen.findByTestId('open-entry'));
   await screen.findByTestId('entry-amount');
   await user.type(screen.getByTestId('entry-amount'), '125.75');
   await user.type(screen.getByTestId('entry-description'), 'Dinner తెలుగు हिन्दी');
@@ -117,7 +118,7 @@ test('language selection persists across restoration and resources preserve plac
 test('preview precedes copy/share, excludes secrets and CSV never claims complete for cached groups', async () => {
   const h = await makeApp(); await h.app.repo.addExpense('u1', expenseInput('e1', 12500), 'op1');
   const user = userEvent.setup(); const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction });
-  await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper }); await screen.findByTestId('entry-save');
+  await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper }); await screen.findByTestId('group');
   await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('export-open'));
   const preview = screen.getByTestId('summary-preview').props.children;
   expect(preview).toContain('Suggested only; no payment sent.');
@@ -153,7 +154,7 @@ test('copy failures and closing export leave the pending ledger intact', async (
   const before = await h.app.repo.listOperations('u1');
   jest.mocked(Clipboard.setStringAsync).mockResolvedValueOnce(false);
   const user = userEvent.setup(); await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
-  await screen.findByTestId('entry-save'); await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('export-open'));
+  await screen.findByTestId('group'); await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('export-open'));
   await user.press(screen.getByTestId('copy-summary'));
   expect(await screen.findByText(/Could not share\. Your data is unchanged\. Try again\./)).toBeOnTheScreen();
   await user.press(screen.getByTestId('export-sheet-close'));

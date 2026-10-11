@@ -6,7 +6,7 @@ import { Text, View } from 'react-native';
 import { Collapsible } from '../../components/Collapsible';
 import { Body, Button, Card, Heading } from '../../components/ui';
 import { formatMoney } from '../../i18n/money';
-import { type as fontSize, useTheme } from '../../theme';
+import { type as fontSize, tabularNums, useTheme } from '../../theme';
 import { dayLabel, plural } from '../format';
 import type { BarRow, Dashboard as Model, TransferRow } from './dashboardModel';
 
@@ -18,6 +18,7 @@ export function Dashboard({
   expenses,
   onShareEarlier,
   onMarkPaid,
+  myParticipantId,
 }: {
   model: Model;
   currencyCode: string;
@@ -28,17 +29,27 @@ export function Dashboard({
   onShareEarlier?: (participantId: string) => void;
   // Editors only: records that a suggested payment was made.
   onMarkPaid?: (transfer: TransferRow) => void;
+  myParticipantId?: string | null;
 }) {
   const t = useTheme();
   const money = (m: number) => formatMoney(m, currencyCode);
+  const me = model.people.find((person) => person.participantId === myParticipantId);
   return (
     <View style={{ gap: 12 }}>
       <Heading level={2}>{tr("Overview")}</Heading>
       <Card>
+        {me ? (
+          <View style={{ gap: 4 }} accessible accessibilityLabel={me.balanceMinor < 0 ? tr("You owe {0}", [money(-me.balanceMinor)]) : me.balanceMinor > 0 ? tr("You get back {0}", [money(me.balanceMinor)]) : tr("You're settled up")}>
+            <Body muted small>{me.balanceMinor < 0 ? tr("You owe") : me.balanceMinor > 0 ? tr("You get back") : tr("Your balance")}</Body>
+            <Text style={[{ color: me.balanceMinor < 0 ? t.bad : me.balanceMinor > 0 ? t.good : t.ink, fontSize: fontSize.hero, fontWeight: '800' }, tabularNums]}>
+              {me.balanceMinor === 0 ? tr("You're settled up") : money(Math.abs(me.balanceMinor))}
+            </Text>
+          </View>
+        ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
           <View>
             <Body muted small>{tr("Total spent")}</Body>
-            <Text style={{ color: t.ink, fontSize: fontSize.title, fontWeight: '800' }} testID="dashboard-total">
+            <Text style={[{ color: t.ink, fontSize: fontSize.title, fontWeight: '800' }, tabularNums]} testID="dashboard-total">
               {money(model.totalMinor)}
             </Text>
           </View>
@@ -73,6 +84,9 @@ export function Dashboard({
         )}
         <Body muted small>{tr("Suggested payments. MoniSplit never moves money. Mark a payment as paid once it has happened.")}</Body>
       </Collapsible>
+
+      <Heading level={2}>{tr("All expenses")}</Heading>
+      {expenses}
 
       <Collapsible title={tr("Paid / Share / Balance")} summary={tr("By person")} testID="section-people">
         {model.people.map((p) => (
@@ -110,9 +124,6 @@ export function Dashboard({
         </Collapsible>
       ) : null}
 
-      <Collapsible title={tr("All expenses")} summary={tr("Latest first")} testID="section-expenses">
-        {expenses}
-      </Collapsible>
     </View>
   );
 }

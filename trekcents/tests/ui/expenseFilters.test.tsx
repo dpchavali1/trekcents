@@ -10,7 +10,7 @@ async function open() {
   await h.app.repo.addExpense('u1', expenseInput('e2', 2500, { description: 'Airport taxi', categoryId: 'travel', payerParticipantId: 'b' }), 'op2');
   const user = userEvent.setup();
   await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
-  await user.press(await screen.findByRole('button', { name: /All expenses/ }));
+  await screen.findByTestId('expense-e1');
   return { h, user };
 }
 const lunch = () => screen.queryByTestId('expense-e1');

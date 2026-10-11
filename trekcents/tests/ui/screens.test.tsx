@@ -59,12 +59,29 @@ describe('AT-036 Remove from this phone', () => {
 });
 
 describe('Group screen', () => {
+  test('keeps an unfinished draft when closing the composer and discards only after confirmation', async () => {
+    const h = await makeApp();
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    await user.press(await screen.findByTestId('open-entry'));
+    await user.type(screen.getByLabelText('Amount (INR)'), '42');
+    await user.press(screen.getByTestId('entry-sheet-close'));
+    expect(screen.getByText('Discard this expense draft?')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByLabelText('Amount (INR)')).toHaveDisplayValue('42');
+    await user.press(screen.getByTestId('entry-sheet-close'));
+    await user.press(screen.getByRole('button', { name: 'Discard draft' }));
+    await user.press(screen.getByTestId('open-entry'));
+    expect(screen.getByLabelText('Amount (INR)')).toHaveDisplayValue('');
+    expect(await pendingOps(h)).toBe(0);
+  });
   test.each(['setLastPayer', 'setLastRate'] as const)('a failed %s preference does not report a committed expense as unsaved', async (method) => {
     const h = await makeApp();
     const warning = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     jest.spyOn(h.app.groups, method).mockRejectedValue(new Error('preference write failed'));
     const user = userEvent.setup();
     await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    await user.press(await screen.findByTestId('open-entry'));
     await screen.findByLabelText('Amount (INR)');
     if (method === 'setLastRate') {
       await user.press(screen.getByRole('button', { name: 'Paid in another currency ›' }));
@@ -90,7 +107,7 @@ describe('Group screen', () => {
     const user = userEvent.setup();
     await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
 
-    await user.press(await screen.findByRole('button', { name: /All expenses/ }));
+    await screen.findByTestId('expense-e1');
     await user.press(screen.getByRole('button', { name: /^Dinner, ₹10\.00, paid by A/ }));
     await user.press(screen.getByRole('button', { name: 'Delete' }));
     expect(screen.getByText('Delete “Dinner”?')).toBeOnTheScreen();
@@ -112,9 +129,10 @@ describe('Group screen', () => {
     const user = userEvent.setup();
     await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
 
-    const add = await screen.findByRole('button', { name: 'Add expense' });
+    const add = await screen.findByTestId('open-entry');
     expect(add).toBeEnabled();
     await user.press(add);
+    await user.press(screen.getByTestId('entry-save'));
     expect(screen.getByText(/Enter how much was paid\./)).toBeOnTheScreen();
     expect(screen.getByText(/Say what it was for/)).toBeOnTheScreen();
     expect(screen.getByText(/Choose who paid\./)).toBeOnTheScreen();
@@ -125,6 +143,7 @@ describe('Group screen', () => {
     const h = await makeApp();
     const user = userEvent.setup();
     await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    await user.press(await screen.findByTestId('open-entry'));
 
     await user.type(await screen.findByLabelText('Amount (INR)'), '900');
     await user.press(screen.getByRole('button', { name: 'Petrol' }));

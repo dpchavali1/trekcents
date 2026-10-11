@@ -6,6 +6,7 @@ import React, { type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GUTTER, radius, shadow, type as fontSize, leading, useTheme } from '../theme';
+import { useReduceMotion } from '../theme/motion';
 import { Button, Heading, IconButton } from './ui';
 
 export function Sheet({
@@ -27,8 +28,9 @@ export function Sheet({
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReduceMotion();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20,14,8,0.55)' }}>
           {/* Tapping the dimmed area closes, like Close; it is hidden from screen readers. */}
@@ -45,11 +47,7 @@ export function Sheet({
               paddingBottom: insets.bottom + 8,
             }}
           >
-            {/* Grabber: a visual cue only; closing is the X, back, or the scrim. */}
-            <View style={{ alignItems: 'center', paddingTop: 8 }} importantForAccessibility="no-hide-descendants">
-              <View style={{ width: 40, height: 5, borderRadius: radius.pill, backgroundColor: t.line }} />
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: GUTTER, paddingRight: 8, paddingTop: 4 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: GUTTER, paddingRight: 8, paddingTop: 12 }}>
               <View style={{ flex: 1 }}>
                 <Heading level={3}>{title}</Heading>
               </View>
@@ -82,6 +80,7 @@ export function ConfirmSheet({
   onConfirm,
   onCancel,
   busy,
+  tone = 'danger',
   children,
   testID = 'confirm',
 }: {
@@ -93,6 +92,7 @@ export function ConfirmSheet({
   onConfirm: () => void;
   onCancel: () => void;
   busy?: boolean;
+  tone?: 'primary' | 'danger';
   children?: ReactNode;
   testID?: string;
 }) {
@@ -105,7 +105,7 @@ export function ConfirmSheet({
       testID={testID}
       footer={
         <>
-          <Button title={confirmLabel} tone="danger" onPress={onConfirm} busy={busy} testID={`${testID}-yes`} />
+          <Button title={confirmLabel} tone={tone} onPress={onConfirm} busy={busy} testID={`${testID}-yes`} />
           <Button title={cancelLabel} tone="secondary" onPress={onCancel} testID={`${testID}-no`} />
         </>
       }

@@ -1,10 +1,11 @@
 import { rememberMessage, errorMessage, tr, useLanguage } from '../../i18n/index';
-// "Add an expense" card, always above the dashboard (spec 2.4). Save stays
+// "Add an expense" composer. Save stays
 // available; a tap with problems shows them inline and focuses the first
 // one (spec 2.5). Saved means saved on this phone, never "synced" (AT-044).
 import React, { useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { Button, Card, Heading, Notice } from '../../components/ui';
+import { Button, Notice } from '../../components/ui';
+import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { newExpenseDraftIds, type ExpenseView, type LocalReceipt } from '../../data/repo';
 import { reportDiagnostic } from '../../data/diagnostics';
 import { CategoryPicker } from '../categories/CategoryPicker';
@@ -28,16 +29,16 @@ export function EntryCard({
   expenses,
   today,
   initialPayerId,
-  readOnly,
-  readOnlyMessage,
+  visible = true,
+  onClose,
 }: {
   ctx: EntryContext;
   payers: readonly ParticipantDoc[];
   expenses: readonly ExpenseView[];
   today: string;
   initialPayerId: string | null;
-  readOnly: boolean;
-  readOnlyMessage?: string;
+  visible?: boolean;
+  onClose?: () => void;
 }) {
   useLanguage();
   const app = useAppData();
@@ -48,9 +49,25 @@ export function EntryCard({
   const [saved, setSaved] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'photo' | 'currency' | 'split'>('none');
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   // One id pair per draft: a double tap or retry can't mint a second expense (AT-033).
   const draft = useRef(newExpenseDraftIds(app.deps));
   const form = useRef<ExpenseFormHandle>(null);
+  const [clean, setClean] = useState(() => emptyEntry(today, initialPayerId));
+  const dirty = !!receipt || JSON.stringify(state) !== JSON.stringify(clean);
+  const close = () => {
+    if (busy) return;
+    if (dirty) setConfirmDiscard(true);
+    else onClose?.();
+  };
+  const discard = () => {
+    setState(clean);
+    setReceipt(null);
+    setErrors([]);
+    setSaveError(null);
+    setConfirmDiscard(false);
+    onClose?.();
+  };
 
   const picks = useMemo(
     () =>
@@ -102,7 +119,9 @@ export function EntryCard({
       draft.current = newExpenseDraftIds(app.deps);
       setReceipt(null);
       // Keep payer, date and currency: the next expense is usually alike.
-      setState((s) => ({ ...emptyEntry(s.expenseDate, s.payerId), paidCurrency: s.paidCurrency, rateText: s.rateText }));
+      const next = { ...emptyEntry(state.expenseDate, state.payerId), paidCurrency: state.paidCurrency, rateText: state.rateText };
+      setClean(next);
+      setState(next);
       app.changed();
       app.sync();
     } catch (e) {
@@ -112,18 +131,9 @@ export function EntryCard({
     }
   }
 
-  if (readOnly) {
-    return (
-      <Card>
-        <Heading level={3}>{tr("Add an expense")}</Heading>
-        <Notice tone="info">{readOnlyMessage ?? tr("You can view this group. Ask the organizer for an editor invite to add expenses.")}</Notice>
-      </Card>
-    );
-  }
-
   return (
-    <Card>
-      <Heading level={2}>{tr("Add an expense")}</Heading>
+    <>
+    <Sheet visible={visible && !confirmDiscard} title={tr("Add an expense")} onClose={close} testID="entry-sheet">
       <ExpenseForm
         ref={form}
         state={state}
@@ -177,6 +187,17 @@ export function EntryCard({
         onClose={() => setSheet('none')}
       />
       <SplitSheet visible={sheet === 'split'} state={state} ctx={ctx} people={payers} onDone={change} onClose={() => setSheet('none')} />
-    </Card>
+    </Sheet>
+    <ConfirmSheet
+      visible={visible && confirmDiscard}
+      title={tr("Discard this expense draft?")}
+      message={tr("Your unsaved expense details will be lost.")}
+      confirmLabel={tr("Discard draft")}
+      cancelLabel={tr("Keep editing")}
+      onConfirm={discard}
+      onCancel={() => setConfirmDiscard(false)}
+      testID="discard-entry"
+    />
+    </>
   );
 }

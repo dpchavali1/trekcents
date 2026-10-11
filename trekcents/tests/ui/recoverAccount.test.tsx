@@ -17,13 +17,16 @@ async function open() {
   return { h, user, adopt, onClose };
 }
 const enter = async (user: ReturnType<typeof userEvent.setup>, code: string) => {
+  await user.press(screen.getByRole('button', { name: 'Account and recovery' }));
   await user.press(screen.getByRole('button', { name: 'Recover my trips' }));
   await user.type(screen.getByLabelText('8-digit recovery code'), code);
   await user.press(screen.getByRole('button', { name: 'Recover' }));
+  if (code.length === 8) await user.press(screen.getByRole('button', { name: 'Replace and recover' }));
 };
 
 test('no longer promises recovery "later", and says how to be able to recover', async () => {
-  await open();
+  const { user } = await open();
+  await user.press(screen.getByRole('button', { name: 'Account and recovery' }));
   expect(screen.queryByText(/until account recovery arrives/)).not.toBeOnTheScreen();
   expect(screen.getByText(/link a web account/i)).toBeOnTheScreen();
 });
@@ -37,6 +40,19 @@ test('a good code signs in as the account, replaces the local trips and closes',
   await waitFor(() => expect(adopt).toHaveBeenCalledWith('acct-uid'));
   expect(onClose).toHaveBeenCalled();
   expect(await h.db.getAllAsync('SELECT group_id FROM groups', [])).toEqual([]);
+});
+
+test('canceling the replacement keeps local trips and never uses the recovery code', async () => {
+  const { h, user, adopt } = await open();
+  await user.press(screen.getByRole('button', { name: 'Account and recovery' }));
+  await user.press(screen.getByRole('button', { name: 'Recover my trips' }));
+  await user.type(screen.getByLabelText('8-digit recovery code'), '12345678');
+  await user.press(screen.getByRole('button', { name: 'Recover' }));
+  expect(screen.getByText('Replace trips on this phone?')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Keep trips on this phone' }));
+  expect(recover).not.toHaveBeenCalled();
+  expect(adopt).not.toHaveBeenCalled();
+  expect((await h.db.getAllAsync('SELECT group_id FROM groups', [])).length).toBeGreaterThan(0);
 });
 
 test('a rejected code says so and leaves the trips on the phone alone', async () => {

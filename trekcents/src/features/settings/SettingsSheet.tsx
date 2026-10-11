@@ -1,7 +1,8 @@
 import { errorMessage, rememberMessage, tr, useLanguage } from '../../i18n/index';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Linking, Platform } from 'react-native';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
-import { Body, Button, ErrorText, Field, Heading, Notice } from '../../components/ui';
+import { Body, Button, Chip, ChipRow, ErrorText, Field, Heading, Notice } from '../../components/ui';
 import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { cloudCall, recoverCloudAccount, resetCloudIdentity } from '../../data/cloud';
 import { cloudErrorMessage } from '../../data/session';
@@ -12,12 +13,19 @@ import { sweepReceiptFiles } from '../../data/receipts';
 import { useAppLock } from '../../security/AppLockGate';
 import { useAppData, useLive } from '../app/AppData';
 import { plural } from '../format';
+import { useThemeChoice, type ThemeChoice } from '../../theme';
+import { nativePush } from '../../data/pushNative';
+import { CurrencySheet } from '../expenses/CurrencySheet';
+import { readDefaultCurrency, writeDefaultCurrency } from './defaultCurrency';
 
-// Settings (spec 2.2): a sheet over Home. Account, security, data on this phone, language.
+type Section = 'home' | 'account' | 'appearance' | 'expense' | 'notifications' | 'security' | 'data' | 'help';
+
+// Settings hub over Home, with focused sections for account and device controls.
 export function SettingsSheet({ onClose }: { onClose: () => void }) {
   useLanguage();
   const app = useAppData();
   const lock = useAppLock();
+  const appearance = useThemeChoice();
   const pending = useLive((a) => (a.uid ? a.repo.pendingOperationCount(a.uid) : Promise.resolve(0)), []);
   const [busy, setBusy] = useState(false);
   const [lockMessage, setLockMessage] = useState<string | null>(null);
@@ -28,6 +36,35 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [recovering, setRecovering] = useState(false);
   const [recoverCode, setRecoverCode] = useState('');
   const [recoverError, setRecoverError] = useState<string | null>(null);
+  const [recoverConfirm, setRecoverConfirm] = useState(false);
+  const [appearanceError, setAppearanceError] = useState(false);
+  const [section, setSection] = useState<Section>('home');
+  const [defaultCurrency, setDefaultCurrency] = useState('INR');
+  const [currencyPicker, setCurrencyPicker] = useState(false);
+  const [currencyError, setCurrencyError] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void readDefaultCurrency().then((code) => { if (live) setDefaultCurrency(code); }).catch(() => { if (live) setCurrencyError(true); });
+    return () => { live = false; };
+  }, []);
+  const chooseDefaultCurrency = (code: string) => {
+    setCurrencyError(false);
+    void writeDefaultCurrency(code).then(() => setDefaultCurrency(code)).catch(() => setCurrencyError(true));
+  };
+  const [notificationPermission, setNotificationPermission] = useState<'checking' | 'allowed' | 'blocked' | 'unavailable'>('checking');
+  const notificationUnavailable = Platform.OS !== 'android' || !app.cloudConfigured;
+  useEffect(() => {
+    if (section !== 'notifications' || notificationUnavailable) return;
+    let live = true;
+    void nativePush.permitted(false).then((allowed) => { if (live) setNotificationPermission(allowed ? 'allowed' : 'blocked'); }).catch(() => { if (live) setNotificationPermission('unavailable'); });
+    return () => { live = false; };
+  }, [section, notificationUnavailable]);
+  const notificationStatus = notificationUnavailable ? 'unavailable' : notificationPermission;
+
+  const selectTheme = (choice: ThemeChoice) => {
+    setAppearanceError(false);
+    void appearance.setChoice(choice).catch(() => setAppearanceError(true));
+  };
 
   async function showWebCode() {
     const call = cloudCall();
@@ -64,6 +101,19 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     }
   }
 
+  function confirmRecovery() {
+    if (recoverCode.replace(/\D/g, '').length !== 8) {
+      setRecoverError(tr("Enter the 8-digit code."));
+      return;
+    }
+    if (pending.error || pending.value === undefined) {
+      setRecoverError(tr("Couldn't check changes waiting to upload. Close and reopen Settings to try again."));
+      return;
+    }
+    setRecoverError(null);
+    setRecoverConfirm(true);
+  }
+
   async function toggleLock() {
     setBusy(true); setLockMessage(null);
     try {
@@ -95,7 +145,22 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <Sheet visible={!confirmWipe} title={tr("Settings")} onClose={onClose} testID="settings-sheet">
+      <Sheet visible={!confirmWipe && !recoverConfirm && !currencyPicker} title={section === 'home' ? tr("Settings") : tr(({ account: 'Account and recovery', appearance: 'Appearance and language', expense: 'Expense preferences', notifications: 'Notifications', security: 'Privacy and security', data: 'Data and sync', help: 'Help and about' } as const)[section])} onClose={section === 'home' ? onClose : () => setSection('home')} testID="settings-sheet">
+        {section !== 'home' ? <Button title={tr("Back to settings")} tone="quiet" onPress={() => setSection('home')} testID="settings-back" /> : null}
+        {section === 'home' ? (
+          <>
+            <Body muted>{tr("Manage your account, appearance, security, and data on this phone.")}</Body>
+            <Button title={tr("Account and recovery")} tone="secondary" onPress={() => setSection('account')} testID="settings-account" />
+            <Button title={tr("Appearance and language")} tone="secondary" onPress={() => setSection('appearance')} testID="settings-appearance" />
+            <Button title={tr("Expense preferences")} tone="secondary" onPress={() => setSection('expense')} testID="settings-expense" />
+            <Button title={tr("Notifications")} tone="secondary" onPress={() => setSection('notifications')} testID="settings-notifications" />
+            <Button title={tr("Privacy and security")} tone="secondary" onPress={() => setSection('security')} testID="settings-security" />
+            <Button title={tr("Data and sync")} tone="secondary" onPress={() => setSection('data')} testID="settings-data" />
+            <Button title={tr("Help and about")} tone="secondary" onPress={() => setSection('help')} testID="settings-help" />
+            {pending.error ? <Notice tone="warn">{tr("Couldn't read changes waiting to upload. Open Data and sync to try again.")}</Notice> : pending.value ? <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice> : null}
+          </>
+        ) : null}
+        {section === 'account' ? <>
         <Heading level={3}>{tr("Account")}</Heading>
         <Body muted>
           {!app.cloudConfigured
@@ -120,7 +185,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
                   maxLength={9} autoComplete="one-time-code" error={recoverError}
                   onChangeText={(v) => setRecoverCode(v.replace(/[^\d ]/g, ''))}
                 />
-                <Button title={tr("Recover")} busy={busy} onPress={() => void recoverTrips()} testID="recover-submit" />
+                <Button title={tr("Recover")} busy={busy} onPress={confirmRecovery} testID="recover-submit" />
               </>
             ) : null}
           </>
@@ -133,7 +198,27 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             {webCodeError ? <Notice tone="warn">{webCodeError}</Notice> : null}
           </>
         ) : null}
+        </> : null}
 
+        {section === 'expense' ? <>
+          <Heading level={3}>{tr("Expense preferences")}</Heading>
+          <Body>{tr("Default currency for new groups: {0}", [defaultCurrency])}</Body>
+          <Button title={tr("Change default currency")} tone="secondary" onPress={() => setCurrencyPicker(true)} testID="default-currency" />
+          <Body muted small>{tr("Changing this default affects new groups only. Existing group totals and expenses stay in their original currency.")}</Body>
+          {currencyError ? <ErrorText>{tr("Default currency could not be saved. Try again.")}</ErrorText> : null}
+        </> : null}
+
+        {section === 'notifications' ? <>
+          <Heading level={3}>{tr("Notifications")}</Heading>
+          <Body muted>{tr("Group activity alerts depend on this phone's notification permission and a cloud connection.")}</Body>
+          {notificationStatus === 'checking' ? <Body muted>{tr("Checking phone permission…")}</Body> : null}
+          {notificationStatus === 'allowed' ? <Notice tone="good">{tr("Phone notification permission is allowed. Delivery can still depend on your connection and device settings.")}</Notice> : null}
+          {notificationStatus === 'blocked' ? <Notice tone="warn">{tr("Phone notification permission is off. Change it in device settings to receive alerts.")}</Notice> : null}
+          {notificationStatus === 'unavailable' ? <Notice tone="info">{tr("Group activity alerts aren't available in this build on this phone.")}</Notice> : null}
+          {notificationStatus === 'blocked' || notificationStatus === 'allowed' ? <Button title={tr("Open device notification settings")} tone="secondary" onPress={() => { void Linking.openSettings().catch(() => undefined); }} testID="open-notification-settings" /> : null}
+        </> : null}
+
+        {section === 'security' ? <>
         <Heading level={3}>{tr("Security")}</Heading>
         <Body muted>{tr("App lock asks for your fingerprint, face or phone screen lock when MoniSplit opens and when you come back after 30 seconds away.")}</Body>
         <Button
@@ -142,16 +227,51 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         />
         {lock.enabled ? <Notice tone="good">{tr("App lock is on.")}</Notice> : null}
         {lockMessage ? <Notice tone="warn">{lockMessage}</Notice> : null}
+        </> : null}
 
-        <Heading level={3}>{tr("Language")}</Heading>
+        {section === 'appearance' ? <>
+        <Heading level={3}>{tr("Appearance and language")}</Heading>
+        <Body muted small>{tr("Theme")}</Body>
+        <ChipRow>
+          <Chip label={tr("System")} selected={appearance.choice === 'system'} onPress={() => selectTheme('system')} testID="theme-system" />
+          <Chip label={tr("Light")} selected={appearance.choice === 'light'} onPress={() => selectTheme('light')} testID="theme-light" />
+          <Chip label={tr("Dark")} selected={appearance.choice === 'dark'} onPress={() => selectTheme('dark')} testID="theme-dark" />
+        </ChipRow>
+        {appearanceError ? <ErrorText>{tr("Theme could not be saved. Try again.")}</ErrorText> : null}
+        <Body muted small>{tr("Language")}</Body>
         <LanguagePicker />
+        </> : null}
 
-        <Heading level={3}>{tr("Your data")}</Heading>
+        {section === 'data' ? <>
+        <Heading level={3}>{tr("Data and sync")}</Heading>
+        {pending.error ? <Notice tone="warn">{tr("Couldn't read changes waiting to upload. Close and reopen Settings to try again.")}</Notice> : pending.value === undefined ? <Body muted>{tr("Checking changes waiting to upload…")}</Body> : pending.value > 0 ? <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice> : <Notice tone="good">{tr("No changes waiting to upload from this phone.")}</Notice>}
+        {app.cloudConfigured ? <Button title={tr("Try uploading now")} tone="secondary" onPress={() => app.sync()} testID="settings-sync" /> : <Body muted>{tr("This build saves trips on this phone only.")}</Body>}
         <Body muted>{tr("Trips on this phone can be exported from each trip's share menu. Removing trip data clears every trip from this phone, but this phone stays signed in, so trips you belong to in the cloud can download again.")}</Body>
         <Button title={tr("Remove downloaded trip data")} tone="danger" onPress={() => setConfirmWipe('data')} testID="wipe-data" />
         <Body muted>{tr("Resetting also signs this phone out of MoniSplit for good. Cloud trips can't be reached again from this phone unless someone invites you back.")}</Body>
         <Button title={tr("Reset MoniSplit on this phone")} tone="danger" onPress={() => setConfirmWipe('reset')} testID="reset-app" />
+        </> : null}
+        {section === 'help' ? <>
+          <Heading level={3}>{tr("Help and about")}</Heading>
+          <Body>{tr("Expenses are saved on this phone first. When cloud sharing is available, changes upload when the app is online.")}</Body>
+          <Body>{tr("Suggested payments are records for your group. MoniSplit does not transfer money.")}</Body>
+          <Body>{tr("For a copy of a group's expenses, open that group and choose Export from its More menu. CSV export is not a complete restorable backup.")}</Body>
+        </> : null}
       </Sheet>
+      <CurrencySheet visible={currencyPicker} title={tr("Default currency for new groups")} selected={defaultCurrency} onPick={chooseDefaultCurrency} onClose={() => setCurrencyPicker(false)} testID="default-currency-sheet" />
+      <ConfirmSheet
+        visible={recoverConfirm}
+        title={tr("Replace trips on this phone?")}
+        message={pending.value ? tr("Recovery removes trips stored on this phone and {0} waiting to upload, then downloads trips from the recovered account. Changes that have not uploaded will be lost.", [plural(pending.value, 'change')]) : tr("Recovery removes trips stored on this phone, then downloads trips from the recovered account. This phone's local-only trips cannot be recovered after replacement.")}
+        confirmLabel={tr("Replace and recover")}
+        cancelLabel={tr("Keep trips on this phone")}
+        busy={busy}
+        onConfirm={() => void recoverTrips()}
+        onCancel={() => setRecoverConfirm(false)}
+        testID="confirm-recovery"
+      >
+        {recoverError ? <ErrorText>{recoverError}</ErrorText> : null}
+      </ConfirmSheet>
       <ConfirmSheet
         visible={confirmWipe !== null}
         testID="confirm-wipe"

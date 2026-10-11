@@ -2,7 +2,7 @@ import { errorMessage, tr } from '../../i18n/index';
 // "New group" sheet (spec 3.1). Online only; the result is shown only after
 // the server created it. The draft ids live as long as the sheet, so a
 // retry after a timeout replays the same request (no duplicate group).
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, View, type TextInput } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { Button, Chip, ChipRow, ErrorText, Field, Notice } from '../../components/ui';
@@ -14,6 +14,7 @@ import { type as fontSize, useTheme } from '../../theme';
 import { useAppData } from '../app/AppData';
 import { CurrencySheet } from '../expenses/CurrencySheet';
 import { validateGroupForm, type GroupFormErrors } from './validateGroupForm';
+import { readDefaultCurrency } from '../settings/defaultCurrency';
 
 const START_SLOTS = 3;
 const isPinned = (c: string) => (PINNED_CURRENCIES as readonly string[]).includes(c);
@@ -23,6 +24,15 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
   const t = useTheme();
   const [name, setName] = useState('');
   const [currency, setCurrency] = useState<string>('INR');
+  const [currencyReady, setCurrencyReady] = useState(false);
+  const currencyPicked = useRef(false);
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    void readDefaultCurrency().then((code) => { if (active) { if (!currencyPicked.current) setCurrency(code); setCurrencyReady(true); } }).catch(() => { if (active) setCurrencyReady(true); });
+    return () => { active = false; };
+  }, [visible]);
+  const chooseCurrency = (code: string) => { currencyPicked.current = true; setCurrency(code); setCurrencyReady(true); };
   const [names, setNames] = useState<string[]>(Array(START_SLOTS).fill(''));
   const [me, setMe] = useState<number | null>(null);
   const [errors, setErrors] = useState<GroupFormErrors>({});
@@ -35,7 +45,9 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
 
   function reset() {
     setName('');
-    setCurrency('INR');
+    currencyPicked.current = false;
+    setCurrencyReady(false);
+    void readDefaultCurrency().then((code) => { if (!currencyPicked.current) setCurrency(code); setCurrencyReady(true); }).catch(() => { if (!currencyPicked.current) setCurrency('INR'); setCurrencyReady(true); });
     setNames(Array(START_SLOTS).fill(''));
     setMe(null);
     setErrors({});
@@ -91,7 +103,7 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
       footer={
         <>
           {failure ? <Notice tone="bad">{errorMessage(failure)}</Notice> : null}
-          <Button title={tr("Create group")} onPress={submit} busy={busy} testID="create-group-submit" />
+          <Button title={tr("Create group")} onPress={submit} busy={busy} disabled={!currencyReady} testID="create-group-submit" />
         </>
       }
     >
@@ -110,7 +122,7 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
         <Text style={{ color: t.ink2, fontSize: fontSize.small, fontWeight: '700' }}>{tr("Currency for totals")}</Text>
         <ChipRow>
           {[...PINNED_CURRENCIES, ...(isPinned(currency) ? [] : [currency])].map((c) => (
-            <Chip key={c} label={c} selected={currency === c} onPress={() => setCurrency(c)} testID={`currency-${c}`} />
+            <Chip key={c} label={c} selected={currency === c} onPress={() => chooseCurrency(c)} testID={`currency-${c}`} />
           ))}
           <Chip label={tr("Other currencies…")} onPress={() => setPicking(true)} testID="currency-more" />
         </ChipRow>
@@ -147,7 +159,7 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
       visible={visible && picking}
       title={tr("Currency for totals")}
       selected={currency}
-      onPick={setCurrency}
+      onPick={chooseCurrency}
       onClose={() => setPicking(false)}
     />
     </>

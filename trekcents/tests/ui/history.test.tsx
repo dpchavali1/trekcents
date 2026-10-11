@@ -75,7 +75,7 @@ describe('expense history', () => {
     await h.app.repo.upsertServerExpense(after);
     const user = userEvent.setup();
     await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
-    await user.press(await screen.findByRole('button', { name: /All expenses/ }));
+    await screen.findByTestId('expense-e1');
 
     expect(await screen.findByText('Edited by B')).toBeOnTheScreen();
     await user.press(screen.getByTestId('expense-e1'));
@@ -105,7 +105,7 @@ describe('expense history', () => {
     await user.press(await screen.findByRole('button', { name: 'Restore expense' }));
     expect(server.calls.find((c) => c.name === 'v2RestoreExpense')?.data).toEqual(expect.objectContaining({ groupId: 'g1', expenseId: 'e1', expectedRevision: 2 }));
     await user.press(screen.getByRole('button', { name: 'Close' }));
-    await user.press(await screen.findByRole('button', { name: /All expenses/ }));
+    await screen.findByTestId('expense-e1');
     expect(await screen.findByTestId('expense-e1')).toBeOnTheScreen();
   });
 
