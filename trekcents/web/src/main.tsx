@@ -4,8 +4,9 @@ import 'virtual:tokens.css';
 import './styles.css';
 import { App } from './App';
 import { initLanguage } from './i18n';
-import { applyTheme, readTheme } from './theme/useTheme';
+import { applyFontPercent, applyTheme, readFontPercent, readTheme } from './theme/useTheme';
 
 applyTheme(readTheme());
+applyFontPercent(readFontPercent());
 initLanguage();
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

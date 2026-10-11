@@ -89,7 +89,14 @@ export const CONTRAST_PAIRS: readonly [keyof Palette, keyof Palette][] = [
   ['good', 'goodBg'], ['warn', 'warnBg'], ['bad', 'badBg'], ['bad', 'surface'], ['badInk', 'bad'],
 ];
 
-export const type = {
+// Text size chosen in Settings (1 = default). `type` and `leading` read it on
+// every access, so components re-rendered by the theme context pick it up.
+let fontScale = 1;
+export const setFontScale = (value: number) => { fontScale = value; };
+const scaled = <T extends Record<string, number>>(base: T): T =>
+  Object.defineProperties({} as T, Object.fromEntries(Object.entries(base).map(([key, value]) => [key, { enumerable: true, get: () => Math.round(value * fontScale) }])));
+
+export const type = scaled({
   // Spec 2.5: body ~17–18, form ~18, headings 24–32. All scale with the OS setting.
   display: 40,
   hero: 34,
@@ -99,10 +106,10 @@ export const type = {
   body: 17,
   input: 18,
   small: 15,
-} as const;
+});
 
 // Line heights (~1.2 for big numbers and headings, ~1.4 for reading text).
-export const leading = {
+export const leading = scaled({
   display: 46,
   hero: 40,
   title: 36,
@@ -111,7 +118,7 @@ export const leading = {
   body: 24,
   input: 24,
   small: 20,
-} as const;
+});
 
 // Headings 700, labels and buttons 600, body 400; 800 is kept for hero numbers.
 export const weight = { hero: '800', bold: '700', semibold: '600', medium: '500', regular: '400' } as const;

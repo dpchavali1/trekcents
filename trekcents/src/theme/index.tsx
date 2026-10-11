@@ -1,13 +1,15 @@
 import { useLanguage, restoreLanguage } from '../i18n';
 import React, { createContext, useContext, type ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
-import { dark, light, type Palette } from './tokens';
-import { readThemeChoice, writeThemeChoice, type ThemeChoice } from './preference';
+import { dark, light, setFontScale, type Palette } from './tokens';
+import { readFontScale, readThemeChoice, writeFontScale, writeThemeChoice, type ThemeChoice } from './preference';
 
 export * from './tokens';
 export type { ThemeChoice } from './preference';
+export { FONT_SCALES } from './preference';
 
 const Ctx = createContext<Palette>(light);
+const FontCtx = createContext<{ scale: number; setScale: (value: number) => Promise<void> }>({ scale: 1, setScale: async () => undefined });
 const ChoiceCtx = createContext<{ choice: ThemeChoice; setChoice: (value: ThemeChoice) => Promise<void> }>({ choice: 'system', setChoice: async () => undefined });
 
 // Follows the phone's light/dark setting (spec 2.5 "automatic").
@@ -23,10 +25,23 @@ export function ThemeProvider({ children, scheme }: { children: ReactNode; schem
     await writeThemeChoice(value);
     setChoiceState(value);
   }, []);
+  const [scale, setScaleState] = React.useState(1);
+  setFontScale(scale);
+  React.useEffect(() => {
+    let active = true;
+    void readFontScale().then((stored) => { if (active) setScaleState(stored); }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  const setScale = React.useCallback(async (value: number) => {
+    await writeFontScale(value);
+    setScaleState(value);
+  }, []);
   const system = useColorScheme();
   const mode = scheme ?? (choice === 'system' ? system : choice);
-  return <ChoiceCtx.Provider value={{ choice, setChoice }}><Ctx.Provider value={mode === 'dark' ? dark : light}>{children}</Ctx.Provider></ChoiceCtx.Provider>;
+  const fontValue = React.useMemo(() => ({ scale, setScale }), [scale, setScale]);
+  return <ChoiceCtx.Provider value={{ choice, setChoice }}><FontCtx.Provider value={fontValue}><Ctx.Provider value={mode === 'dark' ? dark : light}>{children}</Ctx.Provider></FontCtx.Provider></ChoiceCtx.Provider>;
 }
 
-export const useTheme = () => { useLanguage(); return useContext(Ctx); };
+export const useTheme = () => { useLanguage(); useContext(FontCtx); return useContext(Ctx); };
+export const useFontScale = () => useContext(FontCtx);
 export const useThemeChoice = () => useContext(ChoiceCtx);

@@ -13,7 +13,8 @@ import { sweepReceiptFiles } from '../../data/receipts';
 import { useAppLock } from '../../security/AppLockGate';
 import { useAppData, useLive } from '../app/AppData';
 import { plural } from '../format';
-import { useThemeChoice, type ThemeChoice } from '../../theme';
+import { FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice } from '../../theme';
+import { HelpList } from './HelpList';
 import { nativePush } from '../../data/pushNative';
 import { CurrencySheet } from '../expenses/CurrencySheet';
 import { readDefaultCurrency, writeDefaultCurrency } from './defaultCurrency';
@@ -26,6 +27,14 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const app = useAppData();
   const lock = useAppLock();
   const appearance = useThemeChoice();
+  const font = useFontScale();
+  const [fontError, setFontError] = useState(false);
+  const stepFont = (delta: number) => {
+    const index = FONT_SCALES.indexOf(font.scale as (typeof FONT_SCALES)[number]);
+    const next = FONT_SCALES[Math.min(FONT_SCALES.length - 1, Math.max(0, index + delta))];
+    setFontError(false);
+    void font.setScale(next).catch(() => setFontError(true));
+  };
   const pending = useLive((a) => (a.uid ? a.repo.pendingOperationCount(a.uid) : Promise.resolve(0)), []);
   const [busy, setBusy] = useState(false);
   const [lockMessage, setLockMessage] = useState<string | null>(null);
@@ -272,6 +281,15 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           <Chip label={tr("Dark")} selected={appearance.choice === 'dark'} onPress={() => selectTheme('dark')} testID="theme-dark" />
         </ChipRow>
         {appearanceError ? <ErrorText>{tr("Theme could not be saved. Try again.")}</ErrorText> : null}
+        <Body muted small>{tr("Text size")}</Body>
+        <Body>{tr("Sample text: this is how MoniSplit will look.")}</Body>
+        <ChipRow>
+          <Chip label={tr("Smaller")} onPress={() => stepFont(-1)} selected={false} testID="font-smaller" />
+          <Chip label={tr("Larger")} onPress={() => stepFont(1)} selected={false} testID="font-larger" />
+          <Chip label={tr("Default size")} onPress={() => { setFontError(false); void font.setScale(1).catch(() => setFontError(true)); }} selected={font.scale === 1} testID="font-reset" />
+        </ChipRow>
+        <Body muted small>{tr("Text size {0}%", [Math.round(font.scale * 100)])}</Body>
+        {fontError ? <ErrorText>{tr("Text size could not be saved. Try again.")}</ErrorText> : null}
         <Body muted small>{tr("Language")}</Body>
         <LanguagePicker />
         </> : null}
@@ -287,6 +305,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         </> : null}
         {section === 'help' ? <>
           <Heading level={3}>{tr("Help and about")}</Heading>
+          <HelpList />
           <Body>{tr("Expenses are saved on this phone first. When cloud sharing is available, changes upload when the app is online.")}</Body>
           <Body>{tr("Suggested payments are records for your group. MoniSplit does not transfer money.")}</Body>
           <Body>{tr("For a copy of a group's expenses, open that group and choose Export from its More menu. CSV export is not a complete restorable backup.")}</Body>

@@ -175,3 +175,10 @@ th { color: var(--ink2); font-weight: 750; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 .badge { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--accent); color: var(--accent-ink); font-size: .75rem; font-weight: 800; }
+
+.font-steps { display: flex; gap: 4px; }
+.font-steps .btn { min-height: 44px; min-width: 44px; padding: 0 10px; }
+.prefs { flex-wrap: wrap; align-items: center; }
+.help-item { border-top: 1px solid var(--line); padding: 4px 0; }
+.help-item summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+.help-item p { padding: 4px 0 12px; }

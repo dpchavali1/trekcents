@@ -1,10 +1,17 @@
 import { LANGUAGES, setLanguage, t, useLanguage, type Language } from '../i18n';
-import { applyTheme, readTheme, type ThemeChoice } from '../theme/useTheme';
+import { Link } from 'react-router';
+import { applyFontPercent, applyTheme, FONT_STEPS, readFontPercent, readTheme, type ThemeChoice } from '../theme/useTheme';
 import { useState } from 'react';
 
 export function Preferences() {
   const lang = useLanguage();
   const [theme, setTheme] = useState<ThemeChoice>(readTheme);
+  const [percent, setPercent] = useState(readFontPercent);
+  const step = (delta: number) => {
+    const next = FONT_STEPS[Math.min(FONT_STEPS.length - 1, Math.max(0, FONT_STEPS.indexOf(percent as (typeof FONT_STEPS)[number]) + delta))];
+    setPercent(next);
+    applyFontPercent(next);
+  };
   return (
     <div className="prefs">
       <label>
@@ -21,6 +28,11 @@ export function Preferences() {
           <option value="dark">{t('Dark')}</option>
         </select>
       </label>
+      <div className="font-steps" role="group" aria-label={t('Text size')}>
+        <button type="button" className="btn secondary" onClick={() => step(-1)} disabled={percent === FONT_STEPS[0]} aria-label={t('Smaller text')}>A−</button>
+        <button type="button" className="btn secondary" onClick={() => step(1)} disabled={percent === FONT_STEPS[FONT_STEPS.length - 1]} aria-label={t('Larger text')}>A+</button>
+      </div>
+      <Link className="link" to="/help">{t('Help')}</Link>
     </div>
   );
 }
