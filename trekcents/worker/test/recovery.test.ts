@@ -36,11 +36,12 @@ const group = (id: string) => ({
 interface Web { cookie: string; csrf: string; uid: string; ip: string }
 async function webUser(): Promise<Web> {
   const ip = ipOf(); const email = `rec${next()}@example.test`;
-  await SELF.fetch(`${ORIGIN}/api/v1/auth/email/start`, { method: 'POST', headers: { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
-  const code = outbox.filter((m) => m.to === email).at(-1)!.code;
+  const start = await SELF.fetch(`${ORIGIN}/api/v1/auth/email/start`, { method: 'POST', headers: { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+  const sent = outbox.filter((m) => m.to === email);
+  const code = sent.at(-1)!.code;
   const res = await SELF.fetch(`${ORIGIN}/api/v1/auth/email/verify`, { method: 'POST', headers: { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, code }) });
   const body = (await res.json()) as any;
-  if (res.status !== 200) throw new Error(`webUser sign-in failed: ${res.status} ${JSON.stringify(body.error ?? body)}`);
+  if (res.status !== 200) throw new Error(`webUser sign-in failed: start=${start.status} sent=${sent.length} email=${email} ip=${ip} verify=${res.status} ${JSON.stringify(body.error ?? body)}`);
   const d = body.data;
   return { cookie: pair(res.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!), csrf: d.csrfToken, uid: d.uid, ip };
 }
