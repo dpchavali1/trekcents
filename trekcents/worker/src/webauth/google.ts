@@ -53,8 +53,10 @@ const publicOrigin = (url: URL) => url.origin;
 const redirectUri = (url: URL) => `${publicOrigin(url)}/api/v1/auth/google/callback`;
 const mock = (env: Env) => env.WEB_AUTH_MODE === 'mock';
 
+export const googleConfigured = (env: Env) => mock(env) || !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+
 export async function startGoogle(env: Env, url: URL, now: number): Promise<{ location: string; flowId: string }> {
-  if (!mock(env) && !(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)) throw commandError('failed-precondition', 'NOT_CONFIGURED', 'Google sign-in is not set up.');
+  if (!googleConfigured(env)) throw commandError('failed-precondition', 'NOT_CONFIGURED', 'Google sign-in is not set up.');
   const flowId = randomToken(32), state = randomToken(24), nonce = randomToken(24), verifier = randomToken(48);
   const mockEmail = mock(env) ? (url.searchParams.get('mockEmail') ?? 'dev@example.test').toLowerCase().slice(0, 254) : null;
   await env.DB.prepare('INSERT INTO auth_flows (flow_id_hash, kind, state, nonce, pkce_verifier, return_to, mock_email, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')

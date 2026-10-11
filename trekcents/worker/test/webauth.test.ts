@@ -336,3 +336,17 @@ describe('API hygiene', () => {
     expect(r.headers.get('Cache-Control')).toBe('private, no-store');
   });
 });
+
+describe('GET /v1/auth/methods', () => {
+  it('is unauthenticated and reports availability (mock mode: both on)', async () => {
+    const res = await api('GET', '/api/v1/auth/methods');
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as any).data).toEqual({ email: true, google: true });
+  });
+  it('live mode: email off until a sender exists; google follows its config', async () => {
+    const { authMethods } = await import('../src/webauth/routes');
+    const live = { ...env, WEB_AUTH_MODE: 'live' } as typeof env;
+    expect(authMethods({ ...live, GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined })).toEqual({ email: false, google: false });
+    expect(authMethods({ ...live, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's' })).toEqual({ email: false, google: true });
+  });
+});

@@ -1,8 +1,8 @@
 import type { Env } from '../env';
 import { commandError } from '../errors';
 import { FLOW_COOKIE, SESSION_COOKIE, clearCookie, readCookie, setCookie } from './cookies';
-import { startEmail, verifyEmail } from './email';
-import { finishGoogle, startGoogle } from './google';
+import { senderFor, startEmail, verifyEmail } from './email';
+import { finishGoogle, googleConfigured, startGoogle } from './google';
 import { redeemWebLink } from './link';
 import { createRecoveryCode } from './recovery';
 import { requireMutationGuards } from './principal';
@@ -13,11 +13,14 @@ const redirect = (location: string, ...cookies: string[]) => {
   for (const c of cookies) h.append('Set-Cookie', c);
   return new Response(null, { status: 302, headers: h });
 };
+/** What sign-in methods work right now, so the page can hide the ones that would fail. */
+export const authMethods = (env: Env) => ({ email: senderFor(env) !== null, google: googleConfigured(env) });
 const sessionCookie = (id: string) => setCookie(SESSION_COOKIE, id, ABSOLUTE_MS / 1000);
 
 /** Web-only auth routes, reachable only through the /api mount. Returns null when the path is not one of them. */
 export async function webAuthRoute(env: Env, request: Request, url: URL, ip: string, now: number, readJson: () => Promise<unknown>): Promise<Response | null> {
   const { pathname: p } = url;
+  if (request.method === 'GET' && p === '/v1/auth/methods') return Response.json({ data: authMethods(env) });
   if (request.method === 'GET' && p === '/v1/auth/google/start') {
     const { location, flowId } = await startGoogle(env, url, now);
     return redirect(location, setCookie(FLOW_COOKIE, flowId, 600));

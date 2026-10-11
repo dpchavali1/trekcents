@@ -23,6 +23,7 @@ export async function request<T>(method: 'GET' | 'POST', path: string, body?: un
 }
 
 export const getSession = () => request<SessionInfo>('GET', '/v1/auth/session');
+export const getAuthMethods = () => request<{ email: boolean; google: boolean }>('GET', '/v1/auth/methods');
 export const startEmail = (email: string) => request<{ sent: true }>('POST', '/v1/auth/email/start', { email });
 export const verifyEmail = (email: string, code: string) => request<{ uid: string; csrfToken: string }>('POST', '/v1/auth/email/verify', { email, code });
 export const linkPhone = (code: string) => request<{ uid: string }>('POST', '/v1/auth/link', { code });

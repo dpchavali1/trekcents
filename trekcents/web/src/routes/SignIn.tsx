@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
-import { googleStartUrl, startEmail, verifyEmail, type ApiError } from '../auth/api';
+import { getAuthMethods, googleStartUrl, startEmail, verifyEmail, type ApiError } from '../auth/api';
 import { useSession } from '../auth/session';
 import { pendingInvite } from '../groups/api';
 import { t, useLanguage } from '../i18n';
@@ -14,6 +14,8 @@ export function SignIn() {
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [error, setError] = useState<string | null>(params.get('error') ? t('Google sign-in did not complete. Try again.') : null);
   const [busy, setBusy] = useState(false);
+  const [emailAvailable, setEmailAvailable] = useState(true); // shown unless the server says otherwise
+  useEffect(() => { getAuthMethods().then((m) => setEmailAvailable(m.email), () => {}); }, []);
 
   // A pending invite resumes after sign-in (email or the Google redirect, which lands back here).
   if (state.status === 'in') { const invite = pendingInvite(); return <Navigate to={invite ? `/join/${invite}` : '/'} replace />; }
@@ -43,8 +45,8 @@ export function SignIn() {
         <h2>{t('Sign in')}</h2>
         {error && <p role="alert" className="error">{error}</p>}
         <a className="btn full" href={googleStartUrl('/sign-in')}>{t('Continue with Google')} <span aria-hidden="true">→</span></a>
-        <div className="auth-divider"><span>{t('or')}</span></div>
-        {step === 'email' ? (
+        {emailAvailable && <div className="auth-divider"><span>{t('or')}</span></div>}
+        {!emailAvailable ? null : step === 'email' ? (
           <form className="stack full" onSubmit={sendCode}>
             <label className="field">{t('Email')}
               <input type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
