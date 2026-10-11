@@ -2,7 +2,7 @@
 import { createExecutionContext, env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import worker from '../src/index';
-import { b64url } from '../src/crypto';
+import { b64url, sha256Hex } from '../src/crypto';
 import { outbox } from '../src/webauth/email';
 import { safeReturnTo, verifyGoogleIdToken, type Jwk } from '../src/webauth/google';
 
@@ -74,7 +74,7 @@ describe('email code sign-in', () => {
 
     await api('POST', '/api/v1/auth/email/start', { email }, { ip });
     const code3 = outbox.at(-1)!.code;
-    await env.DB.prepare('UPDATE email_codes SET expires_at = ?').bind(Date.now() - 1).run();
+    await env.DB.prepare('UPDATE email_codes SET expires_at = ? WHERE email_hash = ?').bind(Date.now() - 1, await sha256Hex(email.toLowerCase())).run();
     expect((await api('POST', '/api/v1/auth/email/verify', { email, code: code3 }, { ip })).status).toBe(401);
   });
 
