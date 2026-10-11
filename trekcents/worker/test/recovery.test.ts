@@ -39,7 +39,9 @@ async function webUser(): Promise<Web> {
   await SELF.fetch(`${ORIGIN}/api/v1/auth/email/start`, { method: 'POST', headers: { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
   const code = outbox.filter((m) => m.to === email).at(-1)!.code;
   const res = await SELF.fetch(`${ORIGIN}/api/v1/auth/email/verify`, { method: 'POST', headers: { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, code }) });
-  const d = ((await res.json()) as any).data;
+  const body = (await res.json()) as any;
+  if (res.status !== 200) throw new Error(`webUser sign-in failed: ${res.status} ${JSON.stringify(body.error ?? body)}`);
+  const d = body.data;
   return { cookie: pair(res.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!), csrf: d.csrfToken, uid: d.uid, ip };
 }
 function webApi(w: Web, method: string, path: string, body?: unknown, o: { csrf?: string | null } = {}) {
