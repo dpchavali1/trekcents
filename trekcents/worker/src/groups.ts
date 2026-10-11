@@ -1,13 +1,14 @@
 // Group, participant and access commands (spec 3.1–3.3, 3.5), ported from functions/src/groups.ts.
-import { effectiveFrom } from '../../src/domain/allocate';
+import { changedAllocations, effectiveFrom, participationBoundary, type Expense, type JoiningPolicy } from '../../src/domain/allocate';
 import { currencyExponent } from '../../src/domain/currencies';
-import { compareDates } from '../../src/domain/dates';
+import { compareDates, todayIn } from '../../src/domain/dates';
 import {
   LIMITS, nextEffectiveFrom, parseAddParticipant, parseCreateGroup, parseLinkSelf, parseListInvites, parseResolveClaim, parseRevokeAccess,
   parseSetClaimApproval, parseSetLink, parseUpdateParticipant,
 } from '../../src/domain/groupCommands';
 import type { AccessDoc, GroupDoc, ParticipantDoc } from '../../src/domain/schema';
 import { OWNER, READ, WRITE, accessGuard, requireAccess } from './access';
+import { approvalOn, assertBound, participantBalance, participantImpact } from './approvals';
 import {
   RATES, auditStmt, beginOperation, changeStmts, consumeRate, guardedBump, parse, recordOperation, withRetry, type Versioned,
 } from './command';
@@ -65,7 +66,23 @@ async function loadGroup(db: D1Database, groupId: string): Promise<GroupRow> {
   return g;
 }
 
-export async function addParticipant(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<ParticipantDoc>> {
+// A new person who shares earlier automatic costs changes saved splits, so a group that asks first asks here too.
+// `approved`/`bound`: the request that everyone agreed to (membership.ts), re-checked against the state it was reviewed on.
+async function assertParticipantChangeAllowed(db: D1Database, groupId: string, after: ParticipantRow[], uid: string, newPid: string | null,
+  approved: boolean, bound: string | undefined) {
+  if (!approved && !(await approvalOn(db, groupId))) return;
+  const impact = await participantImpact(db, groupId, after, uid, newPid);
+  if (approved) return assertBound(bound, impact.binding);
+  if (impact.changed > 0 && impact.voters.length > 0) throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'Everyone affected has to agree to this change.');
+}
+
+const newRow = (groupId: string, req: { participantId: string; displayName: string; joiningPolicy: JoiningPolicy }, eff: string, uid: string, now: number): ParticipantRow => ({
+  group_id: groupId, participant_id: req.participantId, display_name: req.displayName, effective_from: eff,
+  joining_policy: req.joiningPolicy, is_active: 1, claimed_by_uid: null, added_at: now, added_by: uid,
+  revision: 1, updated_at: now, updated_by: uid,
+});
+
+export async function addParticipant(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', _defer?: unknown, approved = false, bound?: string): Promise<Versioned<ParticipantDoc>> {
   const db = env.DB;
   const req = parse(parseAddParticipant, data);
   await requireAccess(db, uid, req.groupId, WRITE);
@@ -85,11 +102,9 @@ export async function addParticipant(env: Env, uid: string, data: unknown, now: 
     const eff = nextEffectiveFrom(req.joiningPolicy, req.effectiveFromDate, group.start_date);
     if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the trip starts.');
 
-    const row: ParticipantRow = {
-      group_id: req.groupId, participant_id: req.participantId, display_name: req.displayName, effective_from: eff,
-      joining_policy: req.joiningPolicy, is_active: 1, claimed_by_uid: null, added_at: now, added_by: uid,
-      revision: 1, updated_at: now, updated_by: uid,
-    };
+    const row = newRow(req.groupId, req, eff, uid, now);
+    const everyone = (await db.prepare('SELECT * FROM participants WHERE group_id = ?').bind(req.groupId).all<ParticipantRow>()).results;
+    await assertParticipantChangeAllowed(db, req.groupId, [...everyone, row], uid, req.participantId, approved, bound);
     const result: Versioned<ParticipantDoc> = { revision: 1, doc: participantDoc(row) };
     await db.batch([
       accessGuard(db, req.groupId, uid, me.revision),
@@ -106,7 +121,7 @@ export async function addParticipant(env: Env, uid: string, data: unknown, now: 
 }
 
 // Rename, or change when automatic sharing starts. Explicit splits are stored per expense, so they are untouched.
-export async function updateParticipant(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<ParticipantDoc>> {
+export async function updateParticipant(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', _defer?: unknown, approved = false, bound?: string): Promise<Versioned<ParticipantDoc>> {
   const db = env.DB;
   const req = parse(parseUpdateParticipant, data);
   await requireAccess(db, uid, req.groupId, WRITE);
@@ -146,7 +161,23 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
     const name = req.displayName ?? cur.display_name;
     const revision = cur.revision + 1;
     const active = req.isActive === false ? 0 : cur.is_active;
-    const next: ParticipantRow = { ...cur, display_name: name, joining_policy: policy, effective_from: eff, is_active: active, revision, updated_at: now, updated_by: uid };
+    let left = cur.left_date ?? null;
+    const everyone = (await db.prepare('SELECT * FROM participants WHERE group_id = ?').bind(req.groupId).all<ParticipantRow>()).results;
+    if (policy !== cur.joining_policy || eff !== cur.effective_from) {
+      await assertParticipantChangeAllowed(db, req.groupId, everyone.map((p) => (p.participant_id === cur.participant_id ? { ...p, joining_policy: policy, effective_from: eff } : p)),
+        uid, null, approved, bound);
+    }
+    if (active !== cur.is_active) {
+      // Removing someone stops new automatic shares from a dated boundary; saved expenses keep their allocations.
+      const expenses = (await db.prepare('SELECT doc_json FROM expenses WHERE group_id = ?').bind(req.groupId).all<{ doc_json: string }>()).results
+        .map((r) => JSON.parse(r.doc_json) as Expense);
+      const docs = everyone.map(participantDoc);
+      left = participationBoundary(cur.participant_id, expenses, docs, start, todayIn(group.tz, new Date(now)));
+      if (changedAllocations(expenses, docs, docs.map((p) => (p.participantId === cur.participant_id ? { ...p, leftDate: left! } : p)), start).length) {
+        throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'Removing them would change saved costs.');
+      }
+    }
+    const next: ParticipantRow = { ...cur, display_name: name, joining_policy: policy, effective_from: eff, is_active: active, left_date: left, revision, updated_at: now, updated_by: uid };
     const result: Versioned<ParticipantDoc> = { revision, doc: participantDoc(next) };
     const audits = [];
     if (name !== cur.display_name) {
@@ -165,14 +196,37 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
     await db.batch([
       accessGuard(db, req.groupId, uid, me.revision),
       guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', cur.revision, revision,
-        [req.groupId, req.participantId], 'display_name = ?, joining_policy = ?, effective_from = ?, is_active = ?, updated_at = ?, updated_by = ?',
-        [name, policy, eff, active, now, uid]),
+        [req.groupId, req.participantId], 'display_name = ?, joining_policy = ?, effective_from = ?, is_active = ?, left_date = ?, updated_at = ?, updated_by = ?',
+        [name, policy, eff, active, left, now, uid]),
       ...changeStmts(db, req.groupId, group.next_seq, [{ entityType: 'participant', entityId: req.participantId, revision }]),
       ...audits,
       recordOperation(db, op, begun.requestHash, result, now),
     ]);
     return result;
   });
+}
+
+// What a participant change would be, for filing it as an approval request: the person, and who it affects.
+export async function previewParticipantChange(db: D1Database, groupId: string, kind: 'add' | 'update', body: Record<string, unknown>, uid: string, now: number) {
+  const group = await loadGroup(db, groupId);
+  const { results } = await db.prepare('SELECT * FROM participants WHERE group_id = ?').bind(groupId).all<ParticipantRow>();
+  const pid = body.participantId as string;
+  const cur = results.find((p) => p.participant_id === pid);
+  if (kind === 'add') {
+    if (cur) throw commandError('already-exists', 'INVALID_ARGUMENT', 'Participant id already used.');
+    const policy = body.joiningPolicy as JoiningPolicy;
+    const eff = nextEffectiveFrom(policy, body.effectiveFromDate as string, group.start_date);
+    if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the trip starts.');
+    const row = newRow(groupId, { participantId: pid, displayName: body.displayName as string, joiningPolicy: policy }, eff, uid, now);
+    return { pid, name: row.display_name, impact: await participantImpact(db, groupId, [...results, row], uid, pid) };
+  }
+  if (!cur) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown participant.');
+  if (cur.revision !== body.expectedRevision) throw commandError('aborted', 'CONFLICT', 'Participant changed.', { server: { revision: cur.revision, doc: participantDoc(cur) } });
+  const policy = (body.joiningPolicy as JoiningPolicy | undefined) ?? (cur.joining_policy as JoiningPolicy);
+  const eff = nextEffectiveFrom(policy, (body.effectiveFromDate as string | undefined) ?? cur.effective_from, group.start_date);
+  if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the trip starts.');
+  const after = results.map((p) => (p.participant_id === pid ? { ...p, joining_policy: policy, effective_from: eff } : p));
+  return { pid, name: cur.display_name, impact: await participantImpact(db, groupId, after, uid, null) };
 }
 
 const accessRow = (db: D1Database, groupId: string, uid: string) =>
@@ -205,6 +259,12 @@ async function applyLink(db: D1Database, op: Op, requestHash: string, me: Access
   if (target) await assertFree(db, groupId, target, me.uid);
   const old = from === null ? null : await personRow(db, groupId, from);
   const group = await loadGroup(db, groupId);
+  // Whoever is behind a balance stays tied to it: unlinking or reassigning would strand the debt on an unclaimed person
+  // and skip the settle/transfer/write-off process. At zero (a mistaken identity) the link is freely corrected.
+  if (from !== null && from !== participantId) {
+    const balanceMinor = await participantBalance(db, groupId, from);
+    if (balanceMinor !== 0) throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle the balance first.', { balanceMinor });
+  }
 
   const revision = me.revision + 1;
   const next: AccessRow = { ...me, linked_participant_id: participantId, pending_participant_id: null, revision, updated_at: now, updated_by: actor };

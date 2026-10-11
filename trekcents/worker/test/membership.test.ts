@@ -267,7 +267,7 @@ describe('account deletion', () => {
     expect(await one('SELECT 1 x FROM push_tokens WHERE uid = ?', bob.uid)).toBeNull();
     const px = await one("SELECT display_name, claimed_by_uid, left_date FROM participants WHERE group_id = ? AND participant_id = 'pX'", g2);
     expect(px.display_name).toBe('Former member'); expect(px.claimed_by_uid).toBeNull(); expect(px.left_date).not.toBeNull();
-    expect((await call(bob, 'v2PreviewMembership', { groupId: g2 })).code).toBe('ACCESS_REVOKED');
+    expect((await call(bob, 'v2PreviewMembership', { groupId: g2 })).code).toBe('AUTH_REQUIRED'); // device row gone: the bearer is revoked
   });
 
   it('the only owner of a shared group hands it to the longest-standing member', async () => {

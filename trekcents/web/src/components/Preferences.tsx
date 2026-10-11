@@ -29,8 +29,8 @@ export function Preferences() {
         </select>
       </label>
       <div className="font-steps" role="group" aria-label={t('Text size')}>
-        <button type="button" className="btn secondary" onClick={() => step(-1)} disabled={percent === FONT_STEPS[0]} aria-label={t('Smaller text')}>A−</button>
-        <button type="button" className="btn secondary" onClick={() => step(1)} disabled={percent === FONT_STEPS[FONT_STEPS.length - 1]} aria-label={t('Larger text')}>A+</button>
+        <button type="button" className="btn secondary" onClick={() => step(-1)} disabled={percent === FONT_STEPS[0]} aria-label={`A− ${t('Smaller text')}`}>A−</button>
+        <button type="button" className="btn secondary" onClick={() => step(1)} disabled={percent === FONT_STEPS[FONT_STEPS.length - 1]} aria-label={`A+ ${t('Larger text')}`}>A+</button>
       </div>
       <Link className="link" to="/help">{t('Help')}</Link>
     </div>

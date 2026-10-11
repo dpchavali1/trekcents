@@ -25,9 +25,10 @@ const CODES = [
   'RECOVERY_CODE_INVALID', // account recovery: unknown, expired or already used code
   'BALANCE_NOT_ZERO', // leaving or removal needs a zero balance; details.balanceMinor says how far off
   'PENDING_REQUESTS', // the person still has an open change request
-  'APPROVAL_REQUIRED', // this group needs everyone affected to agree; use v2RequestExpenseChange
+  'APPROVAL_REQUIRED', // this group needs everyone affected to agree; use v2RequestExpenseChange / v2RequestParticipantChange
   'OWNER_MUST_TRANSFER', // the only owner can't leave or delete their account until someone else owns the group
   'REQUEST_CLOSED', // the change request was already approved, rejected, cancelled or expired
+  'REQUEST_STALE', // what an approval request affects changed since it was proposed; ask again
   'NOT_ELIGIBLE', // not allowed to answer or start this request
 ] as const;
 

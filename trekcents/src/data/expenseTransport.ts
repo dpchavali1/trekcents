@@ -118,6 +118,14 @@ export function failureOf(e: unknown, entity: EntityType = 'expense'): { failure
 export const APPROVAL_SENT_REASON = 'Sent for approval. It changes once everyone affected agrees. Discard your local copy meanwhile.';
 
 export function approvalRequest(op: OutboundOp): { name: string; data: unknown } | null {
+  if (op.entityType === 'participant' && op.opType !== 'delete') {
+    // Join-date, policy and retroactive-addition changes alter saved splits, so they are asked for too.
+    const { operationId: _o, groupId: _g, ...participant } = participantRequest(op)!.data as Record<string, unknown>;
+    return {
+      name: 'v2RequestParticipantChange',
+      data: { operationId: op.clientOperationId, groupId: op.groupId, kind: op.opType === 'create' ? 'add' : 'update', participant },
+    };
+  }
   if (op.entityType !== 'expense' || op.opType === 'create') return null;
   const direct = expenseRequest(op).data as { expense?: unknown };
   return {

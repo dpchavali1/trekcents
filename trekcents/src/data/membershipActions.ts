@@ -1,6 +1,7 @@
 // Leaving, removal, balance resolution, change requests, ownership and account deletion
 // (docs/MEMBERSHIP_AND_CONFLICT_RESOLUTION_PLAN.md). All online-only: each reports success only when the server answered.
 import type { RequestKind, RequestStatus, ResolutionMethod } from '../domain/membershipCommands';
+import type { ReviewPayload } from '../domain/requestReview';
 import { isSample } from './sample';
 import type { Call } from './expenseTransport';
 import type { GroupStore } from './groups';
@@ -51,7 +52,7 @@ export interface RequestView {
   resolvedAt: number | null;
   payload: {
     mode?: string; participantId?: string; targetUid?: string; method?: ResolutionMethod; entries?: { from: string; to: string; amountMinor: number }[];
-    names?: Record<string, string>; balanceMinor?: number; currencyCode?: string;
+    names?: Record<string, string>; balanceMinor?: number; currencyCode?: string; successorUid?: string; successorName?: string | null; review?: ReviewPayload;
     summary?: { description: string; amountMinor: number; expenseDate: string };
   };
   votes: { uid: string; vote: 'approve' | 'reject' | null }[];

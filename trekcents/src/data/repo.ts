@@ -4,7 +4,8 @@
 import { checkNewCategory, type CategoryInput, type CategoryPatch } from '../domain/categoryCommands';
 import { normalize } from '../domain/categories';
 import { clearCategoryOverlay, readCategories, readCategorySettings, upsertCategorySetting, writeCategoryOverlay, type CategoryEntity, type CategorySettingDoc } from './categoryStore';
-import type { Expense, Participant } from '../domain/allocate';
+import { participationBoundary, type Expense, type Participant } from '../domain/allocate';
+import { todayIn } from '../domain/dates';
 import { LIMITS, nextEffectiveFrom, type AddParticipantRequest, type UpdateParticipantRequest } from '../domain/groupCommands';
 import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc } from '../domain/schema';
 import { summarize, type GroupSummary } from '../domain/settle';
@@ -396,8 +397,17 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
         const policy = patch.joiningPolicy ?? cur.joiningPolicy;
         const eff = nextEffectiveFrom(policy, patch.effectiveFromDate ?? cur.effectiveFromDate, start);
         if (eff === null) throw new Error('Join date is before the group started');
+        // "Remove person" stops new automatic shares from a dated boundary (same rule as the server); earlier costs stay.
+        let leftDate = cur.leftDate;
+        if (patch.isActive === false && cur.isActive) {
+          const g = JSON.parse((await txn.getFirstAsync<{ server_json: string }>('SELECT server_json FROM groups WHERE group_id = ?', [groupId]))!.server_json) as GroupDoc;
+          const rows = await txn.getAllAsync<ExpenseRow>('SELECT * FROM expenses WHERE group_id = ?', [groupId]);
+          const docs = rows.flatMap((r) => { const j = r.local_json !== null && r.local_uid === uid ? r.local_json : r.server_json; return j ? [JSON.parse(j) as ExpenseDoc] : []; });
+          leftDate = participationBoundary(cur.participantId, docs, await readParticipants(txn, groupId, uid), start, todayIn(g.accountingTimeZone, new Date(now)));
+        }
         await writeParticipantOverlay(txn, uid, groupId, {
           ...cur,
+          ...(leftDate !== undefined && { leftDate }),
           displayName: patch.displayName ?? cur.displayName,
           joiningPolicy: policy,
           effectiveFromDate: eff,

@@ -1,21 +1,22 @@
 // Who has to agree to a change (docs/MEMBERSHIP_AND_CONFLICT_RESOLUTION_PLAN.md section 5). Kept apart from the
 // request commands so expenses.ts can ask the question without importing them.
-import { splitParticipantIds, type Participant } from '../../src/domain/allocate';
+import { changedAllocations, splitParticipantIds, type Expense, type Participant } from '../../src/domain/allocate';
 import { CREATOR_GRACE_MS } from '../../src/domain/membershipCommands';
 import type { ExpenseDoc } from '../../src/domain/schema';
+import { summarize } from '../../src/domain/settle';
+import { sha256Hex } from './crypto';
 import { commandError } from './errors';
 import { participantDoc, type ParticipantRow } from './docs';
 
 // The live accounts behind these people. A person nobody is signed in as (a placeholder) is represented by the
 // group's longest-standing owner, so their balance never changes with nobody's consent. People who already left
 // have no account to ask. `exceptUid` (whoever is asking) is left out: they agree by asking.
-export async function votersForParticipants(db: D1Database, groupId: string, pids: Iterable<string>, exceptUid: string | null): Promise<string[]> {
+export async function votersForParticipants(db: D1Database, groupId: string, pids: Iterable<string>, exceptUid: string | null, standIn = false): Promise<string[]> {
   const { results } = await db.prepare(`SELECT p.participant_id AS pid, p.claimed_by_uid AS uid, p.left_date AS left_date,
       a.uid AS live FROM participants p LEFT JOIN access a ON a.group_id = p.group_id AND a.uid = p.claimed_by_uid AND a.revoked_at IS NULL
       WHERE p.group_id = ?`).bind(groupId).all<{ pid: string; uid: string | null; left_date: string | null; live: string | null }>();
   const byPid = new Map(results.map((r) => [r.pid, r]));
   const out = new Set<string>();
-  let standIn = false;
   for (const pid of pids) {
     const r = byPid.get(pid);
     if (!r || r.left_date != null) continue;
@@ -31,22 +32,119 @@ export async function votersForParticipants(db: D1Database, groupId: string, pid
 }
 
 // People whose balance an expense (or the edited version of it) touches: the payer and everyone in the split.
-export async function expenseVoters(db: D1Database, groupId: string, docs: ExpenseDoc[], actorUid: string): Promise<string[]> {
+async function expenseAffected(db: D1Database, groupId: string, docs: ExpenseDoc[]) {
   const g = await db.prepare('SELECT start_date FROM groups WHERE group_id = ?').bind(groupId).first<{ start_date: string }>();
   const { results } = await db.prepare('SELECT * FROM participants WHERE group_id = ?').bind(groupId).all<ParticipantRow>();
   const people: Participant[] = results.map(participantDoc);
   const pids = new Set<string>();
+  const shape: string[][] = [];
   for (const d of docs) {
     pids.add(d.payerParticipantId);
+    let ids: string[] = [];
     try {
-      for (const id of splitParticipantIds(d, people, g!.start_date)) pids.add(id);
+      ids = splitParticipantIds(d, people, g!.start_date);
+      for (const id of ids) pids.add(id);
     } catch { /* an unreadable split can't name anyone */ }
+    shape.push([d.payerParticipantId, ...ids]);
   }
-  return votersForParticipants(db, groupId, pids, actorUid);
+  return { pids, shape };
+}
+
+export async function expenseVoters(db: D1Database, groupId: string, docs: ExpenseDoc[], actorUid: string): Promise<string[]> {
+  return votersForParticipants(db, groupId, (await expenseAffected(db, groupId, docs)).pids, actorUid);
+}
+
+// What a request was reviewed against: who pays and shares in each version of the expense, and who must agree. Stored with the
+// request and compared again where it is applied, so a claim, join-date or policy change in between makes it stale.
+export async function expenseBinding(db: D1Database, groupId: string, docs: ExpenseDoc[]): Promise<string> {
+  const { pids, shape } = await expenseAffected(db, groupId, docs);
+  return sha256Hex(JSON.stringify({ shape, voters: await votersForParticipants(db, groupId, pids, null) }));
+}
+
+// A person's balance in the live ledger (0 for nobody).
+export async function participantBalance(db: D1Database, groupId: string, pid: string | null): Promise<number> {
+  if (pid == null) return 0;
+  const g = await db.prepare('SELECT start_date FROM groups WHERE group_id = ?').bind(groupId).first<{ start_date: string }>();
+  const [participants, expenses] = await Promise.all([
+    db.prepare('SELECT * FROM participants WHERE group_id = ?').bind(groupId).all<ParticipantRow>(),
+    db.prepare('SELECT doc_json FROM expenses WHERE group_id = ? AND deleted_at IS NULL').bind(groupId).all<{ doc_json: string }>(),
+  ]);
+  const people = summarize(expenses.results.map((r) => JSON.parse(r.doc_json) as Expense), participants.results.map(participantDoc), g!.start_date).people;
+  return people.get(pid)?.balanceMinor ?? 0;
+}
+
+// Saved expenses whose automatic split a participant change would alter, who has to agree, and a binding for the request.
+// `after` holds the participants as they would be (a new person included).
+export async function participantImpact(db: D1Database, groupId: string, after: ParticipantRow[], actorUid: string, newPid: string | null) {
+  const g = await db.prepare('SELECT start_date FROM groups WHERE group_id = ?').bind(groupId).first<{ start_date: string }>();
+  const [{ results: cur }, { results: rows }] = await Promise.all([
+    db.prepare('SELECT * FROM participants WHERE group_id = ?').bind(groupId).all<ParticipantRow>(),
+    db.prepare('SELECT doc_json FROM expenses WHERE group_id = ? AND deleted_at IS NULL').bind(groupId).all<{ doc_json: string }>(),
+  ]);
+  const changed = changedAllocations(rows.map((r) => JSON.parse(r.doc_json) as Expense), cur.map(participantDoc), after.map(participantDoc), g!.start_date);
+  const pids = new Set<string>();
+  for (const c of changed) {
+    pids.add(c.expense.payerParticipantId);
+    for (const id of [...(c.before ?? []), ...(c.after ?? [])]) pids.add(id);
+  }
+  const voters = await votersForParticipants(db, groupId, pids, actorUid, newPid != null && pids.has(newPid));
+  const binding = await sha256Hex(JSON.stringify({
+    changed: changed.map((c) => [c.expense.expenseId, c.before, c.after]).sort(), voters: await votersForParticipants(db, groupId, pids, null, newPid != null && pids.has(newPid)) }));
+  const l = await ledger(db, groupId);
+  const review = { names: names(after), effects: effectsBetween(l.expenses, l.people, l.expenses, after.map(participantDoc), l.start) };
+  return { changed: changed.length, voters, binding, review };
+}
+
+export interface Effect { participantId: string; shareDeltaMinor: number; balanceDeltaMinor: number }
+const totalsOf = (expenses: Expense[], people: Participant[], start: string) => {
+  try { return summarize(expenses, people, start).people; } catch { return null; }
+};
+// Each person's change in share and balance between two states of the ledger (nobody listed when nothing moves).
+function effectsBetween(a: Expense[], pa: Participant[], b: Expense[], pb: Participant[], start: string): Effect[] {
+  const [x, y] = [totalsOf(a, pa, start), totalsOf(b, pb, start)];
+  if (!x || !y) return [];
+  const ids = new Set([...pa, ...pb].map((p) => p.participantId));
+  return [...ids].sort().map((id) => ({
+    participantId: id,
+    shareDeltaMinor: (y.get(id)?.shareMinor ?? 0) - (x.get(id)?.shareMinor ?? 0),
+    balanceDeltaMinor: (y.get(id)?.balanceMinor ?? 0) - (x.get(id)?.balanceMinor ?? 0),
+  })).filter((e) => e.shareDeltaMinor !== 0 || e.balanceDeltaMinor !== 0);
+}
+async function ledger(db: D1Database, groupId: string) {
+  const g = await db.prepare('SELECT start_date FROM groups WHERE group_id = ?').bind(groupId).first<{ start_date: string }>();
+  const [participants, expenses] = await Promise.all([
+    db.prepare('SELECT * FROM participants WHERE group_id = ?').bind(groupId).all<ParticipantRow>(),
+    db.prepare('SELECT doc_json FROM expenses WHERE group_id = ? AND deleted_at IS NULL').bind(groupId).all<{ doc_json: string }>(),
+  ]);
+  return { start: g!.start_date, rows: participants.results, people: participants.results.map(participantDoc) as Participant[], expenses: expenses.results.map((r) => JSON.parse(r.doc_json) as ExpenseDoc) };
+}
+const names = (rows: ParticipantRow[]) => Object.fromEntries(rows.map((r) => [r.participant_id, r.display_name]));
+const snapOf = (d: ExpenseDoc, people: Participant[], start: string) => {
+  let splitIds: string[] = [];
+  try { splitIds = splitParticipantIds(d, people, start); } catch { /* unreadable split shows as empty */ }
+  return { description: d.description, amountMinor: d.convertedGroupAmountMinor, originalAmountMinor: d.originalAmountMinor, originalCurrencyCode: d.originalCurrencyCode,
+    originalCurrencyExponent: d.originalCurrencyExponent, rate: d.rateToGroupCurrency, payerParticipantId: d.payerParticipantId, expenseDate: d.expenseDate, splitMode: d.splitMode, splitIds, receiptId: d.receiptId ?? null };
+};
+
+// What a voter needs to judge an expense change: the saved and proposed values, and what it does to each person (next === null: deleted).
+export async function expenseReview(db: D1Database, groupId: string, cur: ExpenseDoc, next: ExpenseDoc | null) {
+  const l = await ledger(db, groupId);
+  const rest = l.expenses.filter((e) => e.expenseId !== cur.expenseId);
+  return { before: snapOf(cur, l.people, l.start), after: next ? snapOf(next, l.people, l.start) : null, names: names(l.rows),
+    effects: effectsBetween([...rest, cur], l.people, next ? [...rest, next] : rest, l.people, l.start) };
+}
+
+// A bound request is applied only if the people and allocations it was reviewed against are still the same.
+export function assertBound(bound: string | undefined, now: string) {
+  if (bound !== undefined && bound !== now) throw commandError('failed-precondition', 'REQUEST_STALE', 'What this change affects has changed.');
 }
 
 // Groups that turned approval on need everyone affected to agree before an expense they share is changed or deleted.
 // The author may still undo their own mistake in the first minutes.
+export async function approvalOn(db: D1Database, groupId: string): Promise<boolean> {
+  return !!(await db.prepare('SELECT approval_required FROM groups WHERE group_id = ?').bind(groupId).first<{ approval_required: number }>())?.approval_required;
+}
+
 export async function assertNoApprovalNeeded(db: D1Database, groupId: string, cur: ExpenseDoc, next: ExpenseDoc | null, actorUid: string, now: number) {
   const g = await db.prepare('SELECT approval_required FROM groups WHERE group_id = ?').bind(groupId).first<{ approval_required: number }>();
   if (!g?.approval_required) return;

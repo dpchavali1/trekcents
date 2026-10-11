@@ -1,6 +1,6 @@
 // Leaving, removal with a balance, ownership transfer and change requests (docs/MEMBERSHIP_AND_CONFLICT_RESOLUTION_PLAN.md).
 // Parsers and the pure balance-resolution maths live here so the worker and both apps agree.
-import { ValidationError, id, int, isId, oneOf, optional, record, type Rec } from './groupCommands';
+import { ValidationError, id, int, isId, oneOf, optional, parseAddParticipant, parseUpdateParticipant, record, type Rec } from './groupCommands';
 import { suggestTransfers, type PersonTotals } from './settle';
 import { parseExpenseFields, type ExpenseFields } from './expenseCommands';
 
@@ -12,7 +12,7 @@ export const OWNER_INACTIVE_MS = 14 * 24 * 3600_000;
 export type ResolutionMethod = 'SETTLE' | 'TRANSFER' | 'WRITE_OFF';
 export const RESOLUTION_METHODS: readonly ResolutionMethod[] = ['SETTLE', 'TRANSFER', 'WRITE_OFF'];
 
-export type RequestKind = 'REMOVAL' | 'OWNER_TRANSFER' | 'OWNER_TAKEOVER' | 'EXPENSE_DELETE' | 'EXPENSE_UPDATE';
+export type RequestKind = 'REMOVAL' | 'OWNER_TRANSFER' | 'OWNER_TAKEOVER' | 'EXPENSE_DELETE' | 'EXPENSE_UPDATE' | 'PARTICIPANT_CHANGE';
 export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'expired' | 'stale';
 
 // A ledger adjustment: `from` hands `amountMinor` to `to`, recorded as a repayment (see repayment.ts).
@@ -91,6 +91,22 @@ export function parseRequestExpenseChange(v: unknown): RequestExpenseChange {
     operationId: id(r, 'operationId'), groupId: id(r, 'groupId'), kind, expenseId: id(r, 'expenseId'),
     expectedRevision: int(r, 'expectedRevision', 1, Number.MAX_SAFE_INTEGER), ...(expense && { expense }),
   };
+}
+
+// The participant command to apply once everyone affected agrees; `participant` is that command's body without the envelope.
+export interface RequestParticipantChange {
+  operationId: string; groupId: string; kind: 'add' | 'update'; participant: Record<string, unknown>;
+}
+export function parseRequestParticipantChange(v: unknown): RequestParticipantChange {
+  const r = record(v, ['operationId', 'groupId', 'kind', 'participant']);
+  const kind = oneOf(r, 'kind', ['add', 'update'] as const);
+  const operationId = id(r, 'operationId');
+  const groupId = id(r, 'groupId');
+  if (typeof r.participant !== 'object' || r.participant === null || Array.isArray(r.participant)) throw new ValidationError('participant');
+  const body = { operationId, groupId, ...(r.participant as object) };
+  const parsed = kind === 'add' ? parseAddParticipant(body) : parseUpdateParticipant(body);
+  const { operationId: _o, groupId: _g, ...participant } = parsed;
+  return { operationId, groupId, kind, participant: participant as Record<string, unknown> };
 }
 
 export function parseDeleteAccount(v: unknown): { confirm: true } {

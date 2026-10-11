@@ -119,6 +119,8 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return "You're the only owner. Make someone else the owner first.";
     case 'REQUEST_CLOSED':
       return 'This request was already answered or has closed.';
+    case 'REQUEST_STALE':
+      return 'People or costs this affects changed after it was proposed. Ask again.';
     case 'NOT_ELIGIBLE':
       return "You can't do that right now.";
   }

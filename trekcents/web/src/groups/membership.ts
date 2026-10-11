@@ -1,6 +1,7 @@
 import type { AdjustmentEntry, RequestKind, RequestStatus, ResolutionMethod } from '../../../src/domain/membershipCommands';
 import { resolutionEntries } from '../../../src/domain/membershipCommands';
 import type { PersonTotals } from '../../../src/domain/settle';
+import type { ReviewPayload } from '../../../src/domain/requestReview';
 import { call } from '../auth/api';
 import { newId } from './api';
 
@@ -14,7 +15,7 @@ export interface MembershipPreview {
 export interface RequestView {
   requestId: string; groupId: string; kind: RequestKind; subjectId: string; requestedBy: string; status: RequestStatus;
   createdAt: number; expiresAt: number; resolvedAt: number | null;
-  payload: { mode?: string; participantId?: string; method?: ResolutionMethod; entries?: AdjustmentEntry[]; names?: Record<string, string>; balanceMinor?: number; currencyCode?: string; summary?: { description: string; amountMinor: number; expenseDate: string } };
+  payload: { mode?: string; participantId?: string; method?: ResolutionMethod; entries?: AdjustmentEntry[]; names?: Record<string, string>; balanceMinor?: number; currencyCode?: string; expense?: { receiptId?: string }; successorUid?: string; successorName?: string | null; review?: ReviewPayload; summary?: { description: string; amountMinor: number; expenseDate: string } };
   votes: { uid: string; vote: 'approve' | 'reject' | null }[];
 }
 export interface RequestList { approvalRequired: boolean; requests: RequestView[] }

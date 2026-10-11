@@ -2,18 +2,18 @@
 // (docs/MEMBERSHIP_AND_CONFLICT_RESOLUTION_PLAN.md). Money never moves without consent: anything that changes a balance
 // becomes a change request that every affected person approves; nothing is destroyed, it is all soft state plus audit rows.
 import { todayIn } from '../../src/domain/dates';
-import type { Expense } from '../../src/domain/allocate';
+import { changedAllocations, participationBoundary, type Expense } from '../../src/domain/allocate';
 import { parseRevokeAccess } from '../../src/domain/groupCommands';
 import {
   OWNER_INACTIVE_MS, REMINDER_AFTER_MS, REQUEST_EXPIRY_MS, parseCancel, parseDeleteAccount, parseGroupOnly,
-  parseLeaveGroup, parsePreviewMembership, parseProposeResolution, parseRequestExpenseChange, parseRespond, parseSetApprovalRequired,
+  parseLeaveGroup, parsePreviewMembership, parseProposeResolution, parseRequestExpenseChange, parseRequestParticipantChange, parseRespond, parseSetApprovalRequired,
   parseTransferOwnership, resolutionEntries, type AdjustmentEntry, type RequestKind, type RequestStatus, type ResolutionMethod,
 } from '../../src/domain/membershipCommands';
 import { repaymentFields } from '../../src/domain/repayment';
 import type { AccessDoc, ExpenseDoc } from '../../src/domain/schema';
 import { summarize, type PersonTotals } from '../../src/domain/settle';
 import { OWNER, READ, accessGuard, requireAccess } from './access';
-import { expenseVoters, votersForParticipants } from './approvals';
+import { expenseBinding, expenseReview, expenseVoters, participantImpact, votersForParticipants } from './approvals';
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type ChangeRef, type Versioned,
 } from './command';
@@ -21,6 +21,7 @@ import { sha256Hex } from './crypto';
 import { accessDoc, participantDoc, type AccessRow, type GroupRow, type ParticipantRow } from './docs';
 import type { Env } from './env';
 import { commandError } from './errors';
+import { addParticipant, previewParticipantChange, updateParticipant } from './groups';
 import { buildDoc, deleteExpense, insertExpenseStmt, snapshot, updateExpense } from './expenses';
 import { errorName, log } from './log';
 import { sendPush, uidTokens } from './push';
@@ -34,6 +35,7 @@ interface Ctx {
   participants: ParticipantRow[];
   access: AccessRow[]; // live members only
   people: Map<string, PersonTotals>;
+  expenses: Expense[]; // every saved expense, deleted ones included (they can be restored)
 }
 
 async function loadCtx(db: D1Database, groupId: string): Promise<Ctx> {
@@ -42,11 +44,12 @@ async function loadCtx(db: D1Database, groupId: string): Promise<Ctx> {
   const [participants, access, expenses] = await Promise.all([
     db.prepare('SELECT * FROM participants WHERE group_id = ?').bind(groupId).all<ParticipantRow>(),
     db.prepare('SELECT * FROM access WHERE group_id = ? AND revoked_at IS NULL ORDER BY joined_at, uid').bind(groupId).all<AccessRow>(),
-    db.prepare('SELECT doc_json FROM expenses WHERE group_id = ? AND deleted_at IS NULL').bind(groupId).all<{ doc_json: string }>(),
+    db.prepare('SELECT doc_json FROM expenses WHERE group_id = ?').bind(groupId).all<{ doc_json: string }>(),
   ]);
   const docs = participants.results.map(participantDoc);
-  const people = summarize(expenses.results.map((r) => JSON.parse(r.doc_json) as Expense), docs, group.start_date).people;
-  return { group, participants: participants.results, access: access.results, people };
+  const all = expenses.results.map((r) => JSON.parse(r.doc_json) as Expense);
+  const people = summarize(all.filter((e) => e.deletedAt == null), docs, group.start_date).people;
+  return { group, participants: participants.results, access: access.results, people, expenses: all };
 }
 
 const balanceOf = (ctx: Ctx, pid: string | null) => (pid == null ? 0 : ctx.people.get(pid)?.balanceMinor ?? 0);
@@ -125,11 +128,22 @@ async function departure(env: Env, ctx: Ctx, member: AccessRow, how: { by: strin
 
   const person = member.linked_participant_id ? ctx.participants.find((p) => p.participant_id === member.linked_participant_id) : undefined;
   if (person) {
+    // They stop sharing from `boundary`, never from a day that already has costs they take part in: saved allocations stay
+    // as they were and only later expenses leave them out. Checked against the whole ledger before anything is written.
+    const boundary = person.left_date ?? participationBoundary(person.participant_id, ctx.expenses, ctx.participants.map(participantDoc), group.start_date,
+      date, entries ? [date] : []);
+    if (person.left_date == null) {
+      const before = ctx.participants.map(participantDoc);
+      const after = before.map((p) => (p.participantId === person.participant_id ? { ...p, leftDate: boundary } : p));
+      if (changedAllocations(ctx.expenses, before, after, group.start_date).length) {
+        throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'Leaving would change saved costs.');
+      }
+    }
     const anonymize = how.mode === 'delete';
     stmts.push(guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', person.revision, person.revision + 1,
       [group.group_id, person.participant_id],
       `claimed_by_uid = NULL, left_date = COALESCE(left_date, ?), ${anonymize ? "display_name = 'Former member', " : ''}updated_at = ?, updated_by = ?`,
-      [date, how.now, how.by]));
+      [boundary, how.now, how.by]));
     refs.push({ entityType: 'participant', entityId: person.participant_id, revision: person.revision + 1 });
   }
   stmts.push(
@@ -292,14 +306,20 @@ export async function finalizeIfReady(env: Env, requestId: string, now: number, 
         auditStmt(db, { groupId: row!.group_id, type: 'REQUEST_STALE', actorUid: row!.requested_by, at: now, subjectId: requestId, after: { reason } })])
         .then(() => { outcome = 'stale'; });
 
-      if (row.kind === 'EXPENSE_DELETE' || row.kind === 'EXPENSE_UPDATE') {
+      if (row.kind === 'EXPENSE_DELETE' || row.kind === 'EXPENSE_UPDATE' || row.kind === 'PARTICIPANT_CHANGE') {
         try {
           const op = `cr-${requestId}`;
           const base = { operationId: op, groupId: row.group_id };
+          // `bound` is re-checked inside each command's own write, so the people it was approved for are the people it changes.
+          const bound = typeof payload.bound === 'string' ? payload.bound : undefined;
           if (row.kind === 'EXPENSE_DELETE') {
-            await deleteExpense(env, row.requested_by, { ...base, expenseId: payload.expenseId, expectedRevision: payload.expectedRevision }, now, '', '', defer, true);
+            await deleteExpense(env, row.requested_by, { ...base, expenseId: payload.expenseId, expectedRevision: payload.expectedRevision }, now, '', '', defer, true, bound);
+          } else if (row.kind === 'EXPENSE_UPDATE') {
+            await updateExpense(env, row.requested_by, { ...base, expectedRevision: payload.expectedRevision, expense: payload.expense }, now, '', '', defer, true, bound);
+          } else if (payload.op === 'add') {
+            await addParticipant(env, row.requested_by, { ...base, ...(payload.participant as object) }, now, '', '', undefined, true, bound);
           } else {
-            await updateExpense(env, row.requested_by, { ...base, expectedRevision: payload.expectedRevision, expense: payload.expense }, now, '', '', defer, true);
+            await updateParticipant(env, row.requested_by, { ...base, ...(payload.participant as object) }, now, '', '', undefined, true, bound);
           }
         } catch (e) {
           if (e instanceof Error && 'code' in e) return stale(String((e as { code: unknown }).code));
@@ -337,6 +357,7 @@ export async function finalizeIfReady(env: Env, requestId: string, now: number, 
       const target = ctx.access.find((a) => a.uid === payload.successorUid);
       const from = payload.fromUid ? ctx.access.find((a) => a.uid === payload.fromUid) : undefined;
       if (!target) return stale('MEMBER_CHANGED');
+      if (row.kind === 'OWNER_TAKEOVER' && now - await ownersLastActive(db, ctx) < OWNER_INACTIVE_MS) return stale('OWNER_ACTIVE');
       if (row.kind === 'OWNER_TRANSFER' && (!from || from.role !== 'owner')) return stale('OWNER_CHANGED');
       const stmts: D1PreparedStatement[] = [
         guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', target.revision, target.revision + 1, [row.group_id, target.uid],
@@ -527,11 +548,24 @@ export async function transferOwnership(env: Env, uid: string, data: unknown, no
     if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A transfer is already waiting.', { requestId: open.request_id });
     const id = crypto.randomUUID();
     const created: NewRequest = { id, kind: 'OWNER_TRANSFER', subjectId: succ.uid, requestedBy: uid, now, voters: [succ.uid],
-      payload: { successorUid: succ.uid, fromUid: uid, threshold: 'all' } };
+      payload: { successorUid: succ.uid, successorName: ctx.participants.find((p) => p.claimed_by_uid === succ.uid)?.display_name ?? null, fromUid: uid, threshold: 'all' } };
     await db.batch([...createRequestStmts(db, req.groupId, created), recordOperation(db, op, begun.requestHash, { revision: 1, doc: id }, now)]);
     return { revision: 1, doc: id };
   });
   return afterCreate(env, stored.doc, uid, now, defer);
+}
+
+// When the owners were last around, on any credential: a phone refresh (devices) or a web session, either of which may
+// belong to the same account. A group whose owners were never seen counts from the day it was created.
+async function ownersLastActive(db: D1Database, ctx: Ctx): Promise<number> {
+  const uids = JSON.stringify(ctx.access.filter((a) => a.role === 'owner').map((o) => o.uid));
+  const row = await db.prepare(`SELECT
+      (SELECT MAX(last_seen_at) FROM devices WHERE uid IN (SELECT value FROM json_each(?1))) AS device,
+      (SELECT MAX(last_seen_at) FROM web_sessions WHERE uid IN (SELECT value FROM json_each(?1))) AS web`).bind(uids).first<{ device: number | null; web: number | null }>();
+  return Math.max(row?.device ?? 0, row?.web ?? 0, ctx.group.created_at);
+}
+async function assertOwnersAbsent(db: D1Database, ctx: Ctx, now: number) {
+  if (now - await ownersLastActive(db, ctx) < OWNER_INACTIVE_MS) throw commandError('failed-precondition', 'NOT_ELIGIBLE', 'The owner was active recently.');
 }
 
 // The owner has been silent for two weeks: the longest-standing member may ask the rest to make them an owner too.
@@ -547,9 +581,7 @@ export async function claimOwnership(env: Env, uid: string, data: unknown, now: 
     if ('replay' in begun) return begun.replay;
     const ctx = await loadCtx(db, req.groupId);
     const owners = ctx.access.filter((a) => a.role === 'owner');
-    const seen = (await db.prepare(`SELECT MAX(last_seen_at) AS t FROM devices WHERE uid IN (SELECT value FROM json_each(?))`)
-      .bind(JSON.stringify(owners.map((o) => o.uid))).first<{ t: number | null }>())?.t ?? 0;
-    if (now - seen < OWNER_INACTIVE_MS) throw commandError('failed-precondition', 'NOT_ELIGIBLE', 'The owner was active recently.');
+    await assertOwnersAbsent(db, ctx, now);
     const senior = ctx.access.filter((a) => a.role === 'editor')[0];
     if (senior?.uid !== uid) throw commandError('permission-denied', 'NOT_ELIGIBLE', 'The longest-standing member goes first.');
     const open = await db.prepare(`SELECT request_id FROM change_requests WHERE group_id = ? AND kind = 'OWNER_TAKEOVER' AND status = 'pending'`)
@@ -558,7 +590,7 @@ export async function claimOwnership(env: Env, uid: string, data: unknown, now: 
     const voters = ctx.access.filter((a) => a.role !== 'owner').map((a) => a.uid).sort();
     const id = crypto.randomUUID();
     const created: NewRequest = { id, kind: 'OWNER_TAKEOVER', subjectId: uid, requestedBy: uid, now, voters,
-      payload: { successorUid: uid, threshold: 'majority' } };
+      payload: { successorUid: uid, successorName: ctx.participants.find((p) => p.claimed_by_uid === uid)?.display_name ?? null, threshold: 'majority' } };
     await db.batch([...createRequestStmts(db, req.groupId, created), recordOperation(db, op, begun.requestHash, { revision: 1, doc: id }, now)]);
     return { revision: 1, doc: id };
   });
@@ -603,12 +635,38 @@ export async function requestExpenseChange(env: Env, uid: string, data: unknown,
     const next = req.expense ? buildDoc(req.groupId, req.expense, { createdByUid: cur.createdByUid, createdAt: cur.createdAt as number },
       { operationId: req.operationId, revision: cur.revision + 1, at: now, uid }) : null;
     const voters = await expenseVoters(db, req.groupId, next ? [cur, next] : [cur], uid);
+    const bound = await expenseBinding(db, req.groupId, next ? [cur, next] : [cur]);
     const id = crypto.randomUUID();
     // Nobody else is affected: no one to ask, so the change is made now by the same path.
     const created: NewRequest = { id, kind: req.kind === 'delete' ? 'EXPENSE_DELETE' : 'EXPENSE_UPDATE', subjectId: req.expenseId, requestedBy: uid, now,
       voters: [...new Set([...voters, uid])].sort(),
       payload: { expenseId: req.expenseId, expectedRevision: req.expectedRevision, ...(req.expense && { expense: req.expense }),
-        summary: { description: cur.description, amountMinor: cur.convertedGroupAmountMinor, expenseDate: cur.expenseDate }, threshold: 'all' } };
+        summary: { description: cur.description, amountMinor: cur.convertedGroupAmountMinor, expenseDate: cur.expenseDate }, review: await expenseReview(db, req.groupId, cur, next), bound, threshold: 'all' } };
+    await db.batch([...createRequestStmts(db, req.groupId, created), recordOperation(db, op, begun.requestHash, { revision: 1, doc: id }, now)]);
+    return { revision: 1, doc: id };
+  });
+  return afterCreate(env, stored.doc, uid, now, defer);
+}
+
+// A join-date, joining-policy or retroactive-addition change that alters saved automatic splits, in a group that asks
+// everyone affected first. Applied by finalizeIfReady through the same commands, which re-check `bound` in their write.
+export async function requestParticipantChange(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer) {
+  const db = env.DB;
+  const req = parse(parseRequestParticipantChange, data);
+  await requireAccess(db, uid, req.groupId, ['owner', 'editor']);
+  const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'requestParticipantChange', request: req };
+  const stored = await withRetry(async () => {
+    await requireAccess(db, uid, req.groupId, ['owner', 'editor']);
+    const begun = await beginOperation<Versioned<string>>(db, op);
+    if ('replay' in begun) return begun.replay;
+    const preview = await previewParticipantChange(db, req.groupId, req.kind, req.participant, uid, now);
+    const open = await db.prepare(`SELECT request_id FROM change_requests WHERE group_id = ? AND subject_id = ? AND status = 'pending'`)
+      .bind(req.groupId, preview.pid).first<{ request_id: string }>();
+    if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { requestId: open.request_id });
+    const id = crypto.randomUUID();
+    const created: NewRequest = { id, kind: 'PARTICIPANT_CHANGE', subjectId: preview.pid, requestedBy: uid, now,
+      voters: [...new Set([...preview.impact.voters, uid])].sort(),
+      payload: { op: req.kind, participant: req.participant, summary: { description: preview.name, changed: preview.impact.changed }, review: preview.impact.review, bound: preview.impact.binding, threshold: 'all' } };
     await db.batch([...createRequestStmts(db, req.groupId, created), recordOperation(db, op, begun.requestHash, { revision: 1, doc: id }, now)]);
     return { revision: 1, doc: id };
   });

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { formatMoney } from '../../../src/domain/money';
 import { cancelRequest, claimOwnership, listRequests, needsMyVote, rememberVotes, respondToRequest, type RequestList, type RequestView } from '../groups/membership';
 import { t } from '../i18n';
+import { reviewLines } from '../../../src/domain/requestReview';
+import { settleHeldReceipts } from '../receipts/upload';
 import { serverMessage } from './ExpenseDialog';
 
 const STATUS: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled', expired: 'Expired', stale: 'No longer applies' };
@@ -15,11 +17,17 @@ export function describe(r: RequestView, nameOf: (uid: string) => string, curren
       const how = p.method === 'TRANSFER' ? t('transferred to others') : p.method === 'WRITE_OFF' ? t('written off') : t('settled up');
       return p.mode === 'leave' ? t('{0} wants to leave. Balance {1} {2}.', [who, money, how]) : t('Remove {0}. Balance {1} {2}.', [who, money, how]);
     }
-    case 'OWNER_TRANSFER': return t('Make {0} the owner.', [nameOf(r.subjectId)]);
-    case 'OWNER_TAKEOVER': return t('{0} asks to become the owner.', [nameOf(r.subjectId)]);
+    case 'OWNER_TRANSFER': return t('Make {0} the owner.', [p.successorName ?? nameOf(r.subjectId)]);
+    case 'OWNER_TAKEOVER': return t('{0} asks to become the owner.', [p.successorName ?? nameOf(r.subjectId)]);
     case 'EXPENSE_DELETE': return t('Delete expense: {0} ({1}).', [p.summary?.description ?? '', p.summary ? formatMoney(p.summary.amountMinor, p.currencyCode ?? currency) : '']);
+    case 'PARTICIPANT_CHANGE': return t('Change when {0} shares costs.', [p.summary?.description ?? '']);
     default: return t('Change expense: {0} ({1}).', [p.summary?.description ?? '', p.summary ? formatMoney(p.summary.amountMinor, p.currencyCode ?? currency) : '']);
   }
+}
+
+function Review({ r, currency }: { r: RequestView; currency: string }) {
+  const lines = reviewLines(r.payload.review, r.kind === 'EXPENSE_DELETE', r.payload.currencyCode ?? currency, t, formatMoney);
+  return lines.length ? <ul className="list review">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul> : null;
 }
 
 /** Requests inbox: what needs my vote, what I started, and recent closed ones. Fetched once when the group opens. */
@@ -31,7 +39,7 @@ export function Requests({ groupId, uid, currency, nameOf, isOwner, refreshKey, 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const load = useCallback(async () => {
-    try { const l = await listRequests(groupId); if (!Array.isArray(l?.requests)) throw new Error('bad shape'); setList(l); rememberVotes(groupId, needsMyVote(l.requests, uid).length); onLoaded?.(l); } catch { setList(null); }
+    try { const l = await listRequests(groupId); if (!Array.isArray(l?.requests)) throw new Error('bad shape'); setList(l); settleHeldReceipts(groupId, l.requests); rememberVotes(groupId, needsMyVote(l.requests, uid).length); onLoaded?.(l); } catch { setList(null); }
   }, [groupId, uid]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load, refreshKey]);
 
@@ -52,15 +60,15 @@ export function Requests({ groupId, uid, currency, nameOf, isOwner, refreshKey, 
       <h3 id="requests-title">{t('Requests')}{mine.length > 0 && <> <span className="badge" aria-label={t('{0} waiting for your vote', [mine.length])}>{mine.length}</span></>}</h3>
       {list.requests.length === 0 && <p>{t('No requests.')}</p>}
       {mine.length > 0 && <ul className="list" aria-label={t('Waiting for your vote')}>{mine.map((r) => (
-        <li key={r.requestId}>{describe(r, nameOf, currency)}{' '}
+        <li key={r.requestId}>{describe(r, nameOf, currency)}<Review r={r} currency={currency} />{' '}
           <button type="button" className="btn" disabled={busy} aria-label={t('Approve: {0}', [describe(r, nameOf, currency)])} onClick={() => void act(() => respondToRequest(r.requestId, true), t('Approved.'))}>{t('Approve')}</button>{' '}
           <button type="button" className="btn secondary" disabled={busy} aria-label={t('Reject: {0}', [describe(r, nameOf, currency)])} onClick={() => void act(() => respondToRequest(r.requestId, false), t('Rejected.'))}>{t('Reject')}</button>
         </li>))}</ul>}
       {started.length > 0 && <ul className="list" aria-label={t('Your requests')}>{started.map((r) => (
-        <li key={r.requestId}>{describe(r, nameOf, currency)} · {votesLine(r)}{' '}
+        <li key={r.requestId}>{describe(r, nameOf, currency)} · {votesLine(r)}<Review r={r} currency={currency} />{' '}
           <button type="button" className="btn secondary" disabled={busy} aria-label={t('Cancel request: {0}', [describe(r, nameOf, currency)])} onClick={() => void act(() => cancelRequest(r.requestId), t('Request cancelled.'))}>{t('Cancel request')}</button>
         </li>))}</ul>}
-      {others.length > 0 && <ul className="list">{others.map((r) => <li key={r.requestId}>{describe(r, nameOf, currency)} · {votesLine(r)}</li>)}</ul>}
+      {others.length > 0 && <ul className="list">{others.map((r) => <li key={r.requestId}>{describe(r, nameOf, currency)} · {votesLine(r)}<Review r={r} currency={currency} /></li>)}</ul>}
       {closed.length > 0 && <details><summary>{t('Recent ({0})', [closed.length])}</summary>
         <ul className="list">{closed.map((r) => <li key={r.requestId}>{describe(r, nameOf, currency)} · {t(STATUS[r.status])}</li>)}</ul></details>}
       {!isOwner && <details><summary>{t('Owner not responding?')}</summary><p>{t('If the owner has been away for 14 days, you can take over this group.')}</p><button type="button" className="btn secondary" disabled={busy} onClick={() => void act(() => claimOwnership(groupId), t('You are now the owner.'))}>{t('Take over as owner')}</button></details>}

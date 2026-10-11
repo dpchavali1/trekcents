@@ -49,3 +49,25 @@ test('requests: approve what needs my vote, cancel what I started', async () => 
   await user.press(await screen.findByTestId('cancel-r2'));
   await waitFor(() => expect(calls).toEqual(['v2RespondToRequest', 'v2CancelRequest']));
 });
+
+test('requests show the proposed expense values, per-person effects and the ownership successor', async () => {
+  const snap = (o: object = {}) => ({ description: 'Lunch', amountMinor: 1000, originalAmountMinor: 1000, originalCurrencyCode: 'INR', rate: '1', payerParticipantId: 'a', expenseDate: '2026-02-01', splitMode: 'AUTO_ELIGIBLE', splitIds: ['a', 'b'], receiptId: null, ...o });
+  const base = { groupId: 'g1', subjectId: 'e', requestedBy: 'u2', status: 'pending', createdAt: 1, expiresAt: 9, resolvedAt: null, votes: [{ uid: 'u1', vote: null }] };
+  const list = {
+    approvalRequired: true,
+    requests: [
+      { ...base, requestId: 'r1', kind: 'EXPENSE_UPDATE', payload: { summary: { description: 'Lunch', amountMinor: 1000, expenseDate: '2026-02-01' }, review: {
+        before: snap(), after: snap({ description: 'Big bill', amountMinor: 100000, originalAmountMinor: 100000, payerParticipantId: 'b' }),
+        names: { a: 'Asha', b: 'Bala' }, effects: [{ participantId: 'a', shareDeltaMinor: 0, balanceDeltaMinor: -99000 }] } } },
+      { ...base, requestId: 'r2', kind: 'OWNER_TRANSFER', subjectId: 'u9', payload: { successorUid: 'u9', successorName: 'Bala' } },
+    ],
+  };
+  const h = await makeApp({ call: async () => list });
+  const requests = { list, error: null, reload: async () => undefined, needsVote: 2, pending: 2 } as any;
+  await render(<RequestsSheet requests={requests} currencyCode="INR" onClose={noop} onChanged={noop} />, { wrapper: h.wrapper });
+  expect(await screen.findByText('Description: Lunch → Big bill')).toBeTruthy();
+  expect(screen.getByText('Amount: ₹10.00 → ₹1,000.00')).toBeTruthy();
+  expect(screen.getByText('Paid by: Asha → Bala')).toBeTruthy();
+  expect(screen.getByText('Asha: share +₹0.00, balance −₹990.00')).toBeTruthy();
+  expect(screen.getByText('Hand over ownership to Bala')).toBeTruthy();
+});

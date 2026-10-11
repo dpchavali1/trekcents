@@ -18,7 +18,23 @@ const listeners = new Set<() => void>();
 const publish = () => { snapshot = [...items.values()]; listeners.forEach((l) => l()); };
 export const subscribeReceipts = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 export const localReceipts = () => snapshot;
-export const clearLocalReceipts = () => { items.clear(); publish(); };
+export const clearLocalReceipts = () => { items.clear(); held.clear(); publish(); };
+
+// Photos sent with an approval request. The bytes wait here (memory only, like the rest) until the approved expense
+// names the receipt; rejection, cancellation, expiry, staleness and sign-out drop them.
+export interface HeldReceipt { groupId: string; expenseId: string; receiptId: string; requestId: string; processed: Processed }
+const held = new Map<string, HeldReceipt>();
+export const heldReceipts = () => [...held.values()];
+export const holdForApproval = (h: HeldReceipt) => { held.set(h.receiptId, h); };
+export function settleHeldReceipts(groupId: string, requests: { requestId: string; status: string; payload?: { expense?: { receiptId?: string } } }[]) {
+  for (const h of [...held.values()]) {
+    if (h.groupId !== groupId) continue;
+    const r = requests.find((x) => x.requestId === h.requestId);
+    if (!r || r.status === 'pending') continue;
+    held.delete(h.receiptId);
+    if (r.status === 'approved' && r.payload?.expense?.receiptId === h.receiptId) void uploadReceipt(h.groupId, h.expenseId, h.receiptId, h.processed);
+  }
+}
 
 /** Capability URLs are fetched without cookies or referrer and never stored, logged or put in the DOM. */
 async function put(url: string, headers: Record<string, string>, blob: Blob): Promise<number> {

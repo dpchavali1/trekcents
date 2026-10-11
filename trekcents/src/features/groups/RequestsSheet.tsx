@@ -8,6 +8,7 @@ import type { RequestList, RequestView } from '../../data/membershipActions';
 import { cloudErrorMessage } from '../../data/session';
 import { formatMoney } from '../../i18n/money';
 import { useAppData } from '../app/AppData';
+import { reviewLines } from '../../domain/requestReview';
 import { requestBuckets } from './membershipModel';
 
 const POLL_MS = 60_000;
@@ -43,23 +44,26 @@ function title(r: RequestView): string {
   const who = (p.participantId && p.names?.[p.participantId]) || tr("a member");
   switch (r.kind) {
     case 'REMOVAL': return p.mode === 'leave' ? rememberMessage("{0} wants to leave", [who]) : rememberMessage("Remove {0}", [who]);
-    case 'OWNER_TRANSFER': return tr("Hand over ownership");
-    case 'OWNER_TAKEOVER': return tr("Take over as owner");
+    case 'OWNER_TRANSFER': return p.successorName ? rememberMessage("Hand over ownership to {0}", [p.successorName]) : tr("Hand over ownership");
+    case 'OWNER_TAKEOVER': return p.successorName ? rememberMessage("{0} asks to take over as owner", [p.successorName]) : tr("Take over as owner");
     case 'EXPENSE_DELETE': return rememberMessage("Delete “{0}”", [p.summary?.description ?? '']);
     case 'EXPENSE_UPDATE': return rememberMessage("Change “{0}”", [p.summary?.description ?? '']);
+    case 'PARTICIPANT_CHANGE': return rememberMessage("Change when {0} shares costs", [p.summary?.description ?? '']);
   }
 }
 
 function detail(r: RequestView, fallbackCode: string): string[] {
   const p = r.payload;
   const money = (m: number) => formatMoney(m, p.currencyCode ?? fallbackCode);
+  const money2 = (m: number, code: string) => formatMoney(m, code);
   const lines: string[] = [];
   if (r.kind === 'REMOVAL' && p.entries) {
     const method = p.method === 'TRANSFER' ? tr("Transfer") : p.method === 'WRITE_OFF' ? tr("Write off") : tr("Settle");
     lines.push(method);
     for (const e of p.entries) lines.push(tr("{0} pays {1} {2}", [p.names?.[e.from] ?? '?', p.names?.[e.to] ?? '?', money(e.amountMinor)]));
   }
-  if (p.summary) lines.push(`${p.summary.description} · ${money(p.summary.amountMinor)}`);
+  lines.push(...reviewLines(p.review, r.kind === 'EXPENSE_DELETE', fallbackCode, tr, money2));
+  if (p.summary && !p.review) lines.push(`${p.summary.description} · ${money(p.summary.amountMinor)}`);
   return lines;
 }
 

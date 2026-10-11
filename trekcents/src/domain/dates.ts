@@ -24,3 +24,9 @@ export function todayIn(timeZone: string, now: Date = new Date()): LocalDate {
   const get = (t: string) => parts.find((p) => p.type === t)!.value;
   return get('year') + '-' + get('month') + '-' + get('day');
 }
+
+// The calendar day after `d`.
+export function nextDay(d: LocalDate): LocalDate {
+  const [y, m, day] = d.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, day + 1)).toISOString().slice(0, 10);
+}

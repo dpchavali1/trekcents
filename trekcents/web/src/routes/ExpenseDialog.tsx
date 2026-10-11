@@ -13,7 +13,7 @@ import { createExpense, deleteExpense, fields, updateExpense } from '../groups/m
 import type { GroupSnapshot } from '../groups/store';
 import { t } from '../i18n';
 import { ReceiptError, processReceipt, receiptProblemMessage, type Processed } from '../receipts/process';
-import { uploadReceipt } from '../receipts/upload';
+import { holdForApproval, uploadReceipt } from '../receipts/upload';
 
 const CURRENCIES = [...PINNED_CURRENCIES, ...allCurrencyCodes().filter((c) => !(PINNED_CURRENCIES as readonly string[]).includes(c))];
 
@@ -96,7 +96,11 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
       const err = e as ApiError;
       if (err?.code === 'APPROVAL_REQUIRED' && expense) {
         // The group asks everyone affected first: send the same change as a request instead.
-        try { await (pendingChange.current ?? (() => Promise.reject(e)))(); op.current = null; onDone(t('Sent for approval. Everyone affected will be asked.')); }
+        try {
+          const sent = await (pendingChange.current ?? (() => Promise.reject(e)))() as { requestId?: string } | null;
+          // The expense does not name this receipt yet: keep the bytes until the approved request does.
+          if (photo && sent?.requestId) holdForApproval({ groupId, expenseId: expense.expenseId, receiptId: photo.receiptId, requestId: sent.requestId, processed: photo.processed });
+          op.current = null; onDone(t('Sent for approval. Everyone affected will be asked.')); }
         catch (e2) { setFailure(serverMessage(e2)); }
         finally { setBusy(false); }
         return;

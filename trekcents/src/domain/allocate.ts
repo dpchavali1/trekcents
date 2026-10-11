@@ -1,5 +1,5 @@
 // Per-expense share allocation with join-date eligibility (spec 4.2, 5.1, 5.3).
-import { compareDates, type LocalDate } from './dates';
+import { compareDates, nextDay, type LocalDate } from './dates';
 
 export type JoiningPolicy = 'PROSPECTIVE' | 'RETROACTIVE';
 export type SplitMode = 'AUTO_ELIGIBLE' | 'EXPLICIT_EQUAL';
@@ -79,6 +79,45 @@ export function payerError(
     return { code: 'PAYER_BEFORE_JOIN', participantId: payer.participantId, effectiveFromDate: from };
   }
   return null;
+}
+
+// The first day a person who stops sharing now (leaves, or is removed) is left out of automatic splits. It is today, or
+// the day after the last saved expense (deleted ones too, they can be restored) that they paid or share, so no saved
+// allocation changes. `alsoDates` protects entries about to be written. Later-dated expenses are the "future".
+export function participationBoundary(
+  personId: string,
+  expenses: readonly Expense[],
+  participants: readonly Participant[],
+  accountingStartDate: LocalDate,
+  today: LocalDate,
+  alsoDates: readonly LocalDate[] = [],
+): LocalDate {
+  let boundary = today;
+  const bump = (d: LocalDate) => { if (compareDates(d, boundary) >= 0) boundary = nextDay(d); };
+  alsoDates.forEach(bump);
+  for (const e of expenses) {
+    if (compareDates(e.expenseDate, boundary) < 0) continue;
+    let involved = e.payerParticipantId === personId;
+    if (!involved) {
+      try { involved = splitParticipantIds(e, participants, accountingStartDate).includes(personId); } catch { /* unreadable: not theirs */ }
+    }
+    if (involved) bump(e.expenseDate);
+  }
+  return boundary;
+}
+
+// The first saved expense whose split differs between two versions of the participants, or null. Used to prove a
+// participation change leaves history alone, and to find what a join-date change touches.
+export function changedAllocations(
+  expenses: readonly Expense[], before: readonly Participant[], after: readonly Participant[], accountingStartDate: LocalDate,
+): { expense: Expense; before: string[] | null; after: string[] | null }[] {
+  const ids = (e: Expense, ps: readonly Participant[]) => {
+    try { return splitParticipantIds(e, ps, accountingStartDate); } catch { return null; }
+  };
+  return expenses.flatMap((expense) => {
+    const [a, b] = [ids(expense, before), ids(expense, after)];
+    return JSON.stringify(a) === JSON.stringify(b) ? [] : [{ expense, before: a, after: b }];
+  });
 }
 
 // Equal split in integer minor units. Leftover units go one each to the
