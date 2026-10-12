@@ -29,7 +29,7 @@ const normalize = (value: string) =>
   value.normalize('NFKC').replace(/[\u00a0\t\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
 
 const cleanAmount = (raw: string): string | null => {
-  let v = raw.replace(/\s/g, '');
+  let v = raw.replace(/\s/g, '').replace(/[.,]+$/, ''); // sentence punctuation, e.g. "Rs.500."
   if (!/^[0-9][0-9,.]*$/.test(v)) return null;
   if (v.includes('.') && v.includes(',')) v = v.replace(/,/g, '');
   else if (v.includes(',')) {
@@ -69,6 +69,11 @@ function amountAndCurrency(text: string): { amountText?: string; currencyCode?: 
     if (amountText) return { amountText, currencyCode: code, confidence: 'HIGH' };
   }
 
+  // "Rs", "Rs." and "Rs.500" are the usual rupee spellings in Indian bank/UPI messages.
+  const rs = /\bRs\.?\s*([0-9][0-9,.]*)/i.exec(text);
+  const rsAmount = rs?.[1] ? cleanAmount(rs[1]) : null;
+  if (rsAmount) return { amountText: rsAmount, currencyCode: 'INR', confidence: 'HIGH' };
+
   // A bare "$" is deliberately not assigned to USD: it could be CAD/AUD/SGD/etc.
   const dollar = /\$\s*([0-9][0-9,.]*)/.exec(text);
   if (dollar?.[1] && cleanAmount(dollar[1])) return { confidence: 'LOW' };
@@ -79,7 +84,7 @@ function amountAndCurrency(text: string): { amountText?: string; currencyCode?: 
 
 function merchantOf(text: string): { merchant?: string; confidence: ShareConfidence } {
   const patterns = [
-    /\b(?:paid|payment(?:\s+of)?)\s+(?:(?:[A-Z]{3})\s*)?[₹€£$]?\s*[0-9][0-9,.]*\s+(?:to|at)\s+([^,.;|]{2,50})/i,
+    /\b(?:paid|payment(?:\s+of)?)\s+(?:(?:Rs\.?|[A-Z]{3})\s*)?[₹€£$]?\s*[0-9][0-9,]*(?:\.\d+)?\s+(?:to|at)\s+([^,.;|]{2,50})/i,
     /\b(?:spent|charged|purchase(?:d)?|transaction)\b[^.]{0,50}?\b(?:at|to)\s+([^,.;|]{2,50})/i,
     /\b(?:paid|payment)\s+(?:to\s+)?([^,.;|]{2,50})/i,
     /\b(?:at|to)\s+([^,.;|]{2,50})/i,

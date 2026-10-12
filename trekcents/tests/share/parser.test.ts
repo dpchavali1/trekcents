@@ -19,6 +19,18 @@ describe('Share to MoniSplit parser', () => {
     expect(c.merchant?.toUpperCase()).toContain('SWIGGY');
   });
 
+  test.each([
+    ['Paid Rs.500 to Ramesh Stores', '500'],
+    ['Paid Rs 1,250.50 to Ramesh Stores.', '1250.50'],
+    ['Rs.500. Paid to Ramesh Stores', '500'],
+    ['Payment of ₹ 500 to Ramesh Stores', '500'],
+  ])('extracts rupee amount from "%s"', (text, amount) => {
+    const c = parseSharedText(text, 'rs');
+    expect(c.amountText).toBe(amount);
+    expect(c.currencyCode).toBe('INR');
+    if (text.includes('Ramesh')) expect(c.merchant).toBe('Ramesh Stores');
+  });
+
   test('does not assume the meaning of a bare dollar symbol', () => {
     const c = parseSharedText('$42.18 charged at COSTCO.', 'c3');
     expect(c.amountText).toBeUndefined();
