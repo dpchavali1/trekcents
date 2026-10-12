@@ -76,7 +76,7 @@ describe('finding 1: leaving keeps existing allocations', () => {
     const { alice, bob, g } = await trip();
     const date = todayIn(TZ);
     await spend(alice, g, auto('today-auto', date));
-    await spend(bob, g, { expenseId: 'repay', ...repaymentFields({ from: 'pB', to: 'pA', amountMinor: 7500, currencyCode: 'INR', date, note: 'Paid', now: Date.now() }) });
+    await spend(alice, g, { expenseId: 'repay', ...repaymentFields({ from: 'pB', to: 'pA', amountMinor: 7500, currencyCode: 'INR', date, note: 'Paid', now: Date.now() }) });
     const before = await totals(g);
     expect(before.pB[1]).toBe(0);
     expect((await call(bob, 'v2LeaveGroup', { groupId: g, operationId: op() })).status).toBe(200);
@@ -87,7 +87,7 @@ describe('finding 1: leaving keeps existing allocations', () => {
     const far = later(10);
     await spend(alice, g, auto('future', far));
     const date = todayIn(TZ);
-    await spend(bob, g, { expenseId: 'repay', ...repaymentFields({ from: 'pB', to: 'pA', amountMinor: 7500, currencyCode: 'INR', date, note: 'Paid', now: Date.now() }) });
+    await spend(alice, g, { expenseId: 'repay', ...repaymentFields({ from: 'pB', to: 'pA', amountMinor: 7500, currencyCode: 'INR', date, note: 'Paid', now: Date.now() }) });
     const before = await totals(g);
     expect((await call(bob, 'v2LeaveGroup', { groupId: g, operationId: op() })).status).toBe(200);
     expect(await totals(g)).toEqual(before);

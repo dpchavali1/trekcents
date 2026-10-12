@@ -56,6 +56,11 @@ export const auditStmt = (db: D1Database, a: AuditEntry, seq: number | null = nu
     .bind(a.groupId, seq, a.type, a.actorUid, a.at, a.subjectId ?? null,
       a.before ? JSON.stringify(a.before) : null, a.after ? JSON.stringify(a.after) : null);
 
+// Lets an approved change request ride in the same batch as the mutation it authorises: `pre` aborts the batch when the
+// request is no longer pending (cancelled, rejected, expired), `post` marks it approved, and `recheck` re-reads the request
+// at the start of every attempt so a retry gives the real answer (REQUEST_CLOSED) instead of looping on the guard.
+export interface Finalize { pre: D1PreparedStatement[]; post: D1PreparedStatement[]; recheck: () => Promise<void> }
+
 export interface ChangeRef { entityType: string; entityId: string; revision: number }
 
 // One `changes` row per touched entity at seq = nextSeq, nextSeq+1, ... then bump the group's counter.

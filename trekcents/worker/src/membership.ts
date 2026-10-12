@@ -13,16 +13,16 @@ import { repaymentFields } from '../../src/domain/repayment';
 import type { AccessDoc, ExpenseDoc } from '../../src/domain/schema';
 import { summarize, type PersonTotals } from '../../src/domain/settle';
 import { OWNER, READ, accessGuard, requireAccess } from './access';
-import { expenseBinding, expenseReview, expenseVoters, participantImpact, votersForParticipants } from './approvals';
+import { createRequestStmts, expenseBinding, expenseReview, expenseVoters, participantImpact, votersForParticipants, type FiledKind, type NewRequest } from './approvals';
 import {
-  auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type ChangeRef, type Versioned,
+  auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type ChangeRef, type Finalize, type Versioned,
 } from './command';
 import { sha256Hex } from './crypto';
 import { accessDoc, participantDoc, type AccessRow, type GroupRow, type ParticipantRow } from './docs';
 import type { Env } from './env';
 import { commandError } from './errors';
 import { addParticipant, previewParticipantChange, updateParticipant } from './groups';
-import { buildDoc, deleteExpense, insertExpenseStmt, snapshot, updateExpense } from './expenses';
+import { buildDoc, createExpense, deleteExpense, insertExpenseStmt, restoreExpense, snapshot, updateExpense } from './expenses';
 import { errorName, log } from './log';
 import { sendPush, uidTokens } from './push';
 
@@ -268,17 +268,6 @@ export async function revokeAccess(env: Env, uid: string, data: unknown, now: nu
 
 // ---------------------------------------------------------------- change requests
 
-interface NewRequest {
-  id: string; kind: RequestKind; subjectId: string | null; requestedBy: string; payload: Payload; voters: string[]; now: number;
-}
-const createRequestStmts = (db: D1Database, groupId: string, r: NewRequest) => [
-  db.prepare(`INSERT INTO change_requests (request_id, group_id, kind, subject_id, requested_by, status, expires_at, payload_json, created_at)
-      VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)`).bind(r.id, groupId, r.kind, r.subjectId, r.requestedBy, r.now + REQUEST_EXPIRY_MS, JSON.stringify(r.payload), r.now),
-  ...r.voters.map((u) => db.prepare('INSERT INTO change_request_votes (request_id, uid, vote, voted_at) VALUES (?, ?, ?, ?)')
-    .bind(r.id, u, u === r.requestedBy ? 'approve' : null, u === r.requestedBy ? r.now : null)),
-  auditStmt(db, { groupId, type: 'REQUEST_CREATED', actorUid: r.requestedBy, at: r.now, subjectId: r.id, after: { kind: r.kind, subjectId: r.subjectId } }),
-];
-
 const isReady = (payload: Payload, votes: VoteRow[]) => {
   const approvals = votes.filter((v) => v.vote === 'approve').length;
   return payload.threshold === 'majority' ? approvals * 2 > votes.length : approvals === votes.length;
@@ -306,27 +295,54 @@ export async function finalizeIfReady(env: Env, requestId: string, now: number, 
         auditStmt(db, { groupId: row!.group_id, type: 'REQUEST_STALE', actorUid: row!.requested_by, at: now, subjectId: requestId, after: { reason } })])
         .then(() => { outcome = 'stale'; });
 
-      if (row.kind === 'EXPENSE_DELETE' || row.kind === 'EXPENSE_UPDATE' || row.kind === 'PARTICIPANT_CHANGE') {
+      const kind = row.kind as FiledKind;
+      if (kind === 'EXPENSE_DELETE' || kind === 'EXPENSE_UPDATE' || kind === 'EXPENSE_CREATE' || kind === 'EXPENSE_RESTORE' || kind === 'PARTICIPANT_CHANGE') {
+        // The mutation, the pending-request guard and the approved status commit in ONE batch (see Finalize), so a request
+        // cancelled, rejected or expired at any point before that batch can never have its mutation applied.
+        const id = row.request_id;
+        const fin: Finalize = {
+          pre: [db.prepare(`UPDATE change_requests SET reminders = CASE WHEN status = 'pending' AND expires_at > ? THEN reminders ELSE NULL END WHERE request_id = ?`).bind(now, id)],
+          post: [markStmt(db, id, 'approved', now),
+            auditStmt(db, { groupId: row.group_id, type: 'REQUEST_APPROVED', actorUid: row.requested_by, at: now, subjectId: id })],
+          recheck: async () => {
+            const cur = await getRequest(db, id);
+            if (!cur || cur.status !== 'pending' || cur.expires_at <= now || !isReady(payload, await getVotes(db, id))) {
+              throw commandError('failed-precondition', 'REQUEST_CLOSED', 'This request is closed.');
+            }
+          },
+        };
         try {
-          const op = `cr-${requestId}`;
+          const op = `cr-${id}`;
           const base = { operationId: op, groupId: row.group_id };
           // `bound` is re-checked inside each command's own write, so the people it was approved for are the people it changes.
           const bound = typeof payload.bound === 'string' ? payload.bound : undefined;
-          if (row.kind === 'EXPENSE_DELETE') {
-            await deleteExpense(env, row.requested_by, { ...base, expenseId: payload.expenseId, expectedRevision: payload.expectedRevision }, now, '', '', defer, true, bound);
-          } else if (row.kind === 'EXPENSE_UPDATE') {
-            await updateExpense(env, row.requested_by, { ...base, expectedRevision: payload.expectedRevision, expense: payload.expense }, now, '', '', defer, true, bound);
+          if (kind === 'EXPENSE_DELETE') {
+            await deleteExpense(env, row.requested_by, { ...base, expenseId: payload.expenseId, expectedRevision: payload.expectedRevision }, now, '', '', defer, true, bound, fin);
+          } else if (kind === 'EXPENSE_UPDATE') {
+            await updateExpense(env, row.requested_by, { ...base, expectedRevision: payload.expectedRevision, expense: payload.expense }, now, '', '', defer, true, bound, fin);
+          } else if (kind === 'EXPENSE_CREATE') {
+            await createExpense(env, row.requested_by, { ...base, expense: payload.expense }, now, '', '', defer, true, bound, fin);
+          } else if (kind === 'EXPENSE_RESTORE') {
+            await restoreExpense(env, row.requested_by, { ...base, expenseId: payload.expenseId, expectedRevision: payload.expectedRevision }, now, '', '', defer, true, bound, fin);
           } else if (payload.op === 'add') {
-            await addParticipant(env, row.requested_by, { ...base, ...(payload.participant as object) }, now, '', '', undefined, true, bound);
+            await addParticipant(env, row.requested_by, { ...base, ...(payload.participant as object) }, now, '', '', undefined, true, bound, fin);
           } else {
-            await updateParticipant(env, row.requested_by, { ...base, ...(payload.participant as object) }, now, '', '', undefined, true, bound);
+            await updateParticipant(env, row.requested_by, { ...base, ...(payload.participant as object) }, now, '', '', undefined, true, bound, fin);
           }
         } catch (e) {
-          if (e instanceof Error && 'code' in e) return stale(String((e as { code: unknown }).code));
+          if (e instanceof Error && 'code' in e) {
+            const code = String((e as { code: unknown }).code);
+            // Closed underneath us (cancelled, rejected, expired): leave the status that closer set.
+            if (code === 'REQUEST_CLOSED') return;
+            return stale(code);
+          }
           throw e;
         }
-        await db.batch([markStmt(db, requestId, 'approved', now),
-          auditStmt(db, { groupId: row.group_id, type: 'REQUEST_APPROVED', actorUid: row.requested_by, at: now, subjectId: requestId })]);
+        // A replayed command (an earlier attempt already applied it) skips the batch above; settle the request now.
+        if ((await getRequest(db, id))?.status === 'pending') {
+          await db.batch([markStmt(db, id, 'approved', now),
+            auditStmt(db, { groupId: row.group_id, type: 'REQUEST_APPROVED', actorUid: row.requested_by, at: now, subjectId: id })]);
+        }
         outcome = 'approved';
         return;
       }
@@ -340,6 +356,12 @@ export async function finalizeIfReady(env: Env, requestId: string, now: number, 
       if (row.kind === 'REMOVAL') {
         const member = ctx.access.find((a) => a.uid === row!.subject_id);
         if (!member || member.linked_participant_id !== payload.participantId) return stale('MEMBER_CHANGED');
+        // Authority and the owner invariant are re-checked against live access, not what was true when this was proposed.
+        const requester = ctx.access.find((a) => a.uid === row!.requested_by);
+        if (member.role === 'owner' || !requester) return stale('OWNER_CHANGED');
+        if (payload.mode === 'remove' && requester.role !== 'owner') return stale('OWNER_CHANGED');
+        if (payload.mode !== 'remove' && requester.uid !== member.uid) return stale('OWNER_CHANGED');
+        if (!ctx.access.some((a) => a.role === 'owner' && a.uid !== member.uid)) return stale('OWNER_CHANGED');
         if (balanceOf(ctx, member.linked_participant_id) !== payload.balanceMinor) return stale('BALANCE_CHANGED');
         const entries = payload.entries as AdjustmentEntry[];
         const live = new Set(ctx.participants.filter((p) => p.left_date == null).map((p) => p.participant_id));
@@ -347,7 +369,8 @@ export async function finalizeIfReady(env: Env, requestId: string, now: number, 
         const dep = await departure(env, ctx, member, { by: row.requested_by, mode: payload.mode as 'leave' | 'remove', now },
           { list: entries, method: payload.method as ResolutionMethod, tagSource: requestId, actor: row.requested_by });
         // The cancel-others statement inside `departure` must not hit this very request, which is marked first.
-        await db.batch([markStmt(db, requestId, 'approved', now), ...dep.stmts, ...finish(db, ctx.group, dep.refs),
+        await db.batch([markStmt(db, requestId, 'approved', now), ...(requester.uid !== member.uid ? [accessGuard(db, row.group_id, requester.uid, requester.revision)] : []),
+          ...dep.stmts, ...finish(db, ctx.group, dep.refs),
           auditStmt(db, { groupId: row.group_id, type: 'REQUEST_APPROVED', actorUid: row.requested_by, at: now, subjectId: requestId })]);
         outcome = 'approved';
         return;
@@ -366,6 +389,10 @@ export async function finalizeIfReady(env: Env, requestId: string, now: number, 
           [row.group_id, from.uid], "role = 'editor', updated_at = ?, updated_by = ?", [now, row.requested_by])] : []),
         auditStmt(db, { groupId: row.group_id, type: 'OWNER_TRANSFERRED', actorUid: row.requested_by, at: now, subjectId: target.uid,
           before: { owner: from?.uid ?? null }, after: { owner: target.uid, kind: row.kind } }),
+        // Ownership changed, so removals filed under the old roles can no longer be trusted: close them (status quo wins).
+        db.prepare(`UPDATE change_requests SET status = 'stale', resolved_at = ? WHERE group_id = ? AND status = 'pending' AND kind = 'REMOVAL'
+            AND (requested_by IN (?, ?) OR subject_id IN (?, ?)) AND request_id != ?`)
+          .bind(now, row.group_id, from?.uid ?? target.uid, target.uid, from?.uid ?? target.uid, target.uid, requestId),
       ];
       await db.batch(approvedStmts(stmts, []));
       outcome = 'approved';
@@ -443,7 +470,7 @@ export async function proposeResolution(env: Env, uid: string, data: unknown, no
   return afterCreate(env, stored.doc, uid, now, defer);
 }
 
-async function afterCreate(env: Env, requestId: string, requester: string, now: number, defer?: Defer) {
+export async function afterCreate(env: Env, requestId: string, requester: string, now: number, defer?: Defer) {
   const db = env.DB;
   const row = (await getRequest(db, requestId))!;
   const others = (await getVotes(db, requestId)).filter((v) => v.uid !== requester && v.vote == null).map((v) => v.uid);

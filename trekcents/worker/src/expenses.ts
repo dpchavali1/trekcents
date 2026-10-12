@@ -6,15 +6,18 @@ import {
 } from '../../src/domain/expenseCommands';
 import type { ExpenseDoc } from '../../src/domain/schema';
 import { WRITE, accessGuard, requireAccess } from './access';
-import { assertBound, assertNoApprovalNeeded, expenseBinding } from './approvals';
 import {
-  auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type Versioned,
+  approvalOn, assertBound, assertNoApprovalNeeded, assertPaymentConfirmed, assertPaymentDeletable, createRequestStmts, expenseBinding, expenseVoters, isRepayment, paymentConfirmers,
+} from './approvals';
+import {
+  auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type Finalize, type Versioned,
 } from './command';
 import { participantDoc, type GroupRow, type ParticipantRow } from './docs';
 import type { Env } from './env';
 import { commandError } from './errors';
 import { errorName, log } from './log';
 import { sendPush, uidTokens } from './push';
+import { afterCreate } from './membership';
 
 type Defer = (p: Promise<unknown>) => void;
 
@@ -102,7 +105,25 @@ export const insertExpenseStmt = (db: D1Database, doc: ExpenseDoc, now: number, 
       revision, created_at, created_by, updated_at, updated_by, client_operation_id) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 1, ?, ?, ?, ?, ?)`)
     .bind(doc.groupId, doc.expenseId, ...cols(doc), JSON.stringify(doc), now, uid, now, uid, operationId);
 
-export async function createExpense(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<ExpenseDoc>> {
+// Files the request that has to be answered before this change can happen, tells the people who must answer, and tells the
+// caller to wait: nothing is written to the ledger until they agree. A retry finds the same open request.
+async function awaitAgreement(env: Env, kind: 'EXPENSE_CREATE' | 'EXPENSE_RESTORE', uid: string, groupId: string, doc: ExpenseDoc, voters: string[],
+  payload: Record<string, unknown>, now: number, defer?: Defer): Promise<never> {
+  const db = env.DB;
+  const open = await db.prepare(`SELECT request_id FROM change_requests WHERE group_id = ? AND subject_id = ? AND kind = ? AND status = 'pending'`)
+    .bind(groupId, doc.expenseId, kind).first<{ request_id: string }>();
+  if (open) throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'Waiting for the others to agree.', { requestId: open.request_id });
+  const id = crypto.randomUUID();
+  await db.batch(createRequestStmts(db, groupId, { id, kind, subjectId: doc.expenseId, requestedBy: uid, now, voters: [...new Set([...voters, uid])].sort(),
+    payload: { ...payload, summary: { description: doc.description, amountMinor: doc.convertedGroupAmountMinor, expenseDate: doc.expenseDate },
+      bound: await expenseBinding(db, groupId, [doc]), threshold: 'all' } }));
+  await afterCreate(env, id, uid, now, defer);
+  throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'Waiting for the others to agree.', { requestId: id });
+}
+
+// A payment claimed by someone other than its receiver is only filed here as a request; the receiver's confirmation (or an
+// approved request, `approved`) is what puts it in the ledger.
+export async function createExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer, approved = false, bound?: string, fin?: Finalize): Promise<Versioned<ExpenseDoc>> {
   const db = env.DB;
   const req = parse(parseCreateExpense, data);
   await requireAccess(db, uid, req.groupId, WRITE);
@@ -118,8 +139,14 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
     const seq = await checkAgainstGroup(db, req.groupId, req.expense);
 
     const doc = buildDoc(req.groupId, req.expense, { createdByUid: uid, createdAt: now }, { operationId: req.operationId, revision: 1, at: now, uid });
+    if (!approved) {
+      const confirmers = await paymentConfirmers(db, req.groupId, doc, uid);
+      if (confirmers.length) await awaitAgreement(env, 'EXPENSE_CREATE', uid, req.groupId, doc, confirmers, { expense: req.expense }, now, defer);
+    } else if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [doc]));
+    await fin?.recheck();
     const result: Versioned<ExpenseDoc> = { revision: 1, doc };
     await db.batch([
+      ...(fin?.pre ?? []),
       accessGuard(db, req.groupId, uid, me.revision),
       db.prepare(`INSERT INTO expenses (group_id, expense_id, payer_participant_id, expense_date, category_id, receipt_id, deleted_at, doc_json,
           revision, created_at, created_by, updated_at, updated_by, client_operation_id) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 1, ?, ?, ?, ?, ?)`)
@@ -128,6 +155,7 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
       auditStmt(db, { groupId: req.groupId, type: 'EXPENSE_CREATED', actorUid: uid, at: now, subjectId: doc.expenseId,
         after: snapshot(doc) }, seq),
       recordOperation(db, op, begun.requestHash, result, now),
+      ...(fin?.post ?? []),
     ]);
     return result;
   });
@@ -135,7 +163,7 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
 
 // Stale revisions are a typed CONFLICT carrying the server version (spec 6.3).
 // `approved` is set only by a change request whose voters all agreed (membership.ts).
-export async function updateExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer, approved = false, bound?: string): Promise<Versioned<ExpenseDoc>> {
+export async function updateExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer, approved = false, bound?: string, fin?: Finalize): Promise<Versioned<ExpenseDoc>> {
   const db = env.DB;
   const req = parse(parseUpdateExpense, data);
   await requireAccess(db, uid, req.groupId, WRITE);
@@ -156,10 +184,14 @@ export async function updateExpense(env: Env, uid: string, data: unknown, now: n
     const next = buildDoc(req.groupId, req.expense, { createdByUid: cur.createdByUid, createdAt: cur.createdAt as number },
       { operationId: req.operationId, revision, at: now, uid });
     // Read after the group's seq above, so a change landing in between fails the batch instead of slipping past this check.
-    if (!approved) await assertNoApprovalNeeded(db, req.groupId, cur, next, uid, now);
-    else if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [cur, next]));
+    if (!approved) {
+      await assertNoApprovalNeeded(db, req.groupId, cur, next, uid, now);
+      await assertPaymentConfirmed(db, req.groupId, cur, next, uid);
+    } else if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [cur, next]));
+    await fin?.recheck();
     const result: Versioned<ExpenseDoc> = { revision, doc: next };
     await db.batch([
+      ...(fin?.pre ?? []),
       accessGuard(db, req.groupId, uid, me.revision),
       guardedBump(db, 'expenses', 'revision', 'group_id = ? AND expense_id = ?', cur.revision, revision, [req.groupId, next.expenseId],
         'payer_participant_id = ?, expense_date = ?, category_id = ?, receipt_id = ?, doc_json = ?, updated_at = ?, updated_by = ?, client_operation_id = ?',
@@ -168,6 +200,7 @@ export async function updateExpense(env: Env, uid: string, data: unknown, now: n
       auditStmt(db, { groupId: req.groupId, type: 'EXPENSE_UPDATED', actorUid: uid, at: now, subjectId: next.expenseId,
         before: snapshot(cur), after: snapshot(next) }, seq),
       recordOperation(db, op, begun.requestHash, result, now),
+      ...(fin?.post ?? []),
     ]);
     await pushAfter(env, req.groupId, uid, next, 'changed', now, defer);
     return result;
@@ -175,7 +208,7 @@ export async function updateExpense(env: Env, uid: string, data: unknown, now: n
 }
 
 // Tombstone, not removal (spec 4.1). Deletion beats edits it hasn't seen, so a stale expectedRevision does not block it.
-export async function deleteExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer, approved = false, bound?: string): Promise<Versioned<ExpenseDoc>> {
+export async function deleteExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer, approved = false, bound?: string, fin?: Finalize): Promise<Versioned<ExpenseDoc>> {
   const db = env.DB;
   const req = parse(parseDeleteExpense, data);
   await requireAccess(db, uid, req.groupId, WRITE);
@@ -195,12 +228,16 @@ export async function deleteExpense(env: Env, uid: string, data: unknown, now: n
     }
     const group = await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(req.groupId).first<{ next_seq: number }>();
     const seq = group!.next_seq;
-    if (!approved) await assertNoApprovalNeeded(db, req.groupId, cur, null, uid, now);
-    else if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [cur]));
+    if (!approved) {
+      await assertPaymentDeletable(db, req.groupId, cur, uid);
+      await assertNoApprovalNeeded(db, req.groupId, cur, null, uid, now);
+    } else if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [cur]));
     const revision = cur.revision + 1;
     const next: ExpenseDoc = { ...cur, deletedAt: now, clientOperationId: req.operationId, revision, updatedAt: now, updatedByUid: uid };
+    await fin?.recheck();
     const result: Versioned<ExpenseDoc> = { revision, doc: next };
     await db.batch([
+      ...(fin?.pre ?? []),
       accessGuard(db, req.groupId, uid, me.revision),
       guardedBump(db, 'expenses', 'revision', 'group_id = ? AND expense_id = ?', cur.revision, revision, [req.groupId, req.expenseId],
         'deleted_at = ?, doc_json = ?, updated_at = ?, updated_by = ?, client_operation_id = ?',
@@ -209,6 +246,7 @@ export async function deleteExpense(env: Env, uid: string, data: unknown, now: n
       auditStmt(db, { groupId: req.groupId, type: 'EXPENSE_DELETED', actorUid: uid, at: now, subjectId: req.expenseId,
         before: snapshot(cur), after: { revision, deletedAt: now, expectedRevision: req.expectedRevision } }, seq),
       recordOperation(db, op, begun.requestHash, result, now),
+      ...(fin?.post ?? []),
     ]);
     await pushAfter(env, req.groupId, uid, next, 'deleted', now, defer);
     return result;
@@ -217,7 +255,7 @@ export async function deleteExpense(env: Env, uid: string, data: unknown, now: n
 
 // Undoes a delete from history. It must still fit the group as it is now (payer's join date, category not
 // archived); a photo that was purged after the delete is dropped rather than left dangling.
-export async function restoreExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer): Promise<Versioned<ExpenseDoc>> {
+export async function restoreExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer, approved = false, bound?: string, fin?: Finalize): Promise<Versioned<ExpenseDoc>> {
   const db = env.DB;
   const req = parse(parseDeleteExpense, data);
   await requireAccess(db, uid, req.groupId, WRITE);
@@ -244,8 +282,17 @@ export async function restoreExpense(env: Env, uid: string, data: unknown, now: 
 
     const revision = cur.revision + 1;
     const next: ExpenseDoc = { ...restored, deletedAt: null, clientOperationId: req.operationId, revision, updatedAt: now, updatedByUid: uid };
+    // Putting an expense back brings other people's debts back, so it needs the same agreement as deleting it did (no creator
+    // grace: undoing a deletion they agreed to is not undoing your own mistake), and a payment needs its receiver again.
+    if (!approved) {
+      const voters = isRepayment(next) ? await paymentConfirmers(db, req.groupId, next, uid)
+        : (await approvalOn(db, req.groupId)) ? await expenseVoters(db, req.groupId, [next], uid) : [];
+      if (voters.length) await awaitAgreement(env, 'EXPENSE_RESTORE', uid, req.groupId, next, voters, { expenseId: req.expenseId, expectedRevision: req.expectedRevision }, now, defer);
+    } else if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [next]));
+    await fin?.recheck();
     const result: Versioned<ExpenseDoc> = { revision, doc: next };
     await db.batch([
+      ...(fin?.pre ?? []),
       accessGuard(db, req.groupId, uid, me.revision),
       guardedBump(db, 'expenses', 'revision', 'group_id = ? AND expense_id = ?', cur.revision, revision, [req.groupId, req.expenseId],
         'deleted_at = NULL, receipt_id = ?, doc_json = ?, updated_at = ?, updated_by = ?, client_operation_id = ?',
@@ -254,6 +301,7 @@ export async function restoreExpense(env: Env, uid: string, data: unknown, now: 
       auditStmt(db, { groupId: req.groupId, type: 'EXPENSE_RESTORED', actorUid: uid, at: now, subjectId: req.expenseId,
         before: { revision: cur.revision, deletedAt: cur.deletedAt }, after: snapshot(next) }, seq),
       recordOperation(db, op, begun.requestHash, result, now),
+      ...(fin?.post ?? []),
     ]);
     await pushAfter(env, req.groupId, uid, next, 'restored', now, defer);
     return result;

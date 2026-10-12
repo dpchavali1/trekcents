@@ -1,4 +1,6 @@
-import { changeStmts, guardedBump, type ChangeRef } from '../command';
+import { participantBalance } from '../approvals';
+import { auditStmt, changeStmts, guardedBump, type ChangeRef } from '../command';
+import { commandError } from '../errors';
 
 // Folding one identity (`from`, retired) into another (`to`, kept). Where both belong to a group, `to`'s own membership
 // wins and `from`'s is dropped; elsewhere `from`'s membership, claims and pending votes move to `to`.
@@ -24,9 +26,30 @@ export async function mergeIdentityStatements(db: D1Database, from: string, to: 
     .all<{ group_id: string; participant_id: string; revision: number }>()).results;
   const accessRows = (await db.prepare('SELECT group_id, revision FROM access WHERE uid = ?').bind(from).all<{ group_id: string; revision: number }>()).results;
   const sharedList = JSON.stringify([...shared]);
+
+  // In a group both identities belong to, `from`'s membership is dropped. Never let that abandon an obligation or the group's
+  // last owner: a claimed person with a balance blocks the merge (settle first, as for any other departure), and an owner
+  // being folded into a non-owner hands the ownership to the identity that stays.
+  const keepOwner: D1PreparedStatement[] = [];
+  for (const groupId of shared) {
+    type Held = { role: string; revision: number; revoked_at: number | null };
+    const held = (uid: string) => db.prepare('SELECT role, revision, revoked_at FROM access WHERE group_id = ? AND uid = ?').bind(groupId, uid).first<Held>();
+    const [mine, kept] = [await held(from), await held(to)];
+    if (mine && mine.revoked_at == null) {
+      for (const c of claimed.filter((x) => x.group_id === groupId)) {
+        const balanceMinor = await participantBalance(db, groupId, c.participant_id);
+        if (balanceMinor !== 0) throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle the balance in a shared group before merging accounts.', { balanceMinor });
+      }
+    }
+    if (mine?.revoked_at == null && mine?.role === 'owner' && kept && kept.role !== 'owner') {
+      if (kept.revoked_at != null) throw commandError('failed-precondition', 'OWNER_MUST_TRANSFER', 'Hand the group to someone else first.');
+      keepOwner.push(guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', kept.revision, kept.revision + 1, [groupId, to], "role = 'owner', updated_at = ?, updated_by = ?", [now, to]),
+        auditStmt(db, { groupId, type: 'OWNER_TRANSFERRED', actorUid: to, at: now, subjectId: to, before: { owner: from }, after: { owner: to, kind: 'ACCOUNT_MERGE' } }));
+    }
+  }
   const inShared = 'group_id IN (SELECT value FROM json_each(?2))';
 
-  const stmts: D1PreparedStatement[] = [];
+  const stmts: D1PreparedStatement[] = [...keepOwner];
   // 1. Close requests that name `from` in a group `to` is already in (audit rows first, while they are still pending).
   stmts.push(
     db.prepare(`INSERT INTO audit (group_id, seq, type, actor_uid, at, subject_id, before_json, after_json)

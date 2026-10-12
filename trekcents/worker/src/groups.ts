@@ -10,7 +10,7 @@ import type { AccessDoc, GroupDoc, ParticipantDoc } from '../../src/domain/schem
 import { OWNER, READ, WRITE, accessGuard, requireAccess } from './access';
 import { approvalOn, assertBound, participantBalance, participantImpact } from './approvals';
 import {
-  RATES, auditStmt, beginOperation, changeStmts, consumeRate, guardedBump, parse, recordOperation, withRetry, type Versioned,
+  RATES, auditStmt, beginOperation, changeStmts, consumeRate, guardedBump, parse, recordOperation, withRetry, type Finalize, type Versioned,
 } from './command';
 import { accessDoc, groupDoc, participantDoc, type AccessRow, type GroupRow, type ParticipantRow } from './docs';
 import type { Env } from './env';
@@ -82,7 +82,7 @@ const newRow = (groupId: string, req: { participantId: string; displayName: stri
   revision: 1, updated_at: now, updated_by: uid,
 });
 
-export async function addParticipant(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', _defer?: unknown, approved = false, bound?: string): Promise<Versioned<ParticipantDoc>> {
+export async function addParticipant(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', _defer?: unknown, approved = false, bound?: string, fin?: Finalize): Promise<Versioned<ParticipantDoc>> {
   const db = env.DB;
   const req = parse(parseAddParticipant, data);
   await requireAccess(db, uid, req.groupId, WRITE);
@@ -105,8 +105,10 @@ export async function addParticipant(env: Env, uid: string, data: unknown, now: 
     const row = newRow(req.groupId, req, eff, uid, now);
     const everyone = (await db.prepare('SELECT * FROM participants WHERE group_id = ?').bind(req.groupId).all<ParticipantRow>()).results;
     await assertParticipantChangeAllowed(db, req.groupId, [...everyone, row], uid, req.participantId, approved, bound);
+    await fin?.recheck();
     const result: Versioned<ParticipantDoc> = { revision: 1, doc: participantDoc(row) };
     await db.batch([
+      ...(fin?.pre ?? []),
       accessGuard(db, req.groupId, uid, me.revision),
       db.prepare(`INSERT INTO participants (group_id, participant_id, display_name, effective_from, joining_policy, is_active, claimed_by_uid,
           added_at, added_by, revision, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, 1, NULL, ?, ?, 1, ?, ?)`)
@@ -115,13 +117,14 @@ export async function addParticipant(env: Env, uid: string, data: unknown, now: 
       auditStmt(db, { groupId: req.groupId, type: 'PARTICIPANT_ADDED', actorUid: uid, at: now, subjectId: req.participantId,
         after: { joiningPolicy: req.joiningPolicy, effectiveFromDate: eff } }, group.next_seq),
       recordOperation(db, op, begun.requestHash, result, now),
+      ...(fin?.post ?? []),
     ]);
     return result;
   });
 }
 
 // Rename, or change when automatic sharing starts. Explicit splits are stored per expense, so they are untouched.
-export async function updateParticipant(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', _defer?: unknown, approved = false, bound?: string): Promise<Versioned<ParticipantDoc>> {
+export async function updateParticipant(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', _defer?: unknown, approved = false, bound?: string, fin?: Finalize): Promise<Versioned<ParticipantDoc>> {
   const db = env.DB;
   const req = parse(parseUpdateParticipant, data);
   await requireAccess(db, uid, req.groupId, WRITE);
@@ -178,6 +181,7 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
       }
     }
     const next: ParticipantRow = { ...cur, display_name: name, joining_policy: policy, effective_from: eff, is_active: active, left_date: left, revision, updated_at: now, updated_by: uid };
+    await fin?.recheck();
     const result: Versioned<ParticipantDoc> = { revision, doc: participantDoc(next) };
     const audits = [];
     if (name !== cur.display_name) {
@@ -194,6 +198,7 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
         before: { isActive: true }, after: { isActive: false } }, group.next_seq));
     }
     await db.batch([
+      ...(fin?.pre ?? []),
       accessGuard(db, req.groupId, uid, me.revision),
       guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', cur.revision, revision,
         [req.groupId, req.participantId], 'display_name = ?, joining_policy = ?, effective_from = ?, is_active = ?, left_date = ?, updated_at = ?, updated_by = ?',
@@ -201,6 +206,7 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
       ...changeStmts(db, req.groupId, group.next_seq, [{ entityType: 'participant', entityId: req.participantId, revision }]),
       ...audits,
       recordOperation(db, op, begun.requestHash, result, now),
+      ...(fin?.post ?? []),
     ]);
     return result;
   });
@@ -247,11 +253,12 @@ type Op = Parameters<typeof beginOperation>[1];
 // Links `me` (a live access row) to one person, or unlinks (null), clearing any pending claim. Shared by "this is
 // me", the owner's assign/unlink and the owner approving a claim; `actor` is who did it.
 async function applyLink(db: D1Database, op: Op, requestHash: string, me: AccessRow, participantId: string | null, actor: string, now: number,
-  audit: string, groupId: string): Promise<Versioned<AccessDoc>> {
+  audit: string, groupId: string, actorGuard: D1PreparedStatement[] = []): Promise<Versioned<AccessDoc>> {
   const from = me.linked_participant_id;
   if (from === participantId && me.pending_participant_id == null) {
     const same = { revision: me.revision, doc: accessDoc(me) };
-    await recordOperation(db, op, requestHash, same, now).run();
+    // Even a no-op is recorded only if the acting owner still holds the access that authorised it.
+    await db.batch([...actorGuard, recordOperation(db, op, requestHash, same, now)]);
     return same;
   }
   const target = participantId === null ? null : await personRow(db, groupId, participantId);
@@ -275,6 +282,7 @@ async function applyLink(db: D1Database, op: Op, requestHash: string, me: Access
   // Only drop the account's own claim on the old person; a takeover may already have moved it to someone else.
   const touched = [...(old && old.participant_id !== target?.participant_id && old.claimed_by_uid === me.uid ? [old] : []), ...(target ? [target] : [])];
   await db.batch([
+    ...actorGuard,
     guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', me.revision, revision, [groupId, me.uid],
       'linked_participant_id = ?, pending_participant_id = NULL, updated_at = ?, updated_by = ?', [participantId, now, actor]),
     ...touched.map((p) => claim(p, p === target ? me.uid : null)),
@@ -333,12 +341,13 @@ export async function setLink(env: Env, uid: string, data: unknown, now: number)
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'setLink', request: req };
 
   return withRetry(async () => {
-    await requireAccess(db, uid, req.groupId, OWNER);
+    // The owner access this read is asserted again inside the write: a demotion or revocation in between aborts it.
+    const owner = await requireAccess(db, uid, req.groupId, OWNER);
     const begun = await beginOperation<Versioned<AccessDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
     const member = await accessRow(db, req.groupId, req.targetUid);
     if (!member || member.revoked_at != null) throw commandError('not-found', 'INVALID_ARGUMENT', 'Not a member.');
-    return applyLink(db, op, begun.requestHash, member, req.participantId, uid, now, 'ACCESS_LINKED', req.groupId);
+    return applyLink(db, op, begun.requestHash, member, req.participantId, uid, now, 'ACCESS_LINKED', req.groupId, [accessGuard(db, req.groupId, uid, owner.revision)]);
   });
 }
 
@@ -350,17 +359,19 @@ export async function resolveClaim(env: Env, uid: string, data: unknown, now: nu
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'resolveClaim', request: req };
 
   return withRetry(async () => {
-    await requireAccess(db, uid, req.groupId, OWNER);
+    const owner = await requireAccess(db, uid, req.groupId, OWNER);
+    const guard = [accessGuard(db, req.groupId, uid, owner.revision)];
     const begun = await beginOperation<Versioned<AccessDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
     const member = await accessRow(db, req.groupId, req.targetUid);
     if (!member || member.revoked_at != null) throw commandError('not-found', 'INVALID_ARGUMENT', 'Not a member.');
     const pending = member.pending_participant_id;
     if (pending == null) throw commandError('failed-precondition', 'CONFLICT', 'No claim is waiting.');
-    if (req.approve) return applyLink(db, op, begun.requestHash, member, pending, uid, now, 'CLAIM_APPROVED', req.groupId);
+    if (req.approve) return applyLink(db, op, begun.requestHash, member, pending, uid, now, 'CLAIM_APPROVED', req.groupId, guard);
     const revision = member.revision + 1;
     const result: Versioned<AccessDoc> = { revision, doc: accessDoc({ ...member, pending_participant_id: null, revision, updated_at: now, updated_by: uid }) };
     await db.batch([
+      ...guard,
       guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', member.revision, revision, [req.groupId, req.targetUid],
         'pending_participant_id = NULL, updated_at = ?, updated_by = ?', [now, uid]),
       auditStmt(db, { groupId: req.groupId, type: 'CLAIM_REJECTED', actorUid: uid, at: now, subjectId: req.targetUid, before: { participantId: pending } }),
