@@ -1,6 +1,6 @@
 import * as Sharing from 'expo-sharing';
 import { router } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { File } from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -50,8 +50,9 @@ export function ShareImportScreen() {
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [review, setReview] = useState(false);
   const [receipt, setReceipt] = useState<LocalReceipt | null>(null);
-  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptBusy, setReceiptBusy] = useState(input.kind === 'image');
   const [receiptProblem, setReceiptProblem] = useState<string | null>(null);
+  const receiptStarted = useRef(false);
 
   const cards = useLive(async (a) => (a.uid ? a.groups.homeCards(a.uid) : Promise.resolve([])), []);
   const writable = useMemo(
@@ -59,52 +60,47 @@ export function ShareImportScreen() {
     [cards.value],
   );
 
-  useEffect(() => {
-    if (!selectedGroupId && writable.length === 1) setSelectedGroupId(writable[0].groupId);
-  }, [selectedGroupId, writable]);
+  const effectiveGroupId = selectedGroupId ?? (writable.length === 1 ? writable[0].groupId : null);
 
   const selected = useLive(
     async (a) => {
-      if (!a.uid || !selectedGroupId) return null;
-      const detail = await a.groups.groupDetail(a.uid, selectedGroupId);
+      if (!a.uid || !effectiveGroupId) return null;
+      const detail = await a.groups.groupDetail(a.uid, effectiveGroupId);
       if (!detail || detail.revoked || detail.role === 'viewer') return null;
       const [expenses, lastPayer, categoryContext] = await Promise.all([
-        a.repo.listExpenses(a.uid, selectedGroupId),
-        a.groups.lastPayer(a.uid, selectedGroupId),
-        a.repo.categoryContext(a.uid, selectedGroupId),
+        a.repo.listExpenses(a.uid, effectiveGroupId),
+        a.groups.lastPayer(a.uid, effectiveGroupId),
+        a.repo.categoryContext(a.uid, effectiveGroupId),
       ]);
       return { detail, expenses, lastPayer, categoryContext };
     },
-    [selectedGroupId],
+    [effectiveGroupId],
   );
 
   useEffect(() => {
-    if (input.kind !== 'image' || receipt || receiptBusy || receiptProblem) return;
+    if (input.kind !== 'image' || receiptStarted.current) return;
+    receiptStarted.current = true;
     let live = true;
-    setReceiptBusy(true);
-    try {
-      const shared = new File(input.uri);
-      if (shared.size > MAX_SHARED_IMAGE_INPUT_BYTES) {
-        setReceiptProblem(tr("This image is too large to use. Try a smaller screenshot or photo."));
-        setReceiptBusy(false);
-        return;
+    void Promise.resolve().then(async () => {
+      try {
+        const shared = new File(input.uri);
+        if (shared.size > MAX_SHARED_IMAGE_INPUT_BYTES) {
+          if (live) setReceiptProblem(tr("This image is too large to use. Try a smaller screenshot or photo."));
+          return;
+        }
+        const prepared = await prepareReceipt(input.uri, app.deps.uuid());
+        if (live) setReceipt(prepared);
+        else await nativeReceiptFiles.remove(prepared.localUri).catch(() => undefined);
+      } catch {
+        if (live) setReceiptProblem(tr("Couldn't read that photo. Try another."));
+      } finally {
+        if (live) setReceiptBusy(false);
       }
-    } catch {
-      setReceiptProblem(tr("Couldn't read that photo. Try another."));
-      setReceiptBusy(false);
-      return;
-    }
-    prepareReceipt(input.uri, app.deps.uuid())
-      .then(async (r) => {
-        if (live) setReceipt(r);
-        else await nativeReceiptFiles.remove(r.localUri).catch(() => undefined);
-      })
-      .catch(() => live && setReceiptProblem(tr("Couldn't read that photo. Try another.")))
-      .finally(() => live && setReceiptBusy(false));
+    });
     return () => {
       live = false;
     };
-  }, [app.deps, input, receipt, receiptBusy, receiptProblem]);
+  }, [app.deps, input]);
 
   const clearAndGoHome = async () => {
     if (receipt) await nativeReceiptFiles.remove(receipt.localUri).catch(() => undefined);
@@ -134,7 +130,7 @@ export function ShareImportScreen() {
   const ctx: EntryContext | null =
     d && group
       ? {
-          groupId: selectedGroupId!,
+          groupId: effectiveGroupId!,
           currencyCode: group.groupCurrencyCode,
           accountingStartDate: group.accountingStartDate,
           participants: detail!.participants,
@@ -151,20 +147,19 @@ export function ShareImportScreen() {
       }
     : undefined;
 
-  const duplicate = useMemo(() => {
-    if (!d) return false;
-    const toMinor = (amountText: string, currencyCode: string) => {
-      const parsed = parseAmountToMinor(amountText, currencyCode);
-      return parsed.ok ? parsed.value : null;
-    };
-    return d.expenses
-      .filter((v: ExpenseView) => !v.deleted)
-      .some((v: ExpenseView) => likelyDuplicate(candidate, v.expense, toMinor));
-  }, [candidate, d]);
+  const toMinor = (amountText: string, currencyCode: string) => {
+    const parsed = parseAmountToMinor(amountText, currencyCode);
+    return parsed.ok ? parsed.value : null;
+  };
+  const duplicate = d
+    ? d.expenses
+        .filter((v: ExpenseView) => !v.deleted)
+        .some((v: ExpenseView) => likelyDuplicate(candidate, v.expense, toMinor))
+    : false;
 
   const finishSaved = () => {
     Sharing.clearSharedPayloads();
-    if (selectedGroupId) router.replace({ pathname: '/group/[id]', params: { id: selectedGroupId } });
+    if (effectiveGroupId) router.replace({ pathname: '/group/[id]', params: { id: effectiveGroupId } });
     else router.replace('/');
   };
 
@@ -172,7 +167,7 @@ export function ShareImportScreen() {
     return (
       <View style={{ flex: 1, backgroundColor: t.bg }}>
         <EntryCard
-          key={selectedGroupId ?? 'share'}
+          key={effectiveGroupId ?? 'share'}
           ctx={ctx}
           payers={active}
           expenses={d.expenses}
@@ -234,7 +229,7 @@ export function ShareImportScreen() {
         <Button
           key={card.groupId}
           title={card.archived ? tr("{0} (archived)", [card.name]) : card.name}
-          tone={selectedGroupId === card.groupId ? 'primary' : 'secondary'}
+          tone={effectiveGroupId === card.groupId ? 'primary' : 'secondary'}
           onPress={() => {
             setSelectedGroupId(card.groupId);
             setReview(false);
@@ -243,9 +238,9 @@ export function ShareImportScreen() {
         />
       ))}
 
-      {selectedGroupId && selected.value === undefined && !selected.error ? <ActivityIndicator color={t.accent} /> : null}
+      {effectiveGroupId && selected.value === undefined && !selected.error ? <ActivityIndicator color={t.accent} /> : null}
       {selected.error ? <Notice tone="bad">{tr("Couldn't open that group. Try another.")}</Notice> : null}
-      {selectedGroupId && selected.value === null ? <Notice tone="warn">{tr("This group can no longer accept changes from this account.")}</Notice> : null}
+      {effectiveGroupId && selected.value === null ? <Notice tone="warn">{tr("This group can no longer accept changes from this account.")}</Notice> : null}
 
       <Button
         title={tr("Review expense")}
