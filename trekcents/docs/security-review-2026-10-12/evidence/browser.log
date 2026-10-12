@@ -1,0 +1,38 @@
+
+> e2e
+> vite build --configLoader runner && playwright test --project=chromium
+
+vite v8.3.4 building client environment for production...
+transforming...
+✓ 82 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                         0.51 kB │ gzip:   0.30 kB
+dist/assets/index-BRfTr1ZQ.css         14.50 kB │ gzip:   4.05 kB
+dist/assets/RecoverPhone-UEgObd45.js    1.63 kB │ gzip:   0.84 kB
+dist/assets/LinkPhone-CAz6lDQ7.js       1.82 kB │ gzip:   0.95 kB
+dist/assets/SignIn-CMWGTKKj.js          2.98 kB │ gzip:   1.32 kB
+dist/assets/Join-DpmQgH4R.js            5.43 kB │ gzip:   1.91 kB
+dist/assets/Help-oIC53_xX.js           38.28 kB │ gzip:  10.06 kB
+dist/assets/Group-CN_Sx7ov.js          44.15 kB │ gzip:  12.21 kB
+dist/assets/i18n-BLH6uApC.js          235.33 kB │ gzip:  50.13 kB
+dist/assets/index-Esb62Dm0.js         330.83 kB │ gzip: 106.77 kB
+
+✓ built in 173ms
+[2m[WebServer] [22m(node:96307) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+[2m[WebServer] [22m(node:96356) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 4 tests using 1 worker
+
+(node:96393) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:96393) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [chromium] › e2e/layout-a11y.spec.ts:21:3 › 320px, light: no horizontal scroll and no serious axe violations on every main screen (1.9s)
+  ✓  2 [chromium] › e2e/layout-a11y.spec.ts:21:3 › 320px, dark: no horizontal scroll and no serious axe violations on every main screen (1.7s)
+  ✓  3 [chromium] › e2e/two-browser.spec.ts:44:1 › two people, one group: join, edit, conflict, revoke (5.1s)
+  ✓  4 [chromium] › e2e/two-browser.spec.ts:183:1 › sign out, then Back does not restore the private page (352ms)
+
+  4 passed (12.7s)

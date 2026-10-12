@@ -1,0 +1,13 @@
+Source map from fresh Android export at HEAD 27c1862.
+/private/tmp/monisplit-security-bundle/_expo/static/js/android/entry-858410e721300e6a5c46ea94d58e8b9d.js.map
+
+/node_modules/expo-router/build/react-navigation/core/getPathFromState.js
+/node_modules/query-string/index.js
+/node_modules/decode-uri-component/index.js
+/node_modules/expo-router/build/react-navigation/core/getStateFromPath.js
+/node_modules/expo-router/build/fork/getPathFromState-forks.js
+/node_modules/expo-router/build/fork/getStateFromPath-forks.js
+/node_modules/expo-router/build/fork/getPathFromState.js
+/node_modules/expo-router/build/fork/getStateFromPath.js
+
+Expo Router selects its forked getStateFromPath via getLinkingConfig.js. The fork uses parseUrlUsingCustomBase(path).searchParams, not query-string.parse. The bundled default React Navigation parser calls query-string.parse, but an active app path to this default parser has not been demonstrated. Module inclusion does not itself prove exploitability.

@@ -1,0 +1,57 @@
+// Diagnostic reproductions: these assert the observed gap, not the desired secure behavior.
+import { makeApp } from './testApp';
+import React from 'react';
+import { Text } from 'react-native';
+import { render, screen, waitFor } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as LocalAuthentication from 'expo-local-authentication';
+import { Sheet } from '../../src/components/Sheet';
+import { AppLockGate } from '../../src/security/AppLockGate';
+import { ShareSnapshotSync } from '../../src/features/sharing/ShareSnapshotSync';
+import type { ShareBridge } from '../../src/data/shareInbox';
+
+jest.mock('expo-local-authentication', () => ({
+  SecurityLevel: { NONE: 0, SECRET: 1, BIOMETRIC_STRONG: 3 },
+  getEnrolledLevelAsync: jest.fn(async () => 3),
+  authenticateAsync: jest.fn(async () => ({ success: false })),
+}));
+const mockBridge = jest.fn<ShareBridge | null, []>();
+jest.mock('../../src/data/shareBridge', () => ({ getShareBridge: () => mockBridge() }));
+
+beforeEach(async () => {
+  await AsyncStorage.clear();
+  await AsyncStorage.setItem('trekcents.appLock.v1', '1');
+  mockBridge.mockReturnValue(null);
+  (LocalAuthentication.authenticateAsync as jest.Mock).mockClear();
+});
+
+test('private native Modal stays visible while the app lock cover is up', async () => {
+  const h = await makeApp();
+  const r = await render(<h.wrapper><AppLockGate><Sheet visible title="Private expense" onClose={() => undefined}><Text>Private receipt data</Text></Sheet></AppLockGate></h.wrapper>);
+  await waitFor(() => expect(LocalAuthentication.authenticateAsync).toHaveBeenCalled());
+  expect(screen.getByTestId('lock-screen')).toBeTruthy();
+  const nodes: { type: string; props: Record<string, unknown>; children?: unknown[] }[] = [];
+  const collect = (node: unknown) => {
+    if (!node || typeof node !== 'object') return;
+    const n = node as (typeof nodes)[number];
+    nodes.push(n);
+    n.children?.forEach(collect);
+  };
+  collect(r.toJSON());
+  const modal = nodes.find((n) => /Modal/.test(n.type));
+  expect(modal).toBeDefined();
+  expect(modal!.props.visible).toBe(true);
+  h.db.kill();
+});
+
+test('share extension snapshot publishes private group metadata while app stays locked', async () => {
+  const published: string[] = [];
+  mockBridge.mockReturnValue({ publishSnapshot: async (j) => { published.push(j); }, clearSnapshot: async () => undefined,
+    clearAll: async () => undefined, listPending: async () => [], copyAttachment: async () => false, deletePending: async () => undefined });
+  const h = await makeApp();
+  await render(<h.wrapper><AppLockGate><ShareSnapshotSync /></AppLockGate></h.wrapper>);
+  await waitFor(() => expect(published).toHaveLength(1));
+  expect(screen.getByTestId('lock-screen')).toBeTruthy();
+  expect(JSON.parse(published[0]).groups[0].name).toBe('Trip');
+  h.db.kill();
+});

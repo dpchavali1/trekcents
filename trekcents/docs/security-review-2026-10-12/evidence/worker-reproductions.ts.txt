@@ -1,0 +1,200 @@
+// Diagnostic reproductions for the 2026-10-12 security review. Assertions demonstrate insecure behavior; they are not fix regressions.
+import { env, SELF } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+
+let n = Math.floor(Math.random() * 1e7);
+const next = () => ++n;
+interface User { uid: string; token: string; ip: string }
+async function user(): Promise<User> {
+  const ip = `10.${(next() >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`;
+  const r = await SELF.fetch('https://api.test/v1/auth/register', { method: 'POST', headers: { 'CF-Connecting-IP': ip }, body: '{}' });
+  const d = ((await r.json()) as any).data;
+  return { uid: d.uid, token: d.accessToken, ip };
+}
+interface Res { status: number; data?: any; code?: string; details?: any }
+async function call(u: User, name: string, body: unknown): Promise<Res> {
+  const r = await SELF.fetch(`https://api.test/v1/call/${name}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${u.token}`, 'CF-Connecting-IP': u.ip }, body: JSON.stringify(body),
+  });
+  const j = (await r.json()) as any;
+  return { status: r.status, data: j.data, code: j.error?.details?.code, details: j.error?.details };
+}
+const op = () => `op-${next()}`;
+const one = async (sql: string, ...b: unknown[]) => await env.DB.prepare(sql).bind(...b).first<any>();
+const all = async (sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).bind(...b).all<any>()).results;
+
+// Alice (owner, pA), Bob (pB) and Carol (pC) are signed in; Dora (pD) is a placeholder nobody holds.
+async function trip() {
+  const alice = await user(); const g = `mem-${next()}`;
+  const r = await call(alice, 'v2CreateGroup', {
+    operationId: op(), groupId: g, name: 'Goa', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-01-01',
+    participants: [{ participantId: 'pA', displayName: 'Asha' }, { participantId: 'pB', displayName: 'Bala' }, { participantId: 'pC', displayName: 'Chitra' }, { participantId: 'pD', displayName: 'Dev' }],
+    creatorParticipantId: 'pA',
+  });
+  expect(r.status).toBe(200);
+  const member = async (pid: string) => {
+    const u = await user();
+    const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
+    expect((await call(u, 'v2RedeemInvite', { token: inv.data.token })).status).toBe(200);
+    expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: u.uid, participantId: pid })).status).toBe(200);
+    return u;
+  };
+  return { alice, g, bob: await member('pB'), carol: await member('pC') };
+}
+const exp = (id: string, more: object = {}) => ({
+  expenseId: id, description: 'Lunch', expenseDate: '2026-02-01', payerParticipantId: 'pA', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['pA', 'pB', 'pC'],
+  originalCurrencyCode: 'INR', originalAmountMinor: 30000, originalCurrencyExponent: 2, rateToGroupCurrency: '1', rateSource: 'SAME_CURRENCY',
+  rateEnteredAt: 1700000000000, convertedGroupAmountMinor: 30000, categoryId: 'food', categorySource: 'AUTO', ...more,
+});
+const spend = async (u: User, g: string, e: object) => {
+  const r = await call(u, 'v2CreateExpense', { operationId: op(), groupId: g, expense: e });
+  expect(r.status).toBe(200);
+  return r.data;
+};
+// Alice paid 30000 split three ways: Alice +20000, Bob -10000, Carol -10000.
+const owing = async () => { const t = await trip(); await spend(t.alice, t.g, exp('e1')); return t; };
+const preview = async (by: User, g: string, targetUid?: string) => (await call(by, 'v2PreviewMembership', { groupId: g, ...(targetUid && { targetUid }) })).data;
+const propose = (by: User, g: string, targetUid: string, version: number, more: object = {}) =>
+  call(by, 'v2ProposeResolution', { operationId: op(), groupId: g, targetUid, method: 'SETTLE', version, ...more });
+const respond = (by: User, requestId: string, approve: boolean) => call(by, 'v2RespondToRequest', { operationId: op(), requestId, approve });
+
+import { participantDoc } from '../src/docs';
+import { summarize } from '../../src/domain/settle';
+import { todayIn, nextDay } from '../../src/domain/dates';
+import { repaymentFields } from '../../src/domain/repayment';
+const actualSummary = async (g: string) => summarize(
+  (await all('SELECT doc_json FROM expenses WHERE group_id = ? AND deleted_at IS NULL', g)).map(r => JSON.parse(r.doc_json)),
+  (await all('SELECT * FROM participants WHERE group_id = ?', g)).map(participantDoc), '2026-01-01');
+const totals = async (g: string) => Object.fromEntries([...(await actualSummary(g)).people].map(([k, v]) => [k, [v.shareMinor, v.balanceMinor]]));
+const TZ = 'Asia/Kolkata';
+const auto = (id: string, date: string, more: object = {}) => exp(id, { splitMode: 'AUTO_ELIGIBLE', explicitParticipantIds: undefined, expenseDate: date, ...more });
+const later = (days: number) => { let d = todayIn(TZ); for (let i = 0; i < days; i++) d = nextDay(d); return d; };
+const participantRev = async (g: string, pid: string) => (await one('SELECT revision FROM participants WHERE group_id = ? AND participant_id = ?', g, pid)).revision;
+
+import { createRecoveryCode } from '../src/webauth/recovery';
+import { cancelRequest, finalizeIfReady, revokeAccess } from '../src/membership';
+import { setLink, resolveClaim } from '../src/groups';
+import { raceBeforeWrite } from './race';
+import { startGoogle } from '../src/webauth/google';
+
+describe('security audit: observed loopholes, not fixed-behavior regressions', () => {
+  it('a debtor invents a repayment and leaves without receiver consent', async () => {
+    const { bob, g } = await owing();
+    expect((await call(bob, 'v2LeaveGroup', { groupId: g, operationId: op() })).code).toBe('BALANCE_NOT_ZERO');
+    await spend(bob, g, { expenseId: 'claimed-payment', ...repaymentFields({ from: 'pB', to: 'pA', amountMinor: 10000, currencyCode: 'INR', date: todayIn(TZ), note: 'Claimed paid', now: Date.now() }) });
+    expect((await preview(bob, g)).balanceMinor).toBe(0);
+    expect((await call(bob, 'v2ListRequests', { groupId: g })).data.requests).toEqual([]);
+    expect((await call(bob, 'v2LeaveGroup', { groupId: g, operationId: op() })).status).toBe(200);
+  });
+
+  it('restores an approved deletion without affected members approving restoration', async () => {
+    const { alice, bob, carol, g } = await owing();
+    await call(alice, 'v2SetApprovalRequired', { groupId: g, enabled: true });
+    const req = await call(alice, 'v2RequestExpenseChange', { groupId: g, operationId: op(), expenseId: 'e1', expectedRevision: 1, kind: 'delete' });
+    await respond(bob, req.data.requestId, true);
+    expect((await respond(carol, req.data.requestId, true)).data.status).toBe('approved');
+    expect((await totals(g)).pB[1]).toBe(0);
+    const restored = await call(bob, 'v2RestoreExpense', { groupId: g, operationId: op(), expenseId: 'e1', expectedRevision: 2 });
+    expect(restored.status).toBe(200);
+    expect((await totals(g)).pB[1]).toBe(-10000);
+    expect((await call(bob, 'v2ListRequests', { groupId: g })).data.requests).toHaveLength(1);
+  });
+
+  it('creator grace still deletes an expense after another member repaid it', async () => {
+    const { alice, bob, g } = await owing();
+    await call(alice, 'v2SetApprovalRequired', { groupId: g, enabled: true });
+    await spend(bob, g, { expenseId: 'real-payment', ...repaymentFields({ from: 'pB', to: 'pA', amountMinor: 10000, currencyCode: 'INR', date: todayIn(TZ), note: 'Paid', now: Date.now() }) });
+    expect((await totals(g)).pB[1]).toBe(0);
+    expect((await call(alice, 'v2DeleteExpense', { groupId: g, operationId: op(), expenseId: 'e1', expectedRevision: 1 })).status).toBe(200);
+    expect((await totals(g)).pB[1]).toBe(10000);
+  });
+
+  it('recovery merge strands debt on a participant and permits leaving on the other identity', async () => {
+    const { alice, bob, g } = await owing();
+    const target = await user();
+    const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
+    await call(target, 'v2RedeemInvite', { token: inv.data.token });
+    await call(alice, 'v2SetLink', { groupId: g, operationId: op(), targetUid: target.uid, participantId: 'pD' });
+    const code = await createRecoveryCode(env, target.uid, Date.now());
+    const rec = await call(bob, 'v2RecoverAccount', { code: code.code });
+    expect(rec.status).toBe(200);
+    expect((await one("SELECT claimed_by_uid FROM participants WHERE group_id = ? AND participant_id = 'pB'", g)).claimed_by_uid).toBeNull();
+    expect((await totals(g)).pB[1]).toBe(-10000);
+    const recovered = { uid: rec.data.uid, token: rec.data.accessToken, ip: bob.ip };
+    expect((await call(recovered, 'v2LeaveGroup', { groupId: g, operationId: op() })).status).toBe(200);
+  });
+
+  it('a cancelled approval still commits its expense mutation in the finalization race', async () => {
+    const { alice, g } = await owing();
+    const req = await call(alice, 'v2RequestExpenseChange', { groupId: g, operationId: op(), expenseId: 'e1', expectedRevision: 1, kind: 'update', expense: exp('e1', { originalAmountMinor: 60000, convertedGroupAmountMinor: 60000 }) });
+    await env.DB.prepare("UPDATE change_request_votes SET vote = 'approve' WHERE request_id = ?").bind(req.data.requestId).run();
+    const racing = raceBeforeWrite(env, () => cancelRequest(env, alice.uid, { requestId: req.data.requestId, operationId: op() }, Date.now()));
+    await finalizeIfReady(racing, req.data.requestId, Date.now());
+    expect((await one('SELECT status FROM change_requests WHERE request_id = ?', req.data.requestId)).status).toBe('cancelled');
+    const doc = JSON.parse((await one("SELECT doc_json FROM expenses WHERE group_id = ? AND expense_id = 'e1'", g)).doc_json);
+    expect(doc.convertedGroupAmountMinor).toBe(60000);
+  });
+
+  it('an owner demoted after authorization can still assign another member identity', async () => {
+    const { alice, bob, carol, g } = await trip();
+    const transfer = await call(alice, 'v2TransferOwnership', { groupId: g, operationId: op(), successorUid: bob.uid });
+    const racing = raceBeforeWrite(env, () => respond(bob, transfer.data.requestId, true));
+    const result = await setLink(racing, alice.uid, { groupId: g, operationId: op(), targetUid: carol.uid, participantId: 'pD' }, Date.now());
+    expect((await one('SELECT role FROM access WHERE group_id = ? AND uid = ?', g, alice.uid)).role).toBe('editor');
+    expect(result.doc.linkedParticipantId).toBe('pD');
+  });
+
+  it('join-change approval binding accepts materially different monetary effects', async () => {
+    const { alice, bob, carol, g } = await trip();
+    await spend(alice, g, auto('auto', '2026-02-01'));
+    await call(alice, 'v2SetApprovalRequired', { groupId: g, enabled: true });
+    const participantReq = await call(bob, 'v2RequestParticipantChange', { groupId: g, operationId: op(), kind: 'update', participant: { participantId: 'pB', expectedRevision: await participantRev(g, 'pB'), effectiveFromDate: '2026-03-01' } });
+    const reviewedEffect = participantReq.data.payload.review.effects.find((e: any) => e.participantId === 'pB');
+    expect(reviewedEffect.balanceDeltaMinor).toBe(7500);
+    await respond(alice, participantReq.data.requestId, true);
+    const expenseReq = await call(alice, 'v2RequestExpenseChange', { groupId: g, operationId: op(), expenseId: 'auto', expectedRevision: 1, kind: 'update', expense: auto('auto', '2026-02-01', { originalAmountMinor: 3000000, convertedGroupAmountMinor: 3000000 }) });
+    await respond(bob, expenseReq.data.requestId, true);
+    expect((await respond(carol, expenseReq.data.requestId, true)).data.status).toBe('approved');
+    expect((await totals(g)).pB[1]).toBe(-750000);
+    expect((await respond(carol, participantReq.data.requestId, true)).data.status).toBe('approved');
+    expect((await totals(g)).pB[1]).toBe(0);
+  });
+
+  it('unauthenticated Google flow creation has no application rate limit', async () => {
+    const now = Date.now();
+    const before = (await one('SELECT COUNT(*) AS n FROM auth_flows')).n;
+    for (let i = 0; i < 65; i++) await startGoogle(env, new URL('https://app.test/api/v1/auth/google/start'), now);
+    expect((await one('SELECT COUNT(*) AS n FROM auth_flows')).n - before).toBe(65);
+  });
+
+  it('a pending removal revokes the only owner after ownership was transferred', async () => {
+    const { alice, bob, g } = await owing();
+    const p = await preview(alice, g, bob.uid);
+    const removal = await propose(alice, g, bob.uid, p.version);
+    expect(removal.data.status).toBe('pending');
+    const transfer = await call(alice, 'v2TransferOwnership', { groupId: g, operationId: op(), successorUid: bob.uid });
+    expect((await respond(bob, transfer.data.requestId, true)).data.status).toBe('approved');
+    expect((await one('SELECT role FROM access WHERE group_id = ? AND uid = ?', g, bob.uid)).role).toBe('owner');
+    expect((await respond(bob, removal.data.requestId, true)).data.status).toBe('approved');
+    expect((await one("SELECT COUNT(*) AS n FROM access WHERE group_id = ? AND role = 'owner' AND revoked_at IS NULL", g)).n).toBe(0);
+  });
+
+  it('a removed owner can approve a pending participant claim in the authorization race', async () => {
+    const { alice, bob, g } = await trip();
+    await call(alice, 'v2LinkSelf', { groupId: g, operationId: op(), participantId: null });
+    await call(alice, 'v2SetClaimApproval', { groupId: g, enabled: true });
+    const claimant = await user();
+    const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
+    await call(claimant, 'v2RedeemInvite', { token: inv.data.token });
+    await call(claimant, 'v2LinkSelf', { groupId: g, operationId: op(), participantId: 'pD' });
+    const transfer = await call(alice, 'v2TransferOwnership', { groupId: g, operationId: op(), successorUid: bob.uid });
+    const racing = raceBeforeWrite(env, async () => {
+      await respond(bob, transfer.data.requestId, true);
+      await revokeAccess(env, bob.uid, { groupId: g, operationId: op(), targetUid: alice.uid }, Date.now());
+    });
+    const result = await resolveClaim(racing, alice.uid, { groupId: g, operationId: op(), targetUid: claimant.uid, approve: true }, Date.now());
+    expect((await one('SELECT revoked_at FROM access WHERE group_id = ? AND uid = ?', g, alice.uid)).revoked_at).not.toBeNull();
+    expect(result.doc.linkedParticipantId).toBe('pD');
+  });
+});
+

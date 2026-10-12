@@ -1,0 +1,336 @@
+
+> trekcents@1.0.0 test
+> npm run test:node && npm run test:jest
+
+
+> trekcents@1.0.0 test:node
+> node --test tests/*.test.mjs
+
+✔ MoniSplit app metadata matches on Android and iOS (4.792333ms)
+✔ preview Android profile builds an installable APK (0.538458ms)
+✔ existing groups and payer names migrate from legacy Expo Go keys (1.33075ms)
+✔ accepts only positive amounts with at most 2 decimal places (0.61075ms)
+✔ displays paise and cents instead of rounding to whole units (0.121708ms)
+✔ tracks totals accurately across multiple decimal expenses (0.136625ms)
+✔ settles cents correctly for two people (0.440959ms)
+✔ allocates remainder cents for groups of three (0.092709ms)
+✔ settlements always conserve cents (6.671708ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 46.624667
+
+> trekcents@1.0.0 test:jest
+> jest --passWithNoTests
+
+PASS tests/share/shareExtensionPlugin.test.ts (5.48 s)
+PASS tests/ui/expenseFilters.test.tsx
+PASS tests/ui/settings.test.tsx (10.516 s)
+  ● Console
+
+    console.error
+      You seem to have overlapping act() calls, this is not supported. Be sure to await previous act() calls before making a new one.
+
+      at popActScope (node_modules/react/cjs/react.development.js:556:17)
+      at node_modules/react/cjs/react.development.js:844:17
+
+    console.error
+      You seem to have overlapping act() calls, this is not supported. Be sure to await previous act() calls before making a new one.
+
+      at popActScope (node_modules/react/cjs/react.development.js:556:17)
+      at node_modules/react/cjs/react.development.js:844:17
+
+    console.error
+      The current testing environment is not configured to support act(...)
+
+      30 |     if (!visible) return;
+      31 |     let active = true;
+    > 32 |     void readDefaultCurrency().then((code) => { if (active) { if (!currencyPicked.current) setCurrency(code); setCurrencyReady(true); } }).catch(() => { if (active) setCurrencyReady(true); });
+         |                                                                                            ^
+      33 |     return () => { active = false; };
+      34 |   }, [visible]);
+      35 |   const chooseCurrency = (code: string) => { currencyPicked.current = true; setCurrency(code); setCurrencyReady(true); };
+
+      at isConcurrentActEnvironment (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15344:17)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:17861:7)
+      at scheduleUpdateOnFiber (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchSetStateInternal (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:7016:13)
+      at dispatchSetState (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:6973:7)
+      at setCurrency (src/features/groups/CreateGroupSheet.tsx:32:92)
+
+    console.error
+      The current testing environment is not configured to support act(...)
+
+      30 |     if (!visible) return;
+      31 |     let active = true;
+    > 32 |     void readDefaultCurrency().then((code) => { if (active) { if (!currencyPicked.current) setCurrency(code); setCurrencyReady(true); } }).catch(() => { if (active) setCurrencyReady(true); });
+         |                                                                                                               ^
+      33 |     return () => { active = false; };
+      34 |   }, [visible]);
+      35 |   const chooseCurrency = (code: string) => { currencyPicked.current = true; setCurrency(code); setCurrencyReady(true); };
+
+      at isConcurrentActEnvironment (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15344:17)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:17861:7)
+      at scheduleUpdateOnFiber (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchSetStateInternal (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:7016:13)
+      at dispatchSetState (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:6973:7)
+      at setCurrencyReady (src/features/groups/CreateGroupSheet.tsx:32:111)
+
+PASS tests/share/shareInboxScreen.test.tsx
+PASS tests/ui/history.test.tsx (10.868 s)
+PASS tests/domain/settle.test.ts
+PASS tests/ui/repayment.test.tsx (11.185 s)
+PASS tests/ui/membership.test.tsx
+PASS tests/ui/security.test.tsx
+  ● Console
+
+    console.error
+      The current testing environment is not configured to support act(...)
+
+      38 |       if (!live) return;
+      39 |       enabledRef.current = on;
+    > 40 |       setEnabledState(on);
+         |       ^
+      41 |       if (on) void unlock(); else setLocked(false);
+      42 |     }).catch(() => { if (live) setReadFailed(true); });
+      43 |     return () => { live = false; };
+
+      at isConcurrentActEnvironment (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15344:17)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:17861:7)
+      at scheduleUpdateOnFiber (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchSetStateInternal (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:7016:13)
+      at dispatchSetState (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:6973:7)
+      at setEnabledState (src/security/AppLockGate.tsx:40:7)
+
+    console.error
+      The current testing environment is not configured to support act(...)
+
+      39 |       enabledRef.current = on;
+      40 |       setEnabledState(on);
+    > 41 |       if (on) void unlock(); else setLocked(false);
+         |                                   ^
+      42 |     }).catch(() => { if (live) setReadFailed(true); });
+      43 |     return () => { live = false; };
+      44 |   }, [unlock, readAttempt]);
+
+      at isConcurrentActEnvironment (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15344:17)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:17861:7)
+      at scheduleUpdateOnFiber (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchSetStateInternal (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:7016:13)
+      at dispatchSetState (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:6973:7)
+      at setLocked (src/security/AppLockGate.tsx:41:35)
+
+    console.error
+      The current testing environment is not configured to support act(...)
+
+      38 |       if (!live) return;
+      39 |       enabledRef.current = on;
+    > 40 |       setEnabledState(on);
+         |       ^
+      41 |       if (on) void unlock(); else setLocked(false);
+      42 |     }).catch(() => { if (live) setReadFailed(true); });
+      43 |     return () => { live = false; };
+
+      at isConcurrentActEnvironment (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15344:17)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:17861:7)
+      at scheduleUpdateOnFiber (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchSetStateInternal (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:7016:13)
+      at dispatchSetState (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:6973:7)
+      at setEnabledState (src/security/AppLockGate.tsx:40:7)
+
+    console.error
+      The current testing environment is not configured to support act(...)
+
+      39 |       enabledRef.current = on;
+      40 |       setEnabledState(on);
+    > 41 |       if (on) void unlock(); else setLocked(false);
+         |                                   ^
+      42 |     }).catch(() => { if (live) setReadFailed(true); });
+      43 |     return () => { live = false; };
+      44 |   }, [unlock, readAttempt]);
+
+      at isConcurrentActEnvironment (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15344:17)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:17861:7)
+      at scheduleUpdateOnFiber (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchSetStateInternal (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:7016:13)
+      at dispatchSetState (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:6973:7)
+      at setLocked (src/security/AppLockGate.tsx:41:35)
+
+    console.error
+      The current testing environment is not configured to support act(...)
+
+      38 |       if (!live) return;
+      39 |       enabledRef.current = on;
+    > 40 |       setEnabledState(on);
+         |       ^
+      41 |       if (on) void unlock(); else setLocked(false);
+      42 |     }).catch(() => { if (live) setReadFailed(true); });
+      43 |     return () => { live = false; };
+
+      at isConcurrentActEnvironment (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15344:17)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:17861:7)
+      at scheduleUpdateOnFiber (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchSetStateInternal (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:7016:13)
+      at dispatchSetState (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:6973:7)
+      at setEnabledState (src/security/AppLockGate.tsx:40:7)
+
+    console.error
+      The current testing environment is not configured to support act(...)
+
+      39 |       enabledRef.current = on;
+      40 |       setEnabledState(on);
+    > 41 |       if (on) void unlock(); else setLocked(false);
+         |                                   ^
+      42 |     }).catch(() => { if (live) setReadFailed(true); });
+      43 |     return () => { live = false; };
+      44 |   }, [unlock, readAttempt]);
+
+      at isConcurrentActEnvironment (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15344:17)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:17861:7)
+      at scheduleUpdateOnFiber (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchSetStateInternal (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:7016:13)
+      at dispatchSetState (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:6973:7)
+      at setLocked (src/security/AppLockGate.tsx:41:35)
+
+    console.error
+      The current testing environment is not configured to support act(...)
+
+      38 |       if (!live) return;
+      39 |       enabledRef.current = on;
+    > 40 |       setEnabledState(on);
+         |       ^
+      41 |       if (on) void unlock(); else setLocked(false);
+      42 |     }).catch(() => { if (live) setReadFailed(true); });
+      43 |     return () => { live = false; };
+
+      at isConcurrentActEnvironment (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15344:17)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:17861:7)
+      at scheduleUpdateOnFiber (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchSetStateInternal (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:7016:13)
+      at dispatchSetState (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:6973:7)
+      at setEnabledState (src/security/AppLockGate.tsx:40:7)
+
+    console.error
+      The current testing environment is not configured to support act(...)
+
+      38 |       if (!live) return;
+      39 |       enabledRef.current = on;
+    > 40 |       setEnabledState(on);
+         |       ^
+      41 |       if (on) void unlock(); else setLocked(false);
+      42 |     }).catch(() => { if (live) setReadFailed(true); });
+      43 |     return () => { live = false; };
+
+      at isConcurrentActEnvironment (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15344:17)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:17861:7)
+      at scheduleUpdateOnFiber (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchSetStateInternal (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:7016:13)
+      at dispatchSetState (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:6973:7)
+      at setEnabledState (src/security/AppLockGate.tsx:40:7)
+
+    console.error
+      The current testing environment is not configured to support act(...)
+
+      39 |       enabledRef.current = on;
+      40 |       setEnabledState(on);
+    > 41 |       if (on) void unlock(); else setLocked(false);
+         |                                   ^
+      42 |     }).catch(() => { if (live) setReadFailed(true); });
+      43 |     return () => { live = false; };
+      44 |   }, [unlock, readAttempt]);
+
+      at isConcurrentActEnvironment (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15344:17)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:17861:7)
+      at scheduleUpdateOnFiber (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchSetStateInternal (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:7016:13)
+      at dispatchSetState (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:6973:7)
+      at setLocked (src/security/AppLockGate.tsx:41:35)
+
+    console.error
+      The current testing environment is not configured to support act(...)
+
+      40 |       setEnabledState(on);
+      41 |       if (on) void unlock(); else setLocked(false);
+    > 42 |     }).catch(() => { if (live) setReadFailed(true); });
+         |                                ^
+      43 |     return () => { live = false; };
+      44 |   }, [unlock, readAttempt]);
+      45 |
+
+      at isConcurrentActEnvironment (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15344:17)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:17861:7)
+      at scheduleUpdateOnFiber (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchSetStateInternal (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:7016:13)
+      at dispatchSetState (node_modules/test-renderer/node_modules/react-reconciler/cjs/react-reconciler.development.js:6973:7)
+      at setReadFailed (src/security/AppLockGate.tsx:42:32)
+
+PASS tests/ui/joinPreview.test.tsx
+PASS tests/architecture.test.ts
+PASS tests/ui/removeSample.test.tsx
+PASS tests/data/scale.test.ts
+  ● Console
+
+    console.info
+      QA HOST SQLITE ONLY {"participants":20,"activeExpenses":1000,"dashboardMs":43,"homeReadMs":4}
+
+      at Object.info (tests/data/scale.test.ts:65:13)
+
+PASS tests/ui/t11.test.tsx (11.751 s)
+PASS tests/data/categories.test.ts
+PASS tests/data/store.test.ts
+PASS tests/share/shareOcr.test.tsx
+PASS tests/share/shareScreen.test.tsx
+PASS tests/ui/i18nCoverage.test.ts
+PASS tests/data/groups.test.ts
+PASS tests/data/serialized.test.ts
+PASS tests/data/participants.test.ts
+PASS tests/ui/entryForm.test.ts
+PASS tests/data/receipts.test.ts
+PASS tests/share/shareSnapshotSync.test.tsx
+PASS tests/data/session.test.ts
+PASS tests/share/ocr.test.ts
+PASS tests/share/retention.test.ts
+PASS tests/domain/expenseCommands.test.ts
+PASS tests/data/outbox.test.ts
+PASS tests/ui/models.test.ts
+PASS tests/ui/liveData.test.tsx
+PASS tests/domain/categories.test.ts
+PASS tests/data/leftParticipant.test.ts
+PASS tests/domain/currencySearch.test.ts
+PASS tests/domain/history.test.ts
+PASS tests/domain/groupCommands.test.ts
+PASS tests/data/poller.test.ts
+PASS tests/ui/theme.test.ts
+PASS tests/share/security.test.ts
+PASS tests/ui/identityStore.test.ts
+PASS tests/ui/recoverAccount.test.tsx (12.878 s)
+PASS tests/ui/membershipModel.test.ts
+PASS tests/domain/expenseFilter.test.ts
+PASS tests/data/diagnostics.test.ts
+PASS tests/share/parser.test.ts
+PASS tests/domain/categoryCommands.test.ts
+PASS tests/ui/moneyDisplay.test.ts
+PASS tests/domain/money.test.ts
+PASS tests/data/webLink.test.ts
+PASS tests/data/memberWatch.test.ts
+PASS tests/share/groupPicker.test.ts
+PASS tests/share/duplicate.test.ts
+PASS tests/data/expenseTransport.test.ts
+PASS tests/domain/repayment.test.ts
+PASS tests/share/envelope.test.ts
+PASS tests/data/push.test.ts
+PASS tests/share/shareInbox.test.ts
+PASS tests/ui/joinPreview.test.ts
+PASS tests/ui/screens.test.tsx (16.868 s)
+PASS tests/ui/sheets.test.tsx (18.807 s)
+PASS tests/ui/categories.test.tsx (19.048 s)
+
+Test Suites: 62 passed, 62 total
+Tests:       461 passed, 461 total
+Snapshots:   0 total
+Time:        19.727 s
+Ran all test suites.

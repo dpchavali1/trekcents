@@ -1,0 +1,75 @@
+
+> test
+> vitest run --run test/security-audit-reproductions.test.ts
+
+
+ RUN  v3.2.7 /Users/dchavali/GitHub/trekcents/trekcents/worker
+
+Using vars defined in .dev.vars
+[vpw:info] Starting single runtime for vitest.config.ts...
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+workerd/io/io-context.c++:389: info: uncaught exception; exception = workerd/api/global-scope.c++:42: failed: jsg.TypeError: Can't read from request stream after response has been sent.
+stack: 1009b8230 1014b95e7 1014b9713
+ ✓ test/security-audit-reproductions.test.ts (10 tests) 421ms
+
+ Test Files  1 passed (1)
+      Tests  10 passed (10)
+   Start at  18:35:49
+   Duration  911ms (transform 108ms, setup 192ms, collect 11ms, tests 421ms, environment 0ms, prepare 67ms)
+
+[vpw:debug] Shutting down runtimes...

@@ -1,0 +1,9 @@
+PASS tests/ui/security-audit-reproductions.test.tsx
+  ✓ private native Modal stays visible while the app lock cover is up (109 ms)
+  ✓ share extension snapshot publishes private group metadata while app stays locked (6 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       2 passed, 2 total
+Snapshots:   0 total
+Time:        0.523 s, estimated 1 s
+Ran all test suites matching /tests\/ui\/security-audit-reproductions.test.tsx/i.
