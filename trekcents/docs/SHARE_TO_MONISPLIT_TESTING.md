@@ -64,7 +64,9 @@ Should not be treated as a completed expense:
 
 `You received INR 2,500 from Ravi.`
 
-A bare `$42.18` should not silently assume USD.
+A bare `$42.18` defaults to USD with LOW confidence. The review screen shows "We assumed US dollars ($). Check the currency before adding." and Add stays disabled until the user taps "Currency is correct" or picks a currency.
+
+Image OCR fixtures (Android, on-device): a Citi card transaction screenshot (`$31.44`, `ROYAL TEA ONE`, `Pending`, `Purchased on Oct 11, 2026`) should pre-fill 31.44, ROYAL TEA ONE and 2026-10-11 with the USD notice; a PhonePe receipt (`Paid to SPOTIFY`, `₹139`, `18 Sep 2026`) should pre-fill INR 139, SPOTIFY, 2026-09-18. Card last-4 and UTR numbers must not appear anywhere in the form. A "Declined"/"Failed" screen shows the failed-transaction notice. Verify on a device in airplane mode that OCR still works, that "Reading image…" appears briefly, and that an unreadable image falls back to the blank form with a notice.
 
 ## Release blockers still open
 
@@ -79,7 +81,8 @@ A bare `$42.18` should not silently assume USD.
 
 - Shared text and images are processed on the device and are not transmitted for parsing, analytics or diagnostics. Diagnostics (`share_*` events) are fixed event names with platform, source kind, parser version, confidence bucket and failure code only; they currently go to the local log, not to a server.
 - Data is transmitted only when the user taps Add expense. The resulting expense (amount, description, category, payer, date) and an optional sanitized receipt photo are sent to MoniSplit's backend through the existing sync path, so the existing "Financial info / Photos" declarations for expenses and receipts already cover them. Declare these as collected, encrypted in transit, and deletable per the existing deletion flow.
-- No new Android permissions, and no new SDKs. The feature is a user-invoked Share target (`text/plain`, `image/jpeg`, `image/png`).
+- On-device image OCR (Android only): `@infinitered/react-native-mlkit-text-recognition` wraps Google ML Kit text recognition with the Latin model bundled in the APK (`com.google.mlkit:text-recognition`, not the Play-services download model), so it needs no network, no model download and no new permission. Images are read only from the sanitized app-private copy, on a native background thread with a 10 s time limit; the recognized text is length-capped, parsed by the same `parseSharedText`, and never stored or logged. Declare no additional data collection for it; the bundled model adds some APK size. Verify the final merged manifest and that no `com.google.android.gms` model-download metadata was added.
+- No new Android permissions. The feature is a user-invoked Share target (`text/plain`, `image/jpeg`, `image/png`). The feature is a user-invoked Share target (`text/plain`, `image/jpeg`, `image/png`).
 - Raw shared text is memory-only (30 minute candidate lifetime on Android). A shared image is copied to app-private storage only after the user keeps "Attach shared image as receipt" on, is re-encoded without EXIF, and is deleted on cancel, on leaving the screen, or on reset.
 - The store description must say the user chooses what to share; it must not say MoniSplit reads banking activity.
 
