@@ -159,7 +159,7 @@ App Review notes (paste, then fill the demo account/group details):
 
 ## Privacy policy follow-ups (owner)
 
-`PRIVACY_POLICY.md` now has a "Shared content" section and names Cloudflare instead of Firebase. The date, publisher name (MoniSplit) and contact email placeholders are filled in. Still stale and not changed here: "You do not create an account" (the app uses an anonymous cloud identity and web sign-in with email codes or Google), notification and web-sign-in disclosures, and the deletion instructions (the app now has in-app account deletion). Needs an owner/legal pass before release.
+`PRIVACY_POLICY.md` covers Share to MoniSplit, accounts and web sign-in, notifications (FCM), service providers, retention and account deletion, checked against the code on 2026-10-12. Re-check it whenever data handling changes, and have the owner review it before release.
 
 ## Behaviour notes for device QA
 

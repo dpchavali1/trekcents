@@ -13,9 +13,22 @@ When you use a group in the app, the following is stored so that everyone in the
 - A bill photo, only if you choose to attach one.
 - A history of every expense: who added, changed, deleted or restored it, when, and what it looked like before and after. Everyone in the group can see this history; nobody can edit or delete it from the app.
 - Which person in the group you are, if you choose your name ("This is me"), so the history can show your name.
-- If you allow notifications: a notification when someone else changes, deletes or restores an expense you added or paid. The notification text is generic and does not include amounts or names.
+- If you allow notifications (Android): a notification when someone else changes, deletes or restores an expense you added or paid, when someone joins a group, or when an approval is requested. The notification text is generic and does not include amounts or names. To receive them, the app registers your phone's notification token (issued by Google Firebase Cloud Messaging) with MoniSplit's server. Tokens that have not been used for 90 days, or that Google reports as no longer valid, are deleted, and the token is removed when you turn notifications off. You can turn notifications off in your phone's notification settings.
 
-You do not create an account, and the app does not ask for your email, phone number, contacts or location.
+The app never asks for your phone number, contacts or location.
+
+## Accounts and sign-in
+
+On the mobile app you do not sign up. The first time you use it, MoniSplit creates a random anonymous identifier for your phone and a secret kept in your phone's secure storage; the server stores only that identifier and a hash of the secret. It contains no name or email.
+
+On the web you can sign in with an email address or with Google:
+
+- **Email:** you enter your email address and MoniSplit sends a one-time 6-digit code through our email provider, Resend. The email contains only the code. The code expires after 10 minutes and allows 5 attempts. After you sign in, your email address is stored so you can sign in again.
+- **Google:** you sign in on Google's page. MoniSplit receives only your Google account identifier and email address, and does not receive your name or profile picture.
+
+A web sign-in creates its own account. MoniSplit does not merge it with another account by matching an email or a name. You can link your phone to a web account, or recover an account on a new phone, with a single-use code that expires after 5 minutes; only a hash of that code is stored. A web sign-in uses secure, HttpOnly cookies that last up to 30 days (or 7 days of inactivity), and your browser stores your language and theme choices. The app does not use cookies for advertising or tracking.
+
+MoniSplit's server also uses your network address (IP address) briefly to limit repeated requests and prevent abuse. Those rate-limit records are deleted within about 24 hours, and the server's logs do not contain IP addresses or email addresses.
 
 ## Camera and photos
 
@@ -31,11 +44,19 @@ Group data is stored on Cloudflare (a database and file storage run by MoniSplit
 
 ## What the app does not do
 
-The app has no advertising, no analytics and no tracking. It does not sell or share your data with anyone other than Cloudflare, which stores it on the app's behalf.
+The app has no advertising, no analytics, no crash-reporting service and no tracking. It does not sell your data. It shares data only with the service providers that run MoniSplit, and only as needed: Cloudflare (stores and serves your data), Resend (sends web sign-in email codes), Google (web sign-in with Google, and Firebase Cloud Messaging for Android notifications). Your data is not shared with anyone else.
 
 ## Keeping and deleting data
 
-Group data stays until it is deleted. To remove a group's data, email us at trekcents.contact@gmail.com with the group code and we will delete it. You can also delete individual expenses, and their bill photos, inside the app. A deleted expense stays in the group's history, so it can be restored and everyone can see who deleted it; it is removed from the history only when the whole group's data is deleted.
+Group data stays until it is deleted. To remove a group's data, email us at trekcents.contact@gmail.com with the group code and we will delete it. You can also delete individual expenses, and their bill photos, inside the app. A deleted expense stays in the group's history, so it can be restored and everyone can see who deleted it; it is removed from the history only when the whole group's data is deleted. A bill photo is kept for 30 days after its expense is deleted; photos that were replaced or never attached are removed within about a day, and unfinished uploads within 7 days.
+
+**Deleting your account.** In the app (Settings) and on the web you can delete your account. This is only possible once all your balances in your groups are settled, and a group's only owner must first hand the group to someone else. Deleting your account removes your notification token, web sessions, sign-in email, link and recovery codes, and your anonymous identifier from MoniSplit's server, and revokes your access to your groups. In each group, your name is replaced with "Former member". The expenses you added, and the group's history of them, stay in the group so that the group's totals remain correct. On your phone, the app also erases its local data and any pending shared items.
+
+**Exporting.** You can export a group's expenses as a CSV file from the app or the web. There is no single "download all my data" feature; email us if you need a copy of data tied to your account.
+
+**Other short-lived data.** Sign-in codes and sessions are deleted about 24 hours after they expire. You can also remove downloaded trip data, or reset MoniSplit, on your own phone at any time from Settings.
+
+**App lock.** If you turn on app lock, your phone's own biometric or screen-lock check is used. MoniSplit stores only a setting that app lock is on, never your fingerprint or face data.
 
 ## Children
 
