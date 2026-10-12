@@ -1,5 +1,4 @@
-import { parseAmountToMinor } from '../../src/domain/money';
-import { likelyDuplicate, parseSharedText } from '../../src/share/parser';
+import { parseSharedText } from '../../src/share/parser';
 
 describe('Share to MoniSplit parser', () => {
   test('extracts explicit INR expense without card/reference details', () => {
@@ -54,16 +53,27 @@ describe('Share to MoniSplit parser', () => {
     expect(parseSharedText(text, 'c5').rejectedReason).toBe(reason);
   });
 
-  test('detects a likely duplicate without storing raw share text', () => {
-    const c = parseSharedText('INR 1,850.00 spent at UBER.', 'c6');
-    const dup = likelyDuplicate(
-      c,
-      { originalCurrencyCode: 'INR', originalAmountMinor: 185000, description: 'Uber', expenseDate: '2026-10-12' },
-      (amount, code) => {
-        const r = parseAmountToMinor(amount, code);
-        return r.ok ? r.value : null;
-      },
-    );
-    expect(dup).toBe(true);
+  test('fills the candidate schema without keeping raw text', () => {
+    const c = parseSharedText('INR 1,850.00 spent at UBER using card ending 1234. Ref 987654321.', 'c6', 1000);
+    expect(c.amountMinor).toBe(185000);
+    expect(c.parserVersion).toBe('share-parser-v1');
+    expect(c.createdAt).toBe(1000);
+    expect(c.expiresAt).toBeGreaterThan(1000);
+    expect(JSON.stringify(c)).not.toMatch(/1234|987654321/);
+  });
+
+  test('USD fixture yields minor units', () => {
+    expect(parseSharedText('USD 42.18 charged at COSTCO.', 'c7').amountMinor).toBe(4218);
+  });
+
+  test('an amount without a safe currency has no minor amount', () => {
+    const c = parseSharedText('Paid $42.18 at SHOP', 'c8');
+    expect(c.amountMinor).toBeUndefined();
+    expect(c.currencyCode).toBeUndefined();
+  });
+
+  test('text over the parser limit is truncated, not scanned', () => {
+    const c = parseSharedText(`${'x '.repeat(5000)} INR 500 spent at LATE`, 'c9');
+    expect(c.amountText).toBeUndefined();
   });
 });

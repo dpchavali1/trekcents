@@ -1,4 +1,5 @@
 import { isCurrencyCode } from '../domain/currencies';
+import { parseAmountToMinor } from '../domain/money';
 
 export type ShareConfidence = 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
 export type ShareSourceKind = 'TEXT' | 'IMAGE' | 'URL';
@@ -6,7 +7,8 @@ export type ShareSourceKind = 'TEXT' | 'IMAGE' | 'URL';
 export interface SharedExpenseCandidate {
   candidateId: string;
   sourceKind: ShareSourceKind;
-  amountText?: string;
+  amountText?: string; // decimal text for the entry form
+  amountMinor?: number; // the same amount in the currency's minor units, when the currency is known
   currencyCode?: string;
   merchant?: string;
   descriptionSuggestion?: string;
@@ -18,7 +20,16 @@ export interface SharedExpenseCandidate {
     date: ShareConfidence;
   };
   rejectedReason?: 'NON_EXPENSE' | 'OTP' | 'REVERSAL' | 'FAILED';
+  parserVersion: string;
+  createdAt: number;
+  expiresAt: number; // a candidate older than this is dropped, never turned into an expense (spec 25)
 }
+
+export const PARSER_VERSION = 'share-parser-v1';
+// Raw shared content is kept in memory only; this bounds how long a screen left open may still use it.
+export const CANDIDATE_TTL_MS = 30 * 60 * 1000;
+
+const stamp = (now: number) => ({ parserVersion: PARSER_VERSION, createdAt: now, expiresAt: now + CANDIDATE_TTL_MS });
 
 export const MAX_SHARED_TEXT = 8_000;
 
@@ -109,7 +120,7 @@ function dateOf(text: string): { transactionDate?: string; confidence: ShareConf
   return iso ? { transactionDate: iso[0], confidence: 'HIGH' } : { confidence: 'NONE' };
 }
 
-export function parseSharedText(raw: string, candidateId: string): SharedExpenseCandidate {
+export function parseSharedText(raw: string, candidateId: string, now: number = Date.now()): SharedExpenseCandidate {
   const text = normalize(raw.slice(0, MAX_SHARED_TEXT)).slice(0, MAX_SHARED_TEXT);
   const reject = rejected(text);
   if (reject) {
@@ -118,16 +129,20 @@ export function parseSharedText(raw: string, candidateId: string): SharedExpense
       sourceKind: /^https?:\/\//i.test(text) ? 'URL' : 'TEXT',
       confidence: { amount: 'NONE', currency: 'NONE', merchant: 'NONE', date: 'NONE' },
       rejectedReason: reject,
+      ...stamp(now),
     };
   }
 
   const amount = amountAndCurrency(text);
   const merchant = merchantOf(text);
   const date = dateOf(text);
+  const parsedMinor = amount.amountText && amount.currencyCode ? parseAmountToMinor(amount.amountText, amount.currencyCode) : null;
+  const minor = parsedMinor?.ok ? parsedMinor.value : null;
   return {
     candidateId,
     sourceKind: /^https?:\/\//i.test(text) ? 'URL' : 'TEXT',
     ...(amount.amountText && { amountText: amount.amountText }),
+    ...(minor !== null && { amountMinor: minor }),
     ...(amount.currencyCode && { currencyCode: amount.currencyCode }),
     ...(merchant.merchant && { merchant: merchant.merchant, descriptionSuggestion: merchant.merchant }),
     ...(date.transactionDate && { transactionDate: date.transactionDate }),
@@ -137,28 +152,15 @@ export function parseSharedText(raw: string, candidateId: string): SharedExpense
       merchant: merchant.confidence,
       date: date.confidence,
     },
+    ...stamp(now),
   };
 }
 
-export function candidateFromImage(candidateId: string): SharedExpenseCandidate {
+export function candidateFromImage(candidateId: string, now: number = Date.now()): SharedExpenseCandidate {
   return {
+    ...stamp(now),
     candidateId,
     sourceKind: 'IMAGE',
     confidence: { amount: 'NONE', currency: 'NONE', merchant: 'NONE', date: 'NONE' },
   };
-}
-
-export function likelyDuplicate(
-  candidate: Pick<SharedExpenseCandidate, 'amountText' | 'currencyCode' | 'merchant' | 'transactionDate'>,
-  expense: { originalCurrencyCode: string; originalAmountMinor: number; description: string; expenseDate: string },
-  toMinor: (amountText: string, currencyCode: string) => number | null,
-): boolean {
-  if (!candidate.amountText || !candidate.currencyCode) return false;
-  const minor = toMinor(candidate.amountText, candidate.currencyCode);
-  if (minor === null || expense.originalCurrencyCode !== candidate.currencyCode || expense.originalAmountMinor !== minor) return false;
-  if (candidate.transactionDate && expense.expenseDate !== candidate.transactionDate) return false;
-  if (!candidate.merchant) return true;
-  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const a = norm(candidate.merchant), b = norm(expense.description);
-  return !!a && !!b && (a === b || a.includes(b) || b.includes(a));
 }
