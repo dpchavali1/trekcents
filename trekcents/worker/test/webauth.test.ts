@@ -355,7 +355,7 @@ describe('Resend email sender', () => {
   const live = { ...env, WEB_AUTH_MODE: 'live', RESEND_API_KEY: 're_secret_key' } as typeof env;
   const withFetch = async (impl: (u: any, i: any) => Promise<Response>, fn: (calls: any[]) => Promise<void>) => {
     const orig = globalThis.fetch; const calls: any[] = [];
-    globalThis.fetch = (async (u: any, i: any) => { calls.push([u, i]); return impl(u, i); }) as any;
+    globalThis.fetch = (async (u: any, i: any) => { calls.push([u, i]); return await impl(u, i); }) as any;
     try { await fn(calls); } finally { globalThis.fetch = orig; }
   };
   it('senderFor / authMethods follow the key', async () => {
