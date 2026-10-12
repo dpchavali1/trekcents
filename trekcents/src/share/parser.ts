@@ -79,6 +79,7 @@ function amountAndCurrency(text: string): { amountText?: string; currencyCode?: 
 
 function merchantOf(text: string): { merchant?: string; confidence: ShareConfidence } {
   const patterns = [
+    /\b(?:paid|payment(?:\s+of)?)\s+(?:(?:[A-Z]{3})\s*)?[₹€£$]?\s*[0-9][0-9,.]*\s+(?:to|at)\s+([^,.;|]{2,50})/i,
     /\b(?:spent|charged|purchase(?:d)?|transaction)\b[^.]{0,50}?\b(?:at|to)\s+([^,.;|]{2,50})/i,
     /\b(?:paid|payment)\s+(?:to\s+)?([^,.;|]{2,50})/i,
     /\b(?:at|to)\s+([^,.;|]{2,50})/i,
@@ -93,7 +94,7 @@ function merchantOf(text: string): { merchant?: string; confidence: ShareConfide
       .replace(/\d{6,}/g, '')
       .trim()
       .replace(/\s{2,}/g, ' ');
-    if (value.length >= 2 && value.length <= 60) return { merchant: value, confidence: p === patterns[2] ? 'MEDIUM' : 'HIGH' };
+    if (value.length >= 2 && value.length <= 60) return { merchant: value, confidence: p === patterns[3] ? 'MEDIUM' : 'HIGH' };
   }
   return { confidence: 'NONE' };
 }
