@@ -55,12 +55,13 @@ test('AT-041: receipts upload through expo-file-system to a server-issued target
   expect(src).toMatch(/\.upload\(target\.url, \{ httpMethod: target\.method, headers: target\.headers \}\)/);
 });
 
-// T09 / spec 2.2: only two top-level screens (Home, Group) and no tabs.
-// join/[token] only redirects to Home.
-test('T09: routes are Home and Group only, and nothing uses tabs', () => {
+// T09 / spec 2.2: Home and Group remain the only primary destinations and there are no tabs.
+// join/[token] and share are supporting entry routes; +native-intent only maps OS share intents.
+test('T09: Home and Group remain primary destinations and nothing uses tabs', () => {
   const routes = sources(join(ROOT, 'src/app')).map((f) => f.slice(join(ROOT, 'src/app').length + 1)).sort();
-  expect(routes).toEqual(['_layout.tsx', 'group/[id].tsx', 'index.tsx', 'join/[token].tsx']);
+  expect(routes).toEqual(['+native-intent.ts', '_layout.tsx', 'group/[id].tsx', 'index.tsx', 'join/[token].tsx', 'share.tsx']);
   expect(readFileSync(join(ROOT, 'src/app/join/[token].tsx'), 'utf8')).toMatch(/<Redirect href=\{\{ pathname: '\/'/);
+  expect(readFileSync(join(ROOT, 'src/app/+native-intent.ts'), 'utf8')).toMatch(/hostname === 'expo-sharing'/);
   const V2 = APP_SOURCES.filter((f) => !/\/src\/(screens|tabs|legacy)\//.test(f));
   const TABS = /(?:from\s+|require\(\s*)['"](?:@react-navigation\/(?:bottom|material-top)-tabs|expo-router\/(?:unstable-native-)?tabs)['"]|\bTabs\b/;
   expect(V2.filter((f) => TABS.test(readFileSync(f, 'utf8')))).toEqual([]);
