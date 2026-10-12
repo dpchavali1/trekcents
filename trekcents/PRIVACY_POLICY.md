@@ -21,13 +21,17 @@ You do not create an account, and the app does not ask for your email, phone num
 
 The app asks for camera access only when you tap "Take bill photo", and for your photo library only when you tap "From gallery". A photo is used only if you attach it to an expense. It is reduced in size and stored with that expense.
 
+## Shared content (Share to MoniSplit)
+
+When you choose MoniSplit from another app's Share menu, MoniSplit receives only the text, link or image you selected. It does not read your messages, notifications, email or photo library. The shared content is analyzed on your device to suggest an amount and description; it is not uploaded for that analysis, and it is not used for analytics or diagnostics. Nothing is added to a group until you review it and tap "Add expense". The shared text is kept only in the app's memory while the screen is open, and is discarded when you add the expense, cancel, or after a short time. If you choose to keep a shared image as a receipt, it is resized and re-saved as a new photo without its location data, and then handled like any other bill photo (see "What the app stores" and "Where data is stored"). Once you add an expense, it is stored and shared with the group as described above.
+
 ## Where data is stored
 
-Group data is stored in Google Firebase (Cloud Firestore) and sent over an encrypted connection. Anyone who has a group's code can see that group's data and add to it, so share the code only with people you trust. The app also keeps a list of your groups and your chosen "who paid" name on your own phone.
+Group data is stored on Cloudflare (a database and file storage run by MoniSplit's server) and sent over an encrypted connection. Anyone who has a group's code can see that group's data and add to it, so share the code only with people you trust. The app also keeps a list of your groups and your chosen "who paid" name on your own phone.
 
 ## What the app does not do
 
-The app has no advertising, no analytics and no tracking. It does not sell or share your data with anyone other than Google Firebase, which stores it on the app's behalf.
+The app has no advertising, no analytics and no tracking. It does not sell or share your data with anyone other than Cloudflare, which stores it on the app's behalf.
 
 ## Keeping and deleting data
 

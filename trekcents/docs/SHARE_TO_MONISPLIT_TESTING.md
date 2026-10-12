@@ -74,3 +74,22 @@ A bare `$42.18` should not silently assume USD.
 - Play Data Safety review against the final binary.
 - Apple App Privacy and App Review notes after the iOS extension is implemented.
 - Native-speaker review of the new Hindi/Telugu strings.
+
+## Play Data Safety notes (draft, verify against the final binary)
+
+- Shared text and images are processed on the device and are not transmitted for parsing, analytics or diagnostics. Diagnostics (`share_*` events) are fixed event names with platform, source kind, parser version, confidence bucket and failure code only; they currently go to the local log, not to a server.
+- Data is transmitted only when the user taps Add expense. The resulting expense (amount, description, category, payer, date) and an optional sanitized receipt photo are sent to MoniSplit's backend through the existing sync path, so the existing "Financial info / Photos" declarations for expenses and receipts already cover them. Declare these as collected, encrypted in transit, and deletable per the existing deletion flow.
+- No new Android permissions, and no new SDKs. The feature is a user-invoked Share target (`text/plain`, `image/jpeg`, `image/png`).
+- Raw shared text is memory-only (30 minute candidate lifetime on Android). A shared image is copied to app-private storage only after the user keeps "Attach shared image as receipt" on, is re-encoded without EXIF, and is deleted on cancel, on leaving the screen, or on reset.
+- The store description must say the user chooses what to share; it must not say MoniSplit reads banking activity.
+
+## Privacy policy follow-ups (owner)
+
+`PRIVACY_POLICY.md` now has a "Shared content" section and names Cloudflare instead of Firebase. Still stale and not changed here: the `[DATE]`, `[YOUR NAME]`, `[YOUR EMAIL]` placeholders, "You do not create an account" (the app uses an anonymous cloud identity and web sign-in with email codes or Google), notification and web-sign-in disclosures, and the deletion instructions (the app now has in-app account deletion). Needs an owner/legal pass before release.
+
+## Behaviour notes for device QA
+
+- A shared item expires after 30 minutes (screen left open or app backgrounded); it shows an expired message and clears the OS payload.
+- File URIs from the share are accepted only under the app cache or document directories, plus `content://`. If a device delivers images from another location, the item is rejected as unsafe; verify on a physical device.
+- Possible duplicates show "View existing" / "Add anyway" before the review form.
+- View-only groups are listed disabled; archived groups sit under a collapsed "Archived groups" row; the last group a share was added to is listed first.
