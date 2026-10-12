@@ -1,8 +1,8 @@
 # Privacy Policy for MoniSplit
 
-Last updated: [DATE]
+Last updated: 12 October 2026
 
-MoniSplit ("the app") is published by [YOUR NAME]. You can reach me at [YOUR EMAIL].
+MoniSplit ("the app") is published by MoniSplit. You can reach us at trekcents.contact@gmail.com.
 
 ## What the app stores
 
@@ -35,7 +35,7 @@ The app has no advertising, no analytics and no tracking. It does not sell or sh
 
 ## Keeping and deleting data
 
-Group data stays until it is deleted. To remove a group's data, email me at [YOUR EMAIL] with the group code and I will delete it. You can also delete individual expenses, and their bill photos, inside the app. A deleted expense stays in the group's history, so it can be restored and everyone can see who deleted it; it is removed from the history only when the whole group's data is deleted.
+Group data stays until it is deleted. To remove a group's data, email us at trekcents.contact@gmail.com with the group code and we will delete it. You can also delete individual expenses, and their bill photos, inside the app. A deleted expense stays in the group's history, so it can be restored and everyone can see who deleted it; it is removed from the history only when the whole group's data is deleted.
 
 ## Children
 
