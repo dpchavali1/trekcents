@@ -53,8 +53,12 @@ jobs:
           node-version-file: trekcents/.nvmrc
           cache: npm
           cache-dependency-path: |
+            trekcents/package-lock.json
             trekcents/worker/package-lock.json
             trekcents/web/package-lock.json
+      # Vite imports shared TypeScript from ../src; that root tsconfig extends
+      # expo/tsconfig.base, so E2E needs the root dependencies as well.
+      - run: npm ci
       - run: npm ci --prefix worker
       - run: npm ci --prefix web
       - run: npx playwright install --with-deps ${{ matrix.browser }}
