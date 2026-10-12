@@ -6,8 +6,9 @@ import { GUTTER, useTheme } from '../theme';
 import { authenticate, lockAvailable, readLockEnabled, shouldRelock, writeLockEnabled } from './appLock';
 
 export type LockChange = 'ok' | 'unavailable' | 'failed';
-interface Lock { enabled: boolean; setEnabled: (on: boolean) => Promise<LockChange> }
-const Ctx = createContext<Lock>({ enabled: false, setEnabled: async () => 'unavailable' });
+// `locked` is true while the cover is up; screens holding private input (a shared payload) wait for it to clear.
+interface Lock { enabled: boolean; locked: boolean; setEnabled: (on: boolean) => Promise<LockChange> }
+const Ctx = createContext<Lock>({ enabled: false, locked: false, setEnabled: async () => 'unavailable' });
 export const useAppLock = () => useContext(Ctx);
 
 export function AppLockGate({ children, now = Date.now }: { children: ReactNode; now?: () => number }) {
@@ -65,8 +66,8 @@ export function AppLockGate({ children, now = Date.now }: { children: ReactNode;
     return 'ok';
   }, []);
 
-  const value = useMemo(() => ({ enabled: !!enabled, setEnabled }), [enabled, setEnabled]);
   const covered = enabled === null || locked;
+  const value = useMemo(() => ({ enabled: !!enabled, locked: covered, setEnabled }), [enabled, covered, setEnabled]);
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={covered}>

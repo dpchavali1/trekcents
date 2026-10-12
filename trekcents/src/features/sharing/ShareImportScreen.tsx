@@ -1,0 +1,437 @@
+import * as Sharing from 'expo-sharing';
+import { router } from 'expo-router';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, ScrollView, Switch, View } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Body, Button, Heading, Notice } from '../../components/ui';
+import { nativeReceiptFiles, prepareReceipt } from '../../data/receiptFiles';
+import { reportShareEvent } from '../../data/diagnostics';
+import { todayIn, isLocalDate } from '../../domain/dates';
+import { GUTTER, space, useTheme } from '../../theme';
+import { tr, useLanguage } from '../../i18n';
+import { useAppLock } from '../../security/AppLockGate';
+import { useAppData, useLive } from '../app/AppData';
+import { EntryCard } from '../expenses/EntryCard';
+import type { EntryContext, EntryState } from '../expenses/entryForm';
+import { hasLeftGroup } from '../groups/membershipModel';
+import { findLikelyDuplicate } from '../../share/duplicate';
+import { recognizeImageText } from '../../share/ocr';
+import { nativeTextRecognizer } from '../../share/ocrNative';
+import { candidateFromImage, parseSharedText, type SharedExpenseCandidate } from '../../share/parser';
+import { isExpired } from '../../share/retention';
+import { MAX_SHARED_IMAGE_BYTES, sniffImageMime, validateSharedPayloads, type ShareFailure } from '../../share/sanitize';
+import { clearIncomingShare, clearShareState, readRecentGroup, writeRecentGroup } from '../../share/state';
+import { ShareGroupPicker } from './ShareGroupPicker';
+
+type SharedInput =
+  | { kind: 'text'; candidate: SharedExpenseCandidate }
+  | { kind: 'image'; candidate: SharedExpenseCandidate; uri: string }
+  | { kind: 'unsupported'; failure: ShareFailure };
+
+const failureCopy = (failure: ShareFailure) =>
+  failure === 'NONE' ? tr("No shared item was found.")
+    : failure === 'MULTIPLE' ? tr("Share one item at a time.")
+      : failure === 'TOO_LARGE' ? tr("This shared item is too large to use.")
+        : failure === 'UNSAFE' ? tr("This shared item can't be used safely.")
+          : tr("This type of shared item is not supported yet.");
+
+// Raw shared content stays in memory: it is parsed here and dropped with this screen.
+function readSharedInput(payloads: Sharing.SharePayload[], candidateId: string, now: number): SharedInput {
+  const v = validateSharedPayloads(payloads, [Paths.cache.uri, Paths.document.uri]);
+  if (!v.ok) return { kind: 'unsupported', failure: v.failure };
+  if (v.kind === 'text') return { kind: 'text', candidate: parseSharedText(v.text, candidateId, now) };
+  return { kind: 'image', candidate: candidateFromImage(candidateId, now), uri: v.uri };
+}
+
+const confidenceOf = (c: SharedExpenseCandidate) =>
+  c.rejectedReason || !c.amountMinor ? 'NONE' : c.confidence.amount;
+
+export function ShareImportScreen() {
+  useLanguage();
+  const app = useAppData();
+  const lock = useAppLock();
+  const t = useTheme();
+  const incoming = Sharing.useIncomingShare();
+  const startUid = useRef(app.uid);
+
+  // A different account on this phone must never see the previous account's shared item.
+  useEffect(() => {
+    if (startUid.current !== app.uid) {
+      void clearShareState();
+      router.replace('/');
+    }
+  }, [app.uid]);
+
+  // Re-read on every new payload (second share while open, warm start) rather than once.
+  const payloads = incoming.sharedPayloads;
+  const key = JSON.stringify(payloads.map((p) => [p.shareType, p.mimeType, p.value]));
+  // Nothing is parsed or shown while the app lock cover is up.
+  if (lock.locked) return <View style={{ flex: 1, backgroundColor: t.bg }} testID="share-locked" />;
+  return <ShareSession key={key} payloads={payloads} />;
+}
+
+function ShareSession({ payloads }: { payloads: Sharing.SharePayload[] }) {
+  const app = useAppData();
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const [input] = useState<SharedInput>(() => readSharedInput(payloads, app.deps.uuid(), app.deps.now()));
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [recentGroupId, setRecentGroupId] = useState<string | null>(null);
+  const [step, setStep] = useState<'pick' | 'duplicate' | 'review'>('pick');
+  const [attach, setAttach] = useState(true);
+  const [receipt, setReceipt] = useState<Awaited<ReturnType<typeof prepareReceipt>> | null>(null);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptProblem, setReceiptProblem] = useState<string | null>(null);
+  const [expired, setExpired] = useState(false);
+  // OCR text is parsed into this candidate and dropped; the raw text is never kept in state.
+  const [ocr, setOcr] = useState<{ status: 'idle' | 'reading' | 'done'; candidate: SharedExpenseCandidate | null; failed: boolean }>({ status: 'idle', candidate: null, failed: false });
+  const receiptRef = useRef(receipt);
+  useEffect(() => {
+    receiptRef.current = receipt;
+  }, [receipt]);
+  const saved = useRef(false);
+
+  const candidate = input.kind === 'unsupported' ? null : ocr.candidate ?? input.candidate;
+  const sourceKind = candidate?.sourceKind;
+
+  useEffect(() => {
+    if (input.kind === 'unsupported') {
+      reportShareEvent('share_import_failed', { failureCode: input.failure });
+      return;
+    }
+    reportShareEvent(input.kind === 'image' ? 'share_received_image' : 'share_received_text', { sourceKind: input.candidate.sourceKind, parserVersion: input.candidate.parserVersion });
+    if (input.kind === 'text') {
+      const bucket = confidenceOf(input.candidate);
+      reportShareEvent(bucket === 'HIGH' ? 'share_parse_success' : 'share_parse_ambiguous', { sourceKind: input.candidate.sourceKind, parserVersion: input.candidate.parserVersion, confidenceBucket: bucket });
+    }
+  }, [input]);
+
+  // The candidate lapses (spec 25), including after a long time in the background.
+  useEffect(() => {
+    if (!candidate) return;
+    const check = () => {
+      if (!isExpired(candidate, app.deps.now())) return false;
+      reportShareEvent('share_candidate_expired', { sourceKind: candidate.sourceKind });
+      clearIncomingShare();
+      setExpired(true);
+      return true;
+    };
+    const timer = setTimeout(check, Math.max(0, candidate.expiresAt - app.deps.now()));
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') check(); });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [candidate, app.deps]);
+
+  // Leaving without saving (Cancel, system back, a newer share) must not leave a copy behind.
+  useEffect(
+    () => () => {
+      const r = receiptRef.current;
+      if (r && !saved.current) void nativeReceiptFiles.remove(r.localUri).catch(() => undefined);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (app.uid) void readRecentGroup(app.uid).then(setRecentGroupId);
+  }, [app.uid]);
+
+  const cards = useLive(async (a) => (a.uid ? a.groups.homeCards(a.uid) : Promise.resolve([])), []);
+  const writable = useMemo(() => (cards.value ?? []).filter((c) => !c.revoked && c.role !== 'viewer'), [cards.value]);
+  const effectiveGroupId = selectedGroupId ?? (writable.length === 1 ? writable[0].groupId : null);
+
+  const selected = useLive(
+    async (a) => {
+      if (!a.uid || !effectiveGroupId) return null;
+      const detail = await a.groups.groupDetail(a.uid, effectiveGroupId);
+      if (!detail || detail.revoked || detail.role === 'viewer') return null;
+      const [expenses, lastPayer, categoryContext] = await Promise.all([
+        a.repo.listExpenses(a.uid, effectiveGroupId),
+        a.groups.lastPayer(a.uid, effectiveGroupId),
+        a.repo.categoryContext(a.uid, effectiveGroupId),
+      ]);
+      return { detail, expenses, lastPayer, categoryContext };
+    },
+    [effectiveGroupId],
+  );
+
+  const imageUri = input.kind === 'image' ? input.uri : null;
+  useEffect(() => {
+    if (!imageUri || !attach) return;
+    let live = true;
+    void Promise.resolve().then(async () => {
+      if (live) {
+        setReceiptBusy(true);
+        setReceiptProblem(null);
+      }
+      try {
+        // Size and magic-byte checks need direct file access. A content:// URI may not support it
+        // (the metadata/open calls throw); then the re-encode in prepareReceipt is the validator,
+        // since it fails on anything that doesn't decode as an image.
+        let head: Uint8Array | null = null;
+        try {
+          const shared = new File(imageUri);
+          if (shared.exists && shared.size > MAX_SHARED_IMAGE_BYTES) {
+            reportShareEvent('share_import_failed', { sourceKind: 'IMAGE', failureCode: 'IMAGE_TOO_LARGE' });
+            if (live) setReceiptProblem(tr("This image is too large to use. Try a smaller screenshot or photo."));
+            return;
+          }
+          const handle = shared.open();
+          try {
+            head = handle.readBytes(12);
+          } finally {
+            handle.close();
+          }
+        } catch {
+          head = null;
+        }
+        // The sender's MIME type is only a claim; when readable, the first bytes must say JPEG or PNG.
+        if (head && !sniffImageMime(head)) {
+          reportShareEvent('share_import_failed', { sourceKind: 'IMAGE', failureCode: 'UNSUPPORTED' });
+          if (live) setReceiptProblem(tr("That file isn't a JPEG or PNG image."));
+          return;
+        }
+        const prepared = await prepareReceipt(imageUri, app.deps.uuid());
+        if (live) setReceipt(prepared);
+        else await nativeReceiptFiles.remove(prepared.localUri).catch(() => undefined);
+      } catch {
+        reportShareEvent('share_import_failed', { sourceKind: 'IMAGE', failureCode: 'IMAGE_UNREADABLE' });
+        if (live) setReceiptProblem(tr("Couldn't read that photo. Try another."));
+      } finally {
+        if (live) setReceiptBusy(false);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [app.deps, imageUri, attach]);
+
+  // Read the prepared (re-encoded, app-owned) copy only, once, fully on this device.
+  const receiptUri = receipt?.localUri ?? null;
+  const ocrStarted = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (input.kind !== 'image' || !receiptUri || ocrStarted.current) return;
+    ocrStarted.current = true;
+    const base = input.candidate;
+    setOcr({ status: 'reading', candidate: null, failed: false });
+    reportShareEvent('share_ocr_started', { sourceKind: 'IMAGE' });
+    void recognizeImageText(nativeTextRecognizer, receiptUri).then((r) => {
+      if (!mounted.current) return;
+      if (!r.ok) {
+        if (r.reason === 'EMPTY') reportShareEvent('share_ocr_empty', { sourceKind: 'IMAGE' });
+        else reportShareEvent('share_ocr_failed', { sourceKind: 'IMAGE', failureCode: r.reason === 'TIMEOUT' ? 'OCR_TIMEOUT' : r.reason === 'ERROR' ? 'OCR_ERROR' : 'OCR_UNAVAILABLE' });
+        setOcr({ status: 'done', candidate: null, failed: true });
+        return;
+      }
+      const parsed = parseSharedText(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
+      const useful = !!parsed.amountText || !!parsed.descriptionSuggestion || !!parsed.rejectedReason;
+      const bucket = confidenceOf(parsed);
+      reportShareEvent(useful ? 'share_ocr_success' : 'share_ocr_empty', { sourceKind: 'IMAGE', parserVersion: parsed.parserVersion, confidenceBucket: bucket });
+      setOcr({ status: 'done', candidate: useful ? parsed : null, failed: !useful });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [receiptUri]);
+
+  const toggleAttach = (on: boolean) => {
+    setAttach(on);
+    if (!on) {
+      setReceiptBusy(false);
+      setReceiptProblem(null);
+      if (receipt) void nativeReceiptFiles.remove(receipt.localUri).catch(() => undefined);
+      setReceipt(null);
+    }
+  };
+
+  const cancelAndGoHome = (event: boolean) => {
+    if (event) reportShareEvent('share_cancelled', { sourceKind });
+    clearIncomingShare();
+    router.replace('/');
+  };
+
+  if (expired) {
+    return (
+      <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 }}>
+        <Heading level={2}>{tr("This shared item has expired")}</Heading>
+        <Body muted>{tr("For your privacy MoniSplit doesn't keep shared items for long. Share it again to continue.")}</Body>
+        <Button title={tr("Back to your groups")} onPress={() => cancelAndGoHome(false)} />
+      </View>
+    );
+  }
+
+  if (input.kind === 'unsupported') {
+    return (
+      <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 }}>
+        <Heading level={2}>{tr("Can't use this shared item")}</Heading>
+        <Body muted>{failureCopy(input.failure)}</Body>
+        <Button title={tr("Back to your groups")} onPress={() => cancelAndGoHome(false)} />
+      </View>
+    );
+  }
+
+  const cand = ocr.candidate ?? input.candidate;
+  const d = selected.value;
+  const detail = d?.detail;
+  const group = detail?.group;
+  const active = detail?.participants.filter((p) => p.isActive && !hasLeftGroup(p)) ?? [];
+  const today = group ? todayIn(group.accountingTimeZone) : '';
+  const linked = app.uid ? active.find((p) => p.claimedByUid === app.uid)?.participantId ?? null : null;
+  const initialPayer = linked ?? (d?.lastPayer && active.some((p) => p.participantId === d.lastPayer) ? d.lastPayer : null);
+
+  const ctx: EntryContext | null =
+    d && group
+      ? {
+          groupId: effectiveGroupId!,
+          currencyCode: group.groupCurrencyCode,
+          accountingStartDate: group.accountingStartDate,
+          participants: detail!.participants,
+          ...d.categoryContext,
+        }
+      : null;
+
+  const initialState: Partial<EntryState> | undefined = ctx
+    ? {
+        ...(cand.amountText && { amountText: cand.amountText }),
+        ...(cand.currencyCode && cand.currencyCode !== ctx.currencyCode ? { paidCurrency: cand.currencyCode } : {}),
+        ...(cand.descriptionSuggestion ? { description: cand.descriptionSuggestion } : {}),
+        ...(cand.transactionDate && isLocalDate(cand.transactionDate) ? { expenseDate: cand.transactionDate } : {}),
+      }
+    : undefined;
+
+  const duplicate = d && group ? findLikelyDuplicate(cand, d.expenses, today) : null;
+
+  const finishSaved = () => {
+    saved.current = true;
+    reportShareEvent('share_added_expense', { sourceKind: cand.sourceKind, parserVersion: cand.parserVersion });
+    if (app.uid && effectiveGroupId) void writeRecentGroup(app.uid, effectiveGroupId);
+    clearIncomingShare();
+    if (effectiveGroupId) router.replace({ pathname: '/group/[id]', params: { id: effectiveGroupId } });
+    else router.replace('/');
+  };
+
+  const shell = { flex: 1, backgroundColor: t.bg } as const;
+
+  if (step === 'review' && d && ctx) {
+    return (
+      <View style={shell}>
+        <EntryCard
+          key={effectiveGroupId ?? 'share'}
+          ctx={ctx}
+          payers={active}
+          expenses={d.expenses}
+          today={today}
+          initialPayerId={initialPayer}
+          initialState={initialState}
+          assumedCurrency={cand.currencyAssumed ? cand.currencyCode : undefined}
+          initialReceipt={receipt}
+          title={tr("Review shared expense")}
+          onSaved={finishSaved}
+          onReceiptDiscarded={(r) => void nativeReceiptFiles.remove(r.localUri).catch(() => undefined)}
+          onClose={() => cancelAndGoHome(true)}
+        />
+      </View>
+    );
+  }
+
+  if (step === 'duplicate' && duplicate && group) {
+    return (
+      <View style={{ ...shell, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 }} testID="share-duplicate">
+        <Heading level={2}>{tr("This may already be in {0}.", [group.name])}</Heading>
+        <Body muted>{tr("An expense with the same amount, date and description is already there. Adding it again is fine if it is a separate purchase.")}</Body>
+        <Button
+          title={tr("View existing")}
+          tone="secondary"
+          onPress={() => router.push({ pathname: '/group/[id]', params: { id: effectiveGroupId! } })}
+          testID="share-view-existing"
+        />
+        <Button title={tr("Add anyway")} onPress={() => setStep('review')} testID="share-add-anyway" />
+        <Button title={tr("Back")} tone="quiet" onPress={() => setStep('pick')} />
+      </View>
+    );
+  }
+
+  const rejectedCopy =
+    cand.rejectedReason === 'OTP'
+      ? tr("This looks like a verification message, not a completed expense. You can still enter the details manually.")
+      : cand.rejectedReason === 'REVERSAL'
+        ? tr("This looks like a reversed or refunded transaction. Review it before adding anything.")
+        : cand.rejectedReason === 'FAILED'
+          ? tr("This looks like a failed transaction. Review it before adding anything.")
+          : cand.rejectedReason === 'NON_EXPENSE'
+            ? tr("This looks like money received rather than an expense. Review it before adding anything.")
+            : null;
+  const unreadable = input.kind === 'text' && !rejectedCopy && !cand.amountText && !cand.descriptionSuggestion;
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: t.bg }}
+      contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32, gap: space.md }}
+      testID="share-import"
+    >
+      <Heading level={1}>{tr("Add to MoniSplit")}</Heading>
+      <Body muted>{tr("MoniSplit uses only the item you shared. Nothing is added to a group until you confirm it.")}</Body>
+
+      {cand.amountText || cand.descriptionSuggestion ? (
+        <View style={{ gap: 4 }}>
+          {cand.amountText ? <Heading level={2}>{cand.currencyCode ? `${cand.currencyCode} ${cand.amountText}` : cand.amountText}</Heading> : null}
+          {cand.descriptionSuggestion ? <Body>{cand.descriptionSuggestion}</Body> : null}
+        </View>
+      ) : null}
+
+      {rejectedCopy ? <Notice tone="warn">{rejectedCopy}</Notice> : null}
+      {unreadable ? <Notice tone="info">{tr("We couldn't read the transaction details. You can still enter them manually.")}</Notice> : null}
+      {input.kind === 'image' ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48 }}>
+          <Body style={{ flex: 1 }}>{tr("Attach shared image as receipt")}</Body>
+          <Switch
+            value={attach}
+            onValueChange={toggleAttach}
+            accessibilityLabel={tr("Attach shared image as receipt")}
+            accessibilityHint={tr("The image is resized and its location data removed before it is kept.")}
+            testID="share-attach"
+          />
+        </View>
+      ) : null}
+      {ocr.status === 'reading' ? <Notice tone="info">{tr("Reading image…")}</Notice> : null}
+      {ocr.failed ? <Notice tone="info">{tr("We couldn't read details from this image. You can enter them manually.")}</Notice> : null}
+      {cand.currencyAssumed ? <Notice tone="warn">{tr("We assumed US dollars ($). Check the currency before adding.")}</Notice> : null}
+      {receiptBusy ? <Notice tone="info">{tr("Preparing the shared image…")}</Notice> : null}
+      {receiptProblem ? <Notice tone="warn">{receiptProblem}</Notice> : null}
+
+      <Heading level={2}>{tr("Choose group")}</Heading>
+      {cards.error ? <Notice tone="bad">{tr("Couldn't read your groups: {0}", [cards.error.message])}</Notice> : null}
+      {cards.value === undefined ? <ActivityIndicator color={t.accent} accessibilityLabel={tr("Loading")} /> : null}
+      {cards.value ? (
+        <ShareGroupPicker
+          cards={cards.value}
+          recentGroupId={recentGroupId}
+          selectedId={effectiveGroupId}
+          onSelect={(id) => {
+            setSelectedGroupId(id);
+            setStep('pick');
+          }}
+        />
+      ) : null}
+
+      {effectiveGroupId && selected.value === undefined && !selected.error ? <ActivityIndicator color={t.accent} accessibilityLabel={tr("Loading")} /> : null}
+      {selected.error ? <Notice tone="bad">{tr("Couldn't open that group. Try another.")}</Notice> : null}
+      {effectiveGroupId && selected.value === null ? <Notice tone="warn">{tr("This group can no longer accept changes from this account.")}</Notice> : null}
+
+      <Button
+        title={tr("Review expense")}
+        disabled={!d || receiptBusy || ocr.status === 'reading'}
+        onPress={() => setStep(duplicate ? 'duplicate' : 'review')}
+        testID="share-review"
+      />
+      <Button title={tr("Cancel")} tone="quiet" onPress={() => cancelAndGoHome(true)} />
+    </ScrollView>
+  );
+}

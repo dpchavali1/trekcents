@@ -1,5 +1,6 @@
 // AT-045: errors can contain request bodies, signed URLs and user text.
 // Diagnostics retain only fixed event names and recognized error codes.
+import { Platform } from 'react-native';
 import { isCommandErrorCode } from '../domain/commandErrors';
 
 export type DiagnosticEvent = 'sync_failed' | 'receipt_sync_failed' | 'expense_preferences_failed' | 'receipt_cleanup_failed' | 'listener_failed' | 'push_register_failed';
@@ -22,6 +23,33 @@ export function diagnosticCode(error: unknown): string {
     // A throwing getter must not turn error reporting into another failure.
   }
   return 'unknown';
+}
+
+// Share to MoniSplit (spec 13): fixed events and fixed dimensions only. Never the shared
+// content, amounts, merchants, references or file paths.
+export const SHARE_EVENTS = [
+  'share_received_text', 'share_received_image', 'share_parse_success', 'share_parse_ambiguous',
+  'share_cancelled', 'share_candidate_expired', 'share_import_failed', 'share_added_expense',
+  'share_ocr_started', 'share_ocr_success', 'share_ocr_empty', 'share_ocr_failed',
+] as const;
+export type ShareEvent = (typeof SHARE_EVENTS)[number];
+export interface ShareDimensions {
+  sourceKind?: 'TEXT' | 'IMAGE' | 'URL';
+  parserVersion?: string;
+  confidenceBucket?: 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
+  failureCode?: 'NONE' | 'MULTIPLE' | 'UNSUPPORTED' | 'TOO_LARGE' | 'UNSAFE' | 'IMAGE_UNREADABLE' | 'IMAGE_TOO_LARGE' | 'OCR_TIMEOUT' | 'OCR_ERROR' | 'OCR_UNAVAILABLE';
+}
+const SHARE_DIMENSION_KEYS = ['sourceKind', 'parserVersion', 'confidenceBucket', 'failureCode'] as const;
+
+export function reportShareEvent(event: ShareEvent, dims: ShareDimensions = {}): void {
+  if (!(SHARE_EVENTS as readonly string[]).includes(event)) return;
+  const safe: Record<string, string> = { platform: Platform.OS };
+  for (const k of SHARE_DIMENSION_KEYS) {
+    const v = dims[k];
+    // Dimension values are short fixed tokens; anything else is dropped rather than logged.
+    if (typeof v === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(v)) safe[k] = v;
+  }
+  console.warn('[trekcents]', event, JSON.stringify(safe));
 }
 
 export function reportDiagnostic(event: DiagnosticEvent, error: unknown): void {

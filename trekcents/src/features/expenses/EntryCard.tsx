@@ -31,6 +31,13 @@ export function EntryCard({
   initialPayerId,
   visible = true,
   onClose,
+  initialState,
+  assumedCurrency,
+  initialReceipt = null,
+  title,
+  notice,
+  onSaved,
+  onReceiptDiscarded,
 }: {
   ctx: EntryContext;
   payers: readonly ParticipantDoc[];
@@ -39,21 +46,31 @@ export function EntryCard({
   initialPayerId: string | null;
   visible?: boolean;
   onClose?: () => void;
+  initialState?: Partial<EntryState>;
+  /** Currency guessed from a bare "$"; Add stays disabled until the user confirms or changes it. */
+  assumedCurrency?: string;
+  initialReceipt?: LocalReceipt | null;
+  title?: string;
+  notice?: string;
+  onSaved?: () => void;
+  onReceiptDiscarded?: (receipt: LocalReceipt) => void;
 }) {
   useLanguage();
   const app = useAppData();
-  const [state, setState] = useState<EntryState>(() => emptyEntry(today, initialPayerId));
+  const initial = () => ({ ...emptyEntry(today, initialPayerId), ...initialState });
+  const [state, setState] = useState<EntryState>(initial);
   const [errors, setErrors] = useState<EntryError[]>([]);
-  const [receipt, setReceipt] = useState<LocalReceipt | null>(null);
+  const [receipt, setReceipt] = useState<LocalReceipt | null>(initialReceipt);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'photo' | 'currency' | 'split'>('none');
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [currencyConfirmed, setCurrencyConfirmed] = useState(!assumedCurrency);
   // One id pair per draft: a double tap or retry can't mint a second expense (AT-033).
   const draft = useRef(newExpenseDraftIds(app.deps));
   const form = useRef<ExpenseFormHandle>(null);
-  const [clean, setClean] = useState(() => emptyEntry(today, initialPayerId));
+  const [clean, setClean] = useState<EntryState>(initial);
   const dirty = !!receipt || JSON.stringify(state) !== JSON.stringify(clean);
   const close = () => {
     if (busy) return;
@@ -62,6 +79,7 @@ export function EntryCard({
   };
   const discard = () => {
     setState(clean);
+    if (receipt) onReceiptDiscarded?.(receipt);
     setReceipt(null);
     setErrors([]);
     setSaveError(null);
@@ -88,6 +106,7 @@ export function EntryCard({
 
   // Pre-fill the last rate used in this group for that currency (spec 5.1).
   async function pickCurrency(code: string) {
+    setCurrencyConfirmed(true);
     if (code === ctx.currencyCode) return change({ paidCurrency: null, rateText: '' });
     const remembered = await app.groups.lastRate(ctx.groupId, code);
     change({ paidCurrency: code, rateText: remembered ?? '' });
@@ -124,6 +143,7 @@ export function EntryCard({
       setState(next);
       app.changed();
       app.sync();
+      onSaved?.();
     } catch (e) {
       setSaveError(rememberMessage("Couldn't save on this phone: {0}. Nothing was added.", [errorMessage((e as Error).message)]));
     } finally {
@@ -133,7 +153,8 @@ export function EntryCard({
 
   return (
     <>
-    <Sheet visible={visible && !confirmDiscard} title={tr("Add an expense")} onClose={close} testID="entry-sheet">
+    <Sheet visible={visible && !confirmDiscard} title={title ?? tr("Add an expense")} onClose={close} testID="entry-sheet">
+      {notice ? <Notice tone="warn">{notice}</Notice> : null}
       <ExpenseForm
         ref={form}
         state={state}
@@ -146,11 +167,21 @@ export function EntryCard({
         onChangeCategory={() => setSheet('category')}
         onPickCurrency={() => setSheet('currency')}
         onChangeSplit={() => setSheet('split')}
-        photo={{ attached: !!receipt, onAdd: () => setSheet('photo'), onRemove: () => setReceipt(null) }}
+        photo={{ attached: !!receipt, onAdd: () => setSheet('photo'), onRemove: () => {
+          if (receipt) onReceiptDiscarded?.(receipt);
+          setReceipt(null);
+        } }}
       />
       <CategorySuggestion description={state.description} chosenCategoryId={state.chosenCategoryId} ctx={ctx} onPick={(id) => change({ chosenCategoryId: id })} />
       <View style={{ gap: 10 }}>
-        <Button title={tr("Add expense")} icon="plus" onPress={save} busy={busy} testID="entry-save" />
+        {assumedCurrency && !currencyConfirmed ? (
+          <>
+            <Notice tone="warn">{tr("We assumed US dollars ($). Check the currency before adding.")}</Notice>
+            <Button title={tr("Currency is correct")} tone="secondary" onPress={() => setCurrencyConfirmed(true)} testID="entry-confirm-currency" />
+            <Button title={tr("Change currency")} tone="quiet" onPress={() => setSheet('currency')} testID="entry-change-currency" />
+          </>
+        ) : null}
+        <Button title={tr("Add expense")} icon="plus" onPress={save} busy={busy} disabled={!currencyConfirmed} testID="entry-save" />
         {saveError ? <Notice tone="bad">{tr(saveError)}</Notice> : null}
         {saved ? <Notice tone="good">{`↑ ${saved}`}</Notice> : null}
       </View>
@@ -177,7 +208,10 @@ export function EntryCard({
         onClose={() => setSheet('none')}
         testID="more-sheet"
       />
-      <PhotoSheet visible={sheet === 'photo'} onClose={() => setSheet('none')} onAttached={setReceipt} />
+      <PhotoSheet visible={sheet === 'photo'} onClose={() => setSheet('none')} onAttached={(next) => {
+        if (receipt && receipt.receiptId !== next.receiptId) onReceiptDiscarded?.(receipt);
+        setReceipt(next);
+      }} />
       <CurrencySheet
         visible={sheet === 'currency'}
         title={tr("Paid in which currency?")}

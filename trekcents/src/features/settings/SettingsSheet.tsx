@@ -4,6 +4,7 @@ import { Linking, Platform } from 'react-native';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { Body, Button, Chip, ChipRow, ErrorText, Field, Heading, Notice } from '../../components/ui';
 import { LanguagePicker } from '../../i18n/LanguagePicker';
+import { clearShareState } from '../../share/state';
 import { cloudCall, recoverCloudAccount, resetCloudIdentity } from '../../data/cloud';
 import { cloudErrorMessage } from '../../data/session';
 import { formatLinkCode, requestWebLinkCode } from '../../data/webLink';
@@ -100,6 +101,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         recovered = await signingIn;
         await wipeAllData(app.db);
         await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
+        await clearShareState(); // a pending shared item must not outlive the data it was meant for
       });
     } catch (e) {
       const code = (e as { details?: { code?: unknown } } | null)?.details?.code;
@@ -142,6 +144,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       await app.withSyncPaused(async () => {
         await wipeAllData(app.db);
         await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
+        await clearShareState(); // a pending shared item must not outlive the data it was meant for
         if (mode === 'reset') {
           await resetCloudIdentity();
           app.dropUid();
@@ -171,6 +174,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       await app.withSyncPaused(async () => {
         await wipeAllData(app.db);
         await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
+        await clearShareState(); // a pending shared item must not outlive the data it was meant for
         await resetCloudIdentity();
         app.dropUid();
       });

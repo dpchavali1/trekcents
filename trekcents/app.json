@@ -44,7 +44,23 @@
       ],
       "expo-sqlite",
       "expo-router",
-      "expo-sharing",
+      [
+        "expo-sharing",
+        {
+          "ios": {
+            "enabled": false
+          },
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "text/plain",
+              "image/jpeg",
+              "image/png"
+            ],
+            "multipleShareMimeTypes": []
+          }
+        }
+      ],
       "expo-secure-store",
       "expo-video"
     ],
