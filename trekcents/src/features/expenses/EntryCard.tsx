@@ -31,6 +31,10 @@ export function EntryCard({
   initialPayerId,
   visible = true,
   onClose,
+  initialState,
+  initialReceipt = null,
+  title,
+  onSaved,
 }: {
   ctx: EntryContext;
   payers: readonly ParticipantDoc[];
@@ -39,12 +43,17 @@ export function EntryCard({
   initialPayerId: string | null;
   visible?: boolean;
   onClose?: () => void;
+  initialState?: Partial<EntryState>;
+  initialReceipt?: LocalReceipt | null;
+  title?: string;
+  onSaved?: () => void;
 }) {
   useLanguage();
   const app = useAppData();
-  const [state, setState] = useState<EntryState>(() => emptyEntry(today, initialPayerId));
+  const initial = () => ({ ...emptyEntry(today, initialPayerId), ...initialState });
+  const [state, setState] = useState<EntryState>(initial);
   const [errors, setErrors] = useState<EntryError[]>([]);
-  const [receipt, setReceipt] = useState<LocalReceipt | null>(null);
+  const [receipt, setReceipt] = useState<LocalReceipt | null>(initialReceipt);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -53,7 +62,7 @@ export function EntryCard({
   // One id pair per draft: a double tap or retry can't mint a second expense (AT-033).
   const draft = useRef(newExpenseDraftIds(app.deps));
   const form = useRef<ExpenseFormHandle>(null);
-  const [clean, setClean] = useState(() => emptyEntry(today, initialPayerId));
+  const [clean, setClean] = useState<EntryState>(initial);
   const dirty = !!receipt || JSON.stringify(state) !== JSON.stringify(clean);
   const close = () => {
     if (busy) return;
@@ -124,6 +133,7 @@ export function EntryCard({
       setState(next);
       app.changed();
       app.sync();
+      onSaved?.();
     } catch (e) {
       setSaveError(rememberMessage("Couldn't save on this phone: {0}. Nothing was added.", [errorMessage((e as Error).message)]));
     } finally {
@@ -133,7 +143,7 @@ export function EntryCard({
 
   return (
     <>
-    <Sheet visible={visible && !confirmDiscard} title={tr("Add an expense")} onClose={close} testID="entry-sheet">
+    <Sheet visible={visible && !confirmDiscard} title={title ?? tr("Add an expense")} onClose={close} testID="entry-sheet">
       <ExpenseForm
         ref={form}
         state={state}
