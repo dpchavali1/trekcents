@@ -36,6 +36,7 @@ export function EntryCard({
   title,
   notice,
   onSaved,
+  onReceiptDiscarded,
 }: {
   ctx: EntryContext;
   payers: readonly ParticipantDoc[];
@@ -49,6 +50,7 @@ export function EntryCard({
   title?: string;
   notice?: string;
   onSaved?: () => void;
+  onReceiptDiscarded?: (receipt: LocalReceipt) => void;
 }) {
   useLanguage();
   const app = useAppData();
@@ -73,6 +75,7 @@ export function EntryCard({
   };
   const discard = () => {
     setState(clean);
+    if (receipt) onReceiptDiscarded?.(receipt);
     setReceipt(null);
     setErrors([]);
     setSaveError(null);
@@ -159,7 +162,10 @@ export function EntryCard({
         onChangeCategory={() => setSheet('category')}
         onPickCurrency={() => setSheet('currency')}
         onChangeSplit={() => setSheet('split')}
-        photo={{ attached: !!receipt, onAdd: () => setSheet('photo'), onRemove: () => setReceipt(null) }}
+        photo={{ attached: !!receipt, onAdd: () => setSheet('photo'), onRemove: () => {
+          if (receipt) onReceiptDiscarded?.(receipt);
+          setReceipt(null);
+        } }}
       />
       <CategorySuggestion description={state.description} chosenCategoryId={state.chosenCategoryId} ctx={ctx} onPick={(id) => change({ chosenCategoryId: id })} />
       <View style={{ gap: 10 }}>
@@ -190,7 +196,10 @@ export function EntryCard({
         onClose={() => setSheet('none')}
         testID="more-sheet"
       />
-      <PhotoSheet visible={sheet === 'photo'} onClose={() => setSheet('none')} onAttached={setReceipt} />
+      <PhotoSheet visible={sheet === 'photo'} onClose={() => setSheet('none')} onAttached={(next) => {
+        if (receipt && receipt.receiptId !== next.receiptId) onReceiptDiscarded?.(receipt);
+        setReceipt(next);
+      }} />
       <CurrencySheet
         visible={sheet === 'currency'}
         title={tr("Paid in which currency?")}
