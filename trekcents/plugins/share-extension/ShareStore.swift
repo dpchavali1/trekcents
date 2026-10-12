@@ -1,0 +1,181 @@
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+// The Share Extension's whole data layer: read the group snapshot, validate a shared item, write one
+// pending envelope. Keep the limits and the JSON contract identical to src/share/envelope.ts.
+// No raw shared content is ever logged or printed from here.
+
+enum ShareLimits {
+  static let maxText = 64_000                    // MAX_SHARED_TEXT_INPUT
+  static let maxImageInputBytes = 25 * 1024 * 1024
+  static let maxImageOutputBytes = 10 * 1024 * 1024
+  static let maxImagePixels = 2000
+  static let ttlMs: Int64 = 24 * 60 * 60 * 1000  // ENVELOPE_MAX_TTL_MS
+  static let snapshotSoftAgeMs: Int64 = 24 * 60 * 60 * 1000
+  static let snapshotHardAgeMs: Int64 = 30 * 24 * 60 * 60 * 1000
+  static let maxPending = 10                     // MAX_PENDING_ENVELOPES
+  static let schema = 1
+}
+
+struct SnapshotGroup: Decodable, Identifiable, Equatable {
+  let groupId: String
+  let name: String
+  let currencyCode: String
+  let role: String
+  let revoked: Bool
+  let archived: Bool
+  var id: String { groupId }
+  // Writable only: never a viewer, revoked or archived group. The main app re-checks on import.
+  var isWritable: Bool { !revoked && !archived && (role == "owner" || role == "editor") }
+}
+
+struct GroupSnapshot: Decodable {
+  let schemaVersion: Int
+  let generatedAt: Int64
+  let uid: String
+  let groups: [SnapshotGroup]
+}
+
+enum SnapshotStatus: Equatable {
+  case fresh([SnapshotGroup])
+  case stale([SnapshotGroup])   // older than 24h: still usable, with a hint to open MoniSplit
+  case unavailable              // missing, unknown schema, empty, or older than 30 days
+}
+
+enum ShareContent {
+  case text(String)
+  case url(String)
+  case image(Data)              // already re-encoded JPEG, metadata stripped
+
+  var kind: String {
+    switch self {
+    case .text: return "TEXT"
+    case .url: return "URL"
+    case .image: return "IMAGE"
+    }
+  }
+}
+
+enum ShareError: Error {
+  case unavailable, tooLarge, unsupported, multiple, unsafe, tooManyPending, writeFailed
+}
+
+struct ShareStore {
+  let root: URL
+  var inbox: URL { root.appendingPathComponent("inbox", isDirectory: true) }
+  var snapshotURL: URL { root.appendingPathComponent("snapshot.json") }
+
+  // The App Group id is written into Info.plist by the config plugin (group.<bundle id>).
+  init?(bundle: Bundle = .main) {
+    guard let group = bundle.object(forInfoDictionaryKey: "MoniSplitAppGroup") as? String,
+          let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { return nil }
+    root = base.appendingPathComponent("MoniSplitShare", isDirectory: true)
+  }
+
+  static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+
+  // Spec 16: never show groups from a missing, unreadable, unknown-schema or too-old snapshot.
+  func snapshotStatus(now: Int64 = ShareStore.nowMs()) -> SnapshotStatus {
+    guard let data = try? Data(contentsOf: snapshotURL), data.count <= 512 * 1024,
+          let snap = try? JSONDecoder().decode(GroupSnapshot.self, from: data),
+          snap.schemaVersion == ShareLimits.schema, !snap.uid.isEmpty else { return .unavailable }
+    let age = now - snap.generatedAt
+    if age >= ShareLimits.snapshotHardAgeMs || age < -5 * 60 * 1000 { return .unavailable }
+    let writable = snap.groups.filter { $0.isWritable }
+    if writable.isEmpty { return .unavailable }
+    return age >= ShareLimits.snapshotSoftAgeMs ? .stale(writable) : .fresh(writable)
+  }
+
+  private func snapshotUid() -> String? {
+    guard let data = try? Data(contentsOf: snapshotURL),
+          let snap = try? JSONDecoder().decode(GroupSnapshot.self, from: data) else { return nil }
+    return snap.uid
+  }
+
+  func pendingCount() -> Int {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: inbox.path)) ?? []
+    return names.filter { $0.hasSuffix(".json") }.count
+  }
+
+  // One item, atomic: the attachment is written first, then the envelope, so a visible envelope is
+  // always complete. Files are protected until first unlock and stay inside the App Group.
+  @discardableResult
+  func write(_ content: ShareContent, groupId: String, now: Int64 = ShareStore.nowMs()) throws -> String {
+    guard let uid = snapshotUid() else { throw ShareError.unavailable }
+    guard pendingCount() < ShareLimits.maxPending else { throw ShareError.tooManyPending }
+    let fm = FileManager.default
+    do {
+      try fm.createDirectory(at: inbox, withIntermediateDirectories: true,
+                             attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+      let id = UUID().uuidString.lowercased()
+      var env: [String: Any] = [
+        "schemaVersion": ShareLimits.schema,
+        "candidateId": id,
+        "uid": uid,
+        "targetGroupId": groupId,
+        "sourceKind": content.kind,
+        "createdAt": now,
+        "expiresAt": now + ShareLimits.ttlMs,
+      ]
+      switch content {
+      case .text(let t): env["text"] = t
+      case .url(let u): env["text"] = u
+      case .image(let data):
+        try data.write(to: inbox.appendingPathComponent("\(id).jpg"),
+                       options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        env["attachmentRelativePath"] = "\(id).jpg"
+      }
+      let json = try JSONSerialization.data(withJSONObject: env, options: [.sortedKeys])
+      try json.write(to: inbox.appendingPathComponent("\(id).json"),
+                     options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      return id
+    } catch {
+      throw ShareError.writeFailed
+    }
+  }
+}
+
+enum ShareValidation {
+  static func text(_ raw: String) throws -> ShareContent {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { throw ShareError.unsupported }
+    guard raw.utf16.count <= ShareLimits.maxText else { throw ShareError.tooLarge }
+    // Text that is really an executable or file scheme is refused outright (mirrors sanitize.ts).
+    let lower = trimmed.lowercased()
+    for scheme in ["javascript:", "data:", "file:", "content:", "vbscript:", "intent:", "blob:"] where lower.hasPrefix(scheme) {
+      throw ShareError.unsafe
+    }
+    return .text(raw)
+  }
+
+  // Shared links are only ever stored as text hints. Never opened or fetched.
+  static func url(_ url: URL) throws -> ShareContent {
+    guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { throw ShareError.unsafe }
+    let s = url.absoluteString
+    guard s.utf16.count <= 2048 else { throw ShareError.tooLarge }
+    return .url(s)
+  }
+
+  // The sender's type is only a claim: ImageIO must decode it. Re-encoded as a bounded JPEG, which
+  // also drops EXIF/GPS and other metadata (spec 8).
+  static func image(fileURL: URL) throws -> ShareContent {
+    let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+    guard size > 0 else { throw ShareError.unsupported }
+    guard size <= ShareLimits.maxImageInputBytes else { throw ShareError.tooLarge }
+    guard let src = CGImageSourceCreateWithURL(fileURL as CFURL, nil), CGImageSourceGetCount(src) >= 1 else { throw ShareError.unsupported }
+    let opts: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceShouldCacheImmediately: true,
+      kCGImageSourceThumbnailMaxPixelSize: ShareLimits.maxImagePixels,
+    ]
+    guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { throw ShareError.unsupported }
+    let out = NSMutableData()
+    guard let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { throw ShareError.unsupported }
+    CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+    guard CGImageDestinationFinalize(dest) else { throw ShareError.unsupported }
+    guard out.length <= ShareLimits.maxImageOutputBytes else { throw ShareError.tooLarge }
+    return .image(out as Data)
+  }
+}

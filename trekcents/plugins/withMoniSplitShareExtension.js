@@ -1,0 +1,187 @@
+// Expo config plugin (CNG): adds the iOS "Share to MoniSplit" Share Extension target.
+//
+//  - target `MoniSplitShare` (app extension, bundle id <ios.bundleIdentifier>.ShareExtension),
+//    embedded in the app, with its own Info.plist and entitlements
+//  - NSExtensionActivationRule limited to: text, one web URL, one image (a dictionary rule, never
+//    TRUEPREDICATE, so MoniSplit is not offered for files, contacts, etc.)
+//  - App Group group.<ios.bundleIdentifier> on both the app and the extension; the id is also
+//    written to Info.plist as `MoniSplitAppGroup` so no native code hardcodes it
+//  - EAS appExtensions metadata so `eas build` provisions the extension's App ID and profile
+//
+// The extension links no CocoaPods, so the Podfile needs no change: the Podfile only integrates the
+// app target, and the extension target is plain Swift (UIKit/SwiftUI/ImageIO).
+// Nothing is edited by hand after prebuild; re-running `expo prebuild --clean` reproduces it all.
+const fs = require('fs');
+const path = require('path');
+const plist = require('@expo/plist').default;
+const { withDangerousMod, withEntitlementsPlist, withInfoPlist, withXcodeProject } = require('@expo/config-plugins');
+
+const TARGET = 'MoniSplitShareExtension';
+const SOURCE_DIR = path.join(__dirname, 'share-extension');
+const SWIFT_FILES = ['ShareViewController.swift', 'ShareView.swift', 'ShareStore.swift'];
+const GROUPS_KEY = 'com.apple.security.application-groups';
+
+const q = (v) => `"${v}"`;
+
+function identifiers(config) {
+  const bundleId = config.ios && config.ios.bundleIdentifier;
+  if (!bundleId) throw new Error('withMoniSplitShareExtension: set expo.ios.bundleIdentifier in app.json');
+  return { bundleId, extensionBundleId: `${bundleId}.ShareExtension`, appGroup: `group.${bundleId}` };
+}
+
+function extensionInfoPlist(appGroup) {
+  return {
+    CFBundleDevelopmentRegion: '$(DEVELOPMENT_LANGUAGE)',
+    CFBundleDisplayName: 'MoniSplit',
+    CFBundleExecutable: '$(EXECUTABLE_NAME)',
+    CFBundleIdentifier: '$(PRODUCT_BUNDLE_IDENTIFIER)',
+    CFBundleInfoDictionaryVersion: '6.0',
+    CFBundleName: '$(PRODUCT_NAME)',
+    CFBundlePackageType: '$(PRODUCT_BUNDLE_PACKAGE_TYPE)',
+    CFBundleShortVersionString: '$(MARKETING_VERSION)',
+    CFBundleVersion: '$(CURRENT_PROJECT_VERSION)',
+    MoniSplitAppGroup: appGroup,
+    NSExtension: {
+      NSExtensionPointIdentifier: 'com.apple.share-services',
+      NSExtensionPrincipalClass: 'ShareViewController',
+      NSExtensionAttributes: {
+        NSExtensionActivationRule: {
+          NSExtensionActivationSupportsText: true,
+          NSExtensionActivationSupportsWebURLWithMaxCount: 1,
+          NSExtensionActivationSupportsImageWithMaxCount: 1,
+        },
+      },
+    },
+  };
+}
+
+const withShareEntitlementsAndInfo = (config, { appGroup }) => {
+  config = withEntitlementsPlist(config, (c) => {
+    const groups = new Set(c.modResults[GROUPS_KEY] || []);
+    groups.add(appGroup);
+    c.modResults[GROUPS_KEY] = [...groups];
+    return c;
+  });
+  return withInfoPlist(config, (c) => {
+    c.modResults.MoniSplitAppGroup = appGroup;
+    return c;
+  });
+};
+
+const withShareFiles = (config, { appGroup }) =>
+  withDangerousMod(config, [
+    'ios',
+    (c) => {
+      const dir = path.join(c.modRequest.platformProjectRoot, TARGET);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'Info.plist'), plist.build(extensionInfoPlist(appGroup)));
+      fs.writeFileSync(path.join(dir, `${TARGET}.entitlements`), plist.build({ [GROUPS_KEY]: [appGroup] }));
+      for (const f of SWIFT_FILES) fs.copyFileSync(path.join(SOURCE_DIR, f), path.join(dir, f));
+      return c;
+    },
+  ]);
+
+const withShareTarget = (config, { extensionBundleId }) =>
+  withXcodeProject(config, (c) => {
+    const proj = c.modResults;
+    if (proj.pbxTargetByName(TARGET)) return c; // already wired (prebuild without --clean)
+
+    const mainConfigs = proj.pbxXCBuildConfigurationSection();
+    const mainBuildSettings = Object.values(mainConfigs).find(
+      (v) => v && v.buildSettings && v.buildSettings.PRODUCT_NAME && v.buildSettings.INFOPLIST_FILE && !String(v.buildSettings.PRODUCT_NAME).includes(TARGET),
+    );
+    const deployment = (mainBuildSettings && mainBuildSettings.IPHONEOS_DEPLOYMENT_TARGET) || '16.4';
+
+    const extFiles = ['Info.plist', `${TARGET}.entitlements`, ...SWIFT_FILES];
+    const group = proj.addPbxGroup(extFiles, TARGET, TARGET);
+    const mainGroupId = proj.getFirstProject().firstProject.mainGroup;
+    proj.addToPbxGroup(group.uuid, mainGroupId);
+
+    // addPbxGroup also creates stray PBXBuildFile rows for non-source files; they belong to no phase.
+    const children = new Set(group.pbxGroup.children.map((ch) => ch.value));
+    const buildFiles = proj.pbxBuildFileSection();
+    for (const key of Object.keys(buildFiles)) {
+      const bf = buildFiles[key];
+      const comment = buildFiles[`${key}_comment`] || '';
+      if (bf && typeof bf === 'object' && children.has(bf.fileRef) && /(Info\.plist|\.entitlements) in /.test(comment)) {
+        delete buildFiles[key];
+        delete buildFiles[`${key}_comment`];
+      }
+    }
+
+    const target = proj.addTarget(TARGET, 'app_extension', TARGET, extensionBundleId);
+    // The Expo template has no dependency sections; addTargetDependency is a no-op without them.
+    const objects = proj.hash.project.objects;
+    objects.PBXTargetDependency = objects.PBXTargetDependency || {};
+    objects.PBXContainerItemProxy = objects.PBXContainerItemProxy || {};
+    proj.addTargetDependency(proj.getFirstTarget().uuid, [target.uuid]);
+    proj.addBuildPhase(SWIFT_FILES, 'PBXSourcesBuildPhase', 'Sources', target.uuid);
+    proj.addBuildPhase([], 'PBXResourcesBuildPhase', 'Resources', target.uuid);
+    proj.addBuildPhase([], 'PBXFrameworksBuildPhase', 'Frameworks', target.uuid);
+
+    const version = c.version || '1.0.0';
+    const buildNumber = (c.ios && c.ios.buildNumber) || '1';
+    const teamId = c.ios && c.ios.appleTeamId;
+    for (const cfg of Object.values(mainConfigs)) {
+      const s = cfg && cfg.buildSettings;
+      if (!s || s.PRODUCT_NAME !== q(TARGET)) continue;
+      s.INFOPLIST_FILE = q(`${TARGET}/Info.plist`);
+      s.CODE_SIGN_ENTITLEMENTS = q(`${TARGET}/${TARGET}.entitlements`);
+      s.PRODUCT_BUNDLE_IDENTIFIER = q(extensionBundleId);
+      s.IPHONEOS_DEPLOYMENT_TARGET = deployment;
+      s.SWIFT_VERSION = '5.0';
+      s.TARGETED_DEVICE_FAMILY = q('1');
+      s.MARKETING_VERSION = q(version);
+      s.CURRENT_PROJECT_VERSION = q(buildNumber);
+      s.CODE_SIGN_STYLE = 'Automatic';
+      s.APPLICATION_EXTENSION_API_ONLY = 'YES';
+      s.CLANG_ENABLE_MODULES = 'YES';
+      s.GENERATE_INFOPLIST_FILE = 'NO';
+      s.SDKROOT = 'iphoneos';
+      s.SWIFT_EMIT_LOC_STRINGS = 'YES';
+      if (cfg.name === 'Debug') s.SWIFT_OPTIMIZATION_LEVEL = q('-Onone');
+      if (teamId) s.DEVELOPMENT_TEAM = teamId; // only when the project config names a team
+    }
+    return c;
+  });
+
+// EAS reads this to create the extension's App ID/provisioning profile with the right App Group.
+const withEasExtensionMetadata = (config, { extensionBundleId, appGroup }) => {
+  const extra = config.extra || {};
+  const eas = extra.eas || {};
+  const build = eas.build || {};
+  const experimental = build.experimental || {};
+  const ios = experimental.ios || {};
+  const existing = (ios.appExtensions || []).filter((e) => e.targetName !== TARGET);
+  config.extra = {
+    ...extra,
+    eas: {
+      ...eas,
+      build: {
+        ...build,
+        experimental: {
+          ...experimental,
+          ios: {
+            ...ios,
+            appExtensions: [
+              ...existing,
+              { targetName: TARGET, bundleIdentifier: extensionBundleId, entitlements: { [GROUPS_KEY]: [appGroup] } },
+            ],
+          },
+        },
+      },
+    },
+  };
+  return config;
+};
+
+module.exports = function withMoniSplitShareExtension(config) {
+  const ids = identifiers(config);
+  config = withShareEntitlementsAndInfo(config, ids);
+  config = withShareFiles(config, ids);
+  config = withShareTarget(config, ids);
+  config = withEasExtensionMetadata(config, ids);
+  return config;
+};
+module.exports.TARGET = TARGET;
+module.exports.extensionInfoPlist = extensionInfoPlist;
