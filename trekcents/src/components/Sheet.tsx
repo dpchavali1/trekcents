@@ -7,6 +7,7 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, Vie
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GUTTER, radius, shadow, type as fontSize, leading, useTheme } from '../theme';
 import { useReduceMotion } from '../theme/motion';
+import { useAppLock } from '../security/AppLockGate';
 import { Button, Heading, IconButton } from './ui';
 
 export function Sheet({
@@ -29,9 +30,21 @@ export function Sheet({
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
+  // A native Modal floats above the app-lock cover. While truly locked it is not presented (contents
+  // unmount; the parent's `visible` is untouched so it returns on unlock). During the transient privacy
+  // shield (Control Center, permission dialogs, pickers, app switcher) it stays presented with its
+  // children MOUNTED but hidden/inert behind an opaque cover, so in-progress form state survives.
+  const { locked, concealed } = useAppLock();
+  const shield = concealed && !locked;
   return (
-    <Modal visible={visible} transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+    <Modal visible={visible && !locked} transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={shield ? { flex: 1, display: 'none' } : { flex: 1 }}
+        pointerEvents={shield ? 'none' : 'auto'}
+        importantForAccessibility={shield ? 'no-hide-descendants' : 'auto'}
+        accessibilityElementsHidden={shield}
+      >
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20,14,8,0.55)' }}>
           {/* Tapping the dimmed area closes, like Close; it is hidden from screen readers. */}
           <Pressable style={{ flex: 1 }} onPress={onClose} importantForAccessibility="no" accessible={false} />
@@ -64,6 +77,7 @@ export function Sheet({
           </View>
         </View>
       </KeyboardAvoidingView>
+      {shield ? <View testID="sheet-shield" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: t.bg }} /> : null}
     </Modal>
   );
 }

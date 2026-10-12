@@ -7,8 +7,10 @@ import { authenticate, lockAvailable, readLockEnabled, shouldRelock, writeLockEn
 
 export type LockChange = 'ok' | 'unavailable' | 'failed';
 // `locked` is true while the cover is up; screens holding private input (a shared payload) wait for it to clear.
-interface Lock { enabled: boolean; locked: boolean; setEnabled: (on: boolean) => Promise<LockChange> }
-const Ctx = createContext<Lock>({ enabled: false, locked: false, setEnabled: async () => 'unavailable' });
+// `concealed` is `locked` plus the background privacy shield (app not active while lock is on); native
+// surfaces such as Modal float above the cover view, so they must unmount while it is true.
+interface Lock { enabled: boolean; locked: boolean; concealed: boolean; setEnabled: (on: boolean) => Promise<LockChange> }
+const Ctx = createContext<Lock>({ enabled: false, locked: false, concealed: false, setEnabled: async () => 'unavailable' });
 export const useAppLock = () => useContext(Ctx);
 
 export function AppLockGate({ children, now = Date.now }: { children: ReactNode; now?: () => number }) {
@@ -17,6 +19,7 @@ export function AppLockGate({ children, now = Date.now }: { children: ReactNode;
   const [locked, setLocked] = useState(true);
   const [readFailed, setReadFailed] = useState(false);
   const [readAttempt, setReadAttempt] = useState(0);
+  const [shielded, setShielded] = useState(false);
   const leftAt = useRef<number | null>(null);
   // The system prompt itself backgrounds the app; that must not re-lock it.
   const prompting = useRef(false);
@@ -46,6 +49,8 @@ export function AppLockGate({ children, now = Date.now }: { children: ReactNode;
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
       if (prompting.current) return;
+      // Privacy shield: cover the UI before the app-switcher snapshot is taken, then lift it on return.
+      setShielded(s !== 'active' && enabledRef.current);
       if (s !== 'active') { leftAt.current ??= now(); return; }
       if (shouldRelock(enabledRef.current, leftAt.current, now())) { setLocked(true); void unlock(); }
       leftAt.current = null;
@@ -67,13 +72,14 @@ export function AppLockGate({ children, now = Date.now }: { children: ReactNode;
   }, []);
 
   const covered = enabled === null || locked;
-  const value = useMemo(() => ({ enabled: !!enabled, locked: covered, setEnabled }), [enabled, covered, setEnabled]);
+  const concealed = covered || shielded;
+  const value = useMemo(() => ({ enabled: !!enabled, locked: covered, concealed, setEnabled }), [enabled, covered, concealed, setEnabled]);
   return (
     <Ctx.Provider value={value}>
-      <View style={{ flex: 1 }} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={covered}>
+      <View style={{ flex: 1 }} importantForAccessibility={concealed ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={concealed}>
         {children}
       </View>
-      {covered ? (
+      {concealed ? (
         <View
           testID="lock-screen"
           style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: t.bg, justifyContent: 'center', padding: GUTTER, gap: 12 }}

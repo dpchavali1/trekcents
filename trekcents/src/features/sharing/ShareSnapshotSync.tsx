@@ -6,15 +6,26 @@ import { AppState } from 'react-native';
 import { getShareBridge } from '../../data/shareBridge';
 import { syncSnapshot } from '../../data/shareInbox';
 import { useAppData } from '../app/AppData';
+import { useAppLock } from '../../security/AppLockGate';
 
 export function ShareSnapshotSync() {
   const app = useAppData();
   const last = useRef<{ key: string; at: number } | null>(null);
   const lastUid = useRef<string | null>(null);
+  const lock = useAppLock();
+  // While the lock setting is still loading (`locked` without `enabled`) do nothing either way.
+  const lockLoading = lock.locked && !lock.enabled;
 
   useEffect(() => {
     const bridge = getShareBridge();
-    if (!bridge) return;
+    if (!bridge || lockLoading) return;
+    // S10: the extension cannot authenticate, so with app lock on no group names may sit in the App
+    // Group. Enabling the lock re-runs this effect and wipes any snapshot published earlier.
+    if (lock.enabled) {
+      last.current = null;
+      void bridge.clearSnapshot().catch(() => undefined);
+      return;
+    }
     let live = true;
     const publish = async (force: boolean) => {
       const a = app;
@@ -36,7 +47,7 @@ export function ShareSnapshotSync() {
     };
     // `app` changes with every version; the effect is keyed on what actually matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [app.uid, app.version]);
+  }, [app.uid, app.version, lock.enabled, lockLoading]);
 
   return null;
 }
