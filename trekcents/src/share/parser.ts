@@ -105,7 +105,7 @@ function dateOf(text: string): { transactionDate?: string; confidence: ShareConf
 }
 
 export function parseSharedText(raw: string, candidateId: string): SharedExpenseCandidate {
-  const text = normalize(raw).slice(0, MAX_SHARED_TEXT);
+  const text = normalize(raw.slice(0, MAX_SHARED_TEXT)).slice(0, MAX_SHARED_TEXT);
   const reject = rejected(text);
   if (reject) {
     return {
