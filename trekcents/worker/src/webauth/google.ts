@@ -1,3 +1,4 @@
+import { rateLimit } from '../ratelimit';
 import { b64url, fromB64url, randomToken, sha256Hex, timingSafeEqual } from '../crypto';
 import type { Env } from '../env';
 import { AppError, commandError } from '../errors';
@@ -55,8 +56,13 @@ const mock = (env: Env) => env.WEB_AUTH_MODE === 'mock';
 
 export const googleConfigured = (env: Env) => mock(env) || !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 
-export async function startGoogle(env: Env, url: URL, now: number): Promise<{ location: string; flowId: string }> {
+/** Public starts write a row each, so bound them per client IP and across the whole deployment (same D1 counter as email codes). */
+export const GOOGLE_START_IP_LIMIT = 20, GOOGLE_START_GLOBAL_LIMIT = 600, GOOGLE_START_WINDOW_MS = 60 * 60_000;
+
+export async function startGoogle(env: Env, url: URL, now: number, ip: string): Promise<{ location: string; flowId: string }> {
   if (!googleConfigured(env)) throw commandError('failed-precondition', 'NOT_CONFIGURED', 'Google sign-in is not set up.');
+  await rateLimit(env.DB, `google-start-ip:${ip}`, GOOGLE_START_IP_LIMIT, GOOGLE_START_WINDOW_MS, now); // per-IP first so one client can't burn the shared budget
+  await rateLimit(env.DB, 'google-start-all', GOOGLE_START_GLOBAL_LIMIT, GOOGLE_START_WINDOW_MS, now);
   const flowId = randomToken(32), state = randomToken(24), nonce = randomToken(24), verifier = randomToken(48);
   const mockEmail = mock(env) ? (url.searchParams.get('mockEmail') ?? 'dev@example.test').toLowerCase().slice(0, 254) : null;
   await env.DB.prepare('INSERT INTO auth_flows (flow_id_hash, kind, state, nonce, pkce_verifier, return_to, mock_email, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')

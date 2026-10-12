@@ -22,7 +22,7 @@ export async function webAuthRoute(env: Env, request: Request, url: URL, ip: str
   const { pathname: p } = url;
   if (request.method === 'GET' && p === '/v1/auth/methods') return Response.json({ data: authMethods(env) });
   if (request.method === 'GET' && p === '/v1/auth/google/start') {
-    const { location, flowId } = await startGoogle(env, url, now);
+    const { location, flowId } = await startGoogle(env, url, now, ip);
     return redirect(location, setCookie(FLOW_COOKIE, flowId, 600));
   }
   if (request.method === 'GET' && p === '/v1/auth/google/callback') {
