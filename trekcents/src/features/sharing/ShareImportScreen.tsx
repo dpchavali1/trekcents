@@ -82,9 +82,15 @@ export function ShareImportScreen() {
     if (input.kind !== 'image' || receipt || receiptBusy || receiptProblem) return;
     let live = true;
     setReceiptBusy(true);
-    const shared = new File(input.uri);
-    if (shared.size > MAX_SHARED_IMAGE_INPUT_BYTES) {
-      setReceiptProblem(tr("This image is too large to use. Try a smaller screenshot or photo."));
+    try {
+      const shared = new File(input.uri);
+      if (shared.size > MAX_SHARED_IMAGE_INPUT_BYTES) {
+        setReceiptProblem(tr("This image is too large to use. Try a smaller screenshot or photo."));
+        setReceiptBusy(false);
+        return;
+      }
+    } catch {
+      setReceiptProblem(tr("Couldn't read that photo. Try another."));
       setReceiptBusy(false);
       return;
     }
@@ -177,6 +183,7 @@ export function ShareImportScreen() {
           title={tr("Review shared expense")}
           notice={duplicate ? tr("This may already be in this group. Check before adding it again.") : undefined}
           onSaved={finishSaved}
+          onReceiptDiscarded={(r) => void nativeReceiptFiles.remove(r.localUri).catch(() => undefined)}
           onClose={() => void clearAndGoHome()}
         />
       </View>
