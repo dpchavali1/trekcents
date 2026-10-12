@@ -34,6 +34,7 @@ export function EntryCard({
   initialState,
   initialReceipt = null,
   title,
+  notice,
   onSaved,
 }: {
   ctx: EntryContext;
@@ -46,6 +47,7 @@ export function EntryCard({
   initialState?: Partial<EntryState>;
   initialReceipt?: LocalReceipt | null;
   title?: string;
+  notice?: string;
   onSaved?: () => void;
 }) {
   useLanguage();
@@ -144,6 +146,7 @@ export function EntryCard({
   return (
     <>
     <Sheet visible={visible && !confirmDiscard} title={title ?? tr("Add an expense")} onClose={close} testID="entry-sheet">
+      {notice ? <Notice tone="warn">{notice}</Notice> : null}
       <ExpenseForm
         ref={form}
         state={state}
