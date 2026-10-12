@@ -167,21 +167,28 @@ function ShareSession({ payloads }: { payloads: Sharing.SharePayload[] }) {
         setReceiptProblem(null);
       }
       try {
-        const shared = new File(imageUri);
-        if (!shared.exists || shared.size > MAX_SHARED_IMAGE_BYTES) {
-          reportShareEvent('share_import_failed', { sourceKind: 'IMAGE', failureCode: 'IMAGE_TOO_LARGE' });
-          if (live) setReceiptProblem(tr("This image is too large to use. Try a smaller screenshot or photo."));
-          return;
-        }
-        // The sender's MIME type is only a claim; the first bytes must say JPEG or PNG.
-        const handle = shared.open();
-        let head: Uint8Array;
+        // Size and magic-byte checks need direct file access. A content:// URI may not support it
+        // (the metadata/open calls throw); then the re-encode in prepareReceipt is the validator,
+        // since it fails on anything that doesn't decode as an image.
+        let head: Uint8Array | null = null;
         try {
-          head = handle.readBytes(12);
-        } finally {
-          handle.close();
+          const shared = new File(imageUri);
+          if (shared.exists && shared.size > MAX_SHARED_IMAGE_BYTES) {
+            reportShareEvent('share_import_failed', { sourceKind: 'IMAGE', failureCode: 'IMAGE_TOO_LARGE' });
+            if (live) setReceiptProblem(tr("This image is too large to use. Try a smaller screenshot or photo."));
+            return;
+          }
+          const handle = shared.open();
+          try {
+            head = handle.readBytes(12);
+          } finally {
+            handle.close();
+          }
+        } catch {
+          head = null;
         }
-        if (!sniffImageMime(head)) {
+        // The sender's MIME type is only a claim; when readable, the first bytes must say JPEG or PNG.
+        if (head && !sniffImageMime(head)) {
           reportShareEvent('share_import_failed', { sourceKind: 'IMAGE', failureCode: 'UNSUPPORTED' });
           if (live) setReceiptProblem(tr("That file isn't a JPEG or PNG image."));
           return;
