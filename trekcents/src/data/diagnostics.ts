@@ -30,13 +30,14 @@ export function diagnosticCode(error: unknown): string {
 export const SHARE_EVENTS = [
   'share_received_text', 'share_received_image', 'share_parse_success', 'share_parse_ambiguous',
   'share_cancelled', 'share_candidate_expired', 'share_import_failed', 'share_added_expense',
+  'share_ocr_started', 'share_ocr_success', 'share_ocr_empty', 'share_ocr_failed',
 ] as const;
 export type ShareEvent = (typeof SHARE_EVENTS)[number];
 export interface ShareDimensions {
   sourceKind?: 'TEXT' | 'IMAGE' | 'URL';
   parserVersion?: string;
   confidenceBucket?: 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
-  failureCode?: 'NONE' | 'MULTIPLE' | 'UNSUPPORTED' | 'TOO_LARGE' | 'UNSAFE' | 'IMAGE_UNREADABLE' | 'IMAGE_TOO_LARGE';
+  failureCode?: 'NONE' | 'MULTIPLE' | 'UNSUPPORTED' | 'TOO_LARGE' | 'UNSAFE' | 'IMAGE_UNREADABLE' | 'IMAGE_TOO_LARGE' | 'OCR_TIMEOUT' | 'OCR_ERROR' | 'OCR_UNAVAILABLE';
 }
 const SHARE_DIMENSION_KEYS = ['sourceKind', 'parserVersion', 'confidenceBucket', 'failureCode'] as const;
 

@@ -1,0 +1,64 @@
+import { makeApp } from '../ui/testApp';
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ShareImportScreen } from '../../src/features/sharing/ShareImportScreen';
+import { prepareReceipt } from '../../src/data/receiptFiles';
+
+const mockPayloads = jest.fn();
+const mockRecognize = jest.fn();
+jest.mock('expo-sharing', () => ({
+  useIncomingShare: () => ({ sharedPayloads: mockPayloads() }),
+  clearSharedPayloads: jest.fn(),
+}));
+jest.mock('expo-file-system', () => ({
+  File: class {
+    exists = true;
+    size = 1000;
+    open() {
+      return { readBytes: () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]), close() {} };
+    }
+  },
+  Paths: { cache: { uri: 'file:///cache/' }, document: { uri: 'file:///doc/' } },
+}));
+jest.mock('../../src/share/ocrNative', () => ({
+  nativeTextRecognizer: { recognizeLines: (uri: string) => mockRecognize(uri) },
+}));
+
+const CITI = ['Citi Double Cash Card - 4197', '$31.44', 'ROYAL TEA ONE', 'Pending', 'Purchased on Oct 11, 2026 08:00 PM ET'];
+let warn: jest.SpyInstance;
+beforeEach(async () => {
+  warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  await AsyncStorage.clear();
+  mockRecognize.mockReset();
+  (prepareReceipt as jest.Mock).mockResolvedValue({ receiptId: 'r1', localUri: 'file:///doc/receipts/r1.jpg', sha256: 'x', byteSize: 10 });
+  mockPayloads.mockReturnValue([{ value: 'file:///cache/shot.png', shareType: 'image', mimeType: 'image/png' }]);
+});
+
+test('OCR runs on the prepared copy, pre-fills the form, and bare $ needs a currency confirm', async () => {
+  mockRecognize.mockResolvedValue(CITI);
+  const h = await makeApp();
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  expect(await screen.findByText('We assumed US dollars ($). Check the currency before adding.')).toBeTruthy();
+  expect(mockRecognize).toHaveBeenCalledWith('file:///doc/receipts/r1.jpg');
+  expect(screen.getByText('ROYAL TEA ONE')).toBeTruthy();
+  await waitFor(() => expect(screen.getByTestId('share-review').props.accessibilityState.disabled).toBe(false));
+  await fireEvent.press(screen.getByTestId('share-review'));
+  expect(await screen.findByText('We assumed US dollars ($). Check the currency before adding.')).toBeTruthy();
+  expect(screen.getByTestId('entry-save').props.accessibilityState.disabled).toBe(true);
+  await fireEvent.press(screen.getByTestId('entry-confirm-currency'));
+  expect(screen.getByTestId('entry-save').props.accessibilityState.disabled).toBe(false);
+  // Diagnostics carry no content.
+  const logged = warn.mock.calls.map((c) => c.join(' ')).join('\n');
+  expect(logged).toMatch(/share_ocr_success/);
+  expect(logged).not.toMatch(/ROYAL|31\.44|4197/);
+});
+
+test('OCR failure falls back to the manual form with a notice', async () => {
+  mockRecognize.mockRejectedValue(new Error('boom 4197'));
+  const h = await makeApp();
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  expect(await screen.findByText("We couldn't read details from this image. You can enter them manually.")).toBeTruthy();
+  await waitFor(() => expect(screen.getByTestId('share-review').props.accessibilityState.disabled).toBe(false));
+  expect(warn.mock.calls.map((c) => c.join(' ')).join('\n')).not.toMatch(/boom|4197/);
+});

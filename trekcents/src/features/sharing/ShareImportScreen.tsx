@@ -16,6 +16,8 @@ import { EntryCard } from '../expenses/EntryCard';
 import type { EntryContext, EntryState } from '../expenses/entryForm';
 import { hasLeftGroup } from '../groups/membershipModel';
 import { findLikelyDuplicate } from '../../share/duplicate';
+import { recognizeImageText } from '../../share/ocr';
+import { nativeTextRecognizer } from '../../share/ocrNative';
 import { candidateFromImage, parseSharedText, type SharedExpenseCandidate } from '../../share/parser';
 import { isExpired } from '../../share/retention';
 import { MAX_SHARED_IMAGE_BYTES, sniffImageMime, validateSharedPayloads, type ShareFailure } from '../../share/sanitize';
@@ -82,13 +84,15 @@ function ShareSession({ payloads }: { payloads: Sharing.SharePayload[] }) {
   const [receiptBusy, setReceiptBusy] = useState(false);
   const [receiptProblem, setReceiptProblem] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
+  // OCR text is parsed into this candidate and dropped; the raw text is never kept in state.
+  const [ocr, setOcr] = useState<{ status: 'idle' | 'reading' | 'done'; candidate: SharedExpenseCandidate | null; failed: boolean }>({ status: 'idle', candidate: null, failed: false });
   const receiptRef = useRef(receipt);
   useEffect(() => {
     receiptRef.current = receipt;
   }, [receipt]);
   const saved = useRef(false);
 
-  const candidate = input.kind === 'unsupported' ? null : input.candidate;
+  const candidate = input.kind === 'unsupported' ? null : ocr.candidate ?? input.candidate;
   const sourceKind = candidate?.sourceKind;
 
   useEffect(() => {
@@ -197,6 +201,39 @@ function ShareSession({ payloads }: { payloads: Sharing.SharePayload[] }) {
     };
   }, [app.deps, imageUri, attach]);
 
+  // Read the prepared (re-encoded, app-owned) copy only, once, fully on this device.
+  const receiptUri = receipt?.localUri ?? null;
+  const ocrStarted = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (input.kind !== 'image' || !receiptUri || ocrStarted.current) return;
+    ocrStarted.current = true;
+    const base = input.candidate;
+    setOcr({ status: 'reading', candidate: null, failed: false });
+    reportShareEvent('share_ocr_started', { sourceKind: 'IMAGE' });
+    void recognizeImageText(nativeTextRecognizer, receiptUri).then((r) => {
+      if (!mounted.current) return;
+      if (!r.ok) {
+        if (r.reason === 'EMPTY') reportShareEvent('share_ocr_empty', { sourceKind: 'IMAGE' });
+        else reportShareEvent('share_ocr_failed', { sourceKind: 'IMAGE', failureCode: r.reason === 'TIMEOUT' ? 'OCR_TIMEOUT' : r.reason === 'ERROR' ? 'OCR_ERROR' : 'OCR_UNAVAILABLE' });
+        setOcr({ status: 'done', candidate: null, failed: true });
+        return;
+      }
+      const parsed = parseSharedText(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
+      const useful = !!parsed.amountText || !!parsed.descriptionSuggestion || !!parsed.rejectedReason;
+      const bucket = confidenceOf(parsed);
+      reportShareEvent(useful ? 'share_ocr_success' : 'share_ocr_empty', { sourceKind: 'IMAGE', parserVersion: parsed.parserVersion, confidenceBucket: bucket });
+      setOcr({ status: 'done', candidate: useful ? parsed : null, failed: !useful });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [receiptUri]);
+
   const toggleAttach = (on: boolean) => {
     setAttach(on);
     if (!on) {
@@ -233,7 +270,7 @@ function ShareSession({ payloads }: { payloads: Sharing.SharePayload[] }) {
     );
   }
 
-  const cand = input.candidate;
+  const cand = ocr.candidate ?? input.candidate;
   const d = selected.value;
   const detail = d?.detail;
   const group = detail?.group;
@@ -286,6 +323,7 @@ function ShareSession({ payloads }: { payloads: Sharing.SharePayload[] }) {
           today={today}
           initialPayerId={initialPayer}
           initialState={initialState}
+          assumedCurrency={cand.currencyAssumed ? cand.currencyCode : undefined}
           initialReceipt={receipt}
           title={tr("Review shared expense")}
           onSaved={finishSaved}
@@ -355,6 +393,9 @@ function ShareSession({ payloads }: { payloads: Sharing.SharePayload[] }) {
           />
         </View>
       ) : null}
+      {ocr.status === 'reading' ? <Notice tone="info">{tr("Reading image…")}</Notice> : null}
+      {ocr.failed ? <Notice tone="info">{tr("We couldn't read details from this image. You can enter them manually.")}</Notice> : null}
+      {cand.currencyAssumed ? <Notice tone="warn">{tr("We assumed US dollars ($). Check the currency before adding.")}</Notice> : null}
       {receiptBusy ? <Notice tone="info">{tr("Preparing the shared image…")}</Notice> : null}
       {receiptProblem ? <Notice tone="warn">{receiptProblem}</Notice> : null}
 
@@ -379,7 +420,7 @@ function ShareSession({ payloads }: { payloads: Sharing.SharePayload[] }) {
 
       <Button
         title={tr("Review expense")}
-        disabled={!d || receiptBusy}
+        disabled={!d || receiptBusy || ocr.status === 'reading'}
         onPress={() => setStep(duplicate ? 'duplicate' : 'review')}
         testID="share-review"
       />

@@ -30,11 +30,17 @@ describe('Share to MoniSplit parser', () => {
     if (text.includes('Ramesh')) expect(c.merchant).toBe('Ramesh Stores');
   });
 
-  test('does not assume the meaning of a bare dollar symbol', () => {
+  test('a bare dollar symbol defaults to USD with LOW confidence and is flagged as assumed', () => {
     const c = parseSharedText('$42.18 charged at COSTCO.', 'c3');
-    expect(c.amountText).toBeUndefined();
-    expect(c.currencyCode).toBeUndefined();
+    expect(c.amountText).toBe('42.18');
+    expect(c.amountMinor).toBe(4218);
+    expect(c.currencyCode).toBe('USD');
+    expect(c.currencyAssumed).toBe(true);
     expect(c.confidence.currency).toBe('LOW');
+  });
+
+  test('an explicit USD code is not flagged as assumed', () => {
+    expect(parseSharedText('USD 42.18 charged at COSTCO.', 'c3b').currencyAssumed).toBeUndefined();
   });
 
   test('extracts an explicit USD amount', () => {
@@ -66,10 +72,11 @@ describe('Share to MoniSplit parser', () => {
     expect(parseSharedText('USD 42.18 charged at COSTCO.', 'c7').amountMinor).toBe(4218);
   });
 
-  test('an amount without a safe currency has no minor amount', () => {
+  test('a bare-dollar amount carries an assumed USD minor amount', () => {
     const c = parseSharedText('Paid $42.18 at SHOP', 'c8');
-    expect(c.amountMinor).toBeUndefined();
-    expect(c.currencyCode).toBeUndefined();
+    expect(c.amountMinor).toBe(4218);
+    expect(c.currencyCode).toBe('USD');
+    expect(c.currencyAssumed).toBe(true);
   });
 
   test('text over the parser limit is truncated, not scanned', () => {

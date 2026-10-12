@@ -10,6 +10,7 @@ export interface SharedExpenseCandidate {
   amountText?: string; // decimal text for the entry form
   amountMinor?: number; // the same amount in the currency's minor units, when the currency is known
   currencyCode?: string;
+  currencyAssumed?: boolean; // a bare "$" was read as USD; the user must confirm the currency before adding
   merchant?: string;
   descriptionSuggestion?: string;
   transactionDate?: string;
@@ -60,7 +61,7 @@ const rejected = (text: string): SharedExpenseCandidate['rejectedReason'] | unde
   return undefined;
 };
 
-function amountAndCurrency(text: string): { amountText?: string; currencyCode?: string; confidence: ShareConfidence } {
+function amountAndCurrency(text: string): { amountText?: string; currencyCode?: string; assumed?: boolean; confidence: ShareConfidence } {
   const upper = text.toUpperCase();
 
   // Prefer an explicit ISO currency code, before or after the amount.
@@ -85,9 +86,11 @@ function amountAndCurrency(text: string): { amountText?: string; currencyCode?: 
   const rsAmount = rs?.[1] ? cleanAmount(rs[1]) : null;
   if (rsAmount) return { amountText: rsAmount, currencyCode: 'INR', confidence: 'HIGH' };
 
-  // A bare "$" is deliberately not assigned to USD: it could be CAD/AUD/SGD/etc.
+  // A bare "$" could be CAD/AUD/SGD/etc., so USD is only an assumption: LOW confidence, and the
+  // review screen makes the user confirm or change the currency before anything is added.
   const dollar = /\$\s*([0-9][0-9,.]*)/.exec(text);
-  if (dollar?.[1] && cleanAmount(dollar[1])) return { confidence: 'LOW' };
+  const dollarAmount = dollar?.[1] ? cleanAmount(dollar[1]) : null;
+  if (dollarAmount) return { amountText: dollarAmount, currencyCode: 'USD', assumed: true, confidence: 'LOW' };
 
   // No safe currency means no amount pre-fill: EntryCard must not silently assume group currency.
   return { confidence: upper.includes('AMOUNT') ? 'LOW' : 'NONE' };
@@ -115,18 +118,81 @@ function merchantOf(text: string): { merchant?: string; confidence: ShareConfide
   return { confidence: 'NONE' };
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH_RE = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+
+const isoDate = (year: number, month: number, day: number): string | null => {
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+};
+
 function dateOf(text: string): { transactionDate?: string; confidence: ShareConfidence } {
   const iso = /\b(20\d{2})-(0[1-9]|1[0-2])-([0-2]\d|3[01])\b/.exec(text);
-  return iso ? { transactionDate: iso[0], confidence: 'HIGH' } : { confidence: 'NONE' };
+  if (iso) return { transactionDate: iso[0], confidence: 'HIGH' };
+  // "Oct 11, 2026" and "18 Sep 2026": month names are English only; the year is required.
+  const monthFirst = new RegExp(`\\b${MONTH_RE}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(20\\d{2})\\b`, 'i').exec(text);
+  const dayFirst = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH_RE}\\.?,?\\s+(20\\d{2})\\b`, 'i').exec(text);
+  const parts = monthFirst ? [monthFirst[3], monthFirst[1], monthFirst[2]] : dayFirst ? [dayFirst[3], dayFirst[2], dayFirst[1]] : null;
+  if (parts) {
+    const month = MONTHS.indexOf(parts[1].slice(0, 3).toLowerCase()) + 1;
+    const out = isoDate(Number(parts[0]), month, Number(parts[2]));
+    if (out) return { transactionDate: out, confidence: 'HIGH' };
+  }
+  return { confidence: 'NONE' };
 }
 
-export function parseSharedText(raw: string, candidateId: string, now: number = Date.now()): SharedExpenseCandidate {
-  const text = normalize(raw.slice(0, MAX_SHARED_TEXT)).slice(0, MAX_SHARED_TEXT);
+// Line-aware merchant rules for multi-line screens (OCR of receipts and card detail views).
+const AMOUNT_LINE = /^(?:[A-Z]{3}\s*)?(?:Rs\.?\s*)?[$₹€£]?\s*[0-9][0-9,]*(?:\.\d{1,3})?$/i;
+const NOT_MERCHANT = [
+  /^(?:pending|posted|completed|successful|transaction successful|success|processing|paid|debited|credited|details?|transaction details?)$/i,
+  /\d{1,2}:\d{2}/, // times
+  /\b(?:card|account|a\/c|acct|utr|ref(?:erence)?|txn|transaction id|statement|purchased|paid (?:by|from)|debited from|bank|upi)\b/i,
+  /x{3,}/i, // masked numbers
+  /^[\d\s\-*.]+$/,
+];
+
+const cleanMerchant = (value: string): string | undefined => {
+  const v = value
+    .replace(/\bx{2,}\s*\d*/gi, '')
+    .replace(/\d{4,}/g, '') // last-4, UTR and reference numbers never become text
+    .replace(/[|*]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return v.length >= 2 && v.length <= 60 && /[A-Za-z\u0900-\u0DFF]{2}/.test(v) ? v : undefined;
+};
+
+function merchantFromLines(lines: readonly string[]): { merchant?: string; confidence: ShareConfidence } {
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(?:paid|sent|paying|payment)\s+to\s*:?\s*(.*)$/i.exec(lines[i]);
+    if (!m) continue;
+    const merchant = cleanMerchant(m[1] || lines[i + 1] || '');
+    if (merchant) return { merchant, confidence: 'HIGH' };
+  }
+  const at = lines.findIndex((l) => AMOUNT_LINE.test(l) && /\d/.test(l));
+  const next = at >= 0 ? lines[at + 1] : undefined;
+  if (next && !NOT_MERCHANT.some((r) => r.test(next))) {
+    const merchant = cleanMerchant(next);
+    if (merchant) return { merchant, confidence: 'MEDIUM' };
+  }
+  return { confidence: 'NONE' };
+}
+
+export function parseSharedText(
+  raw: string,
+  candidateId: string,
+  now: number = Date.now(),
+  opts: { sourceKind?: ShareSourceKind } = {},
+): SharedExpenseCandidate {
+  const capped = raw.slice(0, MAX_SHARED_TEXT);
+  const text = normalize(capped).slice(0, MAX_SHARED_TEXT);
+  const lines = capped.split(/\r?\n/).map(normalize).filter(Boolean);
+  const kind: ShareSourceKind = opts.sourceKind ?? (/^https?:\/\//i.test(text) ? 'URL' : 'TEXT');
   const reject = rejected(text);
   if (reject) {
     return {
       candidateId,
-      sourceKind: /^https?:\/\//i.test(text) ? 'URL' : 'TEXT',
+      sourceKind: kind,
       confidence: { amount: 'NONE', currency: 'NONE', merchant: 'NONE', date: 'NONE' },
       rejectedReason: reject,
       ...stamp(now),
@@ -134,16 +200,18 @@ export function parseSharedText(raw: string, candidateId: string, now: number = 
   }
 
   const amount = amountAndCurrency(text);
-  const merchant = merchantOf(text);
+  const lined = lines.length > 1 ? merchantFromLines(lines) : { confidence: 'NONE' as ShareConfidence };
+  const merchant = lined.merchant ? lined : merchantOf(text);
   const date = dateOf(text);
   const parsedMinor = amount.amountText && amount.currencyCode ? parseAmountToMinor(amount.amountText, amount.currencyCode) : null;
   const minor = parsedMinor?.ok ? parsedMinor.value : null;
   return {
     candidateId,
-    sourceKind: /^https?:\/\//i.test(text) ? 'URL' : 'TEXT',
+    sourceKind: kind,
     ...(amount.amountText && { amountText: amount.amountText }),
     ...(minor !== null && { amountMinor: minor }),
     ...(amount.currencyCode && { currencyCode: amount.currencyCode }),
+    ...(amount.assumed && { currencyAssumed: true }),
     ...(merchant.merchant && { merchant: merchant.merchant, descriptionSuggestion: merchant.merchant }),
     ...(date.transactionDate && { transactionDate: date.transactionDate }),
     confidence: {

@@ -32,6 +32,7 @@ export function EntryCard({
   visible = true,
   onClose,
   initialState,
+  assumedCurrency,
   initialReceipt = null,
   title,
   notice,
@@ -46,6 +47,8 @@ export function EntryCard({
   visible?: boolean;
   onClose?: () => void;
   initialState?: Partial<EntryState>;
+  /** Currency guessed from a bare "$"; Add stays disabled until the user confirms or changes it. */
+  assumedCurrency?: string;
   initialReceipt?: LocalReceipt | null;
   title?: string;
   notice?: string;
@@ -63,6 +66,7 @@ export function EntryCard({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'photo' | 'currency' | 'split'>('none');
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [currencyConfirmed, setCurrencyConfirmed] = useState(!assumedCurrency);
   // One id pair per draft: a double tap or retry can't mint a second expense (AT-033).
   const draft = useRef(newExpenseDraftIds(app.deps));
   const form = useRef<ExpenseFormHandle>(null);
@@ -102,6 +106,7 @@ export function EntryCard({
 
   // Pre-fill the last rate used in this group for that currency (spec 5.1).
   async function pickCurrency(code: string) {
+    setCurrencyConfirmed(true);
     if (code === ctx.currencyCode) return change({ paidCurrency: null, rateText: '' });
     const remembered = await app.groups.lastRate(ctx.groupId, code);
     change({ paidCurrency: code, rateText: remembered ?? '' });
@@ -169,7 +174,14 @@ export function EntryCard({
       />
       <CategorySuggestion description={state.description} chosenCategoryId={state.chosenCategoryId} ctx={ctx} onPick={(id) => change({ chosenCategoryId: id })} />
       <View style={{ gap: 10 }}>
-        <Button title={tr("Add expense")} icon="plus" onPress={save} busy={busy} testID="entry-save" />
+        {assumedCurrency && !currencyConfirmed ? (
+          <>
+            <Notice tone="warn">{tr("We assumed US dollars ($). Check the currency before adding.")}</Notice>
+            <Button title={tr("Currency is correct")} tone="secondary" onPress={() => setCurrencyConfirmed(true)} testID="entry-confirm-currency" />
+            <Button title={tr("Change currency")} tone="quiet" onPress={() => setSheet('currency')} testID="entry-change-currency" />
+          </>
+        ) : null}
+        <Button title={tr("Add expense")} icon="plus" onPress={save} busy={busy} disabled={!currencyConfirmed} testID="entry-save" />
         {saveError ? <Notice tone="bad">{tr(saveError)}</Notice> : null}
         {saved ? <Notice tone="good">{`↑ ${saved}`}</Notice> : null}
       </View>
