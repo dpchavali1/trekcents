@@ -1,3 +1,19 @@
+# MoniSplit internal Android APK — rebuilt October 12, 2026 (Share to MoniSplit)
+
+Built from `56b39e6` (`main`), release APK with the JS bundle embedded, `EXPO_PUBLIC_API_URL=https://monisplit.com`, debug-key signed (not Play-uploadable). SHA-256 `c93d7a75e40c50b6055115af2ce315bd5d6bcf01014be84daf59d75f52234e88`
+
+- Installed with `adb install -r` on the Android test phone over the existing install; groups loaded fine afterwards.
+- Share to MoniSplit, all merged to `main`:
+  - Android share target: text, URL, and one JPEG/PNG; parser handles ₹, Rs, ISO codes; bare `$` is assumed USD with a required confirm; on-device ML Kit OCR for shared images (Android only).
+  - Group picker (recent first, archived collapsed, view-only disabled), duplicate prompt, "Attach as receipt" switch, app-lock gating, `share_*` diagnostics, cleanup on cancel/reset/account switch.
+  - iOS Share Extension + App Group + main-app import (config plugin `plugins/withMoniSplitShareExtension.js`, module `modules/monisplit-share`). Compiles for the simulator; never run on a device. iOS autolinking excludes the ML Kit OCR packages (they fail on the Xcode 27 SDK).
+  - Privacy policy rewritten against the code (accounts, web sign-in, FCM, providers, retention, deletion).
+- Not done: Apple Developer portal setup (App Group `group.com.trekcents.app`, App ID `com.trekcents.app.ShareExtension`) and a TestFlight device test (checklist in `docs/SHARE_TO_MONISPLIT_TESTING.md`); Play Data Safety form; Hindi/Telugu native review; OCR reads English month names only.
+- Open bug, cause unknown: a tester saw "Couldn't read your groups: NativeDatabase.prepareAsync rejected (NullPointerException)" after upgrading an existing install (screenshot of 11 Oct, before the share code). It comes from expo-sqlite 57.0.4 native code. The Java stack trace from `adb logcat` is needed to find the cause; no workaround was added on purpose.
+- Before building again on this machine: `npx expo prebuild --platform android --no-install` (the `android/` folder is generated, not committed) and keep disk space free.
+
+---- Previous build (kept for history) ----
+
 # TrekCents internal Android APK — rebuilt October 9, 2026 (expense history)
 
 Built from `8bb3116` (branch `feat/expense-history`, same command and production URL). SHA-256 `564fad8c5b4df1d1a69e07cc504289b4a8ad708d35e908eb05c05177a4582d6b`, approximately 61 MB; the bundle contains the production URL.
