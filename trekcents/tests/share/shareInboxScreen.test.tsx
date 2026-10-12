@@ -1,0 +1,145 @@
+// iOS: an item staged by the Share Extension goes through the SAME review screen as Android, only
+// after unlock, and nothing is saved until the user confirms.
+import { makeApp } from '../ui/testApp';
+import React from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router } from 'expo-router';
+import { ShareImportScreen } from '../../src/features/sharing/ShareImportScreen';
+import { ShareInboxGate } from '../../src/features/sharing/ShareInboxGate';
+import { AppLockGate } from '../../src/security/AppLockGate';
+import type { PendingFile, ShareBridge } from '../../src/data/shareInbox';
+
+jest.mock('expo-sharing', () => ({ useIncomingShare: () => ({ sharedPayloads: [] }), clearSharedPayloads: jest.fn() }));
+jest.mock('expo-file-system', () => {
+  class Directory { exists = false; constructor(..._a: unknown[]) {} create() {} delete() {} }
+  class File { exists = false; uri: string; constructor(...a: unknown[]) { this.uri = a.map((x) => (typeof x === 'string' ? x : '')).join('/'); } delete() {} }
+  return { Directory, File, Paths: { cache: { uri: 'file:///cache/' }, document: { uri: 'file:///doc/' } } };
+});
+jest.mock('expo-local-authentication', () => ({
+  SecurityLevel: { NONE: 0, SECRET: 1, BIOMETRIC_STRONG: 3 },
+  getEnrolledLevelAsync: jest.fn(async () => 3),
+  hasHardwareAsync: jest.fn(async () => true),
+  isEnrolledAsync: jest.fn(async () => true),
+  authenticateAsync: jest.fn(async () => ({ success: false })),
+}));
+const mockBridge = jest.fn<ShareBridge | null, []>();
+jest.mock('../../src/data/shareBridge', () => ({ getShareBridge: () => mockBridge() }));
+
+const NOW = 1_000_000; // testDeps().now()
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const file = (n: number, o: object = {}): PendingFile => ({
+  id: id(n),
+  json: JSON.stringify({ schemaVersion: 1, candidateId: id(n), uid: 'u1', targetGroupId: 'g1', sourceKind: 'TEXT', text: 'INR 1,850.00 spent at UBER using card ending 1234.', createdAt: NOW - 1000, expiresAt: NOW - 1000 + 86_400_000, ...o }),
+});
+
+function fakeBridge(pending: PendingFile[]) {
+  const live = [...pending];
+  const deleted: string[] = [];
+  const bridge: ShareBridge = {
+    publishSnapshot: async () => undefined, clearSnapshot: async () => undefined, clearAll: async () => undefined,
+    listPending: async () => [...live],
+    copyAttachment: async () => true,
+    deletePending: async (i) => { deleted.push(i); const k = live.findIndex((f) => f.id === i); if (k >= 0) live.splice(k, 1); },
+  };
+  return { bridge, deleted, live };
+}
+
+beforeEach(async () => {
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  await AsyncStorage.clear();
+  (router.push as jest.Mock).mockClear();
+  (router.replace as jest.Mock).mockClear();
+  mockBridge.mockReturnValue(null);
+});
+
+test('a staged item opens the normal review screen with its group preselected; the envelope is gone; nothing is saved', async () => {
+  const f = fakeBridge([file(1)]);
+  mockBridge.mockReturnValue(f.bridge);
+  const h = await makeApp();
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  expect(await screen.findByText(/UBER/)).toBeTruthy();
+  await waitFor(() => expect(screen.getByTestId('share-review').props.accessibilityState.disabled).toBeFalsy());
+  expect(f.deleted).toEqual([id(1)]);
+  expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(0);
+  // Review is a separate, explicit step; Cancel leaves no expense.
+  await fireEvent.press(screen.getByText('Cancel'));
+  expect(router.replace).toHaveBeenCalledWith('/');
+  expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(0);
+});
+
+test('the same envelope id is never imported twice', async () => {
+  const f = fakeBridge([file(1)]);
+  mockBridge.mockReturnValue(f.bridge);
+  const h = await makeApp();
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  await screen.findByText(/UBER/);
+  await cleanup();
+  f.live.push(file(1)); // re-delivered
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  expect(await screen.findByText('No shared item was found.')).toBeTruthy();
+});
+
+test('an item for a group that is no longer writable is shown without that group and says why', async () => {
+  const f = fakeBridge([file(1, { targetGroupId: 'gone' })]);
+  mockBridge.mockReturnValue(f.bridge);
+  const h = await makeApp();
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  expect(await screen.findByText(/UBER/)).toBeTruthy();
+  expect(screen.getAllByText('This group can no longer accept changes from this account.').length).toBeGreaterThan(0);
+});
+
+test('another account\'s and expired envelopes are purged and never shown', async () => {
+  const f = fakeBridge([file(1, { uid: 'u2' }), file(2, { createdAt: NOW - 90_000_000, expiresAt: NOW - 3_600_000 })]);
+  mockBridge.mockReturnValue(f.bridge);
+  const h = await makeApp();
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  expect(await screen.findByText('No shared item was found.')).toBeTruthy();
+  expect(f.deleted.sort()).toEqual([id(1), id(2)]);
+});
+
+test('with the app lock up the envelope is neither read nor shown', async () => {
+  const f = fakeBridge([file(1)]);
+  mockBridge.mockReturnValue(f.bridge);
+  await AsyncStorage.setItem('trekcents.appLock.v1', '1');
+  const h = await makeApp();
+  await render(<h.wrapper><AppLockGate><ShareImportScreen /></AppLockGate></h.wrapper>);
+  await screen.findByTestId('lock-screen');
+  const all = { includeHiddenElements: true };
+  expect(screen.queryByText(/UBER/, all)).toBeNull();
+  expect(f.deleted).toEqual([]);
+  expect(f.live).toHaveLength(1);
+});
+
+test('more than one waiting item shows a banner and is never added silently', async () => {
+  const f = fakeBridge([file(1), file(2)]);
+  mockBridge.mockReturnValue(f.bridge);
+  const h = await makeApp();
+  await render(<h.wrapper><ShareInboxGate /></h.wrapper>);
+  expect(await screen.findByText('2 shared items waiting')).toBeTruthy();
+  expect(router.push).not.toHaveBeenCalled();
+  expect(f.deleted).toEqual([]); // scanning leaves them for the review screen to claim one at a time
+  await act(async () => { fireEvent.press(screen.getByText('2 shared items waiting')); });
+  expect(router.push).toHaveBeenCalledWith('/share');
+  expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(0);
+});
+
+test('exactly one waiting item opens the review screen; none does nothing', async () => {
+  const h = await makeApp();
+  mockBridge.mockReturnValue(fakeBridge([file(1)]).bridge);
+  await render(<h.wrapper><ShareInboxGate /></h.wrapper>);
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith('/share'));
+  (router.push as jest.Mock).mockClear();
+  mockBridge.mockReturnValue(fakeBridge([]).bridge);
+  await render(<h.wrapper><ShareInboxGate /></h.wrapper>);
+  await act(async () => undefined);
+  expect(router.push).not.toHaveBeenCalled();
+});
+
+test('off iOS (no bridge) the gate and the hook are inert', async () => {
+  const h = await makeApp();
+  await render(<h.wrapper><ShareInboxGate /></h.wrapper>);
+  await act(async () => undefined);
+  expect(router.push).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('share-inbox-banner')).toBeNull();
+});

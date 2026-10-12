@@ -10,6 +10,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Body, Heading } from '../components/ui';
 import { AppLockGate } from '../security/AppLockGate';
 import { AppDataProvider } from '../features/app/AppData';
+import { ShareInboxGate } from '../features/sharing/ShareInboxGate';
+import { ShareSnapshotSync } from '../features/sharing/ShareSnapshotSync';
 import { GUTTER, ThemeProvider, useTheme } from '../theme';
 
 function Boot({ error }: { error: Error | null }) {
@@ -48,6 +50,8 @@ export default function RootLayout() {
         <AppDataProvider fallback={(error) => <Boot error={error} />}>
           <AppLockGate>
             <Navigator />
+            <ShareSnapshotSync />
+            <ShareInboxGate />
           </AppLockGate>
         </AppDataProvider>
       </ThemeProvider>

@@ -23,6 +23,7 @@ import { isExpired } from '../../share/retention';
 import { MAX_SHARED_IMAGE_BYTES, sniffImageMime, validateSharedPayloads, type ShareFailure } from '../../share/sanitize';
 import { clearIncomingShare, clearShareState, readRecentGroup, writeRecentGroup } from '../../share/state';
 import { ShareGroupPicker } from './ShareGroupPicker';
+import { useInboxShare } from './useInboxShare';
 
 type SharedInput =
   | { kind: 'text'; candidate: SharedExpenseCandidate }
@@ -53,6 +54,8 @@ export function ShareImportScreen() {
   const lock = useAppLock();
   const t = useTheme();
   const incoming = Sharing.useIncomingShare();
+  // iOS: an item staged by the Share Extension; null/off everywhere else.
+  const inbox = useInboxShare(!lock.locked);
   const startUid = useRef(app.uid);
 
   // A different account on this phone must never see the previous account's shared item.
@@ -64,19 +67,35 @@ export function ShareImportScreen() {
   }, [app.uid]);
 
   // Re-read on every new payload (second share while open, warm start) rather than once.
-  const payloads = incoming.sharedPayloads;
+  const claimed = inbox.status === 'ready' ? inbox.claimed : null;
+  const payloads: Sharing.SharePayload[] = claimed ? [claimed.payload as Sharing.SharePayload] : incoming.sharedPayloads;
   const key = JSON.stringify(payloads.map((p) => [p.shareType, p.mimeType, p.value]));
   // Nothing is parsed or shown while the app lock cover is up.
   if (lock.locked) return <View style={{ flex: 1, backgroundColor: t.bg }} testID="share-locked" />;
-  return <ShareSession key={key} payloads={payloads} />;
+  if (inbox.status === 'loading') {
+    return (
+      <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: 'center' }}>
+        <ActivityIndicator color={t.accent} accessibilityLabel={tr("Loading")} />
+      </View>
+    );
+  }
+  return (
+    <ShareSession
+      key={key}
+      payloads={payloads}
+      initialGroupId={claimed?.initialGroupId ?? null}
+      groupUnavailable={claimed?.groupUnavailable ?? false}
+      remaining={inbox.status === 'ready' ? inbox.remaining : 0}
+    />
+  );
 }
 
-function ShareSession({ payloads }: { payloads: Sharing.SharePayload[] }) {
+function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }: { payloads: Sharing.SharePayload[]; initialGroupId: string | null; groupUnavailable: boolean; remaining: number }) {
   const app = useAppData();
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [input] = useState<SharedInput>(() => readSharedInput(payloads, app.deps.uuid(), app.deps.now()));
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(initialGroupId);
   const [recentGroupId, setRecentGroupId] = useState<string | null>(null);
   const [step, setStep] = useState<'pick' | 'duplicate' | 'review'>('pick');
   const [attach, setAttach] = useState(true);
@@ -378,6 +397,8 @@ function ShareSession({ payloads }: { payloads: Sharing.SharePayload[] }) {
     >
       <Heading level={1}>{tr("Add to MoniSplit")}</Heading>
       <Body muted>{tr("MoniSplit uses only the item you shared. Nothing is added to a group until you confirm it.")}</Body>
+      {remaining > 0 ? <Notice tone="info">{remaining === 1 ? tr("1 more shared item is waiting.") : tr("{0} more shared items are waiting.", [remaining])}</Notice> : null}
+      {groupUnavailable ? <Notice tone="warn">{tr("This group can no longer accept changes from this account.")}</Notice> : null}
 
       {cand.amountText || cand.descriptionSuggestion ? (
         <View style={{ gap: 4 }}>
