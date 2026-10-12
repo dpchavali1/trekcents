@@ -116,7 +116,7 @@ export function ShareImportScreen() {
   const ctx: EntryContext | null =
     d && group
       ? {
-          groupId: group.groupId,
+          groupId: selectedGroupId!,
           currencyCode: group.groupCurrencyCode,
           accountingStartDate: group.accountingStartDate,
           participants: detail!.participants,
