@@ -2,6 +2,7 @@ import * as Sharing from 'expo-sharing';
 import { router } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { File } from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body, Button, Heading, Notice } from '../../components/ui';
 import { nativeReceiptFiles, prepareReceipt } from '../../data/receiptFiles';
@@ -15,6 +16,8 @@ import { EntryCard } from '../expenses/EntryCard';
 import type { EntryContext, EntryState } from '../expenses/entryForm';
 import { hasLeftGroup } from '../groups/membershipModel';
 import { candidateFromImage, likelyDuplicate, parseSharedText, type SharedExpenseCandidate } from '../../share/parser';
+
+const MAX_SHARED_IMAGE_INPUT_BYTES = 25 * 1024 * 1024;
 
 type SharedInput =
   | { kind: 'text'; candidate: SharedExpenseCandidate }
@@ -79,6 +82,12 @@ export function ShareImportScreen() {
     if (input.kind !== 'image' || receipt || receiptBusy || receiptProblem) return;
     let live = true;
     setReceiptBusy(true);
+    const shared = new File(input.uri);
+    if (shared.size > MAX_SHARED_IMAGE_INPUT_BYTES) {
+      setReceiptProblem(tr("This image is too large to use. Try a smaller screenshot or photo."));
+      setReceiptBusy(false);
+      return;
+    }
     prepareReceipt(input.uri, app.deps.uuid())
       .then(async (r) => {
         if (live) setReceipt(r);
