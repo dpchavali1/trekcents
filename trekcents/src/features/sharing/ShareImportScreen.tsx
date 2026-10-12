@@ -80,7 +80,10 @@ export function ShareImportScreen() {
     let live = true;
     setReceiptBusy(true);
     prepareReceipt(input.uri, app.deps.uuid())
-      .then((r) => live && setReceipt(r))
+      .then(async (r) => {
+        if (live) setReceipt(r);
+        else await nativeReceiptFiles.remove(r.localUri).catch(() => undefined);
+      })
       .catch(() => live && setReceiptProblem(tr("Couldn't read that photo. Try another.")))
       .finally(() => live && setReceiptBusy(false));
     return () => {
