@@ -94,6 +94,20 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
       return rows.map((r) => r.group_id);
     },
 
+    // Picker metadata only, for the iOS Share Extension snapshot: no expenses, balances or people.
+    async shareGroups(uid: string): Promise<Pick<HomeGroupCard, 'groupId' | 'name' | 'currencyCode' | 'role' | 'revoked' | 'archived'>[]> {
+      const rows = await db.getAllAsync<{ group_id: string; role: Role; state: MembershipState; server_json: string; archived_at: number | null }>(
+        `SELECT m.group_id, m.role, m.state, m.archived_at, g.server_json FROM memberships m
+         JOIN groups g ON g.group_id = m.group_id
+         WHERE m.uid = ? AND m.state != 'REMOVED' ORDER BY m.group_id`,
+        [uid],
+      );
+      return rows.map((r) => {
+        const group = JSON.parse(r.server_json) as GroupDoc;
+        return { groupId: r.group_id, name: group.name, currencyCode: group.groupCurrencyCode, role: r.role, revoked: r.state === 'REVOKED', archived: r.archived_at != null };
+      });
+    },
+
     async homeCards(uid: string): Promise<HomeGroupCard[]> {
       const rows = await db.getAllAsync<{ group_id: string; role: Role; state: MembershipState; server_json: string; added_at: number; archived_at: number | null }>(
         `SELECT m.group_id, m.role, m.state, m.added_at, m.archived_at, g.server_json FROM memberships m
