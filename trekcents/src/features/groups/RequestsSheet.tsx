@@ -60,6 +60,8 @@ function title(r: RequestView): string {
     case 'EXPENSE_UPDATE': return rememberMessage("Change “{0}”", [p.summary?.description ?? '']);
     case 'EXPENSE_CREATE': {
       const e = p.expense;
+      const pay = p.review?.payment;
+      if (pay?.senderName && pay.receiverName) return rememberMessage("{0} says they paid {1}", [pay.senderName, pay.receiverName]);
       const from = e?.payerParticipantId && p.names?.[e.payerParticipantId];
       const to = e?.explicitParticipantIds?.length === 1 && p.names?.[e.explicitParticipantIds[0]];
       if (from && to) return rememberMessage("{0} says they paid {1}", [from, to]);

@@ -5,7 +5,11 @@ export interface ExpenseSnap {
   payerParticipantId: string; expenseDate: string; splitMode: string; splitIds: string[]; receiptId: string | null;
 }
 export interface Effect { participantId: string; shareDeltaMinor: number; balanceDeltaMinor: number }
-export interface ReviewPayload { before?: ExpenseSnap; after?: ExpenseSnap | null; names?: Record<string, string>; effects?: Effect[] }
+export interface ReviewPayload { before?: ExpenseSnap; after?: ExpenseSnap | null; names?: Record<string, string>; effects?: Effect[]; payment?: PaymentSnap }
+
+export interface PaymentSnap {
+  senderName: string | null; receiverName: string | null; expenseDate: string; amountMinor: number; currencyCode: string;
+}
 
 type Tx = (key: string, params?: readonly unknown[]) => string;
 type Fmt = (minor: number, code: string) => string;
@@ -15,6 +19,8 @@ export function reviewLines(review: ReviewPayload | undefined, deleting: boolean
   const name = (id: string) => review.names?.[id] ?? '?';
   const lines: string[] = [];
   const { before: a, after: b } = review;
+  const pay = review.payment;
+  if (pay) lines.push(tx('{0} paid {1} {2} on {3}', [pay.senderName ?? '?', pay.receiverName ?? '?', fmt(pay.amountMinor, pay.currencyCode), pay.expenseDate]));
   const changed = (label: string, x: string, y: string) => { if (x !== y) lines.push(tx(label, [x, y])); };
   if (a && b) {
     changed('Description: {0} → {1}', a.description, b.description);

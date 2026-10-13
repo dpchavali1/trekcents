@@ -31,7 +31,12 @@ export async function mergeIdentityStatements(db: D1Database, from: string, to: 
   // last owner: a claimed person with a balance blocks the merge (settle first, as for any other departure), and an owner
   // being folded into a non-owner hands the ownership to the identity that stays.
   const keepOwner: D1PreparedStatement[] = [];
+  // Each shared group's sequence is read BEFORE any balance/authority read that authorizes the merge, and that same value is
+  // written back in the final batch: a ledger write landing in between collides on (group_id, seq) and aborts the batch.
+  const seqs = new Map<string, number>();
   for (const groupId of shared) {
+    const sg = await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(groupId).first<{ next_seq: number }>();
+    if (sg) seqs.set(groupId, sg.next_seq);
     type Held = { role: string; revision: number; revoked_at: number | null };
     const held = (uid: string) => db.prepare('SELECT role, revision, revoked_at FROM access WHERE group_id = ? AND uid = ?').bind(groupId, uid).first<Held>();
     const [mine, kept] = [await held(from), await held(to)];
@@ -44,9 +49,13 @@ export async function mergeIdentityStatements(db: D1Database, from: string, to: 
         }
       }
     }
-    if (mine?.revoked_at == null && mine?.role === 'owner' && kept && kept.role !== 'owner') {
-      if (kept.revoked_at != null) throw commandError('failed-precondition', 'OWNER_MUST_TRANSFER', 'Hand the group to someone else first.');
-      keepOwner.push(guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', kept.revision, kept.revision + 1, [groupId, to], "role = 'owner', updated_at = ?, updated_by = ?", [now, to]),
+    // Both membership rows were read to authorize this merge; a change to either since then aborts the batch.
+    if (mine) keepOwner.push(guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', mine.revision, mine.revision + 1, [groupId, from]));
+    const ownerHandover = mine?.revoked_at == null && mine?.role === 'owner' && kept && kept.role !== 'owner';
+    if (kept && !ownerHandover) keepOwner.push(guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', kept.revision, kept.revision, [groupId, to]));
+    if (ownerHandover) {
+      if (kept!.revoked_at != null) throw commandError('failed-precondition', 'OWNER_MUST_TRANSFER', 'Hand the group to someone else first.');
+      keepOwner.push(guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', kept!.revision, kept!.revision + 1, [groupId, to], "role = 'owner', updated_at = ?, updated_by = ?", [now, to]),
         auditStmt(db, { groupId, type: 'OWNER_TRANSFERRED', actorUid: to, at: now, subjectId: to, before: { owner: from }, after: { owner: to, kind: 'ACCOUNT_MERGE' } }));
     }
   }
@@ -85,7 +94,8 @@ export async function mergeIdentityStatements(db: D1Database, from: string, to: 
   const byGroup = new Map<string, typeof claimed>();
   for (const c of claimed) byGroup.set(c.group_id, [...(byGroup.get(c.group_id) ?? []), c]);
   for (const [groupId, rows] of byGroup) {
-    const g = await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(groupId).first<{ next_seq: number }>();
+    const g = seqs.has(groupId) ? { next_seq: seqs.get(groupId)! }
+      : await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(groupId).first<{ next_seq: number }>();
     if (!g) continue;
     const owner = shared.has(groupId) ? null : to;
     const refs: ChangeRef[] = [];

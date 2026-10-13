@@ -40,7 +40,7 @@ export interface MembershipPreview {
   candidates: { participantId: string; displayName: string; hasAccount: boolean }[];
 }
 
-// Claimed repayments and restores are filed by the server too (no `review` block on them).
+// Claimed repayments and restores are filed by the server too (with `names` and a `review.payment` block).
 export type ClientRequestKind = RequestKind | 'EXPENSE_CREATE' | 'EXPENSE_RESTORE';
 
 export interface RequestView {

@@ -139,6 +139,25 @@ export async function expenseReview(db: D1Database, groupId: string, cur: Expens
     effects: effectsBetween([...rest, cur], l.people, next ? [...rest, next] : rest, l.people, l.start) };
 }
 
+// What a voter needs to judge an expense or payment that does not exist in the live ledger yet (a claimed payment awaiting its
+// receiver, or a deleted entry being restored): the proposed values, who is who, and what it would do to each person's balance.
+// `payment` (repayments only) names the sender and receiver so same-amount claims can be told apart.
+export async function newExpenseReview(db: D1Database, groupId: string, doc: ExpenseDoc) {
+  const l = await ledger(db, groupId);
+  const cur = await db.prepare('SELECT currency_code FROM groups WHERE group_id = ?').bind(groupId).first<{ currency_code: string }>();
+  const rest = l.expenses.filter((e) => e.expenseId !== doc.expenseId);
+  const nm = names(l.rows);
+  const receiver = doc.explicitParticipantIds?.[0] ?? null;
+  return { before: null, after: snapOf(doc, l.people, l.start), names: nm,
+    effects: effectsBetween(rest, l.people, [...rest, doc], l.people, l.start),
+    ...(isRepayment(doc) && { payment: {
+      senderParticipantId: doc.payerParticipantId, senderName: nm[doc.payerParticipantId] ?? null,
+      receiverParticipantId: receiver, receiverName: receiver ? nm[receiver] ?? null : null,
+      expenseDate: doc.expenseDate, amountMinor: doc.convertedGroupAmountMinor, currencyCode: cur?.currency_code ?? doc.originalCurrencyCode,
+      originalAmountMinor: doc.originalAmountMinor, originalCurrencyCode: doc.originalCurrencyCode, originalCurrencyExponent: doc.originalCurrencyExponent,
+      note: doc.description } }) };
+}
+
 // A bound request is applied only if the people and allocations it was reviewed against are still the same.
 export function assertBound(bound: string | undefined, now: string) {
   if (bound !== undefined && bound !== now) throw commandError('failed-precondition', 'REQUEST_STALE', 'What this change affects has changed.');
@@ -184,9 +203,12 @@ export async function paymentConfirmers(db: D1Database, groupId: string, doc: Ex
   return isRepayment(doc) ? votersForParticipants(db, groupId, doc.explicitParticipantIds!, actorUid) : [];
 }
 
-// Creating or changing the money terms of a repayment (or turning an expense into one) by anyone but its receiver.
+// Creating or changing the money terms of a repayment (or turning an expense into one, or a confirmed repayment into anything else)
+// by anyone but its receiver.
 export async function assertPaymentConfirmed(db: D1Database, groupId: string, cur: ExpenseDoc | null, next: ExpenseDoc, actorUid: string) {
-  if (!isRepayment(next) || (cur && isRepayment(cur) && paymentTerms(cur) === paymentTerms(next))) return;
+  const wasPayment = !!cur && isRepayment(cur);
+  if (!isRepayment(next) && !wasPayment) return;
+  if (wasPayment && isRepayment(next) && paymentTerms(cur!) === paymentTerms(next)) return;
   const need = [...new Set([...await paymentConfirmers(db, groupId, next, actorUid), ...(cur ? await paymentConfirmers(db, groupId, cur, actorUid) : [])])];
   if (need.length) throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'The receiver has to confirm this payment.');
 }

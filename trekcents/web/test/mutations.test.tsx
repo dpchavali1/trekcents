@@ -68,6 +68,21 @@ describe('expense mutations', () => {
     expect(calls[0]).toMatchObject({ name: 'v2CreateExpense', body: { groupId: 'g1', expense: { description: 'Dinner', originalAmountMinor: 25000, convertedGroupAmountMinor: 25000, payerParticipantId: 'a', splitMode: 'AUTO_ELIGIBLE', rateSource: 'SAME_CURRENCY' } } });
   });
 
+  it('the form is frozen and cannot be cancelled while a save is in flight', async () => {
+    let release!: () => void;
+    const calls = mockApi('editor', () => new Promise<Response>((r) => { release = () => r(ok({})); }));
+    await open(); await fillBasic();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await userEvent.type(screen.getByLabelText('Amount'), '9');
+    expect(screen.getByLabelText('Amount')).toHaveValue('250');
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    release();
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+  });
+
   it('a failed send keeps the form and retries with the same operationId; edits renew it', async () => {
     const calls = mockApi('editor', (_c, n) => (n === 1 ? json(503, { error: { details: {} } }) : ok({})));
     await open(); await fillBasic();

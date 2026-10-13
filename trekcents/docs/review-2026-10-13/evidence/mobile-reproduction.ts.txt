@@ -1,0 +1,22 @@
+import { createRepo } from '../../src/data/repo';
+import { createSyncWorker } from '../../src/data/sync';
+import { expenseInput, GROUP, openTestDb, seedGroup, testDeps } from './harness';
+import type { ExpenseDoc } from '../../src/domain/schema';
+
+it('an approved edit remains parked and blocks every later edit on mobile', async()=>{
+  const db=await openTestDb(); const deps=testDeps(); const repo=createRepo(db,deps);
+  await seedGroup(repo);
+  const first={...expenseInput('e1',1000),revision:1,createdAt:0,createdByUid:'u1',updatedAt:0,updatedByUid:'u1',schemaVersion:2,clientOperationId:'old'} as ExpenseDoc;
+  await repo.upsertServerExpense(first);
+  await repo.updateExpense('u1', expenseInput('e1',2000), 'requested-edit');
+  const send=jest.fn(async()=>({kind:'failed' as const,failure:{kind:'rejected' as const,code:'APPROVAL_SENT',message:'Sent for approval'}}));
+  const worker=createSyncWorker(db,{uid:'u1',send,now:deps.now,random:()=>0});
+  await worker.trigger();
+  await repo.upsertServerExpense({...first,...expenseInput('e1',2000),revision:2,clientOperationId:'cr-approved'});
+  expect((await repo.listExpenses('u1',GROUP))[0].status).toBe('NEEDS_ATTENTION');
+  await repo.updateExpense('u1',expenseInput('e1',3000),'later-edit');
+  const pass=await worker.trigger();
+  expect(pass.synced).toBe(0); expect(send).toHaveBeenCalledTimes(1);
+  expect((await repo.listOperations('u1')).find(o=>o.client_operation_id==='later-edit')?.expected_revision).toBeNull();
+  db.kill();
+});

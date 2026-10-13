@@ -58,6 +58,19 @@ describe('members panel', () => {
     expect(calls[2]).toMatchObject({ name: 'v2CreateInvite', body: { groupId: 'g1', role: 'viewer' } });
   });
 
+  it('adding a person that needs approval files a participant-change request with the same ids', async () => {
+    const calls = mockApi('editor', (c) => (c.name === 'v2AddParticipant' ? json(400, { error: { details: { code: 'APPROVAL_REQUIRED' } } }) : ok({})));
+    await open();
+    await userEvent.type(await screen.findByLabelText('Name'), 'Carol');
+    await userEvent.click(screen.getByRole('button', { name: 'Add person' }));
+    expect(await screen.findByText('Sent for approval. Everyone affected will be asked.')).toBeInTheDocument();
+    const names = calls.map((c) => c.name);
+    expect(names).toContain('v2RequestParticipantChange');
+    const add = calls.find((c) => c.name === 'v2AddParticipant')!.body;
+    const req = calls.find((c) => c.name === 'v2RequestParticipantChange')!.body;
+    expect(req).toMatchObject({ kind: 'add', groupId: 'g1', operationId: add.operationId, participant: { participantId: add.participantId, displayName: 'Carol' } });
+  });
+
   it('a viewer sees no add or invite controls', async () => {
     mockApi('viewer', () => ok({}));
     await open(); await screen.findByText('Lunch');

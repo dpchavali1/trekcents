@@ -22,7 +22,11 @@ export function describe(r: RequestView, nameOf: (uid: string) => string, curren
     case 'OWNER_TAKEOVER': return t('{0} asks to become the owner.', [p.successorName ?? nameOf(r.subjectId)]);
     case 'EXPENSE_DELETE': return t('Delete expense: {0} ({1}).', [p.summary?.description ?? '', p.summary ? formatMoney(p.summary.amountMinor, p.currencyCode ?? currency) : '']);
     case 'PARTICIPANT_CHANGE': return t('Change when {0} shares costs.', [p.summary?.description ?? '']);
-    case 'EXPENSE_CREATE': return t('Confirm payment: {0} ({1}).', [p.summary?.description ?? '', p.summary ? formatMoney(p.summary.amountMinor, p.currencyCode ?? currency) : '']);
+    case 'EXPENSE_CREATE': {
+      const pay = p.review?.payment;
+      if (pay) return t('Confirm payment: {0} paid {1} {2} on {3}.', [pay.senderName ?? '?', pay.receiverName ?? '?', formatMoney(pay.amountMinor, pay.currencyCode), pay.expenseDate]);
+      return t('Confirm payment: {0} ({1}).', [p.summary?.description ?? '', p.summary ? formatMoney(p.summary.amountMinor, p.currencyCode ?? currency) : '']);
+    }
     case 'EXPENSE_RESTORE': return t('Restore expense: {0} ({1}).', [p.summary?.description ?? '', p.summary ? formatMoney(p.summary.amountMinor, p.currencyCode ?? currency) : '']);
     default: return t('Change expense: {0} ({1}).', [p.summary?.description ?? '', p.summary ? formatMoney(p.summary.amountMinor, p.currencyCode ?? currency) : '']);
   }

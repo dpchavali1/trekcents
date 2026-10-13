@@ -94,10 +94,19 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
     if (addOp.current?.name !== clean) addOp.current = { name: clean, operationId: newId(), participantId: newId() };
     const op = addOp.current;
     setBusy(true); setError(null); setNotice(null);
+    const participant = { participantId: op.participantId, displayName: clean, joiningPolicy: 'RETROACTIVE', effectiveFromDate: startDate };
     try {
-      await call('v2AddParticipant', { operationId: op.operationId, groupId, participantId: op.participantId, displayName: clean, joiningPolicy: 'RETROACTIVE', effectiveFromDate: startDate });
+      await call('v2AddParticipant', { operationId: op.operationId, groupId, ...participant });
       addOp.current = null; setName(''); setNotice(t('{0} was added.', [clean])); onChanged();
-    } catch (e) { setError(serverMessage(e)); } finally { setBusy(false); }
+    } catch (e) {
+      const err = e as { code?: string; requestId?: string };
+      if (err?.code !== 'APPROVAL_REQUIRED') { setError(serverMessage(e)); return; }
+      // Sharing earlier expenses needs everyone affected to agree: send the same addition as a request (same operation and person ids on retry).
+      try {
+        if (!err.requestId) await call('v2RequestParticipantChange', { operationId: op.operationId, groupId, kind: 'add', participant });
+        addOp.current = null; setName(''); setNotice(t('Sent for approval. Everyone affected will be asked.')); setReqKey((k) => k + 1); onChanged();
+      } catch (e2) { setError(serverMessage(e2)); }
+    } finally { setBusy(false); }
   }
 
   async function invite() {

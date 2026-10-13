@@ -487,6 +487,33 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
             [doc.groupId, doc.expenseId, r.uid, doc.groupId, doc.expenseId],
           );
         }
+        // An update/delete filed as a request is settled once the server doc moves past the revision it was based on
+        // (a delete: once the doc is tombstoned). Settle it and chain the next queued change onto the new revision.
+        const parked = await txn.getAllAsync<OutboxRow>(
+          `SELECT * FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND op_type IN ('update', 'delete')
+             AND state = 'NEEDS_ATTENTION' AND last_error_code = 'APPROVAL_SENT' AND expected_revision IS NOT NULL
+           ORDER BY local_sequence`,
+          [doc.groupId, doc.expenseId],
+        );
+        for (const r of parked) {
+          const settled = r.op_type === 'delete' ? !!doc.deletedAt : doc.revision > (r.expected_revision ?? Infinity);
+          if (!settled) continue;
+          await txn.runAsync('DELETE FROM sync_outbox WHERE local_sequence = ?', [r.local_sequence]);
+          await txn.runAsync(
+            `UPDATE sync_outbox SET expected_revision = ? WHERE local_sequence = (
+               SELECT MIN(local_sequence) FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND uid = ?
+                 AND local_sequence > ? AND ${UNSYNCED}
+             ) AND expected_revision IS NULL`,
+            [doc.revision, doc.groupId, doc.expenseId, r.uid, r.local_sequence],
+          );
+          await txn.runAsync(
+            `UPDATE expenses SET local_json = NULL, local_deleted = 0, local_uid = NULL
+             WHERE group_id = ? AND expense_id = ? AND local_uid = ? AND NOT EXISTS (
+               SELECT 1 FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND ${UNSYNCED}
+             )`,
+            [doc.groupId, doc.expenseId, r.uid, doc.groupId, doc.expenseId],
+          );
+        }
       });
     },
 

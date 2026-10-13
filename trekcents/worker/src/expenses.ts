@@ -7,7 +7,7 @@ import {
 import type { ExpenseDoc } from '../../src/domain/schema';
 import { WRITE, accessGuard, requireAccess } from './access';
 import {
-  approvalOn, assertBound, assertNoApprovalNeeded, assertPaymentConfirmed, assertPaymentDeletable, createRequestStmts, expenseBinding, expenseVoters, isRepayment, paymentConfirmers,
+  approvalOn, assertBound, assertNoApprovalNeeded, assertPaymentConfirmed, assertPaymentDeletable, createRequestStmts, expenseBinding, expenseVoters, isRepayment, newExpenseReview, paymentConfirmers,
 } from './approvals';
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type Finalize, type Versioned,
@@ -114,8 +114,9 @@ async function awaitAgreement(env: Env, kind: 'EXPENSE_CREATE' | 'EXPENSE_RESTOR
     .bind(groupId, doc.expenseId, kind).first<{ request_id: string }>();
   if (open) throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'Waiting for the others to agree.', { requestId: open.request_id });
   const id = crypto.randomUUID();
+  const review = await newExpenseReview(db, groupId, doc);
   await db.batch(createRequestStmts(db, groupId, { id, kind, subjectId: doc.expenseId, requestedBy: uid, now, voters: [...new Set([...voters, uid])].sort(),
-    payload: { ...payload, summary: { description: doc.description, amountMinor: doc.convertedGroupAmountMinor, expenseDate: doc.expenseDate },
+    payload: { ...payload, names: review.names, review, summary: { description: doc.description, amountMinor: doc.convertedGroupAmountMinor, expenseDate: doc.expenseDate },
       bound: await expenseBinding(db, groupId, [doc]), threshold: 'all' } }));
   await afterCreate(env, id, uid, now, defer);
   throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'Waiting for the others to agree.', { requestId: id });
@@ -231,7 +232,11 @@ export async function deleteExpense(env: Env, uid: string, data: unknown, now: n
     if (!approved) {
       await assertPaymentDeletable(db, req.groupId, cur, uid);
       await assertNoApprovalNeeded(db, req.groupId, cur, null, uid, now);
-    } else if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [cur]));
+    } else {
+      // Voters approved deleting one exact version (its amounts were in the review); a later edit makes that consent stale.
+      if (cur.revision !== req.expectedRevision) throw commandError('failed-precondition', 'REQUEST_STALE', 'The expense changed after it was reviewed.');
+      if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [cur]));
+    }
     const revision = cur.revision + 1;
     const next: ExpenseDoc = { ...cur, deletedAt: now, clientOperationId: req.operationId, revision, updatedAt: now, updatedByUid: uid };
     await fin?.recheck();

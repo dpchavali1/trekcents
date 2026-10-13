@@ -60,11 +60,14 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  busyRef.current = busy;
   const [photo, setPhoto] = useState<{ receiptId: string; processed: Processed; name: string } | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const box = useRef<HTMLElement>(null);
-  useDialog(box, onCancel);
+  // While a save is in flight the form is frozen and cannot be dismissed: edits made then would never be sent.
+  useDialog(box, () => { if (!busyRef.current) onCancel(); });
   // One operationId per distinct submission: reused on retry (and a double click), renewed when the content changes.
   const op = useRef<string | null>(null);
   const createdExpenseId = useRef<string | null>(null);
@@ -74,7 +77,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   // The request-for-approval twin of the save/delete in flight; used only if the server answers APPROVAL_REQUIRED.
   const pendingChange = useRef<(() => Promise<unknown>) | null>(null);
   useEffect(() => heading.current?.focus(), []);
-  const patch = (p: Partial<EntryState>) => { op.current = null; setForm((f) => ({ ...f, ...p })); };
+  const patch = (p: Partial<EntryState>) => { if (busyRef.current) return; op.current = null; setForm((f) => ({ ...f, ...p })); };
 
   const code = paidCurrencyOf(form, ctx);
   const preview = conversionPreview(form, ctx);
@@ -82,7 +85,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const key = preJoinKey(form, ctx);
 
   async function pick(file: File | undefined) {
-    if (!file) return;
+    if (!file || busyRef.current) return;
     setPhotoError(null);
     try {
       const processed = await processReceipt(file);
@@ -202,7 +205,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
           {(photo || form.receiptId) && <button type="button" className="btn secondary" onClick={() => { setPhoto(null); patch({ receiptId: null }); }}>{t('Remove photo')}</button>}
         </fieldset>
         <button className="btn" type="submit" disabled={busy || !!conflict}>{t('Save')}</button>
-        <button className="btn secondary" type="button" onClick={onCancel}>{t('Cancel')}</button>
+        <button className="btn secondary" type="button" disabled={busy} onClick={onCancel}>{t('Cancel')}</button>
       </form>
       {expense && canDelete && (confirmDelete ? (
         <div className="stack">
