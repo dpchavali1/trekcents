@@ -1,10 +1,14 @@
+# MoniSplit internal Android APK — rebuilt October 13, 2026 (review fixes R01–R07 completed)
+
+Built from `a8a4be0` (`main`, includes `c8163af`), release APK, `EXPO_PUBLIC_API_URL=https://monisplit.com` (in the bundle; no staging string), debug-key signed. Same command as the entry below. SHA-256 `14071ab3d34517bab5e8eb990b8d7a8ea49f51e1ce5ea58265ca1c5833f71ee4`, 92.0 MB. Bundle contains the new `request_results` migration. Installed with `adb install -r` on device R3GL70JYLRW over the previous build and launched: Home loaded with existing groups and logcat showed no crash or SQLite error, so the upgrade migration ran on real data. Approval flows were not exercised on the device.
+
 # Worker and web deploy — October 13, 2026 (review fixes R01–R07 completed)
 
 Commit `c8163af` (`main`), deployed with `scripts/deploy.sh`. Production Worker version `232673af-a9e1-4e5e-9821-b9c67469d231` (2026-10-13 22:35 UTC, two minutes after the commit; inferred from timing, since Cloudflare records no commit hash). Remote D1 `trekcents` reports no pending migrations, so `0009_request_outcomes.sql` is applied. Notes: `docs/FIXES_2026-10-13.md`.
 
 - Closes the gaps left open below: R04 now reconciles by approval request ID for edits, deletes, restores and participant changes, and declined drafts can be retried or discarded; R05 offers prospective joining from a chosen day; R06 shows parties, date and balance effects on payment and restore approvals, and the web inbox refreshes on focus; R07 freezes all fields and close controls while saving. The new strings have Hindi/Telugu translations.
 - Tests before commit: Worker 279, web 167, app 688 Jest + 9 Node, mobile↔Worker e2e 3; typecheck and lint clean. Playwright browser specs were not re-run in this session.
-- **Mobile not released.** The APK below predates `c8163af`, so phones still run the old revision-based settling. Rebuild and install it to get R04 reconciliation; the Worker went first as required.
+- Mobile followed in the APK entry above; the Worker went first as required.
 
 # MoniSplit internal Android APK — rebuilt October 13, 2026 (review fixes R01–R07)
 
