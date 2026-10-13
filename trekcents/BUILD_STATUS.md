@@ -1,3 +1,7 @@
+# Worker and web deploy — October 13, 2026 (privacy policy links)
+
+The owner deployed `c9b138a` (`main`; later commits change only `BUILD_STATUS.md`) to production with `scripts/deploy.sh`: version `688a945d-9948-47b5-9dff-7d0c06352984` (2026-10-13 23:21 UTC). The version ID comes from `wrangler deployments list`, because this session did not see the deploy output. Staging was not redeployed and is still on `26a1252c-597b-4cf4-a938-9796aae15d23`, which lacks the sign-in link. No Worker code or migrations changed. Checked live: the sign-in chunk links to `/privacy`, the Hindi string is in the i18n chunk, and `/sign-in` returns 200.
+
 # MoniSplit internal Android APK — rebuilt October 13, 2026 (privacy policy links)
 
 Built from `c9b138a` (`main`) with `scripts/build-android.sh apk --install`, the first build from the new local script. Release APK, `EXPO_PUBLIC_API_URL=https://monisplit.com` (in the bundle; no staging string), debug-key signed because no upload key is configured. SHA-256 `3dd4fbb8da77885dc4962211f7a1463734f1073b4fa820885cd39cc127f1ebac`, 92.0 MB. Installed over the previous build on device R3GL70JYLRW and launched. The app process started, and logcat showed no fatal exception or `prepareAsync` error. The new Privacy policy buttons (Settings > Privacy and security, Help and about) were not tapped on the device.
