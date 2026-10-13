@@ -1,6 +1,6 @@
 # Privacy Policy for MoniSplit
 
-Last updated: 12 October 2026
+Last updated: 13 October 2026
 
 MoniSplit ("the app") is published by MoniSplit. You can reach us at trekcents.contact@gmail.com.
 
@@ -40,7 +40,7 @@ When you choose MoniSplit from another app's Share menu, MoniSplit receives only
 
 ## Where data is stored
 
-Group data is stored on Cloudflare (a database and file storage run by MoniSplit's server) and sent over an encrypted connection. Anyone who has a group's code can see that group's data and add to it, so share the code only with people you trust. The app also keeps a list of your groups and your chosen "who paid" name on your own phone.
+Group data is stored on Cloudflare (a database and file storage run by MoniSplit's server) and sent over an encrypted connection. Only members of a group can see its data. People become members by opening an invite link and choosing Join. Before joining, the link shows the group's name, its number of people, who sent the invite and when the link expires. Members join as editors, who can add and change expenses, or as viewers, who can only look. Each link expires and can be used only a limited number of times, and the person who made it or the group owner can revoke it at any time. Anyone who has a valid link can join, so share it only with people you trust. The owner can remove a member, and a removed member can no longer see the group. The app also keeps a copy of your groups on your phone so it works offline. You can remove that copy from Settings, or a single group with "Remove from this phone".
 
 ## What the app does not do
 

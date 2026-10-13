@@ -173,9 +173,8 @@ Check every line against the build you submit, since store reviewers test what t
 `PRIVACY_POLICY.md` describes the current app: Cloudflare storage, Resend email codes, Google sign-in and Firebase Cloud Messaging on the web and Android, Share to MoniSplit, account deletion and data retention. Before publishing:
 
 1. Review it and update the date at the top.
-2. Fix the line under "Where data is stored" that says anyone with a group's **code** can see the group. Groups are now joined by invite link and membership, so describe that instead.
-3. Host it at a public address, for example as a page on `monisplit.com` or on GitHub Pages, and paste that address into both stores.
-4. Google Play also asks for an **account deletion URL**: a page that explains how to delete an account and its data without installing the app. The "Keeping and deleting data" section of the hosted policy covers it. It explains in-app deletion (Settings > Delete my account), web deletion, and email requests to trekcents.contact@gmail.com.
+2. Host it at a public address, for example as a page on `monisplit.com` or on GitHub Pages, and paste that address into both stores.
+3. Google Play also asks for an **account deletion URL**: a page that explains how to delete an account and its data without installing the app. The "Keeping and deleting data" section of the hosted policy covers it. It explains in-app deletion (Settings > Delete my account), web deletion, and email requests to trekcents.contact@gmail.com.
 
 ## Data safety and App Privacy answers
 
