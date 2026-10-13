@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { privacyPage } from './build/privacyPage';
 import { tokensCss } from './src/theme/cssVars';
 
 const shared = fileURLToPath(new URL('../src', import.meta.url));
@@ -16,7 +17,7 @@ const tokens = (): Plugin => ({
 });
 
 export default defineConfig({
-  plugins: [react(), tokens()],
+  plugins: [react(), tokens(), privacyPage(fileURLToPath(new URL('../PRIVACY_POLICY.md', import.meta.url)))],
   resolve: { alias: { '@shared': shared } },
   server: { fs: { allow: ['..'] }, proxy: { '/v1': 'http://localhost:8787', '/api': 'http://localhost:8787' } },
   build: { sourcemap: false, target: 'es2022' },
