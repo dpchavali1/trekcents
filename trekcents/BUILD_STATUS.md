@@ -1,3 +1,11 @@
+# Worker and web deploy — October 13, 2026 (review fixes R01–R07 completed)
+
+Commit `c8163af` (`main`), deployed with `scripts/deploy.sh`. Production Worker version `232673af-a9e1-4e5e-9821-b9c67469d231` (2026-10-13 22:35 UTC, two minutes after the commit; inferred from timing, since Cloudflare records no commit hash). Remote D1 `trekcents` reports no pending migrations, so `0009_request_outcomes.sql` is applied. Notes: `docs/FIXES_2026-10-13.md`.
+
+- Closes the gaps left open below: R04 now reconciles by approval request ID for edits, deletes, restores and participant changes, and declined drafts can be retried or discarded; R05 offers prospective joining from a chosen day; R06 shows parties, date and balance effects on payment and restore approvals, and the web inbox refreshes on focus; R07 freezes all fields and close controls while saving. The new strings have Hindi/Telugu translations.
+- Tests before commit: Worker 279, web 167, app 688 Jest + 9 Node, mobile↔Worker e2e 3; typecheck and lint clean. Playwright browser specs were not re-run in this session.
+- **Mobile not released.** The APK below predates `c8163af`, so phones still run the old revision-based settling. Rebuild and install it to get R04 reconciliation; the Worker went first as required.
+
 # MoniSplit internal Android APK — rebuilt October 13, 2026 (review fixes R01–R07)
 
 Built from `46f1bed` (`main`), release APK, `EXPO_PUBLIC_API_URL=https://monisplit.com`, debug-key signed. Command: `cd android && ANDROID_HOME=$HOME/Library/Android/sdk EXPO_PUBLIC_API_URL=https://monisplit.com ./gradlew :app:assembleRelease --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -x lint -x test` (`ANDROID_HOME` is not set in the default shell). SHA-256 `c6f790de92e998d0ef80624372c7a4d3018fffaeaf49016ef6febb98e18b7860`, 91.9 MB. Installed with `adb install -r` on device R3GL70JYLRW; not launched, flows not exercised.
