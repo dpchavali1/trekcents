@@ -19,7 +19,7 @@ done
 
 case "$ENV_NAME" in
   staging)    URL="https://staging.monisplit.com"; DB="trekcents-staging"; WRANGLER_ENV=(--env staging) ;;
-  production) URL="https://monisplit.com";         DB="trekcents";         WRANGLER_ENV=() ;;
+  production) URL="https://monisplit.com";         DB="trekcents";         WRANGLER_ENV=(--env "") ;;   # explicit top-level env silences wrangler's "multiple environments" warning
   *) echo "usage: scripts/deploy.sh staging|production [--skip-checks] [--yes]" >&2; exit 2 ;;
 esac
 
@@ -83,7 +83,9 @@ for i in 1 2 3 4 5 6; do
   if curl -fsS -o /dev/null "$URL/"; then break; fi
   echo "waiting for $URL ... ($i/6)"; sleep 10
 done
-curl -fsS "$URL/join/AAAAAAAAAAAAAAAAAAAAAA" | grep -q 'MoniSplit' || { echo "join page does not mention MoniSplit" >&2; exit 1; }
+# Read the page into a variable first: `curl | grep -q` can fail under pipefail when grep exits early (curl exit 23).
+JOIN_PAGE="$(curl -fsS "$URL/join/AAAAAAAAAAAAAAAAAAAAAA")" || { echo "join page request failed" >&2; exit 1; }
+case "$JOIN_PAGE" in *MoniSplit*) ;; *) echo "join page does not mention MoniSplit" >&2; exit 1 ;; esac
 sh "$ROOT/scripts/smoke.sh" "$URL"
 
 step "Done: $URL"
