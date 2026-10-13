@@ -21,7 +21,10 @@ import { nativePush } from '../../data/pushNative';
 import { CurrencySheet } from '../expenses/CurrencySheet';
 import { readDefaultCurrency, writeDefaultCurrency } from './defaultCurrency';
 
-type Section = 'home' | 'account' | 'appearance' | 'expense' | 'notifications' | 'security' | 'data' | 'help';
+// Published from PRIVACY_POLICY.md by the web build; the same page the store listings link to.
+const PRIVACY_URL = 'https://monisplit.com/privacy';
+
+type Section ='home' | 'account' | 'appearance' | 'expense' | 'notifications' | 'security' | 'data' | 'help';
 
 // Recovery and web linking merge this phone's identity into the account; a debt in a shared group blocks that, and the
 // code is not used up, so the same code works once the balance is settled.
@@ -294,6 +297,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         />
         {lock.enabled ? <Notice tone="good">{tr("App lock is on.")}</Notice> : null}
         {lockMessage ? <Notice tone="warn">{lockMessage}</Notice> : null}
+        <Button title={tr("Privacy policy")} tone="quiet" onPress={() => { void Linking.openURL(PRIVACY_URL).catch(() => undefined); }} testID="privacy-policy" />
         </> : null}
 
         {section === 'appearance' ? <>
@@ -330,6 +334,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         {section === 'help' ? <>
           <Heading level={3}>{tr("Help and about")}</Heading>
           <HelpList />
+          <Button title={tr("Privacy policy")} tone="quiet" onPress={() => { void Linking.openURL(PRIVACY_URL).catch(() => undefined); }} testID="help-privacy-policy" />
           <Body>{tr("Expenses are saved on this phone first. When cloud sharing is available, changes upload when the app is online.")}</Body>
           <Body>{tr("Suggested payments are records for your group. MoniSplit does not transfer money.")}</Body>
           <Body>{tr("For a copy of a group's expenses, open that group and choose Export from its More menu. CSV export is not a complete restorable backup.")}</Body>

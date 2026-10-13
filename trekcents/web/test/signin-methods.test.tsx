@@ -25,6 +25,11 @@ describe('sign-in method availability', () => {
     app();
     expect(await screen.findByLabelText('Email')).toBeInTheDocument();
   });
+  it('links to the published privacy policy', async () => {
+    stub(() => json({ email: true, google: true }));
+    app();
+    expect(await screen.findByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy');
+  });
   it('shows the email form if the methods fetch fails', async () => {
     stub(() => { throw new TypeError('network'); });
     app();

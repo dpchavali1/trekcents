@@ -63,6 +63,7 @@ export function SignIn() {
             <button className="link" type="button" onClick={() => { setStep('email'); setCode(''); setError(null); }}>{t('Use a different email')}</button>
           </form>
         )}
+        <a className="link" href="/privacy">{t('Privacy policy')}</a>
       </section>
     </div>
   );

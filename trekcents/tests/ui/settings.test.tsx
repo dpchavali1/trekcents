@@ -22,6 +22,22 @@ test('Settings groups controls and saves the selected appearance', async () => {
   expect(screen.getByText(/No changes waiting to upload from this phone|waiting to upload/)).toBeOnTheScreen();
 });
 
+test('Privacy and security, and Help, open the published privacy policy', async () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { Linking } = require('react-native');
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  const h = await makeApp();
+  const user = userEvent.setup();
+  await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
+  await user.press(screen.getByRole('button', { name: 'Privacy and security' }));
+  await user.press(screen.getByTestId('privacy-policy'));
+  await user.press(screen.getByTestId('settings-back'));
+  await user.press(screen.getByRole('button', { name: 'Help and about' }));
+  await user.press(screen.getByTestId('help-privacy-policy'));
+  expect(open.mock.calls).toEqual([['https://monisplit.com/privacy'], ['https://monisplit.com/privacy']]);
+  open.mockRestore();
+});
+
 test('default currency initializes a new group without changing existing group data', async () => {
   await AsyncStorage.clear();
   const h = await makeApp();
