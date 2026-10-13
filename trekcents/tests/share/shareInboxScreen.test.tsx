@@ -58,7 +58,7 @@ test('a staged item opens the normal review screen with its group preselected; t
   mockBridge.mockReturnValue(f.bridge);
   const h = await makeApp();
   await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
-  expect(await screen.findByText(/UBER/)).toBeTruthy();
+  expect(await screen.findByText(/Uber/)).toBeTruthy();
   await waitFor(() => expect(screen.getByTestId('share-review').props.accessibilityState.disabled).toBeFalsy());
   expect(f.deleted).toEqual([id(1)]);
   expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(0);
@@ -73,7 +73,7 @@ test('the same envelope id is never imported twice', async () => {
   mockBridge.mockReturnValue(f.bridge);
   const h = await makeApp();
   await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
-  await screen.findByText(/UBER/);
+  await screen.findByText(/Uber/);
   await cleanup();
   f.live.push(file(1)); // re-delivered
   await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
@@ -85,7 +85,7 @@ test('an item for a group that is no longer writable is shown without that group
   mockBridge.mockReturnValue(f.bridge);
   const h = await makeApp();
   await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
-  expect(await screen.findByText(/UBER/)).toBeTruthy();
+  expect(await screen.findByText(/Uber/)).toBeTruthy();
   expect(screen.getAllByText('This group can no longer accept changes from this account.').length).toBeGreaterThan(0);
 });
 
@@ -106,7 +106,7 @@ test('with the app lock up the envelope is neither read nor shown', async () => 
   await render(<h.wrapper><AppLockGate><ShareImportScreen /></AppLockGate></h.wrapper>);
   await screen.findByTestId('lock-screen');
   const all = { includeHiddenElements: true };
-  expect(screen.queryByText(/UBER/, all)).toBeNull();
+  expect(screen.queryByText(/Uber/, all)).toBeNull();
   expect(f.deleted).toEqual([]);
   expect(f.live).toHaveLength(1);
 });
@@ -142,4 +142,46 @@ test('off iOS (no bridge) the gate and the hook are inert', async () => {
   await act(async () => undefined);
   expect(router.push).not.toHaveBeenCalled();
   expect(screen.queryByTestId('share-inbox-banner')).toBeNull();
+});
+
+test('a complete, high-confidence share shows the one-tap card; Add saves through the normal path and Edit opens the form', async () => {
+  const f = fakeBridge([file(1, { text: 'INR 3,144.00 charged at ROYAL TEA ONE on 2026-10-11.' })]);
+  mockBridge.mockReturnValue(f.bridge);
+  const h = await makeApp();
+  await h.app.groups.setLastPayer('u1', 'g1', 'a');
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  const quick = await screen.findByTestId('share-quick');
+  expect(quick).toBeTruthy();
+  // Nothing is saved until the user taps Add expense.
+  expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(0);
+  await fireEvent.press(screen.getByTestId('share-quick-add'));
+  await waitFor(async () => expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(1));
+  const [saved] = await h.app.repo.listExpenses('u1', 'g1');
+  expect(saved.expense.description).toBe('Royal Tea One');
+  expect(saved.expense.originalAmountMinor).toBe(314400);
+});
+
+test('ambiguous or flagged shares never get the one-tap card', async () => {
+  for (const [text, n] of [
+    'Paid INR 500 to Ravi. Paid INR 600 to Sita.', // two plausible amounts
+    'Pending: INR 31.44 at ROYAL TEA ONE', // pending
+    '$31.44 charged at ROYAL TEA ONE', // currency assumed
+  ].map((text, n) => [text, n + 10] as const)) {
+    // A distinct envelope id each time: an already-imported id is skipped.
+    mockBridge.mockReturnValue(fakeBridge([file(n, { text })]).bridge);
+    const h = await makeApp();
+    const view = await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+    await waitFor(() => expect(screen.getByTestId('share-review').props.accessibilityState.disabled).toBeFalsy());
+    expect(screen.queryByTestId('share-quick')).toBeNull();
+    await view.unmount();
+  }
+});
+
+test('more than one amount shows tap-to-switch choices', async () => {
+  mockBridge.mockReturnValue(fakeBridge([file(1, { text: 'Paid INR 500 to Ravi. Paid INR 600 to Sita.' })]).bridge);
+  const h = await makeApp();
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  expect(await screen.findByTestId('share-alternatives')).toBeTruthy();
+  await fireEvent.press(screen.getAllByText('INR 600')[0]);
+  expect((await screen.findAllByText('INR 600')).length).toBe(2); // heading and chip
 });

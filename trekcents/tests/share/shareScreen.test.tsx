@@ -47,11 +47,11 @@ test('the shared payload is not read or shown while the app lock is up, only aft
   // Hidden elements included: the payload must be absent from the tree, not merely covered.
   const all = { includeHiddenElements: true };
   expect(screen.getByTestId('share-locked', all)).toBeTruthy();
-  expect(screen.queryByText(/UBER/, all)).toBeNull();
+  expect(screen.queryByText(/Uber/, all)).toBeNull();
   expect(screen.queryByTestId('share-import', all)).toBeNull();
   await act(async () => { fireEvent.press(screen.getByTestId('unlock')); });
   await waitFor(() => expect(screen.getByTestId('share-import')).toBeTruthy());
-  expect(screen.getByText(/UBER/)).toBeTruthy();
+  expect(screen.getByText(/Uber/)).toBeTruthy();
 });
 
 test('two shared items are refused with translated copy and nothing is parsed', async () => {
@@ -59,7 +59,7 @@ test('two shared items are refused with translated copy and nothing is parsed', 
   mockPayloads.mockReturnValue([{ value: SMS, shareType: 'text' }, { value: SMS, shareType: 'text' }]);
   await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
   expect(await screen.findByText('Share one item at a time.')).toBeTruthy();
-  expect(screen.queryByText(/UBER/)).toBeNull();
+  expect(screen.queryByText(/Uber/)).toBeNull();
 });
 
 test('a view-only group is listed disabled and cannot be chosen', async () => {
@@ -83,9 +83,9 @@ test('Cancel clears the pending payload and writes nothing', async () => {
 test('a new shared payload replaces the one on screen', async () => {
   const h = await makeApp();
   const view = await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
-  expect(await screen.findByText(/UBER/)).toBeTruthy();
+  expect(await screen.findByText(/Uber/)).toBeTruthy();
   mockPayloads.mockReturnValue([{ value: 'USD 42.18 charged at COSTCO.', shareType: 'text' }]);
   await view.rerender(<h.wrapper><ShareImportScreen /></h.wrapper>);
-  expect(await screen.findByText(/COSTCO/)).toBeTruthy();
-  expect(screen.queryByText(/UBER/)).toBeNull();
+  expect(await screen.findByText(/Costco/)).toBeTruthy();
+  expect(screen.queryByText(/Uber/)).toBeNull();
 });

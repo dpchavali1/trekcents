@@ -25,7 +25,7 @@ jest.mock('../../src/share/ocrNative', () => ({
   nativeTextRecognizer: { recognizeLines: (uri: string) => mockRecognize(uri) },
 }));
 
-const CITI = ['Citi Double Cash Card - 4197', '$31.44', 'ROYAL TEA ONE', 'Pending', 'Purchased on Oct 11, 2026 08:00 PM ET'];
+const CITI = ['Citi Double Cash Card - 4197', '$31.44', 'Royal Tea One', 'Pending', 'Purchased on Oct 11, 2026 08:00 PM ET'];
 let warn: jest.SpyInstance;
 beforeEach(async () => {
   warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -41,7 +41,7 @@ test('OCR runs on the prepared copy, pre-fills the form, and bare $ needs a curr
   await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
   expect(await screen.findByText('We assumed US dollars ($). Check the currency before adding.')).toBeTruthy();
   expect(mockRecognize).toHaveBeenCalledWith('file:///doc/receipts/r1.jpg');
-  expect(screen.getByText('ROYAL TEA ONE')).toBeTruthy();
+  expect(screen.getByText('Royal Tea One')).toBeTruthy();
   await waitFor(() => expect(screen.getByTestId('share-review').props.accessibilityState.disabled).toBe(false));
   await fireEvent.press(screen.getByTestId('share-review'));
   expect(await screen.findByText('We assumed US dollars ($). Check the currency before adding.')).toBeTruthy();

@@ -6,7 +6,7 @@ describe('Share to MoniSplit parser', () => {
     expect(c.rejectedReason).toBeUndefined();
     expect(c.amountText).toBe('1850.00');
     expect(c.currencyCode).toBe('INR');
-    expect(c.merchant).toBe('UBER');
+    expect(c.merchant).toBe('Uber');
     expect(c.descriptionSuggestion).not.toContain('1234');
     expect(c.descriptionSuggestion).not.toContain('987654321');
   });
@@ -47,7 +47,7 @@ describe('Share to MoniSplit parser', () => {
     const c = parseSharedText('USD 42.18 charged at COSTCO.', 'c4');
     expect(c.amountText).toBe('42.18');
     expect(c.currencyCode).toBe('USD');
-    expect(c.merchant).toBe('COSTCO');
+    expect(c.merchant).toBe('Costco');
   });
 
   test.each([
@@ -62,7 +62,7 @@ describe('Share to MoniSplit parser', () => {
   test('fills the candidate schema without keeping raw text', () => {
     const c = parseSharedText('INR 1,850.00 spent at UBER using card ending 1234. Ref 987654321.', 'c6', 1000);
     expect(c.amountMinor).toBe(185000);
-    expect(c.parserVersion).toBe('share-parser-v1');
+    expect(c.parserVersion).toBe('share-parser-v2');
     expect(c.createdAt).toBe(1000);
     expect(c.expiresAt).toBeGreaterThan(1000);
     expect(JSON.stringify(c)).not.toMatch(/1234|987654321/);
@@ -82,5 +82,112 @@ describe('Share to MoniSplit parser', () => {
   test('text over the parser limit is truncated, not scanned', () => {
     const c = parseSharedText(`${'x '.repeat(5000)} INR 500 spent at LATE`, 'c9');
     expect(c.amountText).toBeUndefined();
+  });
+
+  describe('amount selection', () => {
+    test('ignores the available balance after the purchase', () => {
+      const c = parseSharedText('Spent INR 500.00 at SWIGGY. Avl Bal INR 12,345.67', 'a1');
+      expect(c.amountText).toBe('500.00');
+      expect(c.amountAlternatives).toBeUndefined();
+      expect(c.confidence.amount).toBe('HIGH');
+    });
+    test('ignores the balance even when it comes first', () => {
+      expect(parseSharedText('Available balance $900.00. $42.18 charged at COSTCO.', 'a2').amountText).toBe('42.18');
+    });
+    test('a balance-only message gives no amount', () => {
+      const c = parseSharedText('Your available balance is INR 5,000.', 'a3');
+      expect(c.amountText).toBeUndefined();
+      expect(c.confidence.amount).toBe('NONE');
+    });
+    test('prefers the receipt total over subtotal, tax and tip', () => {
+      const c = parseSharedText('Joes Diner\nSubtotal $20.00\nTax $1.60\nTip $4.00\nTotal $25.60', 'a4');
+      expect(c.amountText).toBe('25.60');
+    });
+    test('cashback and rewards are not the purchase', () => {
+      expect(parseSharedText('You paid Rs 799 to Netflix. Cashback Rs 20 will be credited soon', 'a5').amountText).toBe('799');
+    });
+    test('equally plausible amounts are offered as alternatives with reduced confidence', () => {
+      const c = parseSharedText('Paid INR 500 to Ravi. Paid INR 600 to Sita.', 'a6');
+      expect(c.amountText).toBe('500');
+      expect(c.amountAlternatives).toEqual([{ amountText: '600', currencyCode: 'INR' }]);
+      expect(c.confidence.amount).toBe('MEDIUM');
+    });
+    test('the same amount repeated is not an alternative', () => {
+      expect(parseSharedText('INR 500 debited. Txn of INR 500.00 at SHOP', 'a7').amountAlternatives).toBeUndefined();
+    });
+  });
+
+  describe('transaction kinds', () => {
+    test.each([
+      ['ATM cash withdrawal of INR 2,000 at HDFC ATM', 'CASH_WITHDRAWAL'],
+      ['Annual fee of $95.00 charged to your card', 'FEE'],
+      ['INR 5,000 transferred via NEFT to Ravi', 'TRANSFER'],
+      ['Your Netflix subscription renewal: $15.49 charged', 'SUBSCRIPTION'],
+      ['Pending: $31.44 at ROYAL TEA ONE', 'PENDING'],
+    ])('%s', (text, kind) => {
+      const c = parseSharedText(text, 'k');
+      expect(c.kind).toBe(kind);
+      expect(c.rejectedReason).toBeUndefined();
+    });
+    test('a plain purchase has no kind', () => {
+      expect(parseSharedText('$12.00 charged at COSTCO', 'k2').kind).toBeUndefined();
+    });
+    test('a refund is flagged for review', () => {
+      expect(parseSharedText('Refund of $12.00 from COSTCO has been issued', 'k3').rejectedReason).toBe('REVERSAL');
+    });
+  });
+
+  describe('merchant cleanup', () => {
+    test.each([
+      ['$31.44 charged at SQ *JOES COFFEE #3291 CHICAGO IL', 'Joes Coffee'],
+      ['$12.00 charged at UBER *TRIP HELP.UBER.COM', 'Uber'],
+      ['$23.10 spent at AMZN Mktp US*AB12C3', 'Amazon'],
+    ])('%s', (text, merchant) => {
+      expect(parseSharedText(text, 'm').merchant).toBe(merchant);
+    });
+    test('mixed-case names are left as typed', () => {
+      expect(parseSharedText('Paid Rs.500 to Ramesh Stores', 'm2').merchant).toBe('Ramesh Stores');
+    });
+    test('an alias does not swallow a longer, different name', () => {
+      expect(parseSharedText('$9.00 charged at Target Hardware Store', 'm3').merchant).toBe('Target Hardware Store');
+    });
+  });
+
+  describe('numeric dates', () => {
+    test('a part above 12 settles the order', () => {
+      expect(parseSharedText('INR 500 spent at SHOP on 18/09/2026', 'd1').transactionDate).toBe('2026-09-18');
+      expect(parseSharedText('$5.00 charged at SHOP on 09/18/2026', 'd2').transactionDate).toBe('2026-09-18');
+    });
+    test('an ambiguous date uses the sender profile', () => {
+      const hdfc = parseSharedText('HDFC Bank: Spent Rs.500 at SHOP on 10/11/2026', 'd3');
+      expect(hdfc.transactionDate).toBe('2026-11-10');
+      expect(hdfc.confidence.date).toBe('HIGH');
+      expect(parseSharedText('Chase: $5.00 charged at SHOP on 10/11/2026', 'd4').transactionDate).toBe('2026-10-11');
+    });
+    test('an ambiguous date falls back to the currency, at lower confidence', () => {
+      const c = parseSharedText('INR 500 spent at SHOP on 10/11/2026', 'd5');
+      expect(c.transactionDate).toBe('2026-11-10');
+      expect(c.confidence.date).toBe('MEDIUM');
+    });
+    test('an ambiguous date with an assumed currency is left empty, not guessed', () => {
+      expect(parseSharedText('$5.00 charged at SHOP on 10/11/2026', 'd6').transactionDate).toBeUndefined();
+    });
+    test('impossible dates are dropped', () => {
+      expect(parseSharedText('INR 500 spent at SHOP on 31/02/2026', 'd7').transactionDate).toBeUndefined();
+    });
+  });
+
+  describe('provider profiles', () => {
+    test('HDFC card alert', () => {
+      const c = parseSharedText('Spent Rs.500.00 On HDFC Bank Card x1234 At ZOMATO On 2026-10-11:12:30:00', 'p1');
+      expect(c.amountText).toBe('500.00');
+      expect(c.merchant).toBe('Zomato');
+      expect(c.transactionDate).toBe('2026-10-11');
+    });
+    test('Chase alert', () => {
+      const c = parseSharedText('Chase: A $31.44 transaction was made at ROYAL TEA ONE on card ending in 1234.', 'p2');
+      expect(c.merchant).toBe('Royal Tea One');
+      expect(c.amountText).toBe('31.44');
+    });
   });
 });

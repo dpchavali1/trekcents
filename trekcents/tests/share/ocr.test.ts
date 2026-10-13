@@ -30,7 +30,7 @@ describe('OCR text through the shared parser', () => {
     expect(c.currencyCode).toBe('USD');
     expect(c.currencyAssumed).toBe(true);
     expect(c.confidence.currency).toBe('LOW');
-    expect(c.merchant).toBe('ROYAL TEA ONE');
+    expect(c.merchant).toBe('Royal Tea One');
     expect(c.transactionDate).toBe('2026-10-11');
     expect(JSON.stringify(c)).not.toMatch(/4197/);
   });
@@ -41,15 +41,15 @@ describe('OCR text through the shared parser', () => {
     expect(c.amountText).toBe('139');
     expect(c.currencyCode).toBe('INR');
     expect(c.currencyAssumed).toBeUndefined();
-    expect(c.merchant).toBe('SPOTIFY');
-    expect(c.descriptionSuggestion).toBe('SPOTIFY');
+    expect(c.merchant).toBe('Spotify');
+    expect(c.descriptionSuggestion).toBe('Spotify');
     expect(c.transactionDate).toBe('2026-09-18');
     expect(JSON.stringify(c)).not.toMatch(/6988|104073070263/);
   });
 
   test('merchant on the line after a bare "Paid to"', () => {
     const c = ocr(['Paid to', 'SPOTIFY INDIA', '₹139', 'UTR: 104073070263']);
-    expect(c.merchant).toBe('SPOTIFY INDIA');
+    expect(c.merchant).toBe('Spotify');
   });
 
   test.each([

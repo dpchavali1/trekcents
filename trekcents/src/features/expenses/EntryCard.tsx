@@ -2,7 +2,7 @@ import { rememberMessage, errorMessage, tr, useLanguage } from '../../i18n/index
 // "Add an expense" composer. Save stays
 // available; a tap with problems shows them inline and focuses the first
 // one (spec 2.5). Saved means saved on this phone, never "synced" (AT-044).
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Notice } from '../../components/ui';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
@@ -38,6 +38,7 @@ export function EntryCard({
   notice,
   onSaved,
   onReceiptDiscarded,
+  autoSubmit = false,
 }: {
   ctx: EntryContext;
   payers: readonly ParticipantDoc[];
@@ -54,6 +55,8 @@ export function EntryCard({
   notice?: string;
   onSaved?: () => void;
   onReceiptDiscarded?: (receipt: LocalReceipt) => void;
+  /** One-tap review: save once on open through the normal validation. If anything is wrong the form just stays open with the errors. */
+  autoSubmit?: boolean;
 }) {
   useLanguage();
   const app = useAppData();
@@ -111,6 +114,14 @@ export function EntryCard({
     const remembered = await app.groups.lastRate(ctx.groupId, code);
     change({ paidCurrency: code, rateText: remembered ?? '' });
   }
+
+  const autoSubmitted = useRef(false);
+  useEffect(() => {
+    if (!autoSubmit || autoSubmitted.current) return;
+    autoSubmitted.current = true;
+    void save();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function save() {
     if (!app.uid || busy) return;

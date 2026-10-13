@@ -1,8 +1,11 @@
-import { isCurrencyCode } from '../domain/currencies';
 import { parseAmountToMinor } from '../domain/money';
+import { chooseAmount, type AmountChoice } from './amounts';
+import { normalizeMerchant } from './merchants';
+import { dateOrderHint, detectProfile, type ShareProfile } from './profiles';
 
 export type ShareConfidence = 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
 export type ShareSourceKind = 'TEXT' | 'IMAGE' | 'URL';
+export type ShareTransactionKind = 'PENDING' | 'CASH_WITHDRAWAL' | 'TRANSFER' | 'FEE' | 'SUBSCRIPTION';
 
 export interface SharedExpenseCandidate {
   candidateId: string;
@@ -10,6 +13,8 @@ export interface SharedExpenseCandidate {
   amountText?: string; // decimal text for the entry form
   amountMinor?: number; // the same amount in the currency's minor units, when the currency is known
   currencyCode?: string;
+  amountAlternatives?: AmountChoice[]; // other plausible amounts when the choice was close; the user can switch
+  kind?: ShareTransactionKind; // what sort of transaction, when it is not a plain purchase
   currencyAssumed?: boolean; // a bare "$" was read as USD; the user must confirm the currency before adding
   merchant?: string;
   descriptionSuggestion?: string;
@@ -26,7 +31,7 @@ export interface SharedExpenseCandidate {
   expiresAt: number; // a candidate older than this is dropped, never turned into an expense (spec 25)
 }
 
-export const PARSER_VERSION = 'share-parser-v1';
+export const PARSER_VERSION = 'share-parser-v2';
 // Raw shared content is kept in memory only; this bounds how long a screen left open may still use it.
 export const CANDIDATE_TTL_MS = 30 * 60 * 1000;
 
@@ -34,69 +39,45 @@ const stamp = (now: number) => ({ parserVersion: PARSER_VERSION, createdAt: now,
 
 export const MAX_SHARED_TEXT = 8_000;
 
-const ISO_CODES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'CAD', 'AUD', 'JPY', 'KWD'] as const;
-const SYMBOLS: Record<string, string> = { '₹': 'INR', '€': 'EUR', '£': 'GBP' };
-
 const normalize = (value: string) =>
   value.normalize('NFKC').replace(/[\u00a0\t\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
-
-const cleanAmount = (raw: string): string | null => {
-  let v = raw.replace(/\s/g, '').replace(/[.,]+$/, ''); // sentence punctuation, e.g. "Rs.500."
-  if (!/^[0-9][0-9,.]*$/.test(v)) return null;
-  if (v.includes('.') && v.includes(',')) v = v.replace(/,/g, '');
-  else if (v.includes(',')) {
-    // Treat comma as a thousands separator only when every trailing group is 3 digits.
-    if (/^\d{1,3}(,\d{3})+(?:\.\d+)?$/.test(v)) v = v.replace(/,/g, '');
-    else return null; // locale-decimal comma is intentionally ambiguous in V1.
-  }
-  return /^\d+(?:\.\d+)?$/.test(v) ? v : null;
-};
 
 const rejected = (text: string): SharedExpenseCandidate['rejectedReason'] | undefined => {
   const t = text.toLowerCase();
   if (/\b(?:otp|one[- ]time password|verification code)\b/.test(t)) return 'OTP';
-  if (/\b(?:reversed|reversal|reverted|refunded|refund processed)\b/.test(t)) return 'REVERSAL';
+  if (/\b(?:reversed|reversal|reverted|refund(?:ed|s)?|refund processed)\b/.test(t)) return 'REVERSAL';
   if (/\b(?:failed|declined|unsuccessful|cancelled|canceled)\b/.test(t)) return 'FAILED';
   if (/\b(?:received|credited|credit of|money received|payment received)\b/.test(t) && !/\b(?:debited|spent|paid|charged|purchase)\b/.test(t)) return 'NON_EXPENSE';
   return undefined;
 };
 
-function amountAndCurrency(text: string): { amountText?: string; currencyCode?: string; assumed?: boolean; confidence: ShareConfidence } {
-  const upper = text.toUpperCase();
+// A reviewable transaction that is not a plain purchase. These never block adding; they label it.
+const kindOf = (text: string): ShareTransactionKind | undefined => {
+  const t = text.toLowerCase();
+  if (/\b(?:atm|cash withdrawal|cash advance|withdrawn)\b/.test(t)) return 'CASH_WITHDRAWAL';
+  if (/\b(?:annual fee|late fee|service charge|finance charge|interest charge|overdraft|maintenance fee|processing fee|foreign transaction fee)\b/.test(t)) return 'FEE';
+  if (/\b(?:neft|imps|rtgs|wire transfer|transfer(?:red)?|trf|zelle)\b/.test(t)) return 'TRANSFER';
+  if (/\b(?:subscription|renewal|auto-?pay|recurring|membership|e-?mandate|monthly plan)\b/.test(t)) return 'SUBSCRIPTION';
+  if (/\b(?:pending|authori[sz]ation|pre-?auth)\b/.test(t)) return 'PENDING';
+  return undefined;
+};
 
-  // Prefer an explicit ISO currency code, before or after the amount.
-  for (const code of ISO_CODES) {
-    const before = new RegExp(`\\b${code}\\s*[:=-]?\\s*([0-9][0-9,.]*)`, 'i').exec(text);
-    const after = new RegExp(`([0-9][0-9,.]*)\\s*${code}\\b`, 'i').exec(text);
-    const raw = before?.[1] ?? after?.[1];
-    const amountText = raw ? cleanAmount(raw) : null;
-    if (amountText && isCurrencyCode(code)) return { amountText, currencyCode: code, confidence: 'HIGH' };
+const trimMerchant = (raw: string) =>
+  raw
+    .replace(/\b(?:using|via|with|on)\s+(?:card|upi|account|wallet)\b.*$/i, '')
+    .replace(/\bon\s+(?:\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}|\d{1,2}\s+[a-z]{3}).*$/i, '') // "... On 2026-10-11:12:30"
+    .replace(/\b(?:card|acct|account|ref|reference)\b.*$/i, '')
+    .replace(/\b(?:ending|xx|x{2,})\s*\d+.*$/i, '')
+    .replace(/\d{6,}/g, '')
+    .trim()
+    .replace(/\s{2,}/g, ' ');
+
+function merchantOf(text: string, profile?: ShareProfile): { merchant?: string; confidence: ShareConfidence } {
+  const fromProfile = profile?.merchant?.exec(text)?.[1];
+  if (fromProfile) {
+    const value = trimMerchant(fromProfile);
+    if (value.length >= 2 && value.length <= 60) return { merchant: value, confidence: 'HIGH' };
   }
-
-  // Symbols that are effectively unambiguous for our V1 parser.
-  for (const [symbol, code] of Object.entries(SYMBOLS)) {
-    const escaped = symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const m = new RegExp(`${escaped}\\s*([0-9][0-9,.]*)`).exec(text);
-    const amountText = m?.[1] ? cleanAmount(m[1]) : null;
-    if (amountText) return { amountText, currencyCode: code, confidence: 'HIGH' };
-  }
-
-  // "Rs", "Rs." and "Rs.500" are the usual rupee spellings in Indian bank/UPI messages.
-  const rs = /\bRs\.?\s*([0-9][0-9,.]*)/i.exec(text);
-  const rsAmount = rs?.[1] ? cleanAmount(rs[1]) : null;
-  if (rsAmount) return { amountText: rsAmount, currencyCode: 'INR', confidence: 'HIGH' };
-
-  // A bare "$" could be CAD/AUD/SGD/etc., so USD is only an assumption: LOW confidence, and the
-  // review screen makes the user confirm or change the currency before anything is added.
-  const dollar = /\$\s*([0-9][0-9,.]*)/.exec(text);
-  const dollarAmount = dollar?.[1] ? cleanAmount(dollar[1]) : null;
-  if (dollarAmount) return { amountText: dollarAmount, currencyCode: 'USD', assumed: true, confidence: 'LOW' };
-
-  // No safe currency means no amount pre-fill: EntryCard must not silently assume group currency.
-  return { confidence: upper.includes('AMOUNT') ? 'LOW' : 'NONE' };
-}
-
-function merchantOf(text: string): { merchant?: string; confidence: ShareConfidence } {
   const patterns = [
     /\b(?:paid|payment(?:\s+of)?)\s+(?:(?:Rs\.?|[A-Z]{3})\s*)?[₹€£$]?\s*[0-9][0-9,]*(?:\.\d+)?\s+(?:to|at)\s+([^,.;|]{2,50})/i,
     /\b(?:spent|charged|purchase(?:d)?|transaction)\b[^.]{0,50}?\b(?:at|to)\s+([^,.;|]{2,50})/i,
@@ -106,13 +87,7 @@ function merchantOf(text: string): { merchant?: string; confidence: ShareConfide
   for (const p of patterns) {
     const m = p.exec(text);
     if (!m?.[1]) continue;
-    const value = m[1]
-      .replace(/\b(?:using|via|with|on)\s+(?:card|upi|account|wallet)\b.*$/i, '')
-      .replace(/\b(?:card|acct|account|ref|reference)\b.*$/i, '')
-      .replace(/\b(?:ending|xx|x{2,})\s*\d+.*$/i, '')
-      .replace(/\d{6,}/g, '')
-      .trim()
-      .replace(/\s{2,}/g, ' ');
+    const value = trimMerchant(m[1]);
     if (value.length >= 2 && value.length <= 60) return { merchant: value, confidence: p === patterns[3] ? 'MEDIUM' : 'HIGH' };
   }
   return { confidence: 'NONE' };
@@ -127,9 +102,31 @@ const isoDate = (year: number, month: number, day: number): string | null => {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 };
 
-function dateOf(text: string): { transactionDate?: string; confidence: ShareConfidence } {
-  const iso = /\b(20\d{2})-(0[1-9]|1[0-2])-([0-2]\d|3[01])\b/.exec(text);
-  if (iso) return { transactionDate: iso[0], confidence: 'HIGH' };
+// "10/11/2026", "18-09-26": unambiguous when one part is above 12; otherwise the sender's date
+// order (profile or currency) decides. With no hint the date is left empty rather than guessed.
+function numericDate(text: string, hint: { dayFirst: boolean; confidence: 'HIGH' | 'MEDIUM' } | null): { transactionDate?: string; confidence: ShareConfidence } {
+  const m = /(?<![\d.:/-])(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?![\d:/-])/.exec(text);
+  if (!m) return { confidence: 'NONE' };
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  const year = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  if (year < 2000 || year > 2099) return { confidence: 'NONE' };
+  let day: number;
+  let month: number;
+  let confidence: ShareConfidence = 'HIGH';
+  if (a > 12 && b <= 12) [day, month] = [a, b];
+  else if (b > 12 && a <= 12) [day, month] = [b, a];
+  else if (a === b) [day, month] = [a, b];
+  else if (hint) {
+    [day, month] = hint.dayFirst ? [a, b] : [b, a];
+    confidence = hint.confidence;
+  } else return { confidence: 'NONE' };
+  const out = isoDate(year, month, day);
+  return out ? { transactionDate: out, confidence } : { confidence: 'NONE' };
+}
+
+function dateOf(text: string, hint: { dayFirst: boolean; confidence: 'HIGH' | 'MEDIUM' } | null = null): { transactionDate?: string; confidence: ShareConfidence } {
+  const iso = /\b(20\d{2})[-/](0[1-9]|1[0-2])[-/]([0-2]\d|3[01])\b/.exec(text);
+  if (iso) return { transactionDate: iso[0].replace(/\//g, '-'), confidence: 'HIGH' };
   // "Oct 11, 2026" and "18 Sep 2026": month names are English only; the year is required.
   const monthFirst = new RegExp(`\\b${MONTH_RE}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(20\\d{2})\\b`, 'i').exec(text);
   const dayFirst = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH_RE}\\.?,?\\s+(20\\d{2})\\b`, 'i').exec(text);
@@ -139,7 +136,7 @@ function dateOf(text: string): { transactionDate?: string; confidence: ShareConf
     const out = isoDate(Number(parts[0]), month, Number(parts[2]));
     if (out) return { transactionDate: out, confidence: 'HIGH' };
   }
-  return { confidence: 'NONE' };
+  return numericDate(text, hint);
 }
 
 // Line-aware merchant rules for multi-line screens (OCR of receipts and card detail views).
@@ -199,10 +196,14 @@ export function parseSharedText(
     };
   }
 
-  const amount = amountAndCurrency(text);
+  const amount = chooseAmount(text);
+  const profile = detectProfile(text);
   const lined = lines.length > 1 ? merchantFromLines(lines) : { confidence: 'NONE' as ShareConfidence };
-  const merchant = lined.merchant ? lined : merchantOf(text);
-  const date = dateOf(text);
+  const found = lined.merchant ? lined : merchantOf(text, profile);
+  const cleaned = found.merchant ? normalizeMerchant(found.merchant) : undefined;
+  const merchant: { merchant?: string; confidence: ShareConfidence } = cleaned ? { merchant: cleaned, confidence: found.confidence } : { confidence: 'NONE' };
+  const date = dateOf(text, dateOrderHint(profile, amount.currencyCode, amount.assumed));
+  const txKind = kindOf(text);
   const parsedMinor = amount.amountText && amount.currencyCode ? parseAmountToMinor(amount.amountText, amount.currencyCode) : null;
   const minor = parsedMinor?.ok ? parsedMinor.value : null;
   return {
@@ -212,11 +213,13 @@ export function parseSharedText(
     ...(minor !== null && { amountMinor: minor }),
     ...(amount.currencyCode && { currencyCode: amount.currencyCode }),
     ...(amount.assumed && { currencyAssumed: true }),
+    ...(amount.alternatives.length > 0 && { amountAlternatives: amount.alternatives }),
+    ...(txKind && { kind: txKind }),
     ...(merchant.merchant && { merchant: merchant.merchant, descriptionSuggestion: merchant.merchant }),
     ...(date.transactionDate && { transactionDate: date.transactionDate }),
     confidence: {
       amount: amount.amountText ? amount.confidence : 'NONE',
-      currency: amount.currencyCode ? amount.confidence : amount.confidence === 'LOW' ? 'LOW' : 'NONE',
+      currency: amount.currencyCode ? (amount.assumed ? 'LOW' : 'HIGH') : amount.confidence === 'LOW' ? 'LOW' : 'NONE',
       merchant: merchant.confidence,
       date: date.confidence,
     },

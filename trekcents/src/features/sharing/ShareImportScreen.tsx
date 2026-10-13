@@ -5,6 +5,7 @@ import { ActivityIndicator, AppState, ScrollView, Switch, View } from 'react-nat
 import { File, Paths } from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body, Button, Heading, Notice } from '../../components/ui';
+import { formatMoney, parseAmountToMinor } from '../../domain/money';
 import { nativeReceiptFiles, prepareReceipt } from '../../data/receiptFiles';
 import { reportShareEvent } from '../../data/diagnostics';
 import { todayIn, isLocalDate } from '../../domain/dates';
@@ -13,15 +14,18 @@ import { tr, useLanguage } from '../../i18n';
 import { useAppLock } from '../../security/AppLockGate';
 import { useAppData, useLive } from '../app/AppData';
 import { EntryCard } from '../expenses/EntryCard';
-import type { EntryContext, EntryState } from '../expenses/entryForm';
+import { categoryFor, type EntryContext, type EntryState } from '../expenses/entryForm';
 import { hasLeftGroup } from '../groups/membershipModel';
-import { findLikelyDuplicate } from '../../share/duplicate';
+import { findDuplicate, type DuplicateLevel } from '../../share/duplicate';
+import { merchantKey } from '../../share/merchants';
+import type { AmountChoice } from '../../share/amounts';
+import { builtInCategories } from '../../domain/categories';
 import { recognizeImageText } from '../../share/ocr';
 import { nativeTextRecognizer } from '../../share/ocrNative';
 import { candidateFromImage, parseSharedText, type SharedExpenseCandidate } from '../../share/parser';
 import { isExpired } from '../../share/retention';
 import { MAX_SHARED_IMAGE_BYTES, sniffImageMime, validateSharedPayloads, type ShareFailure } from '../../share/sanitize';
-import { clearIncomingShare, clearShareState, readRecentGroup, writeRecentGroup } from '../../share/state';
+import { clearIncomingShare, clearShareState, MERCHANT_PRESELECT_AT, readMerchantGroup, readRecentGroup, writeMerchantGroup, writeRecentGroup } from '../../share/state';
 import { ShareGroupPicker } from './ShareGroupPicker';
 import { useInboxShare } from './useInboxShare';
 
@@ -97,7 +101,9 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const [input] = useState<SharedInput>(() => readSharedInput(payloads, app.deps.uuid(), app.deps.now()));
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(initialGroupId);
   const [recentGroupId, setRecentGroupId] = useState<string | null>(null);
-  const [step, setStep] = useState<'pick' | 'duplicate' | 'review'>('pick');
+  const [step, setStep] = useState<'pick' | 'duplicate' | 'review' | 'quick'>('pick');
+  const [altChoice, setAltChoice] = useState<AmountChoice | null>(null);
+  const [merchantGroup, setMerchantGroup] = useState<{ groupId: string; count: number } | null>(null);
   const [attach, setAttach] = useState(true);
   const [receipt, setReceipt] = useState<Awaited<ReturnType<typeof prepareReceipt>> | null>(null);
   const [receiptBusy, setReceiptBusy] = useState(false);
@@ -157,9 +163,25 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     if (app.uid) void readRecentGroup(app.uid).then(setRecentGroupId);
   }, [app.uid]);
 
+  // Where this merchant usually goes. Only a suggestion: it reorders the picker and, once seen
+  // often enough, preselects a group the user can still change.
+  const merchantName = candidate?.merchant;
+  useEffect(() => {
+    if (!app.uid || !merchantName) return;
+    let live = true;
+    void readMerchantGroup(app.uid, merchantKey(merchantName)).then((g) => {
+      if (live) setMerchantGroup(g);
+    });
+    return () => {
+      live = false;
+    };
+  }, [app.uid, merchantName]);
+
   const cards = useLive(async (a) => (a.uid ? a.groups.homeCards(a.uid) : Promise.resolve([])), []);
   const writable = useMemo(() => (cards.value ?? []).filter((c) => !c.revoked && c.role !== 'viewer'), [cards.value]);
-  const effectiveGroupId = selectedGroupId ?? (writable.length === 1 ? writable[0].groupId : null);
+  const rememberedGroupId =
+    merchantGroup && merchantGroup.count >= MERCHANT_PRESELECT_AT && writable.some((c) => c.groupId === merchantGroup.groupId) ? merchantGroup.groupId : null;
+  const effectiveGroupId = selectedGroupId ?? (writable.length === 1 ? writable[0].groupId : rememberedGroupId);
 
   const selected = useLive(
     async (a) => {
@@ -296,7 +318,12 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     );
   }
 
-  const cand = ocr.candidate ?? input.candidate;
+  const base = ocr.candidate ?? input.candidate;
+  // The user may switch to another amount found in the same message; currency follows it.
+  const altMinor = altChoice ? parseAmountToMinor(altChoice.amountText, altChoice.currencyCode) : null;
+  const cand: SharedExpenseCandidate = altChoice
+    ? { ...base, amountText: altChoice.amountText, currencyCode: altChoice.currencyCode, amountMinor: altMinor?.ok ? altMinor.value : undefined, currencyAssumed: altChoice.assumed, amountAlternatives: undefined, confidence: { ...base.confidence, amount: altChoice.assumed ? 'LOW' : 'MEDIUM' } }
+    : base;
   const d = selected.value;
   const detail = d?.detail;
   const group = detail?.group;
@@ -325,12 +352,17 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
       }
     : undefined;
 
-  const duplicate = d && group ? findLikelyDuplicate(cand, d.expenses, today) : null;
+  const found = d && group ? findDuplicate(cand, d.expenses, today) : null;
+  const duplicate = found?.match ?? null;
+  const dupLevel: DuplicateLevel | null = found?.level ?? null;
 
   const finishSaved = () => {
     saved.current = true;
     reportShareEvent('share_added_expense', { sourceKind: cand.sourceKind, parserVersion: cand.parserVersion });
-    if (app.uid && effectiveGroupId) void writeRecentGroup(app.uid, effectiveGroupId);
+    if (app.uid && effectiveGroupId) {
+      void writeRecentGroup(app.uid, effectiveGroupId);
+      if (cand.merchant) void writeMerchantGroup(app.uid, merchantKey(cand.merchant), effectiveGroupId);
+    }
     clearIncomingShare();
     if (effectiveGroupId) router.replace({ pathname: '/group/[id]', params: { id: effectiveGroupId } });
     else router.replace('/');
@@ -338,7 +370,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
 
   const shell = { flex: 1, backgroundColor: t.bg } as const;
 
-  if (step === 'review' && d && ctx) {
+  if ((step === 'review' || step === 'quick') && d && ctx) {
     return (
       <View style={shell}>
         <EntryCard
@@ -351,6 +383,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
           initialState={initialState}
           assumedCurrency={cand.currencyAssumed ? cand.currencyCode : undefined}
           initialReceipt={receipt}
+          autoSubmit={step === 'quick'}
           title={tr("Review shared expense")}
           onSaved={finishSaved}
           onReceiptDiscarded={(r) => void nativeReceiptFiles.remove(r.localUri).catch(() => undefined)}
@@ -363,8 +396,14 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   if (step === 'duplicate' && duplicate && group) {
     return (
       <View style={{ ...shell, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 }} testID="share-duplicate">
-        <Heading level={2}>{tr("This may already be in {0}.", [group.name])}</Heading>
-        <Body muted>{tr("An expense with the same amount, date and description is already there. Adding it again is fine if it is a separate purchase.")}</Body>
+        <Heading level={2}>{dupLevel === 'EXACT' ? tr("This is very likely already in {0}.", [group.name]) : tr("This may already be in {0}.", [group.name])}</Heading>
+        <Body muted>
+          {dupLevel === 'EXACT'
+            ? tr("An expense with the same amount, date and description is already there. Adding it again is fine if it is a separate purchase.")
+            : dupLevel === 'POSSIBLE'
+              ? tr("An expense with the same amount was added around then. There is no description in the shared item to compare. Adding it again is fine if it is a separate purchase.")
+              : tr("An expense with the same amount and description was added within a day of this one. Adding it again is fine if it is a separate purchase.")}
+        </Body>
         <Button
           title={tr("View existing")}
           tone="secondary"
@@ -387,6 +426,22 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
           : cand.rejectedReason === 'NON_EXPENSE'
             ? tr("This looks like money received rather than an expense. Review it before adding anything.")
             : null;
+  const kindCopy =
+    cand.kind === 'PENDING' ? tr("This looks pending. The final amount may change, so check it before adding.")
+      : cand.kind === 'CASH_WITHDRAWAL' ? tr("This looks like a cash withdrawal. Add it only if it is a shared expense.")
+        : cand.kind === 'TRANSFER' ? tr("This looks like a transfer between accounts or people. Add it only if it is a shared expense.")
+          : cand.kind === 'FEE' ? tr("This looks like a bank or card fee.")
+            : cand.kind === 'SUBSCRIPTION' ? tr("This looks like a subscription or recurring charge.")
+              : null;
+  const alternatives = base.amountAlternatives ?? [];
+  const category = ctx && cand.descriptionSuggestion ? categoryFor({ description: cand.descriptionSuggestion, chosenCategoryId: null }, ctx) : null;
+  const categoryLabel = category && ctx ? (ctx.categories ?? builtInCategories()).find((c) => c.categoryId === category.categoryId)?.label : undefined;
+  // One-tap only when everything needed is known and nothing needs a second look.
+  const oneTap =
+    !!(d && ctx && group && initialPayer && cand.amountText && cand.currencyCode === ctx.currencyCode && cand.currencyCode && cand.merchant && cand.descriptionSuggestion) &&
+    cand.confidence.amount === 'HIGH' &&
+    !cand.currencyAssumed && !cand.rejectedReason && !cand.kind && !cand.amountAlternatives && !altChoice &&
+    !duplicate && !receiptBusy && !receiptProblem && ocr.status !== 'reading';
   const unreadable = input.kind === 'text' && !rejectedCopy && !cand.amountText && !cand.descriptionSuggestion;
 
   return (
@@ -408,6 +463,17 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
       ) : null}
 
       {rejectedCopy ? <Notice tone="warn">{rejectedCopy}</Notice> : null}
+      {kindCopy ? <Notice tone="info">{kindCopy}</Notice> : null}
+      {alternatives.length > 0 || altChoice ? (
+        <View style={{ gap: 8 }} testID="share-alternatives">
+          <Body muted>{tr("We found more than one amount. Tap the one that was paid.")}</Body>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {[...(altChoice ? [{ amountText: base.amountText!, currencyCode: base.currencyCode!, assumed: base.currencyAssumed }] : []), ...alternatives].map((a) => (
+              <Button key={`${a.currencyCode}${a.amountText}`} title={`${a.currencyCode} ${a.amountText}`} tone="secondary" onPress={() => setAltChoice(a.amountText === base.amountText && a.currencyCode === base.currencyCode ? null : a)} />
+            ))}
+          </View>
+        </View>
+      ) : null}
       {unreadable ? <Notice tone="info">{tr("We couldn't read the transaction details. You can still enter them manually.")}</Notice> : null}
       {input.kind === 'image' ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48 }}>
@@ -433,7 +499,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
       {cards.value ? (
         <ShareGroupPicker
           cards={cards.value}
-          recentGroupId={recentGroupId}
+          recentGroupId={merchantGroup?.groupId ?? recentGroupId}
           selectedId={effectiveGroupId}
           onSelect={(id) => {
             setSelectedGroupId(id);
@@ -446,8 +512,17 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
       {selected.error ? <Notice tone="bad">{tr("Couldn't open that group. Try another.")}</Notice> : null}
       {effectiveGroupId && selected.value === null ? <Notice tone="warn">{tr("This group can no longer accept changes from this account.")}</Notice> : null}
 
+      {oneTap && group && ctx ? (
+        <View style={{ gap: 8, padding: space.md, borderRadius: 12, borderWidth: 1, borderColor: t.accent }} testID="share-quick">
+          <Heading level={2}>{`${formatMoney(cand.amountMinor ?? 0, ctx.currencyCode)} · ${cand.descriptionSuggestion}${categoryLabel ? ` · ${categoryLabel}` : ''} · ${group.name}`}</Heading>
+          <Body muted>{tr("Nothing is added until you tap Add expense.")}</Body>
+          <Button title={tr("Add expense")} onPress={() => setStep('quick')} testID="share-quick-add" />
+          <Button title={tr("Edit")} tone="secondary" onPress={() => setStep('review')} testID="share-quick-edit" />
+        </View>
+      ) : null}
       <Button
         title={tr("Review expense")}
+        tone={oneTap ? 'quiet' : undefined}
         disabled={!d || receiptBusy || ocr.status === 'reading'}
         onPress={() => setStep(duplicate ? 'duplicate' : 'review')}
         testID="share-review"

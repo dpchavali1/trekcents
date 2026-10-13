@@ -2942,5 +2942,45 @@
   "Sent for approval. This payment will be restored once {0} confirms.": {
     "hi": "मंज़ूरी के लिए भेजा गया। {0} के पुष्टि करने पर यह भुगतान वापस जोड़ दिया जाएगा।",
     "te": "ఆమోదం కోసం పంపబడింది. {0} నిర్ధారించిన తర్వాత ఈ చెల్లింపు పునరుద్ధరించబడుతుంది."
+  },
+  "This is very likely already in {0}.": {
+    "hi": "यह लगभग निश्चित रूप से {0} में पहले से है।",
+    "te": "ఇది ఇప్పటికే {0}లో ఉండే అవకాశం చాలా ఎక్కువ."
+  },
+  "An expense with the same amount was added around then. There is no description in the shared item to compare. Adding it again is fine if it is a separate purchase.": {
+    "hi": "उसी समय के आसपास उतनी ही रकम का एक खर्च जोड़ा गया था। साझा किए गए आइटम में तुलना के लिए कोई विवरण नहीं है। अगर यह अलग खरीद है तो इसे फिर से जोड़ना ठीक है।",
+    "te": "ఆ సమయంలో అదే మొత్తంతో ఒక ఖర్చు చేర్చబడింది. షేర్ చేసిన అంశంలో పోల్చడానికి వివరణ లేదు. ఇది వేరే కొనుగోలు అయితే మళ్లీ చేర్చడంలో తప్పు లేదు."
+  },
+  "An expense with the same amount and description was added within a day of this one. Adding it again is fine if it is a separate purchase.": {
+    "hi": "इससे एक दिन के भीतर उतनी ही रकम और विवरण वाला एक खर्च जोड़ा गया था। अगर यह अलग खरीद है तो इसे फिर से जोड़ना ठीक है।",
+    "te": "దీనికి ఒక రోజు లోపు అదే మొత్తం, వివరణతో ఒక ఖర్చు చేర్చబడింది. ఇది వేరే కొనుగోలు అయితే మళ్లీ చేర్చడంలో తప్పు లేదు."
+  },
+  "This looks pending. The final amount may change, so check it before adding.": {
+    "hi": "यह लंबित लगता है। अंतिम रकम बदल सकती है, इसलिए जोड़ने से पहले जाँच लें।",
+    "te": "ఇది పెండింగ్‌లో ఉన్నట్లు కనిపిస్తోంది. తుది మొత్తం మారవచ్చు, కాబట్టి చేర్చే ముందు సరిచూడండి."
+  },
+  "This looks like a cash withdrawal. Add it only if it is a shared expense.": {
+    "hi": "यह नकद निकासी लगती है। इसे तभी जोड़ें जब यह साझा खर्च हो।",
+    "te": "ఇది నగదు ఉపసంహరణలా ఉంది. ఇది ఉమ్మడి ఖర్చు అయితేనే చేర్చండి."
+  },
+  "This looks like a transfer between accounts or people. Add it only if it is a shared expense.": {
+    "hi": "यह खातों या लोगों के बीच ट्रांसफ़र लगता है। इसे तभी जोड़ें जब यह साझा खर्च हो।",
+    "te": "ఇది ఖాతాలు లేదా వ్యక్తుల మధ్య బదిలీలా ఉంది. ఇది ఉమ్మడి ఖర్చు అయితేనే చేర్చండి."
+  },
+  "This looks like a bank or card fee.": {
+    "hi": "यह बैंक या कार्ड शुल्क लगता है।",
+    "te": "ఇది బ్యాంక్ లేదా కార్డ్ రుసుములా ఉంది."
+  },
+  "This looks like a subscription or recurring charge.": {
+    "hi": "यह सदस्यता या आवर्ती शुल्क लगता है।",
+    "te": "ఇది సబ్‌స్క్రిప్షన్ లేదా పునరావృత చార్జ్‌లా ఉంది."
+  },
+  "We found more than one amount. Tap the one that was paid.": {
+    "hi": "एक से अधिक रकम मिली हैं। जो चुकाई गई थी उस पर टैप करें।",
+    "te": "ఒకటి కంటే ఎక్కువ మొత్తాలు కనిపించాయి. చెల్లించినదాన్ని ట్యాప్ చేయండి."
+  },
+  "Nothing is added until you tap Add expense.": {
+    "hi": "जब तक आप खर्च जोड़ें पर टैप नहीं करते, कुछ नहीं जोड़ा जाता।",
+    "te": "మీరు ఖర్చు చేర్చండి నొక్కే వరకు ఏదీ చేర్చబడదు."
   }
 }
