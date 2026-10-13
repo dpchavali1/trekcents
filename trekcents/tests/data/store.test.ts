@@ -360,3 +360,46 @@ describe('sync worker', () => {
     expect(server.liveCount()).toBe(1);
   });
 });
+
+describe('create filed as an approval request', () => {
+  const sentForApproval = { kind: 'failed' as const, failure: { kind: 'rejected' as const, code: 'APPROVAL_SENT', message: 'Sent for approval' } };
+  const serverDoc = (id: string) => ({ ...expenseInput(id, 500), revision: 1, createdByUid: U1, updatedByUid: U1, updatedAt: 1 }) as never;
+
+  test('the approved server doc replaces the local copy: no duplicate, counted once, outbox cleared', async () => {
+    const { db, repo, server, opts } = await setup();
+    await repo.addExpense(U1, expenseInput('r1', 500), 'op1');
+    server.next = sentForApproval;
+    await syncPass(db, opts());
+    expect((await repo.listExpenses(U1, GROUP)).map((v) => v.status)).toEqual(['NEEDS_ATTENTION']);
+
+    await repo.upsertServerExpense(serverDoc('r1'));
+    const views = await repo.listExpenses(U1, GROUP);
+    expect(views).toHaveLength(1);
+    expect(views[0].status).toBe('SYNCED');
+    expect(await repo.listOperations(U1)).toEqual([]);
+    expect((await repo.groupDashboard(U1, GROUP)).attentionCount).toBe(0);
+    db.kill();
+  });
+
+  test('discarding after the server doc arrived is harmless, and discarding before keeps no ghost row', async () => {
+    const { db, repo, server, opts } = await setup();
+    await repo.addExpense(U1, expenseInput('r2', 500), 'op2');
+    server.next = sentForApproval;
+    await syncPass(db, opts());
+    await repo.useLatest(U1, 'op2');
+    expect(await repo.listExpenses(U1, GROUP)).toEqual([]);
+    await repo.upsertServerExpense(serverDoc('r2'));
+    expect((await repo.listExpenses(U1, GROUP)).map((v) => v.status)).toEqual(['SYNCED']);
+    db.kill();
+  });
+
+  test('an unrelated attention create is left alone by an unrelated server doc', async () => {
+    const { db, repo, server, opts } = await setup();
+    await repo.addExpense(U1, expenseInput('r3', 500), 'op3');
+    server.next = sentForApproval;
+    await syncPass(db, opts());
+    await repo.upsertServerExpense(serverDoc('other'));
+    expect((await repo.listOperations(U1)).map((o) => o.state)).toEqual(['NEEDS_ATTENTION']);
+    db.kill();
+  });
+});

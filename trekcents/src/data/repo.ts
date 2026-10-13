@@ -467,7 +467,26 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
     },
 
     async upsertServerExpense(doc: ExpenseDoc) {
-      await upsertServerExpense(db, doc.groupId, doc.expenseId, doc.revision, doc);
+      await db.withExclusiveTransactionAsync(async (txn) => {
+        await upsertServerExpense(txn, doc.groupId, doc.expenseId, doc.revision, doc);
+        // A create that was filed as an approval request stopped as "sent for approval". Ids are minted once, so the
+        // server doc with that id is the approved expense: drop the stale local copy instead of leaving it on top.
+        const sent = await txn.getAllAsync<OutboxRow>(
+          `SELECT * FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND op_type = 'create'
+             AND state = 'NEEDS_ATTENTION' AND last_error_code = 'APPROVAL_SENT'`,
+          [doc.groupId, doc.expenseId],
+        );
+        for (const r of sent) {
+          await txn.runAsync('DELETE FROM sync_outbox WHERE local_sequence = ?', [r.local_sequence]);
+          await txn.runAsync(
+            `UPDATE expenses SET local_json = NULL, local_deleted = 0, local_uid = NULL
+             WHERE group_id = ? AND expense_id = ? AND local_uid = ? AND NOT EXISTS (
+               SELECT 1 FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND ${UNSYNCED}
+             )`,
+            [doc.groupId, doc.expenseId, r.uid, doc.groupId, doc.expenseId],
+          );
+        }
+      });
     },
 
     // Listener on groups/{g}/receipts. READY ends this phone's job for that
