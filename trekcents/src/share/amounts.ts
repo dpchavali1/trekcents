@@ -18,28 +18,33 @@ export interface AmountResult {
   alternatives: AmountChoice[]; // other plausible purchase amounts, best first, at most 3
 }
 
-export const ISO_CODES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'CAD', 'AUD', 'JPY', 'KWD'] as const;
+export const ISO_CODES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'CAD', 'AUD', 'JPY', 'KWD', 'THB', 'CHF', 'CNY', 'HKD', 'NZD', 'MYR', 'SAR', 'QAR', 'OMR', 'BHD', 'ZAR', 'LKR', 'NPR', 'BDT'] as const;
 const SYMBOLS: Record<string, string> = { '₹': 'INR', '€': 'EUR', '£': 'GBP' };
+// Prefixed dollar signs name their country: "S$1,000" is Singapore, not a bare "$".
+const DOLLARS: Record<string, string> = { S: 'SGD', US: 'USD', A: 'AUD', C: 'CAD', HK: 'HKD', NZ: 'NZD' };
 
 export const cleanAmount = (raw: string): string | null => {
   let v = raw.replace(/\s/g, '').replace(/[.,]+$/, ''); // sentence punctuation, e.g. "Rs.500."
-  if (!/^[0-9][0-9,.]*$/.test(v)) return null;
+  if (!/^(?:[0-9][0-9,.]*|\.[0-9]+)$/.test(v)) return null;
+  if (v.startsWith('.')) v = `0${v}`; // "USD .28"
   if (v.includes('.') && v.includes(',')) v = v.replace(/,/g, '');
   else if (v.includes(',')) {
-    // Treat comma as a thousands separator only when every trailing group is 3 digits.
-    if (/^\d{1,3}(,\d{3})+(?:\.\d+)?$/.test(v)) v = v.replace(/,/g, '');
+    // Treat comma as a thousands separator only when every trailing group is 3 digits (or Indian
+    // lakh grouping: 1,50,000).
+    if (/^\d{1,3}(,\d{3})+$/.test(v) || /^\d{1,2}(,\d{2})+,\d{3}$/.test(v)) v = v.replace(/,/g, '');
     else return null; // locale-decimal comma is intentionally ambiguous.
   }
   return /^\d+(?:\.\d+)?$/.test(v) ? v : null;
 };
 
-const NUM = '([0-9][0-9,.]*)';
+const NUM = '(\\.[0-9]+|[0-9][0-9,.]*)';
 const CODES = ISO_CODES.join('|');
 const MENTION = new RegExp(
   `\\b(${CODES})\\s*[:=-]?\\s*${NUM}` + // INR 500
-    `|${NUM}\\s*\\b(${CODES})\\b` + // 500 INR
+    `|(?<![A-Za-z0-9.])${NUM}\\s*\\b(${CODES})\\b` + // 500 INR; not the tail of "XX7441" or "card 1234"
     `|([₹€£])\\s*${NUM}` + // ₹500
     `|\\bRs\\.?\\s*${NUM}` + // Rs.500
+    `|\\b(S|US|A|C|HK|NZ)\\$\\s*${NUM}` + // S$500
     `|\\$\\s*${NUM}`, // $500
   'gi',
 );
@@ -54,7 +59,7 @@ interface Mention extends AmountChoice {
 const PAID = /\b(?:spent|charged|charge|purchase[ds]?|paid|pay|payment|debited|debit|sent|withdrawn|withdrawal|transaction|txn|amount|total|bill|order|sale|due)\b/;
 const TOTAL = /\b(?:grand total|total|amount due|amount paid|total amount|you paid|paid)\b/;
 // ... and words that mean it is something else.
-const NOT_PAID = /\b(?:avl|avail(?:able)?|bal|balance|limit|credit limit|outstanding|cashback|cash back|rewards?|points?|savings?|saved|discount|offer|minimum|min due|earned)\b/;
+const NOT_PAID = /\b(?:avl|avbl|avb|avail(?:able)?|bal|balance|limit|lmt|o\/s|more than|exceeds?|credit limit|outstanding|cashback|cash back|rewards?|points?|savings?|saved|discount|offer|minimum|min due|earned)\b/;
 const PARTS = /\b(?:subtotal|sub total|tax|vat|gst|tip|gratuity|fee|fees|delivery|shipping)\b/;
 
 function score(before: string, after: string): number {
@@ -68,6 +73,7 @@ function score(before: string, after: string): number {
   else if (PAID.test(near)) s += 3;
   else if (PAID.test(b)) s += 1;
   if (/^\s*(?:was\s+)?(?:spent|charged|debited|paid|deducted)\b/.test(a)) s += 3;
+  if (/^\s*(?:(?:debit|credit)\s+card\s+)?(?:transaction|purchase|payment|charge)\b/.test(a)) s += 3;
   return s;
 }
 
@@ -83,7 +89,8 @@ function collect(text: string): Mention[] {
     else if (m[3]) [code, raw] = [m[4].toUpperCase(), m[3]];
     else if (m[5]) [code, raw] = [SYMBOLS[m[5]], m[6]];
     else if (m[7]) [code, raw] = ['INR', m[7]];
-    else if (m[8]) [code, raw, assumed] = ['USD', m[8], true];
+    else if (m[8]) [code, raw] = [DOLLARS[m[8].toUpperCase()], m[9]];
+    else if (m[10]) [code, raw, assumed] = ['USD', m[10], true];
     const amountText = raw ? cleanAmount(raw) : null;
     if (!code || !amountText || !isCurrencyCode(code)) continue;
     found.push({ amountText, currencyCode: code, ...(assumed && { assumed: true }), start: m.index, end: m.index + m[0].length });

@@ -1,0 +1,1586 @@
+[
+  {
+    "id": "axis-01",
+    "provider": "Axis",
+    "kind": "PURCHASE",
+    "text": "Spent INR 131\nAxis Bank Card no. XX0818\n05-10-25 09:43:27 IST\nSwiggy Limi\nAvl Limit: INR 217162.72\nNot you? SMS BLOCK 0818 to 919951860002",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestAxisBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "INR 131",
+      "currencyCode": "INR",
+      "merchant": "Swiggy Limi",
+      "transactionDate": "2025-10-05"
+    }
+  },
+  {
+    "id": "axis-02",
+    "provider": "Axis",
+    "kind": "PURCHASE",
+    "text": "Spent\nCard no. XX7441\nINR 562\n01-09-25 12:04:18\nAVENUE SUPE\nAvl Lmt INR 5120.87\nSMS BLOCK 7441 to 919951860002, if not you - Axis Bank",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestAxisBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "INR 562",
+      "currencyCode": "INR",
+      "merchant": "AVENUE SUPE",
+      "transactionDate": "2025-09-01"
+    }
+  },
+  {
+    "id": "axis-03",
+    "provider": "Axis",
+    "kind": "PURCHASE",
+    "text": "Spent USD 100 Axis Bank Card no. XX0000 14-12-25 23:32:40 IST TESTMERCHANT\nAvl Limit: INR 57888.3 Not you? SMS BLOCK 0000 to 1800000000",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/SmsReportRegressionTest.kt",
+    "template": false,
+    "expected": {
+      "amountText": "USD 100",
+      "currencyCode": "USD",
+      "merchant": "TESTMERCHANT",
+      "transactionDate": "2025-12-14"
+    }
+  },
+  {
+    "id": "axis-04",
+    "provider": "Axis",
+    "kind": "PURCHASE",
+    "text": "INR 209.00 debited from A/c no. XXxxxxy on BURGRILL 04-12-2025 13:13:27 IST. Avl bal: INR xxxxxxx. Not you? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestAxisBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "INR 209.00",
+      "currencyCode": "INR",
+      "merchant": "BURGRILL",
+      "transactionDate": "2025-12-04"
+    }
+  },
+  {
+    "id": "axis-05",
+    "provider": "Axis",
+    "kind": "PURCHASE",
+    "text": "INR 1948 was spent on your Credit Card XX0644 on 06-Mar-16 at FERNS N PETALS PRI. Avbl Lmt: Rs.46698.09 Track spends with Axis Mobile: http://goo.gl/V1isPP",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Axis%20Bank-in_15528/formats",
+    "template": false,
+    "expected": {
+      "amountText": "INR 1948",
+      "currencyCode": "INR",
+      "merchant": "FERNS N PETALS PRI",
+      "transactionDate": "2016-03-06"
+    }
+  },
+  {
+    "id": "axis-06",
+    "provider": "Axis",
+    "kind": "ATM",
+    "text": "Your a/c 396445 is debited INR 500.00 on 04-11-2015 12:08:14 A/c Bal is INR 304.90 Info: CASH-ATM/BECN156604. Get Axis Mobile: m.axisbank.com/cwdl",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Axis%20Bank-in_15528/formats",
+    "template": false,
+    "expected": {
+      "amountText": "INR 500.00",
+      "currencyCode": "INR",
+      "transactionDate": "2015-11-04",
+      "kind": "CASH_WITHDRAWAL"
+    }
+  },
+  {
+    "id": "axis-07",
+    "provider": "Axis",
+    "kind": "TRANSFER",
+    "text": "Hello! Your A/c no. 616515 has been debited by Rs. 5120 on 03Apr18. The A/c balance is Rs. 6729.17.Info: ECS/BAJAJ FINANCE LI/405SAL23195402",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Axis%20Bank-in_15528/formats",
+    "template": false,
+    "expected": {
+      "amountText": "Rs. 5120",
+      "currencyCode": "INR",
+      "merchant": "BAJAJ FINANCE LI",
+      "transactionDate": "2018-04-03"
+    }
+  },
+  {
+    "id": "axis-08",
+    "provider": "Axis",
+    "kind": "CREDIT",
+    "text": "INR 179735.00 credited to A/c no. XX9028 on 30-05-22 at 22:14:09 IST. Info- NEFT/PUNBH22150161083/INSOLVENC/PUNJAB N. Avl Bal- INR 179735.00 - Axis Bank",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Axis%20Bank-in_15528/formats",
+    "template": false,
+    "expected": {
+      "amountText": "INR 179735.00",
+      "currencyCode": "INR",
+      "transactionDate": "2022-05-30",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "axis-09",
+    "provider": "Axis",
+    "kind": "SUBSCRIPTION",
+    "text": "INR 587.64 for Airtel Payments Bank Limited will be auto-debited via Axis Bank Card no. XXxxxx by 27-07-26. Please ensure sufficient limit/balance on your card/account to process the auto-debit. To deactivate the AutoPay facility for ID xxxxx, visit https://www.sihub.in/managesi/axisbank. TnC apply.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/SmsReportRegressionTest.kt",
+    "template": false,
+    "expected": {
+      "amountText": "INR 587.64",
+      "currencyCode": "INR",
+      "merchant": "Airtel Payments Bank Limited",
+      "transactionDate": "2026-07-27",
+      "kind": "SUBSCRIPTION"
+    }
+  },
+  {
+    "id": "axis-10",
+    "provider": "Axis",
+    "kind": "OTP",
+    "text": "Your Amex SafeKey One-Time Password for INR 213.50, at X CORP- PAID FEATURES is 000000. Valid for 10 mins for Card ending  1111. Do not disclose it to anyone.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/SmsReportRegressionTest.kt",
+    "template": false,
+    "expected": {
+      "rejectedReason": "OTP"
+    }
+  },
+  {
+    "id": "hdfc-01",
+    "provider": "HDFC",
+    "kind": "PURCHASE",
+    "text": "Rs.7000.00 was spent on ur HDFCBank CREDIT Card ending 9684 on 2016-01-09:16:05:06 at DR KARVES DENTECH.Avl bal - Rs.233413.00, curr o/s - Rs.66587.00",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/HDFC%20Bank-in_15526/formats",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.7000.00",
+      "currencyCode": "INR",
+      "merchant": "DR KARVES DENTECH",
+      "transactionDate": "2016-01-09"
+    }
+  },
+  {
+    "id": "hdfc-02",
+    "provider": "HDFC",
+    "kind": "PURCHASE",
+    "text": "Rs 1368.00 used on HDFC Bank PIXEL Card at TEST MERCHANT on 05/10/26 09:03.Not You? SMS BLOCKPCC 2222 to 1800000000 or https://example.invalid/b",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/SmsReportRegressionTest.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs 1368.00",
+      "currencyCode": "INR",
+      "merchant": "TEST MERCHANT",
+      "transactionDate": "2026-10-05"
+    }
+  },
+  {
+    "id": "hdfc-03",
+    "provider": "HDFC",
+    "kind": "PURCHASE",
+    "text": "Thank you for using Debit Card ending 6677 for Rs.500.00 in CHENNAI at VETRIVEL AGENCIES - BP on 2015-11-06:20:50:28 Avl bal: Rs.59342.72",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/HDFC%20Bank-in_15526/formats",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.500.00",
+      "currencyCode": "INR",
+      "merchant": "VETRIVEL AGENCIES - BP",
+      "transactionDate": "2015-11-06"
+    }
+  },
+  {
+    "id": "hdfc-04",
+    "provider": "HDFC",
+    "kind": "PURCHASE",
+    "text": "Thank You for using your HDFC Bank Visa Multicurrency SGD Card ending with XXXX6456 for SGD 85.71 at NUS-PRINCE GEORGE'S PARK on 26-JUL-16 08:07 AM. Post txn Card Bal is SGD 424.29.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/HDFC%20Bank-in_15526/formats",
+    "template": false,
+    "expected": {
+      "amountText": "SGD 85.71",
+      "currencyCode": "SGD",
+      "merchant": "NUS-PRINCE GEORGE'S PARK",
+      "transactionDate": "2016-07-26"
+    }
+  },
+  {
+    "id": "hdfc-05",
+    "provider": "HDFC",
+    "kind": "ATM",
+    "text": "Rs.50,000.00 was withdrawn using your HDFC Bank Card ending 9101 on 2015-11-03:21:22:33 at ITT COL. Avl Bal: RS.50,000.00",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/HDFC%20Bank-in_15526/formats",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.50,000.00",
+      "currencyCode": "INR",
+      "merchant": "ITT COL",
+      "transactionDate": "2015-11-03",
+      "kind": "CASH_WITHDRAWAL"
+    }
+  },
+  {
+    "id": "hdfc-06",
+    "provider": "HDFC",
+    "kind": "PURCHASE",
+    "text": "Sent Rs.15000.00 From HDFC Bank A/C *1234 To TEST MERCHANT PVT LTD On 01/01/26 Ref 567890567890 Not You? Call 18005556789/SMS BLOCK UPI to 7305556789",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestHDFCBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.15000.00",
+      "currencyCode": "INR",
+      "merchant": "TEST MERCHANT PVT LTD",
+      "transactionDate": "2026-01-01"
+    }
+  },
+  {
+    "id": "hdfc-07",
+    "provider": "HDFC",
+    "kind": "PURCHASE",
+    "text": "Rs.500.00 debited from A/c XX1234 on 20-Oct-25 to merchant@upi (UPI Ref No 123456789012)",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestHDFCBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.500.00",
+      "currencyCode": "INR",
+      "merchant": "merchant@upi",
+      "transactionDate": "2025-10-20"
+    }
+  },
+  {
+    "id": "hdfc-08",
+    "provider": "HDFC",
+    "kind": "SUBSCRIPTION",
+    "text": "E-Mandate!\nRs.299.00 will be deducted on 15/04/26\nfor StreamingApp ID: abc123\nUMN test123@ybl\n-HDFC Bank",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestHDFCMandateParsing.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.299.00",
+      "currencyCode": "INR",
+      "merchant": "StreamingApp",
+      "transactionDate": "2026-04-15",
+      "kind": "SUBSCRIPTION"
+    }
+  },
+  {
+    "id": "hdfc-09",
+    "provider": "HDFC",
+    "kind": "REFUND",
+    "text": "Transaction Reversed!On HDFC Bank CREDIT Card xx5555 Amt: Rs.862.16 By AMAZON                000 On 2026-08-21:05:20:26",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestHDFCBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.862.16",
+      "currencyCode": "INR",
+      "merchant": "AMAZON",
+      "transactionDate": "2026-08-21",
+      "rejectedReason": "REVERSAL"
+    }
+  },
+  {
+    "id": "hdfc-10",
+    "provider": "HDFC",
+    "kind": "REFUND",
+    "text": "Refund initiated: Amt: Rs.34274.66 on HDFC Bank Credit Card 1111. To receive your Refund,please update your Bank details: TnC.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestHDFCBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.34274.66",
+      "currencyCode": "INR",
+      "rejectedReason": "REVERSAL"
+    }
+  },
+  {
+    "id": "hdfc-11",
+    "provider": "HDFC",
+    "kind": "CREDIT",
+    "text": "Update! INR 6,657.00 deposited in HDFC Bank A/c XX1111 on 30-SEP-26 for Interest paid till 30-SEP-2026.Avl bal INR 12,28,554.72. Cheque deposits in A/C are subject to clearing",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/SmsReportRegressionTest.kt",
+    "template": false,
+    "expected": {
+      "amountText": "INR 6,657.00",
+      "currencyCode": "INR",
+      "transactionDate": "2026-09-30",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "hdfc-12",
+    "provider": "HDFC",
+    "kind": "CREDIT",
+    "text": "Dear HDFCBank cardmember, Payment of Rs 21369.18 was credited to your card ending 3665 on 05/JAN/2016.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/HDFC%20Bank-in_15526/formats",
+    "template": false,
+    "expected": {
+      "amountText": "Rs 21369.18",
+      "currencyCode": "INR",
+      "transactionDate": "2016-01-05",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "hdfc-13",
+    "provider": "HDFC",
+    "kind": "PURCHASE",
+    "text": "Payment Successful! Rs. 12345.67 from A/c ****4321 to ACMEPAYMENTS via HDFC Bank NetBanking. Not you?Call 18002586161",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestHDFCBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs. 12345.67",
+      "currencyCode": "INR",
+      "merchant": "ACMEPAYMENTS"
+    }
+  },
+  {
+    "id": "hdfc-14",
+    "provider": "HDFC",
+    "kind": "PENDING",
+    "text": "New Bill Alert:\nYour XUBA00000TST1A Bill 1234567890 of Rs.1500.00 is due on 15-Jan-2026. To pay, login to HDFC Bank Net/Mobile Banking>BillPay\nT&C. Ignore if paid",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestHDFCBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.1500.00",
+      "currencyCode": "INR",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "icici-01",
+    "provider": "ICICI",
+    "kind": "PURCHASE",
+    "text": "INR 500.00 spent using ICICI Bank Card XX5678 on 06-Sep-25 on Swiggy. Avl Limit: INR 1,50,000.00.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestICICIBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "INR 500.00",
+      "currencyCode": "INR",
+      "merchant": "Swiggy",
+      "transactionDate": "2025-09-06"
+    }
+  },
+  {
+    "id": "icici-02",
+    "provider": "ICICI",
+    "kind": "PURCHASE",
+    "text": "USD 11.80 spent using ICICI Bank Card XX7004 on 03-Sep-25 on 1xJetBrains AI . Avl Limit: INR 17,95,899.53. If not you, call 1800 2662/SMS BLOCK 7004 to 9215676766.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestICICIBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "USD 11.80",
+      "currencyCode": "USD",
+      "merchant": "1xJetBrains AI",
+      "transactionDate": "2025-09-03"
+    }
+  },
+  {
+    "id": "icici-03",
+    "provider": "ICICI",
+    "kind": "PURCHASE",
+    "text": "Dear Customer, txn of INR 1,815.00 using Credit Card XX2008 done at Grofers India on 21-JUN-18. Avbl Cr lmt:INR 2,20,732.25. For dispute,call 04033667777.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/ICICI%20Bank-in_15588/formats",
+    "template": false,
+    "expected": {
+      "amountText": "INR 1,815.00",
+      "currencyCode": "INR",
+      "merchant": "Grofers India",
+      "transactionDate": "2018-06-21"
+    }
+  },
+  {
+    "id": "icici-04",
+    "provider": "ICICI",
+    "kind": "PURCHASE",
+    "text": "Dear Customer, INR 1,222.65 is debited on ICICI Bank Credit Card XX0000 on 17-Jan-22. Info: Amazon. Available Limit: INR 2,43,622.73. Call on 1800000000 for dispute or SMS BLOCK 0000 to 1800000000",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/SmsReportRegressionTest.kt",
+    "template": false,
+    "expected": {
+      "amountText": "INR 1,222.65",
+      "currencyCode": "INR",
+      "merchant": "Amazon",
+      "transactionDate": "2022-01-17"
+    }
+  },
+  {
+    "id": "icici-05",
+    "provider": "ICICI",
+    "kind": "PURCHASE",
+    "text": "ICICI Bank Acct XX051 debited for Rs 180.00 on 10-Nov-25; DINDUGAL ORIGIN credited. UPI:568069174081. Call 18002662 for dispute. SMS BLOCK 051 to 9215676766. 06:33 PM",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestICICIBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs 180.00",
+      "currencyCode": "INR",
+      "merchant": "DINDUGAL ORIGIN",
+      "transactionDate": "2025-11-10"
+    }
+  },
+  {
+    "id": "icici-06",
+    "provider": "ICICI",
+    "kind": "ATM",
+    "text": "ICICI Bank Acc XX921 debited Rs. 10,000.00 on 20-Jan-26 NFSCASH WDL. Avb Bal Rs. 3,943.84. To dispute Call 18002662 or SMS BLOCK 921 to 9215676766 .",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestICICIBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs. 10,000.00",
+      "currencyCode": "INR",
+      "transactionDate": "2026-01-20",
+      "kind": "CASH_WITHDRAWAL"
+    }
+  },
+  {
+    "id": "icici-07",
+    "provider": "ICICI",
+    "kind": "SUBSCRIPTION",
+    "text": "Your account will be debited with Rs 649.00 on 03-Oct-25 towards Netflix Entertainment Ser for AutoPay MERCHANTMANDATE, RRN 421723106963-ICICI Bank.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestICICIBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs 649.00",
+      "currencyCode": "INR",
+      "merchant": "Netflix Entertainment Ser",
+      "transactionDate": "2025-10-03",
+      "kind": "SUBSCRIPTION"
+    }
+  },
+  {
+    "id": "icici-08",
+    "provider": "ICICI",
+    "kind": "CREDIT",
+    "text": "ICICI Bank Account XX566 credited:Rs. 18,832.00 on 28-Feb-25. Info INF*000169831922*IQBO SAL FE. Available Balance is Rs. 28,076.14.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestICICIBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs. 18,832.00",
+      "currencyCode": "INR",
+      "transactionDate": "2025-02-28",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "icici-09",
+    "provider": "ICICI",
+    "kind": "CREDIT",
+    "text": "Payment of Rs 26,266.00 has been received on your ICICI Bank Credit Card XX9006 through Bharat Bill Payment System on 06-DEC-25.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestICICIBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs 26,266.00",
+      "currencyCode": "INR",
+      "transactionDate": "2025-12-06",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "icici-10",
+    "provider": "ICICI",
+    "kind": "TRANSFER",
+    "text": "ICICI Bank Acct XX123 debited with Rs 10 on 20-Dec-25 & Acct XX456 credited.IMPS:ABCDEF123456. Call 18002662 for dispute or SMS BLOCK 700 to 9215676766",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestICICIBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs 10",
+      "currencyCode": "INR",
+      "transactionDate": "2025-12-20",
+      "kind": "TRANSFER"
+    }
+  },
+  {
+    "id": "icici-11",
+    "provider": "ICICI",
+    "kind": "PURCHASE",
+    "text": "ICICI Bank Acc XX342 debited Rs. 8,927.00 on 07-Jun-26 InfoBIL*Auto Loan.Avl Bal Rs. 1,248.78.To dispute call 18002662 or SMS BLOCK 342 to 9215676766",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestICICIBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs. 8,927.00",
+      "currencyCode": "INR",
+      "transactionDate": "2026-06-07"
+    }
+  },
+  {
+    "id": "sbi-01",
+    "provider": "SBI",
+    "kind": "PURCHASE",
+    "text": "Dear UPI user A/C X7385 debited by 75.0 on date 29Aug23 trf to Apple Services Refno 1234567890. If not u? call 1800111109. -SBI",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/SBI-in_16036/formats",
+    "template": false,
+    "expected": {
+      "amountText": "75.0",
+      "currencyCode": "INR",
+      "merchant": "Apple Services",
+      "transactionDate": "2023-08-29"
+    }
+  },
+  {
+    "id": "sbi-02",
+    "provider": "SBI",
+    "kind": "PURCHASE",
+    "text": "Dear Customer, transaction number 1234 for Rs.383.00 by SBI Debit Card 0000 done at merchant on 13Sep25 at 21:38:26. Your updated available balance is Rs.999999999. If not done by you, forward this SMS to 7400165218/ call 1800111109/9449112211 to block card. GOI helpline for cyber fraud 1930.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestSBIParser.kt",
+    "template": true,
+    "expected": {
+      "amountText": "Rs.383.00",
+      "currencyCode": "INR",
+      "merchant": "merchant",
+      "transactionDate": "2025-09-13"
+    }
+  },
+  {
+    "id": "sbi-03",
+    "provider": "SBI",
+    "kind": "PURCHASE",
+    "text": "Rs.90.00 spent on your SBI Credit Card ending 5667 at SUPREMEGOURMET on 13/02/26.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestSBIParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.90.00",
+      "currencyCode": "INR",
+      "merchant": "SUPREMEGOURMET",
+      "transactionDate": "2026-02-13"
+    }
+  },
+  {
+    "id": "sbi-04",
+    "provider": "SBI",
+    "kind": "PURCHASE",
+    "text": "Rs.259.00 spent on your SBI Credit Card ending with 1234 on 15Jan26. Your available limit is Rs.1,235.00. If not done by you, call 39 02 02 02.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestSBIParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.259.00",
+      "currencyCode": "INR",
+      "transactionDate": "2026-01-15"
+    }
+  },
+  {
+    "id": "sbi-05",
+    "provider": "SBI",
+    "kind": "PURCHASE",
+    "text": "Transaction of Rs.304.34 made on SBI Credit Card XX3724 at BIG BAZAAR , on 13 Aug 16 .",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/HDFC%20Bank-in_15526/formats",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.304.34",
+      "currencyCode": "INR",
+      "merchant": "BIG BAZAAR",
+      "transactionDate": "2016-08-13"
+    }
+  },
+  {
+    "id": "sbi-06",
+    "provider": "SBI",
+    "kind": "CREDIT",
+    "text": "Your payment of Rs.1,644.55 has been credited to your SBI Credit Card ending with 5667. Your available limit is Rs.48,355.45.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestSBIParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.1,644.55",
+      "currencyCode": "INR",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "sbi-07",
+    "provider": "SBI",
+    "kind": "PURCHASE",
+    "text": "Rs.500 debited from A/c X1234 on 13Sep25. Avl Bal Rs.999999999",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestSBIParser.kt",
+    "template": true,
+    "expected": {
+      "amountText": "Rs.500",
+      "currencyCode": "INR",
+      "transactionDate": "2025-09-13"
+    }
+  },
+  {
+    "id": "kotak-01",
+    "provider": "Kotak",
+    "kind": "PURCHASE",
+    "text": "Sent Rs.51.00 from XXXXXX9722 to PAYEE NAME on 30/04/2026. UPI ref no. 648604626824. Not you? Tap https://kotk.in/KOTAKD/Eg9Cu0 to report -Kotak",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestKotakBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.51.00",
+      "currencyCode": "INR",
+      "merchant": "PAYEE NAME",
+      "transactionDate": "2026-04-30"
+    }
+  },
+  {
+    "id": "kotak-02",
+    "provider": "Kotak",
+    "kind": "PURCHASE",
+    "text": "Sent Rs.15.00 from Kotak Bank AC X1234 to paytmqr288005050101t74afkchmxjd@paytm on 14-10-25.UPI Ref 1234567890. Not you, https://kotak.com/KBANKT/Fraud",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestKotakBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.15.00",
+      "currencyCode": "INR",
+      "merchant": "paytmqr288005050101t74afkchmxjd@paytm",
+      "transactionDate": "2025-10-14"
+    }
+  },
+  {
+    "id": "kotak-03",
+    "provider": "Kotak",
+    "kind": "PURCHASE",
+    "text": "INR 20 spent on Kotak Credit Card x5236 on 23-JAN-2026 at UPI-638903921672-CORN. Avl limit INR 73733.02 Fraud? https://www.kotak.bank.in/KBANKT/querytxn",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestKotakBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "INR 20",
+      "currencyCode": "INR",
+      "merchant": "UPI-638903921672-CORN",
+      "transactionDate": "2026-01-23"
+    }
+  },
+  {
+    "id": "kotak-04",
+    "provider": "Kotak",
+    "kind": "CREDIT",
+    "text": "Received Rs.250.00 in your Kotak Bank AC X3333 from john.doe@oksbi on 14-10-25.UPI Ref 2222222222. Not you, https://kotak.com/KBANKT/Fraud",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestKotakBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.250.00",
+      "currencyCode": "INR",
+      "transactionDate": "2025-10-14",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "kotak-05",
+    "provider": "Kotak",
+    "kind": "CREDIT",
+    "text": "Received Rs. 329.00 on 15-04-26 in your Kotak Bank A/C x2451 by an A/C linked to mobile x111. IMPS Ref no 610511412340.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestKotakBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "Rs. 329.00",
+      "currencyCode": "INR",
+      "transactionDate": "2026-04-15",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "kotak-06",
+    "provider": "Kotak",
+    "kind": "REFUND",
+    "text": "INR 2 from Airport Lounge refunded to your Kotak Credit Card x8848 on 17-Jul-2026. Opted for EMI? Please call 18602662666 to cancel.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestKotakBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "INR 2",
+      "currencyCode": "INR",
+      "merchant": "Airport Lounge",
+      "transactionDate": "2026-07-17",
+      "rejectedReason": "REVERSAL"
+    }
+  },
+  {
+    "id": "kotak-07",
+    "provider": "Kotak",
+    "kind": "PENDING",
+    "text": "Payment of INR 1577 on Kotak Credit Card xx2222 is due on 13-07-26. Min due: INR 100. Tap to pay: https://example.invalid/pay Ignore if paid",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/SmsReportRegressionTest.kt",
+    "template": false,
+    "expected": {
+      "amountText": "INR 1577",
+      "currencyCode": "INR",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "phonepe-gpay-paytm-01",
+    "provider": "PhonePe/GPay/Paytm",
+    "kind": "PURCHASE",
+    "text": "₹58 paid to Mr PRADEEP KUMAR via UPI on 06-Jun-26. UPI Ref No 1234567890",
+    "sourceUrl": "https://pub.dev/documentation/upi_sms_parser/latest/",
+    "template": false,
+    "expected": {
+      "amountText": "₹58",
+      "currencyCode": "INR",
+      "merchant": "Mr PRADEEP KUMAR",
+      "transactionDate": "2026-06-06"
+    }
+  },
+  {
+    "id": "upi-generic-01",
+    "provider": "UPI generic",
+    "kind": "PURCHASE",
+    "text": "Payment Confirmed! Your Swiggy Order #236190425176316 of Rs. 356.0 was successfully paid on 26/04/2026 at 10:38 PM.",
+    "sourceUrl": "https://pub.dev/documentation/upi_sms_parser/latest/",
+    "template": false,
+    "expected": {
+      "amountText": "Rs. 356.0",
+      "currencyCode": "INR",
+      "merchant": "Swiggy",
+      "transactionDate": "2026-04-26"
+    }
+  },
+  {
+    "id": "upi-generic-02",
+    "provider": "UPI generic",
+    "kind": "CREDIT",
+    "text": "Rs.1,372.00 credited to A/c XX1234 on 27-04-2026 17:13. Avl Bal: Rs.12,450",
+    "sourceUrl": "https://pub.dev/documentation/upi_sms_parser/latest/",
+    "template": true,
+    "expected": {
+      "amountText": "Rs.1,372.00",
+      "currencyCode": "INR",
+      "transactionDate": "2026-04-27",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "upi-generic-03",
+    "provider": "UPI generic",
+    "kind": "PURCHASE",
+    "text": "A/c X0298 debited INR 80.00 Dt 20-05-26 21:25:48 to VARISH thru UPI:650693182061.Bal INR 165.00 Not u?Fwd this SMS to 9264092640 to block UPI.-PNB",
+    "sourceUrl": "https://pub.dev/documentation/bank_upi_sms_parser/latest/",
+    "template": false,
+    "expected": {
+      "amountText": "INR 80.00",
+      "currencyCode": "INR",
+      "merchant": "VARISH",
+      "transactionDate": "2026-05-20"
+    }
+  },
+  {
+    "id": "upi-generic-04",
+    "provider": "UPI generic",
+    "kind": "CREDIT",
+    "text": "UPI payment received! — You’ve got ₹1,565 from Person Name in your slice bank a/c xx1234. Avl. Bal. ₹3,502.05.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/SmsReportRegressionTest.kt",
+    "template": false,
+    "expected": {
+      "amountText": "₹1,565",
+      "currencyCode": "INR",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "upi-generic-05",
+    "provider": "UPI generic",
+    "kind": "OTP",
+    "text": "Your OTP for UPI transaction is 123456. Do not share. Amount: Rs.500",
+    "sourceUrl": "https://pub.dev/documentation/upi_sms_parser/latest/",
+    "template": false,
+    "expected": {
+      "rejectedReason": "OTP"
+    }
+  },
+  {
+    "id": "upi-generic-06",
+    "provider": "UPI generic",
+    "kind": "PURCHASE",
+    "text": "Rs 2,500/-debited dt:28/12/25",
+    "sourceUrl": "https://pypi.org/project/finee/",
+    "template": false,
+    "expected": {
+      "amountText": "Rs 2,500",
+      "currencyCode": "INR",
+      "transactionDate": "2025-12-28"
+    }
+  },
+  {
+    "id": "upi-generic-07",
+    "provider": "UPI generic",
+    "kind": "PURCHASE",
+    "text": "Rs.500.00debited from A/c1234",
+    "sourceUrl": "https://pypi.org/project/finee/",
+    "template": false,
+    "expected": {
+      "amountText": "Rs.500.00",
+      "currencyCode": "INR"
+    }
+  },
+  {
+    "id": "upi-generic-08",
+    "provider": "UPI generic",
+    "kind": "PURCHASE",
+    "text": "₹2,500 debited from •••• 3545",
+    "sourceUrl": "https://pypi.org/project/finee/",
+    "template": false,
+    "expected": {
+      "amountText": "₹2,500",
+      "currencyCode": "INR"
+    }
+  },
+  {
+    "id": "chase-01",
+    "provider": "Chase",
+    "kind": "PURCHASE",
+    "text": "Chase Sapphire Preferred Visa: You made a $3.44 transaction with CHARGEPOINT. INC on Feb 17, 2026 at 5:15 PM ET.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/JPMorgan%20Chase-us_15595/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$3.44",
+      "currencyCode": "USD",
+      "merchant": "CHARGEPOINT. INC",
+      "transactionDate": "2026-02-17"
+    }
+  },
+  {
+    "id": "chase-02",
+    "provider": "Chase",
+    "kind": "PURCHASE",
+    "text": "Amazon Visa: You made an online, phone, or mail transaction of $30.00 with EXXON 7-ELEVEN 36591 on Jun 8, 2024 at 7:05 PM ET.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/JPMorgan%20Chase-us_15595/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$30.00",
+      "currencyCode": "USD",
+      "merchant": "EXXON 7-ELEVEN 36591",
+      "transactionDate": "2024-06-08"
+    }
+  },
+  {
+    "id": "chase-03",
+    "provider": "Chase",
+    "kind": "PENDING",
+    "text": "Chase Acct 9146: An online, phone or mail order charge of $14.99 has been authorized at AMAZON MKTPLACE PMTS on 06/21/2017 12:33:53 ET.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/JPMorgan%20Chase-us_15595/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$14.99",
+      "currencyCode": "USD",
+      "merchant": "AMAZON MKTPLACE PMTS",
+      "transactionDate": "2017-06-21",
+      "kind": "PENDING"
+    }
+  },
+  {
+    "id": "chase-04",
+    "provider": "Chase",
+    "kind": "REFUND",
+    "text": "Chase Freedom Unlimited Visa: You have a $27.05 pending credit from KEYMELOCKSMITHS.COM.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/JPMorgan%20Chase-us_15595/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$27.05",
+      "currencyCode": "USD",
+      "merchant": "KEYMELOCKSMITHS.COM",
+      "rejectedReason": "REVERSAL"
+    }
+  },
+  {
+    "id": "chase-05",
+    "provider": "Chase",
+    "kind": "CREDIT",
+    "text": "Chase Sapphire Preferred Visa: We've received your $304.78 payment.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/JPMorgan%20Chase-us_15595/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$304.78",
+      "currencyCode": "USD",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "chase-06",
+    "provider": "Chase",
+    "kind": "PURCHASE",
+    "text": "Chase acct 8778: Your $1.58 debit card transaction with AMAZON.COM on Feb 8, 2023 at 10:44 AM ET was more than the $0.01 in your Alerts settings.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/JPMorgan%20Chase-us_15595/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$1.58",
+      "currencyCode": "USD",
+      "merchant": "AMAZON.COM",
+      "transactionDate": "2023-02-08"
+    }
+  },
+  {
+    "id": "chase-07",
+    "provider": "Chase",
+    "kind": "PURCHASE",
+    "text": "Chase acct 6377: Your $34.63 debit card transaction with SPECS #62            on 06/29/2017 09:36:22 ET was more than the $0.00 in your Alerts settings.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/JPMorgan%20Chase-us_15595/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$34.63",
+      "currencyCode": "USD",
+      "merchant": "SPECS #62",
+      "transactionDate": "2017-06-29"
+    }
+  },
+  {
+    "id": "chase-08",
+    "provider": "Chase",
+    "kind": "CREDIT",
+    "text": "Chase acct 8778: Your recent $2,218.33 Direct Deposit posted on Feb 28, 2023 at 3:25 AM ET was more than the $0.01 limit in your Alerts settings.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/JPMorgan%20Chase-us_15595/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$2,218.33",
+      "currencyCode": "USD",
+      "transactionDate": "2023-02-28",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "chase-09",
+    "provider": "Chase",
+    "kind": "TRANSFER",
+    "text": "Chase acct 8778: Your $23.75 external transfer to UPMC MED PLAN on May 4, 2023 at 8:10 AM ET was more than the $0.01 in your Alerts settings.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/JPMorgan%20Chase-us_15595/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$23.75",
+      "currencyCode": "USD",
+      "merchant": "UPMC MED PLAN",
+      "transactionDate": "2023-05-04",
+      "kind": "TRANSFER"
+    }
+  },
+  {
+    "id": "chase-10",
+    "provider": "Chase",
+    "kind": "PURCHASE",
+    "text": "Chase Freedom Unlimited Visa 8260: CARDHOLDER NAME made a $20.15 transaction with WAL-MART #4563 on Mar 15, 2026 at 7:19 PM ET.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/JPMorgan%20Chase-us_15595/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$20.15",
+      "currencyCode": "USD",
+      "merchant": "WAL-MART #4563",
+      "transactionDate": "2026-03-15"
+    }
+  },
+  {
+    "id": "amex-01",
+    "provider": "Amex",
+    "kind": "PURCHASE",
+    "text": "You have a $134.39 charge on your American Express Card ending in 21004 at SUNNY HEALTH FITNESS.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/American%20Express-us_15598/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$134.39",
+      "currencyCode": "USD",
+      "merchant": "SUNNY HEALTH FITNESS"
+    }
+  },
+  {
+    "id": "amex-02",
+    "provider": "Amex",
+    "kind": "PURCHASE",
+    "text": "Large purchase on American Express acct ending 82009 Jan 23 Amount: $11.72 Merch: PP  MERCHANT CHARGE View recent activity at www.amexmobile.com",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/American%20Express-us_15598/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$11.72",
+      "currencyCode": "USD",
+      "merchant": "PP  MERCHANT CHARGE"
+    }
+  },
+  {
+    "id": "amex-03",
+    "provider": "Amex",
+    "kind": "PURCHASE",
+    "text": "A Card not present transaction of $135.20 was made on Mar 7 at WASHINGTON COUNTY GENERAL DISTRICT on your Card ending 21004.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/American%20Express-us_15598/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$135.20",
+      "currencyCode": "USD",
+      "merchant": "WASHINGTON COUNTY GENERAL DISTRICT"
+    }
+  },
+  {
+    "id": "amex-04",
+    "provider": "Amex",
+    "kind": "PURCHASE",
+    "text": "Alert: You've spent INR 561.28 on your AMEX card ** 81001 at UBER INDIA S on 1 June, 2022 at 09:37 PM IST. Call 18004190691 if this was not made by you.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/American%20Express%20India-in_15564/formats",
+    "template": false,
+    "expected": {
+      "amountText": "INR 561.28",
+      "currencyCode": "INR",
+      "merchant": "UBER INDIA S",
+      "transactionDate": "2022-06-01"
+    }
+  },
+  {
+    "id": "amex-05",
+    "provider": "Amex",
+    "kind": "PENDING",
+    "text": "A charge of INR 228.00 has been initiated on your American Express Card No. ***11005 at BD EZECLICK TTSL PG on 06/10/2016 at 10:03AM IST.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/American%20Express%20India-in_15564/formats",
+    "template": false,
+    "expected": {
+      "amountText": "INR 228.00",
+      "currencyCode": "INR",
+      "merchant": "BD EZECLICK TTSL PG",
+      "transactionDate": "2016-10-06"
+    }
+  },
+  {
+    "id": "amex-06",
+    "provider": "Amex",
+    "kind": "CREDIT",
+    "text": "We received a payment on your account ending in 71007. Date Received: Jul 30, 2026. Payment Amount: $185.28",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/American%20Express-us_15598/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$185.28",
+      "currencyCode": "USD",
+      "transactionDate": "2026-07-30",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "capital-one-01",
+    "provider": "Capital One",
+    "kind": "PURCHASE",
+    "text": "Capital One: A purchase for $38.01 at Trader Joe's on Apr. 30, 2026 was charged to Name's Venture X Card (0406). Std carrier charges apply.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Capital%20One%20Bank-us_15596/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$38.01",
+      "currencyCode": "USD",
+      "merchant": "Trader Joe's",
+      "transactionDate": "2026-04-30"
+    }
+  },
+  {
+    "id": "capital-one-02",
+    "provider": "Capital One",
+    "kind": "PENDING",
+    "text": "Capital One Alert: A chrge or hold for $5.50 on 03/21/2019 was placed on your credit card (8204) at MTA*METROCARD MACHIN. Std carrier chrges apply",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Capital%20One%20Bank-us_15596/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$5.50",
+      "currencyCode": "USD",
+      "merchant": "MTA*METROCARD MACHIN",
+      "transactionDate": "2019-03-21",
+      "kind": "PENDING"
+    }
+  },
+  {
+    "id": "capital-one-03",
+    "provider": "Capital One",
+    "kind": "PURCHASE",
+    "text": "An international purchase for $29.61 at ELIZMARI was approved for your Venture X Card ending in 0406.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Capital%20One%20Bank-us_15596/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$29.61",
+      "currencyCode": "USD",
+      "merchant": "ELIZMARI"
+    }
+  },
+  {
+    "id": "capital-one-04",
+    "provider": "Capital One",
+    "kind": "PURCHASE",
+    "text": "Your purchase for $81.90 at Burger King was approved.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Capital%20One%20Bank-us_15596/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$81.90",
+      "currencyCode": "USD",
+      "merchant": "Burger King"
+    }
+  },
+  {
+    "id": "capital-one-05",
+    "provider": "Capital One",
+    "kind": "CREDIT",
+    "text": "Capital One Alert: You paid $4,493.74 to your Venture X Card…(9792) on May 8, 2026. Msg & data rates may apply.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Capital%20One%20Bank-us_15596/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$4,493.74",
+      "currencyCode": "USD",
+      "transactionDate": "2026-05-08",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "capital-one-06",
+    "provider": "Capital One",
+    "kind": "FAILED",
+    "text": "Your Capital One card ending 2587 was declined for $45.00 at WALMART.",
+    "sourceUrl": "https://github.com/kameshraj912/sortd/blob/main/SpendTests/Fixtures/bank-notices/bank-notices-us.json",
+    "template": false,
+    "expected": {
+      "amountText": "$45.00",
+      "currencyCode": "USD",
+      "merchant": "WALMART",
+      "rejectedReason": "FAILED"
+    }
+  },
+  {
+    "id": "citi-01",
+    "provider": "Citi",
+    "kind": "PURCHASE",
+    "text": "Citi Alert: A $3.01 transaction was made at BP#1234E  on card ending in 1234. View details at citi.com/citimobileapp",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestCitiBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "$3.01",
+      "currencyCode": "USD",
+      "merchant": "BP#1234E"
+    }
+  },
+  {
+    "id": "citi-02",
+    "provider": "Citi",
+    "kind": "PURCHASE",
+    "text": "A $56.03 transaction was made at COSTCO GAS #1022 PARKER US on card ending in 5283. View details now.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Citi-us_15980/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$56.03",
+      "currencyCode": "USD",
+      "merchant": "COSTCO GAS #1022 PARKER US"
+    }
+  },
+  {
+    "id": "citi-03",
+    "provider": "Citi",
+    "kind": "PURCHASE",
+    "text": "Citi Alert: Card ending in 1234 was not present for a $506.39 transaction at WWW Google C. View at citi.com/citimobileapp",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestCitiBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "$506.39",
+      "currencyCode": "USD",
+      "merchant": "WWW Google C"
+    }
+  },
+  {
+    "id": "citi-india-01",
+    "provider": "Citi India",
+    "kind": "PURCHASE",
+    "text": "Rs 358.00 was spent on your Credit Card 4386XXXXXXXX0619 on 04-OCT-16 at MEDILINE CHEMIST.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Citi%20India-in_15559/formats",
+    "template": false,
+    "expected": {
+      "amountText": "Rs 358.00",
+      "currencyCode": "INR",
+      "merchant": "MEDILINE CHEMIST",
+      "transactionDate": "2016-10-04"
+    }
+  },
+  {
+    "id": "citi-india-02",
+    "provider": "Citi India",
+    "kind": "ATM",
+    "text": "Rs 5000 was withdrawn at an ATM from a/c XX6709. The balance is now Rs 125322.37. Please tell us about your experience at this ATM http://citi.asia/2aKpsW6",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Citi%20India-in_15559/formats",
+    "template": false,
+    "expected": {
+      "amountText": "Rs 5000",
+      "currencyCode": "INR",
+      "kind": "CASH_WITHDRAWAL"
+    }
+  },
+  {
+    "id": "bank-of-america-01",
+    "provider": "Bank of America",
+    "kind": "PURCHASE",
+    "text": "BofA: Credit card charge: $55.85, Credit card 1950, WHOLEFDS ART #10507, 08/22/21. View in app or online",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Bank%20of%20America-us_15594/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$55.85",
+      "currencyCode": "USD",
+      "merchant": "WHOLEFDS ART #10507",
+      "transactionDate": "2021-08-22"
+    }
+  },
+  {
+    "id": "bank-of-america-02",
+    "provider": "Bank of America",
+    "kind": "PURCHASE",
+    "text": "Bank of America: Debit card 2506 charge made online, by phone, or mail on 09/03/2021 for $30.00. Go online to view details.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Bank%20of%20America-us_15594/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$30.00",
+      "currencyCode": "USD",
+      "transactionDate": "2021-09-03"
+    }
+  },
+  {
+    "id": "bank-of-america-03",
+    "provider": "Bank of America",
+    "kind": "PURCHASE",
+    "text": "BofA: Debit card - 0241 charge made online, by phone or mail on June 13, 2026 for $1.01. Log in to view details. STOP to end account texts",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Bank%20of%20America-us_15594/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$1.01",
+      "currencyCode": "USD",
+      "transactionDate": "2026-06-13"
+    }
+  },
+  {
+    "id": "bank-of-america-04",
+    "provider": "Bank of America",
+    "kind": "FAILED",
+    "text": "BofA: (Declined) Credit card charge: $16.99, Credit card 7624, APPLE.COM BILL, 10/26/21.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Bank%20of%20America-us_15594/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$16.99",
+      "currencyCode": "USD",
+      "merchant": "APPLE.COM BILL",
+      "transactionDate": "2021-10-26",
+      "rejectedReason": "FAILED"
+    }
+  },
+  {
+    "id": "bank-of-america-05",
+    "provider": "Bank of America",
+    "kind": "ATM",
+    "text": "Bank of America: Debit card/ATM deduction of $600.00 for account 8130 on 08/28/2021. Go online to view details.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Bank%20of%20America-us_15594/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$600.00",
+      "currencyCode": "USD",
+      "transactionDate": "2021-08-28"
+    }
+  },
+  {
+    "id": "bank-of-america-06",
+    "provider": "Bank of America",
+    "kind": "CREDIT",
+    "text": "Bank of America: Direct deposit of $5,603.85 credited 09/15/2021 for account 8130. Go online for recent activity.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Bank%20of%20America-us_15594/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$5,603.85",
+      "currencyCode": "USD",
+      "transactionDate": "2021-09-15",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "bank-of-america-07",
+    "provider": "Bank of America",
+    "kind": "CREDIT",
+    "text": "Bank of America: Available balance is $3,909.03 on 10/05/2021 for account 8950. Go online for details. TextSTOPtoStop/TextHELPforHelp",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Bank%20of%20America-us_15594/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$3,909.03",
+      "currencyCode": "USD",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "bank-of-america-08",
+    "provider": "Bank of America",
+    "kind": "PURCHASE",
+    "text": "BofA: $63.23, Credit card 1444, WWW.RIVERISLAND.COM, United Kingdom of Gre..., 02/11/24. View in app or online",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Bank%20of%20America-us_15594/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$63.23",
+      "currencyCode": "USD",
+      "merchant": "WWW.RIVERISLAND.COM",
+      "transactionDate": "2024-02-11"
+    }
+  },
+  {
+    "id": "wells-fargo-01",
+    "provider": "Wells Fargo",
+    "kind": "PURCHASE",
+    "text": "Wells Fargo Alert: You made a $36.40 purchase at TST* GREEKOS GRILL &amp; CAF with credit card 1153. Questions? Call the number on your card.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Wells%20Fargo-us_15524/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$36.40",
+      "currencyCode": "USD",
+      "merchant": "TST* GREEKOS GRILL & CAF"
+    }
+  },
+  {
+    "id": "wells-fargo-02",
+    "provider": "Wells Fargo",
+    "kind": "PURCHASE",
+    "text": "Wells Fargo alert: 37.00 USD purchase made at STRAND BARBER & BEAUTY in SAN FRANCISCO USA using card ending in 63. Questions? Call number on back of card.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Wells%20Fargo-us_15524/formats",
+    "template": false,
+    "expected": {
+      "amountText": "37.00 USD",
+      "currencyCode": "USD",
+      "merchant": "STRAND BARBER & BEAUTY"
+    }
+  },
+  {
+    "id": "wells-fargo-03",
+    "provider": "Wells Fargo",
+    "kind": "PURCHASE",
+    "text": "Wells Fargo Alert: Purchase of $74.87 at AMAZON.COM AMZN.COM/BI exceeds preset amount for credit card ending 0991. Questions? Call number on card.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Wells%20Fargo-us_15524/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$74.87",
+      "currencyCode": "USD",
+      "merchant": "AMAZON.COM AMZN.COM/BI"
+    }
+  },
+  {
+    "id": "wells-fargo-04",
+    "provider": "Wells Fargo",
+    "kind": "CREDIT",
+    "text": "A payment of $500.00 posted to your Credit Card ending 0814 on 12/18/25.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Wells%20Fargo-us_15524/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$500.00",
+      "currencyCode": "USD",
+      "transactionDate": "2025-12-18",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "wells-fargo-05",
+    "provider": "Wells Fargo",
+    "kind": "CREDIT",
+    "text": "Wells Fargo Alert: As of 05/13/17 03:31 am Central Time a direct deposit of $1,174.95 is available in your account ending 0788. Reply TRA to transfer funds.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Wells%20Fargo-us_15524/formats",
+    "template": false,
+    "expected": {
+      "amountText": "$1,174.95",
+      "currencyCode": "USD",
+      "transactionDate": "2017-05-13",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "wells-fargo-06",
+    "provider": "Wells Fargo",
+    "kind": "FAILED",
+    "text": "Available balance on 08/19/2021 in 6121 was insufficient to cover transactions.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Wells%20Fargo-us_15524/formats",
+    "template": false,
+    "expected": {
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "monzo-01",
+    "provider": "Monzo",
+    "kind": "REFUND",
+    "text": "🍏 £5.72 refund from Waitrose & Partners",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Monzo-uk_15852/formats",
+    "template": false,
+    "expected": {
+      "amountText": "£5.72",
+      "currencyCode": "GBP",
+      "merchant": "Waitrose & Partners",
+      "rejectedReason": "REVERSAL"
+    }
+  },
+  {
+    "id": "monzo-02",
+    "provider": "Monzo",
+    "kind": "FEE",
+    "text": "💷 £149 cash deposited, we charged a £1 fee. You can deposit another £601 before you hit your monthly limit.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Monzo-uk_15852/formats",
+    "template": false,
+    "expected": {
+      "amountText": "£149",
+      "currencyCode": "GBP",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "monzo-03",
+    "provider": "Monzo",
+    "kind": "PENDING",
+    "text": "A £130.96 payment at Waitrose & Partners is waiting for your approval",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Monzo-uk_15852/formats",
+    "template": false,
+    "expected": {
+      "amountText": "£130.96",
+      "currencyCode": "GBP",
+      "merchant": "Waitrose & Partners",
+      "kind": "PENDING"
+    }
+  },
+  {
+    "id": "chase-uk-01",
+    "provider": "Chase UK",
+    "kind": "CREDIT",
+    "text": "🎉 £1,250.00 just landed in Test's Account from ACME LTD.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/com/pennywiseai/parser/core/bank/ChaseUKParserTest.kt",
+    "template": false,
+    "expected": {
+      "amountText": "£1,250.00",
+      "currencyCode": "GBP",
+      "rejectedReason": "NON_EXPENSE"
+    }
+  },
+  {
+    "id": "dbs-singapore-01",
+    "provider": "DBS Singapore",
+    "kind": "PURCHASE",
+    "text": "A card txn of SGD16.90 from DBS/POSB card ending 5328 to NATURE CAFE (BT MERAH) SINGAPORE     SGP on 04 SEP 13:03 (SGT) was completed. If unauthorised, call +65 63396963",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/DBS%20Bank-sg_15506/formats",
+    "template": false,
+    "expected": {
+      "amountText": "SGD16.90",
+      "currencyCode": "SGD",
+      "merchant": "NATURE CAFE (BT MERAH)"
+    }
+  },
+  {
+    "id": "dbs-singapore-02",
+    "provider": "DBS Singapore",
+    "kind": "ATM",
+    "text": "There was a cash withdrawal of S$1,000.00 with your DBS/POSB card ending 8758 on 04 Jun at 20:42. If you did not effect this, please call +65 63396963.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/DBS%20Bank-sg_15506/formats",
+    "template": false,
+    "expected": {
+      "amountText": "S$1,000.00",
+      "currencyCode": "SGD",
+      "kind": "CASH_WITHDRAWAL"
+    }
+  },
+  {
+    "id": "uob-singapore-01",
+    "provider": "UOB Singapore",
+    "kind": "PURCHASE",
+    "text": "A transaction of SGD 79.00 was made with your UOB Card ending 6198 on 25/10/20 at ISTUDIO VIVOCITY. If unauthorised, call +65-62550160 now",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/UOB-sg_15745/formats",
+    "template": false,
+    "expected": {
+      "amountText": "SGD 79.00",
+      "currencyCode": "SGD",
+      "merchant": "ISTUDIO VIVOCITY",
+      "transactionDate": "2020-10-25"
+    }
+  },
+  {
+    "id": "ocbc-singapore-01",
+    "provider": "OCBC Singapore",
+    "kind": "PURCHASE",
+    "text": "OCBC: SGD19.35 was charged at 21:42 on 15-Jan-21 to your card (-8148) at NTUC FP-BISHAN A SINGAPOR. If you did not do this, call +65 6535 2233.",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/OCBC%20Bank-sg_15578/formats",
+    "template": false,
+    "expected": {
+      "amountText": "SGD19.35",
+      "currencyCode": "SGD",
+      "merchant": "NTUC FP-BISHAN A SINGAPOR",
+      "transactionDate": "2021-01-15"
+    }
+  },
+  {
+    "id": "mashreq-uae-01",
+    "provider": "Mashreq UAE",
+    "kind": "PURCHASE",
+    "text": "Thank you for using NEO VISA Debit Card Card ending 1234 for AED 125.50 at DUBAI MALL on 15-JAN-2025 3:45 PM. Available Balance is AED 3,250.75",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestMashreqBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "AED 125.50",
+      "currencyCode": "AED",
+      "merchant": "DUBAI MALL",
+      "transactionDate": "2025-01-15"
+    }
+  },
+  {
+    "id": "mashreq-uae-02",
+    "provider": "Mashreq UAE",
+    "kind": "FAILED",
+    "text": "Your transaction for AED 500.00 has been declined due to insufficient balance. Please contact customer service.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestMashreqBankParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "AED 500.00",
+      "currencyCode": "AED",
+      "rejectedReason": "FAILED"
+    }
+  },
+  {
+    "id": "mashreq-uae-03",
+    "provider": "Mashreq UAE",
+    "kind": "OTP",
+    "text": "Your OTP for Mashreq transaction is 123456. Do not share with anyone. Valid for 5 minutes.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestMashreqBankParser.kt",
+    "template": false,
+    "expected": {
+      "rejectedReason": "OTP"
+    }
+  },
+  {
+    "id": "emirates-nbd-01",
+    "provider": "Emirates NBD",
+    "kind": "PURCHASE",
+    "text": "AED 100.00 has been deducted from your account 101-XXX33XXX-01 for SALIK RECHARGE",
+    "sourceUrl": "https://github.com/zenmoney/sms-formats/tree/master/src/Emirates%20NBD-ae_15463/formats",
+    "template": false,
+    "expected": {
+      "amountText": "AED 100.00",
+      "currencyCode": "AED",
+      "merchant": "SALIK RECHARGE"
+    }
+  },
+  {
+    "id": "fab-uae-01",
+    "provider": "FAB UAE",
+    "kind": "ATM",
+    "text": "ATM Cash withdrawal\nDebit\nAccount XXXX4321\nCard XXXX8765\nTHB 5000.00\n18/06/25 13:06\nAvailable Balance AED 15000.00",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestFABParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "THB 5000.00",
+      "currencyCode": "THB",
+      "transactionDate": "2025-06-18",
+      "kind": "CASH_WITHDRAWAL"
+    }
+  },
+  {
+    "id": "fab-uae-02",
+    "provider": "FAB UAE",
+    "kind": "PURCHASE",
+    "text": "Debit Card Purchase\nDebit\nAccount XXXX0002\nCard XXXX9879\nUSD 20.00\nCLAUDE.AI SUBSCRIPTION+14152360599 CA US\n10/07/24 20:07\nAvailable Balance AED 5978.78",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestFABParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "USD 20.00",
+      "currencyCode": "USD",
+      "merchant": "CLAUDE.AI SUBSCRIPTION"
+    }
+  },
+  {
+    "id": "fab-uae-03",
+    "provider": "FAB UAE",
+    "kind": "REFUND",
+    "text": "Dear customer, unsuccessful transaction of AED 42.13 has been credited to your account XXXX0002 Card XXXX2865 on 19/06/25 02:50 and your current available balance is AED 4444.13",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/TestFABParser.kt",
+    "template": false,
+    "expected": {
+      "amountText": "AED 42.13",
+      "currencyCode": "AED",
+      "transactionDate": "2025-06-19",
+      "rejectedReason": "REVERSAL"
+    }
+  },
+  {
+    "id": "us-other-01",
+    "provider": "US other",
+    "kind": "ATM",
+    "text": "Huntington Heads Up. We processed an ATM withdrawal: $17.07 at TEST ATM. Acct CK1234 has a $500.00 bal (10/01/26 7:13 AM ET).",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/SmsReportRegressionTest.kt",
+    "template": false,
+    "expected": {
+      "amountText": "$17.07",
+      "currencyCode": "USD",
+      "merchant": "TEST ATM",
+      "kind": "CASH_WITHDRAWAL"
+    }
+  },
+  {
+    "id": "us-other-02",
+    "provider": "US other",
+    "kind": "PURCHASE",
+    "text": "NFCU: Transaction for $231.72 was approved on credit card 1234 at TEST MERCHANT at 07:35 AM EDT on 09/25/26.Txt STOP to opt-out. Txt HELP for help.",
+    "sourceUrl": "https://github.com/sarim2000/pennywiseai-tracker/blob/main/parser-core/src/test/kotlin/SmsReportRegressionTest.kt",
+    "template": false,
+    "expected": {
+      "amountText": "$231.72",
+      "currencyCode": "USD",
+      "merchant": "TEST MERCHANT",
+      "transactionDate": "2026-09-25"
+    }
+  }
+]

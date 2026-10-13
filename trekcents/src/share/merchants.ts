@@ -54,7 +54,9 @@ export function normalizeMerchant(raw: string): string | undefined {
   if (!v) return undefined;
   v = v.replace(PREFIX, '');
   // Domains and help links that follow a name: "UBER *TRIP HELP.UBER.COM".
-  v = v.replace(/\b(?:help|www)\.[a-z0-9.-]+\.[a-z]{2,}\b/gi, '');
+  // A name that is only a domain ("WWW.RIVERISLAND.COM") is kept.
+  const withoutLinks = v.replace(/\b(?:help|www)\.[a-z0-9.-]+\.[a-z]{2,}\b/gi, '').trim();
+  if (withoutLinks) v = withoutLinks;
 
   const lowered = v.toLowerCase().replace(/\s*\*\s*/g, ' ').trim();
   for (const [re, name] of ALIASES) {

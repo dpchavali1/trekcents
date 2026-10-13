@@ -1,5 +1,5 @@
 import { parseAmountToMinor } from '../domain/money';
-import { chooseAmount, type AmountChoice } from './amounts';
+import { chooseAmount, cleanAmount, type AmountChoice } from './amounts';
 import { normalizeMerchant } from './merchants';
 import { looksLikeReceipt, receiptCurrency, receiptMerchantLine, receiptTotal } from './receipt';
 import { dateOrderHint, detectProfile, type ShareProfile } from './profiles';
@@ -42,13 +42,20 @@ const stamp = (now: number) => ({ parserVersion: PARSER_VERSION, createdAt: now,
 export const MAX_SHARED_TEXT = 8_000;
 
 const normalize = (value: string) =>
-  value.normalize('NFKC').replace(/[\u00a0\t\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  value.normalize('NFKC').replace(/&amp;/gi, '&').replace(/[\u00a0\t\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+
+// Up to 40 characters, stepping over the decimal point of an amount but not the end of a sentence.
+const GAP = '(?:[^.]|\\.(?=\\d)){0,40}';
 
 const rejected = (text: string): SharedExpenseCandidate['rejectedReason'] | undefined => {
   const t = text.toLowerCase();
   if (/\b(?:otp|one[- ]time password|verification code)\b/.test(t)) return 'OTP';
-  if (/\b(?:reversed|reversal|reverted|refund(?:ed|s)?|refund processed)\b/.test(t)) return 'REVERSAL';
+  if (/\b(?:reversed|reversal|reverted|refund(?:ed|s)?|refund processed)\b|\bpending credit\b(?!\s*card)/.test(t)) return 'REVERSAL';
   if (/\b(?:failed|declined|unsuccessful|cancelled|canceled)\b/.test(t)) return 'FAILED';
+  // Money coming in, a reminder that something is due, or a card bill being paid: none is a new expense.
+  if (/\b(?:deposited|direct deposit|just landed|landed in)\b/.test(t)) return 'NON_EXPENSE';
+  if (/\b(?:is|are)\s+due\s+(?:on|by)\b|\bmin(?:imum)?\.?\s+(?:amount\s+)?due\b|\bpayment\s+(?:is\s+)?due\b|\bbill\s+alert\b/.test(t)) return 'NON_EXPENSE';
+  if (new RegExp(`\\bpaid\\b${GAP}\\bto your\\b[^.]*\\bcard\\b|\\bpayment\\b${GAP}\\b(?:posted|applied)\\s+to\\s+your\\b`).test(t)) return 'NON_EXPENSE';
   if (/\b(?:received|credited|credit of|money received|payment received)\b/.test(t) && !/\b(?:debited|spent|paid|charged|purchase)\b/.test(t)) return 'NON_EXPENSE';
   return undefined;
 };
@@ -56,23 +63,59 @@ const rejected = (text: string): SharedExpenseCandidate['rejectedReason'] | unde
 // A reviewable transaction that is not a plain purchase. These never block adding; they label it.
 const kindOf = (text: string): ShareTransactionKind | undefined => {
   const t = text.toLowerCase();
-  if (/\b(?:atm|cash withdrawal|cash advance|withdrawn)\b/.test(t)) return 'CASH_WITHDRAWAL';
+  if (/\b(?:atm|cash withdrawal|cash advance|withdrawn|wdl)\b/.test(t)) return 'CASH_WITHDRAWAL';
   if (/\b(?:annual fee|late fee|service charge|finance charge|interest charge|overdraft|maintenance fee|processing fee|foreign transaction fee)\b/.test(t)) return 'FEE';
   if (/\b(?:neft|imps|rtgs|wire transfer|transfer(?:red)?|trf|zelle)\b/.test(t)) return 'TRANSFER';
   if (/\b(?:subscription|renewal|auto-?pay|recurring|membership|e-?mandate|monthly plan)\b/.test(t)) return 'SUBSCRIPTION';
-  if (/\b(?:pending|authori[sz]ation|pre-?auth)\b/.test(t)) return 'PENDING';
+  if (/\b(?:pending|authori[sz]ation|authori[sz]ed|pre-?auth|waiting for (?:your )?approval)\b/.test(t)) return 'PENDING';
   return undefined;
 };
 
-const trimMerchant = (raw: string) =>
-  raw
-    .replace(/\b(?:using|via|with|on)\s+(?:card|upi|account|wallet)\b.*$/i, '')
-    .replace(/\bon\s+(?:\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}|\d{1,2}\s+[a-z]{3}).*$/i, '') // "... On 2026-10-11:12:30"
-    .replace(/\b(?:card|acct|account|ref|reference)\b.*$/i, '')
-    .replace(/\b(?:ending|xx|x{2,})\s*\d+.*$/i, '')
-    .replace(/\d{6,}/g, '')
-    .trim()
-    .replace(/\s{2,}/g, ' ');
+const MONTH_RE = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+
+// Text that follows a merchant name in alert wording, never part of it.
+const TRAILING = [
+  /\s*\((?:upi|ref)\b.*$/i, // "(UPI Ref No ...)"
+  /\b(?:using|via|with|on)\s+(?:card|upi|account|wallet)\b.*$/i,
+  /\s+(?:via|thru|through|using)\b.*$/i,
+  new RegExp(`\\s+on\\s+(?:\\d{1,2}(?:st|nd|rd|th)?[-/ ]?${MONTH_RE}\\b|${MONTH_RE}\\.?\\s+\\d).*$`, 'i'), // "on 15-JAN-2025", "on Feb 17"
+  /\s+on\s+(?:\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}|\d{1,2}\s+[a-z]{3}).*$/i, // "... On 2026-10-11:12:30"
+  /\s+(?:at\s+)?\d{1,2}:\d{2}.*$/, // a time of day
+  /\s+(?:was|is|has|have|will|exceeds|on your|on card|with (?:credit |debit )?card)\b.*$/, // sentence continues (lower case: names are not)
+  /\b(?:card|acct|account|ref|reference)\b.*$/i,
+  /\b(?:ending|xx|x{2,})\s*\d+.*$/i,
+];
+
+// Words that start an instruction or a pronoun phrase ("to dispute", "to view details"), not a name.
+const NOT_START =
+  '(?!\\d{1,2}:\\d{2}|[+$₹€£]|-\\s|(?:dispute|view|block|pay|report|receive|process|transfer|cover|stop|call|contact|know|check|opt|get|reply|update|unsubscribe|ensure|deactivate|track|your|you|an?|the|its?|this|that|rs|inr|usd|sgd|aed|eur|gbp|(?:credit|debit)?\\s*card)\\b)';
+const STARTS_BADLY = new RegExp(`^${NOT_START}`, 'i');
+
+const trimMerchant = (raw: string) => {
+  let v = raw;
+  for (const re of TRAILING) v = v.replace(re, '');
+  v = v.replace(/\d{6,}/g, '').trim().replace(/\s{2,}/g, ' ').replace(/[\s-]+$/, '');
+  return STARTS_BADLY.test(v) ? v : '';
+};
+
+const NAME = '([^,.;|]{2,50})';
+// [pattern, confidence]; first pattern with a usable name wins.
+const MERCHANT_PATTERNS: readonly (readonly [RegExp, ShareConfidence])[] = [
+  [/\b(?:paid|payment(?:\s+of)?)\s+(?:(?:Rs\.?|[A-Z]{3})\s*)?[₹€£$]?\s*[0-9][0-9,]*(?:\.\d+)?\s+(?:to|at)\s+([^,.;|]{2,50})/i, 'HIGH'],
+  [new RegExp(`\\b(?:transaction|purchase|charge|payment)s?\\b${GAP}\\bwith\\s+${NOT_START}((?:[^,;|.]|\\.(?=\\w)){2,50})`, 'i'), 'HIGH'], // "transaction of $30 with EXXON on ..."
+  [/\bMerch(?:ant)?\s*:\s*(.+?)(?=\s+(?:View|Call|Reply|Text|Txt)\b|$)/i, 'HIGH'],
+  [/\btowards\s+([^,.;|]{2,50}?)(?=\s+for\b|[,.;|]|$)/i, 'HIGH'],
+  [new RegExp(`\\bfor\\s+${NOT_START}(.{2,50}?)\\s+(?:will be|ID\\s*:|UMN\\b|RRN\\b)`, 'i'), 'HIGH'], // mandates: "for StreamingApp ID: ..."
+  [new RegExp(`\\bdebited\\b[^;]{0,80};\\s*${NAME}?\\s+credited\\b`, 'i'), 'HIGH'], // "debited ...; PAYEE credited"
+  [new RegExp(`\\d{1,2}[-/][a-z]{3,}[-/]\\d{2,4}\\s+on\\s+${NOT_START}${NAME}`, 'i'), 'HIGH'], // "on 06-Sep-25 on Swiggy."
+  [new RegExp(`\\bon\\s+${NOT_START}([A-Za-z][^\\d,;|]{1,40}?)\\s+\\d{1,2}[-/]\\d{1,2}[-/]\\d{2,4}`, 'i'), 'HIGH'], // "on BURGRILL 04-12-2025"
+  [new RegExp(`\\b(?:spent|used|charged|purchase(?:d)?|transaction)\\b(?:[^.]|\\.(?=\\d)){0,50}?\\b(?:at|to)\\s+${NOT_START}${NAME}`, 'i'), 'HIGH'],
+  [new RegExp(`\\bfrom\\s+${GAP}?\\bto\\s+${NOT_START}${NAME}`, 'i'), 'HIGH'], // "from A/c ... to PAYEE"
+  [/\binfo\s*[:-]\s*([^.;|]{2,50})/i, 'MEDIUM'],
+  [new RegExp(`\\b(?:paid|payment)\\s+(?:(?:to|at)\\s+)?${NOT_START}${NAME}`, 'i'), 'HIGH'],
+  [/\bfor\s+(?!RS\b|INR\b)([A-Z][A-Z0-9 &'-]{2,40})\s*$/, 'MEDIUM'], // "deducted ... for SALIK RECHARGE"
+  [new RegExp(`\\b(?:at|to)\\s+${NOT_START}${NAME}`, 'i'), 'MEDIUM'],
+];
 
 function merchantOf(text: string, profile?: ShareProfile): { merchant?: string; confidence: ShareConfidence } {
   const fromProfile = profile?.merchant?.exec(text)?.[1];
@@ -80,24 +123,16 @@ function merchantOf(text: string, profile?: ShareProfile): { merchant?: string; 
     const value = trimMerchant(fromProfile);
     if (value.length >= 2 && value.length <= 60) return { merchant: value, confidence: 'HIGH' };
   }
-  const patterns = [
-    /\b(?:paid|payment(?:\s+of)?)\s+(?:(?:Rs\.?|[A-Z]{3})\s*)?[₹€£$]?\s*[0-9][0-9,]*(?:\.\d+)?\s+(?:to|at)\s+([^,.;|]{2,50})/i,
-    /\b(?:spent|charged|purchase(?:d)?|transaction)\b[^.]{0,50}?\b(?:at|to)\s+([^,.;|]{2,50})/i,
-    /\b(?:paid|payment)\s+(?:to\s+)?([^,.;|]{2,50})/i,
-    /\b(?:at|to)\s+([^,.;|]{2,50})/i,
-  ];
-  for (const p of patterns) {
+  for (const [p, confidence] of MERCHANT_PATTERNS) {
     const m = p.exec(text);
     if (!m?.[1]) continue;
     const value = trimMerchant(m[1]);
-    if (value.length >= 2 && value.length <= 60) return { merchant: value, confidence: p === patterns[3] ? 'MEDIUM' : 'HIGH' };
+    if (value.length >= 2 && value.length <= 60) return { merchant: value, confidence };
   }
   return { confidence: 'NONE' };
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const MONTH_RE = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
-
 const isoDate = (year: number, month: number, day: number): string | null => {
   const d = new Date(Date.UTC(year, month - 1, day));
   if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
@@ -107,7 +142,7 @@ const isoDate = (year: number, month: number, day: number): string | null => {
 // "10/11/2026", "18-09-26": unambiguous when one part is above 12; otherwise the sender's date
 // order (profile or currency) decides. With no hint the date is left empty rather than guessed.
 function numericDate(text: string, hint: { dayFirst: boolean; confidence: 'HIGH' | 'MEDIUM' } | null): { transactionDate?: string; confidence: ShareConfidence } {
-  const m = /(?<![\d.:/-])(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?![\d:/-])/.exec(text);
+  const m = /(?<![\d./-])(?<!\d:)(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?![\d:/-])/.exec(text);
   if (!m) return { confidence: 'NONE' };
   const [a, b] = [Number(m[1]), Number(m[2])];
   const year = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
@@ -131,8 +166,11 @@ function dateOf(text: string, hint: { dayFirst: boolean; confidence: 'HIGH' | 'M
   if (iso) return { transactionDate: iso[0].replace(/\//g, '-'), confidence: 'HIGH' };
   // "Oct 11, 2026" and "18 Sep 2026": month names are English only; the year is required.
   const monthFirst = new RegExp(`\\b${MONTH_RE}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(20\\d{2})\\b`, 'i').exec(text);
-  const dayFirst = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH_RE}\\.?,?\\s+(20\\d{2})\\b`, 'i').exec(text);
-  const parts = monthFirst ? [monthFirst[3], monthFirst[1], monthFirst[2]] : dayFirst ? [dayFirst[3], dayFirst[2], dayFirst[1]] : null;
+  // "18 Sep 2026", "06-Mar-16", "03Apr18", "05/JAN/2016": a month name makes a two-digit year unambiguous.
+  // No year ("04 SEP 13:03") means no date.
+  const dayFirst = new RegExp(`(?<![\\d:])(\\d{1,2})(?:st|nd|rd|th)?[-/ ]{0,2}${MONTH_RE}(?![a-z])\\.?,?[-/ ]{0,2}(\\d{4}|\\d{2})(?![\\d:])`, 'i').exec(text);
+  const dayFirstYear = dayFirst ? (dayFirst[3].length === 2 ? 2000 + Number(dayFirst[3]) : Number(dayFirst[3])) : 0;
+  const parts = monthFirst ? [monthFirst[3], monthFirst[1], monthFirst[2]] : dayFirst && dayFirstYear >= 2000 && dayFirstYear <= 2099 ? [String(dayFirstYear), dayFirst[2], dayFirst[1]] : null;
   if (parts) {
     const month = MONTHS.indexOf(parts[1].slice(0, 3).toLowerCase()) + 1;
     const out = isoDate(Number(parts[0]), month, Number(parts[2]));
@@ -201,12 +239,27 @@ export function parseSharedText(
     };
   }
 
+  const reject2 = (reason: NonNullable<SharedExpenseCandidate['rejectedReason']>): SharedExpenseCandidate => ({
+    candidateId,
+    sourceKind: kind,
+    confidence: { amount: 'NONE', currency: 'NONE', merchant: 'NONE', date: 'NONE' },
+    rejectedReason: reason,
+    ...stamp(now),
+  });
   const total = isReceipt ? receiptTotal(lines) : null;
   const cur = total ? receiptCurrency(text) : null;
-  const amount: ReturnType<typeof chooseAmount> = total
+  let amount: ReturnType<typeof chooseAmount> = total
     ? { amountText: total, ...(cur && { currencyCode: cur.code }), ...(cur?.assumed && { assumed: true }), confidence: cur?.assumed ? 'LOW' : cur ? 'HIGH' : 'MEDIUM', alternatives: [] }
     : chooseAmount(text);
   const profile = detectProfile(text);
+  // A balance or an "insufficient funds" notice with no purchase amount is not an expense.
+  if (!isReceipt && !amount.amountText && /\b(?:available|avl|current|closing)\s+bal(?:ance)?\b|\binsufficient\b/i.test(text)) return reject2('NON_EXPENSE');
+  // "debited by 75.0": some senders (SBI) omit the currency entirely. Take the sender's home currency, flagged as assumed.
+  if (!isReceipt && !amount.amountText && amount.confidence === 'NONE' && profile?.currency) {
+    const bare = /\b(?:debited|spent|paid|sent|withdrawn)\s+(?:by|for|with|of)?\s*(\d[\d,]*(?:\.\d+)?)(?![\d:/-])/i.exec(text);
+    const value = bare ? cleanAmount(bare[1]) : null;
+    if (value) amount = { amountText: value, currencyCode: profile.currency, assumed: true, confidence: 'LOW', alternatives: [] };
+  }
   const lined = lines.length > 1 ? merchantFromLines(lines) : { confidence: 'NONE' as ShareConfidence };
   const header = isReceipt ? receiptMerchantLine(lines) : undefined;
   const headed = header ? cleanMerchant(header) : undefined;
