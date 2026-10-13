@@ -21,6 +21,11 @@ const TABLES: Record<string, { sql: string; key: (r: any) => string; doc: (r: an
     key: (r) => r.override_id, doc: (r) => JSON.parse(r.doc_json) },
   receipt: { sql: 'SELECT receipt_id, doc_json FROM receipts WHERE group_id = ? AND receipt_id IN (SELECT value FROM json_each(?))',
     key: (r) => r.receipt_id, doc: (r) => JSON.parse(r.doc_json) },
+  // A payment request (EXPENSE_CREATE/RESTORE) that closed without being applied; no amounts or payload, just enough for
+  // a phone to drop its "sent for approval" copy. Approved requests never get a change row (the expense doc arrives).
+  request: { sql: `SELECT request_id, kind, subject_id, status, resolved_at FROM change_requests WHERE group_id = ? AND status != 'pending'
+      AND request_id IN (SELECT value FROM json_each(?))`,
+    key: (r) => r.request_id, doc: (r) => ({ requestId: r.request_id, kind: r.kind, expenseId: r.subject_id, status: r.status, resolvedAt: r.resolved_at }) },
 };
 
 export async function getChanges(db: D1Database, uid: string, groupId: string, sinceRaw: string | null, limitRaw: string | null): Promise<Feed> {

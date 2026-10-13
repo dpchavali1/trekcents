@@ -146,6 +146,11 @@ async function departure(env: Env, ctx: Ctx, member: AccessRow, how: { by: strin
       [boundary, how.now, how.by]));
     refs.push({ entityType: 'participant', entityId: person.participant_id, revision: person.revision + 1 });
   }
+  // Payment requests that are about to be cancelled below ride the feed too (the requester may still be a member).
+  const closing = (await db.prepare(`SELECT request_id FROM change_requests WHERE group_id = ? AND status = 'pending' AND kind IN ${PAYMENT_KINDS}
+      AND (requested_by = ? OR request_id IN (SELECT request_id FROM change_request_votes WHERE uid = ? AND vote IS NULL))`)
+    .bind(group.group_id, member.uid, member.uid).all<{ request_id: string }>()).results;
+  for (const c of closing) refs.push({ entityType: 'request', entityId: c.request_id, revision: 1 });
   stmts.push(
     guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', member.revision, member.revision + 1, [group.group_id, member.uid],
       'revoked_at = ?, left_at = ?, removed_by = ?, linked_participant_id = NULL, pending_participant_id = NULL, updated_at = ?, updated_by = ?',
@@ -277,6 +282,21 @@ const markStmt = (db: D1Database, requestId: string, status: RequestStatus, now:
   db.prepare(`UPDATE change_requests SET status = CASE WHEN status = 'pending' THEN ? ELSE NULL END, resolved_at = ? WHERE request_id = ?`)
     .bind(status, now, requestId);
 
+// Feed signal for a payment request (EXPENSE_CREATE / EXPENSE_RESTORE) that ended WITHOUT being applied (rejected, cancelled,
+// expired, stale): one `request` change row in the same batch as the status change, so a phone holding a local "sent for
+// approval" copy can drop it. The seq is taken inside the batch (next_seq read in SQL) so no caller needs the group row;
+// the row only exists when the request really is in `status` now, and an approved request never gets one.
+const PAYMENT_KINDS = `('EXPENSE_CREATE', 'EXPENSE_RESTORE')`;
+const resolvedSignal = (db: D1Database, requestId: string, status: RequestStatus) => [
+  db.prepare(`INSERT INTO changes (group_id, seq, entity_type, entity_id, revision)
+      SELECT r.group_id, g.next_seq, 'request', r.request_id, 1 FROM change_requests r JOIN groups g ON g.group_id = r.group_id
+      WHERE r.request_id = ? AND r.status = ? AND r.kind IN ${PAYMENT_KINDS}`).bind(requestId, status),
+  db.prepare(`UPDATE groups SET next_seq = next_seq + 1
+      WHERE group_id = (SELECT group_id FROM change_requests WHERE request_id = ? AND status = ? AND kind IN ${PAYMENT_KINDS})`).bind(requestId, status),
+];
+const closeStmts = (db: D1Database, requestId: string, status: Exclude<RequestStatus, 'pending' | 'approved'>, now: number) =>
+  [markStmt(db, requestId, status, now), ...resolvedSignal(db, requestId, status)];
+
 // The one place a fully-approved request takes effect. Re-run safely: only a still-pending request is touched, and
 // anything that changed since it was proposed turns the request "stale" instead of being applied to different state.
 export async function finalizeIfReady(env: Env, requestId: string, now: number, defer?: Defer): Promise<void> {
@@ -291,7 +311,7 @@ export async function finalizeIfReady(env: Env, requestId: string, now: number, 
       const votes = await getVotes(db, requestId);
       const payload = JSON.parse(row.payload_json) as Payload;
       if (!isReady(payload, votes)) return;
-      const stale = (reason: string) => db.batch([markStmt(db, requestId, 'stale', now),
+      const stale = (reason: string) => db.batch([...closeStmts(db, requestId, 'stale', now),
         auditStmt(db, { groupId: row!.group_id, type: 'REQUEST_STALE', actorUid: row!.requested_by, at: now, subjectId: requestId, after: { reason } })])
         .then(() => { outcome = 'stale'; });
 
@@ -501,7 +521,7 @@ export async function respondToRequest(env: Env, uid: string, data: unknown, now
     }
     if (row.status !== 'pending') throw commandError('failed-precondition', 'REQUEST_CLOSED', 'This request is closed.');
     if (row.expires_at <= now) {
-      await db.batch([markStmt(db, req.requestId, 'expired', now)]);
+      await db.batch(closeStmts(db, req.requestId, 'expired', now));
       throw commandError('failed-precondition', 'REQUEST_CLOSED', 'This request expired.');
     }
     const guard = db.prepare(`UPDATE change_requests SET reminders = CASE WHEN status = 'pending' THEN reminders ELSE NULL END WHERE request_id = ?`).bind(req.requestId);
@@ -509,7 +529,7 @@ export async function respondToRequest(env: Env, uid: string, data: unknown, now
       .bind(req.approve ? 'approve' : 'reject', now, req.requestId, uid);
     const audit = auditStmt(db, { groupId, type: req.approve ? 'REQUEST_VOTE_APPROVE' : 'REQUEST_REJECTED', actorUid: uid, at: now, subjectId: req.requestId });
     await db.batch([accessGuard(db, groupId, uid, me.revision), guard, vote,
-      ...(req.approve ? [] : [markStmt(db, req.requestId, 'rejected', now)]), audit, record]);
+      ...(req.approve ? [] : closeStmts(db, req.requestId, 'rejected', now)), audit, record]);
     return { requestId: req.requestId, done: false, rejected: !req.approve };
   });
   if ('rejected' in outcome && outcome.rejected) {
@@ -529,7 +549,7 @@ export async function cancelRequest(env: Env, uid: string, data: unknown, now: n
   const me = await requireAccess(db, uid, row.group_id, READ);
   if (row.requested_by !== uid && me.role !== 'owner') throw commandError('permission-denied', 'NOT_ELIGIBLE', 'Only who asked can cancel.');
   if (row.status === 'pending') {
-    await db.batch([accessGuard(db, row.group_id, uid, me.revision), markStmt(db, req.requestId, 'cancelled', now),
+    await db.batch([accessGuard(db, row.group_id, uid, me.revision), ...closeStmts(db, req.requestId, 'cancelled', now),
       auditStmt(db, { groupId: row.group_id, type: 'REQUEST_CANCELLED', actorUid: uid, at: now, subjectId: req.requestId })]);
   } else if (row.status !== 'cancelled') {
     throw commandError('failed-precondition', 'REQUEST_CLOSED', 'This request is closed.');
@@ -709,7 +729,7 @@ export async function sweepRequests(env: Env, now: number): Promise<Record<strin
   const expired = (await db.prepare(`SELECT request_id, group_id, requested_by FROM change_requests WHERE status = 'pending' AND expires_at <= ?`)
     .bind(now).all<{ request_id: string; group_id: string; requested_by: string }>()).results;
   for (const r of expired) {
-    await db.batch([markStmt(db, r.request_id, 'expired', now),
+    await db.batch([...closeStmts(db, r.request_id, 'expired', now),
       auditStmt(db, { groupId: r.group_id, type: 'REQUEST_EXPIRED', actorUid: r.requested_by, at: now, subjectId: r.request_id })]).catch(() => {});
     await notify(env, r.group_id, [r.requested_by], 'expired', now);
   }

@@ -255,6 +255,72 @@ describe('expense approval', () => {
   });
 });
 
+describe('payment request feed signal', () => {
+  const repay = (id: string) => exp(id, { description: 'Repayment', payerParticipantId: 'pB', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['pA'],
+    categoryId: 'settlement', categorySource: 'USER', convertedGroupAmountMinor: 5000, originalAmountMinor: 5000 });
+  // Bob (not the receiver) records paying Alice: the Worker files a request for Alice instead of writing the ledger.
+  const filed = async (id: string) => {
+    const t = await trip();
+    const r = await call(t.bob, 'v2CreateExpense', { operationId: op(), groupId: t.g, expense: repay(id) });
+    expect(r.code).toBe('APPROVAL_REQUIRED');
+    return { ...t, requestId: r.details.requestId as string, id };
+  };
+  const signals = async (g: string, requestId: string) => (await all("SELECT seq FROM changes WHERE group_id = ? AND entity_type = 'request' AND entity_id = ?", g, requestId));
+  const feedItems = async (u: User, g: string) => {
+    const r = await SELF.fetch(`https://api.test/v1/groups/${g}/changes?since=0`, { headers: { Authorization: `Bearer ${u.token}`, 'CF-Connecting-IP': u.ip } });
+    return ((await r.json()) as any).data.items as any[];
+  };
+  const seqGapFree = async (g: string) => {
+    const seqs = (await all('SELECT seq FROM changes WHERE group_id = ? ORDER BY seq', g)).map((r) => r.seq as number);
+    expect(seqs).toEqual(seqs.map((_, i) => seqs[0] + i));
+    expect((await one('SELECT next_seq FROM groups WHERE group_id = ?', g)).next_seq).toBe(seqs[seqs.length - 1] + 1);
+  };
+
+  it('rejection emits a request doc through the feed; approval does not', async () => {
+    const { g, alice, bob, requestId, id } = await filed('p1');
+    expect(await signals(g, requestId)).toHaveLength(0);
+    expect((await respond(alice, requestId, false)).data.status).toBe('rejected');
+    expect(await signals(g, requestId)).toHaveLength(1);
+    const doc = (await feedItems(bob, g)).find((i) => i.entityType === 'request');
+    expect(doc.doc).toMatchObject({ requestId, kind: 'EXPENSE_CREATE', expenseId: id, status: 'rejected' });
+    await seqGapFree(g);
+
+    const ok = await filed('p2');
+    expect((await respond(ok.alice, ok.requestId, true)).data.status).toBe('approved');
+    expect(await signals(ok.g, ok.requestId)).toHaveLength(0);
+    expect((await feedItems(ok.bob, ok.g)).some((i) => i.entityType === 'request')).toBe(false);
+    await seqGapFree(ok.g);
+  });
+
+  it('cancel and expiry (sweep) emit it, once', async () => {
+    const c = await filed('p3');
+    expect((await call(c.bob, 'v2CancelRequest', { operationId: op(), requestId: c.requestId })).data.status).toBe('cancelled');
+    await call(c.bob, 'v2CancelRequest', { operationId: op(), requestId: c.requestId });
+    expect(await signals(c.g, c.requestId)).toHaveLength(1);
+    await seqGapFree(c.g);
+
+    const e = await filed('p4');
+    await env.DB.prepare('UPDATE change_requests SET expires_at = ? WHERE request_id = ?').bind(Date.now() - 1, e.requestId).run();
+    await sweepRequests(env as any, Date.now());
+    expect((await one('SELECT status FROM change_requests WHERE request_id = ?', e.requestId)).status).toBe('expired');
+    expect(await signals(e.g, e.requestId)).toHaveLength(1);
+    expect((await feedItems(e.bob, e.g)).find((i) => i.entityType === 'request').doc.status).toBe('expired');
+    await seqGapFree(e.g);
+  });
+
+  it('the receiver leaving cancels the request and signals the requester', async () => {
+    const t = await trip();
+    const r = await call(t.bob, 'v2CreateExpense', { operationId: op(), groupId: t.g, expense: { ...repay('p5'), explicitParticipantIds: ['pC'] } });
+    expect(r.code).toBe('APPROVAL_REQUIRED');
+    const requestId = r.details.requestId as string;
+    expect((await call(t.carol, 'v2LeaveGroup', { operationId: op(), groupId: t.g })).status).toBe(200);
+    expect((await one('SELECT status FROM change_requests WHERE request_id = ?', requestId)).status).toBe('cancelled');
+    expect(await signals(t.g, requestId)).toHaveLength(1);
+    expect((await feedItems(t.bob, t.g)).find((i) => i.entityType === 'request').doc).toMatchObject({ requestId, status: 'cancelled', expenseId: 'p5' });
+    await seqGapFree(t.g);
+  });
+});
+
 describe('account deletion', () => {
   it('is blocked by an open balance; at zero it purges identity and leaves a former member', async () => {
     const { g, alice, bob } = await owing();
