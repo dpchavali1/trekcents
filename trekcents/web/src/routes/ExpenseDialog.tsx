@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useDialog } from '../components/useDialog';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
-import { BUILT_IN_CATEGORIES, type Category } from '../../../src/domain/categories';
+import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY, type Category } from '../../../src/domain/categories';
 import type { ExpenseDoc } from '../../../src/domain/schema';
 import { conversionPreview, emptyEntry, entryErrorMessage, entryFromExpense, lateInSplit, paidCurrencyOf, preJoinKey, validateEntry, type EntryContext, type EntryState } from '../../../src/features/expenses/entryForm';
 import { formatMoney } from '../../../src/domain/money';
@@ -30,16 +30,18 @@ const SERVER_MESSAGES: Record<string, string> = {
   PENDING_REQUESTS: 'A request is already open for this person.',
   APPROVAL_REQUIRED: 'This group needs everyone affected to agree first.',
   OWNER_MUST_TRANSFER: 'Transfer ownership to someone else first.',
-  REQUEST_CLOSED: 'That request was already answered or has closed.',
+  REQUEST_CLOSED: 'That request is no longer active.',
   NOT_ELIGIBLE: 'You cannot do this right now.',
 };
+/** What to say when the server filed a request instead of saving: nothing is recorded until the receiver (or everyone affected) agrees. */
+export const awaitingMessage = (receiver?: string) => receiver ? t('Waiting for {0} to confirm. It is not recorded yet.', [receiver]) : t('Waiting for confirmation. It is not recorded yet.');
 export const serverMessage = (e: unknown) => t(SERVER_MESSAGES[(e as ApiError | null)?.code ?? ''] ?? 'Could not save. Check your connection and try again.');
 
 type Conflict = { revision: number; doc: ExpenseDoc };
 
 /** Add (expense === null) or edit. "Saved" is only claimed after the server acknowledges. */
 export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, onCancel }: {
-  groupId: string; snap: GroupSnapshot; uid: string; expense: ExpenseDoc | null; canDelete: boolean; onDone: (msg: string) => void; onCancel: () => void;
+  groupId: string; snap: GroupSnapshot; uid: string; expense: ExpenseDoc | null; canDelete: boolean; onDone: (msg: string, requestId?: string) => void; onCancel: () => void;
 }) {
   const g = snap.group!;
   const categories: Category[] = useMemo(() => [
@@ -49,6 +51,8 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const ctx: EntryContext = useMemo(() => ({ groupId, currencyCode: g.groupCurrencyCode, accountingStartDate: g.accountingStartDate, participants: snap.participants, categories }), [groupId, g, snap.participants, categories]);
   const mine = snap.participants.find((p) => p.claimedByUid === uid)?.participantId ?? null;
 
+  const isPayment = expense?.categoryId === SETTLEMENT_CATEGORY;
+  const receiverName = isPayment ? snap.participants.find((p) => p.participantId === expense?.explicitParticipantIds?.[0])?.displayName : undefined;
   const [form, setForm] = useState<EntryState>(() => expense ? entryFromExpense(expense as never, ctx) : emptyEntry(todayIn(g.accountingTimeZone), mine));
   const [revision, setRevision] = useState(expense?.revision ?? 0);
   const [errors, setErrors] = useState<string[]>([]);
@@ -94,13 +98,17 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
     try { await fn(op.current); op.current = null; after?.(); onDone(done); }
     catch (e) {
       const err = e as ApiError;
+      if (err?.code === 'APPROVAL_REQUIRED' && err.requestId) {
+        // The server already filed the request: it is not saved, and sending it again would only find the same one.
+        op.current = null; onDone(awaitingMessage(receiverName), err.requestId); return;
+      }
       if (err?.code === 'APPROVAL_REQUIRED' && expense) {
         // The group asks everyone affected first: send the same change as a request instead.
         try {
           const sent = await (pendingChange.current ?? (() => Promise.reject(e)))() as { requestId?: string } | null;
           // The expense does not name this receipt yet: keep the bytes until the approved request does.
           if (photo && sent?.requestId) holdForApproval({ groupId, expenseId: expense.expenseId, receiptId: photo.receiptId, requestId: sent.requestId, processed: photo.processed });
-          op.current = null; onDone(t('Sent for approval. Everyone affected will be asked.')); }
+          op.current = null; onDone(isPayment ? awaitingMessage(receiverName) : t('Sent for approval. Everyone affected will be asked.'), sent?.requestId); }
         catch (e2) { setFailure(serverMessage(e2)); }
         finally { setBusy(false); }
         return;

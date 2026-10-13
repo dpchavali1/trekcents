@@ -11,11 +11,11 @@ import { useSession } from '../auth/session';
 import { buildDashboard, filterExpenses, liveExpenses, NO_FILTERS, visibleRange, type Filters } from '../groups/dashboard';
 import { myRole } from '../groups/api';
 import { createExpense, deleteExpense, restoreExpense } from '../groups/mutations';
-import { requestExpenseChange } from '../groups/membership';
+import { listRequests, requestExpenseChange } from '../groups/membership';
 import { newId } from '../groups/api';
 import { getStore } from '../groups/store';
 import { RECEIPT_UPLOADED } from '../receipts/upload';
-import { ExpenseDialog, serverMessage } from './ExpenseDialog';
+import { ExpenseDialog, awaitingMessage, serverMessage } from './ExpenseDialog';
 import { Members } from './Members';
 import { ExportPanel } from './ExportPanel';
 import { PhotoViewer, ReceiptStatus } from '../receipts/ReceiptStatus';
@@ -90,10 +90,37 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const [repayError, setRepayError] = useState<string | null>(null);
   const [deletingPayment, setDeletingPayment] = useState<ExpenseDoc | null>(null);
   useEffect(() => { void myRole(groupId).then(setRole, () => undefined); }, [groupId]);
-  const finish = (msg: string) => { setEditing(null); setNotice(msg); void store.sync().catch(() => undefined); };
+  // Requests the server filed instead of saving (a payment the receiver has to confirm). Nothing is recorded until they resolve.
+  const [awaiting, setAwaiting] = useState<string[]>([]);
+  const finish = (msg: string, requestId?: string) => {
+    setEditing(null); setNotice(msg); void store.sync().catch(() => undefined);
+    if (requestId) setAwaiting((a) => a.includes(requestId) ? a : [...a, requestId]);
+  };
+  useEffect(() => {
+    if (awaiting.length === 0) return;
+    let live = true;
+    const check = async () => {
+      try {
+        const { requests } = await listRequests(groupId);
+        const done = awaiting.map((id) => requests.find((r) => r.requestId === id)).filter((r) => !r || r.status !== 'pending');
+        if (!live || done.length === 0) return;
+        const gone = new Set(awaiting.filter((id) => { const r = requests.find((x) => x.requestId === id); return !r || r.status !== 'pending'; }));
+        setAwaiting((a) => a.filter((id) => !gone.has(id)));
+        const last = done[done.length - 1];
+        setNotice(last?.status === 'approved' ? t('Confirmed. Balances are updated.') : last?.status === 'rejected' ? t('The payment was declined. Nothing was recorded.') : t('That request is no longer active.'));
+        void store.sync().catch(() => undefined);
+      } catch { /* try again next tick */ }
+    };
+    const timer = setInterval(() => void check(), 10_000);
+    return () => { live = false; clearInterval(timer); };
+  }, [awaiting, groupId, store]);
   const restore = async (e: ExpenseDoc) => {
     setRestoreError(null);
-    try { await restoreExpense(newId(), groupId, e.expenseId, e.revision); finish(t('Restored')); } catch (err) { setRestoreError(serverMessage(err)); }
+    try { await restoreExpense(newId(), groupId, e.expenseId, e.revision); finish(t('Restored')); } catch (err) {
+      const { code, requestId } = (err ?? {}) as { code?: string; requestId?: string };
+      if (code === 'APPROVAL_REQUIRED' && requestId) finish(awaitingMessage(e.categoryId === SETTLEMENT_CATEGORY ? names.get(e.explicitParticipantIds?.[0] ?? '') : undefined), requestId);
+      else setRestoreError(serverMessage(err));
+    }
   };
 
   const recordPayment = async (currency: string, name: (id: string) => string, money: (n: number) => string) => {
@@ -106,7 +133,12 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
       } as never);
       setRepaying(null);
       finish(t('Recorded: {0} paid {1} {2}.', [name(x.fromParticipantId), name(x.toParticipantId), money(x.amountMinor)]));
-    } catch (e) { setRepayError(serverMessage(e)); } finally { setRepayBusy(false); }
+    } catch (e) {
+      const { code, requestId } = (e ?? {}) as { code?: string; requestId?: string };
+      // Not saved: the receiver has to confirm. Close the sheet (a second press would only find the same request).
+      if (code === 'APPROVAL_REQUIRED' && requestId) { setRepaying(null); finish(awaitingMessage(name(x.toParticipantId)), requestId); }
+      else setRepayError(serverMessage(e));
+    } finally { setRepayBusy(false); }
   };
   const removePayment = async () => {
     if (!deletingPayment) return;
@@ -117,7 +149,11 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
       finish(t('Deleted'));
     } catch (e) {
       if ((e as { code?: string })?.code === 'APPROVAL_REQUIRED') {
-        try { await requestExpenseChange(groupId, 'delete', deletingPayment.expenseId, deletingPayment.revision); setDeletingPayment(null); finish(t('Sent for approval. Everyone affected will be asked.')); }
+        try {
+          const sent = await requestExpenseChange(groupId, 'delete', deletingPayment.expenseId, deletingPayment.revision) as { requestId?: string } | null;
+          const to = names.get(deletingPayment.explicitParticipantIds?.[0] ?? '');
+          setDeletingPayment(null); finish(to ? t('Waiting for {0} to confirm removing this payment.', [to]) : t('Sent for approval. Everyone affected will be asked.'), sent?.requestId);
+        }
         catch (e2) { setRepayError(serverMessage(e2)); }
       } else setRepayError(serverMessage(e));
     } finally { setRepayBusy(false); }

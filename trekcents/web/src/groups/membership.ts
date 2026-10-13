@@ -13,9 +13,9 @@ export interface MembershipPreview {
   candidates: { participantId: string; displayName: string; hasAccount: boolean }[];
 }
 export interface RequestView {
-  requestId: string; groupId: string; kind: RequestKind; subjectId: string; requestedBy: string; status: RequestStatus;
+  requestId: string; groupId: string; kind: RequestKind | 'EXPENSE_CREATE' | 'EXPENSE_RESTORE'; subjectId: string; requestedBy: string; status: RequestStatus;
   createdAt: number; expiresAt: number; resolvedAt: number | null;
-  payload: { mode?: string; participantId?: string; method?: ResolutionMethod; entries?: AdjustmentEntry[]; names?: Record<string, string>; balanceMinor?: number; currencyCode?: string; expense?: { receiptId?: string }; successorUid?: string; successorName?: string | null; review?: ReviewPayload; summary?: { description: string; amountMinor: number; expenseDate: string } };
+  payload: { mode?: string; participantId?: string; method?: ResolutionMethod; entries?: AdjustmentEntry[]; names?: Record<string, string>; balanceMinor?: number; currencyCode?: string; expense?: { receiptId?: string }; successorUid?: string; successorName?: string | null; review?: ReviewPayload; summary?: { description: string; amountMinor: number; expenseDate: string }; expenseId?: string; expectedRevision?: number; bound?: unknown; threshold?: string };
   votes: { uid: string; vote: 'approve' | 'reject' | null }[];
 }
 export interface RequestList { approvalRequired: boolean; requests: RequestView[] }

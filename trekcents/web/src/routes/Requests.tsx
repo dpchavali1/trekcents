@@ -4,6 +4,7 @@ import { cancelRequest, claimOwnership, listRequests, needsMyVote, rememberVotes
 import { t } from '../i18n';
 import { reviewLines } from '../../../src/domain/requestReview';
 import { settleHeldReceipts } from '../receipts/upload';
+import type { ApiError } from '../auth/api';
 import { serverMessage } from './ExpenseDialog';
 
 const STATUS: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled', expired: 'Expired', stale: 'No longer applies' };
@@ -21,6 +22,8 @@ export function describe(r: RequestView, nameOf: (uid: string) => string, curren
     case 'OWNER_TAKEOVER': return t('{0} asks to become the owner.', [p.successorName ?? nameOf(r.subjectId)]);
     case 'EXPENSE_DELETE': return t('Delete expense: {0} ({1}).', [p.summary?.description ?? '', p.summary ? formatMoney(p.summary.amountMinor, p.currencyCode ?? currency) : '']);
     case 'PARTICIPANT_CHANGE': return t('Change when {0} shares costs.', [p.summary?.description ?? '']);
+    case 'EXPENSE_CREATE': return t('Confirm payment: {0} ({1}).', [p.summary?.description ?? '', p.summary ? formatMoney(p.summary.amountMinor, p.currencyCode ?? currency) : '']);
+    case 'EXPENSE_RESTORE': return t('Restore expense: {0} ({1}).', [p.summary?.description ?? '', p.summary ? formatMoney(p.summary.amountMinor, p.currencyCode ?? currency) : '']);
     default: return t('Change expense: {0} ({1}).', [p.summary?.description ?? '', p.summary ? formatMoney(p.summary.amountMinor, p.currencyCode ?? currency) : '']);
   }
 }
@@ -46,7 +49,10 @@ export function Requests({ groupId, uid, currency, nameOf, isOwner, refreshKey, 
   async function act(fn: () => Promise<unknown>, done: string) {
     if (busy) return;
     setBusy(true); setError(null); setNotice(null);
-    try { await fn(); setNotice(done); onChanged(); } catch (e) { setError(serverMessage(e)); } finally { setBusy(false); await load(); }
+    try { await fn(); setNotice(done); onChanged(); } catch (e) {
+      // Answered, cancelled, expired or stale: not an error, just nothing left to do. The list below reloads.
+      if ((e as ApiError | null)?.code === 'REQUEST_CLOSED') { setNotice(t('That request is no longer active.')); onChanged(); } else setError(serverMessage(e));
+    } finally { setBusy(false); await load(); }
   }
   if (!list) return null;
   const mine = needsMyVote(list.requests, uid);

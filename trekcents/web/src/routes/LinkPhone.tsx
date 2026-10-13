@@ -4,6 +4,7 @@ import { Link, Navigate } from 'react-router';
 import { linkPhone, type ApiError } from '../auth/api';
 import { useSession } from '../auth/session';
 import { pendingInvite } from '../groups/api';
+import { formatMoney } from '../../../src/domain/money';
 import { t, useLanguage } from '../i18n';
 
 export function LinkPhone() {
@@ -22,8 +23,11 @@ export function LinkPhone() {
     ev.preventDefault();
     setBusy(true); setError(null);
     try { await linkPhone(code); await refresh(); setDone(true); } catch (e) {
-      const { status, code: c } = e as ApiError;
-      setError(c === 'ALREADY_LINKED' ? t('This phone is already linked to a web account.')
+      const { status, code: c, balanceMinor, currencyCode } = e as ApiError;
+      // Without the group's currency the amount is shown bare (two decimals) rather than with a guessed symbol.
+      const amount = (minor: number) => currencyCode ? formatMoney(Math.abs(minor), currencyCode) : formatMoney(Math.abs(minor), 'USD').replace(/^USD /, '');
+      setError(c === 'BALANCE_NOT_ZERO' ? (balanceMinor === undefined ? t('Settle your balance in the shared group first, then link again. Your code was not used.') : t('Settle the balance ({0}) in the shared group first, then link again. Your code was not used.', [amount(balanceMinor)]))
+        : c === 'ALREADY_LINKED' ? t('This phone is already linked to a web account.')
         : status === 429 ? t('Too many tries. Wait a while and try again.')
         : t('That code has expired or was already used. Get a new one on your phone.'));
     } finally { setBusy(false); }
