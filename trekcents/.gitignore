@@ -37,7 +37,10 @@ yarn-error.*
 *.tsbuildinfo
 
 # generated native folders
-/ios
+/ios/Pods
+/ios/build
+/ios/.xcode.env.local
+**/xcuserdata/
 /android
 
 # downloaded project archive - do not commit ZIP into source repository
