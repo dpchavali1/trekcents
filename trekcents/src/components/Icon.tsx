@@ -25,6 +25,14 @@ const ICONS = {
   tag: { paths: ['M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z'], dots: [[8, 8, 1.3, true]] },
   removed: { paths: ['M9 9l6 6', 'M15 9l-6 6'], dots: [[12, 12, 9]] },
   clock: { paths: ['M12 7v5l3 2'], dots: [[12, 12, 9]] },
+  search: { paths: ['M15.8 15.8l4.7 4.7'], dots: [[10.5, 10.5, 6.5]] },
+  play: { paths: ['M8 5.5v13l10.5-6.5z'] },
+  flag: { paths: ['M5 21V4', 'M5 4h12l-2.5 4 2.5 4H5'] },
+  receipt: { paths: ['M6 3h12v18l-3-2-3 2-3-2-3 2z', 'M9 8h6', 'M9 12h6'] },
+  balance: { paths: ['M12 4v16', 'M8 20h8', 'M5 8h14', 'M5 8l-2.5 6a2.5 2.5 0 0 0 5 0z', 'M19 8l-2.5 6a2.5 2.5 0 0 0 5 0z'] },
+  phone: { paths: ['M7.5 3h9a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M11 18h2'] },
+  lock: { paths: ['M6 11h12v9H6z', 'M8.5 11V8a3.5 3.5 0 0 1 7 0v3'] },
+  textSize: { paths: ['M3 18l5-12 5 12', 'M5 14h6', 'M15 18l3-7 3 7', 'M16.2 15.5h3.6'] },
 } satisfies Record<string, { paths?: readonly string[]; dots?: readonly Dot[] }>;
 
 export type IconName = keyof typeof ICONS;

@@ -193,6 +193,31 @@ export function helpFor(platform: HelpPlatform): HelpGroup[] {
   return HELP.map((g) => ({ ...g, entries: g.entries.filter((x) => x.on === 'both' || x.on === platform) })).filter((g) => g.entries.length > 0);
 }
 
+// Entries whose question or answer contains every word typed, in the reader's
+// language or in English (people often search the English word for a button).
+export function searchHelp(groups: HelpGroup[], lang: HelpLang, query: string): { group: HelpGroup; entry: HelpEntry }[] {
+  const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const hits: { group: HelpGroup; entry: HelpEntry }[] = [];
+  for (const group of groups) for (const entry of group.entries) {
+    const text = [entry.q[lang], entry.a[lang], entry.q.en, entry.a.en, group.title[lang]].join(' ').toLocaleLowerCase();
+    if (words.every((w) => text.includes(w))) hits.push({ group, entry });
+  }
+  return hits;
+}
+
+// Splits an answer into numbered steps, bullets and plain paragraphs so each
+// client can lay them out instead of showing one block of text.
+export type AnswerBlock = { kind: 'step'; n: string; text: string } | { kind: 'bullet' | 'para'; text: string };
+export function answerBlocks(answer: string): AnswerBlock[] {
+  return answer.split('\n').map((l) => l.trim()).filter(Boolean).map((line): AnswerBlock => {
+    const step = /^(\d+)\.\s+(.*)$/.exec(line);
+    if (step) return { kind: 'step', n: step[1], text: step[2] };
+    if (line.startsWith('• ')) return { kind: 'bullet', text: line.slice(2) };
+    return { kind: 'para', text: line };
+  });
+}
+
 // Narrated walkthroughs, shown at the top of Help. The files live in
 // assets/tutorials (app, bundled) and web/public/tutorials (web, served).
 export type HelpVideo = { id: string; title: L };

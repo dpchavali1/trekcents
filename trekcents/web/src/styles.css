@@ -182,3 +182,17 @@ th { color: var(--ink2); font-weight: 750; }
 .help-item { border-top: 1px solid var(--line); padding: 4px 0; }
 .help-item summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
 .help-item p { padding: 4px 0 12px; }
+.help-item summary .help-note { font-weight: 400; color: var(--ink2, inherit); opacity: .75; margin-left: 4px; }
+.help-steps, .help-bullets { margin: 4px 0 12px; padding-left: 1.4em; display: grid; gap: 6px; }
+.help-steps li::marker { color: var(--accent); font-weight: 800; }
+.help-bullets li::marker { color: var(--accent); }
+.help-search span { font-weight: 700; }
+.help-search input { min-height: 48px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; }
+.help-back { align-self: flex-start; }
+.help-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.help-chip { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.help-chip[aria-pressed="true"] { border: 2px solid var(--accent); background: var(--accent-soft); font-weight: 700; }
+.help-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.help-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 88px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; text-align: left; cursor: pointer; transition: transform .18s ease, border-color .18s ease; }
+.help-tile:hover { transform: translateY(-2px); border-color: var(--accent); }
+.help-tile-icon { font-size: 1.5rem; }
