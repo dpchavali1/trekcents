@@ -1,3 +1,13 @@
+# MoniSplit internal Android APK — rebuilt October 12, 2026 (security review fixes S01–S13)
+
+Built from `7deddba` (`main`), release APK, `EXPO_PUBLIC_API_URL=https://monisplit.com` (confirmed in the bundle; no staging string), debug-key signed. Command: `cd android && EXPO_PUBLIC_API_URL=https://monisplit.com ./gradlew :app:assembleRelease --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --rerun-tasks -x lint -x test`. SHA-256 `bb3e9de0b93e485e1e0746e437ebb9f653d26e9897b603510f7af644a0cdae79`, 91.9 MB. Installed with `adb install -r` on device R3GL70JYLRW and launched; flows not exercised yet.
+
+- Production Worker deployed from `7deddba` with `./scripts/deploy.sh production`: version `31a4c396-7d1d-4a16-9c39-365432daf225`, no migrations, smoke test ok. Worker 268, app 480, web 158 tests passed first. Report: `docs/SECURITY_REVIEW_2026-10-12.md`.
+- Repayments recorded by someone other than the receiver now return 412 `APPROVAL_REQUIRED` with a request id until the receiver confirms; restore and deleting a repayment can do the same. Rejected, cancelled, expired or stale requests send a `request` feed item that clears the app's parked copy.
+- Older APKs (e.g. the `56b39e6` build) keep working for sign-in, groups, normal expenses and sync (they ignore the new feed item), but repayments, restore, delete-repayment and account recovery with a balance will show errors or stale copies. Not tested on a device; testers should install this APK.
+- Not verified on a device: app-lock sheet hiding and privacy shield (S09), iOS share snapshot suppression (S10), deep links with query strings (vendored `decode-uri-component` in `vendor/`), the repayment confirm/reject flow between two accounts. Hindi/Telugu strings added by agents need a native check.
+- Open: Google sign-in start cap (600/hour overall) can be drained to block sign-ins; per-account mutation budgets; the `NativeDatabase.prepareAsync` NPE below is still unexplained; `preview_urls` is not set in the Wrangler config.
+
 # MoniSplit internal Android APK — rebuilt October 12, 2026 (Share to MoniSplit)
 
 Built from `56b39e6` (`main`), release APK with the JS bundle embedded, `EXPO_PUBLIC_API_URL=https://monisplit.com`, debug-key signed (not Play-uploadable). SHA-256 `c93d7a75e40c50b6055115af2ce315bd5d6bcf01014be84daf59d75f52234e88`
