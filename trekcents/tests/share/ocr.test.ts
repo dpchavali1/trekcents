@@ -1,4 +1,4 @@
-import { recognizeImageText, type TextRecognizer } from '../../src/share/ocr';
+import { recognizeImageText, repairOcrText, type TextRecognizer } from '../../src/share/ocr';
 import { MAX_SHARED_TEXT, parseSharedText } from '../../src/share/parser';
 import { findLikelyDuplicate } from '../../src/share/duplicate';
 
@@ -80,6 +80,30 @@ describe('OCR text through the shared parser', () => {
     const exp = (cur: string) => ({ expense: { originalCurrencyCode: cur, originalAmountMinor: 3144, description: 'Royal Tea One', expenseDate: '2026-10-11' }, deleted: false });
     expect(findLikelyDuplicate(c, [exp('INR')], '2026-10-12')).toBeNull();
     expect(findLikelyDuplicate(c, [exp('USD')], '2026-10-12')).not.toBeNull();
+  });
+});
+
+describe('OCR misread repair (strings captured from Apple Vision on the iPhone simulator)', () => {
+  const viaOcr = async (lines: string[]) => {
+    const r = await recognizeImageText({ recognizeLines: async () => lines }, 'u');
+    if (!r.ok) throw new Error('ocr failed');
+    return parseSharedText(r.text, 'x', 0, { sourceKind: 'IMAGE' });
+  };
+  test('slash read as a pipe still gives the date', async () => {
+    const c = await viaOcr(['Citi Alerts', 'A $45.00 transaction was made at UBER', 'on card ending in 1234', 'on 10/12|2026']);
+    expect(c.transactionDate).toBe('2026-10-12');
+  });
+  test('rupee sign read as R on a UPI screen gives an INR amount', async () => {
+    const c = await viaOcr(['Payment Successful', 'Paid to Swiggy', 'R1,850.00', '12 Oct 2026, 10:42 AM']);
+    expect([c.amountText, c.currencyCode, c.merchant]).toEqual(['1850.00', 'INR', 'Swiggy']);
+  });
+  test('"R" is left alone for rand and when there is no Indian cue', () => {
+    expect(repairOcrText('Total R1,850.00 ZAR')).toBe('Total R1,850.00 ZAR');
+    expect(repairOcrText('Pick n Pay\nR45.00')).toBe('Pick n Pay\nR45.00');
+    expect(repairOcrText('Paid to Shop\nR45.00')).toBe('Paid to Shop\n₹45.00');
+  });
+  test('words that merely start with R are untouched', () => {
+    expect(repairOcrText('UPI Ref 1234\nRent 500')).toBe('UPI Ref 1234\nRent 500');
   });
 });
 

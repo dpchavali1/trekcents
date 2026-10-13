@@ -28,6 +28,22 @@ export interface TextRecognizer {
 
 export const OCR_TIMEOUT_MS = 10_000;
 
+// Cues that the screen is an Indian payment, so a leading "R" before an amount is a misread rupee sign
+// and not South African rand.
+const INDIAN_CONTEXT = /\b(?:UPI|PhonePe|Paytm|Google Pay|GPay|BHIM|HDFC|ICICI|SBI|Axis|Kotak|Rs\.?|INR|paid to|(?:payment|transaction) successful)\b|₹/i;
+const RAND_CONTEXT = /\b(?:ZAR|rand|South Africa)\b/i;
+
+/**
+ * Fixes the two common recognizer misreads that stop a parse: a slash read as a pipe or backslash
+ * between date digits ("10/12|2026"), and the rupee sign read as "R" ("R1,850.00"). Applied to OCR
+ * output only, never to text the user typed or shared.
+ */
+export function repairOcrText(text: string): string {
+  let out = text.replace(/(?<=\d)[|\\](?=\d)/g, '/');
+  if (INDIAN_CONTEXT.test(out) && !RAND_CONTEXT.test(out)) out = out.replace(/(?<![A-Za-z0-9])R\s?(?=\d[\d,]*(?:\.\d{1,2})?(?![\d]))/g, '₹');
+  return out;
+}
+
 export type OcrResult =
   | { ok: true; text: string }
   | { ok: false; reason: 'EMPTY' | 'TIMEOUT' | 'ERROR' | 'UNAVAILABLE' };
@@ -45,9 +61,11 @@ export async function recognizeImageText(
   try {
     const out = await Promise.race([recognizer.recognizeLines(imageUri), timeout]);
     if (out === 'TIMEOUT') return { ok: false, reason: 'TIMEOUT' };
-    const text = (Array.isArray(out) ? out : [])
-      .filter((l): l is string => typeof l === 'string')
-      .join('\n')
+    const text = repairOcrText(
+      (Array.isArray(out) ? out : [])
+        .filter((l): l is string => typeof l === 'string')
+        .join('\n'),
+    )
       .slice(0, MAX_SHARED_TEXT)
       .trim();
     return text ? { ok: true, text } : { ok: false, reason: 'EMPTY' };
