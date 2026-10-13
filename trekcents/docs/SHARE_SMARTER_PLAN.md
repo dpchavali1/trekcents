@@ -47,3 +47,13 @@ iOS Vision OCR in `modules/monisplit-share`; multi-transaction segmentation; rec
 ## Risks
 - Bank patterns are written from public message formats, not real samples. Collect real, redacted samples into `tests/share/fixtures` before trusting them.
 - One-tap Add must reuse EntryCard's validation/save code; a second save path would drift.
+
+## Pending (as of 2026-10-12, after commit 048bfff, pushed)
+1. Device build and test: iOS Vision OCR and the localized Share Extension (Swift never compiled; checklist in SHARE_TO_MONISPLIT_TESTING.md), one-tap card, alternative-amount chips, several-expenses list.
+2. Native review of machine-written hi/te strings (about 24 new keys in src/i18n/resources.json plus the extension's strings.js).
+3. Help text: re-read "share-several" in src/help/content.ts against the final several-expenses behaviour; iOS image-reading wording.
+4. Real samples: no genuine PhonePe/GPay/Paytm wording yet. Add redacted real messages to tests/share/fixtures/bank-messages.json. Check source licences before the repo goes public.
+5. 3 known parser failures in tests/share/bankFixtures.test.ts (kotak-02, capital-one-02, fab-uae-03).
+6. Product decision: "Record as refund" (needs a refund/negative-expense model).
+7. Vision reads English only; Hindi/Telugu text in screenshots is not recognised.
+8. scripts/deploy.sh line 22: production passes no --env, so Wrangler warns; `WRANGLER_ENV=(--env "")` should silence it (untested).
