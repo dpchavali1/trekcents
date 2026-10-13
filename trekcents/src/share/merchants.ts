@@ -43,7 +43,8 @@ const titleCase = (s: string) =>
       const lower = w.toLowerCase();
       if (i > 0 && SMALL.has(lower)) return lower;
       if (/^[A-Z0-9&.]{2,4}$/.test(w) && /\d|\./.test(w)) return w;
-      return lower.replace(/(^|['-])([a-z])/g, (_, p: string, c: string) => p + c.toUpperCase());
+      // "O'Brien" keeps its second capital; "Joe's" must not become "Joe'S".
+      return lower.replace(/(^|-|(?<=^[a-z]'))([a-z])/g, (_, p: string, c: string) => p + c.toUpperCase());
     })
     .join(' ');
 

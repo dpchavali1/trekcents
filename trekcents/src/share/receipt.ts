@@ -1,0 +1,89 @@
+// Receipt mode: a photographed or pasted till receipt lists many amounts (items, subtotal, tax, tip).
+// The expense is the Total line; the merchant is the store header at the top. Pure and text-only.
+import { isCurrencyCode } from '../domain/currencies';
+import { cleanAmount, ISO_CODES } from './amounts';
+
+// Lines that are the amount to pay. "Total savings", "total tendered" and similar are not.
+const NOT_TOTAL = /\b(?:savings?|saved|discount|tendered|items?|qty|quantity|points?|tax|tip|rewards?|cashback)\b/i;
+const GRAND = /^(?:grand\s+total|total(?:\s+(?:amount|due|paid|sale|charge|usd|inr|eur|gbp))?|order\s+total|amount\s+(?:due|paid)|total\s+due|balance\s+due|amount\s+to\s+pay)\b/i;
+// Balance due on a receipt is the total only if it is not the tail of a card/account statement.
+const SOFT = /^(?:amount\s+due|balance\s+due|total\s+due)\b/i;
+const CUES = [/\bsub\s?-?total\b/i, /\b(?:sales\s+)?tax\b|\bvat\b|\bgst\b/i, /\b(?:tip|gratuity)\b/i, /\bchange(?:\s+due)?\b/i, /\bthank\s+you\b/i, /\b(?:cashier|server|items?\s+sold|receipt|invoice|order\s*#|table)\b/i];
+
+const MONEY_TOKEN = /(?<![\w.])[0-9][0-9,]*(?:\.\d{1,3})?(?![\w])/g;
+
+function lastMoney(line: string): string | null {
+  const found = line.match(MONEY_TOKEN) ?? [];
+  for (let i = found.length - 1; i >= 0; i--) {
+    const v = cleanAmount(found[i]);
+    if (v) return v;
+  }
+  return null;
+}
+
+const totalLine = (l: string) => GRAND.test(l) && !(NOT_TOTAL.test(l.replace(GRAND, '')) || /^total\s+(?:savings?|saved)/i.test(l));
+
+export function looksLikeReceipt(lines: readonly string[]): boolean {
+  if (lines.length < 4) return false;
+  const body = lines.join('\n');
+  const hasTotal = lines.some((l) => totalLine(l) && lastMoney(l) !== null);
+  if (!hasTotal) return false;
+  const cues = CUES.filter((c) => c.test(body)).length;
+  // "Balance due" alone could be a statement; it needs a stronger receipt signal.
+  const onlySoft = lines.filter((l) => totalLine(l) && lastMoney(l) !== null).every((l) => SOFT.test(l));
+  return cues >= (onlySoft ? 2 : 1);
+}
+
+export function receiptTotal(lines: readonly string[]): string | null {
+  const totals = lines.filter((l) => totalLine(l));
+  const pick = (list: string[]) => {
+    for (const l of list) {
+      const v = lastMoney(l);
+      if (v !== null && Number(v) > 0) return v;
+    }
+    return null;
+  };
+  return pick(totals.filter((l) => !SOFT.test(l))) ?? pick(totals);
+}
+
+const SYM: Record<string, string> = { '₹': 'INR', '€': 'EUR', '£': 'GBP' };
+// The currency a receipt is printed in: the most frequent symbol or code on it. "$" alone is not assumed
+// here; the caller marks it as assumed, same as everywhere else.
+export function receiptCurrency(text: string): { code: string; assumed: boolean } | null {
+  const counts = new Map<string, number>();
+  const bump = (k: string) => counts.set(k, (counts.get(k) ?? 0) + 1);
+  for (const m of text.matchAll(new RegExp(`\\b(${ISO_CODES.join('|')})\\b|([₹€£])|\\bRs\\.?(?=\\s*\\d)|(\\$)`, 'gi'))) {
+    if (m[1]) bump(m[1].toUpperCase());
+    else if (m[2]) bump(SYM[m[2]]);
+    else if (m[3]) bump('$');
+    else bump('INR');
+  }
+  const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  const top = ranked[0]?.[0];
+  if (!top) return null;
+  if (top === '$') return { code: 'USD', assumed: true };
+  return isCurrencyCode(top) ? { code: top, assumed: false } : null;
+}
+
+const NOT_HEADER = [
+  /\b(?:street|st\.?|avenue|ave\.?|road|rd\.?|boulevard|blvd\.?|drive|dr\.?|lane|ln\.?|highway|hwy\.?|suite|ste\.?|floor|plaza|nagar|marg|sector)\b.*\d|\d.*\b(?:street|st\.?|avenue|ave\.?|road|rd\.?|boulevard|blvd\.?|drive|dr\.?|lane|ln\.?|highway|hwy\.?|suite|ste\.?|nagar|marg|sector)\b/i,
+  /\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}|\+\d[\d\s-]{8,}/, // phone
+  /\b[A-Z]{2}\s+\d{5}(?:-\d{4})?\b|\b\d{6}\b/, // US ZIP / Indian PIN
+  /www\.|https?:|\.com\b|@/i,
+  /^(?:tel|ph|phone|fax|gstin|gst|vat|tax id|store|reg|cin|order|table|server|cashier|check|guest|receipt|invoice|bill|date|time|welcome|thank|customer|copy)\b/i,
+  /\d{1,2}:\d{2}/, // times
+  /\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4}/, // numeric dates
+  /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b/i,
+  /^[\W\d]/, // starts with a digit or symbol
+  /^[\W_]*$/,
+];
+
+// The store name: the first of the top few lines that is not an address, phone, date or label.
+export function receiptMerchantLine(lines: readonly string[]): string | undefined {
+  for (const l of lines.slice(0, 7)) {
+    if (!/[A-Za-zऀ-෿]{2}/.test(l) || l.length > 50) continue;
+    if (NOT_HEADER.some((r) => r.test(l))) continue;
+    return l;
+  }
+  return undefined;
+}

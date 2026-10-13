@@ -1,6 +1,7 @@
 import { parseAmountToMinor } from '../domain/money';
 import { chooseAmount, type AmountChoice } from './amounts';
 import { normalizeMerchant } from './merchants';
+import { looksLikeReceipt, receiptCurrency, receiptMerchantLine, receiptTotal } from './receipt';
 import { dateOrderHint, detectProfile, type ShareProfile } from './profiles';
 
 export type ShareConfidence = 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
@@ -15,6 +16,7 @@ export interface SharedExpenseCandidate {
   currencyCode?: string;
   amountAlternatives?: AmountChoice[]; // other plausible amounts when the choice was close; the user can switch
   kind?: ShareTransactionKind; // what sort of transaction, when it is not a plain purchase
+  isReceipt?: boolean; // looks like a till receipt: the amount is its Total line and line items are not split
   currencyAssumed?: boolean; // a bare "$" was read as USD; the user must confirm the currency before adding
   merchant?: string;
   descriptionSuggestion?: string;
@@ -141,7 +143,7 @@ function dateOf(text: string, hint: { dayFirst: boolean; confidence: 'HIGH' | 'M
 
 // Line-aware merchant rules for multi-line screens (OCR of receipts and card detail views).
 const AMOUNT_LINE = /^(?:[A-Z]{3}\s*)?(?:Rs\.?\s*)?[$₹€£]?\s*[0-9][0-9,]*(?:\.\d{1,3})?$/i;
-const NOT_MERCHANT = [
+export const NOT_MERCHANT = [
   /^(?:pending|posted|completed|successful|transaction successful|success|processing|paid|debited|credited|details?|transaction details?)$/i,
   /\d{1,2}:\d{2}/, // times
   /\b(?:card|account|a\/c|acct|utr|ref(?:erence)?|txn|transaction id|statement|purchased|paid (?:by|from)|debited from|bank|upi)\b/i,
@@ -149,7 +151,7 @@ const NOT_MERCHANT = [
   /^[\d\s\-*.]+$/,
 ];
 
-const cleanMerchant = (value: string): string | undefined => {
+export const cleanMerchant = (value: string): string | undefined => {
   const v = value
     .replace(/\bx{2,}\s*\d*/gi, '')
     .replace(/\d{4,}/g, '') // last-4, UTR and reference numbers never become text
@@ -185,7 +187,10 @@ export function parseSharedText(
   const text = normalize(capped).slice(0, MAX_SHARED_TEXT);
   const lines = capped.split(/\r?\n/).map(normalize).filter(Boolean);
   const kind: ShareSourceKind = opts.sourceKind ?? (/^https?:\/\//i.test(text) ? 'URL' : 'TEXT');
-  const reject = rejected(text);
+  const isReceipt = looksLikeReceipt(lines);
+  let reject = rejected(text);
+  // "Refunds within 30 days" and "credit card" are ordinary receipt boilerplate.
+  if (isReceipt && (reject === 'REVERSAL' || reject === 'NON_EXPENSE')) reject = undefined;
   if (reject) {
     return {
       candidateId,
@@ -196,14 +201,20 @@ export function parseSharedText(
     };
   }
 
-  const amount = chooseAmount(text);
+  const total = isReceipt ? receiptTotal(lines) : null;
+  const cur = total ? receiptCurrency(text) : null;
+  const amount: ReturnType<typeof chooseAmount> = total
+    ? { amountText: total, ...(cur && { currencyCode: cur.code }), ...(cur?.assumed && { assumed: true }), confidence: cur?.assumed ? 'LOW' : cur ? 'HIGH' : 'MEDIUM', alternatives: [] }
+    : chooseAmount(text);
   const profile = detectProfile(text);
   const lined = lines.length > 1 ? merchantFromLines(lines) : { confidence: 'NONE' as ShareConfidence };
-  const found = lined.merchant ? lined : merchantOf(text, profile);
+  const header = isReceipt ? receiptMerchantLine(lines) : undefined;
+  const headed = header ? cleanMerchant(header) : undefined;
+  const found = headed ? { merchant: headed, confidence: 'MEDIUM' as ShareConfidence } : lined.merchant ? lined : merchantOf(text, profile);
   const cleaned = found.merchant ? normalizeMerchant(found.merchant) : undefined;
   const merchant: { merchant?: string; confidence: ShareConfidence } = cleaned ? { merchant: cleaned, confidence: found.confidence } : { confidence: 'NONE' };
   const date = dateOf(text, dateOrderHint(profile, amount.currencyCode, amount.assumed));
-  const txKind = kindOf(text);
+  const txKind = isReceipt ? undefined : kindOf(text);
   const parsedMinor = amount.amountText && amount.currencyCode ? parseAmountToMinor(amount.amountText, amount.currencyCode) : null;
   const minor = parsedMinor?.ok ? parsedMinor.value : null;
   return {
@@ -215,6 +226,7 @@ export function parseSharedText(
     ...(amount.assumed && { currencyAssumed: true }),
     ...(amount.alternatives.length > 0 && { amountAlternatives: amount.alternatives }),
     ...(txKind && { kind: txKind }),
+    ...(isReceipt && total && { isReceipt: true }),
     ...(merchant.merchant && { merchant: merchant.merchant, descriptionSuggestion: merchant.merchant }),
     ...(date.transactionDate && { transactionDate: date.transactionDate }),
     confidence: {

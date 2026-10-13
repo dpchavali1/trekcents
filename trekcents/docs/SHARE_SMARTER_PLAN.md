@@ -1,6 +1,6 @@
 # Share-to-MoniSplit: smarter parsing and faster review
 
-Status (2026-10-12): A and B implemented and tested (519 jest tests, tsc and lint clean), uncommitted. C not started.
+Status (2026-10-12): A and B implemented and tested (519 jest tests, tsc and lint clean), uncommitted. C items 9 (multi-transaction) and 10 (receipt mode) implemented in pure TS + screen (uncommitted); iOS Vision OCR and extension localization are separate.
 Not yet verified on a device: the one-tap card and chips layout, and the hi/te strings added to resources.json (machine-written, need native review).
 Principle: still user-initiated Share only, all on-device, nothing is ever auto-added, raw shared text/OCR never stored.
 
@@ -37,6 +37,12 @@ Principle: still user-initiated Share only, all on-device, nothing is ever auto-
 
 ## Phase C (separate sessions, needs device builds)
 iOS Vision OCR in `modules/monisplit-share`; multi-transaction segmentation; receipt mode; extension localization (en/hi/te).
+
+### Phase C status: 9 and 10
+- `src/share/segment.ts` `segmentTransactions()`: splits multi-line text into per-transaction blocks (merchant above/beside the amount, or amount-first), carries date headers down, ignores Today/Yesterday and year-less dates (never guessed), drops credits (+amount), rejected/no-amount/balance-only blocks, caps at 15. A list only if >= 2 usable blocks with merchants; receipts and total/tax/tip breakdowns are never split. Works on plain text only (no line geometry used).
+- `ShareImportScreen`: "N expenses found", nothing ticked by default, per-row duplicate tier, one group for all, selected items go through the normal EntryCard one at a time ("Review expense 2 of 3"); closing a review offers skip / stop. No receipt image is attached in list mode. Only parsed candidates are held in state.
+- `src/share/receipt.ts` + `parser.ts`: receipt detection (Total-like line plus a cue such as subtotal/tax/tip/change/thank you, >= 4 lines), Total/Grand Total preferred, "Total savings/tendered/items" skipped, "Balance due" used only with 2+ cues and non-zero, merchant from the top header skipping address/phone/date/label lines, refund-policy boilerplate not treated as a reversal. `isReceipt` shows "Using the receipt total" and disables one-tap.
+- Not verified on a device; bank list layouts are written from common formats, collect real redacted samples.
 
 ## Risks
 - Bank patterns are written from public message formats, not real samples. Collect real, redacted samples into `tests/share/fixtures` before trusting them.

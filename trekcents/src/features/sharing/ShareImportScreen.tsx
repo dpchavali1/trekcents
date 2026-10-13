@@ -26,11 +26,13 @@ import { candidateFromImage, parseSharedText, type SharedExpenseCandidate } from
 import { isExpired } from '../../share/retention';
 import { MAX_SHARED_IMAGE_BYTES, sniffImageMime, validateSharedPayloads, type ShareFailure } from '../../share/sanitize';
 import { clearIncomingShare, clearShareState, MERCHANT_PRESELECT_AT, readMerchantGroup, readRecentGroup, writeMerchantGroup, writeRecentGroup } from '../../share/state';
+import { segmentTransactions } from '../../share/segment';
+import { MultiShareList } from './MultiShareList';
 import { ShareGroupPicker } from './ShareGroupPicker';
 import { useInboxShare } from './useInboxShare';
 
 type SharedInput =
-  | { kind: 'text'; candidate: SharedExpenseCandidate }
+  | { kind: 'text'; candidate: SharedExpenseCandidate; list: SharedExpenseCandidate[] | null }
   | { kind: 'image'; candidate: SharedExpenseCandidate; uri: string }
   | { kind: 'unsupported'; failure: ShareFailure };
 
@@ -45,7 +47,7 @@ const failureCopy = (failure: ShareFailure) =>
 function readSharedInput(payloads: Sharing.SharePayload[], candidateId: string, now: number): SharedInput {
   const v = validateSharedPayloads(payloads, [Paths.cache.uri, Paths.document.uri]);
   if (!v.ok) return { kind: 'unsupported', failure: v.failure };
-  if (v.kind === 'text') return { kind: 'text', candidate: parseSharedText(v.text, candidateId, now) };
+  if (v.kind === 'text') return { kind: 'text', candidate: parseSharedText(v.text, candidateId, now), list: segmentTransactions(v.text, candidateId, now) };
   return { kind: 'image', candidate: candidateFromImage(candidateId, now), uri: v.uri };
 }
 
@@ -102,6 +104,12 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(initialGroupId);
   const [recentGroupId, setRecentGroupId] = useState<string | null>(null);
   const [step, setStep] = useState<'pick' | 'duplicate' | 'review' | 'quick'>('pick');
+  // Several transactions found: which are ticked, which are done, and the one-at-a-time review order.
+  const [checked, setChecked] = useState<ReadonlySet<number>>(new Set());
+  const [added, setAdded] = useState<ReadonlySet<number>>(new Set());
+  const [queue, setQueue] = useState<number[] | null>(null);
+  const [qpos, setQpos] = useState(0);
+  const [skipPrompt, setSkipPrompt] = useState(false);
   const [altChoice, setAltChoice] = useState<AmountChoice | null>(null);
   const [merchantGroup, setMerchantGroup] = useState<{ groupId: string; count: number } | null>(null);
   const [attach, setAttach] = useState(true);
@@ -110,7 +118,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const [receiptProblem, setReceiptProblem] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   // OCR text is parsed into this candidate and dropped; the raw text is never kept in state.
-  const [ocr, setOcr] = useState<{ status: 'idle' | 'reading' | 'done'; candidate: SharedExpenseCandidate | null; failed: boolean }>({ status: 'idle', candidate: null, failed: false });
+  const [ocr, setOcr] = useState<{ status: 'idle' | 'reading' | 'done'; candidate: SharedExpenseCandidate | null; list: SharedExpenseCandidate[] | null; failed: boolean }>({ status: 'idle', candidate: null, list: null, failed: false });
   const receiptRef = useRef(receipt);
   useEffect(() => {
     receiptRef.current = receipt;
@@ -119,6 +127,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
 
   const candidate = input.kind === 'unsupported' ? null : ocr.candidate ?? input.candidate;
   const sourceKind = candidate?.sourceKind;
+  const list = input.kind === 'unsupported' ? null : ocr.list ?? (input.kind === 'text' ? input.list : null);
 
   useEffect(() => {
     if (input.kind === 'unsupported') {
@@ -165,7 +174,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
 
   // Where this merchant usually goes. Only a suggestion: it reorders the picker and, once seen
   // often enough, preselects a group the user can still change.
-  const merchantName = candidate?.merchant;
+  const merchantName = list ? undefined : candidate?.merchant;
   useEffect(() => {
     if (!app.uid || !merchantName) return;
     let live = true;
@@ -263,21 +272,22 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     if (input.kind !== 'image' || !receiptUri || ocrStarted.current) return;
     ocrStarted.current = true;
     const base = input.candidate;
-    setOcr({ status: 'reading', candidate: null, failed: false });
+    setOcr({ status: 'reading', candidate: null, list: null, failed: false });
     reportShareEvent('share_ocr_started', { sourceKind: 'IMAGE' });
     void recognizeImageText(nativeTextRecognizer, receiptUri).then((r) => {
       if (!mounted.current) return;
       if (!r.ok) {
         if (r.reason === 'EMPTY') reportShareEvent('share_ocr_empty', { sourceKind: 'IMAGE' });
         else reportShareEvent('share_ocr_failed', { sourceKind: 'IMAGE', failureCode: r.reason === 'TIMEOUT' ? 'OCR_TIMEOUT' : r.reason === 'ERROR' ? 'OCR_ERROR' : 'OCR_UNAVAILABLE' });
-        setOcr({ status: 'done', candidate: null, failed: true });
+        setOcr({ status: 'done', candidate: null, list: null, failed: true });
         return;
       }
       const parsed = parseSharedText(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
-      const useful = !!parsed.amountText || !!parsed.descriptionSuggestion || !!parsed.rejectedReason;
+      const found = segmentTransactions(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
+      const useful = !!found || !!parsed.amountText || !!parsed.descriptionSuggestion || !!parsed.rejectedReason;
       const bucket = confidenceOf(parsed);
       reportShareEvent(useful ? 'share_ocr_success' : 'share_ocr_empty', { sourceKind: 'IMAGE', parserVersion: parsed.parserVersion, confidenceBucket: bucket });
-      setOcr({ status: 'done', candidate: useful ? parsed : null, failed: !useful });
+      setOcr({ status: 'done', candidate: useful ? parsed : null, list: found, failed: !useful });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [receiptUri]);
@@ -343,14 +353,16 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
         }
       : null;
 
-  const initialState: Partial<EntryState> | undefined = ctx
-    ? {
-        ...(cand.amountText && { amountText: cand.amountText }),
-        ...(cand.currencyCode && cand.currencyCode !== ctx.currencyCode ? { paidCurrency: cand.currencyCode } : {}),
-        ...(cand.descriptionSuggestion ? { description: cand.descriptionSuggestion } : {}),
-        ...(cand.transactionDate && isLocalDate(cand.transactionDate) ? { expenseDate: cand.transactionDate } : {}),
-      }
-    : undefined;
+  const stateFor = (c: SharedExpenseCandidate): Partial<EntryState> | undefined =>
+    ctx
+      ? {
+          ...(c.amountText && { amountText: c.amountText }),
+          ...(c.currencyCode && c.currencyCode !== ctx.currencyCode ? { paidCurrency: c.currencyCode } : {}),
+          ...(c.descriptionSuggestion ? { description: c.descriptionSuggestion } : {}),
+          ...(c.transactionDate && isLocalDate(c.transactionDate) ? { expenseDate: c.transactionDate } : {}),
+        }
+      : undefined;
+  const initialState = stateFor(cand);
 
   const found = d && group ? findDuplicate(cand, d.expenses, today) : null;
   const duplicate = found?.match ?? null;
@@ -369,6 +381,114 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   };
 
   const shell = { flex: 1, backgroundColor: t.bg } as const;
+
+  // Several transactions found in one screenshot or text: pick which to add, then review them one by one.
+  if (list) {
+    const items = list;
+    const levels = items.map((item) => (d && group ? findDuplicate(item, d.expenses, today)?.level ?? null : null));
+    const endQueue = (nextAdded: ReadonlySet<number>) => {
+      setQueue(null);
+      setQpos(0);
+      setSkipPrompt(false);
+      if (nextAdded.size > 0) {
+        clearIncomingShare();
+        if (effectiveGroupId) router.replace({ pathname: '/group/[id]', params: { id: effectiveGroupId } });
+        else router.replace('/');
+      }
+    };
+    const advance = (nextAdded: ReadonlySet<number>) => {
+      setSkipPrompt(false);
+      if (queue && qpos + 1 < queue.length) setQpos(qpos + 1);
+      else endQueue(nextAdded);
+    };
+
+    if (queue && d && ctx) {
+      const index = queue[qpos];
+      const item = items[index];
+      const title = tr("Review expense {0} of {1}", [qpos + 1, queue.length]);
+      const dup = findDuplicate(item, d.expenses, today)?.level ?? null;
+      if (skipPrompt) {
+        return (
+          <View style={{ ...shell, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 }} testID="share-multi-skip">
+            <Heading level={2}>{title}</Heading>
+            <Button title={qpos + 1 < queue.length ? tr("Skip this one") : tr("Skip and finish")} onPress={() => advance(added)} testID="share-multi-skip-one" />
+            <Button title={tr("Stop adding")} tone="secondary" onPress={() => endQueue(added)} testID="share-multi-stop" />
+            <Button title={tr("Keep reviewing")} tone="quiet" onPress={() => setSkipPrompt(false)} />
+          </View>
+        );
+      }
+      return (
+        <View style={shell}>
+          <EntryCard
+            key={`${effectiveGroupId ?? 'share'}-${index}`}
+            ctx={ctx}
+            payers={active}
+            expenses={d.expenses}
+            today={today}
+            initialPayerId={initialPayer}
+            initialState={stateFor(item)}
+            assumedCurrency={item.currencyAssumed ? item.currencyCode : undefined}
+            title={dup ? `${title} · ${dup === 'EXACT' ? tr("Very likely already in this group") : tr("May already be in this group")}` : title}
+            onSaved={() => {
+              reportShareEvent('share_added_expense', { sourceKind: item.sourceKind, parserVersion: item.parserVersion });
+              if (app.uid && effectiveGroupId) {
+                void writeRecentGroup(app.uid, effectiveGroupId);
+                if (item.merchant) void writeMerchantGroup(app.uid, merchantKey(item.merchant), effectiveGroupId);
+              }
+              const next = new Set(added).add(index);
+              setAdded(next);
+              setChecked((c) => new Set([...c].filter((x) => x !== index)));
+              advance(next);
+            }}
+            onClose={() => setSkipPrompt(true)}
+          />
+        </View>
+      );
+    }
+
+    const picked = [...checked].filter((i) => !added.has(i)).sort((x, y) => x - y);
+    return (
+      <ScrollView
+        style={{ flex: 1, backgroundColor: t.bg }}
+        contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32, gap: space.md }}
+        testID="share-import"
+      >
+        <Heading level={1}>{tr("Add to MoniSplit")}</Heading>
+        <Body muted>{tr("MoniSplit uses only the item you shared. Nothing is added to a group until you confirm it.")}</Body>
+        {remaining > 0 ? <Notice tone="info">{remaining === 1 ? tr("1 more shared item is waiting.") : tr("{0} more shared items are waiting.", [remaining])}</Notice> : null}
+        {groupUnavailable ? <Notice tone="warn">{tr("This group can no longer accept changes from this account.")}</Notice> : null}
+        <Heading level={2}>{tr("{0} expenses found", [items.length])}</Heading>
+        <Body muted>{tr("Tick the ones to add. You will review each one before it is saved.")}</Body>
+        <MultiShareList
+          items={items}
+          checked={checked}
+          added={added}
+          duplicates={levels}
+          onToggle={(i) => setChecked((c) => { const n = new Set(c); if (n.has(i)) n.delete(i); else n.add(i); return n; })}
+        />
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Button title={tr("Select all")} tone="secondary" size="sm" onPress={() => setChecked(new Set(items.map((_, i) => i).filter((i) => !added.has(i))))} testID="share-multi-all" />
+          <Button title={tr("Clear")} tone="quiet" size="sm" onPress={() => setChecked(new Set())} />
+        </View>
+
+        <Heading level={2}>{tr("Choose group")}</Heading>
+        {cards.error ? <Notice tone="bad">{tr("Couldn't read your groups: {0}", [cards.error.message])}</Notice> : null}
+        {cards.value === undefined ? <ActivityIndicator color={t.accent} accessibilityLabel={tr("Loading")} /> : null}
+        {cards.value ? <ShareGroupPicker cards={cards.value} recentGroupId={recentGroupId} selectedId={effectiveGroupId} onSelect={(id) => setSelectedGroupId(id)} /> : null}
+        {effectiveGroupId && selected.value === undefined && !selected.error ? <ActivityIndicator color={t.accent} accessibilityLabel={tr("Loading")} /> : null}
+        {selected.error ? <Notice tone="bad">{tr("Couldn't open that group. Try another.")}</Notice> : null}
+        {effectiveGroupId && selected.value === null ? <Notice tone="warn">{tr("This group can no longer accept changes from this account.")}</Notice> : null}
+
+        <Button
+          title={tr("Add selected ({0})", [picked.length])}
+          disabled={!d || picked.length === 0}
+          onPress={() => { setQueue(picked); setQpos(0); setSkipPrompt(false); }}
+          testID="share-multi-add"
+        />
+        <Button title={tr("Cancel")} tone="quiet" onPress={() => cancelAndGoHome(true)} />
+      </ScrollView>
+    );
+  }
 
   if ((step === 'review' || step === 'quick') && d && ctx) {
     return (
@@ -440,7 +560,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const oneTap =
     !!(d && ctx && group && initialPayer && cand.amountText && cand.currencyCode === ctx.currencyCode && cand.currencyCode && cand.merchant && cand.descriptionSuggestion) &&
     cand.confidence.amount === 'HIGH' &&
-    !cand.currencyAssumed && !cand.rejectedReason && !cand.kind && !cand.amountAlternatives && !altChoice &&
+    !cand.currencyAssumed && !cand.rejectedReason && !cand.kind && !cand.isReceipt && !cand.amountAlternatives && !altChoice &&
     !duplicate && !receiptBusy && !receiptProblem && ocr.status !== 'reading';
   const unreadable = input.kind === 'text' && !rejectedCopy && !cand.amountText && !cand.descriptionSuggestion;
 
@@ -464,6 +584,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
 
       {rejectedCopy ? <Notice tone="warn">{rejectedCopy}</Notice> : null}
       {kindCopy ? <Notice tone="info">{kindCopy}</Notice> : null}
+      {cand.isReceipt ? <Notice tone="info">{tr("Using the receipt total. Line items are not split.")}</Notice> : null}
       {alternatives.length > 0 || altChoice ? (
         <View style={{ gap: 8 }} testID="share-alternatives">
           <Body muted>{tr("We found more than one amount. Tap the one that was paid.")}</Body>
