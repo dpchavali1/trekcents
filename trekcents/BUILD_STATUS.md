@@ -1,3 +1,7 @@
+# MoniSplit internal Android APK — rebuilt October 13, 2026 (privacy policy links)
+
+Built from `c9b138a` (`main`) with `scripts/build-android.sh apk --install`, the first build from the new local script. Release APK, `EXPO_PUBLIC_API_URL=https://monisplit.com` (in the bundle; no staging string), debug-key signed because no upload key is configured. SHA-256 `3dd4fbb8da77885dc4962211f7a1463734f1073b4fa820885cd39cc127f1ebac`, 92.0 MB. Installed over the previous build on device R3GL70JYLRW and launched. The app process started, and logcat showed no fatal exception or `prepareAsync` error. The new Privacy policy buttons (Settings > Privacy and security, Help and about) were not tapped on the device.
+
 # Worker and web deploy — October 13, 2026 (privacy policy at /privacy)
 
 Commit `1ab7a3c` (`main`), deployed with `scripts/deploy.sh` to staging (version `26a1252c-597b-4cf4-a938-9796aae15d23`) and then production (version `27e72d5c-b9b0-4fb3-b78c-7ed2bb7f63e6`). Both smoke tests passed. The only change since `c8163af` is the web build rendering `PRIVACY_POLICY.md` to `https://monisplit.com/privacy`, which returns 200 with the policy dated 13 October 2026. No Worker code or migrations changed. Web tests 169, typecheck clean.
