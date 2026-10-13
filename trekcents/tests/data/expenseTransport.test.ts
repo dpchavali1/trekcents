@@ -66,7 +66,7 @@ test('APPROVAL_REQUIRED on an edit or delete is resent as a change request and s
   const call = async (name: string, data: unknown) => {
     calls.push({ name, data });
     if (name === 'v2UpdateExpense' || name === 'v2DeleteExpense') throw callableError('APPROVAL_REQUIRED');
-    return {};
+    return { requestId: 'req1' };
   };
   const send = createOutboxSend(call);
   const upd = await send(op({ opType: 'update', expectedRevision: 3 }));
@@ -106,7 +106,7 @@ test('a repayment edit without a request id goes out as v2RequestExpenseChange',
   const call = async (name: string) => {
     calls.push(name);
     if (name === 'v2UpdateExpense') throw callableError('APPROVAL_REQUIRED');
-    return {};
+    return { requestId: 'req1' };
   };
   const res = await createOutboxSend(call)(op({ opType: 'update', expectedRevision: 2 }));
   expect(res).toMatchObject({ failure: { code: 'APPROVAL_SENT' } });

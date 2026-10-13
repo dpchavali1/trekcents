@@ -21,6 +21,8 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
   groupId: string; startDate: string; people: readonly ParticipantDoc[]; uid: string; canWrite: boolean; isOwner: boolean; currency?: string; balances?: ReadonlyMap<string, number>; onChanged: () => void;
 }) {
   const [name, setName] = useState('');
+  const [shareEarlier, setShareEarlier] = useState(true);
+  const [joiningDay, setJoiningDay] = useState(startDate);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -30,6 +32,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
   const [leaving, setLeaving] = useState<string | null>(null);
   const [makeOwner, setMakeOwner] = useState<string | null>(null);
   const [approvalRequired, setApprovalOn] = useState(false);
+  const approvalChanging = useRef(false);
   const [reqKey, setReqKey] = useState(0);
   const isLeft = (p: ParticipantDoc) => !!p.leftDate;
   const balanceCue = (id: string) => {
@@ -91,10 +94,12 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
     ev.preventDefault();
     const clean = name.trim();
     if (!clean || busy) return;
-    if (addOp.current?.name !== clean) addOp.current = { name: clean, operationId: newId(), participantId: newId() };
+    const draftKey = JSON.stringify([clean, shareEarlier, shareEarlier ? startDate : joiningDay]);
+    if (addOp.current?.name !== draftKey) addOp.current = { name: draftKey, operationId: newId(), participantId: newId() };
     const op = addOp.current;
     setBusy(true); setError(null); setNotice(null);
-    const participant = { participantId: op.participantId, displayName: clean, joiningPolicy: 'RETROACTIVE', effectiveFromDate: startDate };
+    const participant = { participantId: op.participantId, displayName: clean,
+      joiningPolicy: shareEarlier ? 'RETROACTIVE' : 'PROSPECTIVE', effectiveFromDate: shareEarlier ? startDate : joiningDay };
     try {
       await call('v2AddParticipant', { operationId: op.operationId, groupId, ...participant });
       addOp.current = null; setName(''); setNotice(t('{0} was added.', [clean])); onChanged();
@@ -130,7 +135,18 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
 
   const resolved = (msg: string) => { setLeaving(null); setNotice(msg); setReqKey((k) => k + 1); onChanged(); };
   const makeOwnerNow = (successor: string) => act(async () => { await transferOwnership(groupId, successor); setMakeOwner(null); setReqKey((k) => k + 1); }, t('Done. If others must agree, it shows under Requests.'));
-  const toggleApproval = (enabled: boolean) => act(async () => { await setApprovalRequired(groupId, enabled); setApprovalOn(enabled); }, enabled ? t('Expense changes now need everyone affected to agree.') : t('Expense changes no longer need approval.'));
+  const toggleApproval = async (enabled: boolean) => {
+    if (busy) return;
+    const previous = approvalRequired;
+    approvalChanging.current = true; setApprovalOn(enabled);
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      await setApprovalRequired(groupId, enabled);
+      setNotice(enabled ? t('Expense changes now need everyone affected to agree.') : t('Expense changes no longer need approval.'));
+      setReqKey(k => k + 1); onChanged();
+    } catch (e) { setApprovalOn(previous); setError(serverMessage(e)); }
+    finally { approvalChanging.current = false; setBusy(false); }
+  };
 
   async function me(participantId: string) {
     if (busy) return;
@@ -157,8 +173,12 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
           <form className="stack" onSubmit={(e) => void add(e)}>
             <h3>{t('Add a person')}</h3>
             <label className="field">{t('Name')}
-              <input value={name} maxLength={60} onChange={(e) => { setName(e.target.value); setNotice(null); }} />
+              <input value={name} disabled={busy} maxLength={60} onChange={(e) => { setName(e.target.value); setNotice(null); }} />
             </label>
+            <label><input type="checkbox" disabled={busy} checked={shareEarlier} onChange={(e) => setShareEarlier(e.target.checked)} /> {t('Share earlier costs too')}</label>
+            {!shareEarlier && <label className="field">{t('Joining day')}
+              <input type="date" required min={startDate} value={joiningDay} disabled={busy} onChange={(e) => setJoiningDay(e.target.value)} />
+            </label>}
             <button type="submit" className="btn secondary" disabled={busy || !name.trim()}>{t('Add person')}</button>
           </form>
           <div className="stack">
@@ -275,7 +295,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
       )}
       {leaving && <Resolution key={leaving} groupId={groupId} targetUid={leaving} self={leaving === uid} onClose={() => setLeaving(null)} onDone={resolved} />}
       <Requests groupId={groupId} uid={uid} currency={currency} nameOf={nameOfUid} isOwner={isOwner} refreshKey={reqKey} onChanged={onChanged}
-        onLoaded={(l: RequestList) => setApprovalOn(l.approvalRequired)} />
+        onLoaded={(l: RequestList) => { if (!approvalChanging.current) setApprovalOn(l.approvalRequired); }} />
       {linked && !leaving && <button type="button" className="btn secondary" disabled={busy} onClick={() => { setNotice(null); setLeaving(uid); }}>{t('Leave this group')}</button>}
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status">{notice}</p>}

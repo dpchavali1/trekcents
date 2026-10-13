@@ -9,6 +9,7 @@ import { summarize } from '../../src/domain/settle';
 import { sha256Hex } from './crypto';
 import { commandError } from './errors';
 import { participantDoc, type ParticipantRow } from './docs';
+import { EXPENSE_FIELDS } from '../../src/domain/expenseCommands';
 
 // The live accounts behind these people. A person nobody is signed in as (a placeholder) is represented by the
 // group's longest-standing owner, so their balance never changes with nobody's consent. People who already left
@@ -60,7 +61,9 @@ export async function expenseVoters(db: D1Database, groupId: string, docs: Expen
 // request and compared again where it is applied, so a claim, join-date or policy change in between makes it stale.
 export async function expenseBinding(db: D1Database, groupId: string, docs: ExpenseDoc[]): Promise<string> {
   const { pids, shape } = await expenseAffected(db, groupId, docs);
-  return sha256Hex(JSON.stringify({ shape, voters: await votersForParticipants(db, groupId, pids, null) }));
+  const versions = docs.map((d) => ({ revision: d.revision,
+    fields: EXPENSE_FIELDS.map((key) => d[key] ?? null) }));
+  return sha256Hex(JSON.stringify({ versions, shape, voters: await votersForParticipants(db, groupId, pids, null) }));
 }
 
 // A person's balance in the live ledger (0 for nobody).

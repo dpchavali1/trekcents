@@ -130,6 +130,15 @@ const MIGRATIONS: readonly string[] = [
   ALTER TABLE memberships ADD COLUMN archived_at INTEGER;
   UPDATE memberships SET added_at = updated_at;
   `,
+  // Approval identity and cached outcomes survive restarts and either order of poll/send completion.
+  `
+  ALTER TABLE sync_outbox ADD COLUMN approval_request_id TEXT;
+  CREATE TABLE request_results (
+    group_id TEXT NOT NULL, request_id TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, doc_json TEXT NOT NULL,
+    PRIMARY KEY (group_id, request_id)
+  );
+  CREATE INDEX request_results_entity ON request_results (group_id, entity_type, entity_id);
+  `,
 ];
 
 export const DB_VERSION = MIGRATIONS.length;

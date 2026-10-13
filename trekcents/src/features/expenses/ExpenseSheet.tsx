@@ -63,12 +63,12 @@ export function ExpenseSheet({
     if (view.status !== 'NEEDS_ATTENTION' || !app.uid) return;
     let live = true;
     app.repo.listOperations(app.uid).then((ops) => {
-      if (live) setAttentionOp(ops.find((o) => o.entity_id === e.expenseId && o.state === 'NEEDS_ATTENTION') ?? null);
+      if (live) setAttentionOp(ops.find((o) => o.group_id === e.groupId && o.entity_type === 'expense' && o.entity_id === e.expenseId && o.state === 'NEEDS_ATTENTION') ?? null);
     });
     return () => {
       live = false;
     };
-  }, [app.repo, app.uid, e.expenseId, view.status]);
+  }, [app.repo, app.uid, e.groupId, e.expenseId, view.status, view.reason]);
   const attention = view.status === 'NEEDS_ATTENTION' ? attentionOp : null;
   // A repayment the other person has to confirm is waiting on them, not refused; resending would only find the same request.
   const receiverName = isSettlement(e) && e.explicitParticipantIds?.length === 1

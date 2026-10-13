@@ -17,6 +17,12 @@ beforeEach(() => { setLanguage('en'); clearStores(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('approval review', () => {
+  it('shows the complete proposed values for a restored expense', async () => {
+    show({ kind: 'EXPENSE_RESTORE', payload: { summary: { description: 'Lunch', amountMinor: 1000, expenseDate: '2026-02-01' },
+      review: { before: null, after: snap(), names, effects: [{ participantId: 'b', shareDeltaMinor: 500, balanceDeltaMinor: -500 }] } } });
+    const text = (await screen.findByRole('list', { name: 'Waiting for your vote' })).textContent!;
+    for (const part of ['Description: Lunch', 'Amount: ₹10.00', 'Paid by: Asha', 'Date: 2026-02-01', 'Split: Asha, Bala', 'balance −₹5.00']) expect(text).toContain(part);
+  });
   it('shows before and after for every changed field and each person\'s effect', async () => {
     show({ kind: 'EXPENSE_UPDATE', payload: { summary: { description: 'Lunch', amountMinor: 1000, expenseDate: '2026-02-01' }, review: {
       before: snap(), after: snap({ description: 'Large changed bill', amountMinor: 100000, originalAmountMinor: 100000, originalCurrencyCode: 'USD', rate: '83', payerParticipantId: 'b', expenseDate: '2026-02-02', splitIds: ['b'], receiptId: 'r9' }),

@@ -21,11 +21,16 @@ const TABLES: Record<string, { sql: string; key: (r: any) => string; doc: (r: an
     key: (r) => r.override_id, doc: (r) => JSON.parse(r.doc_json) },
   receipt: { sql: 'SELECT receipt_id, doc_json FROM receipts WHERE group_id = ? AND receipt_id IN (SELECT value FROM json_each(?))',
     key: (r) => r.receipt_id, doc: (r) => JSON.parse(r.doc_json) },
-  // A payment request (EXPENSE_CREATE/RESTORE) that closed without being applied; no amounts or payload, just enough for
-  // a phone to drop its "sent for approval" copy. Approved requests never get a change row (the expense doc arrives).
-  request: { sql: `SELECT request_id, kind, subject_id, status, resolved_at FROM change_requests WHERE group_id = ? AND status != 'pending'
-      AND request_id IN (SELECT value FROM json_each(?))`,
-    key: (r) => r.request_id, doc: (r) => ({ requestId: r.request_id, kind: r.kind, expenseId: r.subject_id, status: r.status, resolvedAt: r.resolved_at }) },
+  request: { sql: `SELECT r.request_id, r.kind, r.subject_id, r.status, r.resolved_at, r.requested_by,
+      o.result_revision,
+      COALESCE(json_extract(r.payload_json, '$.operationId'),
+        (SELECT operation_id FROM operations WHERE group_id = r.group_id AND uid = r.requested_by
+          AND type IN ('requestExpenseChange', 'requestParticipantChange') AND json_extract(result_json, '$.doc') = r.request_id LIMIT 1)) AS source_operation_id
+      FROM change_requests r LEFT JOIN operations o ON o.group_id = r.group_id AND o.operation_id = 'cr-' || r.request_id
+      WHERE r.group_id = ? AND r.status != 'pending' AND r.request_id IN (SELECT value FROM json_each(?))`,
+    key: (r) => r.request_id, doc: (r) => ({ requestId: r.request_id, kind: r.kind, expenseId: r.subject_id,
+      status: r.status, resolvedAt: r.resolved_at, requestedBy: r.requested_by,
+      operationId: r.source_operation_id, revision: r.result_revision ?? null }) },
 };
 
 export async function getChanges(db: D1Database, uid: string, groupId: string, sinceRaw: string | null, limitRaw: string | null): Promise<Feed> {

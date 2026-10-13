@@ -184,3 +184,53 @@ describe('2026-10-13 review regressions', () => {
     expect(req.payload.review.payment.receiverName).toBe('Asha');
   });
 });
+
+import { getChanges } from '../src/feed';
+
+it('R03: a write after a zero-balance merge check aborts the guarded batch and preserves the recovery code', async () => {
+  const { alice, bob, g } = await trip(); const other = await user();
+  const invite = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
+  await call(other, 'v2RedeemInvite', { token: invite.data.token });
+  const code = await createRecoveryCode(env, other.uid, Date.now());
+  const racing = raceBeforeWrite(env, () => createExpense(env, alice.uid,
+    { groupId: g, operationId: op(), expense: exp('late-debt') }, Date.now()));
+  await expect(recoverAccount(racing, bob.uid, { code: code.code }, Date.now(), bob.ip)).rejects.toMatchObject({ code: 'BALANCE_NOT_ZERO' });
+  expect((await one('SELECT claimed_by_uid FROM participants WHERE group_id=? AND participant_id=?', g, 'pB')).claimed_by_uid).toBe(bob.uid);
+  expect((await one('SELECT used_at FROM recovery_codes WHERE uid=?', other.uid)).used_at).toBe(0);
+});
+
+it('R04: approved expense and participant outcomes identify the original operation and exact resulting revision', async () => {
+  const { alice, bob, carol, g } = await owing();
+  const operationId = op();
+  const req = await call(bob, 'v2RequestExpenseChange', { groupId: g, operationId, expenseId: 'e1', expectedRevision: 1, kind: 'update', expense: exp('e1', { description: 'Dinner' }) });
+  await respond(alice, req.data.requestId, true); await respond(carol, req.data.requestId, true);
+  const changes = await getChanges(env.DB, bob.uid, g, null, null);
+  expect(changes.items.find(i => i.entityType === 'request' && (i.doc as any).requestId === req.data.requestId)?.doc)
+    .toMatchObject({ status: 'approved', operationId, requestedBy: bob.uid, revision: 2 });
+  await call(alice, 'v2SetApprovalRequired', { groupId: g, enabled: true });
+  await spend(alice, g, auto('automatic', '2026-02-02'));
+  const personOp = op();
+  const person = await call(bob, 'v2RequestParticipantChange', { groupId: g, operationId: personOp, kind: 'add', participant: {
+    participantId: 'pE', displayName: 'Eva', joiningPolicy: 'RETROACTIVE', effectiveFromDate: '2026-01-01' } });
+  await respond(alice, person.data.requestId, true); await respond(carol, person.data.requestId, true);
+  const feed = await getChanges(env.DB, bob.uid, g, null, null);
+  expect(feed.items.find(i => i.entityType === 'request' && (i.doc as any).requestId === person.data.requestId)?.doc)
+    .toMatchObject({ kind: 'PARTICIPANT_CHANGE', expenseId: 'pE', status: 'approved', operationId: personOp, revision: 1 });
+  const seqs = (await all('SELECT seq FROM changes WHERE group_id=? ORDER BY seq', g)).map(r => r.seq);
+  expect(seqs).toEqual(seqs.map((_, i) => i + 1));
+  expect((await one('SELECT next_seq FROM groups WHERE group_id=?', g)).next_seq).toBe(seqs.length + 1);
+});
+
+it.each(['reject', 'cancel'] as const)('R04: %s of a participant request is published without applying it', async how => {
+  const { alice, bob, g } = await owing(); await spend(alice, g, auto('automatic', '2026-02-02'));
+  await call(alice, 'v2SetApprovalRequired', { groupId: g, enabled: true });
+  const operationId = op();
+  const req = await call(bob, 'v2RequestParticipantChange', { groupId: g, operationId, kind: 'add', participant: {
+    participantId: 'pE', displayName: 'Eva', joiningPolicy: 'RETROACTIVE', effectiveFromDate: '2026-01-01' } });
+  if (how === 'reject') await respond(alice, req.data.requestId, false);
+  else await call(bob, 'v2CancelRequest', { operationId: op(), requestId: req.data.requestId });
+  const feed = await getChanges(env.DB, bob.uid, g, null, null);
+  expect(feed.items.find(i => i.entityType === 'request' && (i.doc as any).requestId === req.data.requestId)?.doc)
+    .toMatchObject({ kind: 'PARTICIPANT_CHANGE', status: how === 'reject' ? 'rejected' : 'cancelled', operationId, revision: null });
+  expect(await one('SELECT * FROM participants WHERE group_id=? AND participant_id=?', g, 'pE')).toBeNull();
+});

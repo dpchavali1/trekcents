@@ -276,7 +276,7 @@ describe('payment request feed signal', () => {
     expect((await one('SELECT next_seq FROM groups WHERE group_id = ?', g)).next_seq).toBe(seqs[seqs.length - 1] + 1);
   };
 
-  it('rejection emits a request doc through the feed; approval does not', async () => {
+  it('rejection and approval both publish their explicit outcome through the feed', async () => {
     const { g, alice, bob, requestId, id } = await filed('p1');
     expect(await signals(g, requestId)).toHaveLength(0);
     expect((await respond(alice, requestId, false)).data.status).toBe('rejected');
@@ -287,8 +287,10 @@ describe('payment request feed signal', () => {
 
     const ok = await filed('p2');
     expect((await respond(ok.alice, ok.requestId, true)).data.status).toBe('approved');
-    expect(await signals(ok.g, ok.requestId)).toHaveLength(0);
-    expect((await feedItems(ok.bob, ok.g)).some((i) => i.entityType === 'request')).toBe(false);
+    expect(await signals(ok.g, ok.requestId)).toHaveLength(1);
+    expect((await feedItems(ok.bob, ok.g)).find((i) => i.entityType === 'request')?.doc)
+      .toMatchObject({ requestId: ok.requestId, status: 'approved', revision: 1 });
+    expect((await feedItems(ok.bob, ok.g)).some((i) => i.entityType === 'request')).toBe(true);
     await seqGapFree(ok.g);
   });
 

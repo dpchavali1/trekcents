@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatMoney } from '../../../src/domain/money';
 import { cancelRequest, claimOwnership, listRequests, needsMyVote, rememberVotes, respondToRequest, type RequestList, type RequestView } from '../groups/membership';
 import { t } from '../i18n';
@@ -37,7 +37,7 @@ function Review({ r, currency }: { r: RequestView; currency: string }) {
   return lines.length ? <ul className="list review">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul> : null;
 }
 
-/** Requests inbox: what needs my vote, what I started, and recent closed ones. Fetched once when the group opens. */
+/** Requests inbox stays current while the group is visible, including requests filed by another client. */
 export function Requests({ groupId, uid, currency, nameOf, isOwner, refreshKey, onChanged, onLoaded }: {
   groupId: string; uid: string; currency: string; nameOf: (uid: string) => string; isOwner: boolean; refreshKey?: number; onChanged: () => void; onLoaded?: (l: RequestList) => void;
 }) {
@@ -45,10 +45,24 @@ export function Requests({ groupId, uid, currency, nameOf, isOwner, refreshKey, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const loadNumber = useRef(0);
   const load = useCallback(async () => {
-    try { const l = await listRequests(groupId); if (!Array.isArray(l?.requests)) throw new Error('bad shape'); setList(l); settleHeldReceipts(groupId, l.requests); rememberVotes(groupId, needsMyVote(l.requests, uid).length); onLoaded?.(l); } catch { setList(null); }
+    const number = ++loadNumber.current;
+    try { const l = await listRequests(groupId); if (number !== loadNumber.current) return; if (!Array.isArray(l?.requests)) throw new Error('bad shape'); setList(l); settleHeldReceipts(groupId, l.requests); rememberVotes(groupId, needsMyVote(l.requests, uid).length); onLoaded?.(l); } catch { if (number === loadNumber.current) setList(null); }
   }, [groupId, uid]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { void load(); }, [load, refreshKey]);
+  useEffect(() => {
+    let live = true;
+    const refresh = () => { if (live && document.visibilityState === 'visible') void load(); };
+    refresh();
+    const timer = setInterval(refresh, 10_000);
+    addEventListener('focus', refresh); addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      live = false; loadNumber.current++; clearInterval(timer);
+      removeEventListener('focus', refresh); removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [load, refreshKey]);
 
   async function act(fn: () => Promise<unknown>, done: string) {
     if (busy) return;

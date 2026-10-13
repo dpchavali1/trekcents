@@ -42,6 +42,31 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 
 describe('members panel', () => {
+  it('shows a policy toggle immediately and restores its previous state if the server refuses it', async () => {
+    requestsResponse = { approvalRequired: false, requests: [] };
+    let release!: () => void;
+    const calls = mockApi('owner', () => new Promise<Response>(resolve => { release = () => resolve(json(503, { error: { details: {} } })); }));
+    await open();
+    const checkbox = await screen.findByRole('checkbox', { name: 'Ask everyone affected before expenses are changed or deleted' });
+    await userEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
+    expect(checkbox).toBeDisabled();
+    release();
+    await screen.findByText(/Could not save/);
+    expect(checkbox).not.toBeChecked();
+    expect(calls[0]).toMatchObject({ name: 'v2SetApprovalRequired', body: { enabled: true } });
+  });
+  it('can add a prospective participant without sharing previous expenses', async () => {
+    const calls = mockApi('owner', () => ok({}));
+    await open();
+    await userEvent.type(await screen.findByLabelText('Name'), 'Meera');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Share earlier costs too' }));
+    await userEvent.clear(screen.getByLabelText('Joining day'));
+    await userEvent.type(screen.getByLabelText('Joining day'), '2026-03-01');
+    await userEvent.click(screen.getByRole('button', { name: 'Add person' }));
+    expect(await screen.findByText('Meera was added.')).toBeInTheDocument();
+    expect(calls[0].body).toMatchObject({ joiningPolicy: 'PROSPECTIVE', effectiveFromDate: '2026-03-01' });
+  });
   it('adds a person with a stable operationId and shows an invite link once created', async () => {
     const calls = mockApi('owner', (c, n) => (c.name === 'v2AddParticipant' && n === 1 ? json(503, { error: { details: {} } }) : c.name === 'v2CreateInvite' ? ok({ token: 'T'.repeat(22) }) : ok({})));
     await open();

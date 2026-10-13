@@ -49,17 +49,17 @@ describe('payment awaiting the receiver', () => {
   });
 
   it('refreshes and says so when the request resolves', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     mockApi(() => wait());
     await openGroup();
     await userEvent.click(await screen.findByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
     await userEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     await screen.findByText(/Waiting for A to confirm/);
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    requests = () => ok({ approvalRequired: true, requests: [{ requestId: 'rq1', status: 'approved', votes: [] }] });
-    // Re-render picks up the fake interval only for timers created afterwards, so trigger a new awaiting entry path via a restore-free tick.
+    requests = () => ok({ approvalRequired: true, requests: [{ requestId: 'rq1', kind: 'EXPENSE_CREATE', groupId: 'g1', requestedBy: 'u1', subjectId: 'payment',
+      status: 'approved', payload: { summary: { description: 'Repayment', amountMinor: 500, expenseDate: '2026-02-01' } }, votes: [] }] });
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     vi.useRealTimers();
-    await waitFor(() => expect(screen.queryByText(/Waiting for A to confirm/)).toBeNull(), { timeout: 15_000 });
+    await waitFor(() => expect(screen.queryByText(/Waiting for A to confirm/)).toBeNull());
     expect(screen.getByText('Confirmed. Balances are updated.')).toBeInTheDocument();
   }, 20_000);
 
@@ -94,6 +94,14 @@ describe('new request kinds', () => {
     render(<Requests groupId="g1" uid="u1" currency="INR" nameOf={(x) => x} isOwner={false} onChanged={() => {}} />);
   };
   const summary = { description: 'Repayment', amountMinor: 500, expenseDate: '2026-02-01' };
+  it('refreshes on focus so incoming approvals appear without reloading the group', async () => {
+    show([]);
+    await screen.findByText('No requests.');
+    requests = () => ok({ approvalRequired: true, requests: [{ ...base, requestId: 'incoming', kind: 'EXPENSE_CREATE',
+      subjectId: 'payment', payload: { summary } }] });
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(await screen.findByRole('button', { name: 'Approve: Confirm payment: Repayment (₹5.00).' })).toBeInTheDocument();
+  });
   it('renders create and restore (no review block) with approve/reject', async () => {
     show([
       { requestId: 'c1', kind: 'EXPENSE_CREATE', subjectId: 'e1', payload: { expense: { description: 'Repayment' }, summary, bound: {}, threshold: 'all' } },

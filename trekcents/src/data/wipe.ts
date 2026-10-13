@@ -1,7 +1,7 @@
 import type { SqlDb } from './sql';
 
 // Every table that holds trip data. Keep in step with the migrations in db.ts.
-const TABLES = ['sync_outbox', 'receipt_local', 'receipts', 'category_local', 'category_settings', 'participant_local',
+const TABLES = ['sync_outbox', 'request_results', 'receipt_local', 'receipts', 'category_local', 'category_settings', 'participant_local',
   'expenses', 'participants', 'memberships', 'sync_state', 'groups'] as const;
 
 // "Delete all data on this phone": every trip, queued change and cached record.

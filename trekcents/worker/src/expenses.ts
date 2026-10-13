@@ -142,7 +142,7 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
     const doc = buildDoc(req.groupId, req.expense, { createdByUid: uid, createdAt: now }, { operationId: req.operationId, revision: 1, at: now, uid });
     if (!approved) {
       const confirmers = await paymentConfirmers(db, req.groupId, doc, uid);
-      if (confirmers.length) await awaitAgreement(env, 'EXPENSE_CREATE', uid, req.groupId, doc, confirmers, { expense: req.expense }, now, defer);
+      if (confirmers.length) await awaitAgreement(env, 'EXPENSE_CREATE', uid, req.groupId, doc, confirmers, { expense: req.expense, operationId: req.operationId }, now, defer);
     } else if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [doc]));
     await fin?.recheck();
     const result: Versioned<ExpenseDoc> = { revision: 1, doc };
@@ -292,7 +292,7 @@ export async function restoreExpense(env: Env, uid: string, data: unknown, now: 
     if (!approved) {
       const voters = isRepayment(next) ? await paymentConfirmers(db, req.groupId, next, uid)
         : (await approvalOn(db, req.groupId)) ? await expenseVoters(db, req.groupId, [next], uid) : [];
-      if (voters.length) await awaitAgreement(env, 'EXPENSE_RESTORE', uid, req.groupId, next, voters, { expenseId: req.expenseId, expectedRevision: req.expectedRevision }, now, defer);
+      if (voters.length) await awaitAgreement(env, 'EXPENSE_RESTORE', uid, req.groupId, next, voters, { expenseId: req.expenseId, expectedRevision: req.expectedRevision, operationId: req.operationId }, now, defer);
     } else if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [next]));
     await fin?.recheck();
     const result: Versioned<ExpenseDoc> = { revision, doc: next };

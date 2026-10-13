@@ -9,6 +9,7 @@ import { transition, type SyncFailure } from './outbox';
 import {
   clearParticipantOverlay,
   rowStatus,
+  reconcileApprovals,
   upsertServerExpense,
   upsertServerParticipant,
   writeStatus,
@@ -39,7 +40,7 @@ export interface ServerVersion {
 // error is treated as a transient failure. Contract: the server replays only
 // committed results for a known operationId; conflicts and rejections are
 // re-evaluated on retry, so "Try again" and a rebased retry can succeed.
-export type SendResult = ({ kind: 'ok' } & ServerVersion) | { kind: 'failed'; failure: SyncFailure; server?: ServerVersion };
+export type SendResult = ({ kind: 'ok' } & ServerVersion) | { kind: 'failed'; failure: SyncFailure; server?: ServerVersion; requestId?: string };
 export type Send = (op: OutboundOp) => Promise<SendResult>;
 
 export interface SyncOptions {
@@ -157,6 +158,10 @@ async function sendOne(db: SqlDb, row: OutboxRow, opts: SyncOptions): Promise<'s
     } else {
       const next = transition(sending, { type: 'FAIL', failure: res.failure, now, random: opts.random() });
       await writeStatus(txn, row.local_sequence, next, now);
+      if (res.requestId) {
+        await txn.runAsync('UPDATE sync_outbox SET approval_request_id = ? WHERE local_sequence = ?', [res.requestId, row.local_sequence]);
+        await reconcileApprovals(txn, row.group_id, now, row.entity_type, row.entity_id);
+      }
       // Keep the user's version as the overlay; record the server's so the
       // conflict sheet can show both (spec 6.3).
       if (res.server) await applyServerVersion(txn, row, res.server);

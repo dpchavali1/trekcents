@@ -61,3 +61,24 @@ test('viewers cannot record payments', async () => {
   expect(await screen.findByText('B pays A')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: /Mark as paid/ })).not.toBeOnTheScreen();
 });
+
+import { syncPass } from '../../src/data/sync';
+import type { ExpenseDoc } from '../../src/domain/schema';
+
+test('a declined payment deletion offers recovery and Use latest restores the confirmed payment', async () => {
+  const h = await makeApp(); const user = userEvent.setup();
+  const paid = { ...expenseInput('payment', 500, { categoryId: 'settlement', payerParticipantId: 'b', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['a'] }),
+    revision: 1, createdAt: 0, createdByUid: 'u1', updatedAt: 0, updatedByUid: 'u1', schemaVersion: 2, clientOperationId: 'payment-op' } as ExpenseDoc;
+  await h.app.repo.upsertServerExpense(paid);
+  await h.app.repo.deleteExpense('u1', 'g1', 'payment', 'delete-payment');
+  await syncPass(h.db, { uid: 'u1', now: h.app.deps.now, random: () => 0,
+    send: async () => ({ kind: 'failed', requestId: 'payment-request', failure: { kind: 'rejected', code: 'APPROVAL_SENT', message: 'Sent for approval' } }) });
+  await h.app.repo.applyRequestResolved('g1', { requestId: 'payment-request', kind: 'EXPENSE_DELETE', expenseId: 'payment', status: 'rejected', resolvedAt: 1 });
+  await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+  await user.press(await screen.findByTestId('expense-payment'));
+  expect(await screen.findByTestId('repayment-retry')).toBeOnTheScreen();
+  await user.press(screen.getByTestId('repayment-latest'));
+  await user.press(screen.getByRole('button', { name: 'Discard my change' }));
+  await waitFor(async () => expect((await live(h))[0].deleted).toBe(false));
+  expect(await h.app.repo.listOperations('u1')).toHaveLength(0);
+});

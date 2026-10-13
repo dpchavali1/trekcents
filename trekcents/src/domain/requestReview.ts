@@ -5,7 +5,7 @@ export interface ExpenseSnap {
   payerParticipantId: string; expenseDate: string; splitMode: string; splitIds: string[]; receiptId: string | null;
 }
 export interface Effect { participantId: string; shareDeltaMinor: number; balanceDeltaMinor: number }
-export interface ReviewPayload { before?: ExpenseSnap; after?: ExpenseSnap | null; names?: Record<string, string>; effects?: Effect[]; payment?: PaymentSnap }
+export interface ReviewPayload { before?: ExpenseSnap | null; after?: ExpenseSnap | null; names?: Record<string, string>; effects?: Effect[]; payment?: PaymentSnap }
 
 export interface PaymentSnap {
   senderName: string | null; receiverName: string | null; expenseDate: string; amountMinor: number; currencyCode: string;
@@ -34,6 +34,13 @@ export function reviewLines(review: ReviewPayload | undefined, deleting: boolean
     if (a.receiptId !== b.receiptId) lines.push(tx('Receipt: {0} → {1}', [rec(a.receiptId), b.receiptId ? tx(a.receiptId ? 'a different photo' : 'new photo') : tx('none')]));
   } else if (a && deleting) {
     lines.push(tx('Deleting: {0}, {1}, paid by {2}, {3}, split {4}', [a.description, fmt(a.originalAmountMinor, a.originalCurrencyCode), name(a.payerParticipantId), a.expenseDate, a.splitIds.map(name).join(', ')]));
+  } else if (b) {
+    lines.push(tx('Description: {0}', [b.description]));
+    lines.push(tx('Amount: {0}', [fmt(b.originalAmountMinor, b.originalCurrencyCode)]));
+    lines.push(tx('Paid by: {0}', [name(b.payerParticipantId)]));
+    lines.push(tx('Date: {0}', [b.expenseDate]));
+    lines.push(tx('Split: {0}', [b.splitIds.map(name).join(', ')]));
+    if (b.originalCurrencyCode !== groupCode) lines.push(tx('Counted in the group as: {0}', [fmt(b.amountMinor, groupCode)]));
   }
   const effects = review.effects ?? [];
   if (effects.length) {

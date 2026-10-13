@@ -40,6 +40,7 @@ export interface OutboxRow {
   last_error_message: string | null;
   created_at: number;
   updated_at: number;
+  approval_request_id?: string | null;
 }
 
 interface ExpenseRow {
@@ -464,93 +465,35 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
     },
 
     async upsertServerParticipant(groupId: string, doc: ParticipantDoc) {
-      await upsertServerParticipant(db, groupId, doc.revision, doc);
+      await db.withExclusiveTransactionAsync(async (txn) => {
+        await upsertServerParticipant(txn, groupId, doc.revision, doc);
+        await reconcileApprovals(txn, groupId, deps.now(), 'participant', doc.participantId);
+      });
     },
 
     async upsertServerExpense(doc: ExpenseDoc) {
       await db.withExclusiveTransactionAsync(async (txn) => {
         await upsertServerExpense(txn, doc.groupId, doc.expenseId, doc.revision, doc);
-        // A create that was filed as an approval request stopped as "sent for approval". Ids are minted once, so the
-        // server doc with that id is the approved expense: drop the stale local copy instead of leaving it on top.
-        const sent = await txn.getAllAsync<OutboxRow>(
+        // Compatibility with parked creates from builds that did not save request IDs. An expense ID is minted once.
+        const legacy = await txn.getAllAsync<OutboxRow>(
           `SELECT * FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND op_type = 'create'
-             AND state = 'NEEDS_ATTENTION' AND last_error_code = 'APPROVAL_SENT'`,
+             AND state = 'NEEDS_ATTENTION' AND last_error_code = 'APPROVAL_SENT' AND approval_request_id IS NULL`,
           [doc.groupId, doc.expenseId],
         );
-        for (const r of sent) {
-          await txn.runAsync('DELETE FROM sync_outbox WHERE local_sequence = ?', [r.local_sequence]);
-          await txn.runAsync(
-            `UPDATE expenses SET local_json = NULL, local_deleted = 0, local_uid = NULL
-             WHERE group_id = ? AND expense_id = ? AND local_uid = ? AND NOT EXISTS (
-               SELECT 1 FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND ${UNSYNCED}
-             )`,
-            [doc.groupId, doc.expenseId, r.uid, doc.groupId, doc.expenseId],
-          );
-        }
-        // An update/delete filed as a request is settled once the server doc moves past the revision it was based on
-        // (a delete: once the doc is tombstoned). Settle it and chain the next queued change onto the new revision.
-        const parked = await txn.getAllAsync<OutboxRow>(
-          `SELECT * FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND op_type IN ('update', 'delete')
-             AND state = 'NEEDS_ATTENTION' AND last_error_code = 'APPROVAL_SENT' AND expected_revision IS NOT NULL
-           ORDER BY local_sequence`,
-          [doc.groupId, doc.expenseId],
-        );
-        for (const r of parked) {
-          const settled = r.op_type === 'delete' ? !!doc.deletedAt : doc.revision > (r.expected_revision ?? Infinity);
-          if (!settled) continue;
-          await txn.runAsync('DELETE FROM sync_outbox WHERE local_sequence = ?', [r.local_sequence]);
-          await txn.runAsync(
-            `UPDATE sync_outbox SET expected_revision = ? WHERE local_sequence = (
-               SELECT MIN(local_sequence) FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND uid = ?
-                 AND local_sequence > ? AND ${UNSYNCED}
-             ) AND expected_revision IS NULL`,
-            [doc.revision, doc.groupId, doc.expenseId, r.uid, r.local_sequence],
-          );
-          await txn.runAsync(
-            `UPDATE expenses SET local_json = NULL, local_deleted = 0, local_uid = NULL
-             WHERE group_id = ? AND expense_id = ? AND local_uid = ? AND NOT EXISTS (
-               SELECT 1 FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND ${UNSYNCED}
-             )`,
-            [doc.groupId, doc.expenseId, r.uid, doc.groupId, doc.expenseId],
-          );
-        }
+        for (const r of legacy) await settleApprovedOp(txn, r, doc.revision);
+        await reconcileApprovals(txn, doc.groupId, deps.now(), 'expense', doc.expenseId);
       });
     },
 
-    // A payment request this phone filed closed without being applied (feed entity 'request'): the receiver rejected it,
-    // it was cancelled, expired or went stale. Drop the "sent for approval" create and its local copy so the phantom
-    // stops counting; same effect as "Use latest", but only for a create parked as APPROVAL_SENT with nothing queued
-    // behind it. Approved requests never reach here (the expense doc does, see upsertServerExpense).
     async applyRequestResolved(groupId: string, doc: RequestResolvedDoc) {
-      if (doc.kind !== 'EXPENSE_CREATE' || !doc.expenseId || !['rejected', 'cancelled', 'expired', 'stale'].includes(doc.status)) return;
+      if (!['approved', 'rejected', 'cancelled', 'expired', 'stale'].includes(doc.status)) return;
+      const type = doc.kind === 'PARTICIPANT_CHANGE' ? 'participant' : doc.kind.startsWith('EXPENSE_') ? 'expense' : null;
+      if (!type || !doc.expenseId) return;
+      const entityId = doc.expenseId;
       await db.withExclusiveTransactionAsync(async (txn) => {
-        const sent = await txn.getAllAsync<OutboxRow>(
-          `SELECT * FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND op_type = 'create'
-             AND state = 'NEEDS_ATTENTION' AND last_error_code = 'APPROVAL_SENT'`,
-          [groupId, doc.expenseId],
-        );
-        for (const r of sent) {
-          // Edits queued on top of the parked create only make sense with it: leave everything alone until the user decides.
-          const later = await txn.getFirstAsync(
-            `SELECT 1 FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND local_sequence > ? AND ${UNSYNCED}`,
-            [groupId, doc.expenseId, r.local_sequence],
-          );
-          if (later) continue;
-          await txn.runAsync('DELETE FROM sync_outbox WHERE local_sequence = ?', [r.local_sequence]);
-          await txn.runAsync(
-            `UPDATE expenses SET local_json = NULL, local_deleted = 0, local_uid = NULL
-             WHERE group_id = ? AND expense_id = ? AND local_uid = ? AND NOT EXISTS (
-               SELECT 1 FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND ${UNSYNCED}
-             )`,
-            [groupId, doc.expenseId, r.uid, groupId, doc.expenseId],
-          );
-          await txn.runAsync('DELETE FROM expenses WHERE group_id = ? AND expense_id = ? AND server_json IS NULL AND local_json IS NULL', [groupId, doc.expenseId]);
-          await txn.runAsync(
-            `DELETE FROM receipt_local WHERE uid = ? AND group_id = ? AND expense_id = ?
-               AND NOT EXISTS (SELECT 1 FROM expenses WHERE group_id = ? AND expense_id = ?)`,
-            [r.uid, groupId, doc.expenseId, groupId, doc.expenseId],
-          );
-        }
+        await txn.runAsync(`INSERT INTO request_results (group_id, request_id, entity_type, entity_id, doc_json) VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT (group_id, request_id) DO UPDATE SET doc_json = excluded.doc_json`, [groupId, doc.requestId, type, entityId, JSON.stringify(doc)]);
+        await reconcileApprovals(txn, groupId, deps.now(), type, entityId);
       });
     },
 
@@ -682,8 +625,13 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
         );
         if (!row) throw new Error('Unknown operation');
         const now = deps.now();
+        const closedApproval = row.last_error_code === 'APPROVAL_CLOSED';
+        if (closedApproval) {
+          // A closed request is immutable; a deliberate retry is a new proposal.
+          await txn.runAsync('UPDATE sync_outbox SET client_operation_id = ?, approval_request_id = NULL WHERE local_sequence = ?', [deps.uuid(), row.local_sequence]);
+        }
         await writeStatus(txn, row.local_sequence, transition(rowStatus(row), { type: 'RETRY', now }), now);
-        if (opts.rebase && row.op_type !== 'create') {
+        if ((opts.rebase || closedApproval) && row.op_type !== 'create') {
           const e =
             row.entity_type === 'participant'
               ? await txn.getFirstAsync<{ server_revision: number }>(
@@ -791,6 +739,66 @@ export async function clearParticipantOverlay(txn: SqlExecutor, groupId: string,
      )`,
     [groupId, participantId, groupId, participantId],
   );
+}
+
+async function settleApprovedOp(txn: SqlExecutor, row: OutboxRow, revision: number) {
+  await txn.runAsync('DELETE FROM sync_outbox WHERE local_sequence = ?', [row.local_sequence]);
+  await txn.runAsync(`UPDATE sync_outbox SET expected_revision = ? WHERE local_sequence = (
+    SELECT MIN(local_sequence) FROM sync_outbox WHERE uid = ? AND group_id = ? AND entity_type = ? AND entity_id = ?
+      AND local_sequence > ? AND state != 'SYNCED') AND expected_revision IS NULL`,
+  [revision, row.uid, row.group_id, row.entity_type, row.entity_id, row.local_sequence]);
+  if (row.entity_type === 'participant') return clearParticipantOverlay(txn, row.group_id, row.entity_id);
+  await txn.runAsync(`UPDATE expenses SET local_json = NULL, local_deleted = 0, local_uid = NULL
+    WHERE group_id = ? AND expense_id = ? AND local_uid = ? AND NOT EXISTS (
+      SELECT 1 FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND state != 'SYNCED')`,
+  [row.group_id, row.entity_id, row.uid, row.group_id, row.entity_id]);
+}
+
+// Called after outcomes, entity snapshots, and send responses. All three can arrive in either order.
+export async function reconcileApprovals(txn: SqlExecutor, groupId: string, now: number, entityType: EntityType, entityId: string) {
+  const outcomes = await txn.getAllAsync<{ doc_json: string }>(`SELECT doc_json FROM request_results
+    WHERE group_id = ? AND entity_type = ? AND entity_id = ?`, [groupId, entityType, entityId]);
+  for (const saved of outcomes) {
+    const doc = JSON.parse(saved.doc_json) as RequestResolvedDoc;
+    const type = doc.kind === 'PARTICIPANT_CHANGE' ? 'participant' : doc.kind.startsWith('EXPENSE_') ? 'expense' : null;
+    if (!type || !doc.expenseId) continue;
+    const rows = await txn.getAllAsync<OutboxRow>(`SELECT * FROM sync_outbox WHERE group_id = ? AND entity_type = ? AND entity_id = ?
+      AND state = 'NEEDS_ATTENTION' AND last_error_code = 'APPROVAL_SENT'
+      AND (approval_request_id = ? OR (approval_request_id IS NULL AND client_operation_id = ? AND uid = ?))`,
+    [groupId, type, doc.expenseId, doc.requestId, doc.operationId ?? '', doc.requestedBy ?? '']);
+    // Old payment builds only knew the expense ID. Retain their existing rejection cleanup.
+    if (doc.kind === 'EXPENSE_CREATE' && doc.status !== 'approved' && !doc.operationId && !doc.requestedBy) {
+      rows.push(...await txn.getAllAsync<OutboxRow>(`SELECT * FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense'
+        AND entity_id = ? AND op_type = 'create' AND approval_request_id IS NULL AND state = 'NEEDS_ATTENTION' AND last_error_code = 'APPROVAL_SENT'`,
+      [groupId, doc.expenseId]));
+    }
+    for (const row of rows) {
+      const server = type === 'participant'
+        ? await txn.getFirstAsync<{ server_revision: number }>('SELECT server_revision FROM participants WHERE group_id = ? AND participant_id = ?', [groupId, row.entity_id])
+        : await txn.getFirstAsync<{ server_revision: number | null }>('SELECT server_revision FROM expenses WHERE group_id = ? AND expense_id = ?', [groupId, row.entity_id]);
+      if (doc.status === 'approved') {
+        // Wait for the corresponding entity page. Chain onto the revision actually approved, not an unrelated newer edit.
+        if (doc.revision == null || (server?.server_revision ?? 0) < doc.revision) continue;
+        await settleApprovedOp(txn, row, doc.revision);
+      } else {
+        if (row.entity_type === 'expense' && row.op_type === 'create') {
+          const later = await txn.getFirstAsync(`SELECT 1 FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense'
+            AND entity_id = ? AND local_sequence > ? AND state != 'SYNCED'`, [groupId, row.entity_id, row.local_sequence]);
+          if (!later) {
+            await settleApprovedOp(txn, row, 0);
+            await txn.runAsync('DELETE FROM expenses WHERE group_id = ? AND expense_id = ? AND server_json IS NULL AND local_json IS NULL', [groupId, row.entity_id]);
+            await txn.runAsync(`DELETE FROM receipt_local WHERE uid = ? AND group_id = ? AND expense_id = ?
+              AND NOT EXISTS (SELECT 1 FROM expenses WHERE group_id = ? AND expense_id = ?)`, [row.uid, groupId, row.entity_id, groupId, row.entity_id]);
+            continue;
+          }
+        }
+        const reason = doc.status === 'rejected' ? 'The request was declined. Review your draft and try again, or use the latest version.'
+          : 'The request is no longer active. Review your draft and try again, or use the latest version.';
+        await txn.runAsync(`UPDATE sync_outbox SET last_error_code = 'APPROVAL_CLOSED', last_error_message = ?, updated_at = ? WHERE local_sequence = ?`,
+          [reason, now, row.local_sequence]);
+      }
+    }
+  }
 }
 
 export async function upsertServerParticipant(ex: SqlExecutor, groupId: string, revision: number, doc: ParticipantDoc) {

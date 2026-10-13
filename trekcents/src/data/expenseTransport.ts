@@ -115,7 +115,7 @@ export function failureOf(e: unknown, entity: EntityType = 'expense'): { failure
 
 // A group that needs approval refuses direct edits and deletes. The same change goes out as a request instead
 // (the operation id carries over, so a retry can't ask twice) and the local copy stops: it is terminal, not retried.
-export const APPROVAL_SENT_REASON = 'Sent for approval. It changes once everyone affected agrees. Discard your local copy meanwhile.';
+export const APPROVAL_SENT_REASON = 'Sent for approval. It changes once everyone affected agrees.';
 
 export function approvalRequest(op: OutboundOp): { name: string; data: unknown } | null {
   if (op.entityType === 'participant' && op.opType !== 'delete') {
@@ -152,13 +152,15 @@ export function createOutboxSend(call: Call): Send {
       const d = (e as { details?: { code?: unknown; requestId?: unknown } } | null)?.details;
       const required = d?.code === 'APPROVAL_REQUIRED';
       if (required && (typeof d?.requestId === 'string' || (op.entityType === 'expense' && op.opType === 'create'))) {
-        return { kind: 'failed', failure: { kind: 'rejected', code: APPROVAL_SENT_CODE, message: APPROVAL_SENT_REASON } };
+        return { kind: 'failed', requestId: typeof d?.requestId === 'string' ? d.requestId : undefined,
+          failure: { kind: 'rejected', code: APPROVAL_SENT_CODE, message: APPROVAL_SENT_REASON } };
       }
       const approval = required ? approvalRequest(op) : null;
       if (approval) {
         try {
-          await call(approval.name, approval.data);
-          return { kind: 'failed', failure: { kind: 'rejected', code: APPROVAL_SENT_CODE, message: APPROVAL_SENT_REASON } };
+          const filed = await call(approval.name, approval.data) as { requestId?: string };
+          if (!filed?.requestId) throw new Error('Approval response did not identify the request.');
+          return { kind: 'failed', requestId: filed.requestId, failure: { kind: 'rejected', code: APPROVAL_SENT_CODE, message: APPROVAL_SENT_REASON } };
         } catch (e2) {
           return { kind: 'failed', ...failureOf(e2, op.entityType) } satisfies SendResult;
         }

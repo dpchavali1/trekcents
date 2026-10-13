@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -62,6 +62,12 @@ describe('expense mutations', () => {
     await userEvent.dblClick(save);
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(screen.queryByText('Saved')).toBeNull();
+    for (const label of ['Amount', 'Description', 'Currency', 'Paid by', 'Date', 'Category', 'Add or replace photo']) {
+      expect(within(screen.getByRole('dialog')).getByLabelText(label)).toBeDisabled();
+    }
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
     release();
     expect(await screen.findByText('Saved')).toBeInTheDocument();
     expect(calls).toHaveLength(1);

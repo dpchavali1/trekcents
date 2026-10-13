@@ -135,6 +135,7 @@ th { color: var(--ink2); font-weight: 750; }
 .vrow .receipt-status .btn { display: block; margin-top: 3px; }
 .card[role="dialog"] { position: fixed; z-index: 30; top: 50%; left: 50%; width: min(620px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; transform: translate(-50%, -50%); box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--ink) 56%, transparent), 0 22px 60px color-mix(in srgb, var(--ink) 22%, transparent); }
 .card[role="dialog"] form { gap: 15px; }
+.form-fields { border: 0; padding: 0; }
 
 @media (max-width: 800px) {
   .page { padding: 30px 20px 64px; }

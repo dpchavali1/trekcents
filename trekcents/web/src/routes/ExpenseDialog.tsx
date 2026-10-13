@@ -86,16 +86,19 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
 
   async function pick(file: File | undefined) {
     if (!file || busyRef.current) return;
+    busyRef.current = true; setBusy(true);
     setPhotoError(null);
     try {
       const processed = await processReceipt(file);
       // A new photo is a new receipt id; the expense must name it before bytes can be sent.
       setPhoto({ receiptId: newId(), processed, name: file.name }); op.current = null;
     } catch (e) { setPhotoError(t(receiptProblemMessage[e instanceof ReceiptError ? e.problem : 'UNREADABLE'])); }
+    finally { busyRef.current = false; setBusy(false); }
   }
 
   async function run(fn: (operationId: string) => Promise<unknown>, done: string, after?: () => void) {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true); setFailure(null);
     op.current ??= newId();
     try { await fn(op.current); op.current = null; after?.(); onDone(done); }
@@ -118,11 +121,12 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
       }
       if (err?.code === 'CONFLICT' && err.server) { if (!expense) createLanded.current = true; setConflict(err.server as Conflict); op.current = null; }
       else setFailure(err?.code === 'PAYER_BEFORE_JOIN' && err.date ? t('The payer had not joined by {0}.', [err.date]) : serverMessage(e));
-    } finally { setBusy(false); }
+    } finally { busyRef.current = false; setBusy(false); }
   }
 
   function submit(ev: FormEvent, expectedRevision = revision) {
     ev.preventDefault();
+    if (busyRef.current) return;
     if (!op.current) submittedAt.current = Date.now();
     const r = validateEntry(photo ? { ...form, receiptId: photo.receiptId } : form, ctx, submittedAt.current);
     if (!r.ok) { setErrors(r.errors.map((x) => entryErrorMessage(x, ctx))); return; }
@@ -139,19 +143,20 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const yours = (ev: FormEvent) => { if (conflict) { setRevision(conflict.revision); const c = conflict; setConflict(null); submit(ev, c.revision); } };
 
   return (
-    <section ref={box} className="card stack full" role="dialog" aria-modal="true" aria-labelledby="expense-title">
+    <section ref={box} className="card stack full" role="dialog" aria-modal="true" aria-labelledby="expense-title" aria-busy={busy}>
       <h2 id="expense-title" tabIndex={-1} ref={heading}>{expense ? t('Edit expense') : t('Add expense')}</h2>
       {conflict && (
         <div role="alertdialog" aria-labelledby="conflict-title" className="stack">
           <h3 id="conflict-title">{t('Someone else changed this expense')}</h3>
           <p>{t('Latest: {0}, {1}', [conflict.doc.description, formatMoney(conflict.doc.convertedGroupAmountMinor, g.groupCurrencyCode)])}</p>
-          <button type="button" className="btn secondary" onClick={() => onDone(t('Showing the latest version'))}>{t('Use the latest')}</button>
+          <button type="button" className="btn secondary" disabled={busy} onClick={() => onDone(t('Showing the latest version'))}>{t('Use the latest')}</button>
           <button type="button" className="btn" disabled={busy} onClick={yours}>{t('Keep mine')}</button>
         </div>
       )}
       {errors.length > 0 && <div role="alert" className="error"><ul className="list">{errors.map((m) => <li key={m}>{m}</li>)}</ul></div>}
       {failure && <p role="alert" className="error">{failure}</p>}
       <form className="stack full" onSubmit={submit} noValidate>
+        <fieldset className="stack full form-fields" disabled={busy}>
         <label className="field">{t('Amount')}
           <input inputMode="decimal" value={form.amountText} onChange={(e) => patch({ amountText: e.target.value })} />
         </label>
@@ -206,14 +211,15 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
         </fieldset>
         <button className="btn" type="submit" disabled={busy || !!conflict}>{t('Save')}</button>
         <button className="btn secondary" type="button" disabled={busy} onClick={onCancel}>{t('Cancel')}</button>
+        </fieldset>
       </form>
       {expense && canDelete && (confirmDelete ? (
         <div className="stack">
           <p>{t('Delete this expense? You can restore it afterwards.')}</p>
           <button className="btn" type="button" disabled={busy} onClick={() => { pendingChange.current = () => requestExpenseChange(groupId, 'delete', expense.expenseId, revision); void run((operationId) => deleteExpense(operationId, groupId, expense.expenseId, revision), t('Deleted')); }}>{t('Delete')}</button>
-          <button className="btn secondary" type="button" onClick={() => setConfirmDelete(false)}>{t('Keep it')}</button>
+          <button className="btn secondary" type="button" disabled={busy} onClick={() => setConfirmDelete(false)}>{t('Keep it')}</button>
         </div>
-      ) : <button className="btn secondary" type="button" onClick={() => setConfirmDelete(true)}>{t('Delete expense')}</button>)}
+      ) : <button className="btn secondary" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>{t('Delete expense')}</button>)}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import { participantBalance } from '../approvals';
 import { auditStmt, changeStmts, guardedBump, type ChangeRef } from '../command';
 import { commandError } from '../errors';
+import { resolvedSignal, SYNC_REQUEST_KINDS } from '../requestSignals';
 
 // Folding one identity (`from`, retired) into another (`to`, kept). Where both belong to a group, `to`'s own membership
 // wins and `from`'s is dropped; elsewhere `from`'s membership, claims and pending votes move to `to`.
@@ -26,6 +27,10 @@ export async function mergeIdentityStatements(db: D1Database, from: string, to: 
     .all<{ group_id: string; participant_id: string; revision: number }>()).results;
   const accessRows = (await db.prepare('SELECT group_id, revision FROM access WHERE uid = ?').bind(from).all<{ group_id: string; revision: number }>()).results;
   const sharedList = JSON.stringify([...shared]);
+  const closing = (await db.prepare(`SELECT request_id FROM change_requests WHERE status = 'pending' AND kind IN ${SYNC_REQUEST_KINDS}
+      AND ((group_id IN (SELECT value FROM json_each(?2)) AND ${NAMES_FROM})
+        OR (json_extract(payload_json, '$.bound') IS NOT NULL AND (requested_by = ?1 OR request_id IN (SELECT request_id FROM change_request_votes WHERE uid = ?1))))`)
+    .bind(from, sharedList).all<{ request_id: string }>()).results;
 
   // In a group both identities belong to, `from`'s membership is dropped. Never let that abandon an obligation or the group's
   // last owner: a claimed person with a balance blocks the merge (settle first, as for any other departure), and an owner
@@ -37,6 +42,8 @@ export async function mergeIdentityStatements(db: D1Database, from: string, to: 
   for (const groupId of shared) {
     const sg = await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(groupId).first<{ next_seq: number }>();
     if (sg) seqs.set(groupId, sg.next_seq);
+    if (sg) keepOwner.push(db.prepare('UPDATE groups SET next_seq = CASE WHEN next_seq = ? THEN next_seq ELSE NULL END WHERE group_id = ?')
+      .bind(sg.next_seq, groupId));
     type Held = { role: string; revision: number; revoked_at: number | null };
     const held = (uid: string) => db.prepare('SELECT role, revision, revoked_at FROM access WHERE group_id = ? AND uid = ?').bind(groupId, uid).first<Held>();
     const [mine, kept] = [await held(from), await held(to)];
@@ -111,6 +118,8 @@ export async function mergeIdentityStatements(db: D1Database, from: string, to: 
   for (const a of accessRows.filter((r) => !shared.has(r.group_id))) {
     stmts.push(guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', a.revision, a.revision + 1, [a.group_id, from], 'uid = ?, updated_at = ?, updated_by = ?', [to, now, to]));
   }
+  // Publish after the claim feed rows have advanced each group's sequence.
+  for (const r of closing) stmts.push(...resolvedSignal(db, r.request_id, 'stale'));
   return stmts;
 }
 

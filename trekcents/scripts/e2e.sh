@@ -8,6 +8,12 @@ STATE=$(mktemp -d)
   RECEIPT_SECRET=e2e JWT_SECRET=e2e-secret exec npx wrangler dev --local --port $PORT --persist-to "$STATE" \
     --var JWT_SECRET:e2e-secret --var RECEIPT_SECRET:e2e) >"$STATE/wrangler.log" 2>&1 &
 PID=$!
-trap 'kill $PID 2>/dev/null; pkill -P $PID 2>/dev/null; rm -rf "$STATE"' EXIT
+cleanup() {
+  # A child may already have exited; cleanup must preserve Jest's exit status.
+  pkill -P "$PID" 2>/dev/null || true
+  kill "$PID" 2>/dev/null || true
+  rm -rf "$STATE"
+}
+trap cleanup EXIT
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/v1/me" && break; sleep 1; done
 E2E_API_URL="http://127.0.0.1:$PORT" npx jest -c jest.e2e.config.js --forceExit --verbose "$@"

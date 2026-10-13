@@ -1,3 +1,4 @@
+import { resolvedSignal, SYNC_REQUEST_KINDS } from './requestSignals';
 // Leaving, removal with a balance, ownership changes, expense approval and account deletion
 // (docs/MEMBERSHIP_AND_CONFLICT_RESOLUTION_PLAN.md). Money never moves without consent: anything that changes a balance
 // becomes a change request that every affected person approves; nothing is destroyed, it is all soft state plus audit rows.
@@ -147,7 +148,7 @@ async function departure(env: Env, ctx: Ctx, member: AccessRow, how: { by: strin
     refs.push({ entityType: 'participant', entityId: person.participant_id, revision: person.revision + 1 });
   }
   // Payment requests that are about to be cancelled below ride the feed too (the requester may still be a member).
-  const closing = (await db.prepare(`SELECT request_id FROM change_requests WHERE group_id = ? AND status = 'pending' AND kind IN ${PAYMENT_KINDS}
+  const closing = (await db.prepare(`SELECT request_id FROM change_requests WHERE group_id = ? AND status = 'pending' AND kind IN ${SYNC_REQUEST_KINDS}
       AND (requested_by = ? OR request_id IN (SELECT request_id FROM change_request_votes WHERE uid = ? AND vote IS NULL))`)
     .bind(group.group_id, member.uid, member.uid).all<{ request_id: string }>()).results;
   for (const c of closing) refs.push({ entityType: 'request', entityId: c.request_id, revision: 1 });
@@ -282,18 +283,6 @@ const markStmt = (db: D1Database, requestId: string, status: RequestStatus, now:
   db.prepare(`UPDATE change_requests SET status = CASE WHEN status = 'pending' THEN ? ELSE NULL END, resolved_at = ? WHERE request_id = ?`)
     .bind(status, now, requestId);
 
-// Feed signal for a payment request (EXPENSE_CREATE / EXPENSE_RESTORE) that ended WITHOUT being applied (rejected, cancelled,
-// expired, stale): one `request` change row in the same batch as the status change, so a phone holding a local "sent for
-// approval" copy can drop it. The seq is taken inside the batch (next_seq read in SQL) so no caller needs the group row;
-// the row only exists when the request really is in `status` now, and an approved request never gets one.
-const PAYMENT_KINDS = `('EXPENSE_CREATE', 'EXPENSE_RESTORE')`;
-const resolvedSignal = (db: D1Database, requestId: string, status: RequestStatus) => [
-  db.prepare(`INSERT INTO changes (group_id, seq, entity_type, entity_id, revision)
-      SELECT r.group_id, g.next_seq, 'request', r.request_id, 1 FROM change_requests r JOIN groups g ON g.group_id = r.group_id
-      WHERE r.request_id = ? AND r.status = ? AND r.kind IN ${PAYMENT_KINDS}`).bind(requestId, status),
-  db.prepare(`UPDATE groups SET next_seq = next_seq + 1
-      WHERE group_id = (SELECT group_id FROM change_requests WHERE request_id = ? AND status = ? AND kind IN ${PAYMENT_KINDS})`).bind(requestId, status),
-];
 const closeStmts = (db: D1Database, requestId: string, status: Exclude<RequestStatus, 'pending' | 'approved'>, now: number) =>
   [markStmt(db, requestId, status, now), ...resolvedSignal(db, requestId, status)];
 
@@ -322,7 +311,7 @@ export async function finalizeIfReady(env: Env, requestId: string, now: number, 
         const id = row.request_id;
         const fin: Finalize = {
           pre: [db.prepare(`UPDATE change_requests SET reminders = CASE WHEN status = 'pending' AND expires_at > ? THEN reminders ELSE NULL END WHERE request_id = ?`).bind(now, id)],
-          post: [markStmt(db, id, 'approved', now),
+          post: [markStmt(db, id, 'approved', now), ...resolvedSignal(db, id, 'approved'),
             auditStmt(db, { groupId: row.group_id, type: 'REQUEST_APPROVED', actorUid: row.requested_by, at: now, subjectId: id })],
           recheck: async () => {
             const cur = await getRequest(db, id);
@@ -360,7 +349,7 @@ export async function finalizeIfReady(env: Env, requestId: string, now: number, 
         }
         // A replayed command (an earlier attempt already applied it) skips the batch above; settle the request now.
         if ((await getRequest(db, id))?.status === 'pending') {
-          await db.batch([markStmt(db, id, 'approved', now),
+          await db.batch([markStmt(db, id, 'approved', now), ...resolvedSignal(db, id, 'approved'),
             auditStmt(db, { groupId: row.group_id, type: 'REQUEST_APPROVED', actorUid: row.requested_by, at: now, subjectId: id })]);
         }
         outcome = 'approved';
@@ -687,7 +676,7 @@ export async function requestExpenseChange(env: Env, uid: string, data: unknown,
     // Nobody else is affected: no one to ask, so the change is made now by the same path.
     const created: NewRequest = { id, kind: req.kind === 'delete' ? 'EXPENSE_DELETE' : 'EXPENSE_UPDATE', subjectId: req.expenseId, requestedBy: uid, now,
       voters: [...new Set([...voters, uid])].sort(),
-      payload: { expenseId: req.expenseId, expectedRevision: req.expectedRevision, ...(req.expense && { expense: req.expense }),
+      payload: { operationId: req.operationId, expenseId: req.expenseId, expectedRevision: req.expectedRevision, ...(req.expense && { expense: req.expense }),
         summary: { description: cur.description, amountMinor: cur.convertedGroupAmountMinor, expenseDate: cur.expenseDate }, review: await expenseReview(db, req.groupId, cur, next), bound, threshold: 'all' } };
     await db.batch([...createRequestStmts(db, req.groupId, created), recordOperation(db, op, begun.requestHash, { revision: 1, doc: id }, now)]);
     return { revision: 1, doc: id };
@@ -713,7 +702,7 @@ export async function requestParticipantChange(env: Env, uid: string, data: unkn
     const id = crypto.randomUUID();
     const created: NewRequest = { id, kind: 'PARTICIPANT_CHANGE', subjectId: preview.pid, requestedBy: uid, now,
       voters: [...new Set([...preview.impact.voters, uid])].sort(),
-      payload: { op: req.kind, participant: req.participant, summary: { description: preview.name, changed: preview.impact.changed }, review: preview.impact.review, bound: preview.impact.binding, threshold: 'all' } };
+      payload: { operationId: req.operationId, op: req.kind, participant: req.participant, summary: { description: preview.name, changed: preview.impact.changed }, review: preview.impact.review, bound: preview.impact.binding, threshold: 'all' } };
     await db.batch([...createRequestStmts(db, req.groupId, created), recordOperation(db, op, begun.requestHash, { revision: 1, doc: id }, now)]);
     return { revision: 1, doc: id };
   });

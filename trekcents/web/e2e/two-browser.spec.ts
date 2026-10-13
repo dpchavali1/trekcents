@@ -117,3 +117,45 @@ test('sign out, then Back does not restore the private page', async ({ page }) =
   await page.goBack().catch(() => undefined);
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
 });
+
+test('payment confirmation and retroactive person approval arrive on the other browser without a reload', async ({ browser }) => {
+  const ctxA = await browser.newContext(); const ctxB = await browser.newContext();
+  const a = await ctxA.newPage(); const b = await ctxB.newPage();
+  await signIn(a, `approval-a-${stamp}@e2e.test`);
+  await a.getByLabel('Group name').fill('Approval trip');
+  await a.getByLabel('Your name in this group').fill('Asha');
+  await a.getByRole('button', { name: 'Create group' }).click();
+  await a.getByRole('link', { name: 'Approval trip' }).click();
+  await a.getByLabel('Name', { exact: true }).fill('Bala');
+  await a.getByRole('button', { name: 'Add person' }).click();
+  await expect(a.getByText('Bala was added.')).toBeVisible();
+  const groupId = new URL(a.url()).pathname.split('/').pop()!;
+  const bobId = await a.evaluate(async g => {
+    const f = await (await fetch(`/api/v1/groups/${g}/changes?since=0`)).json();
+    return f.data.items.find((i: any) => i.entityType === 'participant' && i.doc.displayName === 'Bala').doc.participantId as string;
+  }, groupId);
+  const invite = await command(a, 'v2CreateInvite', { groupId, role: 'editor', participantId: bobId });
+  expect(invite.status).toBe(200);
+  await signIn(b, `approval-b-${stamp}@e2e.test`);
+  expect((await command(b, 'v2RedeemInvite', { token: invite.json.data.token })).status).toBe(200);
+  await b.goto(`/groups/${groupId}`);
+  await addExpense(a, '10', 'Dinner');
+  await expect(b.getByRole('button', { name: 'Mark as paid: Bala pays Asha ₹5.00' })).toBeVisible();
+  await b.getByRole('button', { name: 'Mark as paid: Bala pays Asha ₹5.00' }).click();
+  await b.getByRole('button', { name: 'Record payment' }).click();
+  await expect(b.getByText('Waiting for Asha to confirm. It is not recorded yet.')).toBeVisible();
+  const approve = a.getByRole('button', { name: /^Approve: Confirm payment: Bala paid Asha ₹5\.00 on/ });
+  await expect(approve).toBeVisible({ timeout: 15000 });
+  await approve.click();
+  await expect(a.getByText('Everyone is settled up.')).toBeVisible();
+  await expect(b.getByText('Confirmed. Balances are updated.')).toBeVisible({ timeout: 15000 });
+  await a.getByRole('checkbox', { name: 'Ask everyone affected before expenses are changed or deleted' }).check();
+  await a.getByLabel('Name', { exact: true }).fill('Carol');
+  await a.getByRole('button', { name: 'Add person' }).click();
+  await expect(a.getByText('Sent for approval. Everyone affected will be asked.')).toBeVisible();
+  const personApproval = b.getByRole('button', { name: 'Approve: Change when Carol shares costs.' });
+  await expect(personApproval).toBeVisible({ timeout: 15000 });
+  await personApproval.click();
+  await expect(a.getByRole('rowheader', { name: 'Carol' })).toBeVisible({ timeout: 15000 });
+  await ctxA.close(); await ctxB.close();
+});

@@ -195,7 +195,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
           [groupId, uid],
         );
         if (!others?.n) {
-          for (const table of ['expenses', 'participants', 'receipts', 'category_settings', 'groups']) {
+          for (const table of ['expenses', 'participants', 'receipts', 'category_settings', 'request_results', 'groups']) {
             await txn.runAsync(`DELETE FROM ${table} WHERE group_id = ?`, [groupId]);
           }
           await txn.runAsync(`DELETE FROM sync_state WHERE key LIKE ? OR key IN (?, ?)`, [`rate:${groupId}:%`, `cursor:${groupId}`, `members:${groupId}`]);
