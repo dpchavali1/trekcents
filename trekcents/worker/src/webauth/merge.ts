@@ -38,7 +38,10 @@ export async function mergeIdentityStatements(db: D1Database, from: string, to: 
     if (mine && mine.revoked_at == null) {
       for (const c of claimed.filter((x) => x.group_id === groupId)) {
         const balanceMinor = await participantBalance(db, groupId, c.participant_id);
-        if (balanceMinor !== 0) throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle the balance in a shared group before merging accounts.', { balanceMinor });
+        if (balanceMinor !== 0) {
+          const grp = await db.prepare('SELECT currency_code, name FROM groups WHERE group_id = ?').bind(groupId).first<{ currency_code: string; name: string }>();
+          throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle the balance in a shared group before merging accounts.', { balanceMinor, currencyCode: grp?.currency_code, groupName: grp?.name });
+        }
       }
     }
     if (mine?.revoked_at == null && mine?.role === 'owner' && kept && kept.role !== 'owner') {

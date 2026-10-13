@@ -174,6 +174,8 @@ describe('S03: account merges cannot abandon debt or the last owner', () => {
     expect(rec.status).toBe(412);
     expect(rec.code).toBe('BALANCE_NOT_ZERO');
     expect(rec.details.balanceMinor).toBe(-10000);
+    expect(rec.details.currencyCode).toBe((await one('SELECT currency_code FROM groups WHERE group_id = ?', g)).currency_code);
+    expect(rec.details.currencyCode).toMatch(/^[A-Z]{3}$/);
     expect((await one("SELECT claimed_by_uid FROM participants WHERE group_id = ? AND participant_id = 'pB'", g)).claimed_by_uid).toBe(bob.uid);
     expect((await one('SELECT COUNT(*) AS n FROM access WHERE group_id = ? AND uid = ? AND revoked_at IS NULL', g, bob.uid)).n).toBe(1);
     // The recovery code was not spent by the refused attempt.

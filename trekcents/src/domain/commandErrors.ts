@@ -39,6 +39,8 @@ export interface CommandErrorDetails {
   server?: { revision: number; doc: unknown };
   date?: string;
   balanceMinor?: number; // BALANCE_NOT_ZERO: the person's balance (positive: owed to them)
+  currencyCode?: string; // BALANCE_NOT_ZERO on an account merge: the shared group's currency
+  groupName?: string; // BALANCE_NOT_ZERO on an account merge: the shared group
   requestId?: string; // PENDING_REQUESTS: the request in the way
 }
 
