@@ -1,3 +1,7 @@
+# Worker and web deploy — October 13, 2026 (privacy policy at /privacy)
+
+Commit `1ab7a3c` (`main`), deployed with `scripts/deploy.sh` to staging (version `26a1252c-597b-4cf4-a938-9796aae15d23`) and then production (version `27e72d5c-b9b0-4fb3-b78c-7ed2bb7f63e6`). Both smoke tests passed. The only change since `c8163af` is the web build rendering `PRIVACY_POLICY.md` to `https://monisplit.com/privacy`, which returns 200 with the policy dated 13 October 2026. No Worker code or migrations changed. Web tests 169, typecheck clean.
+
 # MoniSplit internal Android APK — rebuilt October 13, 2026 (review fixes R01–R07 completed)
 
 Built from `a8a4be0` (`main`, includes `c8163af`), release APK, `EXPO_PUBLIC_API_URL=https://monisplit.com` (in the bundle; no staging string), debug-key signed. Same command as the entry below. SHA-256 `14071ab3d34517bab5e8eb990b8d7a8ea49f51e1ce5ea58265ca1c5833f71ee4`, 92.0 MB. Bundle contains the new `request_results` migration. Installed with `adb install -r` on device R3GL70JYLRW over the previous build and launched: Home loaded with existing groups and logcat showed no crash or SQLite error, so the upgrade migration ran on real data. Approval flows were not exercised on the device.
