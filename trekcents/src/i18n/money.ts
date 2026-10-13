@@ -7,7 +7,11 @@ import { locale } from './core';
 function body(minor: number, code: string) {
   const [whole, fraction] = minorToDecimalString(Math.abs(minor), code).split('.');
   const formatted = new Intl.NumberFormat(locale(), { maximumFractionDigits: 0 }).format(Number(whole));
-  const point = new Intl.NumberFormat(locale()).formatToParts(1.1).find(p => p.type === 'decimal')?.value ?? '.';
+  // formatToParts is missing on some Hermes builds (seen on iOS); read the separator off a formatted 1.1 instead.
+  const probe = new Intl.NumberFormat(locale());
+  const point = typeof probe.formatToParts === 'function'
+    ? probe.formatToParts(1.1).find(p => p.type === 'decimal')?.value ?? '.'
+    : probe.format(1.1).replace(/[0-9०-९౦-౯]/g, '').charAt(0) || '.';
   return formatted + (fraction ? point + fraction : '');
 }
 export function formatMoney(minor: number, code: string) {
