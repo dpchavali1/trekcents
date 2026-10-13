@@ -1,59 +1,74 @@
 # MoniSplit: run it, then publish it
 
-MoniSplit is an Expo (React Native) app for Android and iOS. Groups of friends create a group, share an 8-character code, add expenses (with an optional bill photo from the camera or gallery), and see live charts and who owes whom.
+MoniSplit is a React Native app (Android and iOS) with a web app, for sharing the costs of a trip, a home or any group. People create a group, invite others with a link, add expenses (typed, or shared from a bank/UPI message or screenshot), and see balances and the fewest payments that settle everyone.
 
-The Expo source supports both platforms and the automated money/settlement tests pass, but no signed Android or iOS app binary has been built yet. This project has **not** been tested on real phones or submitted to either store, so do step 2 before publishing.
+**Where things stand:** the backend and web app are live at `https://monisplit.com`, and internal Android APKs are being tested. The app has not been submitted to either store. Before you publish, work through `docs/DEVICE_QA_CHECKLIST.md` on two phones. `BUILD_STATUS.md` records every build and deploy and lists open items.
 
 ## What you need
 
 | Item | Cost | Used for |
 |---|---|---|
-| Node.js 24 or newer | free | running the app on your computer (Firebase's packages ask for it) |
+| Node.js 24 or newer | free | the app, the web app and the Worker |
+| Cloudflare account with the `monisplit.com` zone | free plan to start; R2 may need a payment method on file. Check the Workers, D1 and R2 limits before launch. | the API, web app, database (D1) and receipt storage (R2) |
+| Resend account | free tier | web sign-in email codes |
+| Google Cloud OAuth client | free | "Continue with Google" on the web |
+| Firebase project (`google-services.json`) | free | Android push notifications (Firebase Cloud Messaging) only |
 | Android SDK + JDK 17 or newer | free | building Android release files locally |
 | A Mac with Xcode | free | building and uploading the iOS app |
-| Firebase project (Spark plan) | free | the shared database that keeps phones in sync |
 | Google Play developer account | one-time fee, currently $25 | publishing on Android |
 | Apple Developer Program | about $99 per year | publishing on iOS |
 
-Confirm the two store fees on the sign-up pages, since they can change.
+Confirm the store fees on the sign-up pages, since they can change.
 
-## 1. Confirm Firebase setup (client config already added)
+## 1. Backend (Cloudflare)
 
-1. Open [Firebase console](https://console.firebase.google.com/project/trekcents/overview) and check that your project is **trekcents**.
-2. The Firebase Web SDK values you provided are **already saved** in `src/firebaseConfig.js`; do not paste them again.
-3. In **Build > Firestore Database**, create or verify the **(default)** Firestore database in **`asia-south1` (Mumbai)**, using **production mode**. Database regions cannot be changed after creation.
-4. Under **Firestore Database > Rules**, replace the draft rules with the *full contents* of `firestore.rules` from this folder and click **Publish**.
-5. Perform the two-phone test in section 2 to verify a live connection. Client config alone does not prove Firestore is ready.
+One Cloudflare Worker serves both the API and the web app. Its configuration is in `worker/wrangler.toml`.
 
-Bill photos are stored inside Firestore (shrunk to roughly 100 to 250 KB each), so you do not need Firebase Storage or a paid plan.
+| | Production | Staging |
+|---|---|---|
+| Address | `monisplit.com`, `www.monisplit.com` | `staging.monisplit.com` |
+| Worker | `trekcents-api` | `trekcents-api-staging` |
+| Database (D1) | `trekcents` | `trekcents-staging` |
+| Receipt photos (R2) | `trekcents-receipts` | `trekcents-receipts-staging` |
+| Daily cleanup | cron `17 3 * * *` (UTC) | same |
 
-**How access works.** There are no accounts. A group is found only by its secret 8-character code, and the rules do not let anyone list all groups. Anyone who has the code can read and add to that group, so share it only with the people in the trip. If you later want stronger protection, turn on Firebase App Check and Authentication.
+**Secrets** (set once per environment with `npx wrangler secret put <NAME>`, adding `--env staging` for staging): `JWT_SECRET`, `SESSION_SECRET`, `RECEIPT_SECRET`, `RESEND_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FCM_SERVICE_ACCOUNT` (the Firebase service-account JSON). `JWT_SECRET_PREVIOUS` is only needed while rotating `JWT_SECRET`.
 
-## 2. Run it on your phone
+**Deploy** (from `trekcents/`, after `npx wrangler login` once):
+
+```
+scripts/deploy.sh staging
+scripts/deploy.sh production
+```
+
+The script runs the checks, builds the web app, applies D1 migrations, deploys and ends with a smoke test. It refuses to deploy from a dirty git tree.
+
+**Deploy the Worker before shipping a new app build.** Older app builds keep working against a newer Worker, but a new app build may need Worker changes that are not live yet.
+
+## 2. Run it on your phone (development)
+
+The app uses native modules and an iOS Share Extension, so **Expo Go does not work**. Use a development build:
 
 ```
 cd trekcents
 npm install
-npx expo start
+npx expo run:android        # Android phone over USB, or an emulator
+scripts/build-ios.sh simulator --install   # iOS Simulator
 ```
 
-Install **Expo Go** on two phones, scan the QR code, and test this:
+Development builds talk to a local `wrangler dev` unless you set `EXPO_PUBLIC_API_URL` (for example `https://staging.monisplit.com`). For a phone test against real servers, install a release APK with `scripts/build-android.sh apk --install --api-url https://staging.monisplit.com`.
 
-1. New group "Test trip" with three names, tap Create group.
-2. Add an expense with a bill photo (camera and gallery both).
-3. Share the code to the second phone and join. Add an expense there and watch it appear on the first phone.
-4. Open Insights and check the charts and Settle up.
-5. Tap an expense in the Expenses tab, open its bill, edit it, delete it.
+Test with two phones (or a phone and the web app) using `docs/DEVICE_QA_CHECKLIST.md`. The checklist covers invites, approvals, repayments, account recovery, notifications, app lock, offline uploads, large text and screen readers.
 
 ## 3. Make it yours
 
 Edit `app.json`:
 
 - `name`: the name shown under the icon (MoniSplit).
-- `ios.bundleIdentifier` and `android.package` are both set to `com.trekcents.app`, the selected production identifier. Confirm it is available to register in Google Play and Apple Developer before publishing. Once your app is published, treat this identifier as permanent.
+- `ios.bundleIdentifier` and `android.package` are both `com.trekcents.app`. **Decide before the first store upload**, because after release this identifier is permanent. `docs/MONISPLIT_CUTOVER.md` §4 lists everything to change if you switch to something like `com.monisplit.app`. For iOS, `ios/` is maintained by hand, so the bundle IDs must also be changed in Xcode for both targets.
 - `version`: 1.0.0. Build numbers are set by hand: `android.versionCode` and `ios.buildNumber` (see "Updating the app later").
 
-The icon and Play Store graphics are in `assets/` and `store-assets/`. The Play feature graphic has been updated for MoniSplit; the original multicolour spending-wheel symbol is retained. The iOS icon must be a square PNG with no transparency, which `assets/icon.png` already is.
+The icon and Play Store graphics are in `assets/` and `store-assets/`. The iOS icon must be a square PNG with no transparency, which `assets/icon.png` already is.
 
 ## 4. Build on your computer
 
@@ -91,7 +106,7 @@ scripts/build-android.sh apk --install    # installable APK for testers, install
 
 ### iOS build
 
-Open `ios/MoniSplit.xcworkspace` in Xcode, sign in with your Apple Developer account (Settings > Accounts), and turn on **Automatically manage signing** for both the `MoniSplit` and `MoniSplitShareExtension` targets. Then choose **Product > Archive**. `scripts/build-ios.sh device` checks that the release build compiles.
+Open `ios/MoniSplit.xcworkspace` in Xcode, sign in with your Apple Developer account (Settings > Accounts), and turn on **Automatically manage signing** for both the `MoniSplit` and `MoniSplitShareExtension` targets. Then choose **Product > Archive**. `scripts/build-ios.sh device` checks that the release build compiles. The Share Extension needs its own App ID and an App Group shared with the app. `docs/SHARE_TO_MONISPLIT_TESTING.md` lists the portal steps.
 
 ## 5. Publish on Google Play
 
@@ -99,7 +114,14 @@ Open `ios/MoniSplit.xcworkspace` in Xcode, sign in with your Apple Developer acc
 2. Create app > name, default language, App, Free.
 3. Upload `app-release.aab` (from step 4) under Testing > Internal testing. Later versions are uploaded the same way.
 4. Fill in the store listing (copy below), upload `store-assets/play-icon-512.png`, `store-assets/play-feature-graphic-1024x500.png` and 2 to 8 phone screenshots taken from your own phone.
-5. Complete App content: privacy policy URL, Data safety (answers below), content rating questionnaire, target audience (18 and over is simplest), ads (none).
+5. Complete App content:
+   - privacy policy URL
+   - Data safety (answers below)
+   - account deletion URL (see "Privacy policy")
+   - content rating questionnaire
+   - target audience (18 and over is simplest)
+   - ads (none)
+   - Financial features: MoniSplit records shared costs and repayments, and does not move, hold or lend money. Answer accordingly.
 6. **Production access for new personal accounts.** Google requires accounts created after 13 November 2023 to run a closed test first. At least 12 testers must stay opted in for 14 days in a row, then you apply for production access. Ask friends and family to join through the opt-in link, and start this early because it is the slowest step.
 7. After approval, create a Production release with the same `.aab` and submit it for review.
 
@@ -108,58 +130,96 @@ Source: [Google Play testing requirements for new personal accounts](https://sup
 ## 6. Publish on the App Store
 
 1. Enroll in the Apple Developer Program at developer.apple.com/programs (individual or organization). Approval can take from a few hours to a couple of days.
-2. In App Store Connect > Apps > New app: platform iOS, name, language, bundle ID (the one in `app.json`), SKU (any text, such as `trekcents1`).
+2. In App Store Connect > Apps > New app: platform iOS, name, language, bundle ID (`com.trekcents.app`, or the one you chose), SKU (any text, such as `monisplit1`).
 3. Upload the build: in Xcode's Organizer (Window > Organizer), select the archive from step 4 and click **Distribute App > App Store Connect**.
 4. Wait for the build to finish processing, then use TestFlight to try it on your own iPhone.
 5. Fill in the version page: description, keywords, support URL, privacy policy URL, screenshots (App Store Connect shows the exact sizes it needs), category, age rating questionnaire, and App Privacy answers (below).
 6. In **App Review Information** add notes for the reviewer, for example:
-   > No sign-in is needed. Tap "New group", enter a name and two people, then tap Create group. Add an expense from the Add tab. The camera is only used if you choose "Take bill photo". A demo group you can join with "Join with code": XXXX-XXXX.
+   > No sign-in is needed on the phone. To see the app with data, choose "Try a sample trip locally" on Home. To try a shared group, open this invite link on the device and choose Join: https://monisplit.com/join/XXXX. Add an expense with "Add expense". To try sharing, share any text containing an amount (for example "Paid Rs 450 to Cafe Coffee") from Notes to MoniSplit. The camera and photo library are used only when attaching a bill photo.
 
-   Create a demo group first and put its real code in.
+   Create a demo group first and put a real invite link in. Invite links expire, so make one shortly before submitting and send a new one if the review is delayed.
 7. Add the build to the version and **Submit for Review**. Reviews usually take a day or two.
 
 ## Store listing copy
 
 - **Name:** MoniSplit
-- **iOS subtitle (30 characters):** Split trip costs, settle up
-- **Play short description (80 characters):** Track shared trip expenses, see live charts and settle up fairly.
-- **iOS keywords (100 characters):** expense,split,trip,group,bill,budget,travel,share,settle,friends,money
+- **iOS subtitle (30 characters):** Split group costs, settle up
+- **Play short description (80 characters):** Split trip and household costs, see who owes whom, and settle up fairly.
+- **iOS keywords (100 characters):** expense,split,trip,group,bill,travel,settle,friends,upi,roommates,household,receipt
 - **Category:** Finance (secondary: Travel)
 - **Long description:**
 
-> MoniSplit keeps everyone's spending in one place on trips, weekends away, shared flats and group outings.
+> MoniSplit keeps track of shared costs for trips, shared homes and any group. Everyone adds what they paid, and MoniSplit shows who owes whom.
 >
-> Create a group, share its code, and everyone sees the same live list.
+> - Invite people with a link. They see the group name and who invited them before joining. You can also add people by name who have no account; they can claim their name later.
+> - Add an expense in seconds: amount, what it was for, who paid, and who shared it (everyone or only some people, split equally). Categories are suggested from what you type.
+> - Share a bank or UPI message, or a screenshot of one, to MoniSplit. It fills in the amount, description and date for you, on your phone. Nothing is uploaded for this.
+> - Attach a bill photo from your camera or gallery.
+> - See each person's balance and the fewest payments that settle everyone. Record repayments when you pay each other.
+> - Charts show total spending, spending by day, by category and by person.
+> - Every change is kept in the history, and deleted expenses can be restored. Group owners can require approval before an expense is edited or deleted.
+> - Works offline: changes are saved on your phone and upload when you are back online.
+> - Export a group's expenses as a CSV file.
+> - Optional app lock with your fingerprint, face or screen lock.
+> - English, Hindi and Telugu, light and dark themes, adjustable text size. Indian rupee amounts use lakh and crore grouping.
+> - Also on the web at monisplit.com.
 >
-> - Add an expense in seconds: amount, what it was for, who paid. The date is optional.
-> - Expenses are sorted into categories automatically from what you type: food, travel, stay, temple and pooja, shopping, medical.
-> - Photograph a bill with your camera or pick one from your gallery and attach it to the expense.
-> - Live charts show where the money went, who paid how much, and spending by day.
-> - Settle up shows exactly who owes whom, with the fewest payments. Share the summary to your group chat.
-> - Rupee amounts use lakh and crore grouping. Also supports dollars, euros and pounds.
->
-> No sign-up needed.
+> No sign-up needed on your phone. MoniSplit never moves money; it only keeps the record.
+
+Check every line against the build you submit, since store reviewers test what the description claims.
 
 ## Privacy policy
 
-`PRIVACY_POLICY.md` is a template. Fill in your name and email, then host it at a public web address (a GitHub Pages page, a Google Sites page or a public Notion page all work) and paste that address into both stores. Both require it.
+`PRIVACY_POLICY.md` describes the current app: Cloudflare storage, Resend email codes, Google sign-in and Firebase Cloud Messaging on the web and Android, Share to MoniSplit, account deletion and data retention. Before publishing:
+
+1. Review it and update the date at the top.
+2. Fix the line under "Where data is stored" that says anyone with a group's **code** can see the group. Groups are now joined by invite link and membership, so describe that instead.
+3. Host it at a public address, for example as a page on `monisplit.com` or on GitHub Pages, and paste that address into both stores.
+4. Google Play also asks for an **account deletion URL**: a page that explains how to delete an account and its data without installing the app. The "Keeping and deleting data" section of the hosted policy covers it. It explains in-app deletion (Settings > Delete my account), web deletion, and email requests to trekcents.contact@gmail.com.
 
 ## Data safety and App Privacy answers
 
-These are my best reading of what the app does. Answer according to the final app, and read each store's questions yourself.
+These answers describe the phone apps. They follow `PRIVACY_POLICY.md`, so re-check them whenever the policy changes. Data processed only on the phone (shared messages and screenshots, text recognition, app lock) is not collected and is not declared.
 
-What the app collects: group name, member names, expense amounts and descriptions, and optional bill photos. It has no accounts, no ads, no analytics, no tracking and no location access. Data travels over an encrypted connection to Google's Firebase and is shown only to people who have the group code.
+**Google Play Data safety**
 
-- **Google Play Data safety:** declare Photos (optional), Other financial info, and Other user-generated content as collected. Purpose: app functionality. Data is encrypted in transit. Users can ask for deletion by email (put the address in your privacy policy). No data is sold.
-- **Apple App Privacy:** Photos or Videos, Other Financial Info, and Other User Content, all "Data Not Linked to You", purpose "App Functionality", not used for tracking.
+| Data type | Collected | Why | Optional? |
+|---|---|---|---|
+| Financial info > Other financial info (expense amounts, balances, repayments) | Yes | App functionality | No |
+| Personal info > Name (names of people in a group, as typed by users) | Yes | App functionality | No |
+| Photos and videos > Photos (bill photos) | Yes | App functionality | Yes |
+| App activity > Other user-generated content (descriptions, categories, history) | Yes | App functionality | No |
+| Device or other IDs (the app's random account identifier; Android notification token) | Yes | App functionality, Account management | No |
+
+- **Shared with third parties:** No. Cloudflare, Resend and Google act as service providers, which Play does not count as sharing.
+- **Encrypted in transit:** Yes.
+- **Users can request deletion:** Yes. Deletion is available in the app and on the web, and by email for a whole group.
+- No data is used for advertising, analytics or tracking, and none is sold.
+
+**Apple App Privacy**
+
+| Data type | Linked to the user | Purpose |
+|---|---|---|
+| Financial Info > Other Financial Info | Yes | App Functionality |
+| Contact Info > Name (names typed for group members) | Yes | App Functionality |
+| User Content > Photos or Videos (bill photos) | Yes | App Functionality |
+| User Content > Other User Content | Yes | App Functionality |
+| Identifiers > User ID (random account identifier) | Yes | App Functionality |
+
+- **Used for tracking:** No.
+- Mark the data as linked, because it is tied to an account that a person can link to their web sign-in.
+- iOS does not register for push notifications yet, so there is no device token to declare. If you add iOS notifications, add Identifiers > Device ID.
 
 ## Known limits (worth knowing before launch)
 
-- Saving needs an internet connection. If the phone is offline, a save waits only while the app stays open.
-- Costs are always split equally between everyone in the group.
-- There is no in-app way to delete a whole group yet. People can remove it from their own phone (long press), and you can delete group data in the Firebase console.
-- The group code is the only key to a group.
-- Bill photos are not read automatically, so the amount still needs typing. Reading the amount from the photo needs an on-device text-recognition module, which means switching from Expo Go to a development build. It is a good version 1.1.
+- Costs are split equally among the people chosen for each expense. There are no shares, percentages or exact amounts.
+- There is no in-app way to delete a whole group for everyone. Owners can ask by email, and you delete the group data from D1/R2 by hand.
+- Push notifications are Android only.
+- Text recognition in shared screenshots works on Android only. On iPhone, shared text and links work, but amounts are not read from shared images.
+- A phone account is anonymous until it is linked to a web sign-in. If the phone is lost before linking, its groups can only be recovered by being invited again.
+- Changes that have not uploaded yet are lost if the app is reset or recovered onto another account.
+- Hindi and Telugu translations are awaiting review by a native speaker.
+- Open items in `BUILD_STATUS.md`: the Google sign-in start cap (600 per hour overall) can be exhausted and block everyone's sign-ins, there are no per-account limits on changes, and the `NativeDatabase.prepareAsync` error after an APK upgrade is still unexplained.
 
 ## Updating the app later
 
@@ -169,34 +229,13 @@ Each store upload needs a higher build number than the last one. Before each rel
 - iOS: raise the build number (`CURRENT_PROJECT_VERSION`) on the `MoniSplit` and `MoniSplitShareExtension` targets in Xcode. `ios/` is hand-maintained, so `app.json` does not reach it. Keep `ios.buildNumber` in `app.json` in step as a record.
 - For a user-visible new version, also change `version` in `app.json` (Android) and the Marketing Version in Xcode (iOS).
 
-Then build and upload again as in steps 4 to 6.
+Deploy the Worker first (`scripts/deploy.sh production`), then build and upload the apps again as in steps 4 to 6. Record the build in `BUILD_STATUS.md`.
 
 ## If something goes wrong
 
-- **"Firebase is not set up yet" banner:** Verify `src/firebaseConfig.js` contains the correct project values and restart the Metro server.
-- **"Could not create the group":** check the phone's internet, that Firestore exists, and that the rules from step 1.5 are published.
-- **Expenses fail to save with a permissions error:** the published rules are missing or have been edited. Re-paste `firestore.rules`.
-- **Camera does not open on Android or iOS:** allow camera access in the phone's Settings for the app. The app offers an "Open Settings" button when permission is denied.
-
-## V2 backend (in development, not live)
-
-V2 groups use Firebase Auth (anonymous), Cloud Functions and Cloud Storage. None of it is deployed yet. Each environment is selected explicitly; `.firebaserc` defaults to `demo-trekcents`, which only exists in the emulator, so a bare `firebase deploy` reaches no real project.
-
-| Env | Firebase project | Region | Status |
-|---|---|---|---|
-| emulator | `demo-trekcents` | local | used by tests and dev builds (`EXPO_PUBLIC_FIREBASE_ENV=emulator`, the default in dev) |
-| staging | `trekcents-staging` | `asia-south1` (Functions) | **not created yet**, owner action |
-| production | `trekcents` | Firestore `asia-south1`, Functions `asia-south1` | V1 live; V2 deploy needs owner approval (Blaze, budget alerts) |
-
-**Run the emulator tests** (from `trekcents/`; needs Node 24 and JDK 21+):
-
-```bash
-npm ci && npm ci --prefix functions
-npm run test:emulator
-```
-
-The Firestore emulator uses port 8181, Auth 9099, Storage 9199, Functions 5001. On a physical phone set `EXPO_PUBLIC_FIREBASE_EMULATOR_HOST` to your computer's LAN IP (Android emulator: `10.0.2.2`).
-
-**Staging setup (owner):** create project `trekcents-staging` in the Firebase console, enable Anonymous sign-in, create Firestore in `asia-south1`, add a Web app, then send me its config so it goes into `STAGING_CONFIG` in `src/data/cloud.ts`. Deploy to staging only with an explicit project: `npx firebase deploy -P staging --only firestore:rules`. Storage and Functions need the Blaze plan, so `--only storage,functions` waits for your billing approval.
-
-**Production rules:** `firestore.rules` keeps the V1 block unchanged and adds V2 rules that deny everything except authorized V2 reads. Publishing it to production is safe for V1 phones, but is still done only with your go-ahead: `npx firebase deploy -P production --only firestore:rules`.
+- **The app shows no cloud features in a release build:** the build was made without an API address. Use `scripts/build-android.sh` or `scripts/build-ios.sh`, which default to `https://monisplit.com`.
+- **Deploy stops at the checks or migrations:** read the first error in the `scripts/deploy.sh` output. Nothing after a failed step runs, so the live Worker is unchanged.
+- **Web email codes do not arrive:** check `RESEND_API_KEY` and that the sending domain in `EMAIL_FROM` is verified in Resend.
+- **No Android notifications:** check `FCM_SERVICE_ACCOUNT` on the Worker, that `google-services.json` belongs to the same Firebase project, and the phone's notification permission (Settings > Notifications in the app opens the device settings).
+- **An invite link opens the browser instead of the app:** the app is not installed, or the link was opened inside an app that blocks app links. The page shows the link to paste into MoniSplit's Join screen.
+- **Camera does not open:** allow camera access in the phone's Settings for MoniSplit. The app offers an "Open Settings" button when permission is denied.
