@@ -51,6 +51,8 @@ const rejected = (text: string): SharedExpenseCandidate['rejectedReason'] | unde
   const t = text.toLowerCase();
   if (/\b(?:otp|one[- ]time password|verification code)\b/.test(t)) return 'OTP';
   if (/\b(?:reversed|reversal|reverted|refund(?:ed|s)?|refund processed)\b|\bpending credit\b(?!\s*card)/.test(t)) return 'REVERSAL';
+  // A failed attempt that was put back ("unsuccessful transaction ... credited") is a reversal.
+  if (/\b(?:failed|unsuccessful)\b/.test(t) && /\bcredited\b/.test(t)) return 'REVERSAL';
   if (/\b(?:failed|declined|unsuccessful|cancelled|canceled)\b/.test(t)) return 'FAILED';
   // Money coming in, a reminder that something is due, or a card bill being paid: none is a new expense.
   if (/\b(?:deposited|direct deposit|just landed|landed in)\b/.test(t)) return 'NON_EXPENSE';
@@ -67,7 +69,7 @@ const kindOf = (text: string): ShareTransactionKind | undefined => {
   if (/\b(?:annual fee|late fee|service charge|finance charge|interest charge|overdraft|maintenance fee|processing fee|foreign transaction fee)\b/.test(t)) return 'FEE';
   if (/\b(?:neft|imps|rtgs|wire transfer|transfer(?:red)?|trf|zelle)\b/.test(t)) return 'TRANSFER';
   if (/\b(?:subscription|renewal|auto-?pay|recurring|membership|e-?mandate|monthly plan)\b/.test(t)) return 'SUBSCRIPTION';
-  if (/\b(?:pending|authori[sz]ation|authori[sz]ed|pre-?auth|waiting for (?:your )?approval)\b/.test(t)) return 'PENDING';
+  if (/\b(?:pending|(?:charge|chrge) or hold|authori[sz]ation|authori[sz]ed|pre-?auth|waiting for (?:your )?approval)\b/.test(t)) return 'PENDING';
   return undefined;
 };
 
@@ -94,7 +96,9 @@ const STARTS_BADLY = new RegExp(`^${NOT_START}`, 'i');
 const trimMerchant = (raw: string) => {
   let v = raw;
   for (const re of TRAILING) v = v.replace(re, '');
-  v = v.replace(/\d{6,}/g, '').trim().replace(/\s{2,}/g, ' ').replace(/[\s-]+$/, '');
+  // A UPI id ("name@bank") is kept whole; its digit runs are part of the id, not a reference number.
+  if (!/^\S+@[a-z]+$/i.test(v.trim())) v = v.replace(/\d{6,}/g, '');
+  v = v.trim().replace(/\s{2,}/g, ' ').replace(/[\s-]+$/, '');
   return STARTS_BADLY.test(v) ? v : '';
 };
 

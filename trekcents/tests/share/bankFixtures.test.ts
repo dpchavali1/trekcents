@@ -21,11 +21,7 @@ const FIELDS = ['amountText', 'currencyCode', 'merchant', 'transactionDate', 're
 type Field = (typeof FIELDS)[number];
 
 // Fixtures the parser does not (or should not) handle yet. Each must really fail; see the guard below.
-const KNOWN_FAILURES: Record<string, string> = {
-  'kotak-02': 'merchant is a UPI id containing a 12-digit run; runs of 6+ digits are stripped from merchants on purpose',
-  'capital-one-02': 'PENDING needs the (typo-ridden) "charge or hold" wording; no general cue for a hold',
-  'fab-uae-03': 'unsuccessful transaction credited back: parser says FAILED, fixture says REVERSAL; both are non-expenses',
-};
+const KNOWN_FAILURES: Record<string, string> = {};
 
 const numeric = (s: string) => Number((/\d[\d,]*(?:\.\d+)?|(?<![A-Za-z0-9])\.\d+/.exec(s)?.[0] ?? '').replace(/,/g, ''));
 const loose = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
