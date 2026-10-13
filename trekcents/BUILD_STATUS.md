@@ -1,3 +1,12 @@
+# MoniSplit internal Android APK — rebuilt October 13, 2026 (review fixes R01–R07)
+
+Built from `46f1bed` (`main`), release APK, `EXPO_PUBLIC_API_URL=https://monisplit.com`, debug-key signed. Command: `cd android && ANDROID_HOME=$HOME/Library/Android/sdk EXPO_PUBLIC_API_URL=https://monisplit.com ./gradlew :app:assembleRelease --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -x lint -x test` (`ANDROID_HOME` is not set in the default shell). SHA-256 `c6f790de92e998d0ef80624372c7a4d3018fffaeaf49016ef6febb98e18b7860`, 91.9 MB. Installed with `adb install -r` on device R3GL70JYLRW; not launched, flows not exercised.
+
+- Production Worker: latest deployment is version `970d3d2b-ffa0-4e9f-9b75-045746103534` (2026-10-13 21:40 UTC, two minutes after the commit). Inferred, not confirmed: Cloudflare records no commit hash and `deploy.sh` only refuses a dirty tree. Worker 275, web 160, app 675 tests passed. Report: `docs/REVIEW_2026-10-13.md`.
+- Fixed: R01 recategorizing a confirmed repayment needs receiver consent; R02 an approved deletion goes stale if the expense changed after the vote; R03 account recovery no longer races ledger writes; R04 approved mobile edits/deletes settle and unblock later edits; R05 web Add person falls back to a participant-change request; R06 payment and restore requests show who paid whom and the date; R07 the web expense dialog freezes while saving.
+- Open: R04 participant-change ops still have no completion handling, rejected edits/deletes still need "Use latest", and settling matches on revision, not request id. R05 has no joining date or prospective policy choice.
+- Not verified on a device or in a browser. The new i18n strings ("{0} paid {1} {2} on {3}", "Confirm payment: {0} paid {1} {2} on {3}.") have no Hindi/Telugu translations yet.
+
 # MoniSplit internal Android APK — rebuilt October 12, 2026 (security review fixes S01–S13)
 
 Built from `7deddba` (`main`), release APK, `EXPO_PUBLIC_API_URL=https://monisplit.com` (confirmed in the bundle; no staging string), debug-key signed. Command: `cd android && EXPO_PUBLIC_API_URL=https://monisplit.com ./gradlew :app:assembleRelease --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --rerun-tasks -x lint -x test`. SHA-256 `bb3e9de0b93e485e1e0746e437ebb9f653d26e9897b603510f7af644a0cdae79`, 91.9 MB. Installed with `adb install -r` on device R3GL70JYLRW and launched; flows not exercised yet.
