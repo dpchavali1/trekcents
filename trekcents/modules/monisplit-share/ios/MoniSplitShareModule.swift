@@ -1,11 +1,14 @@
 import ExpoModulesCore
 import Foundation
+import Vision
+import ImageIO
 
 // Main-app side of the Share Extension hand-off. Owns the App Group container: the group snapshot the
 // extension reads, and the pending envelopes it writes. It never logs content and never touches the
 // network. The App Group id comes from Info.plist (`MoniSplitAppGroup`, written by the config plugin
 // from ios.bundleIdentifier), so nothing is hardcoded here.
 public final class MoniSplitShareModule: Module {
+  private static let ocrTimeoutSeconds: Double = 9
   private static let maxEnvelopeBytes = 512 * 1024
   private static let idPattern = try! NSRegularExpression(pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
@@ -77,6 +80,62 @@ public final class MoniSplitShareModule: Module {
         return true
       } catch {
         return false
+      }
+    }
+
+    // On-device text recognition (Apple Vision). The image is read from a local file URL only and is
+    // never uploaded; nothing is logged. Resolves to one entry per recognized visual line, top to
+    // bottom (ties left to right), each `{ text, left, top, width, height }` in 0...1 coordinates of the
+    // image with a TOP-LEFT origin (Vision's native origin is bottom-left; it is flipped here).
+    // Rejects with OcrTimeout / OcrFailed / OcrBadInput; JS maps every rejection to a generic result.
+    AsyncFunction("recognizeText") { (uri: String, promise: Promise) in
+      guard let url = URL(string: uri), url.isFileURL, FileManager.default.isReadableFile(atPath: url.path) else {
+        promise.reject(Exception(name: "OcrBadInput", description: "Not a readable local image"))
+        return
+      }
+      DispatchQueue.global(qos: .userInitiated).async {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+        let lock = NSLock()
+        var finished = false
+        var timedOut = false
+        // Vision has no timeout of its own: cancel the request if it runs long.
+        DispatchQueue.global().asyncAfter(deadline: .now() + Self.ocrTimeoutSeconds) {
+          lock.lock(); defer { lock.unlock() }
+          if !finished { timedOut = true; request.cancel() }
+        }
+        var lines: [[String: Any]] = []
+        var failed = false
+        do {
+          // The URL initializer honors the file's EXIF orientation.
+          try VNImageRequestHandler(url: url, options: [:]).perform([request])
+          let observations = (request.results ?? []).compactMap { $0 as? VNRecognizedTextObservation }
+          // Top to bottom, then group observations on the same visual line (vertical centres within
+          // half a line height of the row's first item) and order each row left to right. Clustering
+          // after a plain sort keeps the comparator a strict weak ordering.
+          let byY = observations.sorted { $0.boundingBox.midY > $1.boundingBox.midY }
+          var rows: [[VNRecognizedTextObservation]] = []
+          for o in byY {
+            if let first = rows.last?.first, abs(first.boundingBox.midY - o.boundingBox.midY) < min(first.boundingBox.height, o.boundingBox.height) * 0.5 {
+              rows[rows.count - 1].append(o)
+            } else {
+              rows.append([o])
+            }
+          }
+          let sorted = rows.flatMap { $0.sorted { $0.boundingBox.minX < $1.boundingBox.minX } }
+          for o in sorted {
+            guard let text = o.topCandidates(1).first?.string.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
+            let b = o.boundingBox
+            lines.append(["text": text, "left": Double(b.minX), "top": Double(1 - b.maxY), "width": Double(b.width), "height": Double(b.height)])
+          }
+        } catch {
+          failed = true
+        }
+        lock.lock(); finished = true; let didTimeOut = timedOut; lock.unlock()
+        if didTimeOut { promise.reject(Exception(name: "OcrTimeout", description: "Text recognition timed out")) }
+        else if failed { promise.reject(Exception(name: "OcrFailed", description: "Text recognition failed")) }
+        else { promise.resolve(lines) }
       }
     }
 

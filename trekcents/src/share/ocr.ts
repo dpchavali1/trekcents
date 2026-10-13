@@ -3,9 +3,27 @@
 // parsed by the same parseSharedText as any shared text, and never stored or logged.
 import { MAX_SHARED_TEXT } from './parser';
 
+/**
+ * One visual line with its position. Coordinates are fractions (0..1) of the image with a TOP-LEFT
+ * origin: `top` grows downward, so `top + height` is the line's bottom edge. Lines are ordered top to
+ * bottom, then left to right. Only iOS (Apple Vision) provides this today.
+ */
+export interface RecognizedLine {
+  text: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 export interface TextRecognizer {
   /** Recognized text lines in reading order. `imageUri` must be the sanitized, app-owned copy. */
   recognizeLines(imageUri: string): Promise<string[]>;
+  /**
+   * OPTIONAL extra: the same lines (same order and text as `recognizeLines`) with positions. Absent on
+   * Android. Callers must feature-check; `recognizeImageText` does not use it.
+   */
+  recognizeLayout?(imageUri: string): Promise<RecognizedLine[]>;
 }
 
 export const OCR_TIMEOUT_MS = 10_000;

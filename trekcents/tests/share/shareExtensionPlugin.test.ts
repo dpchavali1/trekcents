@@ -123,3 +123,38 @@ test('app config keeps expo-sharing\'s experimental iOS receiver disabled and ad
   expect(sharing[1].ios).toEqual({ enabled: false });
   expect(appJson.plugins).toContain('./plugins/withMoniSplitShareExtension');
 });
+
+test('Share Extension is localized: en/hi/te Localizable.strings in the project, same keys, device language', () => {
+  const { STRINGS, LANGUAGES } = require('../../plugins/share-extension/strings');
+  expect(LANGUAGES).toEqual(['en', 'hi', 'te']);
+  const keys = Object.keys(STRINGS.en).sort();
+  for (const lang of LANGUAGES) {
+    expect(Object.keys(STRINGS[lang]).sort()).toEqual(keys);
+    const file = readFileSync(join(dir, 'ios', TARGET, `${lang}.lproj`, 'Localizable.strings'), 'utf8');
+    expect(file.trim().split('\n')).toHaveLength(keys.length);
+    expect(file).toContain('"Save to MoniSplit" = "');
+    if (lang !== 'en') for (const k of keys) expect(STRINGS[lang][k].trim()).not.toBe('');
+  }
+  // Hindi and Telugu are really translated, not copies of the English source.
+  expect(STRINGS.hi['Add to']).not.toBe('Add to');
+  expect(STRINGS.te['Shared']).not.toBe('Shared');
+  const info = plist.parse(readFileSync(join(dir, 'ios', TARGET, 'Info.plist'), 'utf8'));
+  expect(info.CFBundleLocalizations).toEqual(['en', 'hi', 'te']);
+
+  const variants = Object.entries(proj.hash.project.objects.PBXVariantGroup).filter(([k]) => !k.endsWith('_comment')) as any[];
+  const strings = variants.find(([, v]) => unq(v.name) === 'Localizable.strings');
+  expect(strings).toBeDefined();
+  expect(strings[1].children.map((c: any) => c.comment)).toEqual(['en', 'hi', 'te']);
+  const phases = Object.values(proj.hash.project.objects.PBXResourcesBuildPhase).filter((v: any) => typeof v === 'object') as any[];
+  expect(phases.some((p) => p.files.some((f: any) => f.comment === 'Localizable.strings in Resources'))).toBe(true);
+  expect(proj.pbxProjectSection()[proj.getFirstProject().uuid].knownRegions).toEqual(expect.arrayContaining(['hi', 'te']));
+});
+
+test('every user-facing Swift literal in the extension has a localization key', () => {
+  const { STRINGS } = require('../../plugins/share-extension/strings');
+  const dirSrc = join(ROOT, 'plugins', 'share-extension');
+  const src = ['ShareView.swift', 'ShareViewController.swift'].map((f) => readFileSync(join(dirSrc, f), 'utf8')).join('\n');
+  const used = [...src.matchAll(/(?:Text|Button|Picker|NSLocalizedString)\("((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\"/g, '"')).filter((s) => !s.includes('\\(') && s !== 'MoniSplit');
+  expect(used.length).toBeGreaterThan(10);
+  for (const k of used) expect(Object.keys(STRINGS.en)).toContain(k);
+});

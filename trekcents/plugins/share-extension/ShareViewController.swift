@@ -16,12 +16,12 @@ final class ShareViewController: UIViewController {
 
   private func message(for error: Error) -> String {
     switch error as? ShareError {
-    case .tooLarge: return "This item is too large to share to MoniSplit."
-    case .multiple: return "Share one item at a time."
-    case .unsafe: return "This item can't be used safely."
-    case .tooManyPending: return "Several items are already waiting. Open MoniSplit to review them first."
-    case .unavailable: return "Open MoniSplit once, then try again."
-    default: return "MoniSplit can't use this item."
+    case .tooLarge: return NSLocalizedString("This item is too large to share to MoniSplit.", comment: "")
+    case .multiple: return NSLocalizedString("Share one item at a time.", comment: "")
+    case .unsafe: return NSLocalizedString("This item can't be used safely.", comment: "")
+    case .tooManyPending: return NSLocalizedString("Several items are already waiting. Open MoniSplit to review them first.", comment: "")
+    case .unavailable: return NSLocalizedString("Open MoniSplit once, then try again.", comment: "")
+    default: return NSLocalizedString("MoniSplit can't use this item.", comment: "")
     }
   }
 
@@ -37,7 +37,7 @@ final class ShareViewController: UIViewController {
     let root = ShareView(
       content: content, initialError: error, status: status,
       onSave: { [weak self] content, group in
-        guard let self = self, let store = self.store else { return "Open MoniSplit once, then try again." }
+        guard let self = self, let store = self.store else { return NSLocalizedString("Open MoniSplit once, then try again.", comment: "") }
         do {
           try store.write(content, groupId: group.groupId)
           DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { self.done() }

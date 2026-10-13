@@ -56,7 +56,7 @@ Cleared: snapshot on account change/sign-out/no writable group; snapshot + all e
 
 - `CI=1 npx expo prebuild --platform ios --no-install`, `pod install`, then `xcodebuild -workspace MoniSplit.xcworkspace -scheme MoniSplit -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build` gave `** BUILD SUCCEEDED **`; the app contains `PlugIns/MoniSplitShareExtension.appex` with bundle id `com.trekcents.app.ShareExtension` and the expected activation rule. Unsigned, so entitlements are not embedded and the App Group container is not reachable on the simulator build.
 - Jest: envelope/snapshot/inbox policy, review-screen integration with a fake bridge, and the config plugin (real prebuild into a temp dir; asserts target, embedding, dependency, plists, entitlements, build settings, idempotency).
-- ML Kit is excluded from iOS autolinking in `package.json` (`expo.autolinking.ios.exclude`): `@infinitered/react-native-mlkit-text-recognition` does not compile with the Xcode 27 SDK (`'Text' is ambiguous`) and OCR is Android-only (`ocrNative.ts`). iOS image shares therefore open the blank form with the image attachable as a receipt; there is no iOS OCR.
+- ML Kit is excluded from iOS autolinking in `package.json` (`expo.autolinking.ios.exclude`): `@infinitered/react-native-mlkit-text-recognition` does not compile with the Xcode 27 SDK (`'Text' is ambiguous`) and Android OCR uses ML Kit; iOS OCR uses Apple Vision (`recognizeText` in `modules/monisplit-share`, wired in `ocrNative.ts`), on-device and never uploaded. Not yet run on a device: see the iOS OCR checklist below.
 
 ### NOT verified (needs a physical iPhone, signed build, TestFlight)
 
@@ -81,7 +81,7 @@ The extension has never run. The share sheet entry, SwiftUI layout, App Group re
 - [ ] Offline (airplane mode): the whole flow works up to Add, which queues.
 - [ ] Confirm in Xcode > Device Logs / Console that no shared content is logged.
 
-Known limits: the extension UI is English only (the main app review is Hindi/Telugu aware); no pending-count UI in the extension beyond a refusal at 10; no iOS OCR; the 24 h snapshot "stale" hint relies on the app having been opened.
+Known limits: the extension UI follows the device language for English, Hindi and Telugu (`plugins/share-extension/strings.js` -> `<lang>.lproj/Localizable.strings`; other languages fall back to English); no pending-count UI in the extension beyond a refusal at 10; the 24 h snapshot "stale" hint relies on the app having been opened.
 
 ## Android test build
 
@@ -167,3 +167,13 @@ App Review notes (paste, then fill the demo account/group details):
 - File URIs from the share are accepted only under the app cache or document directories, plus `content://`. If a device delivers images from another location, the item is rejected as unsafe; verify on a physical device.
 - Possible duplicates show "View existing" / "Add anyway" before the review form.
 - View-only groups are listed disabled; archived groups sit under a collapsed "Archived groups" row; the last group a share was added to is listed first.
+
+
+## iOS OCR and extension localization (device build required)
+
+Written and unit-tested for the JS contract and generated project, but never compiled or run (no iOS toolchain was available). On a device or simulator build:
+
+- `expo prebuild` + `xcodebuild` must compile `MoniSplitShareModule.swift` (Vision, `recognizeText`) and the extension with `en/hi/te.lproj/Localizable.strings` in the appex Resources.
+- Share the Citi and PhonePe fixtures above from Photos on an iPhone in airplane mode: same pre-fill as Android, "Reading image..." brief, unreadable image falls back to the blank form. Check line order (amount, merchant, date on separate lines), that rotated/EXIF-oriented screenshots read correctly, and a 10 s timeout on a huge image.
+- `recognizeLayout` (iOS only) returns `{ text, left, top, width, height }` per line, 0..1 fractions, top-left origin, ordered top to bottom.
+- Set the device language to Hindi, then Telugu: the share sheet UI, errors and the saved confirmation must be translated. Vision's default language is English; Hindi/Telugu text in screenshots is not expected to be recognized.

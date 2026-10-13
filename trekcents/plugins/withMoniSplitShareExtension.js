@@ -19,6 +19,8 @@ const { withDangerousMod, withEntitlementsPlist, withInfoPlist, withXcodeProject
 const TARGET = 'MoniSplitShareExtension';
 const SOURCE_DIR = path.join(__dirname, 'share-extension');
 const SWIFT_FILES = ['ShareViewController.swift', 'ShareView.swift', 'ShareStore.swift'];
+const { LANGUAGES, toStringsFile } = require('./share-extension/strings');
+const STRINGS_FILE = 'Localizable.strings';
 const GROUPS_KEY = 'com.apple.security.application-groups';
 
 const q = (v) => `"${v}"`;
@@ -33,6 +35,7 @@ function extensionInfoPlist(appGroup) {
   return {
     CFBundleDevelopmentRegion: '$(DEVELOPMENT_LANGUAGE)',
     CFBundleDisplayName: 'MoniSplit',
+    CFBundleLocalizations: LANGUAGES,
     CFBundleExecutable: '$(EXECUTABLE_NAME)',
     CFBundleIdentifier: '$(PRODUCT_BUNDLE_IDENTIFIER)',
     CFBundleInfoDictionaryVersion: '6.0',
@@ -76,10 +79,48 @@ const withShareFiles = (config, { appGroup }) =>
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, 'Info.plist'), plist.build(extensionInfoPlist(appGroup)));
       fs.writeFileSync(path.join(dir, `${TARGET}.entitlements`), plist.build({ [GROUPS_KEY]: [appGroup] }));
+      for (const lang of LANGUAGES) {
+        const lproj = path.join(dir, `${lang}.lproj`);
+        fs.mkdirSync(lproj, { recursive: true });
+        fs.writeFileSync(path.join(lproj, STRINGS_FILE), toStringsFile(lang));
+      }
       for (const f of SWIFT_FILES) fs.copyFileSync(path.join(SOURCE_DIR, f), path.join(dir, f));
       return c;
     },
   ]);
+
+// Localizable.strings as a PBXVariantGroup (one file reference per language) in the extension's
+// Resources phase. Built by hand: the xcode package's helpers only target the main app's phases.
+function addLocalizedStrings(proj, extGroup, resourcesPhase) {
+  const objects = proj.hash.project.objects;
+  objects.PBXFileReference = objects.PBXFileReference || {};
+  objects.PBXVariantGroup = objects.PBXVariantGroup || {};
+  const children = LANGUAGES.map((lang) => {
+    const uuid = proj.generateUuid();
+    objects.PBXFileReference[uuid] = {
+      isa: 'PBXFileReference',
+      lastKnownFileType: 'text.plist.strings',
+      name: lang,
+      path: q(`${lang}.lproj/${STRINGS_FILE}`),
+      sourceTree: q('<group>'),
+    };
+    objects.PBXFileReference[`${uuid}_comment`] = lang;
+    return { value: uuid, comment: lang };
+  });
+  const variantId = proj.generateUuid();
+  objects.PBXVariantGroup[variantId] = { isa: 'PBXVariantGroup', children, name: q(STRINGS_FILE), sourceTree: q('<group>') };
+  objects.PBXVariantGroup[`${variantId}_comment`] = STRINGS_FILE;
+  extGroup.pbxGroup.children.push({ value: variantId, comment: STRINGS_FILE });
+
+  const buildFileId = proj.generateUuid();
+  proj.pbxBuildFileSection()[buildFileId] = { isa: 'PBXBuildFile', fileRef: variantId, fileRef_comment: STRINGS_FILE };
+  proj.pbxBuildFileSection()[`${buildFileId}_comment`] = `${STRINGS_FILE} in Resources`;
+  resourcesPhase.files.push({ value: buildFileId, comment: `${STRINGS_FILE} in Resources` });
+
+  const project = proj.pbxProjectSection()[proj.getFirstProject().uuid];
+  project.knownRegions = project.knownRegions || [];
+  for (const lang of LANGUAGES) if (!project.knownRegions.includes(lang)) project.knownRegions.push(lang);
+}
 
 const withShareTarget = (config, { extensionBundleId }) =>
   withXcodeProject(config, (c) => {
@@ -116,7 +157,8 @@ const withShareTarget = (config, { extensionBundleId }) =>
     objects.PBXContainerItemProxy = objects.PBXContainerItemProxy || {};
     proj.addTargetDependency(proj.getFirstTarget().uuid, [target.uuid]);
     proj.addBuildPhase(SWIFT_FILES, 'PBXSourcesBuildPhase', 'Sources', target.uuid);
-    proj.addBuildPhase([], 'PBXResourcesBuildPhase', 'Resources', target.uuid);
+    const resources = proj.addBuildPhase([], 'PBXResourcesBuildPhase', 'Resources', target.uuid);
+    addLocalizedStrings(proj, group, resources.buildPhase);
     proj.addBuildPhase([], 'PBXFrameworksBuildPhase', 'Frameworks', target.uuid);
 
     const version = c.version || '1.0.0';

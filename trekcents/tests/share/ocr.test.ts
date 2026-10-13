@@ -103,3 +103,15 @@ describe('recognizeImageText', () => {
     expect(await recognizeImageText(null, 'u')).toEqual({ ok: false, reason: 'UNAVAILABLE' });
   });
 });
+
+describe('recognizer contract', () => {
+  test('recognizeLayout is optional and does not change the text result', async () => {
+    const lines = ['Paid to SPOTIFY', '₹139'];
+    const withLayout: TextRecognizer = {
+      recognizeLines: async () => lines,
+      recognizeLayout: async () => lines.map((text, i) => ({ text, left: 0.1, top: 0.1 * i, width: 0.5, height: 0.05 })),
+    };
+    expect(await recognizeImageText(withLayout, 'file:///x.jpg')).toEqual({ ok: true, text: 'Paid to SPOTIFY\n₹139' });
+    expect(await recognizeImageText({ recognizeLines: async () => lines }, 'file:///x.jpg')).toEqual({ ok: true, text: 'Paid to SPOTIFY\n₹139' });
+  });
+});
