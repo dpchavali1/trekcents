@@ -1,6 +1,6 @@
 # Worker and web deploy — October 13, 2026 (privacy policy links)
 
-The owner deployed `c9b138a` (`main`; later commits change only `BUILD_STATUS.md`) to production with `scripts/deploy.sh`: version `688a945d-9948-47b5-9dff-7d0c06352984` (2026-10-13 23:21 UTC). The version ID comes from `wrangler deployments list`, because this session did not see the deploy output. Staging was not redeployed and is still on `26a1252c-597b-4cf4-a938-9796aae15d23`, which lacks the sign-in link. No Worker code or migrations changed. Checked live: the sign-in chunk links to `/privacy`, the Hindi string is in the i18n chunk, and `/sign-in` returns 200.
+The owner deployed `c9b138a` (`main`; later commits change only `BUILD_STATUS.md`) to production with `scripts/deploy.sh`: version `688a945d-9948-47b5-9dff-7d0c06352984` (2026-10-13 23:21 UTC). The version ID comes from `wrangler deployments list`, because this session did not see the deploy output. Staging was then deployed from `9c51b50` (same app code): version `be9fbbcb-3cfb-4405-95e6-f9fd4dc2173a`. Its smoke test passed, and its sign-in chunk links to `/privacy`. No Worker code or migrations changed. Checked live: the sign-in chunk links to `/privacy`, the Hindi string is in the i18n chunk, and `/sign-in` returns 200.
 
 # MoniSplit internal Android APK — rebuilt October 13, 2026 (privacy policy links)
 
