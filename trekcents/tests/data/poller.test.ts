@@ -79,6 +79,23 @@ describe('startPoller', () => {
     p.stop();
   });
 
+  test('routes a request-resolved item to the sink; a sink without the handler (older wiring) ignores it', async () => {
+    const doc = { requestId: 'q1', kind: 'EXPENSE_CREATE', expenseId: 'e1', status: 'rejected', resolvedAt: 5 };
+    const routes = { '/v1/me/groups': () => mine, '/v1/groups/g1/changes': () => ({ items: [{ seq: 1, entityType: 'request', doc }], nextSeq: 1, hasMore: false }) };
+    const s = setup(routes);
+    const got: unknown[] = [];
+    const p = startPoller(s.api, { ...s.sink, requestResolved: async (g, d) => { got.push([g, d]); } }, s.cursors, T);
+    await flush();
+    p.stop();
+    expect(got).toEqual([['g1', doc]]);
+    const s2 = setup(routes);
+    const p2 = startPoller(s2.api, s2.sink, s2.cursors, T);
+    await flush();
+    p2.stop();
+    expect(s2.store.get('g1')).toBe(1);
+    expect(s2.log.some((l) => l.startsWith('error'))).toBe(false);
+  });
+
   test('pages while hasMore, resuming from the stored cursor', async () => {
     const pages: Record<string, unknown> = {
       '0': { items: [{ seq: 1, entityType: 'expense', doc: { expenseId: 'e1' } }], nextSeq: 1, hasMore: true },

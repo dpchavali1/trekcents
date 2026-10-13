@@ -175,6 +175,7 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
         category: (g, doc) => core.repo.upsertServerCategory(g, doc),
         categoryOverride: (g, doc) => core.repo.upsertServerCategoryOverride(g, doc),
         receiptRemoved: (g, id) => core.repo.removeServerReceipt(g, id),
+        requestResolved: (g, doc) => core.repo.applyRequestResolved(g, doc),
         changed,
         // Access loss shows through /me/groups (revoked); log the rest.
         error: (_where, e) => {

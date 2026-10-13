@@ -2,7 +2,7 @@
 // group's change feed, and feeds the same ListenerSink as the Firestore listeners. Applies are serial, cursors
 // advance only after a page is fully applied, and nothing is requested while the app is inactive.
 import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc } from '../domain/schema';
-import type { FeedItem, FeedPage, MyGroupRow } from '../domain/apiContract';
+import type { FeedItem, FeedPage, MyGroupRow, RequestResolvedDoc } from '../domain/apiContract';
 import type { Listeners, ListenerSink } from './listeners';
 
 export interface PollApi { get(path: string): Promise<unknown> }
@@ -55,6 +55,7 @@ export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorSto
       case 'categoryOverride': return sink.categoryOverride(groupId, i.doc as CategoryOverrideDoc);
       case 'expense': return sink.expense(i.doc as ExpenseDoc);
       case 'receipt': return i.removed ? sink.receiptRemoved(groupId, i.id as string) : sink.receipt(groupId, i.doc as ReceiptDoc);
+      case 'request': return sink.requestResolved?.(groupId, i.doc as RequestResolvedDoc);
       default: return undefined; // newer server entity this build doesn't know
     }
   }

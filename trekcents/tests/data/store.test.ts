@@ -403,3 +403,36 @@ describe('create filed as an approval request', () => {
     db.kill();
   });
 });
+
+describe('payment request closed without approval', () => {
+  const sentForApproval = { kind: 'failed' as const, failure: { kind: 'rejected' as const, code: 'APPROVAL_SENT', message: 'Sent for approval' } };
+  const resolved = (id: string, status: string, kind = 'EXPENSE_CREATE') => ({ requestId: `q-${id}`, kind, expenseId: id, status, resolvedAt: 1 });
+
+  test.each(['rejected', 'cancelled', 'expired', 'stale'])('%s: the parked create and its local copy disappear', async (status) => {
+    const { db, repo, server, opts } = await setup();
+    await repo.addExpense(U1, expenseInput('q1', 500), 'opq1');
+    server.next = sentForApproval;
+    await syncPass(db, opts());
+    expect((await repo.listExpenses(U1, GROUP)).map((v) => v.status)).toEqual(['NEEDS_ATTENTION']);
+    await repo.applyRequestResolved(GROUP, resolved('q1', status));
+    expect(await repo.listExpenses(U1, GROUP)).toEqual([]);
+    expect(await repo.listOperations(U1)).toEqual([]);
+    expect((await repo.groupDashboard(U1, GROUP)).attentionCount).toBe(0);
+    db.kill();
+  });
+
+  test('leaves alone: approved status, other kinds, a different expense, and a create with edits queued behind it', async () => {
+    const { db, repo, server, opts } = await setup();
+    await repo.addExpense(U1, expenseInput('q2', 500), 'opq2');
+    server.next = sentForApproval;
+    await syncPass(db, opts());
+    await repo.applyRequestResolved(GROUP, resolved('q2', 'approved'));
+    await repo.applyRequestResolved(GROUP, resolved('q2', 'rejected', 'EXPENSE_UPDATE'));
+    await repo.applyRequestResolved(GROUP, resolved('other', 'rejected'));
+    expect((await repo.listOperations(U1)).map((o) => o.state)).toEqual(['NEEDS_ATTENTION']);
+    await repo.applyRequestResolved(GROUP, resolved('q2', 'rejected'));
+    expect(await repo.listOperations(U1)).toEqual([]);
+    db.kill();
+  });
+});
+

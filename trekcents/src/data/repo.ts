@@ -10,6 +10,7 @@ import { LIMITS, nextEffectiveFrom, type AddParticipantRequest, type UpdateParti
 import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc } from '../domain/schema';
 import { summarize, type GroupSummary } from '../domain/settle';
 import { newOpStatus, transition, userStatus, type OpState, type OpStatus, type UserSyncStatus } from './outbox';
+import type { RequestResolvedDoc } from '../domain/apiContract';
 import type { DataDeps, SqlDb, SqlExecutor } from './sql';
 
 // What the phone knows about an expense before the server stamps it.
@@ -484,6 +485,43 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
                SELECT 1 FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND ${UNSYNCED}
              )`,
             [doc.groupId, doc.expenseId, r.uid, doc.groupId, doc.expenseId],
+          );
+        }
+      });
+    },
+
+    // A payment request this phone filed closed without being applied (feed entity 'request'): the receiver rejected it,
+    // it was cancelled, expired or went stale. Drop the "sent for approval" create and its local copy so the phantom
+    // stops counting; same effect as "Use latest", but only for a create parked as APPROVAL_SENT with nothing queued
+    // behind it. Approved requests never reach here (the expense doc does, see upsertServerExpense).
+    async applyRequestResolved(groupId: string, doc: RequestResolvedDoc) {
+      if (doc.kind !== 'EXPENSE_CREATE' || !doc.expenseId || !['rejected', 'cancelled', 'expired', 'stale'].includes(doc.status)) return;
+      await db.withExclusiveTransactionAsync(async (txn) => {
+        const sent = await txn.getAllAsync<OutboxRow>(
+          `SELECT * FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND op_type = 'create'
+             AND state = 'NEEDS_ATTENTION' AND last_error_code = 'APPROVAL_SENT'`,
+          [groupId, doc.expenseId],
+        );
+        for (const r of sent) {
+          // Edits queued on top of the parked create only make sense with it: leave everything alone until the user decides.
+          const later = await txn.getFirstAsync(
+            `SELECT 1 FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND local_sequence > ? AND ${UNSYNCED}`,
+            [groupId, doc.expenseId, r.local_sequence],
+          );
+          if (later) continue;
+          await txn.runAsync('DELETE FROM sync_outbox WHERE local_sequence = ?', [r.local_sequence]);
+          await txn.runAsync(
+            `UPDATE expenses SET local_json = NULL, local_deleted = 0, local_uid = NULL
+             WHERE group_id = ? AND expense_id = ? AND local_uid = ? AND NOT EXISTS (
+               SELECT 1 FROM sync_outbox WHERE group_id = ? AND entity_type = 'expense' AND entity_id = ? AND ${UNSYNCED}
+             )`,
+            [groupId, doc.expenseId, r.uid, groupId, doc.expenseId],
+          );
+          await txn.runAsync('DELETE FROM expenses WHERE group_id = ? AND expense_id = ? AND server_json IS NULL AND local_json IS NULL', [groupId, doc.expenseId]);
+          await txn.runAsync(
+            `DELETE FROM receipt_local WHERE uid = ? AND group_id = ? AND expense_id = ?
+               AND NOT EXISTS (SELECT 1 FROM expenses WHERE group_id = ? AND expense_id = ?)`,
+            [r.uid, groupId, doc.expenseId, groupId, doc.expenseId],
           );
         }
       });

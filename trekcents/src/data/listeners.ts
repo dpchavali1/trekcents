@@ -1,5 +1,6 @@
 // Read path (spec 6.1, ADR-001): the poller (./poller) copies server state into SQLite through this sink;
 // the UI only ever reads SQLite.
+import type { RequestResolvedDoc } from '../domain/apiContract';
 import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc, Role } from '../domain/schema';
 
 // Structural for the Worker's `{code, details}` errors fit.
@@ -18,6 +19,8 @@ export interface ListenerSink {
   expense(doc: ExpenseDoc): Promise<void>;
   receipt(groupId: string, doc: ReceiptDoc): Promise<void>;
   receiptRemoved(groupId: string, receiptId: string): Promise<void>;
+  // A payment request closed without being applied (rejected, cancelled, expired, stale).
+  requestResolved?(groupId: string, doc: RequestResolvedDoc): Promise<void>;
   // Called after each applied snapshot so screens re-read SQLite.
   changed(): void;
   error(where: string, e: ListenerError): void;
