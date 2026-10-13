@@ -9,7 +9,8 @@ The Expo source supports both platforms and the automated money/settlement tests
 | Item | Cost | Used for |
 |---|---|---|
 | Node.js 24 or newer | free | running the app on your computer (Firebase's packages ask for it) |
-| Expo account (expo.dev) | free | cloud builds with EAS, so you do not need a Mac for iOS |
+| Android SDK + JDK 17 or newer | free | building Android release files locally |
+| A Mac with Xcode | free | building and uploading the iOS app |
 | Firebase project (Spark plan) | free | the shared database that keeps phones in sync |
 | Google Play developer account | one-time fee, currently $25 | publishing on Android |
 | Apple Developer Program | about $99 per year | publishing on iOS |
@@ -50,29 +51,53 @@ Edit `app.json`:
 
 - `name`: the name shown under the icon (MoniSplit).
 - `ios.bundleIdentifier` and `android.package` are both set to `com.trekcents.app`, the selected production identifier. Confirm it is available to register in Google Play and Apple Developer before publishing. Once your app is published, treat this identifier as permanent.
-- `version`: 1.0.0. Build numbers go up automatically.
+- `version`: 1.0.0. Build numbers are set by hand: `android.versionCode` and `ios.buildNumber` (see "Updating the app later").
 
 The icon and Play Store graphics are in `assets/` and `store-assets/`. The Play feature graphic has been updated for MoniSplit; the original multicolour spending-wheel symbol is retained. The iOS icon must be a square PNG with no transparency, which `assets/icon.png` already is.
 
-## 4. Build with EAS (cloud builds)
+## 4. Build on your computer
+
+Everything is built locally. No Expo account or cloud build service is used.
+
+### Android upload key (once)
+
+Google Play signs the app that users download. You sign each upload with your own **upload key**. Make it once:
 
 ```
-npx eas-cli@latest login
-npx eas-cli@latest build:configure
-npx eas-cli@latest build --platform android --profile production
-npx eas-cli@latest build --platform ios --profile production
+mkdir -p ~/keys
+keytool -genkeypair -v -keystore ~/keys/monisplit-upload.jks -alias monisplit-upload \
+  -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-- Android produces an `.aab` file.
-- iOS asks you to sign in with your Apple Developer account and creates the signing certificates for you.
+`keytool` asks for a password and your name. Then add these four lines to `~/.gradle/gradle.properties` (outside the repo; create the file if needed). Use the full path, because `~` is not expanded:
 
-Optional: `--profile preview` with `--platform android` makes an `.apk` you can send to friends to install directly, before the store listing exists.
+```
+MONISPLIT_UPLOAD_STORE_FILE=/Users/<you>/keys/monisplit-upload.jks
+MONISPLIT_UPLOAD_STORE_PASSWORD=<password>
+MONISPLIT_UPLOAD_KEY_ALIAS=monisplit-upload
+MONISPLIT_UPLOAD_KEY_PASSWORD=<password>
+```
+
+Back up the `.jks` file and its password somewhere safe, such as a password manager. Never commit them (`*.jks` is git-ignored). If you lose the upload key, Play can reset it, but only through a support request that takes a few days. When you create the app in Play Console, accept **Play App Signing** (the default).
+
+### Android builds
+
+```
+scripts/build-android.sh aab              # Play Store bundle: android/app/build/outputs/bundle/release/app-release.aab
+scripts/build-android.sh apk --install    # installable APK for testers, installed on the connected phone
+```
+
+`--api-url https://staging.monisplit.com` builds against staging. The `aab` build refuses to run without the upload key. The `apk` build falls back to the debug key, with a warning.
+
+### iOS build
+
+Open `ios/MoniSplit.xcworkspace` in Xcode, sign in with your Apple Developer account (Settings > Accounts), and turn on **Automatically manage signing** for both the `MoniSplit` and `MoniSplitShareExtension` targets. Then choose **Product > Archive**. `scripts/build-ios.sh device` checks that the release build compiles.
 
 ## 5. Publish on Google Play
 
 1. Create a Play Console account (play.google.com/console) and complete identity verification.
 2. Create app > name, default language, App, Free.
-3. **The first upload must be done by hand.** Download the `.aab` from your EAS build page and upload it under Testing > Internal testing. After that, `npx eas-cli@latest submit --platform android` can upload later versions if you create a service account key.
+3. Upload `app-release.aab` (from step 4) under Testing > Internal testing. Later versions are uploaded the same way.
 4. Fill in the store listing (copy below), upload `store-assets/play-icon-512.png`, `store-assets/play-feature-graphic-1024x500.png` and 2 to 8 phone screenshots taken from your own phone.
 5. Complete App content: privacy policy URL, Data safety (answers below), content rating questionnaire, target audience (18 and over is simplest), ads (none).
 6. **Production access for new personal accounts.** Google requires accounts created after 13 November 2023 to run a closed test first. At least 12 testers must stay opted in for 14 days in a row, then you apply for production access. Ask friends and family to join through the opt-in link, and start this early because it is the slowest step.
@@ -84,7 +109,7 @@ Source: [Google Play testing requirements for new personal accounts](https://sup
 
 1. Enroll in the Apple Developer Program at developer.apple.com/programs (individual or organization). Approval can take from a few hours to a couple of days.
 2. In App Store Connect > Apps > New app: platform iOS, name, language, bundle ID (the one in `app.json`), SKU (any text, such as `trekcents1`).
-3. Upload the build: `npx eas-cli@latest submit --platform ios`, or download the `.ipa` and use Apple's Transporter app.
+3. Upload the build: in Xcode's Organizer (Window > Organizer), select the archive from step 4 and click **Distribute App > App Store Connect**.
 4. Wait for the build to finish processing, then use TestFlight to try it on your own iPhone.
 5. Fill in the version page: description, keywords, support URL, privacy policy URL, screenshots (App Store Connect shows the exact sizes it needs), category, age rating questionnaire, and App Privacy answers (below).
 6. In **App Review Information** add notes for the reviewer, for example:
@@ -138,7 +163,13 @@ What the app collects: group name, member names, expense amounts and description
 
 ## Updating the app later
 
-Change `version` in `app.json`, run the two `build` commands again, and upload the new builds to each store. Build numbers increase automatically.
+Each store upload needs a higher build number than the last one. Before each release:
+
+- Android: raise `android.versionCode` in `app.json` (1, 2, 3, …). `scripts/build-android.sh` copies it into the build.
+- iOS: raise the build number (`CURRENT_PROJECT_VERSION`) on the `MoniSplit` and `MoniSplitShareExtension` targets in Xcode. `ios/` is hand-maintained, so `app.json` does not reach it. Keep `ios.buildNumber` in `app.json` in step as a record.
+- For a user-visible new version, also change `version` in `app.json` (Android) and the Marketing Version in Xcode (iOS).
+
+Then build and upload again as in steps 4 to 6.
 
 ## If something goes wrong
 

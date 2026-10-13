@@ -49,7 +49,7 @@ Cleared: snapshot on account change/sign-out/no writable group; snapshot + all e
 1. Register App Group `group.com.trekcents.app`.
 2. Enable the App Groups capability on App ID `com.trekcents.app` and add the group.
 3. Register App ID `com.trekcents.app.ShareExtension` with App Groups enabled and the same group.
-4. Regenerate provisioning profiles for both (EAS creates them on `eas build` once logged in with an Apple account that has these identifiers; `extra.eas.build.experimental.ios.appExtensions` is set by the plugin).
+4. Regenerate provisioning profiles for both. With "Automatically manage signing" on both targets, Xcode creates them when you sign in with an Apple account that has these identifiers.
 5. If the bundle id changes, everything above derives from it automatically; re-register in the portal.
 
 ### Verified without a device

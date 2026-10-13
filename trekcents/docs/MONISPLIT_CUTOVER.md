@@ -28,8 +28,8 @@ Sign-in fails with `redirect_uri_mismatch` until the redirect URIs are added.
 - Android app `com.trekcents.app`: change the app nickname to MoniSplit (optional).
 - Nothing else depends on the domain; push goes through the service-account secret.
 
-## 4. EAS / app stores
-- `eas.json` now points app builds at `https://monisplit.com` (production) and `https://staging.monisplit.com` (preview). Rebuild the apps after deploying.
+## 4. App builds / app stores
+- `scripts/build-android.sh` and `scripts/build-ios.sh` point app builds at `https://monisplit.com` by default (`--api-url https://staging.monisplit.com` for staging). Rebuild the apps after deploying.
 - Store listings, icon text, screenshots, privacy-policy URL: use MoniSplit and the new domain.
 - **Bundle id decision (do before the first store upload):** nothing is published yet, so `com.trekcents.app` can still become e.g. `com.monisplit.app`. After a store release it is permanent. To change: edit `app.json` (`ios.bundleIdentifier`, `android.package`), `worker/src/joinPage.ts` (`PACKAGE`), `tests/branding.test.mjs`, then in Firebase add a new Android app with the new package and replace `google-services.json`.
 

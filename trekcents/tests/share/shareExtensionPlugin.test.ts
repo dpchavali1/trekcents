@@ -102,11 +102,7 @@ test('Podfile: the extension links no pods and the app target is unchanged', () 
   expect(podfile).not.toContain(TARGET);
 });
 
-test('EAS is told about the extension so provisioning covers it', () => {
-  const out = plugin({ name: 'x', slug: 'x', ios: { bundleIdentifier: bundleId } });
-  expect(out.extra.eas.build.experimental.ios.appExtensions).toEqual([
-    { targetName: TARGET, bundleIdentifier: `${bundleId}.ShareExtension`, entitlements: { [GROUPS]: [`group.${bundleId}`] } },
-  ]);
+test('the plugin needs an iOS bundle identifier', () => {
   expect(() => plugin({ name: 'x', slug: 'x' })).toThrow(/bundleIdentifier/);
 });
 

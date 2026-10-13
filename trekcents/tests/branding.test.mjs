@@ -17,12 +17,6 @@ test('MoniSplit app metadata matches on Android and iOS', async () => {
   assert.equal(lock.packages[''].name, 'trekcents');
 });
 
-test('preview Android profile builds an installable APK', async () => {
-  const eas = await json('../eas.json');
-  assert.equal(eas.build.preview.distribution, 'internal');
-  assert.equal(eas.build.preview.android.buildType, 'apk');
-});
-
 test('existing groups and payer names migrate from legacy Expo Go keys', async () => {
   const saved = new Map();
   const group = { code: 'ABCDEFGH', name: 'Family trip', members: ['A', 'B'], currency: '$' };

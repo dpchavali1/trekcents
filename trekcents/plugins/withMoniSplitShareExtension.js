@@ -6,7 +6,6 @@
 //    TRUEPREDICATE, so MoniSplit is not offered for files, contacts, etc.)
 //  - App Group group.<ios.bundleIdentifier> on both the app and the extension; the id is also
 //    written to Info.plist as `MoniSplitAppGroup` so no native code hardcodes it
-//  - EAS appExtensions metadata so `eas build` provisions the extension's App ID and profile
 //
 // The extension links no CocoaPods, so the Podfile needs no change: the Podfile only integrates the
 // app target, and the extension target is plain Swift (UIKit/SwiftUI/ImageIO).
@@ -187,42 +186,11 @@ const withShareTarget = (config, { extensionBundleId }) =>
     return c;
   });
 
-// EAS reads this to create the extension's App ID/provisioning profile with the right App Group.
-const withEasExtensionMetadata = (config, { extensionBundleId, appGroup }) => {
-  const extra = config.extra || {};
-  const eas = extra.eas || {};
-  const build = eas.build || {};
-  const experimental = build.experimental || {};
-  const ios = experimental.ios || {};
-  const existing = (ios.appExtensions || []).filter((e) => e.targetName !== TARGET);
-  config.extra = {
-    ...extra,
-    eas: {
-      ...eas,
-      build: {
-        ...build,
-        experimental: {
-          ...experimental,
-          ios: {
-            ...ios,
-            appExtensions: [
-              ...existing,
-              { targetName: TARGET, bundleIdentifier: extensionBundleId, entitlements: { [GROUPS_KEY]: [appGroup] } },
-            ],
-          },
-        },
-      },
-    },
-  };
-  return config;
-};
-
 module.exports = function withMoniSplitShareExtension(config) {
   const ids = identifiers(config);
   config = withShareEntitlementsAndInfo(config, ids);
   config = withShareFiles(config, ids);
   config = withShareTarget(config, ids);
-  config = withEasExtensionMetadata(config, ids);
   return config;
 };
 module.exports.TARGET = TARGET;

@@ -63,7 +63,8 @@
       ],
       "expo-secure-store",
       "expo-video",
-      "./plugins/withMoniSplitShareExtension"
+      "./plugins/withMoniSplitShareExtension",
+      "./plugins/withReleaseSigning"
     ],
     "web": {
       "favicon": "./assets/favicon.png"
