@@ -71,3 +71,26 @@ test('requests show the proposed expense values, per-person effects and the owne
   expect(screen.getByText('Asha: share +₹0.00, balance −₹990.00')).toBeTruthy();
   expect(screen.getByText('Hand over ownership to Bala')).toBeTruthy();
 });
+
+test('claimed-repayment and restore requests render with sensible copy; the receiver can confirm; a closed request is friendly', async () => {
+  const base = { groupId: 'g1', requestedBy: 'u2', status: 'pending', createdAt: 1, expiresAt: 9, resolvedAt: null, votes: [{ uid: 'u1', vote: null }] };
+  const list = {
+    approvalRequired: false,
+    requests: [
+      { ...base, requestId: 'r1', kind: 'EXPENSE_CREATE', subjectId: 'x', payload: {
+        expense: { payerParticipantId: 'b', explicitParticipantIds: ['a'], originalAmountMinor: 10000 }, names: { a: 'Asha', b: 'Bala' },
+        summary: { description: 'Paid', amountMinor: 10000, expenseDate: '2026-02-01' }, bound: 10000, threshold: 1 } },
+      { ...base, requestId: 'r2', kind: 'EXPENSE_RESTORE', subjectId: 'e', payload: { expenseId: 'e', expectedRevision: 2, summary: { description: 'Dinner', amountMinor: 500, expenseDate: '2026-02-01' } } },
+    ],
+  };
+  const reload = jest.fn(async () => undefined);
+  const h = await makeApp({ call: async (name) => { if (name === 'v2RespondToRequest') throw Object.assign(new Error('x'), { code: 'failed-precondition', details: { code: 'REQUEST_CLOSED' } }); return {}; } });
+  const requests = { list, error: null, reload, needsVote: 2, pending: 2 } as any;
+  await render(<RequestsSheet requests={requests} currencyCode="INR" onClose={noop} onChanged={noop} />, { wrapper: h.wrapper });
+  expect(await screen.findByText('Bala says they paid Asha')).toBeTruthy();
+  expect(screen.getByText('Waiting for Asha to confirm')).toBeTruthy();
+  expect(screen.getByText('Restore “Dinner”')).toBeTruthy();
+  await userEvent.setup().press(screen.getByTestId('approve-r1'));
+  expect(await screen.findByText('This request is no longer active.')).toBeTruthy();
+  expect(reload).toHaveBeenCalled();
+});

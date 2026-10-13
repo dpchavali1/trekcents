@@ -40,10 +40,13 @@ export interface MembershipPreview {
   candidates: { participantId: string; displayName: string; hasAccount: boolean }[];
 }
 
+// Claimed repayments and restores are filed by the server too (no `review` block on them).
+export type ClientRequestKind = RequestKind | 'EXPENSE_CREATE' | 'EXPENSE_RESTORE';
+
 export interface RequestView {
   requestId: string;
   groupId: string;
-  kind: RequestKind;
+  kind: ClientRequestKind;
   subjectId: string;
   requestedBy: string;
   status: RequestStatus;
@@ -54,6 +57,9 @@ export interface RequestView {
     mode?: string; participantId?: string; targetUid?: string; method?: ResolutionMethod; entries?: { from: string; to: string; amountMinor: number }[];
     names?: Record<string, string>; balanceMinor?: number; currencyCode?: string; successorUid?: string; successorName?: string | null; review?: ReviewPayload;
     summary?: { description: string; amountMinor: number; expenseDate: string };
+    // EXPENSE_CREATE: the proposed expense; EXPENSE_RESTORE: expenseId + expectedRevision. `bound`/`threshold` are the server's gating figures.
+    expense?: { payerParticipantId?: string; explicitParticipantIds?: string[]; categoryId?: string; originalAmountMinor?: number; originalCurrencyCode?: string; description?: string };
+    expenseId?: string; expectedRevision?: number; bound?: number; threshold?: number;
   };
   votes: { uid: string; vote: 'approve' | 'reject' | null }[];
 }

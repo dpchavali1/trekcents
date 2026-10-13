@@ -1,4 +1,5 @@
 import { errorMessage, tr, useLanguage } from '../../i18n/index';
+import { isSettlement } from '../../domain/settle';
 // One expense: edit, delete (explicit confirmation, AT-036), the sync
 // choices after a refusal (spec 6.2–6.3: Try again / Keep mine / Use
 // latest) and the bill photo's own status (spec 9.1).
@@ -69,6 +70,11 @@ export function ExpenseSheet({
     };
   }, [app.repo, app.uid, e.expenseId, view.status]);
   const attention = view.status === 'NEEDS_ATTENTION' ? attentionOp : null;
+  // A repayment the other person has to confirm is waiting on them, not refused; resending would only find the same request.
+  const receiverName = isSettlement(e) && e.explicitParticipantIds?.length === 1
+    ? ctx.participants.find((p) => p.participantId === e.explicitParticipantIds![0])?.displayName : undefined;
+  const awaitingConfirmation = attention?.last_error_code === 'APPROVAL_SENT' && receiverName
+    ? tr("Awaiting confirmation from {0}. It counts once they confirm; discard this copy meanwhile.", [receiverName]) : null;
 
   async function act(work: () => Promise<unknown>, after: 'close' | 'view' = 'close') {
     setBusy(true);
@@ -228,16 +234,18 @@ export function ExpenseSheet({
             {view.deleted ? <Notice tone="warn">{tr("Deleted on this phone; waiting to upload.")}</Notice> : null}
             {view.status === 'NEEDS_ATTENTION' ? (
               <Notice tone="bad">
-                <Body small>{view.reason ? errorMessage(view.reason) : tr("The server did not accept this change.")}</Body>
+                <Body small>{awaitingConfirmation ?? (view.reason ? errorMessage(view.reason) : tr("The server did not accept this change."))}</Body>
                 {attention ? (
                   <View style={{ gap: 8 }}>
-                    <Button
-                      title={conflict ? tr("Keep mine (send it again)") : tr("Try again")}
-                      tone="secondary"
-                      busy={busy}
-                      onPress={() => act(() => app.repo.retryOperation(app.uid!, attention.client_operation_id, { rebase: conflict }), 'view')}
-                      testID="attention-retry"
-                    />
+                    {attention.last_error_code === 'APPROVAL_SENT' ? null : (
+                      <Button
+                        title={conflict ? tr("Keep mine (send it again)") : tr("Try again")}
+                        tone="secondary"
+                        busy={busy}
+                        onPress={() => act(() => app.repo.retryOperation(app.uid!, attention.client_operation_id, { rebase: conflict }), 'view')}
+                        testID="attention-retry"
+                      />
+                    )}
                     <Button title={tr("Use latest")} tone="secondary" onPress={() => setMode('confirm-latest')} testID="attention-latest" />
                   </View>
                 ) : null}

@@ -109,6 +109,43 @@ describe('expense history', () => {
     expect(await screen.findByTestId('expense-e1')).toBeOnTheScreen();
   });
 
+  test('a restore that is sent for approval shows a notice, not an error', async () => {
+    const server = fakeServer([
+      { id: 9, type: 'EXPENSE_DELETED', actorUid: 'u2', at: NOW, expenseId: 'e1', before: doc('e1', 1000), after: { revision: 2, deletedAt: 5 } },
+    ]);
+    const base = server.call;
+    const call = async (name: string, data: unknown) => {
+      if (name === 'v2RestoreExpense') throw Object.assign(new Error('x'), { code: 'failed-precondition', details: { code: 'APPROVAL_REQUIRED', requestId: 'r1' } });
+      return base(name, data);
+    };
+    const h = await makeApp({ call });
+    await h.app.repo.upsertServerExpense(doc('e1', 1000, { revision: 2, deletedAt: 5 }));
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    await user.press(await screen.findByRole('button', { name: 'Activity' }));
+    await user.press(await screen.findByRole('button', { name: 'Restore expense' }));
+    expect(await screen.findByText('Sent for approval. It will be restored once everyone agrees.')).toBeOnTheScreen();
+    expect(screen.queryByText('This group needs everyone affected to approve this change.')).not.toBeOnTheScreen();
+  });
+
+  test('a repayment restore names the receiver who has to confirm', async () => {
+    const server = fakeServer([
+      { id: 9, type: 'EXPENSE_DELETED', actorUid: 'u2', at: NOW, expenseId: 'e1', before: doc('e1', 1000), after: { revision: 2, deletedAt: 5 } },
+    ]);
+    const base = server.call;
+    const call = async (name: string, data: unknown) => {
+      if (name === 'v2RestoreExpense') throw Object.assign(new Error('x'), { code: 'failed-precondition', details: { code: 'APPROVAL_REQUIRED' } });
+      return base(name, data);
+    };
+    const h = await makeApp({ call });
+    await h.app.repo.upsertServerExpense(doc('e1', 1000, { revision: 2, deletedAt: 5, categoryId: 'settlement', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['b'] }));
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    await user.press(await screen.findByRole('button', { name: 'Activity' }));
+    await user.press(await screen.findByRole('button', { name: 'Restore expense' }));
+    expect(await screen.findByText('Sent for approval. This payment will be restored once B confirms.')).toBeOnTheScreen();
+  });
+
   test('viewers see Activity but cannot restore', async () => {
     const server = fakeServer([
       { id: 9, type: 'EXPENSE_DELETED', actorUid: 'u2', at: NOW, expenseId: 'e1', before: doc('e1', 1000), after: { revision: 2, deletedAt: 5 } },

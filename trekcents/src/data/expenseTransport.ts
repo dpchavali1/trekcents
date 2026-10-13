@@ -137,6 +137,10 @@ export function approvalRequest(op: OutboundOp): { name: string; data: unknown }
   };
 }
 
+// A repayment claimed by someone other than its receiver (or a restore) is filed by the server as a request and the
+// refusal carries its id: nothing more to send. Terminal, so it can't loop, and a resend finds the same open request.
+export const APPROVAL_SENT_CODE = 'APPROVAL_SENT';
+
 export function createOutboxSend(call: Call): Send {
   return async (op) => {
     const req = op.entityType === 'expense' ? expenseRequest(op) : op.entityType === 'participant' ? participantRequest(op) : categoryRequest(op);
@@ -145,11 +149,16 @@ export function createOutboxSend(call: Call): Send {
     try {
       res = (await call(req.name, req.data)) as ServerVersion;
     } catch (e) {
-      const approval = (e as { details?: { code?: unknown } } | null)?.details?.code === 'APPROVAL_REQUIRED' ? approvalRequest(op) : null;
+      const d = (e as { details?: { code?: unknown; requestId?: unknown } } | null)?.details;
+      const required = d?.code === 'APPROVAL_REQUIRED';
+      if (required && (typeof d?.requestId === 'string' || (op.entityType === 'expense' && op.opType === 'create'))) {
+        return { kind: 'failed', failure: { kind: 'rejected', code: APPROVAL_SENT_CODE, message: APPROVAL_SENT_REASON } };
+      }
+      const approval = required ? approvalRequest(op) : null;
       if (approval) {
         try {
           await call(approval.name, approval.data);
-          return { kind: 'failed', failure: { kind: 'rejected', code: 'APPROVAL_SENT', message: APPROVAL_SENT_REASON } };
+          return { kind: 'failed', failure: { kind: 'rejected', code: APPROVAL_SENT_CODE, message: APPROVAL_SENT_REASON } };
         } catch (e2) {
           return { kind: 'failed', ...failureOf(e2, op.entityType) } satisfies SendResult;
         }

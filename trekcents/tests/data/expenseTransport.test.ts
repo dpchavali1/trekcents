@@ -86,3 +86,29 @@ test('APPROVAL_REQUIRED with the request call offline stays retryable', async ()
   const res = await createOutboxSend(call)(op({ opType: 'delete', expectedRevision: 3 }));
   expect(res).toMatchObject({ kind: 'failed', failure: { kind: 'offline' } });
 });
+
+test('a repayment claimed by a non-receiver is a request the server already filed: terminal, no second call, no retry', async () => {
+  const calls: string[] = [];
+  const call = async (name: string) => {
+    calls.push(name);
+    throw callableError('APPROVAL_REQUIRED', { requestId: 'req1' });
+  };
+  const res = await createOutboxSend(call)(op());
+  expect(res).toMatchObject({ kind: 'failed', failure: { kind: 'rejected', code: 'APPROVAL_SENT' } });
+  expect(calls).toEqual(['v2CreateExpense']);
+  // Even without an id a refused create is never retried or re-filed as an edit request.
+  const bare = await createOutboxSend(async () => { throw callableError('APPROVAL_REQUIRED'); })(op());
+  expect(bare).toMatchObject({ kind: 'failed', failure: { kind: 'rejected', code: 'APPROVAL_SENT' } });
+});
+
+test('a repayment edit without a request id goes out as v2RequestExpenseChange', async () => {
+  const calls: string[] = [];
+  const call = async (name: string) => {
+    calls.push(name);
+    if (name === 'v2UpdateExpense') throw callableError('APPROVAL_REQUIRED');
+    return {};
+  };
+  const res = await createOutboxSend(call)(op({ opType: 'update', expectedRevision: 2 }));
+  expect(res).toMatchObject({ failure: { code: 'APPROVAL_SENT' } });
+  expect(calls).toEqual(['v2UpdateExpense', 'v2RequestExpenseChange']);
+});

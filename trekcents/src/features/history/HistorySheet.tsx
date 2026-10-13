@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { Body, Button, Notice } from '../../components/ui';
+import { SETTLEMENT_CATEGORY } from '../../domain/categories';
 import type { HistoryEntry, HistoryPage } from '../../domain/history';
 import type { ExpenseView } from '../../data/repo';
 import { cloudErrorMessage, type CloudResult } from '../../data/session';
@@ -35,6 +36,7 @@ function HistoryBody({ groupId, expenseId, title, ctx, expenses, canRestore, onC
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const fetchPage = useCallback((beforeId?: number) => app.actions.history(groupId, { expenseId, beforeId }), [app.actions, groupId, expenseId]);
@@ -69,8 +71,15 @@ function HistoryBody({ groupId, expenseId, title, ctx, expenses, canRestore, onC
   async function restore(e: HistoryEntry) {
     setBusy(true);
     setProblem(null);
+    setSent(null);
     const r = await app.actions.restoreExpense(groupId, e.expenseId, e.after!.revision!);
     setBusy(false);
+    // The server filed a request instead of restoring: nothing changes until the others agree.
+    if (!r.ok && r.code === 'APPROVAL_REQUIRED') {
+      const ex = expenses.find((x) => x.expense.expenseId === e.expenseId)?.expense;
+      const receiver = ex?.categoryId === SETTLEMENT_CATEGORY ? ctx.people.find((p) => p.participantId === ex.explicitParticipantIds?.[0])?.displayName : undefined;
+      return setSent(receiver ? tr('Sent for approval. This payment will be restored once {0} confirms.', [receiver]) : tr('Sent for approval. It will be restored once everyone agrees.'));
+    }
     if (!r.ok) return setProblem(cloudErrorMessage(r.code));
     app.changed();
     apply(await fetchPage(), false);
@@ -79,6 +88,7 @@ function HistoryBody({ groupId, expenseId, title, ctx, expenses, canRestore, onC
   const now = app.deps.now();
   return (
     <Sheet visible title={title} onClose={onClose} testID="history-sheet">
+      {sent ? <Notice tone="info">{sent}</Notice> : null}
       {problem ? <Notice tone="bad">{problem}</Notice> : null}
       {entries === null && !problem ? <Body muted>{tr('Loading history…')}</Body> : null}
       {entries?.length === 0 ? <Body muted>{tr('Nothing has happened here yet.')}</Body> : null}

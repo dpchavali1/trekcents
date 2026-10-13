@@ -71,3 +71,19 @@ test('asks for all eight digits before calling the server', async () => {
   expect(await screen.findByText('Enter the 8-digit code.')).toBeOnTheScreen();
   expect(recover).not.toHaveBeenCalled();
 });
+
+test('a refused recovery over an unsettled balance says to settle first, with the amount, and keeps the trips', async () => {
+  const { h, user, adopt } = await open();
+  recover.mockRejectedValue(Object.assign(new Error('x'), { code: 'failed-precondition', details: { code: 'BALANCE_NOT_ZERO', balanceMinor: -10000, currencyCode: 'INR' } }));
+  await enter(user, '12345678');
+  expect(await screen.findByText(/You still owe ₹100\.00 in a shared trip\. Settle that balance first/)).toBeOnTheScreen();
+  expect(adopt).not.toHaveBeenCalled();
+  expect((await h.db.getAllAsync('SELECT group_id FROM groups', [])).length).toBeGreaterThan(0);
+});
+
+test('an unsettled balance without a currency still says to settle first', async () => {
+  const { user } = await open();
+  recover.mockRejectedValue(Object.assign(new Error('x'), { code: 'failed-precondition', details: { code: 'BALANCE_NOT_ZERO', balanceMinor: 500 } }));
+  await enter(user, '12345678');
+  expect(await screen.findByText(/Settle it first, then use the same code again/)).toBeOnTheScreen();
+});

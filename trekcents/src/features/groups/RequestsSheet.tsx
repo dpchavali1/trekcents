@@ -1,6 +1,6 @@
-import { rememberMessage, tr, useLanguage } from '../../i18n/index';
+import { errorMessage, rememberMessage, tr, useLanguage } from '../../i18n/index';
 // The group's requests inbox: what needs my answer, what I started, what is waiting on others, and recent results.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { Body, Button, Card, Heading, Notice } from '../../components/ui';
@@ -35,6 +35,16 @@ export function useRequests(groupId: string, enabled: boolean) {
     const timer = setInterval(() => void pull(), POLL_MS);
     return () => { live = false; clearInterval(timer); };
   }, [actions, uid, groupId, enabled]);
+  // A request that was waiting and no longer is (confirmed, declined, cancelled, expired) may have changed the ledger: refresh.
+  const waiting = useRef<Set<string>>(new Set());
+  const { changed } = app;
+  useEffect(() => {
+    if (!list) return;
+    const now = new Set((list.requests ?? []).filter((r) => r.status === 'pending').map((r) => r.requestId));
+    const resolved = [...waiting.current].some((id) => !now.has(id));
+    waiting.current = now;
+    if (resolved) changed();
+  }, [list, changed]);
   const buckets = requestBuckets(list, uid);
   return { list, error, reload, needsVote: buckets.vote.length, pending: buckets.vote.length + buckets.mine.length + buckets.waiting.length };
 }
@@ -48,6 +58,14 @@ function title(r: RequestView): string {
     case 'OWNER_TAKEOVER': return p.successorName ? rememberMessage("{0} asks to take over as owner", [p.successorName]) : tr("Take over as owner");
     case 'EXPENSE_DELETE': return rememberMessage("Delete “{0}”", [p.summary?.description ?? '']);
     case 'EXPENSE_UPDATE': return rememberMessage("Change “{0}”", [p.summary?.description ?? '']);
+    case 'EXPENSE_CREATE': {
+      const e = p.expense;
+      const from = e?.payerParticipantId && p.names?.[e.payerParticipantId];
+      const to = e?.explicitParticipantIds?.length === 1 && p.names?.[e.explicitParticipantIds[0]];
+      if (from && to) return rememberMessage("{0} says they paid {1}", [from, to]);
+      return rememberMessage("Add “{0}”", [p.summary?.description ?? e?.description ?? '']);
+    }
+    case 'EXPENSE_RESTORE': return rememberMessage("Restore “{0}”", [p.summary?.description ?? '']);
     case 'PARTICIPANT_CHANGE': return rememberMessage("Change when {0} shares costs", [p.summary?.description ?? '']);
   }
 }
@@ -63,6 +81,10 @@ function detail(r: RequestView, fallbackCode: string): string[] {
     for (const e of p.entries) lines.push(tr("{0} pays {1} {2}", [p.names?.[e.from] ?? '?', p.names?.[e.to] ?? '?', money(e.amountMinor)]));
   }
   lines.push(...reviewLines(p.review, r.kind === 'EXPENSE_DELETE', fallbackCode, tr, money2));
+  if (r.kind === 'EXPENSE_CREATE' && r.status === 'pending') {
+    const to = p.expense?.explicitParticipantIds?.length === 1 ? p.names?.[p.expense.explicitParticipantIds[0]] : undefined;
+    if (to) lines.push(tr("Waiting for {0} to confirm", [to]));
+  }
   if (p.summary && !p.review) lines.push(`${p.summary.description} · ${money(p.summary.amountMinor)}`);
   return lines;
 }
@@ -84,7 +106,8 @@ export function RequestsSheet({ requests, currencyCode, onClose, onChanged }: {
     setBusy(id); setProblem(null);
     const r = await work();
     setBusy(null);
-    if (!r.ok) setProblem(cloudErrorMessage(r.code));
+    // REQUEST_CLOSED: it was answered, cancelled, expired or went out of date meanwhile; the reload below drops it from "Needs your answer".
+    if (!r.ok) setProblem(errorMessage(cloudErrorMessage(r.code)));
     await requests.reload();
     if (r.ok) { app.changed(); onChanged(); }
   }
