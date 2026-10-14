@@ -126,7 +126,7 @@ export function SplitSheet({
             <Chip label={tr("By shares")} selected={!items && mode === 'WEIGHTED'} onPress={() => pickShares('WEIGHTED')} testID="split-weighted" />
           </>
         ) : null}
-        {!equalOnly && isEnabled('advancedSplits') ? (
+        {!equalOnly && isEnabled('advancedSplits') && (isEnabled('receiptItemization') || items !== null) ? (
           <Chip label={tr("By item")} selected={!!items} onPress={pickItems} testID="split-items" />
         ) : null}
       </ChipRow>
