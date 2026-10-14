@@ -18,6 +18,7 @@ export function Dashboard({
   expenses,
   onShareEarlier,
   onMarkPaid,
+  onRemind,
   myParticipantId,
 }: {
   model: Model;
@@ -29,6 +30,8 @@ export function Dashboard({
   onShareEarlier?: (participantId: string) => void;
   // Editors only: records that a suggested payment was made.
   onMarkPaid?: (transfer: TransferRow) => void;
+  // Opens the share sheet with a reminder; not offered on the user's own debts.
+  onRemind?: (transfer: TransferRow) => void;
   myParticipantId?: string | null;
 }) {
   const t = useTheme();
@@ -70,12 +73,23 @@ export function Dashboard({
                 <Body style={{ flexShrink: 1 }}>{tr("{0} pays {1}", [transfer.from, transfer.to])}</Body>
                 <Body style={{ fontWeight: '700' }}>{money(transfer.amountMinor)}</Body>
               </View>
-              {onMarkPaid ? (
-                <Button
-                  title={tr("Mark as paid")} tone="secondary" size="sm" onPress={() => onMarkPaid(transfer)}
-                  accessibilityLabel={tr("Mark as paid: {0} pays {1} {2}", [transfer.from, transfer.to, money(transfer.amountMinor)])}
-                  testID={`mark-paid-${transfer.fromId}-${transfer.toId}`}
-                />
+              {onMarkPaid || (onRemind && transfer.fromId !== myParticipantId) ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {onMarkPaid ? (
+                    <Button
+                      title={tr("Mark as paid")} tone="secondary" size="sm" onPress={() => onMarkPaid(transfer)}
+                      accessibilityLabel={tr("Mark as paid: {0} pays {1} {2}", [transfer.from, transfer.to, money(transfer.amountMinor)])}
+                      testID={`mark-paid-${transfer.fromId}-${transfer.toId}`}
+                    />
+                  ) : null}
+                  {onRemind && transfer.fromId !== myParticipantId ? (
+                    <Button
+                      title={tr("Remind")} tone="secondary" size="sm" onPress={() => onRemind(transfer)}
+                      accessibilityLabel={tr("Send a reminder to {0}", [transfer.from])}
+                      testID={`remind-${transfer.fromId}-${transfer.toId}`}
+                    />
+                  ) : null}
+                </View>
               ) : null}
             </View>
           ))

@@ -8,7 +8,7 @@ import { ExportSheet } from '../sharing/ExportSheet';
 import { ManageCategoriesSheet } from '../categories/ManageCategoriesSheet';
 import { router } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { groupStatus, StatusBadge } from '../../components/StatusBadge';
 import { Icon } from '../../components/Icon';
@@ -18,7 +18,7 @@ import type { ExpenseView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
 import { GUTTER, TOUCH, type as fontSize, leading, space, useTheme, weight } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
-import { buildDashboard } from '../dashboard/dashboardModel';
+import { buildDashboard, reminderMessage } from '../dashboard/dashboardModel';
 import { Dashboard } from '../dashboard/Dashboard';
 import { EntryCard } from '../expenses/EntryCard';
 import { ExpenseList } from '../expenses/ExpenseList';
@@ -263,6 +263,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
             today={today}
             pendingCount={dashboard.pendingCount}
             onMarkPaid={readOnly || sample ? undefined : setRepay}
+            onRemind={sample ? undefined : (x) => void Share.share({ message: reminderMessage(x, formatMoney(x.amountMinor, g.groupCurrencyCode), g.name) }).catch(() => undefined)}
             myParticipantId={detail.participants.find((p) => p.claimedByUid === app.uid)?.participantId ?? null}
             onShareEarlier={
               readOnly

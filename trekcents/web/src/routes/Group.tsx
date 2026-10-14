@@ -93,6 +93,17 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   useEffect(() => { void myRole(groupId).then(setRole, () => undefined); }, [groupId]);
   // Requests the server filed instead of saving (a payment the receiver has to confirm). Nothing is recorded until they resolve.
   const [awaiting, setAwaiting] = useState<string[]>([]);
+  // Settle-up reminder (decision 8): the browser's share sheet, or the clipboard where there is none. Nothing is sent by MoniSplit.
+  const [remindNote, setRemindNote] = useState<string | null>(null);
+  const remind = async (text: string) => {
+    setRemindNote(null);
+    if (typeof navigator.share === 'function') {
+      try { await navigator.share({ text }); } catch { /* closed by the user */ }
+      return;
+    }
+    try { await navigator.clipboard.writeText(text); setRemindNote(t('Reminder copied. Paste it into a message.')); }
+    catch { setRemindNote(t('Could not copy the reminder.')); }
+  };
   const finish = (msg: string, requestId?: string) => {
     setEditing(null); setNotice(msg); void store.sync().catch(() => undefined);
     if (requestId) setAwaiting((a) => a.includes(requestId) ? a : [...a, requestId]);
@@ -219,10 +230,12 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 return (
                   <li key={x.fromParticipantId + x.toParticipantId}>{label}
                     {canWrite && <> <button type="button" className="btn secondary" aria-label={t('Mark as paid: {0}', [label])} onClick={() => { setNotice(null); setRepayError(null); setRepaying({ transfer: x, operationId: newId(), expenseId: newId(), at: Date.now(), date: todayIn(g.accountingTimeZone) }); }}>{t('Mark as paid')}</button></>}
+                    {x.fromParticipantId !== dash.you?.participantId && <> <button type="button" className="btn secondary" aria-label={t('Send a reminder to {0}', [names.get(x.fromParticipantId) ?? ''])} onClick={() => void remind(t("Hi {0}, MoniSplit shows you owe {1} {2} for “{3}”. Once it's paid, it can be marked as paid in the app.", [names.get(x.fromParticipantId) ?? '', names.get(x.toParticipantId) ?? '', money(x.amountMinor), g.name]))}>{t('Remind')}</button></>}
                   </li>
                 );
               })}</ul>
             )}
+            {remindNote && <p role="status">{remindNote}</p>}
             {repaying && (
               <div className="card stack" role="group" aria-label={t('Record this payment?')}>
                 <p>{t('Record that {0} paid {1} {2}? This updates everyone\'s balances.', [names.get(repaying.transfer.fromParticipantId) ?? '', names.get(repaying.transfer.toParticipantId) ?? '', money(repaying.transfer.amountMinor)])}</p>

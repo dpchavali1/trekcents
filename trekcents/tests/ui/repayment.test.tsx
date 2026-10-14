@@ -2,6 +2,7 @@ import { makeApp } from './testApp';
 import { expenseInput } from '../data/harness';
 import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import React from 'react';
+import { Share } from 'react-native';
 import { GroupScreen } from '../../src/features/groups/GroupScreen';
 
 async function open(role: 'owner' | 'viewer' = 'owner') {
@@ -81,4 +82,13 @@ test('a declined payment deletion offers recovery and Use latest restores the co
   await user.press(screen.getByRole('button', { name: 'Discard my change' }));
   await waitFor(async () => expect((await live(h))[0].deleted).toBe(false));
   expect(await h.app.repo.listOperations('u1')).toHaveLength(0);
+});
+
+test('Remind opens the share sheet with who owes whom, and records nothing', async () => {
+  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction });
+  const { h, user } = await open('viewer'); // a reminder changes nothing, so viewers can send one too
+  await user.press(await screen.findByRole('button', { name: 'Send a reminder to B' }));
+  expect(share).toHaveBeenCalledWith({ message: expect.stringMatching(/^Hi B, MoniSplit shows you owe A ₹5\.00 for “.+”\./) });
+  expect(await live(h)).toHaveLength(1);
+  share.mockRestore();
 });
