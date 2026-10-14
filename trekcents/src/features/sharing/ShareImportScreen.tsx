@@ -27,6 +27,7 @@ import { isExpired } from '../../share/retention';
 import { MAX_SHARED_IMAGE_BYTES, sniffImageMime, validateSharedPayloads, type ShareFailure } from '../../share/sanitize';
 import { clearIncomingShare, clearShareState, MERCHANT_PRESELECT_AT, readMerchantGroup, readRecentGroup, writeMerchantGroup, writeRecentGroup } from '../../share/state';
 import { segmentTransactions } from '../../share/segment';
+import { mergeLayoutRows } from '../../share/rows';
 import { isEnabled } from '../../config/features';
 import { MultiShareList } from './MultiShareList';
 import { ShareGroupPicker } from './ShareGroupPicker';
@@ -48,7 +49,7 @@ const failureCopy = (failure: ShareFailure) =>
 function readSharedInput(payloads: Sharing.SharePayload[], candidateId: string, now: number): SharedInput {
   const v = validateSharedPayloads(payloads, [Paths.cache.uri, Paths.document.uri]);
   if (!v.ok) return { kind: 'unsupported', failure: v.failure };
-  if (v.kind === 'text') return { kind: 'text', candidate: parseSharedText(v.text, candidateId, now), list: segmentTransactions(v.text, candidateId, now) };
+  if (v.kind === 'text') return { kind: 'text', candidate: parseSharedText(v.text, candidateId, now), list: isEnabled('multiTransactionScreenshot') ? segmentTransactions(v.text, candidateId, now) : null };
   return { kind: 'image', candidate: candidateFromImage(candidateId, now), uri: v.uri };
 }
 
@@ -275,7 +276,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     const base = input.candidate;
     setOcr({ status: 'reading', candidate: null, list: null, failed: false });
     reportShareEvent('share_ocr_started', { sourceKind: 'IMAGE' });
-    void recognizeImageText(nativeTextRecognizer, receiptUri).then((r) => {
+    void recognizeImageText(nativeTextRecognizer, receiptUri, undefined, isEnabled('multiTransactionScreenshot') ? mergeLayoutRows : undefined).then((r) => {
       if (!mounted.current) return;
       if (!r.ok) {
         if (r.reason === 'EMPTY') reportShareEvent('share_ocr_empty', { sourceKind: 'IMAGE' });
@@ -284,7 +285,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
         return;
       }
       const parsed = parseSharedText(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
-      const found = segmentTransactions(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
+      const found = isEnabled('multiTransactionScreenshot') ? segmentTransactions(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' }) : null;
       const useful = !!found || !!parsed.amountText || !!parsed.descriptionSuggestion || !!parsed.rejectedReason;
       const bucket = confidenceOf(parsed);
       reportShareEvent(useful ? 'share_ocr_success' : 'share_ocr_empty', { sourceKind: 'IMAGE', parserVersion: parsed.parserVersion, confidenceBucket: bucket });
