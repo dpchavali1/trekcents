@@ -380,3 +380,17 @@ Each line is one commit. Every commit runs typecheck, lint and `npm test`, plus 
    change the policy.
 8. Settlement requests: share-sheet only (recommended for V1), or the server-side request with push.
 9. Splitwise import: web first, and is adding `expo-document-picker` acceptable.
+
+---
+
+## Progress log
+
+| Date | Increment | Commit | Notes |
+|---|---|---|---|
+| 2026-10-13 | 0.5a Feature flags | 8aa0eca | `src/config/features.ts`; per-build `EXPO_PUBLIC_FEATURES` override. Only `smartParserV2` on. |
+| 2026-10-13 | 4 Multi-amount scoring | a35e74f | Amounts scored per line (spec 4.2 example used to return no amount); `remaining` down-ranked. |
+| 2026-10-13 | 3 Rejection states | 7ae86e4 | REFUND / INCOMING / CARD_PAYMENT split from REVERSAL / NON_EXPENSE with en/hi/te copy. hi/te strings need a native-speaker check. "Record as refund" not built (decision 6). |
+| 2026-10-13 | 5 One-tap behind flag | a63a70d | Flag off falls back to the normal review. |
+
+Still open in Phase 1: increments 1–2 (new provider profiles) need real redacted messages; increment 6 is device QA.
+Blocked on owner decisions 1–9 above before Phase 2+ (0.5b fail-closed reader first if split/payer work is approved).
