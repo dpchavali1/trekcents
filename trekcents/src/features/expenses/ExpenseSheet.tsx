@@ -24,7 +24,7 @@ import { isEdited } from '../../domain/history';
 import { LOCAL_UID, isSample } from '../../data/sample';
 import { HistorySheet } from '../history/HistorySheet';
 import { whenLabel, whoName, type HistoryContext } from '../history/historyModel';
-import { isSupportedShape } from '../../domain/allocate';
+import { isEditableShape, isSupportedShape } from '../../domain/allocate';
 
 
 export function ExpenseSheet({
@@ -184,7 +184,7 @@ export function ExpenseSheet({
             <Button title={tr("Save changes")} onPress={saveEdit} busy={busy} testID="edit-save" />
           ) : canEdit ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              {newer ? null : <Button title={tr("Edit")} tone="secondary" onPress={() => setMode('edit')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-edit" />}
+              {!isEditableShape(e) ? null : <Button title={tr("Edit")} tone="secondary" onPress={() => setMode('edit')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-edit" />}
               <Button title={tr("Delete")} tone="secondary" onPress={() => setMode('confirm-delete')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-delete" />
             </View>
           ) : null

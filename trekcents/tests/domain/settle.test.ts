@@ -272,10 +272,10 @@ describe('fail closed on expenses from a newer app (UNSUPPORTED_SHAPE)', () => {
 
   test('newer split or payer fields are refused even with a known mode, repayments included', () => {
     expect(failsClosed({ ...expense(day(1), 900, 'a'), splitShares: [{ participantId: 'a', value: 900 }] })).toBe(true);
-    expect(failsClosed({ ...expense(day(1), 900, 'a'), payerContributions: [{ participantId: 'a', amountMinor: 900 }] })).toBe(true);
+    expect(failsClosed({ ...expense(day(1), 900, 'a'), payerContributions: { a: 900 } })).toBe(true);
     expect(failsClosed({
       ...expense(day(1), 900, 'a', { categoryId: SETTLEMENT_CATEGORY, splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['b'] }),
-      payerContributions: [],
+      splitMode: 'SOMETHING_NEW',
     })).toBe(true);
   });
 

@@ -12,6 +12,12 @@ export interface SplitShare {
   value: number | string;
 }
 
+// One person's part of the bill, in minor units of the original currency. All of them sum to originalAmountMinor.
+export interface PayerContribution {
+  participantId: string;
+  amountMinor: number;
+}
+
 export interface Participant {
   participantId: string;
   displayName: string;
@@ -28,6 +34,8 @@ export interface Expense {
   splitMode: SplitMode;
   explicitParticipantIds?: readonly string[];
   splitShares?: readonly SplitShare[] | null;
+  // Several people paid. Absent for one payer; payerParticipantId is then the largest contributor.
+  payerContributions?: readonly PayerContribution[] | null;
   originalAmountMinor?: number;
   convertedGroupAmountMinor: number;
   categoryId?: string;
@@ -42,7 +50,9 @@ export type AllocationError =
   // Written by a newer app (a split mode or field this version does not know). Never guessed at: see isSupportedShape.
   | { code: 'UNSUPPORTED_SHAPE'; expenseId: string }
   // splitShares that do not add up, repeat a person or hold a value its mode does not allow.
-  | { code: 'BAD_SHARES'; expenseId: string };
+  | { code: 'BAD_SHARES'; expenseId: string }
+  // payerContributions that do not add up, repeat a person, or leave out payerParticipantId.
+  | { code: 'BAD_PAYERS'; expenseId: string };
 
 export class AllocationFailure extends Error {
   constructor(readonly detail: AllocationError) {
@@ -55,7 +65,8 @@ export class AllocationFailure extends Error {
 // editing is blocked, so an old app neither shows wrong numbers nor saves over the newer fields.
 const EQUAL_MODES: ReadonlySet<string> = new Set<SplitMode>(['AUTO_ELIGIBLE', 'EXPLICIT_EQUAL']);
 const SHARE_MODES: ReadonlySet<string> = new Set<ShareMode>(['EXACT', 'PERCENT', 'WEIGHTED']);
-const NEWER_FIELDS = ['payerContributions'] as const;
+// Fields a newer app may add that this version must refuse (none today; payerContributions is read since E4).
+const NEWER_FIELDS: readonly string[] = [];
 const absent = (v: unknown) => v === undefined || v === null;
 
 export const isShareMode = (mode: string): mode is ShareMode => SHARE_MODES.has(mode);
@@ -63,9 +74,14 @@ export const isShareMode = (mode: string): mode is ShareMode => SHARE_MODES.has(
 export function isSupportedShape(e: object): boolean {
   const doc = e as Record<string, unknown>;
   if (!NEWER_FIELDS.every((k) => absent(doc[k]))) return false;
+  if (!absent(doc.payerContributions) && !Array.isArray(doc.payerContributions)) return false;
   const mode = doc.splitMode as string;
   return EQUAL_MODES.has(mode) ? absent(doc.splitShares) : SHARE_MODES.has(mode) && Array.isArray(doc.splitShares);
 }
+
+// The phone and web forms keep one payer only, so they must not open an expense several people paid: saving would
+// drop the others. Remove when the forms edit payerContributions (E4 UI step).
+export const isEditableShape = (e: object) => isSupportedShape(e) && absent((e as Record<string, unknown>).payerContributions);
 
 export function assertSupportedShape(e: { expenseId: string }): void {
   if (!isSupportedShape(e)) throw new AllocationFailure({ code: 'UNSUPPORTED_SHAPE', expenseId: e.expenseId });
@@ -148,17 +164,19 @@ export function splitParticipantIds(
   return [...splitWeights(expense, participants, accountingStartDate).keys()];
 }
 
-// The payer-date rule cannot be overridden, even for explicit splits.
+// The payer-date rule cannot be overridden, even for explicit splits. Every contributor must pass it.
 export function payerError(
   expense: Expense,
   participants: readonly Participant[],
   accountingStartDate: LocalDate,
 ): AllocationError | null {
-  const payer = participants.find((p) => p.participantId === expense.payerParticipantId);
-  if (!payer || hasLeft(payer, expense.expenseDate)) return { code: 'UNKNOWN_PAYER', participantId: expense.payerParticipantId };
-  const from = effectiveFrom(payer, accountingStartDate);
-  if (compareDates(expense.expenseDate, from) < 0) {
-    return { code: 'PAYER_BEFORE_JOIN', participantId: payer.participantId, effectiveFromDate: from };
+  for (const id of payerIds(expense)) {
+    const payer = participants.find((p) => p.participantId === id);
+    if (!payer || hasLeft(payer, expense.expenseDate)) return { code: 'UNKNOWN_PAYER', participantId: id };
+    const from = effectiveFrom(payer, accountingStartDate);
+    if (compareDates(expense.expenseDate, from) < 0) {
+      return { code: 'PAYER_BEFORE_JOIN', participantId: payer.participantId, effectiveFromDate: from };
+    }
   }
   return null;
 }
@@ -179,7 +197,7 @@ export function participationBoundary(
   alsoDates.forEach(bump);
   for (const e of expenses) {
     if (compareDates(e.expenseDate, boundary) < 0) continue;
-    let involved = e.payerParticipantId === personId;
+    let involved = payerIds(e).includes(personId);
     if (!involved) {
       try { involved = splitParticipantIds(e, participants, accountingStartDate).includes(personId); } catch { /* unreadable: not theirs */ }
     }
@@ -202,16 +220,10 @@ export function changedAllocations(
   });
 }
 
-// Shares in integer group-currency minor units by largest remainder: each person gets floor(amount × weight / total),
-// then the leftover units go one each to the largest fractional parts, ties to the lowest ID. Shares always sum to
-// the expense amount. With equal weights every fraction ties, so leftovers go to the lowest IDs as they always have.
-export function allocate(
-  expense: Expense,
-  participants: readonly Participant[],
-  accountingStartDate: LocalDate,
-): Map<string, number> {
-  const weights = splitWeights(expense, participants, accountingStartDate);
-  const amount = BigInt(expense.convertedGroupAmountMinor);
+// Integer group-currency minor units by largest remainder: each person gets floor(amount × weight / total), then the
+// leftover units go one each to the largest fractional parts, ties to the lowest ID. The parts always sum to amount.
+function largestRemainder(amountMinor: number, weights: ReadonlyMap<string, bigint>): Map<string, number> {
+  const amount = BigInt(amountMinor);
   const total = [...weights.values()].reduce((a, b) => a + b, 0n);
   const rows = [...weights].map(([id, w], i) => ({ id, i, share: (amount * w) / total, rest: (amount * w) % total }));
   let left = amount - rows.reduce((a, r) => a + r.share, 0n);
@@ -221,4 +233,48 @@ export function allocate(
     left -= 1n;
   }
   return new Map(rows.map((r) => [r.id, Number(r.share)]));
+}
+
+// Shares of the converted amount. With equal weights every fraction ties, so leftovers go to the lowest IDs as they
+// always have.
+export function allocate(
+  expense: Expense,
+  participants: readonly Participant[],
+  accountingStartDate: LocalDate,
+): Map<string, number> {
+  return largestRemainder(expense.convertedGroupAmountMinor, splitWeights(expense, participants, accountingStartDate));
+}
+
+// Everyone named as paying (payerParticipantId first), without checking the amounts. Never throws: for filters,
+// labels and date rules.
+export function payerIds(expense: Pick<Expense, 'payerParticipantId' | 'payerContributions'>): string[] {
+  const more = Array.isArray(expense.payerContributions)
+    ? expense.payerContributions.filter((c) => typeof c?.participantId === 'string' && c.amountMinor !== 0).map((c) => c.participantId)
+    : [];
+  return [...new Set([expense.payerParticipantId, ...more])];
+}
+
+// What each payer paid, in group-currency minor units summing to convertedGroupAmountMinor. Contributions are
+// converted in proportion, like EXACT shares. Zero contributions are left out.
+export function paidAmounts(expense: Expense, participants: readonly Participant[]): Map<string, number> {
+  assertSupportedShape(expense);
+  if (absent(expense.payerContributions)) return new Map([[expense.payerParticipantId, expense.convertedGroupAmountMinor]]);
+  const bad = () => new AllocationFailure({ code: 'BAD_PAYERS', expenseId: expense.expenseId });
+  const known = new Set(participants.map((p) => p.participantId));
+  const seen = new Set<string>();
+  const list = [...expense.payerContributions!];
+  for (const c of list) {
+    if (typeof c?.participantId !== 'string' || seen.has(c.participantId)) throw bad();
+    if (!Number.isSafeInteger(c.amountMinor) || c.amountMinor < 0) throw bad();
+    if (!known.has(c.participantId)) throw new AllocationFailure({ code: 'UNKNOWN_PAYER', participantId: c.participantId });
+    seen.add(c.participantId);
+  }
+  if (!Number.isSafeInteger(expense.originalAmountMinor)) throw bad();
+  if (list.reduce((a, c) => a + BigInt(c.amountMinor), 0n) !== BigInt(expense.originalAmountMinor!)) throw bad();
+  const weights = new Map(list
+    .filter((c) => c.amountMinor > 0)
+    .sort((a, b) => byId(a.participantId, b.participantId))
+    .map((c) => [c.participantId, BigInt(c.amountMinor)] as const));
+  if (!weights.has(expense.payerParticipantId)) throw bad();
+  return largestRemainder(expense.convertedGroupAmountMinor, weights);
 }

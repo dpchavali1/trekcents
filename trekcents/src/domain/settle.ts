@@ -1,6 +1,6 @@
 // Paid / Share / Balance per participant and suggested transfers (spec 5.2, 5.4).
 // MoniSplit only suggests payments; it never moves money.
-import { allocate, assertSupportedShape, type Expense, type Participant } from './allocate';
+import { allocate, assertSupportedShape, paidAmounts, type Expense, type Participant } from './allocate';
 import { SETTLEMENT_CATEGORY } from './categories';
 import type { LocalDate } from './dates';
 
@@ -50,6 +50,7 @@ export function summarize(
     const payer = people.get(e.payerParticipantId);
     if (!payer) throw new Error('Expense ' + e.expenseId + ' has unknown payer');
     if (isSettlement(e)) {
+      if (e.payerContributions != null) throw new Error('Repayment ' + e.expenseId + ' must have one payer');
       if (e.splitMode !== 'EXPLICIT_EQUAL') throw new Error('Repayment ' + e.expenseId + ' must go to one person');
       const payee = e.explicitParticipantIds?.length === 1 ? people.get(e.explicitParticipantIds[0]) : undefined;
       if (!payee || payee === payer) throw new Error('Repayment ' + e.expenseId + ' needs one other person to receive it');
@@ -58,7 +59,11 @@ export function summarize(
       continue;
     }
     totalMinor += e.convertedGroupAmountMinor;
-    payer.paidMinor += e.convertedGroupAmountMinor;
+    for (const [id, paid] of paidAmounts(e, participants)) {
+      const p = people.get(id);
+      if (!p) throw new Error('Expense ' + e.expenseId + ' has unknown payer');
+      p.paidMinor += paid;
+    }
     for (const [id, share] of allocate(e, participants, accountingStartDate)) {
       people.get(id)!.shareMinor += share;
     }

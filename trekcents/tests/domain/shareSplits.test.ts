@@ -126,10 +126,10 @@ describe('shape checks', () => {
     expect(isSupportedShape(expense(day(1), 100, 'a'))).toBe(true);
   });
 
-  test('share modes need splitShares; equal modes must not carry them; multiple payers are still unknown', () => {
+  test('share modes need splitShares; equal modes must not carry them; payerContributions must be a list', () => {
     expect(isSupportedShape(expense(day(1), 100, 'a', { splitMode: 'PERCENT' }))).toBe(false);
     expect(isSupportedShape(expense(day(1), 100, 'a', { splitShares: [] }))).toBe(false);
-    expect(isSupportedShape({ ...split('EXACT', 100, [{ participantId: 'a', value: 100 }]), payerContributions: [] })).toBe(false);
+    expect(isSupportedShape({ ...split('EXACT', 100, [{ participantId: 'a', value: 100 }]), payerContributions: {} })).toBe(false);
   });
 
   test('a repayment stays a one-person equal split', () => {
