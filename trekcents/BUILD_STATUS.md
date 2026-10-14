@@ -1,3 +1,13 @@
+# MoniSplit iOS Simulator build — October 13, 2026 (invite-link fix, Maestro smoke test)
+
+Built from `23a23fa` plus this commit's `AppDelegate.swift` change, with `scripts/build-ios.sh simulator` on Xcode 27.0 (27A266a), iPhone 18 Pro simulator, iOS 27.0. The first build failed: the codegen output in `ios/build/generated` lacked `rngesturehandler_codegen`. `pod install` regenerated it; `Podfile.lock` did not change. A clean Release build takes about 5.5 minutes.
+
+- Fixed: invite links did nothing on iOS. With the UIScene lifecycle, iOS hands URLs to `SceneDelegate`, which ignored them, so `monisplit://join/<token>` (and the web join page that forwards to it) only opened Home. `SceneDelegate` now forwards launch URLs (`options.urlContexts`) and URLs opened while running (`scene(_:openURLContexts:)`) to the app delegate, and passes the launch URL in `launchOptions`. Checked on the production build: a cold and a warm link both open the Join sheet, and the server answered "This invite has expired or was turned off" for a made-up token.
+- Production build (`EXPO_PUBLIC_API_URL=https://monisplit.com` in `main.jsbundle`, no staging string): installs, launches, Home renders, Share Extension embedded. No crash reports.
+- New `tests/maestro/smoke.yaml` and `scripts/maestro-smoke.sh` (see `docs/TEST_GUIDE.md`). Passed 3 runs in a row against a staging build: sample trip (₹8,500.00, 2 payments), cold and warm invite links, creating a cloud group, adding ₹1,000 split two ways ("You get back ₹500.00", "Bala pays Asha"), and Settings > Privacy and security > Privacy policy opening monisplit.com/privacy in Safari.
+- Not tested: the Share Extension, app lock, push (iOS has none), two-account flows, and a real iPhone. Apple Developer portal setup and a TestFlight build are still needed.
+- The simulator is left with the staging build installed.
+
 # Worker and web deploy — October 13, 2026 (privacy policy links)
 
 The owner deployed `c9b138a` (`main`; later commits change only `BUILD_STATUS.md`) to production with `scripts/deploy.sh`: version `688a945d-9948-47b5-9dff-7d0c06352984` (2026-10-13 23:21 UTC). The version ID comes from `wrangler deployments list`, because this session did not see the deploy output. Staging was then deployed from `9c51b50` (same app code): version `be9fbbcb-3cfb-4405-95e6-f9fd4dc2173a`. Its smoke test passed, and its sign-in chunk links to `/privacy`. No Worker code or migrations changed. Checked live: the sign-in chunk links to `/privacy`, the Hindi string is in the i18n chunk, and `/sign-in` returns 200.

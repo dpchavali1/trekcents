@@ -68,6 +68,33 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     let w = UIWindow(windowScene: windowScene)
     window = w
     app.window = w
-    app.reactNativeFactory?.startReactNative(withModuleName: "main", in: w, launchOptions: nil)
+    // With scenes, a launch URL arrives here instead of in application(_:open:options:) or
+    // launchOptions. expo-linking (Expo Router) records it from the app-delegate call;
+    // RCTLinkingManager's getInitialURL reads it from launchOptions. Feed both.
+    var launchOptions: [UIApplication.LaunchOptionsKey: Any] = [:]
+    if let url = options.urlContexts.first?.url {
+      _ = app.application(UIApplication.shared, open: url, options: [:])
+      launchOptions[.url] = url
+    } else if let activity = options.userActivities.first(where: { $0.activityType == NSUserActivityTypeBrowsingWeb }) {
+      _ = app.application(UIApplication.shared, continue: activity, restorationHandler: { _ in })
+      launchOptions[.userActivityDictionary] = [
+        UIApplication.LaunchOptionsKey.userActivityType.rawValue: activity.activityType,
+        "UIApplicationLaunchOptionsUserActivityKey": activity,
+      ] as [String: Any]
+    }
+    app.reactNativeFactory?.startReactNative(withModuleName: "main", in: w, launchOptions: launchOptions)
+  }
+
+  // URLs opened while the app is running come to the scene, not to application(_:open:options:).
+  func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+    guard let app = UIApplication.shared.delegate as? AppDelegate else { return }
+    for context in URLContexts {
+      _ = app.application(UIApplication.shared, open: context.url, options: [:])
+    }
+  }
+
+  func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+    guard let app = UIApplication.shared.delegate as? AppDelegate else { return }
+    _ = app.application(UIApplication.shared, continue: userActivity, restorationHandler: { _ in })
   }
 }

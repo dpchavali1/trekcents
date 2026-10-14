@@ -31,6 +31,18 @@ EXPO_PUBLIC_FIREBASE_ENV=emulator ./node_modules/.bin/expo export --platform ios
 
 Emulator network hosts differ by phone/simulator. Use the environment and reachable emulator host documented in `src/data/cloud.ts`; a physical phone cannot reach the computer through its own `127.0.0.1`. Release staging builds need a real staging configuration; currently `STAGING_CONFIG` is null.
 
+## Phone smoke test (Maestro, iOS Simulator)
+
+`tests/maestro/smoke.yaml` taps through Home, the sample trip, invite links (cold and warm start), creating a cloud group, adding an expense with its balances, and Settings > Privacy policy. It creates a group in the cloud, so build against staging. `scripts/maestro-smoke.sh` refuses a non-staging build and resets the simulator Keychain first, so each run starts as a new phone.
+
+```sh
+brew install mobile-dev-inc/tap/maestro   # once (the plain `maestro` cask is a different app)
+scripts/build-ios.sh simulator --api-url https://staging.monisplit.com --install
+scripts/maestro-smoke.sh
+```
+
+It does not cover the Share Extension, app lock, or two-account flows (approvals, repayments). Check those on devices.
+
 ## Evidence to record
 
 For each run, record commit SHA, platform, device model/OS, build identifier/profile, backend environment, language/theme/font scale, steps, expected/actual result, screenshots or screen recording, and a pass/fail/blocked result. Use synthetic participants and expenses. Keep invite tokens, signed URLs and credentials out of shared logs and screenshots.

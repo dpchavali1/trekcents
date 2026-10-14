@@ -1,0 +1,114 @@
+# Release smoke test for the phone app (Maestro, https://maestro.mobile.dev).
+# It creates a cloud group, so run it against a STAGING build, never a production one:
+#   scripts/build-ios.sh simulator --api-url https://staging.monisplit.com --install
+#   scripts/maestro-smoke.sh
+# The script resets the simulator Keychain first: clearState keeps the app's cloud identity there,
+# which would bring back groups from earlier runs (or fail sign-in after a production build).
+appId: com.trekcents.app
+name: Release smoke
+---
+- launchApp:
+    clearState: true
+
+# Home and the read-only sample trip (offered only while Home has no groups)
+- assertVisible:
+    id: new-group
+- tapOn:
+    id: sample-trip
+- assertVisible: "Sample trip"
+- assertVisible: "₹8,500.00"
+- assertVisible: "Bala pays Divya"
+- tapOn:
+    id: back
+
+# Invite links open the Join sheet, from a cold start and while running.
+# Made-up tokens shaped like real ones (22 base64url characters); the server answers that the invite is invalid.
+- stopApp
+- openLink: monisplit://join/smokeColdToken00000000
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "smokeColdToken00000000"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "This invite has expired or was turned off.*"
+    timeout: 15000
+- tapOn:
+    id: join-close
+- openLink: monisplit://join/smokeWarmToken00000000
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "smokeWarmToken00000000"
+    timeout: 15000
+- tapOn:
+    id: join-close
+
+# Create a cloud group. Close the keyboard before each field (it covers the lower ones) by tapping
+# a label: hideKeyboard is unreliable on iOS.
+- tapOn:
+    id: new-group
+- tapOn:
+    id: group-name
+- inputText: "Smoke trip"
+- tapOn: "Who shares costs.*"
+- tapOn:
+    id: person-0
+- inputText: "Asha"
+- tapOn: "Who shares costs.*"
+- tapOn:
+    id: person-1
+- inputText: "Bala"
+- tapOn: "Who shares costs.*"
+- tapOn:
+    id: create-group-submit
+- extendedWaitUntil:
+    visible:
+      id: group
+    timeout: 20000
+- tapOn: "I’m Asha"
+
+# Add ₹1,000 paid by Asha, split between both. The number pad has no dismiss key;
+# tapping a label inside the form closes it.
+- tapOn:
+    id: open-entry
+- tapOn:
+    id: entry-amount
+- inputText: "1000"
+- tapOn: "What was it for?"
+- tapOn:
+    id: entry-pick-Dinner
+- tapOn:
+    id: "entry-payer-.*"
+    text: "Asha"
+- scrollUntilVisible:
+    element:
+      id: entry-save
+    direction: DOWN
+- tapOn:
+    id: entry-save
+- tapOn:
+    id: entry-sheet-close
+- extendedWaitUntil:
+    visible: "You get back ₹500.00"
+    timeout: 10000
+- assertVisible: "Bala pays Asha"
+
+# Settings > Privacy and security > Privacy policy opens the hosted policy
+- tapOn:
+    id: back
+- tapOn:
+    id: settings
+- tapOn:
+    id: settings-security
+- tapOn:
+    id: privacy-policy
+- extendedWaitUntil:
+    visible: "Privacy Policy for MoniSplit"
+    timeout: 15000
