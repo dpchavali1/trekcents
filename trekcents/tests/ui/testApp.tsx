@@ -24,6 +24,7 @@ jest.mock('../../src/data/cloud', () => ({
   cloudPollApi: () => null,
   recoverCloudAccount: jest.fn(),
   resetCloudIdentity: jest.fn(async () => undefined),
+  nativeKillSwitch: { read: async () => null, write: async () => undefined, fetchConfig: async () => { throw new Error('offline'); } },
 }));
 jest.mock('../../src/data/native', () => ({}));
 jest.mock('../../src/data/pushNative', () => ({ nativePush: {}, onNotificationOpen: () => () => undefined }));

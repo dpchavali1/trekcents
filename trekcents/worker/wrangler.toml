@@ -13,6 +13,9 @@ routes = [
 
 [vars]
 APP_ORIGIN = "https://monisplit.com"
+# Kill switch: comma list of app features to switch off without a store release, e.g. "advancedSplits,multiplePayers".
+# Apps only turn features off from this list, never on. Served by GET /v1/config (cached 5 minutes).
+FEATURES_OFF = ""
 
 # OWNER: `wrangler d1 create trekcents` then paste the printed database_id here.
 [[d1_databases]]

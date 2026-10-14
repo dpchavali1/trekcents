@@ -21,6 +21,7 @@ import { webAuthRoute } from './webauth/routes';
 import { createWebLinkCode } from './webauth/link';
 import { recoverAccount } from './webauth/recovery';
 import { withApiHeaders } from './webauth/headers';
+import { configResponse } from './config';
 import { createInvite, listInvites, previewInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
 
 // Mutations will be `POST /v1/call/:name` (same names and bodies as the Firebase callables), added in C2+.
@@ -67,6 +68,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, url: URL
         const web = await webAuthRoute(env, request, url, ip, now, () => readJson(request));
         if (web) return web;
       }
+      if (request.method === 'GET' && url.pathname === '/v1/config') return configResponse(env);
       if (request.method === 'POST' && url.pathname === '/v1/auth/register') return Response.json({ data: await register(env, ip, now) });
       if (request.method === 'POST' && url.pathname === '/v1/auth/refresh') return Response.json({ data: await refresh(env, await readJson(request), ip, now) });
       const call = /^\/v1\/call\/([A-Za-z0-9]{1,64})$/.exec(url.pathname);

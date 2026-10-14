@@ -21,5 +21,7 @@ export interface Env {
   EMAIL_FROM?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  // Comma list of client features to switch off remotely (served by GET /v1/config).
+  FEATURES_OFF?: string;
 }
 export const jwtSecrets = (env: Env) => [env.JWT_SECRET, ...(env.JWT_SECRET_PREVIOUS ? [env.JWT_SECRET_PREVIOUS] : [])];

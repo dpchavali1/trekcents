@@ -5,7 +5,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { router } from 'expo-router';
 import { AppState } from 'react-native';
 import { JoinBanner } from './JoinBanner';
-import { cloudCall, cloudPollApi, cloudSessionDeps, getCloud } from '../../data/cloud';
+import { cloudCall, cloudPollApi, cloudSessionDeps, getCloud, nativeKillSwitch } from '../../data/cloud';
+import { applyCachedKillList, refreshKillList } from '../../config/killSwitch';
 import { LOCAL_UID } from '../../data/sample';
 import { reportDiagnostic } from '../../data/diagnostics';
 import { createOutboxSend } from '../../data/expenseTransport';
@@ -88,6 +89,9 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
   useEffect(() => {
     let live = true;
     (async () => {
+      // Last known remote switch-offs apply before the first screen; the fresh list follows in the background.
+      await applyCachedKillList(nativeKillSwitch);
+      void refreshKillList(nativeKillSwitch);
       const db = await openAppDatabase();
       // A send cut off by the last app exit goes back to the queue.
       await recoverInterrupted(db, nativeDeps.now());

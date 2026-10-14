@@ -3,12 +3,14 @@
 // http://10.0.2.2:8787); release builds with no URL get NOT_CONFIGURED, never a guessed server.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
+import type { KillSwitchDeps } from '../config/killSwitch';
 import type { Call } from './expenseTransport';
 import type { PollApi } from './poller';
 import type { SessionDeps } from './session';
 
 const DEV_URL = 'http://127.0.0.1:8787';
 const IDENTITY_KEY = 'trekcents.v2.identity';
+const KILL_LIST_KEY = 'trekcents.v2.featuresOff';
 const TIMEOUT_MS = 20_000;
 const EXPIRY_SLACK_MS = 60_000;
 
@@ -205,3 +207,15 @@ export const cloudSessionDeps = (): SessionDeps | null => getClient()?.session ?
 // Transport for the sync worker (./expenseTransport): never registers, only runs for a stored identity.
 export const cloudCall = (): Call | null => getClient()?.call ?? null;
 export const cloudPollApi = (): PollApi | null => getClient()?.poll ?? null;
+
+// Remote kill switch (GET /v1/config, no account needed). Cached in AsyncStorage, not SQLite, so signing out or
+// deleting local data does not drop a switch-off before the next fetch.
+export const nativeKillSwitch: KillSwitchDeps = {
+  read: () => AsyncStorage.getItem(KILL_LIST_KEY),
+  write: (v) => AsyncStorage.setItem(KILL_LIST_KEY, v),
+  fetchConfig: async () => {
+    const cloud = getCloud();
+    if (!cloud) throw cloudError('not-configured', 'No server configured');
+    return send(cloud.baseUrl, '/v1/config', { method: 'GET' });
+  },
+};

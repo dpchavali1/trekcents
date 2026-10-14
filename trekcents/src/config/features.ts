@@ -33,6 +33,19 @@ export function parseFeatureOverrides(raw: string | undefined): Partial<Record<F
 // Read once per bundle: Expo inlines EXPO_PUBLIC_* at build time, so this cannot change at runtime.
 const overrides = parseFeatureOverrides(process.env.EXPO_PUBLIC_FEATURES);
 
+// Remote kill switch (Worker GET /v1/config): names to switch off. It can only turn a feature off, never on, and
+// unknown names are ignored. Set from the cached value at startup and again after each fetch.
+let remoteOff: ReadonlySet<Feature> = new Set();
+
+export function parseKillList(raw: unknown): Feature[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((n): n is Feature => typeof n === 'string' && Object.prototype.hasOwnProperty.call(FEATURE_DEFAULTS, n));
+}
+
+export function setRemoteOff(features: readonly Feature[]): void {
+  remoteOff = new Set(features);
+}
+
 export function isEnabled(feature: Feature): boolean {
-  return overrides[feature] ?? FEATURE_DEFAULTS[feature];
+  return (overrides[feature] ?? FEATURE_DEFAULTS[feature]) && !remoteOff.has(feature);
 }

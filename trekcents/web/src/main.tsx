@@ -3,10 +3,20 @@ import { createRoot } from 'react-dom/client';
 import 'virtual:tokens.css';
 import './styles.css';
 import { App } from './App';
+import { getConfig } from './auth/api';
+import { applyCachedKillList, refreshKillList, type KillSwitchDeps } from '../../src/config/killSwitch';
 import { initLanguage } from './i18n';
 import { applyFontPercent, applyTheme, readFontPercent, readTheme } from './theme/useTheme';
 
 applyTheme(readTheme());
 applyFontPercent(readFontPercent());
 initLanguage();
+// Remote kill switch: the last list received applies first (it is read before the first render), then a fresh one.
+const KILL_LIST_KEY = 'monisplit.featuresOff';
+const killSwitch: KillSwitchDeps = {
+  read: async () => localStorage.getItem(KILL_LIST_KEY),
+  write: async (v) => localStorage.setItem(KILL_LIST_KEY, v),
+  fetchConfig: getConfig,
+};
+void applyCachedKillList(killSwitch).then(() => refreshKillList(killSwitch));
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
