@@ -93,7 +93,12 @@ export function GroupScreen({ groupId }: { groupId: string }) {
     const r = await cloudActions.listSettlementRequests();
     if (r.ok) setIncoming(r.value.incoming.filter((x) => x.groupId === groupId));
   }, [settlementOn, myUid, cloudActions, groupId]);
-  useEffect(() => { void reloadRequests(); }, [reloadRequests]);
+  useEffect(() => {
+    if (!settlementOn || !myUid) return;
+    let live = true;
+    void cloudActions.listSettlementRequests().then((r) => { if (live && r.ok) setIncoming(r.value.incoming.filter((x) => x.groupId === groupId)); });
+    return () => { live = false; };
+  }, [settlementOn, myUid, cloudActions, groupId]);
   // Coming back to the app (or tapping a request push) shows what arrived while it was in the background.
   useEffect(() => {
     if (!settlementOn) return;

@@ -20,7 +20,7 @@ import { entryFromExpense, validateEntry, type EntryContext, type EntryError, ty
 import { categoryLabel, ExpenseForm, payerLabelOf, splitLabelOf, type ExpenseFormHandle } from './ExpenseForm';
 import { forgetItems, recallItems, rememberItems } from './itemMemory';
 import { phoneItemStore } from './itemStore';
-import { effectiveFrom } from '../../domain/allocate';
+import { effectiveFrom, isSupportedShape } from '../../domain/allocate';
 import { compareDates } from '../../domain/dates';
 import { PhotoSheet } from './PhotoSheet';
 import { SplitSheet } from './SplitSheet';
@@ -29,7 +29,6 @@ import { isEdited } from '../../domain/history';
 import { LOCAL_UID, isSample } from '../../data/sample';
 import { HistorySheet } from '../history/HistorySheet';
 import { whenLabel, whoName, type HistoryContext } from '../history/historyModel';
-import { isSupportedShape } from '../../domain/allocate';
 
 
 export function ExpenseSheet({
