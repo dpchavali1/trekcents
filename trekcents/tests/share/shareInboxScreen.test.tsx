@@ -9,6 +9,7 @@ import { ShareImportScreen } from '../../src/features/sharing/ShareImportScreen'
 import { ShareInboxGate } from '../../src/features/sharing/ShareInboxGate';
 import { AppLockGate } from '../../src/security/AppLockGate';
 import type { PendingFile, ShareBridge } from '../../src/data/shareInbox';
+import * as features from '../../src/config/features';
 
 jest.mock('expo-sharing', () => ({ useIncomingShare: () => ({ sharedPayloads: [] }), clearSharedPayloads: jest.fn() }));
 jest.mock('expo-file-system', () => {
@@ -159,6 +160,20 @@ test('a complete, high-confidence share shows the one-tap card; Add saves throug
   const [saved] = await h.app.repo.listExpenses('u1', 'g1');
   expect(saved.expense.description).toBe('Royal Tea One');
   expect(saved.expense.originalAmountMinor).toBe(314400);
+});
+
+test('with smartParserV2 off, the same share shows the normal review and no one-tap card', async () => {
+  const flag = jest.spyOn(features, 'isEnabled').mockImplementation((f) => f !== 'smartParserV2');
+  try {
+    mockBridge.mockReturnValue(fakeBridge([file(2, { text: 'INR 3,144.00 charged at ROYAL TEA ONE on 2026-10-11.' })]).bridge);
+    const h = await makeApp();
+    await h.app.groups.setLastPayer('u1', 'g1', 'a');
+    await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+    await waitFor(() => expect(screen.getByTestId('share-review').props.accessibilityState.disabled).toBeFalsy());
+    expect(screen.queryByTestId('share-quick')).toBeNull();
+  } finally {
+    flag.mockRestore();
+  }
 });
 
 test('ambiguous or flagged shares never get the one-tap card', async () => {

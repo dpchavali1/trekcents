@@ -27,6 +27,7 @@ import { isExpired } from '../../share/retention';
 import { MAX_SHARED_IMAGE_BYTES, sniffImageMime, validateSharedPayloads, type ShareFailure } from '../../share/sanitize';
 import { clearIncomingShare, clearShareState, MERCHANT_PRESELECT_AT, readMerchantGroup, readRecentGroup, writeMerchantGroup, writeRecentGroup } from '../../share/state';
 import { segmentTransactions } from '../../share/segment';
+import { isEnabled } from '../../config/features';
 import { MultiShareList } from './MultiShareList';
 import { ShareGroupPicker } from './ShareGroupPicker';
 import { useInboxShare } from './useInboxShare';
@@ -564,6 +565,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const categoryLabel = category && ctx ? (ctx.categories ?? builtInCategories()).find((c) => c.categoryId === category.categoryId)?.label : undefined;
   // One-tap only when everything needed is known and nothing needs a second look.
   const oneTap =
+    isEnabled('smartParserV2') &&
     !!(d && ctx && group && initialPayer && cand.amountText && cand.currencyCode === ctx.currencyCode && cand.currencyCode && cand.merchant && cand.descriptionSuggestion) &&
     cand.confidence.amount === 'HIGH' &&
     !cand.currencyAssumed && !cand.rejectedReason && !cand.kind && !cand.isReceipt && !cand.amountAlternatives && !altChoice &&
