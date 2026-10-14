@@ -1,0 +1,382 @@
+# High-value features: Phase 0 audit
+
+Date: 2026-10-13. Baseline: `main` at `902dbfd`. Roadmap: `../MoniSplit_High_Value_Features_Claude_Master_Spec.md`.
+This is an audit only. No feature code was written. Waiting for owner approval before Phase 1.
+
+Checked with: a read of the files cited below, plus `jest tests/share` (18 suites, 310 tests passing). The
+3 parser failures listed in `SHARE_SMARTER_PLAN.md` are fixed: `KNOWN_FAILURES` in
+`tests/share/bankFixtures.test.ts:24` is empty, and the fixture file holds 116 public samples.
+
+## 1. Main finding
+
+Most of spec Phase 1 (Smart Share V2), much of Phase 2 (multi-transaction) and part of Phase 3 (merchant memory)
+**already shipped** in commits `55f10ef`, `81c5909` and `048bfff` (plan: `docs/SHARE_SMARTER_PLAN.md`). The rest of
+the roadmap is missing. Its hardest part is a single blocker: **the accounting model allows one payer and equal
+splits only, and old clients would read any new split shape silently and wrongly** (see 4.1).
+
+## 2. Status of the 10 features
+
+| # | Feature | Status | Already there | Main gaps |
+|---|---|---|---|---|
+| 1 | Smarter Share | **Mostly done** | profiles, amount scoring with alternatives, `kind`, rejections, merchant normalization, numeric dates, tiered duplicates, one-tap card | missing profiles (Kotak, Amazon Pay, Apple Pay, Google Wallet, Uber, DoorDash, Amazon); separate REFUND and INCOMING states; one-tap never verified on a device |
+| 2 | Multi-transaction screenshot | **Partial** | `segment.ts` splits text into up to 15 candidates; list UI; one group; each saved through the normal EntryCard | no geometry: rows are found from text order only; Android throws away the ML Kit frames; the cap is 15, the spec says 20; iOS OCR not verified on a device |
+| 3 | Receipt itemization | **Missing** (total only) | `receipt.ts` detects receipts and reads Total, Subtotal, Tax and Tip labels | line-item parser, item assignment UI, allocation model |
+| 4 | Split modes + multiple payers | **Missing** | `AUTO_ELIGIBLE`, `EXPLICIT_EQUAL` | exact, percentage, weights, multiple payers: schema, API, settlement, web, export, history |
+| 5 | Recurring | **Missing** | parser tags `SUBSCRIPTION` (`ShareImportScreen.tsx:554`) | templates, recurrence, prompts |
+| 6 | Search + filters | **Partial** | text, category and payer filters on phone and web (`expenseFilter.ts`, `ExpenseList.tsx:47`, `web/src/groups/dashboard.ts:3`) | filters for participant, date, amount, currency, receipt, pending and needs-attention |
+| 7 | Merchant memory | **Partial** | merchant to group memory: local, per uid, capped at 50, cleared on reset (`src/share/state.ts:60-89`) | merchant to category memory on this phone only. Today the category comes from `classify()` plus the trip's *shared* overrides |
+| 8 | Settlement reminders | **Partial** | suggested transfers, Record repayment and Undo (`GroupScreen.tsx:148-167`), Share summary (`ExportSheet.tsx:33`) | a reminder message for one person and one transfer; an optional in-app request |
+| 9 | Insights | **Partial** | `summarize()` gives totals by category, by date and per person; the Dashboard shows category and day bars (`dashboardModel.ts:38,75-80`, `Dashboard.tsx:106`) | top merchants, largest expenses, average per day, average per person, weekly view |
+| 10 | Splitwise import | **Missing** | CSV *export* exists (`src/features/sharing/exportModel.ts:7`) | file picker, adapter, preview, fingerprints; depends on Exact splits |
+
+**Do not build on the legacy V1 JS.** `src/tabs/InsightsTab.js`, `src/tabs/ListTab.js`, `src/charts.js`, `src/calc.js`,
+`src/ui.js`, `src/bills.js`, `src/BillPicker.js`, `src/store.js` and `src/categories.js` are not reachable from
+`src/app` or `src/features`. Only `tests/calc.test.mjs` and `tests/branding.test.mjs` touch them. Insights belong in
+`dashboardModel.ts` and `Dashboard.tsx`.
+
+## 3. Detail per feature
+
+### F1 Smarter Share (spec section 4)
+- Code: `src/share/parser.ts` (kinds at :9, candidate at :11-34, `PARSER_VERSION` at :36, rejections at :50-60,
+  `kindOf` at :66, `parseSharedText` at :222); `amounts.ts` (scoring and alternatives); `merchants.ts` (ALIASES at :5,
+  PREFIX at :33); `profiles.ts:13-26` (11 profiles); `duplicate.ts`; the one-tap rule is `ShareImportScreen.tsx:560-563`.
+- How the spec's states map to the code: COMPLETED is a plain candidate. PENDING, TRANSFER, FEE and ATM
+  (`CASH_WITHDRAWAL`) are `kind`. FAILED and REVERSED are `rejectedReason`. A card bill payment and INCOMING both
+  become `NON_EXPENSE`. REFUND is folded into REVERSAL. UNKNOWN means no fields were found.
+- Gaps:
+  - 7 more profiles.
+  - REFUND and INCOMING as separate kinds, so the copy can be specific.
+  - "Record as refund" is still an open product decision (no negative or refund expense model; see section 8).
+  - A few more merchant aliases. The table already covers Amazon, Uber, DoorDash, Swiggy, Zomato, Netflix,
+    Costco and Starbucks.
+  - A device check of the one-tap card.
+  - Hindi and Telugu strings still need a native-speaker review.
+- Changes needed: none to the domain, SQLite, Worker, web, native code or permissions. Pure TS plus fixtures.
+- Risk: low. It is all local and deterministic. A wrong profile regex can pick the wrong amount, but alternatives
+  and the review screen guard against that.
+
+### F2 Multi-transaction OCR (spec section 5)
+- Is the OCR API usable for row clustering? **Yes on both platforms, but only iOS passes geometry through today.**
+  - iOS: `modules/monisplit-share/ios/MoniSplitShareModule.swift:87-130` returns
+    `{text,left,top,width,height}`, normalized with a top-left origin. It already clusters into rows using half a
+    line height. It is exposed as `recognizeLayout` (`src/share/ocrNative.ts:22-26`, `ocr.ts:11-27`). It has never
+    run on a device.
+  - Android: ML Kit returns `blocks[].lines[].frame: Rect` in pixels
+    (`node_modules/@infinitered/react-native-mlkit-text-recognition/build/RNMLKitTextRecognitionModule.d.ts:9-20`),
+    but `ocrNative.ts:39-40` keeps only the text. Fix: add `recognizeLayout` on Android and normalize by the image
+    size. The sanitized image's width and height are known from expo-image-manipulator. **No native change and no
+    new dependency.**
+  - Nothing reads `recognizeLayout` yet. `segment.ts` is text-only.
+- Approach:
+  - Add a pure `src/share/rows.ts` that takes `RecognizedLine[]` and returns row text. Cluster by vertical overlap,
+    order left to right, and keep the amount column on the right.
+  - Feed the rows into the existing `segmentTransactions`. When there is no layout, fall back to text.
+  - Raise `MAX_SEGMENTS` from 15 to 20.
+  - The save path stays as it is (one EntryCard and one outbox op per expense).
+- Size: about 4 files (`ocrNative.ts`, a new `rows.ts`, `segment.ts`, `ShareImportScreen.tsx:286`) plus tests.
+- Risk: medium. The quality of geometry heuristics varies by bank app. This needs real redacted screenshots
+  turned into `RecognizedLine` fixtures.
+
+### F3 Receipt itemization (spec section 6)
+- Domain changes:
+  - It needs F4's Exact split first.
+  - Recommended: a **client-side calculator whose output is an `EXACT` split** (per-person shares in group-currency
+    minor units), plus an optional `allocationSource: 'RECEIPT'` tag.
+  - Storing item lines on the server is optional. It is a privacy and data-model decision (section 8). It would
+    add `items[]` to `ExpenseDoc` and D1 `doc_json`, the history diff (`src/domain/history.ts`) and the export.
+  - Tax and tip proportional allocation reuses the F4 weight allocator: item subtotals become the weights.
+- Parser: a new `src/share/receiptItems.ts` that reads lines (name, quantity, price) from OCR rows. It needs F2
+  geometry. Validate that the items, tax, service charge and tip add up to the total.
+- Risk: high. OCR line-item accuracy is poor without geometry, and the UI is large (assign items to people).
+
+### F4 Split modes + multiple payers (spec section 7)
+- Current model:
+  - `SplitMode = 'AUTO_ELIGIBLE' | 'EXPLICIT_EQUAL'` (`src/domain/allocate.ts:5`).
+  - One `payerParticipantId` (:19).
+  - Equal allocation with the remainder going to the lowest IDs (:125-135).
+  - `summarize()` assumes one payer (`src/domain/settle.ts:49,59`). Repayments are encoded as an
+    `EXPLICIT_EQUAL` split to one person (:51-56).
+  - Validation: `SPLIT_MODES` (`expenseCommands.ts:68`) and a strict key whitelist (`groupCommands.ts:36-40`).
+    An old Worker rejects new fields, which is good.
+  - D1 `expenses` has a `payer_participant_id` column and an index (`worker/migrations/0001_init.sql:20-26`); the
+    rest is `doc_json`.
+- **Blocker: old clients fail open.**
+  - `splitParticipantIds` treats any splitMode other than `EXPLICIT_EQUAL` as `AUTO_ELIGIBLE`
+    (`allocate.ts:55-64`).
+  - The poller casts server docs without checking them (`src/data/poller.ts:56`).
+  - So an old app reading an `EXACT` or multi-payer expense would show **wrong balances with no error**.
+  - There is also no client-version header and no minimum-version check anywhere (searched `src/data`,
+    `src/domain` and `worker/src`).
+- Proposed shape. Everything is optional, so existing docs stay valid:
+  - `splitMode` gains `'EXACT' | 'PERCENT' | 'WEIGHTED'`.
+  - New field `splitShares: {participantId, value}[]`:
+    - `EXACT`: minor units in the original currency.
+    - `PERCENT`: exact decimal string, summing to 100.
+    - `WEIGHTED`: positive integers.
+  - Resolving to group-currency shares is deterministic. Use largest remainder over
+    `convertedGroupAmountMinor`, with ties going to the lowest ID. This keeps the existing remainder rule.
+  - Percentages use a BigInt or decimal path only (`src/domain/money.ts` already parses decimals exactly).
+- Multiple payers:
+  - New field `payerContributions?: {participantId, amountMinor}[]`, in original-currency minor units, summing to
+    `originalAmountMinor`.
+  - Convert them to the group currency with the same largest-remainder rule, so they sum exactly to
+    `convertedGroupAmountMinor`.
+  - Keep `payerParticipantId` set to the largest contributor. The D1 column, its index, push targeting
+    (`worker/src/expenses.ts:89-95`) and the payer filter keep working.
+  - Apply the payer join-date rule (`payerError`) to every contributor.
+  - Repayments stay single-payer: the Worker rejects contributions on a settlement.
+- Places that must change:
+  - `allocate.ts`, `settle.ts`, `expenseCommands.ts` (parse and check).
+  - `entryForm.ts` and `SplitSheet.tsx` (UI).
+  - `history.ts` (diff copy).
+  - `exportModel.ts` (CSV columns, an additive change).
+  - Web `ExpenseDialog.tsx` and `Group.tsx`.
+  - Worker `expenses.ts` and `approvals.ts` (request review of expense changes).
+  - `participationBoundary` and `changedAllocations` (they must count contributors and shares).
+  - `requestReview.ts`.
+- SQLite: no migration (JSON columns). D1: no migration for split modes. An optional `payer_count` column is not
+  needed.
+- Risk: **high**. This is the accounting core. Section 6 gives the order: fail-closed reader first, writers later.
+
+### F5 Recurring (spec section 8)
+- Recommended design: **synced templates with local prompts.**
+  - A template is a new group entity, `recurring`, in D1. It goes through the outbox like `category`, can be
+    edited by owners and editors, is read-only for viewers, and the Worker authorizes it.
+  - Due prompts are computed on each phone from `nextOccurrenceDate` in the group's `accountingTimeZone`.
+  - Accepting a prompt goes through the normal create-expense path with a **deterministic `expenseId`**, a hash of
+    `(templateId, occurrenceDate)`. If two members both tap Add, the second gets CONFLICT ("Expense exists",
+    `worker/src/expenses.ts:139`) instead of a duplicate. Skip and accept advance the template through a revisioned
+    update.
+- Alternative: templates kept on this phone only. That is smaller (one SQLite table, no Worker change), but other
+  members never see them, and two members could each add rent. This needs the owner's decision.
+- Notifications: optional local reminders through the existing `expo-notifications`. Use inexact daily triggers
+  only and **never `SCHEDULE_EXACT_ALARM`** (Play policy). Lock-screen copy has no amount.
+- Size:
+  - Worker: a migration `0010_recurring.sql`, `recurring.ts`, feed and `index.ts` changes, tests.
+  - App: `db.ts` v8 cache table, `wipe.ts` TABLES, `poller.ts`/`sync.ts`/`repo.ts` entity, a pure
+    `domain/recurrence.ts`, and the UI (template sheet and due banner).
+  - Web: read and prompt parity.
+
+### F6 Search (spec section 9)
+- Today:
+  - SQLite `expenses` stores only JSON (`server_json`, `local_json`). The only key is `(group_id, expense_id)`
+    (`src/data/db.ts:21-30`).
+  - The group screen loads every row of the group (`src/data/repo.ts:528`) because balances need them all anyway.
+  - Filtering runs in JS over that array (`ExpenseList.tsx:47`).
+- Query plan at the target scale (1,000 expenses per group):
+  - The data is already in memory, so a memoized JS filter costs well under a few ms.
+  - A SQL search would *add* a second query without removing the full load.
+  - LIKE `%q%` cannot use a B-tree index in any case.
+  - The participant filter for `AUTO_ELIGIBLE` needs join-date logic (`splitParticipantIds`), which SQL cannot
+    express.
+- Recommendation:
+  - Extend the shared pure `src/domain/expenseFilter.ts`: participant, date range, amount range (minor units),
+    currency, receipt, sync pending and needs-attention.
+  - Phone and web pick it up together.
+  - Add **cross-group** search (the only case where SQL helps) only if asked. Then add migration v8 with virtual
+    generated columns over `COALESCE(local_json, server_json)` (`expense_date`, `payer`, `category`, a normalized
+    description) and an index on `(group_id, expense_date)`. Measure before adding FTS.
+- This differs from the spec's "prefer indexed SQLite" (section 8 decision).
+
+### F7 Merchant memory (spec section 10)
+- Exists: merchant key to group, with counts. Preselects at 3 or more uses (`state.ts:14`). Stored in AsyncStorage
+  and keyed by uid. `clearShareState()` clears it, called from `SettingsSheet.tsx` and `ShareImportScreen.tsx`.
+- Add: `categoryId`, `useCount` and `lastUsedAt` on the same entry, written when a shared expense is added. Store
+  the category only when the user kept or chose it (not `AUTO`).
+- Confidence tiers: 1 use is weak, 2-3 medium, 4 or more high.
+- Precedence in `categoryFor`: an explicit choice beats a local merchant memory, which beats a trip override, which
+  beats `classify()`. Check this against `src/domain/categories.ts:2` and `:150`.
+- Stays local and uses the same storage. Optionally move it to a SQLite `merchant_prefs` table. If moved, add it to
+  `wipe.ts` TABLES.
+- No Worker, web or native change.
+- Privacy: neither AsyncStorage nor SQLite is encrypted, which matches the existing posture. Only the normalized
+  merchant key is stored, never raw text.
+
+### F8 Settlement reminders (spec section 11)
+- V1 (recommended): a **"Remind" action on each suggested transfer row**.
+  - It uses `Share.share` with a localized message ("Hi {name}, MoniSplit shows you owe {payee} {amount} for
+    {group}").
+  - It never sends anything automatically and needs no server.
+  - Files: `dashboardModel.ts` (TransferRow), `Dashboard.tsx`, `GroupScreen.tsx`, i18n, and web `Group.tsx`
+    (`navigator.share` or copy).
+- V2 (optional): an in-app request.
+  - New D1 `settlement_requests` table, commands `v2CreateSettlementRequest` and `v2CancelSettlementRequest`
+    (owner or editor, or the creditor's linked account), a feed entity, rate limits, and a generic push ("A
+    settlement request is waiting in MoniSplit", with no amount or name; see `worker/src/expenses.ts:80`).
+  - A request never touches balances. It can only link to Record repayment.
+  - It changes the Data safety listing and privacy policy, because it is new server-stored financial data.
+
+### F9 Insights (spec section 12)
+- Extend the pure `dashboardModel.ts` using `summarize()` output plus the views:
+  - top merchants, using `merchantKey()` from `src/share/merchants.ts` on the description
+  - the 5 largest expenses
+  - average per day over the date span
+  - average per active person
+  - totals per ISO week
+- Exclude settlements. `isSettlement` already does this.
+- Calculation is O(n) per group change. Memoize it on the views array. No index is needed.
+- Accessibility: the existing `Bars` already render text labels and amounts. Give every row an
+  `accessibilityLabel` and keep the summary sentence.
+- Group only, never across groups (spec section 12). Web: share the model through `web/src/groups/dashboard.ts`.
+
+### F10 Splitwise import (spec section 13)
+- Source: Splitwise's per-group "Export as spreadsheet" CSV. The format below is from public knowledge and **must
+  be verified with a real export before coding**.
+  - Columns are `Date, Description, Category, Cost, Currency, <one column per person>`.
+  - Each person column holds that person's *net* for the row (paid minus share).
+  - There is a final total-balance row.
+  - Payments appear as rows in the "Payment" category.
+- How rows map:
+  - A single positive net is a single payer. The payer's share is `cost - net_payer`, and everyone else's share is
+    `-net_i`.
+  - Equal shares map to `EXPLICIT_EQUAL`. Unequal shares map to `EXACT`, so **F4 Exact is a prerequisite**.
+  - Two or more positive nets mean several payers. Skip them, or block them until F4 multiple payers ships.
+  - Payment rows map to repayments.
+  - Several currencies per group map to `MANUAL` rate entry. The CSV has no rates, so these rows can't be imported
+    exactly. Warn and skip them.
+- Flow:
+  - Pick a file, then parse it on the device with a pure adapter (`src/import/splitwise.ts`).
+  - Preview the groups, people and unsupported counts.
+  - The user maps CSV names to participants, or creates them.
+  - Each expense goes through the normal create path with a deterministic `expenseId`: a hash of
+    `(importSessionId?, fingerprint(date, description, cost, nets))`. A re-import then returns CONFLICT instead of
+    a duplicate.
+- Needs `expo-document-picker` (new dependency, no permissions, uses SAF or UIDocumentPicker).
+- Web is a natural first target: an `<input type=file>` and the same pure adapter. Mobile import of 287 expenses
+  creates 287 outbox ops, which is fine, but needs throttled sync.
+
+## 4. Section 26 checklist
+
+| Area | Answer |
+|---|---|
+| Smart parser | Mostly done (3/F1). Remaining: 7 profiles, REFUND/INCOMING kinds, more aliases, device QA. Pure TS. Add fixtures first, then the code. |
+| Multi-transaction OCR | Both OCR engines return line boxes. iOS passes them through (`recognizeLayout`). Android drops ML Kit `frame` at `ocrNative.ts:39-40`, a JS-only fix. No consumer uses the boxes yet. Add a pure `rows.ts` clusterer, then the existing `segmentTransactions`. |
+| Receipt itemization | Needs F4 `EXACT` first. Model: one expense with an EXACT split computed from item assignments. Storing items on the server is an owner decision. |
+| Split types | Today: AUTO_ELIGIBLE and EXPLICIT_EQUAL, equal integer allocation. Adding EXACT, PERCENT and WEIGHTED needs no SQLite or D1 migration (JSON), but **old clients silently mis-read unknown modes** (`allocate.ts:55-64`), so a fail-closed reader release must ship first. |
+| Multiple payers | Optional `payerContributions` in original minor units, converted by largest remainder. Keep `payerParticipantId` set to the largest contributor (D1 column, index, push and filter keep working). `settle.ts`, the join-date rule per payer, history, export, web, approvals. No D1 schema change is needed. |
+| Recurring | Recommended: synced `recurring` entity (D1 table, outbox, editor+ auth), local due prompts, deterministic occurrence `expenseId` so concurrent accepts dedupe through CONFLICT. Optional inexact local notifications. |
+| Search | Group data is already fully loaded in JS for balances, so extend the shared `expenseFilter.ts`. No index is needed at 1k rows. Only for cross-group search: migration v8 with virtual generated columns and an index on `(group_id, expense_date)`. FTS only after profiling. |
+| Merchant memory | Extend the existing AsyncStorage merchant map (`state.ts`) with category, count and lastUsedAt. Keyed by uid, capped, cleared by `clearShareState`. Never synced. |
+| Settlement requests | V1 is a share-sheet reminder with no data model. V2 adds a D1 table, 2 commands, a feed entity and generic push copy with no amount. Requests never change balances. |
+| Insights | Pure `dashboardModel.ts` extension over `summarize()`, memoized, O(n). No index. Text equivalents via the existing Bars labels. |
+| Splitwise import | Per-group CSV of net columns (verify the format with a real file). Pure adapter, preview, name mapping, deterministic IDs. Needs EXACT; multi-payer rows are skipped until F4 payers ships. New `expo-document-picker`. Web first is cheapest. |
+| Android | F1, F2, F6, F7, F8 V1 and F9: JS only, no new permissions. F2 uses frames already in the bundled ML Kit. F10 adds expo-document-picker (prebuild, no permission). F5 notifications use the existing expo-notifications; avoid exact alarms. |
+| iOS | `ios/` is hand-maintained; never prebuild. Vision OCR, the localized extension and the one-tap card are **not verified on a device yet**. That must happen before F2 is called done. F10 document picker needs `pod install` and a rebuild in Xcode. No new Info.plist permission strings. |
+| Web | Has no Share or OCR (F1, F2 not applicable). Must reach parity on reading new split modes and payers in the same release as the reader (shared domain code). Filters, insights and reminders are shared through `src/domain` and the dashboard models. Splitwise import is easiest on web. |
+| Privacy | F1, F2, F6, F7 and F9 are local only, so collection does not change. F3 item lines, F5 templates and F8 V2 requests would store new financial data on the server: update `PRIVACY_POLICY.md`. **The policy says "On iPhone, text recognition inside shared images is not available yet" (line 39); fix it when iOS Vision ships.** The policy says "no analytics" (line 47), so spec section 19 metrics conflict with it (decision). |
+| Play Store | No new permissions in any phase. Data safety changes only if F3 items, F5 or F8 V2 are stored on the server ("Financial info: other"). Do not use `SCHEDULE_EXACT_ALARM`. The document picker is not a storage permission. |
+| App Store | Privacy labels change only for new server-stored data. Push copy stays generic. Explain the import feature in the review notes. No new usage strings. |
+| Migrations | SQLite is at v7 (`db.ts:144`). `migrate` throws if the DB is newer than the app (:149), so a downgrade fails and migrations are forward-only. **Resolve the open SQLite `prepareAsync` NPE after APK upgrade (memory note) before adding v8.** D1 is at 0009. New split modes and payers need no D1 migration, only Worker validation. F5 and F8 V2 add D1 tables. Old Workers reject new fields (strict `record()`). Old *clients* accept them silently, which is the risk. |
+| Tests | Every increment: `npm run typecheck`, `npm run lint`, `npm test`, and `cd worker && npx vitest run` when the Worker changes, `cd web && npx vitest run` when shared code changes. Table-driven parser fixtures (`tests/share/fixtures`). Property tests for allocation (shares sum exactly, deterministic, remainder to lowest ID). A migration test like `tests/data/requestMigration.test.ts`. `scale.test.ts` extended to 20 people and 1k expenses for filters and insights. Device: `docs/DEVICE_QA_CHECKLIST.md` plus Maestro `tests/maestro/smoke.yaml`; Android and iPhone, offline, viewer and revoked users, reset and account switch, app lock. |
+| Feature flags | **None exist.** Proposal in section 5. |
+| Rollback | No `expo-updates` (owner rule), so a client flag can only change with a new binary unless it is served remotely. Kill switches that matter live in the Worker. Section 5. |
+
+## 5. Feature flags and rollback
+
+- Add `src/config/features.ts`: a typed map of the 11 spec flags.
+  - Defaults are compiled in. `app.json` `extra.features` is read with expo-constants, so dev and prod builds can
+    differ.
+  - A dev-only override in Settings: hidden, `__DEV__` only.
+  - Web reads the same module.
+- Add a Worker kill switch: `FEATURES` in the `wrangler.toml` vars, served from a small `GET /v1/config`. The app
+  caches it in `sync_state`. **This is the only way to switch off a client feature without a store release.** It is
+  an owner decision.
+- Rules:
+  - Flags gate **writers and entry points only**. Readers (allocation of new split modes, display of payers,
+    templates) are always on, so a flag that is off never hides or misreads existing data.
+  - For shapes the server stores (advanced splits, multiple payers, recurring, requests), the Worker rejects the
+    new shape while its flag is off. A buggy client then cannot write data that other clients would misread.
+  - Normal expense entry never depends on a flag.
+- Rollback per class:
+  - Local features (F1, F2, F6, F7, F9, F8 V1): turn off the flag and ship. No data cleanup.
+  - Server-stored features: turn off the Worker flag first, which stops new writes. Existing rows stay readable.
+    Never delete user expenses as a rollback. A D1 table added by a migration stays (forward-only), unused.
+  - Allocation bug after release: the expense docs are the source of truth and balances are computed, so fixing
+    the allocator fixes every balance. Ship a reader fix. No data migration.
+
+## 6. Recommended order (small committable increments)
+
+Each line is one commit. Every commit runs typecheck, lint and `npm test`, plus Worker and web vitest when touched.
+
+### Phase 0.5: foundations (do first)
+1. `src/config/features.ts` and tests (flag defaults, unknown flag). No behaviour change.
+2. **Fail-closed reader.** `allocate.ts`/`settle.ts`/`poller.ts`: an unknown `splitMode` or unknown payer fields
+   throws `UNSUPPORTED_SHAPE`. The group shows "Update MoniSplit to see this trip's balances", instead of treating
+   the expense as AUTO_ELIGIBLE. Web too. Tests: unknown-mode fixture through `summarize`, poller, export and web
+   render. **Ship this before any writer.** It is cheap now while testers are few.
+3. (Optional, decision) a client version header plus Worker `GET /v1/config`, with Worker tests.
+
+### Phase 1: Smart Share V2 remainder (all pure TS, no schema)
+1. Fixtures first: redacted samples for Kotak, Amazon Pay, Apple Pay, Google Wallet, Uber, DoorDash and Amazon in
+   `tests/share/fixtures/bank-messages.json`, expected to fail and listed in `KNOWN_FAILURES`.
+   Test: `bankFixtures.test.ts`.
+2. Profiles for the above in `src/share/profiles.ts` (and `merchants.ts` ALIASES). Remove the entries from
+   `KNOWN_FAILURES`. Test: fixture suite plus `parser.test.ts`.
+3. States: add `REFUND` and `INCOMING` to `ShareTransactionKind`, or split the rejection reasons, in
+   `src/share/parser.ts`:9 and :50-60. Copy goes in `ShareImportScreen.tsx` near :554 and `src/i18n/resources.json`.
+   One-tap stays disabled for any kind. Tests: `parser.test.ts`, `shareScreen.test.tsx`, `i18nCoverage.test.ts`.
+4. Small scoring and alias fill-in. `NOT_PAID` in `src/share/amounts.ts:62` already covers balance, limit,
+   outstanding, cashback, rewards and points; only "remaining" is missing. The ALIASES table already has DoorDash,
+   Swiggy, Zomato, Netflix, Costco and Starbucks; add only what the new fixtures from step 1 show is missing.
+   Tests: add the spec's section 4.2 example to `parser.test.ts`.
+5. (merged into 4)
+6. Gate the one-tap card behind `smartParserV2` (`ShareImportScreen.tsx:560`). Bump `PARSER_VERSION` only if output
+   changes. Tests: `shareScreen.test.tsx` with the flag on and off.
+7. Device QA (no code): Android APK and iPhone, following `docs/SHARE_TO_MONISPLIT_TESTING.md`, covering one-tap,
+   alternative chips, several-expenses, and iOS Vision. Record the results in `BUILD_STATUS.md`.
+
+### Later phases (short)
+- **P2 multi-scan:**
+  - Android `recognizeLayout` in `ocrNative.ts`.
+  - Pure `src/share/rows.ts` with fixture tests.
+  - `segment.ts` takes rows, and the cap goes to 20.
+  - Wire the screen to the flag.
+- **P3:**
+  - Filters in `expenseFilter.ts` and the UI on phone and web.
+  - Merchant to category memory in `state.ts` and `categoryFor` precedence.
+- **P4 recurring:**
+  - Pure `domain/recurrence.ts`.
+  - D1 `0010` plus a Worker entity and tests.
+  - App cache v8, `wipe.ts`, sync.
+  - Due banner and sheet.
+  - Optional local notifications.
+- **P5 splits:**
+  - Pure allocator for EXACT, PERCENT and WEIGHTED, with property tests.
+  - Parse and check in `expenseCommands.ts`, plus Worker tests behind the server flag.
+  - `SplitSheet`/`entryForm` UI.
+  - Web dialog.
+  - Export, history, approvals.
+- **P6 payers:** the same layering as P5.
+- **P7 itemization:** `receiptItems.ts` parser, then the assignment UI that outputs EXACT.
+- **P8:** Remind via the share sheet, then (if approved) the V2 request table.
+- **P9 insights:** model, then UI and accessibility.
+- **P10 Splitwise:**
+  - Verify a real export.
+  - Pure adapter with fixtures.
+  - Web preview and import.
+  - Mobile import with expo-document-picker.
+
+## 7. Already exists: do not rebuild
+- Amount scoring and alternatives (`amounts.ts`). Merchant normalization (`merchants.ts`). Profiles
+  (`profiles.ts`).
+- Transaction kinds and rejections (`parser.ts`). Tiered duplicates (`duplicate.ts`). One-tap card
+  (`ShareImportScreen.tsx:560`).
+- Text-based multi-transaction split and list (`segment.ts`, `MultiShareList.tsx`). Receipt totals (`receipt.ts`).
+- iOS Vision with geometry (`MoniSplitShareModule.swift`).
+- Merchant to group memory (`state.ts`). Text, category and payer filters (`expenseFilter.ts`).
+- Category and day breakdowns (`dashboardModel.ts`). Repayment record and undo, and transfers (`settle.ts`,
+  `GroupScreen.tsx`). Share summary and CSV export (`exportModel.ts`).
+
+## 8. Open decisions for the owner
+1. Ship the fail-closed reader (0.5 #2) before any new split or payer writer: yes or no.
+2. Remote kill switch through Worker `GET /v1/config`: yes or no. Without it, rollback means a store release.
+3. Search: shared in-memory filters (recommended) instead of the spec's "indexed SQLite". Cross-group search in
+   scope: yes or no.
+4. Recurring: synced templates (recommended) or templates on this phone only.
+5. Itemization: store receipt line items on the server, or only the resulting EXACT shares (recommended, less data).
+6. "Record as refund": what accounting model, if any (a negative expense, a reversal of a linked expense, or
+   unsupported).
+7. Spec section 19 metrics: the privacy policy says no analytics. Skip them, keep counters on the phone only, or
+   change the policy.
+8. Settlement requests: share-sheet only (recommended for V1), or the server-side request with push.
+9. Splitwise import: web first, and is adding `expo-document-picker` acceptable.
