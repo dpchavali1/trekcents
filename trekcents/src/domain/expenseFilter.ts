@@ -2,7 +2,7 @@
 // "any". Text searches the description (or, for a repayment, the people's names) and, when it is a number, the
 // amount: "42" finds 42.00 and 42.18, "42.1" finds 42.10. All in memory: a group's expenses are already loaded for
 // its balances, so this needs no extra query or index.
-import { isShareMode, payerIds, type PayerContribution, type SplitShare } from './allocate';
+import { isShareMode, payerIds, splitParticipantIds, type Expense, type Participant, type PayerContribution, type SplitShare } from './allocate';
 import { currencyExponent } from './currencies';
 import type { LocalDate } from './dates';
 
@@ -40,10 +40,17 @@ export function parseAmountBound(s: string): number | null {
   return /^\d+(?:\.\d+)?$/.test(n) ? Number(n) : null;
 }
 
-// Who a split names, for RowFacts.involved. An everyone-split includes all members (undefined: never excluded by "With").
+// Who a split names. An everyone-split names nobody in particular (undefined); use `involvedIds` for the real members.
 export const namedInSplit = (e: { splitMode: string; explicitParticipantIds?: readonly string[]; splitShares?: readonly SplitShare[] | null }) =>
   e.splitMode === 'EXPLICIT_EQUAL' ? e.explicitParticipantIds ?? []
     : isShareMode(e.splitMode) ? (e.splitShares ?? []).map((s) => s.participantId) : undefined;
+
+// Who actually shares the expense, from the same date-aware allocation the balances use (an automatic split leaves out
+// people who had not joined yet, or had left). Payers are matched separately by the filter. An expense the allocator
+// cannot read (a newer shape) names nobody, so "With" never hides it by guesswork.
+export function involvedIds(e: Expense, participants: readonly Participant[], accountingStartDate: LocalDate): readonly string[] | undefined {
+  try { return splitParticipantIds(e, participants, accountingStartDate); } catch { return undefined; }
+}
 
 // What the row knows besides the expense itself. Missing facts never exclude a row.
 export interface RowFacts {

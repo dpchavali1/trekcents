@@ -14,7 +14,7 @@ import { isEdited } from '../../domain/history';
 import { isSettlement } from '../../domain/settle';
 import { payerIds } from '../../domain/allocate';
 import { listNames } from './entryForm';
-import { compileFilters, filtersActive, namedInSplit, NO_FILTERS, type DatePeriod, type RowFlag } from '../../domain/expenseFilter';
+import { compileFilters, filtersActive, involvedIds, NO_FILTERS, type DatePeriod, type RowFlag } from '../../domain/expenseFilter';
 import { categoryLabel } from './ExpenseForm';
 import type { Category } from '../../domain/categories';
 import { whoName } from '../history/historyModel';
@@ -41,6 +41,7 @@ export function ExpenseList({
   views,
   participants,
   currencyCode,
+  accountingStartDate,
   today,
   me,
   categories,
@@ -49,6 +50,7 @@ export function ExpenseList({
   views: readonly ExpenseView[];
   participants: readonly ParticipantDoc[];
   currencyCode: string;
+  accountingStartDate: string;
   today: string;
   me: string | null;
   categories?: readonly Category[];
@@ -70,14 +72,14 @@ export function ExpenseList({
           label: label(v.expense),
           today,
           groupCurrencyCode: currencyCode,
-          involved: namedInSplit(v.expense),
+          involved: filters.involvesId ? involvedIds(v.expense as never, participants, accountingStartDate) : undefined,
           hasReceipt: !!v.receipt,
           unsynced: v.status !== 'SYNCED',
           needsAttention: v.status === 'NEEDS_ATTENTION' || v.receipt?.status === 'FAILED',
         }),
       );
     },
-    [all, filters, today, currencyCode], // eslint-disable-line react-hooks/exhaustive-deps
+    [all, filters, today, currencyCode, participants, accountingStartDate], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const usedCategories = useMemo(() => [...new Set(all.map((v) => v.expense.categoryId))], [all]);
   const usedCurrencies = useMemo(() => [...new Set(all.map((v) => v.expense.originalCurrencyCode).filter(Boolean))].sort(), [all]);

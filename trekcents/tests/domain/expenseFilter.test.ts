@@ -1,4 +1,4 @@
-import { compileFilters, filtersActive, matchesFilters, namedInSplit, NO_FILTERS, periodRange } from '../../src/domain/expenseFilter';
+import { compileFilters, filtersActive, involvedIds, matchesFilters, namedInSplit, NO_FILTERS, periodRange } from '../../src/domain/expenseFilter';
 
 const lunch = { description: 'Beach LUNCH', categoryId: 'food', payerParticipantId: 'a' };
 const taxi = { description: 'Taxi', payerParticipantId: 'b' }; // no category means Other
@@ -95,4 +95,46 @@ test('namedInSplit: the people a split names; an everyone-split names nobody in 
   expect(namedInSplit({ splitMode: 'AUTO_ELIGIBLE' })).toBeUndefined();
   expect(namedInSplit({ splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['a', 'c'] })).toEqual(['a', 'c']);
   expect(namedInSplit({ splitMode: 'WEIGHTED', splitShares: [{ participantId: 'b', value: 2 }] })).toEqual(['b']);
+});
+
+describe('With filter uses date-aware allocation membership (R06)', () => {
+  const base = { description: 'Dinner', payerParticipantId: 'a', convertedGroupAmountMinor: 1000 };
+  const people = [
+    { participantId: 'a', displayName: 'A', effectiveFromDate: '2026-01-01', joiningPolicy: 'PROSPECTIVE' as const },
+    { participantId: 'b', displayName: 'B', effectiveFromDate: '2026-03-01', joiningPolicy: 'PROSPECTIVE' as const },
+    { participantId: 'c', displayName: 'C', effectiveFromDate: '2026-01-01', joiningPolicy: 'PROSPECTIVE' as const, leftDate: '2026-04-01' },
+  ];
+  const e = (more: object) => ({ expenseId: 'e', expenseDate: '2026-02-01', splitMode: 'AUTO_ELIGIBLE' as const, ...base, ...more });
+  const withP = (x: ReturnType<typeof e>, id: string) =>
+    matchesFilters(x, { ...NO_FILTERS, involvesId: id }, { involved: involvedIds(x as never, people, '2026-01-01') });
+
+  test('an automatic expense before someone joined does not match them', () => {
+    expect(withP(e({}), 'b')).toBe(false);
+    expect(withP(e({}), 'a')).toBe(true);
+    expect(withP(e({ expenseDate: '2026-03-02' }), 'b')).toBe(true);
+  });
+  test('an automatic expense after someone left does not match them', () => {
+    expect(withP(e({ expenseDate: '2026-03-31' }), 'c')).toBe(true);
+    expect(withP(e({ expenseDate: '2026-04-02' }), 'c')).toBe(false);
+  });
+  test('payers are always involved, including secondary payers', () => {
+    const x = e({ expenseDate: '2026-04-02', payerParticipantId: 'c', payerContributions: [{ participantId: 'c', amountMinor: 600 }, { participantId: 'a', amountMinor: 400 }] });
+    expect(withP(x, 'c')).toBe(true);
+  });
+  test('explicit and share splits still match the named people only', () => {
+    const x = e({ splitMode: 'EXPLICIT_EQUAL' as never, explicitParticipantIds: ['a', 'c'] });
+    expect(withP(x, 'c')).toBe(true);
+    expect(withP(x, 'b')).toBe(false);
+  });
+  test('an expense the allocator cannot read is not hidden by the filter', () => {
+    const x = e({ splitMode: 'FUTURE_MODE' as never });
+    expect(involvedIds(x as never, people, '2026-01-01')).toBeUndefined();
+    expect(withP(x, 'b')).toBe(true);
+  });
+  test('the other filters combine with With', () => {
+    const x = e({ categoryId: 'food' });
+    const f = { ...NO_FILTERS, involvesId: 'a', categoryId: 'food', text: 'dinn' };
+    expect(matchesFilters(x, f, { involved: involvedIds(x as never, people, '2026-01-01') })).toBe(true);
+    expect(matchesFilters(x, { ...f, categoryId: 'travel' }, { involved: involvedIds(x as never, people, '2026-01-01') })).toBe(false);
+  });
 });

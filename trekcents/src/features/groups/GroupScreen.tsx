@@ -174,6 +174,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
       views={expenses}
       participants={detail.participants}
       currencyCode={g.groupCurrencyCode}
+      accountingStartDate={g.accountingStartDate}
       today={today}
       me={sample ? SAMPLE_UID : app.uid}
       categories={d.categoryContext.categories}
