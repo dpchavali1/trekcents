@@ -20,13 +20,13 @@ test('searching narrows the list, says how many match, and clearing brings every
   const { user } = await open();
   expect(lunch()).toBeOnTheScreen();
   expect(taxi()).toBeOnTheScreen();
-  await user.type(screen.getByLabelText('Search expenses'), 'TAXI');
+  await user.type(screen.getByLabelText('Search by name or amount'), 'TAXI');
   expect(lunch()).not.toBeOnTheScreen();
   expect(taxi()).toBeOnTheScreen();
   expect(screen.getByText('1 of 2 expenses')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Clear filters' }));
   expect(lunch()).toBeOnTheScreen();
-  expect(screen.getByLabelText('Search expenses')).toHaveDisplayValue('');
+  expect(screen.getByLabelText('Search by name or amount')).toHaveDisplayValue('');
 });
 
 test('category and payer chips filter together; a miss says so', async () => {
@@ -46,4 +46,17 @@ test('only categories and payers that appear are offered', async () => {
   await user.press(screen.getByRole('button', { name: 'Filters' }));
   expect(screen.getByRole('button', { name: 'Food & drinks' })).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Medical' })).not.toBeOnTheScreen();
+});
+
+test('typing an amount finds the expense; "With receipt" hides rows without one', async () => {
+  const { user } = await open();
+  await user.type(screen.getByLabelText('Search by name or amount'), '25');
+  expect(lunch()).not.toBeOnTheScreen();
+  expect(taxi()).toBeOnTheScreen();
+  await user.clear(screen.getByLabelText('Search by name or amount'));
+  await user.press(screen.getByRole('button', { name: 'Filters' }));
+  await user.press(screen.getByTestId('expense-filter-flag-unsynced')); // neither has uploaded yet
+  expect(lunch()).toBeOnTheScreen();
+  await user.press(screen.getByTestId('expense-filter-flag-receipt'));
+  expect(screen.getByText('No expenses match these filters.')).toBeOnTheScreen();
 });

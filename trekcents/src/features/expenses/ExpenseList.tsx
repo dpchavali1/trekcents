@@ -12,7 +12,7 @@ import { TOUCH, type as fontSize, useTheme } from '../../theme';
 import { dayLabel } from '../format';
 import { isEdited } from '../../domain/history';
 import { isSettlement } from '../../domain/settle';
-import { filtersActive, matchesFilters, NO_FILTERS } from '../../domain/expenseFilter';
+import { filtersActive, matchesFilters, NO_FILTERS, type DatePeriod, type RowFlag } from '../../domain/expenseFilter';
 import { categoryLabel } from './ExpenseForm';
 import type { Category } from '../../domain/categories';
 import { whoName } from '../history/historyModel';
@@ -20,6 +20,9 @@ import { whoName } from '../history/historyModel';
 export function visibleExpenses(views: readonly ExpenseView[]): ExpenseView[] {
   return views.filter((v) => !v.deleted || v.status !== 'SYNCED').reverse();
 }
+
+const PERIODS: readonly [DatePeriod, string][] = [['', 'Any time'], ['last7', 'Last 7 days'], ['thisMonth', 'This month'], ['lastMonth', 'Last month']];
+const FLAGS: readonly [RowFlag, string][] = [['', 'All'], ['receipt', 'With receipt'], ['unsynced', 'Not synced yet']];
 
 export function ExpenseList({
   views,
@@ -44,7 +47,21 @@ export function ExpenseList({
   const all = visibleExpenses(views);
   const name = (id?: string) => participants.find((p) => p.participantId === id)?.displayName ?? '?';
   const label = (e: ExpenseView['expense']) => (isSettlement(e) ? tr("{0} paid {1}", [name(e.payerParticipantId), name(e.explicitParticipantIds?.[0])]) : '');
-  const rows = useMemo(() => all.filter((v) => matchesFilters(v.expense, filters, label(v.expense))), [all, filters]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(
+    () =>
+      all.filter((v) =>
+        matchesFilters(v.expense, filters, {
+          label: label(v.expense),
+          today,
+          groupCurrencyCode: currencyCode,
+          // An everyone-split includes all members, so it is never excluded by "With".
+          involved: v.expense.splitMode === 'EXPLICIT_EQUAL' ? v.expense.explicitParticipantIds ?? [] : undefined,
+          hasReceipt: !!v.receipt,
+          unsynced: v.status !== 'SYNCED',
+        }),
+      ),
+    [all, filters, today, currencyCode], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const usedCategories = useMemo(() => [...new Set(all.map((v) => v.expense.categoryId))], [all]);
   const usedPayers = useMemo(() => [...new Set(all.map((v) => v.expense.payerParticipantId))], [all]);
   if (!all.length) return <Body muted>{tr("No expenses yet. Use Add expense to record the first one.")}</Body>;
@@ -52,7 +69,7 @@ export function ExpenseList({
   return (
     <View style={{ gap: 8 }}>
       <Field
-        label={tr("Search expenses")} testID="expense-search" value={filters.text} returnKeyType="search"
+        label={tr("Search by name or amount")} testID="expense-search" value={filters.text} returnKeyType="search"
         onChangeText={(text) => setFilters((f) => ({ ...f, text }))}
       />
       <Button
@@ -75,6 +92,28 @@ export function ExpenseList({
             {usedPayers.map((id) => (
               <Chip key={id} testID={`expense-filter-payer-${id}`} label={name(id)} selected={filters.payerId === id}
                 onPress={() => setFilters((f) => ({ ...f, payerId: f.payerId === id ? '' : id }))} />
+            ))}
+          </ChipRow>
+          <Heading level={3}>{tr("With")}</Heading>
+          <ChipRow>
+            <Chip label={tr("Anyone")} selected={!filters.involvesId} onPress={() => setFilters((f) => ({ ...f, involvesId: '' }))} />
+            {participants.map((p) => (
+              <Chip key={p.participantId} testID={`expense-filter-with-${p.participantId}`} label={p.displayName} selected={filters.involvesId === p.participantId}
+                onPress={() => setFilters((f) => ({ ...f, involvesId: f.involvesId === p.participantId ? '' : p.participantId }))} />
+            ))}
+          </ChipRow>
+          <Heading level={3}>{tr("When")}</Heading>
+          <ChipRow>
+            {PERIODS.map(([id, text]) => (
+              <Chip key={id || 'any'} testID={`expense-filter-period-${id || 'any'}`} label={tr(text)} selected={filters.period === id}
+                onPress={() => setFilters((f) => ({ ...f, period: f.period === id ? '' : id }))} />
+            ))}
+          </ChipRow>
+          <Heading level={3}>{tr("Show")}</Heading>
+          <ChipRow>
+            {FLAGS.map(([id, text]) => (
+              <Chip key={id || 'all'} testID={`expense-filter-flag-${id || 'all'}`} label={tr(text)} selected={filters.flag === id}
+                onPress={() => setFilters((f) => ({ ...f, flag: f.flag === id ? '' : id }))} />
             ))}
           </ChipRow>
         </View>

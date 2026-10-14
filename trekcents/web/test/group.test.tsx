@@ -171,8 +171,12 @@ describe('Group page', () => {
     const list = screen.getByRole('region', { name: 'Expense list' });
     expect(within(list).getAllByRole('listitem').length).toBeLessThan(30);
     expect(screen.getByText('1000 expenses')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'Item 999' } });
-    await waitFor(() => expect(screen.getByText('1 expenses')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Search by name or amount'), { target: { value: 'Item 999' } });
+    await waitFor(() => expect(screen.getByText('1 expenses')).toBeInTheDocument());    // Every item costs 10.00, so a number searches the amount, not just "Item 10".
+    fireEvent.change(screen.getByLabelText('Search by name or amount'), { target: { value: '10' } });
+    await waitFor(() => expect(screen.getByText('1000 expenses')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'receipt' } });
+    await waitFor(() => expect(screen.getByText('0 expenses')).toBeInTheDocument());
   });
 
   it('an unlinked account sees no balance on the page', async () => {

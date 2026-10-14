@@ -1,6 +1,6 @@
 import { AllocationFailure } from '../../../src/domain/allocate';
 import { BUILT_IN_CATEGORIES } from '../../../src/domain/categories';
-import { matchesFilters, NO_FILTERS, type ExpenseFilters } from '../../../src/domain/expenseFilter';
+import { matchesFilters, NO_FILTERS, type ExpenseFilters, type RowFacts } from '../../../src/domain/expenseFilter';
 import { summarize, suggestTransfers, type PersonTotals, type Transfer } from '../../../src/domain/settle';
 import type { ExpenseDoc } from '../../../src/domain/schema';
 import type { GroupSnapshot } from './store';
@@ -43,9 +43,9 @@ export function buildDashboard(s: GroupSnapshot, uid: string): Dashboard | null 
 export type Filters = ExpenseFilters;
 export { NO_FILTERS };
 
-export function filterExpenses(list: readonly ExpenseDoc[], f: Filters, label: (e: ExpenseDoc) => string = () => ''): ExpenseDoc[] {
+export function filterExpenses(list: readonly ExpenseDoc[], f: Filters, facts: (e: ExpenseDoc) => RowFacts | string = () => ''): ExpenseDoc[] {
   return list
-    .filter((e) => matchesFilters(e, f, label(e)))
+    .filter((e) => matchesFilters(e, f, facts(e)))
     .sort((a, b) => (a.expenseDate < b.expenseDate ? 1 : a.expenseDate > b.expenseDate ? -1 : a.expenseId < b.expenseId ? -1 : 1));
 }
 

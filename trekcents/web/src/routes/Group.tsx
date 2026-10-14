@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { Link, useParams } from 'react-router';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from '../../../src/domain/categories';
 import { todayIn } from '../../../src/domain/dates';
+import type { DatePeriod, RowFlag } from '../../../src/domain/expenseFilter';
 import { repaymentFields } from '../../../src/domain/repayment';
 import type { Transfer } from '../../../src/domain/settle';
 import { formatMoney } from '../../../src/domain/money';
@@ -162,7 +163,16 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const dash = useMemo(() => buildDashboard(snap, uid), [snap, uid]);
   const names = useMemo(() => new Map(snap.participants.map((p) => [p.participantId, p.displayName])), [snap.participants]);
   const left = useMemo(() => new Set(snap.participants.filter((p) => p.leftDate).map((p) => p.participantId)), [snap.participants]);
-  const rows = useMemo(() => filterExpenses(liveExpenses(snap), filters, (e) => e.categoryId === SETTLEMENT_CATEGORY ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : ''), [snap, filters, names]);
+  const rows = useMemo(() => {
+    const today = snap.group ? todayIn(snap.group.accountingTimeZone) : undefined; // null while loading
+    return filterExpenses(liveExpenses(snap), filters, (e) => ({
+      label: e.categoryId === SETTLEMENT_CATEGORY ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : '',
+      today,
+      groupCurrencyCode: snap.group?.groupCurrencyCode,
+      involved: e.splitMode === 'EXPLICIT_EQUAL' ? e.explicitParticipantIds ?? [] : undefined,
+      hasReceipt: !!e.receiptId,
+    }));
+  }, [snap, filters, names]);
   const catLabels = useMemo(() => {
     const m = new Map<string, string>(BUILT_IN_CATEGORIES.map((c) => [c.id, c.label]));
     for (const c of snap.categories) m.set(c.categoryId, c.label);
@@ -257,7 +267,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             canDelete={canWrite} onDone={finish} onCancel={() => setEditing(null)} />
         )}
         <div className="filters full">
-          <label className="field">{t('Search')}
+          <label className="field">{t('Search by name or amount')}
             <input type="search" value={filters.text} onChange={(e) => { setFilters({ ...filters, text: e.target.value }); setScrollTop(0); }} />
           </label>
           <label className="field">{t('Category')}
@@ -270,6 +280,26 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             <select value={filters.payerId} onChange={(e) => { setFilters({ ...filters, payerId: e.target.value }); setScrollTop(0); }}>
               <option value="">{t('Anyone')}</option>
               {snap.participants.map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}{p.leftDate ? ` (${t('left')})` : ''}</option>)}
+            </select>
+          </label>
+          <label className="field">{t('With')}
+            <select value={filters.involvesId} onChange={(e) => { setFilters({ ...filters, involvesId: e.target.value }); setScrollTop(0); }}>
+              <option value="">{t('Anyone')}</option>
+              {snap.participants.map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}{p.leftDate ? ` (${t('left')})` : ''}</option>)}
+            </select>
+          </label>
+          <label className="field">{t('When')}
+            <select value={filters.period} onChange={(e) => { setFilters({ ...filters, period: e.target.value as DatePeriod }); setScrollTop(0); }}>
+              <option value="">{t('Any time')}</option>
+              <option value="last7">{t('Last 7 days')}</option>
+              <option value="thisMonth">{t('This month')}</option>
+              <option value="lastMonth">{t('Last month')}</option>
+            </select>
+          </label>
+          <label className="field">{t('Show')}
+            <select value={filters.flag} onChange={(e) => { setFilters({ ...filters, flag: e.target.value as RowFlag }); setScrollTop(0); }}>
+              <option value="">{t('All')}</option>
+              <option value="receipt">{t('With receipt')}</option>
             </select>
           </label>
         </div>
