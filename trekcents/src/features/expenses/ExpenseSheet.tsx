@@ -326,6 +326,7 @@ export function ExpenseSheet({
         state={state}
         ctx={ctx}
         people={payers}
+        receiptUri={newReceipt?.localUri}
         onDone={(patch) => setState((s) => ({ ...s, ...patch }))}
         onClose={() => setMode('edit')}
       />

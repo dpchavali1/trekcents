@@ -233,7 +233,7 @@ export function EntryCard({
         onPick={pickCurrency}
         onClose={() => setSheet('none')}
       />
-      <SplitSheet visible={sheet === 'split'} state={state} ctx={ctx} people={payers} onDone={change} onClose={() => setSheet('none')} />
+      <SplitSheet visible={sheet === 'split'} state={state} ctx={ctx} people={payers} receiptUri={receipt?.localUri} onDone={change} onClose={() => setSheet('none')} />
       <PayerSheet visible={sheet === 'payers'} state={state} ctx={ctx} people={payers} onDone={change} onClose={() => setSheet('none')} />
     </Sheet>
     <ConfirmSheet

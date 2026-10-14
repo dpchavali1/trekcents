@@ -52,6 +52,9 @@ export async function recognizeImageText(
   recognizer: TextRecognizer | null,
   imageUri: string,
   timeoutMs: number = OCR_TIMEOUT_MS,
+  // Receipts only: when the recognizer has positions, read them and join each visual row (mergeLayoutRows) so a
+  // name and its price stay on one line.
+  layoutRows?: (lines: RecognizedLine[]) => string[],
 ): Promise<OcrResult> {
   if (!recognizer) return { ok: false, reason: 'UNAVAILABLE' };
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -59,7 +62,10 @@ export async function recognizeImageText(
     timer = setTimeout(() => resolve('TIMEOUT'), timeoutMs);
   });
   try {
-    const out = await Promise.race([recognizer.recognizeLines(imageUri), timeout]);
+    const read = layoutRows && recognizer.recognizeLayout
+      ? recognizer.recognizeLayout(imageUri).then(layoutRows)
+      : recognizer.recognizeLines(imageUri);
+    const out = await Promise.race([read, timeout]);
     if (out === 'TIMEOUT') return { ok: false, reason: 'TIMEOUT' };
     const text = repairOcrText(
       (Array.isArray(out) ? out : [])

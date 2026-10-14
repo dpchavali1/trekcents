@@ -11,6 +11,7 @@ import { EXPENSE_LIMITS } from '../../domain/expenseCommands';
 import { convertMinor, maxMinor, minorToDecimalString, parseAmountToMinor, parseRate, type MoneyError } from '../../domain/money';
 import type { ExpenseInput } from '../../data/repo';
 import { dateLabel } from '../format';
+import type { ItemDraft } from './itemizeForm';
 import { namedByShares, percentText, shareTexts, summarizeShares } from './shareSplit';
 
 export interface EntryState {
@@ -34,6 +35,9 @@ export interface EntryState {
   // what was typed per participant id, blank or "0" meaning not in the split.
   shareMode: ShareMode | null;
   shareTexts: Record<string, string>;
+  // Set while the split was made "By item" (receipt itemization): the rows behind shareTexts, kept only while this
+  // form is open and never saved (decision 5). Any other split choice clears it.
+  itemDraft?: ItemDraft | null;
   // The "Include them anyway?" answer for people in an explicit split who
   // had not joined by the date (spec 3.3); see preJoinKey.
   preJoinOk: string | null;

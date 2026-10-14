@@ -13,15 +13,18 @@ import { parseAmountToMinor } from '../../domain/money';
 import type { ParticipantDoc } from '../../domain/schema';
 import { dateLabel } from '../format';
 import { entryErrorMessage, lateInSplit, paidCurrencyOf, preJoinKey, shareRemainderText, type EntryContext, type EntryState } from './entryForm';
+import { computeDraft, emptyItemDraft, newItemRow, type ItemDraft } from './itemizeForm';
+import { ItemizePanel } from './ItemizePanel';
 import { summarizeShares } from './shareSplit';
 
-type Patch = Pick<EntryState, 'splitIds' | 'shareMode' | 'shareTexts' | 'preJoinOk'>;
+type Patch = Pick<EntryState, 'splitIds' | 'shareMode' | 'shareTexts' | 'preJoinOk' | 'itemDraft'> & Partial<Pick<EntryState, 'amountText'>>;
 
 export function SplitSheet({
   visible,
   state,
   ctx,
   people,
+  receiptUri,
   onDone,
   onClose,
 }: {
@@ -29,6 +32,7 @@ export function SplitSheet({
   state: EntryState;
   ctx: EntryContext;
   people: readonly ParticipantDoc[];
+  receiptUri?: string | null; // a photo attached in this form, for "Read items from the receipt photo"
   onDone: (patch: Patch) => void;
   onClose: () => void;
 }) {
@@ -37,6 +41,8 @@ export function SplitSheet({
   const [ids, setIds] = useState<string[] | null>(state.splitIds);
   const [mode, setMode] = useState<ShareMode | null>(state.shareMode);
   const [texts, setTexts] = useState<Record<string, string>>(state.shareTexts);
+  // "By item" (receipt itemization) is an EXACT split made from item rows; the rows stay in the form only.
+  const [items, setItems] = useState<ItemDraft | null>(state.itemDraft ?? null);
   const [opened, setOpened] = useState(visible);
   if (visible !== opened) {
     setOpened(visible);
@@ -44,15 +50,22 @@ export function SplitSheet({
       setIds(state.splitIds);
       setMode(state.shareMode);
       setTexts(state.shareTexts);
+      setItems(state.itemDraft ?? null);
     }
   }
 
   // Splitting by amounts, percentages or shares is behind advancedSplits; an expense already saved that way stays editable.
   const advanced = isEnabled('advancedSplits') || state.shareMode !== null;
-  const draft = { splitIds: ids, shareMode: mode, shareTexts: texts, expenseDate: state.expenseDate };
-  const late = lateInSplit(draft, ctx);
-  const empty = !mode && ids !== null && ids.length === 0;
   const code = paidCurrencyOf(state, ctx);
+  const everyone = people
+    .filter((p) => compareDates(effectiveFrom(p, ctx.accountingStartDate), state.expenseDate) <= 0)
+    .map((p) => p.participantId);
+  const itemized = items ? computeDraft(items, everyone, code) : null;
+  const draft = itemized
+    ? { splitIds: null, shareMode: 'EXACT' as const, shareTexts: itemized.ok ? itemized.patch.shareTexts : {}, expenseDate: state.expenseDate }
+    : { splitIds: ids, shareMode: mode, shareTexts: texts, expenseDate: state.expenseDate };
+  const late = lateInSplit(draft, ctx);
+  const empty = itemized ? !itemized.ok : !mode && ids !== null && ids.length === 0;
   const amount = parseAmountToMinor(state.amountText, code);
   const summary = mode ? summarizeShares(mode, texts, amount.ok ? amount.value : null, code) : null;
   const toggle = (id: string) => {
@@ -60,18 +73,25 @@ export function SplitSheet({
     setIds(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
   };
   const pickEqual = (some: boolean) => {
+    setItems(null);
     setMode(null);
     setIds(some ? (ids ?? []) : null);
   };
   // Shares start at 1 each for whoever the split had; amounts and percentages start blank.
   const pickShares = (m: ShareMode) => {
-    if (m === mode) return;
+    if (m === mode && !items) return;
+    setItems(null);
     const named = ids ?? people.map((p) => p.participantId);
     setTexts(m === 'WEIGHTED' ? Object.fromEntries(named.map((id) => [id, '1'])) : {});
     setMode(m);
   };
+  const pickItems = () => setItems(items ?? { ...emptyItemDraft(), items: [newItemRow()] });
   const done = () => {
-    onDone({ splitIds: mode ? null : ids, shareMode: mode, shareTexts: mode ? texts : {}, preJoinOk: preJoinKey(draft, ctx) });
+    if (itemized) {
+      if (itemized.ok) onDone({ ...itemized.patch, itemDraft: items, preJoinOk: preJoinKey(draft, ctx) });
+    } else {
+      onDone({ splitIds: mode ? null : ids, shareMode: mode, shareTexts: mode ? texts : {}, preJoinOk: preJoinKey(draft, ctx), itemDraft: null });
+    }
     onClose();
   };
   const joinLabel = (p: ParticipantDoc) => {
@@ -95,17 +115,29 @@ export function SplitSheet({
       }
     >
       <ChipRow>
-        <Chip label={tr("Everyone sharing on this date")} selected={!mode && ids === null} onPress={() => pickEqual(false)} testID="split-everyone" />
-        <Chip label={tr("Only some people")} selected={!mode && ids !== null} onPress={() => pickEqual(true)} testID="split-some" />
+        <Chip label={tr("Everyone sharing on this date")} selected={!items && !mode && ids === null} onPress={() => pickEqual(false)} testID="split-everyone" />
+        <Chip label={tr("Only some people")} selected={!items && !mode && ids !== null} onPress={() => pickEqual(true)} testID="split-some" />
         {advanced ? (
           <>
-            <Chip label={tr("By amount")} selected={mode === 'EXACT'} onPress={() => pickShares('EXACT')} testID="split-exact" />
-            <Chip label={tr("By percentage")} selected={mode === 'PERCENT'} onPress={() => pickShares('PERCENT')} testID="split-percent" />
-            <Chip label={tr("By shares")} selected={mode === 'WEIGHTED'} onPress={() => pickShares('WEIGHTED')} testID="split-weighted" />
+            <Chip label={tr("By amount")} selected={!items && mode === 'EXACT'} onPress={() => pickShares('EXACT')} testID="split-exact" />
+            <Chip label={tr("By percentage")} selected={!items && mode === 'PERCENT'} onPress={() => pickShares('PERCENT')} testID="split-percent" />
+            <Chip label={tr("By shares")} selected={!items && mode === 'WEIGHTED'} onPress={() => pickShares('WEIGHTED')} testID="split-weighted" />
           </>
         ) : null}
+        {isEnabled('advancedSplits') ? (
+          <Chip label={tr("By item")} selected={!!items} onPress={pickItems} testID="split-items" />
+        ) : null}
       </ChipRow>
-      {mode ? (
+      {items && itemized ? (
+        <View style={{ gap: 10 }}>
+          <ItemizePanel draft={items} onChange={setItems} result={itemized} people={people} code={code} receiptUri={receiptUri} />
+          {late.length ? (
+            <Notice tone="warn">
+              {entryErrorMessage({ field: 'split', code: 'BEFORE_JOIN', participantIds: late, key: '' }, ctx)}
+            </Notice>
+          ) : null}
+        </View>
+      ) : mode ? (
         <View style={{ gap: 10 }}>
           <Body small muted>
             {mode === 'EXACT'

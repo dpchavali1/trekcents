@@ -1,0 +1,92 @@
+// "By item" in the split sheet (roadmap F3) as pure data: typed item rows and charges → itemizeShares → the amount
+// and an EXACT split for the entry form. The rows live only in this form while it is open; only the resulting
+// amounts are saved (decision 5).
+import { itemizeShares, ItemizeFailure, type ItemizeError, type ReceiptExtra, type ReceiptItem } from '../../domain/itemize';
+import { minorToDecimalString } from '../../domain/money';
+import type { ExtraKind, ParsedReceipt } from '../../share/receiptItems';
+import type { EntryState } from './entryForm';
+import { parseShare, shareTexts } from './shareSplit';
+
+export interface ItemRow {
+  key: string;
+  name: string;
+  amountText: string;
+  ids: string[] | null; // null = everyone in the split list
+}
+
+export interface ExtraRow {
+  amountText: string; // positive, a discount too
+  equal: boolean; // false = in proportion to each person's items
+}
+
+export const EXTRA_KINDS: readonly ExtraKind[] = ['TAX', 'SERVICE', 'TIP', 'DISCOUNT'];
+
+export interface ItemDraft {
+  items: ItemRow[];
+  extras: Record<ExtraKind, ExtraRow>;
+  printedTotalMinor: number | null; // from a scanned receipt, to check against
+}
+
+export type ItemizePatch = Pick<EntryState, 'amountText' | 'shareMode' | 'shareTexts' | 'splitIds'>;
+
+export type DraftResult =
+  | { ok: true; totalMinor: number; mismatchMinor: number; patch: ItemizePatch }
+  | { ok: false; error: 'BAD_AMOUNT' | ItemizeError; rowKey?: string; extra?: ExtraKind };
+
+let nextKey = 0;
+export const newItemRow = (patch: Partial<ItemRow> = {}): ItemRow => ({ key: `i${++nextKey}`, name: '', amountText: '', ids: [], ...patch });
+
+export const emptyItemDraft = (): ItemDraft => ({
+  items: [],
+  extras: { TAX: { amountText: '', equal: false }, SERVICE: { amountText: '', equal: false }, TIP: { amountText: '', equal: false }, DISCOUNT: { amountText: '', equal: false } },
+  printedTotalMinor: null,
+});
+
+// Parsed items start unassigned, so nothing is split until the user says who had what.
+export function draftFromReceipt(parsed: ParsedReceipt, currencyCode: string): ItemDraft {
+  const d = emptyItemDraft();
+  d.items = parsed.items.map((i) =>
+    newItemRow({ name: i.quantity > 1 ? `${i.quantity} × ${i.name}` : i.name, amountText: minorToDecimalString(i.amountMinor, currencyCode) }));
+  for (const k of EXTRA_KINDS) {
+    const sum = parsed.extras.filter((x) => x.kind === k).reduce((s, x) => s + Math.abs(x.amountMinor), 0);
+    if (sum) d.extras[k] = { amountText: minorToDecimalString(sum, currencyCode), equal: false };
+  }
+  d.printedTotalMinor = parsed.totalMinor ?? null;
+  return d;
+}
+
+export function computeDraft(draft: ItemDraft, everyoneIds: readonly string[], currencyCode: string): DraftResult {
+  const items: ReceiptItem[] = [];
+  for (const r of draft.items) {
+    if (!r.name.trim() && !r.amountText.trim()) continue;
+    const v = parseShare('EXACT', r.amountText, currencyCode);
+    if (typeof v !== 'number' || !r.amountText.trim()) return { ok: false, error: 'BAD_AMOUNT', rowKey: r.key };
+    const ids = r.ids ?? everyoneIds;
+    if (ids.length === 0) return { ok: false, error: 'UNASSIGNED', rowKey: r.key };
+    items.push({ name: r.name, amountMinor: v, assignees: ids.map((participantId) => ({ participantId, weight: 1 })) });
+  }
+  const extras: ReceiptExtra[] = [];
+  for (const kind of EXTRA_KINDS) {
+    const x = draft.extras[kind];
+    const v = parseShare('EXACT', x.amountText, currencyCode);
+    if (typeof v !== 'number') return { ok: false, error: 'BAD_AMOUNT', extra: kind };
+    if (v) extras.push({ kind, amountMinor: kind === 'DISCOUNT' ? -v : v, mode: x.equal ? 'EQUAL' : 'PROPORTIONAL' });
+  }
+  try {
+    const r = itemizeShares(items, extras);
+    return {
+      ok: true,
+      totalMinor: r.totalMinor,
+      mismatchMinor: draft.printedTotalMinor === null ? 0 : draft.printedTotalMinor - r.totalMinor,
+      patch: {
+        amountText: minorToDecimalString(r.totalMinor, currencyCode),
+        shareMode: 'EXACT',
+        shareTexts: shareTexts('EXACT', r.shares, currencyCode),
+        splitIds: null,
+      },
+    };
+  } catch (e) {
+    if (e instanceof ItemizeFailure) return { ok: false, error: e.code };
+    throw e;
+  }
+}
