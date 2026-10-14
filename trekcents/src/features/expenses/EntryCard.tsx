@@ -40,6 +40,7 @@ export function EntryCard({
   onSaved,
   onReceiptDiscarded,
   autoSubmit = false,
+  expenseId,
 }: {
   ctx: EntryContext;
   payers: readonly ParticipantDoc[];
@@ -58,6 +59,8 @@ export function EntryCard({
   onReceiptDiscarded?: (receipt: LocalReceipt) => void;
   /** One-tap review: save once on open through the normal validation. If anything is wrong the form just stays open with the errors. */
   autoSubmit?: boolean;
+  /** A recurring occurrence: its deterministic id, so two members adding it collide instead of duplicating. */
+  expenseId?: string;
 }) {
   useLanguage();
   const app = useAppData();
@@ -72,7 +75,7 @@ export function EntryCard({
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [currencyConfirmed, setCurrencyConfirmed] = useState(!assumedCurrency);
   // One id pair per draft: a double tap or retry can't mint a second expense (AT-033).
-  const draft = useRef(newExpenseDraftIds(app.deps));
+  const draft = useRef(expenseId ? { ...newExpenseDraftIds(app.deps), expenseId } : newExpenseDraftIds(app.deps));
   const form = useRef<ExpenseFormHandle>(null);
   const [clean, setClean] = useState<EntryState>(initial);
   const dirty = !!receipt || JSON.stringify(state) !== JSON.stringify(clean);

@@ -27,6 +27,7 @@ export function SplitSheet({
   receiptUri,
   onDone,
   onClose,
+  equalOnly = false,
 }: {
   visible: boolean;
   state: EntryState;
@@ -35,6 +36,7 @@ export function SplitSheet({
   receiptUri?: string | null; // a photo attached in this form, for "Read items from the receipt photo"
   onDone: (patch: Patch) => void;
   onClose: () => void;
+  equalOnly?: boolean; // recurring templates split equally
 }) {
   useLanguage();
   // Edits stay in the sheet until Done; Close keeps the old split.
@@ -55,7 +57,7 @@ export function SplitSheet({
   }
 
   // Splitting by amounts, percentages or shares is behind advancedSplits; an expense already saved that way stays editable.
-  const advanced = isEnabled('advancedSplits') || state.shareMode !== null;
+  const advanced = !equalOnly && (isEnabled('advancedSplits') || state.shareMode !== null);
   const code = paidCurrencyOf(state, ctx);
   const everyone = people
     .filter((p) => compareDates(effectiveFrom(p, ctx.accountingStartDate), state.expenseDate) <= 0)
@@ -124,7 +126,7 @@ export function SplitSheet({
             <Chip label={tr("By shares")} selected={!items && mode === 'WEIGHTED'} onPress={() => pickShares('WEIGHTED')} testID="split-weighted" />
           </>
         ) : null}
-        {isEnabled('advancedSplits') ? (
+        {!equalOnly && isEnabled('advancedSplits') ? (
           <Chip label={tr("By item")} selected={!!items} onPress={pickItems} testID="split-items" />
         ) : null}
       </ChipRow>

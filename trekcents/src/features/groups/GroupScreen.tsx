@@ -14,7 +14,7 @@ import { groupStatus, StatusBadge } from '../../components/StatusBadge';
 import { Icon } from '../../components/Icon';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { Body, Button, Heading, IconButton, Notice } from '../../components/ui';
-import type { ExpenseView } from '../../data/repo';
+import type { ExpenseView, RecurringView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
 import { GUTTER, TOUCH, type as fontSize, leading, space, useTheme, weight } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
@@ -31,7 +31,7 @@ import { isSettlement } from '../../domain/settle';
 import { formatMoney } from '../../i18n/money';
 import type { TransferRow } from '../dashboard/dashboardModel';
 import type { EntryContext } from '../expenses/entryForm';
-import { plural } from '../format';
+import { dateLabel, plural } from '../format';
 import type { ParticipantDoc } from '../../domain/schema';
 import { AddPersonSheet } from './AddPersonSheet';
 import { InviteSheet } from './InviteSheet';
@@ -42,6 +42,11 @@ import { RemoveFromPhone } from './RemoveFromPhone';
 import { RequestsSheet, useRequests } from './RequestsSheet';
 import { TransferOwnerSheet } from './TransferOwnerSheet';
 import { ShareEarlierSheet } from './ShareEarlierSheet';
+import { isEnabled } from '../../config/features';
+import { occurrenceExpenseId } from '../../domain/recurrence';
+import { RecurringSheet } from '../recurring/RecurringSheet';
+import { TemplateSheet } from '../recurring/TemplateSheet';
+import { entryFromTemplate } from '../recurring/recurringModel';
 
 export function goHome() {
   if (router.canGoBack()) router.back();
@@ -57,8 +62,12 @@ export function GroupScreen({ groupId }: { groupId: string }) {
     return () => focusGroup(null);
   }, [focusGroup, groupId]);
   const sample = isSample(groupId);
+  const recurringOn = isEnabled('recurringExpenses');
   const insets = useSafeAreaInsets();
-  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner'>('none');
+  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'recurring'>('none');
+  // Recurring expenses (roadmap G4): the template being edited (doc null = new) and the occurrence being added.
+  const [template, setTemplate] = useState<{ view: RecurringView | null } | null>(null);
+  const [occurrence, setOccurrence] = useState<{ view: RecurringView; date: string } | null>(null);
   const [membership, setMembership] = useState<MembershipTarget | null>(null);
   const [optionBusy, setOptionBusy] = useState(false);
   const [openExpense, setOpenExpense] = useState<string | null>(null);
@@ -86,6 +95,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
       const people = await a.repo.listParticipants(uid, groupId);
       const operations = await a.repo.listOperations(uid);
       const whoDismissed = await a.groups.whoAskDismissed(uid, groupId);
+      const recurring = recurringOn && !sample ? await a.repo.listRecurring(uid, groupId) : [];
       let dashboard = null;
       let needsUpdate = false;
       try {
@@ -96,7 +106,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         // newer app is never guessed at either.
         needsUpdate = e instanceof AllocationFailure && e.detail.code === 'UNSUPPORTED_SHAPE';
       }
-      return { detail, expenses, lastPayer, dashboard, needsUpdate, people, categoryContext, categorySettings, pendingChanges, operations, whoDismissed };
+      return { detail, expenses, lastPayer, dashboard, needsUpdate, people, categoryContext, categorySettings, pendingChanges, operations, whoDismissed, recurring };
     },
     [groupId],
   );
@@ -157,6 +167,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const liveExpenses = expenses.filter((v) => !v.deleted).map((v) => v.expense);
   // Shared in the cloud (not the sample, not a phone-only trip): it has members to account to.
   const shared = !sample && app.cloudConfigured && g.createdByUid !== LOCAL_UID;
+  const dueCount = d.recurring.reduce((n, v) => n + v.due.length, 0);
   const askWho = shared && !detail.revoked && !!app.uid && !d.whoDismissed
     && !detail.participants.some((p) => p.claimedByUid === app.uid);
 
@@ -261,6 +272,13 @@ export function GroupScreen({ groupId }: { groupId: string }) {
           </Notice>
         ) : null}
 
+        {dueCount && !readOnly ? (
+          <Notice tone="info">
+            <Body small>{plural(dueCount, 'recurring expense due', 'recurring expenses due')}</Body>
+            <Button title={tr("Review")} tone="secondary" size="sm" onPress={() => setSheet('recurring')} testID="recurring-due" />
+          </Notice>
+        ) : null}
+
         {askWho ? <WhoAreYou groupId={groupId} people={detail.participants} canAddPerson={!readOnly} /> : null}
 
         {detail.revoked ? (
@@ -352,6 +370,9 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         ) : null}
         <Button title={tr("Share and export")} icon="share" tone="secondary" testID="export-open" onPress={() => setSheet('export')} />
         <Button title={tr("Manage categories")} icon="tag" tone="secondary" testID="manage-categories-open" onPress={() => setSheet('categories')} />
+        {recurringOn && !sample ? (
+          <Button title={tr("Recurring expenses")} icon="sync" tone="secondary" testID="recurring-open" onPress={() => setSheet('recurring')} />
+        ) : null}
         {shared && !detail.revoked ? (
           <>
             <Button title={requests.pending ? tr("Requests ({0})", [requests.pending]) : tr("Requests")} icon="clock" tone="secondary" testID="requests-open" onPress={() => setSheet('requests')} />
@@ -397,6 +418,44 @@ export function GroupScreen({ groupId }: { groupId: string }) {
           expenses={expenses}
           canRestore={!readOnly}
           onClose={() => setSheet('none')}
+        />
+      ) : null}
+      {recurringOn && !sample ? (
+        <RecurringSheet
+          visible={sheet === 'recurring'}
+          groupId={groupId}
+          views={d.recurring}
+          today={today}
+          readOnly={readOnly}
+          onAdd={(view, date) => { setSheet('none'); setOccurrence({ view, date }); }}
+          onEdit={(view) => { setSheet('none'); setTemplate({ view }); }}
+          onClose={() => setSheet('none')}
+        />
+      ) : null}
+      {template && !readOnly ? (
+        <TemplateSheet
+          ctx={ctx}
+          payers={active}
+          today={today}
+          initialPayerId={initialPayer}
+          template={template.view?.doc ?? null}
+          onClose={() => { setTemplate(null); setSheet('recurring'); }}
+          onSaved={(message) => { setTemplate(null); setSheet('recurring'); setNotice(message); }}
+        />
+      ) : null}
+      {occurrence && !readOnly ? (
+        <EntryCard
+          key={`${occurrence.view.doc.recurringId}-${occurrence.date}`}
+          ctx={ctx}
+          payers={active}
+          expenses={expenses}
+          today={today}
+          initialPayerId={occurrence.view.doc.payerParticipantId}
+          initialState={entryFromTemplate(occurrence.view.doc, occurrence.date, g.groupCurrencyCode)}
+          expenseId={occurrenceExpenseId(occurrence.view.doc.recurringId, occurrence.date)}
+          title={tr("Add {0} for {1}", [occurrence.view.doc.description, dateLabel(occurrence.date)])}
+          onClose={() => setOccurrence(null)}
+          onSaved={() => { setNotice(rememberMessage("Added “{0}” for {1}.", [occurrence.view.doc.description, dateLabel(occurrence.date)])); setOccurrence(null); }}
         />
       ) : null}
       <InviteSheet visible={sheet === 'invite'} groupId={groupId} groupName={g.name} onClose={() => setSheet('none')} />

@@ -83,10 +83,12 @@ export const ExpenseForm = forwardRef<
     onPickCurrency: () => void;
     onChangeSplit: () => void;
     onSeveralPayers: () => void;
-    photo: { attached: boolean; onAdd: () => void; onRemove: () => void };
+    photo?: { attached: boolean; onAdd: () => void; onRemove: () => void };
+    // Recurring template editor: one payer, an equal split, the group currency, no photo; the date is the first one.
+    equalOnly?: boolean;
     testID?: string;
   }
->(function ExpenseForm({ state, onChange, errors, ctx, payers, today, quickPicks, onChangeCategory, onPickCurrency, onChangeSplit, onSeveralPayers, photo, testID = 'entry' }, ref) {
+>(function ExpenseForm({ state, onChange, errors, ctx, payers, today, quickPicks, onChangeCategory, onPickCurrency, onChangeSplit, onSeveralPayers, photo, equalOnly = false, testID = 'entry' }, ref) {
   const t = useTheme();
   const amountRef = useRef<TextInput>(null);
   const descriptionRef = useRef<TextInput>(null);
@@ -118,7 +120,7 @@ export const ExpenseForm = forwardRef<
   const preview = conversionPreview(state, ctx);
   const payerErr = errorOf('payer');
   // Several payers is behind advancedSplits; an expense already saved that way stays editable.
-  const several = isEnabled('advancedSplits') || state.payerTexts !== null;
+  const several = !equalOnly && (isEnabled('advancedSplits') || state.payerTexts !== null);
   const payments = state.payerTexts
     ? summarizeShares('EXACT', state.payerTexts, null, paid).shares.map((x) => ({ participantId: x.participantId, amountMinor: Number(x.value) }))
     : null;
@@ -139,7 +141,7 @@ export const ExpenseForm = forwardRef<
         testID={`${testID}-amount`}
         style={{ fontSize: fontSize.heading, fontWeight: '700' }}
       />
-      {paid === ctx.currencyCode ? (
+      {paid === ctx.currencyCode ? equalOnly ? null : (
         <Pressable
           accessibilityRole="button"
           onPress={onPickCurrency}
@@ -239,7 +241,7 @@ export const ExpenseForm = forwardRef<
 
       <View style={{ gap: 6 }}>
         <View ref={dateRef} accessible accessibilityLabel={tr("Date, {0}", [dayLabel(state.expenseDate, today)])} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
-          <Text style={[label, { flexGrow: 1 }]}>{tr("Date")}</Text>
+          <Text style={[label, { flexGrow: 1 }]}>{equalOnly ? tr("First date") : tr("Date")}</Text>
           <StepButton label={tr("Previous day")} icon="chevronLeft" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, -1) })} testID={`${testID}-date-prev`} />
           <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', minWidth: 96, textAlign: 'center' }} testID={`${testID}-date`}>
             {dayLabel(state.expenseDate, today)}
@@ -259,7 +261,7 @@ export const ExpenseForm = forwardRef<
         ) : null}
       </View>
 
-      {photo.attached ? (
+      {!photo ? null : photo.attached ? (
         <Row label={tr("Bill photo")} value={tr("Attached")} action={tr("Remove")} onPress={photo.onRemove} testID={`${testID}-photo-remove`} />
       ) : (
         <Chip label={tr("📷 Add a bill photo")} onPress={photo.onAdd} testID={`${testID}-photo`} />

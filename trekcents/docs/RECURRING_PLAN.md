@@ -17,7 +17,7 @@
 - No notifications in V1; a "due" banner on the group screen.
 
 ## Steps
-G1 pure `src/domain/recurrence.ts` (done) → G2 Worker + shared commands (done) → G3 phone SQLite v8 + sync (done) → G4 phone UI →
+G1 pure `src/domain/recurrence.ts` (done) → G2 Worker + shared commands (done) → G3 phone SQLite v8 + sync (done) → G4 phone UI (done) →
 G5 web.
 
 ## File map (modelled on `category`)
