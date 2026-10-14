@@ -123,5 +123,7 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return 'People or costs this affects changed after it was proposed. Ask again.';
     case 'NOT_ELIGIBLE':
       return "You can't do that right now.";
+    case 'NO_RECIPIENT':
+      return "That person isn't using MoniSplit on their own phone, so there is nobody to notify. Use Remind to share a message instead.";
   }
 }

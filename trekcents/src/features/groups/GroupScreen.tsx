@@ -12,6 +12,7 @@ import { ActivityIndicator, Pressable, ScrollView, Share, Text, View } from 'rea
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { groupStatus, StatusBadge } from '../../components/StatusBadge';
 import { Icon } from '../../components/Icon';
+import { cloudErrorMessage } from '../../data/session';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { Body, Button, Heading, IconButton, Notice } from '../../components/ui';
 import type { ExpenseView, RecurringView } from '../../data/repo';
@@ -44,6 +45,7 @@ import { TransferOwnerSheet } from './TransferOwnerSheet';
 import { ShareEarlierSheet } from './ShareEarlierSheet';
 import { isEnabled } from '../../config/features';
 import { occurrenceExpenseId } from '../../domain/recurrence';
+import type { SettlementRequestView } from '../../domain/settlementRequestCommands';
 import { RecurringSheet } from '../recurring/RecurringSheet';
 import { TemplateSheet } from '../recurring/TemplateSheet';
 import { entryFromTemplate } from '../recurring/recurringModel';
@@ -63,6 +65,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   }, [focusGroup, groupId]);
   const sample = isSample(groupId);
   const recurringOn = isEnabled('recurringExpenses');
+  const settlementOn = isEnabled('settlementRequests') && !isSample(groupId);
   const insets = useSafeAreaInsets();
   const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'recurring'>('none');
   // Recurring expenses (roadmap G4): the template being edited (doc null = new) and the occurrence being added.
@@ -79,7 +82,18 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const [repay, setRepay] = useState<TransferRow | null>(null);
   const [repayBusy, setRepayBusy] = useState(false);
   const [repayError, setRepayError] = useState<string | null>(null);
+  // Incoming settlement requests for this group (settlementRequests). Informational: acting only opens the repayment confirmation.
+  const [incoming, setIncoming] = useState<SettlementRequestView[]>([]);
+  const requestOps = React.useRef(new Map<string, string>());
   const [undoable, setUndoable] = useState<{ expenseId: string } | null>(null);
+
+  const { actions: cloudActions, uid: myUid } = app;
+  const reloadRequests = React.useCallback(async () => {
+    if (!settlementOn || !myUid) return;
+    const r = await cloudActions.listSettlementRequests();
+    if (r.ok) setIncoming(r.value.incoming.filter((x) => x.groupId === groupId));
+  }, [settlementOn, myUid, cloudActions, groupId]);
+  useEffect(() => { void reloadRequests(); }, [reloadRequests]);
 
   const data = useLive(
     async (a) => {
@@ -170,6 +184,23 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const dueCount = d.recurring.reduce((n, v) => n + v.due.length, 0);
   const askWho = shared && !detail.revoked && !!app.uid && !d.whoDismissed
     && !detail.participants.some((p) => p.claimedByUid === app.uid);
+
+  // Sends the request through the server; a retry of the same suggestion reuses its operation id, so it is one request.
+  async function sendRequest(x: TransferRow) {
+    const key = `${x.fromId}|${x.toId}|${x.amountMinor}`;
+    const operationId = requestOps.current.get(key) ?? app.deps.uuid();
+    requestOps.current.set(key, operationId);
+    const r = await app.actions.sendSettlementRequest(
+      { groupId, fromParticipantId: x.fromId, toParticipantId: x.toId, amountMinor: x.amountMinor, currencyCode: g.groupCurrencyCode }, operationId);
+    setNotice(r.ok
+      ? rememberMessage("Request sent to {0}. It is only a reminder: balances change when a payment is recorded.", [x.from])
+      : rememberMessage("Couldn't send the request to {0}. {1}", [x.from, cloudErrorMessage(r.code)]));
+  }
+
+  async function dismissRequest(id: string) {
+    const r = await app.actions.dismissSettlementRequest(groupId, id);
+    if (r.ok) setIncoming((list) => list.filter((x) => x.requestId !== id));
+  }
 
   async function recordRepayment() {
     if (!repay || !app.uid) return;
@@ -289,6 +320,27 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         ) : null}
         {detail.role === 'viewer' && !detail.revoked ? <Notice tone="info">{tr("You can view this group. Ask the organizer for an editor invite to add expenses.")}</Notice> : null}
 
+        {incoming.length > 0 && !detail.revoked ? incoming.map((rq) => {
+          const toName = detail.participants.find((p) => p.participantId === rq.toParticipantId)?.displayName ?? '';
+          const fromName = detail.participants.find((p) => p.participantId === rq.fromParticipantId)?.displayName ?? '';
+          const amount = formatMoney(rq.amountMinor, rq.currencyCode);
+          return (
+            <Notice key={rq.requestId} tone="info">
+              <Body small>{tr("{0} asked for {1}. This is only a request: nothing changes until a payment is recorded.", [toName, amount])}</Body>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {!readOnly && rq.currencyCode === g.groupCurrencyCode ? (
+                  <Button
+                    title={tr("Record payment")} tone="secondary" size="sm"
+                    onPress={() => setRepay({ fromId: rq.fromParticipantId, toId: rq.toParticipantId, from: fromName, to: toName, amountMinor: rq.amountMinor })}
+                    testID={`request-act-${rq.requestId}`}
+                  />
+                ) : null}
+                <Button title={tr("Dismiss")} tone="quiet" size="sm" onPress={() => void dismissRequest(rq.requestId)} testID={`request-dismiss-${rq.requestId}`} />
+              </View>
+            </Notice>
+          );
+        }) : null}
+
         {dashboard ? (
           <Dashboard
             model={buildDashboard(dashboard.summary, detail.participants, g.accountingStartDate, new Map(d.categoryContext.categories.map((c) => [c.categoryId, c.label])), d.expenses.filter((v) => !v.deleted).map((v) => v.expense))}
@@ -296,6 +348,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
             today={today}
             pendingCount={dashboard.pendingCount}
             onMarkPaid={readOnly || sample ? undefined : setRepay}
+            onRequest={settlementOn && !readOnly ? sendRequest : undefined}
             onRemind={sample ? undefined : (x) => void Share.share({ message: reminderMessage(x, formatMoney(x.amountMinor, g.groupCurrencyCode), g.name) }).catch(() => undefined)}
             myParticipantId={detail.participants.find((p) => p.claimedByUid === app.uid)?.participantId ?? null}
             onShareEarlier={

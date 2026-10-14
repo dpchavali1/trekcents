@@ -30,6 +30,7 @@ const CODES = [
   'REQUEST_CLOSED', // the change request was already approved, rejected, cancelled or expired
   'REQUEST_STALE', // what an approval request affects changed since it was proposed; ask again
   'NOT_ELIGIBLE', // not allowed to answer or start this request
+  'NO_RECIPIENT', // settlement request: that person is not using MoniSplit on their own phone, so there is nobody to notify
 ] as const;
 
 export type CommandErrorCode = (typeof CODES)[number];

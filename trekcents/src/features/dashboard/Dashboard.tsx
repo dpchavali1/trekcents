@@ -19,6 +19,7 @@ export function Dashboard({
   onShareEarlier,
   onMarkPaid,
   onRemind,
+  onRequest,
   myParticipantId,
 }: {
   model: Model;
@@ -32,6 +33,8 @@ export function Dashboard({
   onMarkPaid?: (transfer: TransferRow) => void;
   // Opens the share sheet with a reminder; not offered on the user's own debts.
   onRemind?: (transfer: TransferRow) => void;
+  // settlementRequests: asks the person in the app (informational; only a recorded payment changes balances). Offered only on money owed to me.
+  onRequest?: (transfer: TransferRow) => void;
   myParticipantId?: string | null;
 }) {
   const t = useTheme();
@@ -73,13 +76,20 @@ export function Dashboard({
                 <Body style={{ flexShrink: 1 }}>{tr("{0} pays {1}", [transfer.from, transfer.to])}</Body>
                 <Body style={{ fontWeight: '700' }}>{money(transfer.amountMinor)}</Body>
               </View>
-              {onMarkPaid || (onRemind && transfer.fromId !== myParticipantId) ? (
+              {onMarkPaid || (onRemind && transfer.fromId !== myParticipantId) || (onRequest && transfer.toId === myParticipantId) ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   {onMarkPaid ? (
                     <Button
                       title={tr("Mark as paid")} tone="secondary" size="sm" onPress={() => onMarkPaid(transfer)}
                       accessibilityLabel={tr("Mark as paid: {0} pays {1} {2}", [transfer.from, transfer.to, money(transfer.amountMinor)])}
                       testID={`mark-paid-${transfer.fromId}-${transfer.toId}`}
+                    />
+                  ) : null}
+                  {onRequest && transfer.toId === myParticipantId ? (
+                    <Button
+                      title={tr("Request in app")} tone="secondary" size="sm" onPress={() => onRequest(transfer)}
+                      accessibilityLabel={tr("Send {0} a settlement request in the app", [transfer.from])}
+                      testID={`request-${transfer.fromId}-${transfer.toId}`}
                     />
                   ) : null}
                   {onRemind && transfer.fromId !== myParticipantId ? (
