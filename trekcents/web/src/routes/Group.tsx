@@ -22,6 +22,8 @@ import { Members } from './Members';
 import { ExportPanel } from './ExportPanel';
 import { PhotoViewer, ReceiptStatus } from '../receipts/ReceiptStatus';
 import { t, useLanguage } from '../i18n';
+import { isEnabled } from '../../../src/config/features';
+import { SplitwiseImportPanel } from './SplitwiseImportPanel';
 
 const POLL_MS = 5_000;
 const MAX_BACKOFF_MS = 60_000;
@@ -331,6 +333,14 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         </div>
         {viewing && <PhotoViewer key={viewing.receiptId} groupId={groupId} expense={viewing} onClose={() => setViewing(null)} />}
         <ExportPanel snap={snap} refresh={sync} />
+        {canWrite && isEnabled('splitwiseImport') && isEnabled('advancedSplits') ? (
+          <SplitwiseImportPanel
+            groupId={groupId}
+            currencyCode={g.groupCurrencyCode}
+            participants={snap.participants}
+            onImported={() => { setNotice(t('Imported Splitwise expenses.')); void store.sync().catch(() => undefined); }}
+          />
+        ) : null}
         <p aria-live="polite">{t('{0} expenses', [rows.length])}</p>
         {rows.length > 0 && (
           // Only the rows in view are mounted; the spacer keeps the scroll height of the full list.
