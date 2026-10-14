@@ -18,8 +18,14 @@ for a in "$@"; do
 done
 
 case "$ENV_NAME" in
-  staging)    URL="https://staging.monisplit.com"; DB="trekcents-staging"; WRANGLER_ENV=(--env staging) ;;
-  production) URL="https://monisplit.com";         DB="trekcents";         WRANGLER_ENV=(--env "") ;;   # explicit top-level env silences wrangler's "multiple environments" warning
+  staging)
+    URL="https://staging.monisplit.com"; DB="trekcents-staging"; WRANGLER_ENV=(--env staging)
+    # Staging intentionally exercises the schema-changing high-value features. A caller can override this list.
+    export EXPO_PUBLIC_FEATURES="${EXPO_PUBLIC_FEATURES:-advancedSplits,multiplePayers,receiptItemization,recurringExpenses,splitwiseImport}"
+    ;;
+  production)
+    URL="https://monisplit.com"; DB="trekcents"; WRANGLER_ENV=(--env "")  # explicit top-level env silences wrangler's warning
+    ;;
   *) echo "usage: scripts/deploy.sh staging|production [--skip-checks] [--yes]" >&2; exit 2 ;;
 esac
 
