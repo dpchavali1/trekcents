@@ -1,3 +1,12 @@
+# MoniSplit Android: first Play bundle (AAB) and tester APK — October 13, 2026
+
+Both built from `e563c71` (`main`), version 1.0.0, versionCode 1, `EXPO_PUBLIC_API_URL=https://monisplit.com` (in the bundle; no staging string).
+
+- **Upload key created:** `~/keys/monisplit-upload.jks`, alias `monisplit-upload`, RSA 2048, valid 10,000 days, certificate SHA-256 `54:6A:CF:AB:0E:7B:E1:7D:27:B2:E9:EB:0E:30:00:FE:0F:E4:38:CA:15:7F:B2:35:B6:3D:79:27:70:06:D0:B9`. Its random password is only in `~/.gradle/gradle.properties` (mode 600). **Back up the .jks and that password to a password manager**; neither is in the repo.
+- **AAB:** `scripts/build-android.sh aab`, 3 min. Signed with the upload key (checked with `keytool -printcert`). SHA-256 `be045fa3b4e8b2299a5a33d52db7d7e98476dcc6f70e3b7e1ad408020b6c1ac7`, 61 MB. Copied to `dist/MoniSplit-1.0.0-vc1.aab` (git-ignored). Not uploaded to Play yet.
+- **Tester APK, debug key on purpose:** the phone's existing install is debug-signed, and an upload-signed APK cannot update it without an uninstall that would wipe its data and anonymous identity. `build-android.sh apk` now picks the upload key, so this one was built with `cd android && ANDROID_HOME=$HOME/Library/Android/sdk EXPO_PUBLIC_API_URL=https://monisplit.com ./gradlew :app:assembleRelease -PMONISPLIT_UPLOAD_STORE_FILE= --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -x lint -x test` (the empty property falls back to the debug key). SHA-256 `22e2c487d63bfd9b47a451b7171051551322163e603e1c5be00c46d9c064b0eb`, 88 MB. Installed with `adb install -r` on R3GL70JYLRW and launched: the process is running, and logcat shows no fatal exception or `prepareAsync` error. The screen was off, so nothing was checked visually.
+- Phones that install from Play get the Play-signed app, which cannot update a sideloaded debug build (and the reverse). Testers moving to the Play closed test must uninstall the sideloaded app first, so link the account to a web sign-in before that.
+
 # MoniSplit iOS Simulator build — October 13, 2026 (invite-link fix, Maestro smoke test)
 
 Built from `23a23fa` plus this commit's `AppDelegate.swift` change, with `scripts/build-ios.sh simulator` on Xcode 27.0 (27A266a), iPhone 18 Pro simulator, iOS 27.0. The first build failed: the codegen output in `ios/build/generated` lacked `rngesturehandler_codegen`. `pod install` regenerated it; `Podfile.lock` did not change. A clean Release build takes about 5.5 minutes.
