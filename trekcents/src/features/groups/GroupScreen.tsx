@@ -258,7 +258,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
 
         {dashboard ? (
           <Dashboard
-            model={buildDashboard(dashboard.summary, detail.participants, g.accountingStartDate, new Map(d.categoryContext.categories.map((c) => [c.categoryId, c.label])))}
+            model={buildDashboard(dashboard.summary, detail.participants, g.accountingStartDate, new Map(d.categoryContext.categories.map((c) => [c.categoryId, c.label])), d.expenses.filter((v) => !v.deleted).map((v) => v.expense))}
             currencyCode={g.groupCurrencyCode}
             today={today}
             pendingCount={dashboard.pendingCount}

@@ -125,6 +125,25 @@ export function Dashboard({
         <Bars rows={model.byDay.map((r) => ({ ...r, label: dayLabel(r.key, today) }))} money={money} empty={tr("Add an expense to see daily spending.")} />
       </Collapsible>
 
+      {model.insights.largest.length ? (
+        <Collapsible title={tr("Highlights")} summary={tr("{0} a day", [money(model.insights.perDayMinor)])} testID="section-insights">
+          <Body>{tr("{0} a day over {1}", [money(model.insights.perDayMinor), plural(model.insights.dayCount, 'day')])}</Body>
+          {model.peopleCount > 1 ? <Body>{tr("{0} per person", [money(model.insights.perPersonMinor)])}</Body> : null}
+          {model.insights.topMerchants.length ? (
+            <>
+              <Heading level={3}>{tr("Most spent at")}</Heading>
+              {model.insights.topMerchants.map((m) => (
+                <Row key={m.key} label={m.label} detail={plural(m.count, 'time')} amount={money(m.minor)} />
+              ))}
+            </>
+          ) : null}
+          <Heading level={3}>{tr("Biggest expenses")}</Heading>
+          {model.insights.largest.map((e) => (
+            <Row key={e.expenseId} label={e.label || tr("No description")} detail={dayLabel(e.date, today)} amount={money(e.minor)} />
+          ))}
+        </Collapsible>
+      ) : null}
+
       {model.lateJoiners.length ? (
         <Collapsible title={tr("People who joined later")} summary={plural(model.lateJoiners.length, 'person', 'people')} testID="section-late">
           {model.lateJoiners.map((p) => (
@@ -138,6 +157,19 @@ export function Dashboard({
         </Collapsible>
       ) : null}
 
+    </View>
+  );
+}
+
+// One insight line read as a single phrase by screen readers.
+function Row({ label, detail, amount }: { label: string; detail: string; amount: string }) {
+  return (
+    <View accessible accessibilityLabel={`${label}, ${detail}, ${amount}`} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+      <View style={{ flexShrink: 1 }}>
+        <Body small>{label}</Body>
+        <Body small muted>{detail}</Body>
+      </View>
+      <Body small style={{ fontWeight: '700' }}>{amount}</Body>
     </View>
   );
 }

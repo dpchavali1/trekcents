@@ -4,6 +4,7 @@ import { tr } from '../../i18n/core';
 // widths for the charts.
 import { BUILT_IN_CATEGORIES } from '../../domain/categories';
 import { compareDates, type LocalDate } from '../../domain/dates';
+import { buildInsights, type InsightExpense, type Insights } from '../../domain/insights';
 import type { ParticipantDoc } from '../../domain/schema';
 import { suggestTransfers, type GroupSummary } from '../../domain/settle';
 
@@ -38,6 +39,7 @@ export interface Dashboard {
   byCategory: BarRow[];
   byDay: BarRow[];
   lateJoiners: { participantId: string; name: string; from: LocalDate }[];
+  insights: Insights;
 }
 
 // Text for a settle-up reminder sent through the share sheet (decision 8).
@@ -45,7 +47,7 @@ export interface Dashboard {
 export const reminderMessage = (transfer: TransferRow, amount: string, groupName: string) =>
   tr("Hi {0}, MoniSplit shows you owe {1} {2} for “{3}”. Once it's paid, it can be marked as paid in the app.", [transfer.from, transfer.to, amount, groupName]);
 
-const categoryLabel =(id: string, custom: ReadonlyMap<string, string>) =>
+const categoryLabel = (id: string, custom: ReadonlyMap<string, string>) =>
   (BUILT_IN_CATEGORIES.find((c) => c.id === id) ? tr(BUILT_IN_CATEGORIES.find((c) => c.id === id)!.label) : custom.get(id) ?? id);
 
 function bars(entries: [string, string, number][]): BarRow[] {
@@ -58,6 +60,7 @@ export function buildDashboard(
   participants: readonly ParticipantDoc[],
   accountingStartDate: LocalDate,
   customCategories: ReadonlyMap<string, string> = new Map(),
+  expenses: readonly InsightExpense[] = [],
 ): Dashboard {
   const name = (id: string) => {
     const p = participants.find((x) => x.participantId === id);
@@ -66,9 +69,10 @@ export function buildDashboard(
   const people = [...summary.people.entries()]
     .map(([participantId, t]) => ({ participantId, name: name(participantId), ...t }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.participantId.localeCompare(b.participantId));
+  const peopleCount = participants.filter((p) => p.isActive && !p.leftDate).length;
   return {
     totalMinor: summary.totalMinor,
-    peopleCount: participants.filter((p) => p.isActive && !p.leftDate).length,
+    peopleCount,
     transfers: suggestTransfers(summary.people).map((t) => ({
       fromId: t.fromParticipantId,
       toId: t.toParticipantId,
@@ -87,5 +91,6 @@ export function buildDashboard(
       .filter((p) => p.joiningPolicy === 'PROSPECTIVE' && compareDates(p.effectiveFromDate, accountingStartDate) > 0)
       .map((p) => ({ participantId: p.participantId, name: p.displayName, from: p.effectiveFromDate }))
       .sort((a, b) => compareDates(a.from, b.from) || a.name.localeCompare(b.name)),
+    insights: buildInsights(expenses, peopleCount),
   };
 }

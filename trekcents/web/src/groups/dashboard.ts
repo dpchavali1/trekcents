@@ -1,5 +1,6 @@
 import { AllocationFailure } from '../../../src/domain/allocate';
 import { BUILT_IN_CATEGORIES } from '../../../src/domain/categories';
+import { buildInsights, type Insights } from '../../../src/domain/insights';
 import { matchesFilters, NO_FILTERS, type ExpenseFilters, type RowFacts } from '../../../src/domain/expenseFilter';
 import { summarize, suggestTransfers, type PersonTotals, type Transfer } from '../../../src/domain/settle';
 import type { ExpenseDoc } from '../../../src/domain/schema';
@@ -13,6 +14,9 @@ export interface Dashboard {
   people: { participantId: string; name: string; totals: PersonTotals }[];
   transfers: Transfer[];
   categories: CategoryTotal[];
+  insights: Insights;
+  /** Active members, for the per-person average. */
+  peopleCount: number;
 }
 
 export const liveExpenses = (s: GroupSnapshot): ExpenseDoc[] => s.expenses.filter((e) => !e.deletedAt);
@@ -21,7 +25,9 @@ export const liveExpenses = (s: GroupSnapshot): ExpenseDoc[] => s.expenses.filte
 export function buildDashboard(s: GroupSnapshot, uid: string): Dashboard | null | 'ERROR' {
   if (!s.group || (s.status !== 'COMPLETE' && s.status !== 'OFFLINE_STALE')) return null;
   try {
-    const sum = summarize(liveExpenses(s), s.participants, s.group.accountingStartDate);
+    const live = liveExpenses(s);
+    const sum = summarize(live, s.participants, s.group.accountingStartDate);
+    const peopleCount = s.participants.filter((p) => p.isActive && !p.leftDate).length;
     const label = new Map<string, string>(BUILT_IN_CATEGORIES.map((c) => [c.id, c.label]));
     for (const c of s.categories) label.set(c.categoryId, c.label);
     const mine = s.participants.find((p) => p.claimedByUid === uid);
@@ -33,6 +39,8 @@ export function buildDashboard(s: GroupSnapshot, uid: string): Dashboard | null 
       transfers: suggestTransfers(sum.people),
       categories: [...sum.byCategoryMinor].map(([categoryId, minor]) => ({ categoryId, minor, label: label.get(categoryId) ?? categoryId }))
         .sort((a, b) => b.minor - a.minor),
+      insights: buildInsights(live, peopleCount),
+      peopleCount,
     };
   } catch (e) {
     if (e instanceof AllocationFailure || e instanceof Error) return 'ERROR';

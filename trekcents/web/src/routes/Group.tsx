@@ -266,6 +266,16 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             <Members groupId={groupId} startDate={g.accountingStartDate} people={snap.participants} uid={uid} canWrite={canWrite} isOwner={role === 'owner'} currency={g.groupCurrencyCode} balances={new Map(dash.people.map((p) => [p.participantId, p.totals.balanceMinor]))} onChanged={() => { void store.sync().catch(() => undefined); void myRole(groupId).then(setRole, () => undefined); }} />
             <h2>{t('By category')}</h2>
             <ul className="list">{dash.categories.map((c) => <li key={c.categoryId}>{c.label}: {money(c.minor)}</li>)}</ul>
+            {dash.insights.largest.length > 0 && <>
+              <h2>{t('Highlights')}</h2>
+              <p>{t('{0} a day over {1}', [money(dash.insights.perDayMinor), t(dash.insights.dayCount === 1 ? '{0} day' : '{0} days', [dash.insights.dayCount])])}{dash.peopleCount > 1 && <><br />{t('{0} per person', [money(dash.insights.perPersonMinor)])}</>}</p>
+              {dash.insights.topMerchants.length > 0 && <>
+                <h3>{t('Most spent at')}</h3>
+                <ul className="list">{dash.insights.topMerchants.map((m) => <li key={m.key}>{m.label} ({t(m.count === 1 ? '{0} time' : '{0} times', [m.count])}): {money(m.minor)}</li>)}</ul>
+              </>}
+              <h3>{t('Biggest expenses')}</h3>
+              <ul className="list">{dash.insights.largest.map((e) => <li key={e.expenseId}>{e.label || t('No description')} ({e.date}): {money(e.minor)}</li>)}</ul>
+            </>}
           </>
         )}
       </section>

@@ -426,8 +426,9 @@ for broad access to personal or financial data.
 | 2026-10-13 | A Merchant → category memory | (none) | Already exists: per-trip `categoryOverride` "remembered choices", synced, used by share. Not rebuilt. |
 | 2026-10-13 | A Search + filters | 4288374 | Amount search; With / When / Show filters on phone and web (`expenseFilter.ts`). Not yet: cross-group search; amount/currency range (amount search covers it). |
 | 2026-10-13 | B Settle-up reminders | (this commit) | "Remind" on each Who pays whom row (phone: `Share.share`; web: `navigator.share`, else clipboard). Hidden on your own debts and in the sample group; viewers can send one. Nothing sent by MoniSplit, no schema change. New hi/te strings need a native-speaker check. |
+| 2026-10-13 | C Group insights | (this commit) | Pure `src/domain/insights.ts` shared by phone and web: "Highlights" with average per day (first to last expense) and per active person, places spent at 2+ times (by `merchantKey`), 5 biggest expenses. Repayments and deleted expenses left out. Not built: weekly totals ("Spending by day" already covers it). Per-person spend already exists as Paid / Share / Balance. New hi/te strings need a native-speaker check. |
 
-**Next: step C (group insights: top merchants, largest expenses, per-person spend).**
+**Next: step D (kill switch through Worker `GET /v1/config`, then the fail-closed reader).**
 
 Still open in Phase 1: increments 1–2 (new provider profiles) need real redacted messages; increment 6 is device QA.
 Blocked on owner decisions 1–9 above before Phase 2+ (0.5b fail-closed reader first if split/payer work is approved).
