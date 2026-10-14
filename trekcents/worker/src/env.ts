@@ -23,5 +23,7 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   // Comma list of client features to switch off remotely (served by GET /v1/config).
   FEATURES_OFF?: string;
+  // Comma list of features whose new data shapes this Worker stores (off unless listed; FEATURES_OFF still wins).
+  FEATURES_ON?: string;
 }
 export const jwtSecrets = (env: Env) => [env.JWT_SECRET, ...(env.JWT_SECRET_PREVIOUS ? [env.JWT_SECRET_PREVIOUS] : [])];

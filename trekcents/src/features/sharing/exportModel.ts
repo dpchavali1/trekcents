@@ -1,6 +1,6 @@
 import { formatMoneyCode } from '../../i18n/money';
 import { SETTLEMENT_CATEGORY } from '../../domain/categories';
-import { AllocationFailure, splitParticipantIds } from '../../domain/allocate';
+import { allocate, AllocationFailure, isShareMode, splitParticipantIds } from '../../domain/allocate';
 import { minorToDecimalString } from '../../domain/money';
 import { summarize, suggestTransfers } from '../../domain/settle';
 import type { GroupDoc, ParticipantDoc } from '../../domain/schema';
@@ -46,7 +46,12 @@ export function exportCsv(s: ExportSnapshot): string {
     const e = v.expense;
     const op = s.operations.filter(o => o.group_id === e.groupId && o.entity_type === 'expense' && o.entity_id === e.expenseId).at(-1);
     let split: string[];
-    try { split = splitParticipantIds(e, participants, g.accountingStartDate).map(name); }
+    try {
+      // Unequal splits list each person's share in the group currency, so the file shows who owes what.
+      split = isShareMode(e.splitMode)
+        ? [...allocate(e, participants, g.accountingStartDate)].map(([id, m]) => `${name(id)}: ${minorToDecimalString(m, g.groupCurrencyCode)}`)
+        : splitParticipantIds(e, participants, g.accountingStartDate).map(name);
+    }
     catch (err) { split = [err instanceof AllocationFailure && err.detail.code === 'UNSUPPORTED_SHAPE' ? 'UNKNOWN — saved by a newer MoniSplit' : 'UNKNOWN — participant data incomplete']; }
     rows.push([g.name, g.groupCurrencyCode, e.expenseId, e.expenseDate, e.description, e.categoryId === SETTLEMENT_CATEGORY ? 'Payment' : s.categories.get(e.categoryId) ?? e.categoryId,
       name(e.payerParticipantId), e.splitMode, JSON.stringify(split), e.originalCurrencyCode,

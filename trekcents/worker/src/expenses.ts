@@ -5,6 +5,7 @@ import {
   checkExpenseInGroup, isBuiltInCategory, parseCreateExpense, parseDeleteExpense, parseUpdateExpense, type ExpenseFields,
 } from '../../src/domain/expenseCommands';
 import type { ExpenseDoc } from '../../src/domain/schema';
+import { isShareMode } from '../../src/domain/allocate';
 import { WRITE, accessGuard, requireAccess } from './access';
 import {
   approvalOn, assertBound, assertNoApprovalNeeded, assertPaymentConfirmed, assertPaymentDeletable, createRequestStmts, expenseBinding, expenseVoters, isRepayment, newExpenseReview, paymentConfirmers,
@@ -12,6 +13,7 @@ import {
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type Finalize, type Versioned,
 } from './command';
+import { serverAccepts } from './config';
 import { participantDoc, type GroupRow, type ParticipantRow } from './docs';
 import type { Env } from './env';
 import { commandError } from './errors';
@@ -55,6 +57,11 @@ async function checkAgainstGroup(db: D1Database, groupId: string, e: ExpenseFiel
     if (r && r.expense_id !== e.expenseId) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid receiptId');
   }
   return group.next_seq;
+}
+
+// Share-mode splits are stored only while the server has advancedSplits on, before any lookup (spec 18, decision 1).
+export function assertShapeAccepted(env: Env, e: ExpenseFields) {
+  if (isShareMode(e.splitMode) && !serverAccepts(env, 'advancedSplits')) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid splitMode');
 }
 
 export function buildDoc(
@@ -127,6 +134,7 @@ async function awaitAgreement(env: Env, kind: 'EXPENSE_CREATE' | 'EXPENSE_RESTOR
 export async function createExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer, approved = false, bound?: string, fin?: Finalize): Promise<Versioned<ExpenseDoc>> {
   const db = env.DB;
   const req = parse(parseCreateExpense, data);
+  assertShapeAccepted(env, req.expense);
   await requireAccess(db, uid, req.groupId, WRITE);
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'createExpense', request: req };
 
@@ -167,6 +175,7 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
 export async function updateExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer, approved = false, bound?: string, fin?: Finalize): Promise<Versioned<ExpenseDoc>> {
   const db = env.DB;
   const req = parse(parseUpdateExpense, data);
+  assertShapeAccepted(env, req.expense);
   await requireAccess(db, uid, req.groupId, WRITE);
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'updateExpense', request: req };
 

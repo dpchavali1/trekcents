@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router';
 import { isEditableShape, isSupportedShape } from '../../../src/domain/allocate';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from '../../../src/domain/categories';
 import { todayIn } from '../../../src/domain/dates';
-import type { DatePeriod, RowFlag } from '../../../src/domain/expenseFilter';
+import { namedInSplit, type DatePeriod, type RowFlag } from '../../../src/domain/expenseFilter';
 import { repaymentFields } from '../../../src/domain/repayment';
 import type { Transfer } from '../../../src/domain/settle';
 import { formatMoney } from '../../../src/domain/money';
@@ -181,7 +181,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
       label: e.categoryId === SETTLEMENT_CATEGORY ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : '',
       today,
       groupCurrencyCode: snap.group?.groupCurrencyCode,
-      involved: e.splitMode === 'EXPLICIT_EQUAL' ? e.explicitParticipantIds ?? [] : undefined,
+      involved: namedInSplit(e),
       hasReceipt: !!e.receiptId,
     }));
   }, [snap, filters, names]);

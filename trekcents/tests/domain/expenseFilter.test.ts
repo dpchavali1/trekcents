@@ -1,4 +1,4 @@
-import { filtersActive, matchesFilters, NO_FILTERS, periodRange } from '../../src/domain/expenseFilter';
+import { filtersActive, matchesFilters, namedInSplit, NO_FILTERS, periodRange } from '../../src/domain/expenseFilter';
 
 const lunch = { description: 'Beach LUNCH', categoryId: 'food', payerParticipantId: 'a' };
 const taxi = { description: 'Taxi', payerParticipantId: 'b' }; // no category means Other
@@ -54,4 +54,10 @@ describe('richer filters', () => {
     expect(matchesFilters(coffee, { ...NO_FILTERS, flag: 'unsynced' }, facts)).toBe(true);
     expect(filtersActive({ ...NO_FILTERS, period: 'last7' })).toBe(true);
   });
+});
+
+test('namedInSplit: the people a split names; an everyone-split names nobody in particular', () => {
+  expect(namedInSplit({ splitMode: 'AUTO_ELIGIBLE' })).toBeUndefined();
+  expect(namedInSplit({ splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['a', 'c'] })).toEqual(['a', 'c']);
+  expect(namedInSplit({ splitMode: 'WEIGHTED', splitShares: [{ participantId: 'b', value: 2 }] })).toEqual(['b']);
 });

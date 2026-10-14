@@ -1,3 +1,4 @@
+import { isShareMode } from '../../../src/domain/allocate';
 import { EXPENSE_FIELDS } from '../../../src/domain/expenseCommands';
 import type { ExpenseInput } from '../../../src/data/repo';
 import { call } from '../auth/api';
@@ -9,6 +10,7 @@ export function fields(e: Record<string, unknown>) {
   for (const k of EXPENSE_FIELDS) {
     if (e[k] === undefined) continue;
     if (k === 'explicitParticipantIds' && e.splitMode !== 'EXPLICIT_EQUAL') continue;
+    if (k === 'splitShares' && !isShareMode(String(e.splitMode))) continue;
     out[k] = e[k];
   }
   return out;

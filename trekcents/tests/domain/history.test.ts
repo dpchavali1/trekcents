@@ -14,6 +14,12 @@ describe('diffExpense', () => {
     expect(diffExpense(base, after).map((c) => c.field)).toEqual(['description', 'date', 'category', 'split', 'photo']);
   });
 
+  test('changed shares are a split change, even with the same mode', () => {
+    const exact = { ...base, splitMode: 'EXACT' as const, splitShares: [{ participantId: 'a', value: 100 }] };
+    expect(diffExpense(exact, { ...exact, splitShares: [{ participantId: 'a', value: 40 }, { participantId: 'b', value: 60 }] }).map((c) => c.field)).toEqual(['split']);
+    expect(diffExpense(exact, { ...exact })).toEqual([]);
+  });
+
   test('an amount entered in another currency counts even when the converted total is the same', () => {
     expect(diffExpense(base, { ...base, originalCurrencyCode: 'USD', originalAmountMinor: 1 }).map((c) => c.field)).toEqual(['amount']);
   });

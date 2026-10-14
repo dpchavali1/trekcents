@@ -12,7 +12,7 @@ import { TOUCH, type as fontSize, useTheme } from '../../theme';
 import { dayLabel } from '../format';
 import { isEdited } from '../../domain/history';
 import { isSettlement } from '../../domain/settle';
-import { filtersActive, matchesFilters, NO_FILTERS, type DatePeriod, type RowFlag } from '../../domain/expenseFilter';
+import { filtersActive, matchesFilters, namedInSplit, NO_FILTERS, type DatePeriod, type RowFlag } from '../../domain/expenseFilter';
 import { categoryLabel } from './ExpenseForm';
 import type { Category } from '../../domain/categories';
 import { whoName } from '../history/historyModel';
@@ -54,8 +54,7 @@ export function ExpenseList({
           label: label(v.expense),
           today,
           groupCurrencyCode: currencyCode,
-          // An everyone-split includes all members, so it is never excluded by "With".
-          involved: v.expense.splitMode === 'EXPLICIT_EQUAL' ? v.expense.explicitParticipantIds ?? [] : undefined,
+          involved: namedInSplit(v.expense),
           hasReceipt: !!v.receipt,
           unsynced: v.status !== 'SYNCED',
         }),

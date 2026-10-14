@@ -1,9 +1,10 @@
-// Step E1: balances read EXACT / PERCENT / WEIGHTED splits (docs/HIGH_VALUE_FEATURES_PHASE0.md F4). Nothing writes them yet.
+// Steps E1/E2: balances read EXACT / PERCENT / WEIGHTED splits (docs/HIGH_VALUE_FEATURES_PHASE0.md F4). Nothing writes them yet.
 import {
   allocate, AllocationFailure, isEditableShape, isSupportedShape, splitParticipantIds, type Expense, type SplitShare,
 } from '../../src/domain/allocate';
 import { SETTLEMENT_CATEGORY } from '../../src/domain/categories';
 import { summarize } from '../../src/domain/settle';
+import { exportCsv } from '../../src/features/sharing/exportModel';
 import { day, expense, person, START } from './fixtures';
 
 const people = [person('a'), person('b'), person('c'), person('d')];
@@ -136,5 +137,17 @@ describe('shape checks', () => {
   test('a repayment stays a one-person equal split', () => {
     const repay = split('EXACT', 100, [{ participantId: 'b', value: 100 }], { categoryId: SETTLEMENT_CATEGORY });
     expect(() => summarize([repay], people, START)).toThrow('must go to one person');
+  });
+});
+
+describe('CSV export', () => {
+  test('a share split lists each person with their share in the group currency', () => {
+    const e = { ...split('PERCENT', 1000, [{ participantId: 'a', value: '30' }, { participantId: 'b', value: '70' }]),
+      groupId: 'g', description: 'Hotel', categoryId: 'stay', originalCurrencyCode: 'INR', rateToGroupCurrency: '1', originalAmountMinor: 1000 };
+    const csv = exportCsv({
+      detail: { group: { name: 'Goa', groupCurrencyCode: 'INR', accountingStartDate: START } as never, participants: people as never },
+      expenses: [{ expense: e, deleted: false, status: 'SYNCED', receipt: null }], categories: new Map(), operations: [], asOf: 0, sample: false,
+    });
+    expect(csv).toContain('"PERCENT","[""A: 3.00"",""B: 7.00""]"');
   });
 });

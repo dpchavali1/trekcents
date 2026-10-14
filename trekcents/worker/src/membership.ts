@@ -23,7 +23,7 @@ import { accessDoc, participantDoc, type AccessRow, type GroupRow, type Particip
 import type { Env } from './env';
 import { commandError } from './errors';
 import { addParticipant, previewParticipantChange, updateParticipant } from './groups';
-import { buildDoc, createExpense, deleteExpense, insertExpenseStmt, restoreExpense, snapshot, updateExpense } from './expenses';
+import { assertShapeAccepted, buildDoc, createExpense, deleteExpense, insertExpenseStmt, restoreExpense, snapshot, updateExpense } from './expenses';
 import { errorName, log } from './log';
 import { sendPush, uidTokens } from './push';
 
@@ -654,6 +654,7 @@ export async function setApprovalRequired(env: Env, uid: string, data: unknown, 
 export async function requestExpenseChange(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer) {
   const db = env.DB;
   const req = parse(parseRequestExpenseChange, data);
+  if (req.expense) assertShapeAccepted(env, req.expense);
   await requireAccess(db, uid, req.groupId, ['owner', 'editor']);
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'requestExpenseChange', request: req };
   const stored = await withRetry(async () => {

@@ -20,6 +20,13 @@ const op = (more: Partial<OutboundOp> = {}): OutboundOp => ({
 const callableError = (code: string, extra: Record<string, unknown> = {}) =>
   Object.assign(new Error(code), { code: 'functions/x', details: { code, ...extra } });
 
+test('splitShares go out only with a share mode', () => {
+  const shares = [{ participantId: 'a', value: 1000 }];
+  const send = (more: object) => (expenseRequest(op({ payload: { ...expenseInput('e1', 1000), ...more } })) as { data: { expense: object } }).data.expense;
+  expect(send({ splitMode: 'EXACT', splitShares: shares })).toMatchObject({ splitMode: 'EXACT', splitShares: shares });
+  expect(send({ splitShares: shares })).not.toHaveProperty('splitShares'); // AUTO split
+});
+
 test('requests carry only contract fields; delete and update carry the expected revision', () => {
   const rehydrated = { ...expenseInput('e1', 1000), revision: 4, createdAt: 1, explicitParticipantIds: ['a'] };
   const create = expenseRequest(op({ payload: rehydrated })) as { name: string; data: { expense: object } };

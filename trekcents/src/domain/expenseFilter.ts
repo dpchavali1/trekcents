@@ -2,6 +2,7 @@
 // "any". Text searches the description (or, for a repayment, the people's names) and, when it is a number, the
 // amount: "42" finds 42.00 and 42.18, "42.1" finds 42.10. All in memory: a group's expenses are already loaded for
 // its balances, so this needs no extra query or index.
+import { isShareMode, type SplitShare } from './allocate';
 import { currencyExponent } from './currencies';
 import type { LocalDate } from './dates';
 
@@ -20,6 +21,11 @@ export const NO_FILTERS: ExpenseFilters = { text: '', categoryId: '', payerId: '
 
 export const filtersActive = (f: ExpenseFilters) =>
   !!(f.text.trim() || f.categoryId || f.payerId || f.involvesId || f.period || f.flag);
+
+// Who a split names, for RowFacts.involved. An everyone-split includes all members (undefined: never excluded by "With").
+export const namedInSplit = (e: { splitMode: string; explicitParticipantIds?: readonly string[]; splitShares?: readonly SplitShare[] | null }) =>
+  e.splitMode === 'EXPLICIT_EQUAL' ? e.explicitParticipantIds ?? []
+    : isShareMode(e.splitMode) ? (e.splitShares ?? []).map((s) => s.participantId) : undefined;
 
 // What the row knows besides the expense itself. Missing facts never exclude a row.
 export interface RowFacts {

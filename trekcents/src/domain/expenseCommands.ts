@@ -2,7 +2,9 @@
 // transport builds these from outbox rows and Cloud Functions re-validate
 // them with the same parsers; checkExpenseInGroup needs the group and its
 // participants, so the server runs it inside the command's transaction.
-import { AllocationFailure, hasLeft, payerError, splitParticipantIds, type Participant, type SplitMode } from './allocate';
+import {
+  AllocationFailure, hasLeft, isShareMode, payerError, splitParticipantIds, type Participant, type SplitMode, type SplitShare,
+} from './allocate';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from './categories';
 import { currencyExponent, isCurrencyCode } from './currencies';
 import type { LocalDate } from './dates';
@@ -30,6 +32,7 @@ export interface ExpenseFields {
   payerParticipantId: string;
   splitMode: SplitMode;
   explicitParticipantIds?: string[]; // EXPLICIT_EQUAL only; deduplicated and sorted
+  splitShares?: SplitShare[]; // EXACT / PERCENT / WEIGHTED only; non-zero, sorted by participant
   originalCurrencyCode: string;
   originalAmountMinor: number;
   originalCurrencyExponent: number;
@@ -43,7 +46,7 @@ export interface ExpenseFields {
 }
 
 export const EXPENSE_FIELDS = [
-  'expenseId', 'description', 'expenseDate', 'payerParticipantId', 'splitMode', 'explicitParticipantIds',
+  'expenseId', 'description', 'expenseDate', 'payerParticipantId', 'splitMode', 'explicitParticipantIds', 'splitShares',
   'originalCurrencyCode', 'originalAmountMinor', 'originalCurrencyExponent', 'rateToGroupCurrency',
   'rateSource', 'rateEnteredAt', 'convertedGroupAmountMinor', 'categoryId', 'categorySource', 'receiptId',
 ] as const satisfies readonly (keyof ExpenseFields)[];
@@ -65,7 +68,10 @@ export interface DeleteExpenseRequest {
   expectedRevision: number;
 }
 
-const SPLIT_MODES: readonly SplitMode[] = ['AUTO_ELIGIBLE', 'EXPLICIT_EQUAL'];
+const SPLIT_MODES: readonly SplitMode[] = ['AUTO_ELIGIBLE', 'EXPLICIT_EQUAL', 'EXACT', 'PERCENT', 'WEIGHTED'];
+const MAX_WEIGHT = 1_000_000;
+// Canonical percent: no leading or trailing zeros, at most 8 decimals, so equal splits hash equally.
+const PERCENT = /^(0|[1-9]\d{0,2})(\.\d{0,7}[1-9])?$/;
 const RATE_SOURCES: readonly RateSource[] = ['SAME_CURRENCY', 'MANUAL'];
 const CATEGORY_SOURCES: readonly CategorySource[] = ['AUTO', 'USER', 'CUSTOM'];
 
@@ -81,6 +87,34 @@ function participantIds(r: Rec, k: string): string[] {
   return [...new Set(v)].sort();
 }
 
+// Value shapes only; that the shares add up (to 100, or to the amount) is checked by allocation in checkExpenseInGroup.
+// Zero shares are dropped: that person is simply not in the split.
+function splitShares(r: Rec, mode: SplitMode, maxAmount: number): SplitShare[] {
+  const v = r.splitShares;
+  if (!Array.isArray(v) || v.length < 1 || v.length > LIMITS.participants) throw new ValidationError('splitShares');
+  const seen = new Set<string>();
+  const out: SplitShare[] = [];
+  for (const item of v) {
+    const s = record(item, ['participantId', 'value'], 'splitShares');
+    if (!isId(s.participantId)) throw new ValidationError('splitShares');
+    const participantId = s.participantId;
+    if (seen.has(participantId)) throw new ValidationError('splitShares');
+    seen.add(participantId);
+    if (mode === 'PERCENT') {
+      if (typeof s.value !== 'string' || !PERCENT.test(s.value)) throw new ValidationError('splitShares');
+      if (s.value !== '0') out.push({ participantId, value: s.value });
+    } else {
+      const value = s.value;
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > (mode === 'EXACT' ? maxAmount : MAX_WEIGHT)) {
+        throw new ValidationError('splitShares');
+      }
+      if (value) out.push({ participantId, value });
+    }
+  }
+  if (!out.length) throw new ValidationError('splitShares');
+  return out.sort((a, b) => (a.participantId < b.participantId ? -1 : 1));
+}
+
 export function parseExpenseFields(v: unknown): ExpenseFields {
   const r = record(v, EXPENSE_FIELDS, 'expense');
   const code = r.originalCurrencyCode;
@@ -92,9 +126,11 @@ export function parseExpenseFields(v: unknown): ExpenseFields {
   const parsedRate = typeof rate === 'string' ? parseRate(rate) : null;
   if (!parsedRate?.ok || parsedRate.value !== rate) throw new ValidationError('rateToGroupCurrency');
   const splitMode = oneOf(r, 'splitMode', SPLIT_MODES);
-  if (splitMode === 'AUTO_ELIGIBLE' && r.explicitParticipantIds !== undefined) {
+  if (splitMode !== 'EXPLICIT_EQUAL' && r.explicitParticipantIds !== undefined) {
     throw new ValidationError('explicitParticipantIds');
   }
+  if (!isShareMode(splitMode) && r.splitShares !== undefined) throw new ValidationError('splitShares');
+  const maxAmount = maxMinor(exponent);
   return {
     expenseId: id(r, 'expenseId'),
     description: text(r, 'description', EXPENSE_LIMITS.description),
@@ -102,8 +138,9 @@ export function parseExpenseFields(v: unknown): ExpenseFields {
     payerParticipantId: id(r, 'payerParticipantId'),
     splitMode,
     ...(splitMode === 'EXPLICIT_EQUAL' && { explicitParticipantIds: participantIds(r, 'explicitParticipantIds') }),
+    ...(isShareMode(splitMode) && { splitShares: splitShares(r, splitMode, maxAmount) }),
     originalCurrencyCode: code,
-    originalAmountMinor: int(r, 'originalAmountMinor', 1, maxMinor(exponent)),
+    originalAmountMinor: int(r, 'originalAmountMinor', 1, maxAmount),
     originalCurrencyExponent: exponent,
     rateToGroupCurrency: parsedRate.value,
     rateSource: oneOf(r, 'rateSource', RATE_SOURCES),
@@ -158,13 +195,13 @@ export function checkExpenseInGroup(
   if (payer?.code === 'UNKNOWN_PAYER') return invalid('payerParticipantId');
   if (payer?.code === 'PAYER_BEFORE_JOIN') return { code: 'PAYER_BEFORE_JOIN', date: payer.effectiveFromDate };
   // New explicit splits can't include someone who has left; old ones keep counting them (allocate.ts only filters automatic splits).
-  if (e.splitMode === 'EXPLICIT_EQUAL' && participants.some((p) => hasLeft(p, e.expenseDate) && e.explicitParticipantIds?.includes(p.participantId))) {
-    return invalid('explicitParticipantIds');
-  }
+  const splitField = isShareMode(e.splitMode) ? 'splitShares' : 'explicitParticipantIds';
+  const named = e.explicitParticipantIds ?? e.splitShares?.map((s) => s.participantId) ?? [];
+  if (participants.some((p) => hasLeft(p, e.expenseDate) && named.includes(p.participantId))) return invalid(splitField);
   try {
-    splitParticipantIds(e, participants, start);
+    splitParticipantIds(e, participants, start); // for share modes this also checks the shares add up
   } catch (err) {
-    if (err instanceof AllocationFailure) return invalid('explicitParticipantIds');
+    if (err instanceof AllocationFailure) return invalid(splitField);
     throw err;
   }
 

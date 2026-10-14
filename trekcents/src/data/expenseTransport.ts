@@ -3,6 +3,7 @@
 // tell offline from conflict from "your access was removed" (spec 6.2–6.4).
 // Firebase-free: `call` is httpsCallable on device and the handlers in tests.
 import { isCommandErrorCode, type CommandErrorCode, type CommandErrorDetails } from '../domain/commandErrors';
+import { isShareMode } from '../domain/allocate';
 import { EXPENSE_FIELDS } from '../domain/expenseCommands';
 import type { SyncFailure } from './outbox';
 import { cloudErrorMessage, isNetworkError } from './session';
@@ -30,6 +31,7 @@ export function expenseRequest(op: OutboundOp): { name: string; data: unknown } 
   for (const k of EXPENSE_FIELDS) {
     if (p[k] === undefined) continue;
     if (k === 'explicitParticipantIds' && p.splitMode !== 'EXPLICIT_EQUAL') continue;
+    if (k === 'splitShares' && !isShareMode(String(p.splitMode))) continue;
     expense[k] = p[k];
   }
   return {

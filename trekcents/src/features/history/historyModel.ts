@@ -46,7 +46,7 @@ export function headline(e: HistoryEntry, ctx: HistoryContext, fallbackDescripti
 export function changeLines(e: HistoryEntry, ctx: HistoryContext): string[] {
   const name = (id: unknown) => ctx.people.find((p) => p.participantId === id)?.displayName ?? '?';
   const money = (v: unknown) => (typeof v === 'number' ? formatMoney(v, ctx.currencyCode) : '?');
-  const split = (d: Partial<ExpenseDoc>) => splitLabel(d.splitMode === 'EXPLICIT_EQUAL' ? d.explicitParticipantIds : null, ctx.people);
+  const split = (d: Partial<ExpenseDoc>) => splitLabel(d.splitMode === 'EXPLICIT_EQUAL' ? d.explicitParticipantIds : d.splitShares?.map((x) => x.participantId) ?? null, ctx.people);
   if (e.type === 'EXPENSE_CREATED' && e.after?.convertedGroupAmountMinor !== undefined) {
     return [e.after.payerParticipantId
       ? tr('{0}, paid by {1}', [money(e.after.convertedGroupAmountMinor), name(e.after.payerParticipantId)])

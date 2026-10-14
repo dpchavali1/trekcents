@@ -5,10 +5,16 @@ import type { Env } from './env';
 
 const NAME = /^[A-Za-z0-9]{1,64}$/;
 
+const names = (list: string | undefined) => [...new Set((list ?? '').split(',').map((s) => s.trim()).filter((s) => NAME.test(s)))];
+
 export function featuresOff(env: Pick<Env, 'FEATURES_OFF'>): string[] {
-  const names = (env.FEATURES_OFF ?? '').split(',').map((s) => s.trim()).filter((s) => NAME.test(s));
-  return [...new Set(names)].slice(0, 64);
+  return names(env.FEATURES_OFF).slice(0, 64);
 }
+
+// Whether this Worker stores the new data shape a feature writes (decision: the server refuses it while the flag is
+// off, so a buggy or early client cannot save what older apps would misread). Off unless FEATURES_ON names it.
+export const serverAccepts = (env: Pick<Env, 'FEATURES_ON' | 'FEATURES_OFF'>, feature: string) =>
+  names(env.FEATURES_ON).includes(feature) && !names(env.FEATURES_OFF).includes(feature);
 
 // Public and identical for everyone: no account needed, and a short cache so a switch-off reaches clients in minutes.
 export const configResponse = (env: Env) =>

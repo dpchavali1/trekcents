@@ -136,3 +136,48 @@ describe('repayments', () => {
     expect(check({ payerParticipantId: 'pD' })).toEqual({ code: 'PAYER_BEFORE_JOIN', date: '2026-11-04' });
   });
 });
+
+describe('share-mode splits (step E2)', () => {
+  const exact = (splitShares: unknown, more: Record<string, unknown> = {}) => ({ ...fields, splitMode: 'EXACT', splitShares, ...more });
+  const check = (more: Record<string, unknown>) => checkExpenseInGroup(parseExpenseFields(more), group, people);
+  const bad = { code: 'INVALID_ARGUMENT', field: 'splitShares' };
+
+  test('shares are sorted, zero shares dropped, and each mode keeps its value type', () => {
+    expect(parseExpenseFields(exact([{ participantId: 'pB', value: 20000 }, { participantId: 'pA', value: 100000 }, { participantId: 'pD', value: 0 }])).splitShares)
+      .toEqual([{ participantId: 'pA', value: 100000 }, { participantId: 'pB', value: 20000 }]);
+    expect(parseExpenseFields({ ...fields, splitMode: 'PERCENT', splitShares: [{ participantId: 'pA', value: '12.5' }, { participantId: 'pB', value: '87.5' }] }).splitShares)
+      .toEqual([{ participantId: 'pA', value: '12.5' }, { participantId: 'pB', value: '87.5' }]);
+    expect(parseExpenseFields({ ...fields, splitMode: 'WEIGHTED', splitShares: [{ participantId: 'pA', value: 2 }] }).explicitParticipantIds).toBeUndefined();
+  });
+
+  test('malformed shares are refused', () => {
+    for (const shares of [
+      [], 'pA', [{ participantId: 'pA', value: 1.5 }], [{ participantId: 'pA', value: -1 }],
+      [{ participantId: 'pA', value: '100' }], [{ participantId: 'pA', value: 0 }],
+      [{ participantId: 'pA', value: 60000 }, { participantId: 'pA', value: 60000 }],
+    ]) expect(field(() => parseExpenseFields(exact(shares)))).toBe('splitShares');
+    expect(field(() => parseExpenseFields(exact([{ participantId: 'pA', value: 1, extra: 1 }])))).toBe('splitShares.extra');
+    // Percent strings are canonical: no float tricks, no padding, so equal splits compare equal.
+    for (const value of [50, '50.0', '050', '1e2', '-5', '.5', '12.123456789'])
+      expect(field(() => parseExpenseFields({ ...fields, splitMode: 'PERCENT', splitShares: [{ participantId: 'pA', value }] }))).toBe('splitShares');
+  });
+
+  test('modes and fields must match', () => {
+    expect(field(() => parseExpenseFields({ ...fields, splitMode: 'EXACT' }))).toBe('splitShares');
+    expect(field(() => parseExpenseFields({ ...fields, splitShares: [{ participantId: 'pA', value: 1 }] }))).toBe('splitShares');
+    expect(field(() => parseExpenseFields(exact([{ participantId: 'pA', value: 120000 }], { explicitParticipantIds: ['pA'] })))).toBe('explicitParticipantIds');
+  });
+
+  test('in the group: shares must add up, name known people, and skip anyone who has left', () => {
+    expect(check(exact([{ participantId: 'pA', value: 100000 }, { participantId: 'pB', value: 20000 }]))).toBeNull();
+    expect(check(exact([{ participantId: 'pA', value: 100000 }, { participantId: 'pB', value: 19999 }]))).toEqual(bad);
+    expect(check({ ...fields, splitMode: 'PERCENT', splitShares: [{ participantId: 'pA', value: '50' }, { participantId: 'pB', value: '49.9' }] })).toEqual(bad);
+    expect(check(exact([{ participantId: 'pX', value: 120000 }]))).toEqual(bad);
+    const left: Participant[] = [people[0], { ...people[1], leftDate: '2026-11-02' }];
+    expect(checkExpenseInGroup(parseExpenseFields(exact([{ participantId: 'pA', value: 60000 }, { participantId: 'pB', value: 60000 }])), group, left)).toEqual(bad);
+  });
+
+  test('a repayment cannot use a share mode', () => {
+    expect(check(exact([{ participantId: 'pB', value: 120000 }], { categoryId: 'settlement' }))).toEqual({ code: 'INVALID_ARGUMENT', field: 'splitMode' });
+  });
+});

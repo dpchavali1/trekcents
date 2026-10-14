@@ -52,7 +52,8 @@ export function diffExpense(before: Partial<ExpenseDoc> | undefined, after: Part
   if (has('payerParticipantId') && before.payerParticipantId !== after.payerParticipantId) add('payer', 'payerParticipantId');
   if (has('expenseDate') && before.expenseDate !== after.expenseDate) add('date', 'expenseDate');
   if (has('categoryId') && before.categoryId !== after.categoryId) add('category', 'categoryId');
-  if (has('splitMode') && (before.splitMode !== after.splitMode || !sameList(before.explicitParticipantIds, after.explicitParticipantIds))) {
+  if (has('splitMode') && (before.splitMode !== after.splitMode || !sameList(before.explicitParticipantIds, after.explicitParticipantIds)
+    || !sameList(before.splitShares, after.splitShares))) {
     add('split', 'explicitParticipantIds');
   }
   // Snapshots omit receiptId when there is none, so compare only full snapshots (they always carry splitMode).
