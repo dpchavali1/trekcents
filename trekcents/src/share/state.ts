@@ -14,6 +14,11 @@ const MERCHANT_MAX = 50;
 export const MERCHANT_PRESELECT_AT = 3;
 export const MERCHANT_CATEGORY_PRESELECT_AT = 2;
 
+// Spec 10 confidence tiers for a repeated choice: 1 use weak, 2-3 medium, 4+ high. The suggestion is always shown
+// before Add; the existing preselect thresholds (category 2, group 3) sit inside the medium tier.
+export type MemoryConfidence = 'weak' | 'medium' | 'high';
+export const memoryConfidence = (count: number): MemoryConfidence => (count >= 4 ? 'high' : count >= 2 ? 'medium' : 'weak');
+
 interface MerchantEntry { groupId: string; count: number; at: number; categoryId?: string; categoryCount?: number }
 
 // Envelope ids already imported on this phone (iOS), so a re-delivered envelope is never shown twice.

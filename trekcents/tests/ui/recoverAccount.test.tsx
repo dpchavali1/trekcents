@@ -2,6 +2,7 @@ import { makeApp } from './testApp';
 import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { recoverCloudAccount } from '../../src/data/cloud';
+import { readMerchantGroup, writeMerchantGroup } from '../../src/share/state';
 import { SettingsSheet } from '../../src/features/settings/SettingsSheet';
 
 const recover = recoverCloudAccount as jest.Mock;
@@ -35,9 +36,11 @@ test('a good code signs in as the account, replaces the local trips and closes',
   const { h, user, adopt, onClose } = await open();
   recover.mockResolvedValue('acct-uid');
   expect(await h.app.repo.listExpenses('u1', 'g1')).toBeDefined();
+  await writeMerchantGroup('u1', 'uber', 'g1');
   await enter(user, '12345678');
   expect(recover).toHaveBeenCalledWith('12345678');
   await waitFor(() => expect(adopt).toHaveBeenCalledWith('acct-uid'));
+  expect(await readMerchantGroup('u1', 'uber')).toBeNull(); // merchant memory is wiped with the rest
   expect(onClose).toHaveBeenCalled();
   expect(await h.db.getAllAsync('SELECT group_id FROM groups', [])).toEqual([]);
 });
