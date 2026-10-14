@@ -59,7 +59,7 @@ interface Mention extends AmountChoice {
 const PAID = /\b(?:spent|charged|charge|purchase[ds]?|paid|pay|payment|debited|debit|sent|withdrawn|withdrawal|transaction|txn|amount|total|bill|order|sale|due)\b/;
 const TOTAL = /\b(?:grand total|total|amount due|amount paid|total amount|you paid|paid)\b/;
 // ... and words that mean it is something else.
-const NOT_PAID = /\b(?:avl|avbl|avb|avail(?:able)?|bal|balance|limit|lmt|o\/s|more than|exceeds?|credit limit|outstanding|cashback|cash back|rewards?|points?|savings?|saved|discount|offer|minimum|min due|earned)\b/;
+const NOT_PAID = /\b(?:avl|avbl|avb|avail(?:able)?|bal|balance|limit|lmt|o\/s|more than|exceeds?|credit limit|outstanding|cashback|cash back|rewards?|points?|savings?|saved|discount|offer|minimum|min due|earned|remaining)\b/;
 const PARTS = /\b(?:subtotal|sub total|tax|vat|gst|tip|gratuity|fee|fees|delivery|shipping)\b/;
 
 function score(before: string, after: string): number {
@@ -99,7 +99,8 @@ function collect(text: string): Mention[] {
     const prevEnd = i > 0 ? found[i - 1].end : 0;
     const nextStart = i + 1 < found.length ? found[i + 1].start : text.length;
     const before = text.slice(Math.max(prevEnd, f.start - 48), f.start);
-    const after = text.slice(f.end, Math.min(nextStart, f.end + 24));
+    // Stop at the line end: a label on the next line ("Available balance") belongs to the next amount.
+    const after = text.slice(f.end, Math.min(nextStart, f.end + 24)).split('\n')[0];
     return { ...f, score: score(before, after) };
   });
 }

@@ -94,6 +94,14 @@ describe('Share to MoniSplit parser', () => {
     test('ignores the balance even when it comes first', () => {
       expect(parseSharedText('Available balance $900.00. $42.18 charged at COSTCO.', 'a2').amountText).toBe('42.18');
     });
+    test('spec 4.2 example: purchase beats balance and rewards', () => {
+      const c = parseSharedText('Purchase $42.18\nAvailable balance $4,812.77\nRewards earned $0.84', 'a2b');
+      expect(c.amountText).toBe('42.18');
+    });
+    test('ignores a remaining limit or balance', () => {
+      expect(parseSharedText('Remaining limit $1,950.00. You paid $50.00 at TARGET.', 'a2c').amountText).toBe('50.00');
+      expect(parseSharedText('Payment of INR 300 to ZOMATO. Remaining INR 2,700', 'a2d').amountText).toBe('300');
+    });
     test('a balance-only message gives no amount', () => {
       const c = parseSharedText('Your available balance is INR 5,000.', 'a3');
       expect(c.amountText).toBeUndefined();

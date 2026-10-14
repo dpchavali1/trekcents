@@ -254,7 +254,7 @@ export function parseSharedText(
   const cur = total ? receiptCurrency(text) : null;
   let amount: ReturnType<typeof chooseAmount> = total
     ? { amountText: total, ...(cur && { currencyCode: cur.code }), ...(cur?.assumed && { assumed: true }), confidence: cur?.assumed ? 'LOW' : cur ? 'HIGH' : 'MEDIUM', alternatives: [] }
-    : chooseAmount(text);
+    : chooseAmount(lines.join('\n')); // keep line breaks so each label scores only its own line's amount
   const profile = detectProfile(text);
   // A balance or an "insufficient funds" notice with no purchase amount is not an expense.
   if (!isReceipt && !amount.amountText && /\b(?:available|avl|current|closing)\s+bal(?:ance)?\b|\binsufficient\b/i.test(text)) return reject2('NON_EXPENSE');
