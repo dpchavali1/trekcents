@@ -102,7 +102,7 @@ describe('expense mutations', () => {
   it('converts a 3-decimal currency exactly like the app (KWD → INR, half-up)', async () => {
     const calls = mockApi('owner', () => ok({}));
     await open(); await fillBasic('1.234');
-    await userEvent.selectOptions(screen.getByLabelText('Currency'), 'KWD');
+    await userEvent.selectOptions(within(screen.getByRole('dialog')).getByLabelText('Currency'), 'KWD');
     await userEvent.type(screen.getByLabelText(/1 KWD equals/), '270.5');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Saved');
