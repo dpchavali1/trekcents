@@ -6,7 +6,7 @@ import { normalizeMerchant } from './merchants';
 import { cleanMerchant, MAX_SHARED_TEXT, NOT_MERCHANT, parseSharedText, type ShareSourceKind, type SharedExpenseCandidate } from './parser';
 import { looksLikeReceipt } from './receipt';
 
-export const MAX_SEGMENTS = 15;
+export const MAX_SEGMENTS = 20;
 
 const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
 const WEEK = '(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*';
