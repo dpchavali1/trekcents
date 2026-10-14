@@ -265,7 +265,8 @@ describe('fail closed on expenses from a newer app (UNSUPPORTED_SHAPE)', () => {
   };
 
   test('an unknown split mode is refused, not read as an equal split', () => {
-    expect(failsClosed(expense(day(1), 900, 'a', { splitMode: 'EXACT' as Expense['splitMode'] }))).toBe(true);
+    expect(failsClosed(expense(day(1), 900, 'a', { splitMode: 'FUTURE' as Expense['splitMode'] }))).toBe(true);
+    expect(failsClosed(expense(day(1), 900, 'a', { splitMode: 'EXACT' }))).toBe(true); // a share mode with no shares
     expect(failsClosed(expense(day(1), 900, 'a', { splitMode: undefined as unknown as Expense['splitMode'] }))).toBe(true);
   });
 

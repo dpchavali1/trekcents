@@ -50,6 +50,7 @@ export function summarize(
     const payer = people.get(e.payerParticipantId);
     if (!payer) throw new Error('Expense ' + e.expenseId + ' has unknown payer');
     if (isSettlement(e)) {
+      if (e.splitMode !== 'EXPLICIT_EQUAL') throw new Error('Repayment ' + e.expenseId + ' must go to one person');
       const payee = e.explicitParticipantIds?.length === 1 ? people.get(e.explicitParticipantIds[0]) : undefined;
       if (!payee || payee === payer) throw new Error('Repayment ' + e.expenseId + ' needs one other person to receive it');
       payer.settledMinor = (payer.settledMinor ?? 0) + e.convertedGroupAmountMinor;

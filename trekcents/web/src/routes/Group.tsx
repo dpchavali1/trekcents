@@ -2,7 +2,7 @@ import type { ExpenseDoc, Role } from '../../../src/domain/schema';
 import { SessionUnavailable } from '../auth/Unavailable';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router';
-import { isSupportedShape } from '../../../src/domain/allocate';
+import { isEditableShape, isSupportedShape } from '../../../src/domain/allocate';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from '../../../src/domain/categories';
 import { todayIn } from '../../../src/domain/dates';
 import type { DatePeriod, RowFlag } from '../../../src/domain/expenseFilter';
@@ -345,7 +345,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                   <span><strong>{title}</strong><br /><small>{e.expenseDate} · {names.get(e.payerParticipantId) ?? ''} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span>
                   <span>{canWrite && (payment
                     ? <button type="button" className="btn secondary" aria-label={t('Delete payment: {0}', [title])} onClick={() => { setNotice(null); setRepayError(null); setDeletingPayment(e); }}>{t('Delete')}</button>
-                    : !isSupportedShape(e) ? <small>{t('Saved by a newer MoniSplit')}</small> // editing here would drop the split it chose
+                    : !isEditableShape(e) ? <small>{t('Saved by a newer MoniSplit')}</small> // editing here would drop the split it chose
                     : <button type="button" className="btn secondary" aria-label={t('Edit {0}', [e.description])} onClick={() => { setNotice(null); setEditing(e); }}>{t('Edit')}</button>)} {money(e.convertedGroupAmountMinor)}{e.originalCurrencyCode !== g.groupCurrencyCode && <><br /><small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small></>}</span>
                 </li>
                 );

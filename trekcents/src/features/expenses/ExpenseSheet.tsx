@@ -24,7 +24,7 @@ import { isEdited } from '../../domain/history';
 import { LOCAL_UID, isSample } from '../../data/sample';
 import { HistorySheet } from '../history/HistorySheet';
 import { whenLabel, whoName, type HistoryContext } from '../history/historyModel';
-import { isSupportedShape } from '../../domain/allocate';
+import { isEditableShape } from '../../domain/allocate';
 
 
 export function ExpenseSheet({
@@ -165,7 +165,7 @@ export function ExpenseSheet({
   const conflict = attention?.last_error_code === 'CONFLICT';
   const canEdit = !readOnly && !view.deleted;
   // Saved by a newer app: editing here would drop the split it chose (deleting is still safe).
-  const newer = !isSupportedShape(e);
+  const newer = !isEditableShape(e);
   const who: HistoryContext = { me: app.uid, people: ctx.participants, currencyCode: ctx.currencyCode, categories: ctx.categories };
   const a = view.authorship;
   // Shared groups only: a phone-only or sample trip has nobody else to account to.

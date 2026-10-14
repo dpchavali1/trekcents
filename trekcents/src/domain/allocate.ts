@@ -2,7 +2,15 @@
 import { compareDates, nextDay, type LocalDate } from './dates';
 
 export type JoiningPolicy = 'PROSPECTIVE' | 'RETROACTIVE';
-export type SplitMode = 'AUTO_ELIGIBLE' | 'EXPLICIT_EQUAL';
+// Share modes keep their numbers in `splitShares`: EXACT is minor units of the original currency (summing to
+// originalAmountMinor), PERCENT a decimal string (summing to exactly 100), WEIGHTED whole-number shares.
+export type ShareMode = 'EXACT' | 'PERCENT' | 'WEIGHTED';
+export type SplitMode = 'AUTO_ELIGIBLE' | 'EXPLICIT_EQUAL' | ShareMode;
+
+export interface SplitShare {
+  participantId: string;
+  value: number | string;
+}
 
 export interface Participant {
   participantId: string;
@@ -19,6 +27,8 @@ export interface Expense {
   payerParticipantId: string;
   splitMode: SplitMode;
   explicitParticipantIds?: readonly string[];
+  splitShares?: readonly SplitShare[] | null;
+  originalAmountMinor?: number;
   convertedGroupAmountMinor: number;
   categoryId?: string;
   deletedAt?: unknown;
@@ -30,7 +40,9 @@ export type AllocationError =
   | { code: 'UNKNOWN_PAYER'; participantId: string }
   | { code: 'PAYER_BEFORE_JOIN'; participantId: string; effectiveFromDate: LocalDate }
   // Written by a newer app (a split mode or field this version does not know). Never guessed at: see isSupportedShape.
-  | { code: 'UNSUPPORTED_SHAPE'; expenseId: string };
+  | { code: 'UNSUPPORTED_SHAPE'; expenseId: string }
+  // splitShares that do not add up, repeat a person or hold a value its mode does not allow.
+  | { code: 'BAD_SHARES'; expenseId: string };
 
 export class AllocationFailure extends Error {
   constructor(readonly detail: AllocationError) {
@@ -41,12 +53,24 @@ export class AllocationFailure extends Error {
 // Fail closed (docs/HIGH_VALUE_FEATURES_PHASE0.md 0.5 #2): an expense saved by a newer app with a split mode or
 // split/payer fields this version does not understand must not be read as an equal split. Balances refuse it and
 // editing is blocked, so an old app neither shows wrong numbers nor saves over the newer fields.
-const SPLIT_MODES: ReadonlySet<string> = new Set<SplitMode>(['AUTO_ELIGIBLE', 'EXPLICIT_EQUAL']);
-const NEWER_FIELDS = ['splitShares', 'payerContributions'] as const;
+const EQUAL_MODES: ReadonlySet<string> = new Set<SplitMode>(['AUTO_ELIGIBLE', 'EXPLICIT_EQUAL']);
+const SHARE_MODES: ReadonlySet<string> = new Set<ShareMode>(['EXACT', 'PERCENT', 'WEIGHTED']);
+const NEWER_FIELDS = ['payerContributions'] as const;
+const absent = (v: unknown) => v === undefined || v === null;
+
+export const isShareMode = (mode: string): mode is ShareMode => SHARE_MODES.has(mode);
 
 export function isSupportedShape(e: object): boolean {
   const doc = e as Record<string, unknown>;
-  return SPLIT_MODES.has(doc.splitMode as string) && NEWER_FIELDS.every((k) => doc[k] === undefined || doc[k] === null);
+  if (!NEWER_FIELDS.every((k) => absent(doc[k]))) return false;
+  const mode = doc.splitMode as string;
+  return EQUAL_MODES.has(mode) ? absent(doc.splitShares) : SHARE_MODES.has(mode) && Array.isArray(doc.splitShares);
+}
+
+// What the entry form can edit without losing anything. Narrower than isSupportedShape until the form learns share
+// modes: balances read an EXACT split, but saving it from the equal-only form would drop its shares.
+export function isEditableShape(e: object): boolean {
+  return isSupportedShape(e) && EQUAL_MODES.has((e as Record<string, unknown>).splitMode as string);
 }
 
 export function assertSupportedShape(e: { expenseId: string }): void {
@@ -63,12 +87,49 @@ export const hasLeft = (p: Participant, date: LocalDate) => p.leftDate != null &
 // Code-unit order, never locale order, so every platform agrees.
 const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-export function splitParticipantIds(
+const PERCENT = /^(\d{1,3})(?:\.(\d{1,8}))?$/;
+
+// Weight per sharing participant, in ID order. Zero entries are left out: they are not in the split.
+function shareWeights(expense: Expense, participants: readonly Participant[]): Map<string, bigint> {
+  const bad = () => new AllocationFailure({ code: 'BAD_SHARES', expenseId: expense.expenseId });
+  const known = new Set(participants.map((p) => p.participantId));
+  const seen = new Set<string>();
+  for (const s of expense.splitShares ?? []) {
+    if (typeof s?.participantId !== 'string' || seen.has(s.participantId)) throw bad();
+    if (!known.has(s.participantId)) throw new AllocationFailure({ code: 'UNKNOWN_PARTICIPANT', participantId: s.participantId });
+    seen.add(s.participantId);
+  }
+  const shares = [...(expense.splitShares ?? [])].sort((a, b) => byId(a.participantId, b.participantId));
+  let weights: bigint[];
+  let expected: bigint | null = null;
+  if (expense.splitMode === 'PERCENT') {
+    // Exact decimals, never floats: scale every value to the most decimal places used.
+    const parts = shares.map((s) => (typeof s.value === 'string' ? PERCENT.exec(s.value) : null));
+    if (parts.some((m) => !m)) throw bad();
+    const places = Math.max(0, ...parts.map((m) => (m![2] ?? '').length));
+    weights = parts.map((m) => BigInt(m![1] + (m![2] ?? '').padEnd(places, '0')));
+    expected = 100n * 10n ** BigInt(places);
+  } else {
+    if (shares.some((s) => typeof s.value !== 'number' || !Number.isSafeInteger(s.value) || s.value < 0)) throw bad();
+    weights = shares.map((s) => BigInt(s.value));
+    if (expense.splitMode === 'EXACT') {
+      if (!Number.isSafeInteger(expense.originalAmountMinor)) throw bad();
+      expected = BigInt(expense.originalAmountMinor!);
+    }
+  }
+  if (expected !== null && weights.reduce((a, b) => a + b, 0n) !== expected) throw bad();
+  const out = new Map(shares.flatMap((s, i) => (weights[i] > 0n ? [[s.participantId, weights[i]] as const] : [])));
+  if (!out.size) throw new AllocationFailure({ code: 'EMPTY_SPLIT' });
+  return out;
+}
+
+function splitWeights(
   expense: Expense,
   participants: readonly Participant[],
   accountingStartDate: LocalDate,
-): string[] {
+): Map<string, bigint> {
   assertSupportedShape(expense);
+  if (isShareMode(expense.splitMode)) return shareWeights(expense, participants);
   let ids: string[];
   if (expense.splitMode === 'EXPLICIT_EQUAL') {
     const known = new Set(participants.map((p) => p.participantId));
@@ -81,7 +142,16 @@ export function splitParticipantIds(
       .map((p) => p.participantId);
   }
   if (!ids.length) throw new AllocationFailure({ code: 'EMPTY_SPLIT' });
-  return ids.sort(byId);
+  return new Map(ids.sort(byId).map((id) => [id, 1n]));
+}
+
+// Everyone who shares the expense (a non-zero share), in ID order.
+export function splitParticipantIds(
+  expense: Expense,
+  participants: readonly Participant[],
+  accountingStartDate: LocalDate,
+): string[] {
+  return [...splitWeights(expense, participants, accountingStartDate).keys()];
 }
 
 // The payer-date rule cannot be overridden, even for explicit splits.
@@ -138,16 +208,23 @@ export function changedAllocations(
   });
 }
 
-// Equal split in integer minor units. Leftover units go one each to the
-// lowest participant IDs, so shares always sum to the expense amount.
+// Shares in integer group-currency minor units by largest remainder: each person gets floor(amount × weight / total),
+// then the leftover units go one each to the largest fractional parts, ties to the lowest ID. Shares always sum to
+// the expense amount. With equal weights every fraction ties, so leftovers go to the lowest IDs as they always have.
 export function allocate(
   expense: Expense,
   participants: readonly Participant[],
   accountingStartDate: LocalDate,
 ): Map<string, number> {
-  const ids = splitParticipantIds(expense, participants, accountingStartDate);
-  const amount = expense.convertedGroupAmountMinor;
-  const base = Math.floor(amount / ids.length);
-  const remainder = amount - base * ids.length;
-  return new Map(ids.map((id, i) => [id, base + (i < remainder ? 1 : 0)]));
+  const weights = splitWeights(expense, participants, accountingStartDate);
+  const amount = BigInt(expense.convertedGroupAmountMinor);
+  const total = [...weights.values()].reduce((a, b) => a + b, 0n);
+  const rows = [...weights].map(([id, w], i) => ({ id, i, share: (amount * w) / total, rest: (amount * w) % total }));
+  let left = amount - rows.reduce((a, r) => a + r.share, 0n);
+  for (const r of [...rows].sort((x, y) => (y.rest > x.rest ? 1 : y.rest < x.rest ? -1 : x.i - y.i))) {
+    if (left <= 0n) break;
+    r.share += 1n;
+    left -= 1n;
+  }
+  return new Map(rows.map((r) => [r.id, Number(r.share)]));
 }
