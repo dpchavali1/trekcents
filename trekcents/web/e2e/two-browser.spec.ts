@@ -74,7 +74,7 @@ test('two people, one group: join, edit, conflict, revoke', async ({ browser }) 
   await b.getByRole('button', { name: 'Save' }).click();
   await expect(b.getByText('Saved', { exact: true })).toBeVisible();
   await a.reload();
-  await expect(a.getByText('Dinner at the beach')).toBeVisible();
+  await expect(a.getByText('Dinner at the beach', { exact: true })).toBeVisible();
 
   // 8-9. Both open the same expense; A saves first, so B's save is a conflict.
   await a.getByRole('button', { name: 'Edit Dinner at the beach' }).click();
@@ -88,7 +88,7 @@ test('two people, one group: join, edit, conflict, revoke', async ({ browser }) 
   await expect(b.getByRole('alertdialog')).toContainText('Someone else changed this expense');
   await expect(b.getByRole('alertdialog')).toContainText('Beach dinner (A)');
   await b.getByRole('button', { name: 'Use the latest' }).click();
-  await expect(b.getByText('Beach dinner (A)')).toBeVisible();
+  await expect(b.getByText('Beach dinner (A)', { exact: true })).toBeVisible();
 
   // 10-11. B has a half-filled add form; A revokes B. B can no longer read or write: the server says so and the page offers no controls.
   await b.getByRole('button', { name: 'Add expense' }).click();
