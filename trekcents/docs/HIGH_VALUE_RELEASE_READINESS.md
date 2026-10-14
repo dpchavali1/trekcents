@@ -200,6 +200,21 @@ Mobile file-picker import is not added in this branch; the web path avoids addin
   so those rows are skipped with the reason shown and never converted; per-group multi-group CSVs and a duplicate-session id
   beyond the existing `sw_` fingerprint ids remain as before.
 
+## Review fixes (docs/APP_WEB_REVIEW_2026-10-14.md)
+
+All seven findings are fixed on this branch, each with a secure-behavior regression test (no defect-asserting tests). Flags stay default OFF in production.
+
+- R01 (P1) approval policy: `setApprovalRequired` now reads the group's change seq with the policy, asserts it in its batch and writes a `group` change row (group revision bumped), so an edit, delete or retroactive participant change authorized under the old policy collides, re-runs and gets `APPROVAL_REQUIRED`. Readers get the updated group row through the feed. Tests: `worker/test/approval-policy-race.test.ts`.
+- R02 secondary payers: moving a join date later checks every positive `payerContributions` entry, with approval on or off. Tests: `worker/test/secondary-payer-join.test.ts`.
+- R03 zero nets: already fixed in c6f9533; added zero-decimal (JPY) and sign/spelling fixtures.
+- R04 multiplicity: the n-th identical row in one export gets a stable ordinal in its fingerprint (the first keeps its old id, so earlier imports still dedupe); the preview shows "N repeat an earlier identical row and are imported as separate purchases". Caveat: ordinals follow file order, so a re-export that inserts a new identical row earlier can shift which of the identical rows counts as already imported (counts stay right, ids do not).
+- R05 web gates: "Several people" needs `advancedSplits` + `multiplePayers`; "By item" needs `advancedSplits` + `receiptItemization`, matching the phone. Saved multi-payer expenses and item rows already open stay editable. `itemize.test.tsx` now enables both flags; new `feature-gates.test.tsx`.
+- R06 "With" filter: `involvedIds` uses the same date-aware allocation as balances (joins/leaves), payers always count, unreadable shapes are never hidden. Phone `ExpenseList` takes `accountingStartDate`.
+- R07 narrow rows: at 520px and below the identity block gets its own full-width line and the amount/actions wrap below; virtual row height is 7rem wide / 14rem narrow, so it follows width and text size. Playwright test at 320px and 150% text (`web/e2e/layout-a11y.spec.ts`).
+- Also fixed: web `mutations.test.tsx` KWD test (the list's new Currency filter made the label ambiguous) and two lint findings on this branch.
+
+Still open from the review (not code on this branch): native large-text and screen-reader QA, Firefox/WebKit e2e runs, mobile dependency advisories, deploy-order check, outdated publishing notes.
+
 ## Production enablement order
 
 Recommended:
