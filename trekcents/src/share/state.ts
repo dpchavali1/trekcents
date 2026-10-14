@@ -12,6 +12,7 @@ const LEDGER_MAX = 100;
 const MERCHANT_MAX = 50;
 // How many times a merchant must have gone to one group before it is preselected (still changeable).
 export const MERCHANT_PRESELECT_AT = 3;
+export const MERCHANT_CATEGORY_PRESELECT_AT = 2;
 
 interface MerchantEntry { groupId: string; count: number; at: number; categoryId?: string; categoryCount?: number }
 
