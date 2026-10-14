@@ -155,8 +155,11 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
 
     // Payer-date invariant (AT-007): moving the join date later must not strand an expense this person paid.
     if (compareDates(eff, effectiveFrom(curDoc, start)) > 0) {
-      const blocking = await db.prepare(`SELECT expense_date FROM expenses WHERE group_id = ? AND payer_participant_id = ?
-          AND expense_date < ? AND deleted_at IS NULL ORDER BY expense_date LIMIT 1`)
+      // Several payers: the column names only the largest contributor, so every positive contribution is checked too.
+      const blocking = await db.prepare(`SELECT expense_date FROM expenses WHERE group_id = ?1 AND expense_date < ?3 AND deleted_at IS NULL
+          AND (payer_participant_id = ?2 OR EXISTS (SELECT 1 FROM json_each(COALESCE(json_extract(doc_json, '$.payerContributions'), '[]')) c
+            WHERE json_extract(c.value, '$.participantId') = ?2 AND json_extract(c.value, '$.amountMinor') > 0))
+          ORDER BY expense_date LIMIT 1`)
         .bind(req.groupId, req.participantId, eff).first<{ expense_date: string }>();
       if (blocking) throw commandError('failed-precondition', 'PAYER_BEFORE_JOIN', 'Paid before the new join date.', { date: blocking.expense_date });
     }
