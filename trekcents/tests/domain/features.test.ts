@@ -1,10 +1,14 @@
 import { FEATURE_DEFAULTS, isEnabled, parseFeatureOverrides } from '../../src/config/features';
 
 describe('feature flags', () => {
-  test('only the already-shipped smart parser is on by default', () => {
+  test('safe local/read-only high-value features are on; schema-changing writers stay off', () => {
     const on = Object.entries(FEATURE_DEFAULTS).filter(([, v]) => v).map(([k]) => k);
-    expect(on).toEqual(['smartParserV2']);
+    expect(on).toEqual(['smartParserV2', 'multiTransactionScreenshot', 'expenseSearch', 'merchantMemory', 'groupInsights']);
+    expect(isEnabled('advancedSplits')).toBe(false);
+    expect(isEnabled('multiplePayers')).toBe(false);
+    expect(isEnabled('receiptItemization')).toBe(false);
     expect(isEnabled('recurringExpenses')).toBe(false);
+    expect(isEnabled('splitwiseImport')).toBe(false);
   });
   test('overrides turn flags on and off and ignore unknown names', () => {
     expect(parseFeatureOverrides(' recurringExpenses, -smartParserV2 ,bogus,-,')).toEqual({
