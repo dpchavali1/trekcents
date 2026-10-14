@@ -4,7 +4,7 @@ import { tr } from '../../i18n/index';
 import { compareDates, type LocalDate } from '../../domain/dates';
 import type { ExpenseInput } from '../../data/repo';
 import { minorToDecimalString } from '../../domain/money';
-import { nextAfter, type Frequency } from '../../domain/recurrence';
+import { isRule, monthEndOf, nextAfter, type Frequency } from '../../domain/recurrence';
 import { RECURRING_FIELDS, type RecurringFields } from '../../domain/recurringCommands';
 import type { RecurringDoc } from '../../domain/schema';
 import { dateLabel } from '../format';
@@ -42,7 +42,8 @@ export function templateFromEntry(
   kept: { endDate: LocalDate | null; doneThrough: LocalDate | null } = { endDate: null, doneThrough: null },
 ): RecurringFields | null {
   if ((e.splitMode !== 'AUTO_ELIGIBLE' && e.splitMode !== 'EXPLICIT_EQUAL') || e.payerContributions?.length) return null;
-  const endDate = kept.endDate && compareDates(kept.endDate, e.expenseDate) >= 0 ? kept.endDate : null;
+  const start = schedule.frequency === 'MONTHLY_LAST_DAY' ? monthEndOf(e.expenseDate) : e.expenseDate;
+  const endDate = kept.endDate && compareDates(kept.endDate, start) >= 0 ? kept.endDate : null;
   return {
     recurringId,
     description: e.description,
@@ -54,7 +55,8 @@ export function templateFromEntry(
     categoryId: e.categoryId,
     frequency: schedule.frequency,
     interval: schedule.interval,
-    startDate: e.expenseDate,
+    // The last-day rule's first occurrence is itself a month end: the end of the month the form's date is in.
+    startDate: schedule.frequency === 'MONTHLY_LAST_DAY' ? monthEndOf(e.expenseDate) : e.expenseDate,
     endDate,
     doneThrough: kept.doneThrough,
   };
@@ -79,6 +81,8 @@ export function nextOccurrence(t: RecurringFields, today: LocalDate): LocalDate 
 
 export function scheduleLabel(s: Schedule): string {
   const n = s.interval;
+  if (s.frequency === 'DAILY') return n === 1 ? tr("Every day") : tr("Every {0} days", [n]);
+  if (s.frequency === 'MONTHLY_LAST_DAY') return n === 1 ? tr("Last day of every month") : tr("Last day of every {0} months", [n]);
   if (s.frequency === 'WEEKLY') return n === 1 ? tr("Every week") : tr("Every {0} weeks", [n]);
   if (s.frequency === 'MONTHLY') return n === 1 ? tr("Every month") : tr("Every {0} months", [n]);
   return n === 1 ? tr("Every year") : tr("Every {0} years", [n]);
@@ -86,6 +90,7 @@ export function scheduleLabel(s: Schedule): string {
 
 // "Every month · next 1 Nov 2026" or "Every month · ended 4 Oct 2026".
 export function templateSummary(t: RecurringFields, today: LocalDate): string {
+  if (!isRule(t)) return tr("Needs a newer version of MoniSplit to show its dates.");
   const next = nextOccurrence(t, today);
   if (next) return `${scheduleLabel(t)} · ${tr("next {0}", [dateLabel(next)])}`;
   return `${scheduleLabel(t)} · ${t.endDate ? tr("ended {0}", [dateLabel(t.endDate)]) : tr("no more dates")}`;

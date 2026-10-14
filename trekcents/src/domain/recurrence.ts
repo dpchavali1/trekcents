@@ -4,9 +4,14 @@
 // two members adding the same occurrence get CONFLICT instead of a duplicate (decision 4).
 import { compareDates, isLocalDate, type LocalDate } from './dates';
 
-export type Frequency = 'WEEKLY' | 'MONTHLY' | 'YEARLY';
-export const FREQUENCIES: readonly Frequency[] = ['WEEKLY', 'MONTHLY', 'YEARLY'];
-export const MAX_INTERVAL = 12;
+// DAILY and MONTHLY_LAST_DAY are the later additions of spec 8.2 (custom interval, last day of month). They are separate
+// frequency values, not extra fields, so a client that does not know them fails closed (isRule is false and it offers
+// nothing) rather than reading the rule as a plain monthly one. A weekly rule falls on the start date's weekday.
+export type Frequency = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'MONTHLY_LAST_DAY' | 'YEARLY';
+export const FREQUENCIES: readonly Frequency[] = ['DAILY', 'WEEKLY', 'MONTHLY', 'MONTHLY_LAST_DAY', 'YEARLY'];
+// The largest "every N" per frequency.
+export const MAX_INTERVALS: Record<Frequency, number> = { DAILY: 365, WEEKLY: 52, MONTHLY: 24, MONTHLY_LAST_DAY: 24, YEARLY: 12 };
+export const MAX_INTERVAL = 12; // what the phone's stepper offers for weeks / months / years; DAILY allows more
 // At most this many missed occurrences are offered at once; older ones can be added by hand.
 export const MAX_DUE = 12;
 
@@ -19,8 +24,9 @@ export interface RecurrenceRule {
 
 export function isRule(r: { frequency: unknown; interval: unknown; startDate: unknown; endDate?: unknown }): r is RecurrenceRule {
   return (FREQUENCIES as readonly unknown[]).includes(r.frequency)
-    && Number.isInteger(r.interval) && (r.interval as number) >= 1 && (r.interval as number) <= MAX_INTERVAL
+    && Number.isInteger(r.interval) && (r.interval as number) >= 1 && (r.interval as number) <= MAX_INTERVALS[r.frequency as Frequency]
     && typeof r.startDate === 'string' && isLocalDate(r.startDate)
+    && (r.frequency !== 'MONTHLY_LAST_DAY' || isMonthEnd(r.startDate))
     && (r.endDate == null || (typeof r.endDate === 'string' && isLocalDate(r.endDate) && compareDates(r.endDate, r.startDate) >= 0));
 }
 
@@ -28,13 +34,25 @@ const parts = (d: LocalDate) => d.split('-').map(Number) as [number, number, num
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 const daysIn = (y: number, m0: number) => new Date(Date.UTC(y, m0 + 1, 0)).getUTCDate();
 
+export function isMonthEnd(date: LocalDate): boolean {
+  const [y, m, d] = parts(date);
+  return d === daysIn(y, m - 1);
+}
+
+// The last day of the month `date` is in.
+export function monthEndOf(date: LocalDate): LocalDate {
+  const [y, m] = parts(date);
+  return iso(Date.UTC(y, m - 1, daysIn(y, m - 1)));
+}
+
 export function occurrenceAt(rule: RecurrenceRule, n: number): LocalDate {
   const [y, m, d] = parts(rule.startDate);
+  if (rule.frequency === 'DAILY') return iso(Date.UTC(y, m - 1, d + rule.interval * n));
   if (rule.frequency === 'WEEKLY') return iso(Date.UTC(y, m - 1, d + 7 * rule.interval * n));
   const months = (m - 1) + n * rule.interval * (rule.frequency === 'YEARLY' ? 12 : 1);
   const year = y + Math.floor(months / 12);
   const m0 = months % 12;
-  return iso(Date.UTC(year, m0, Math.min(d, daysIn(year, m0))));
+  return iso(Date.UTC(year, m0, rule.frequency === 'MONTHLY_LAST_DAY' ? daysIn(year, m0) : Math.min(d, daysIn(year, m0))));
 }
 
 const ended = (rule: RecurrenceRule, d: LocalDate) => rule.endDate != null && compareDates(d, rule.endDate) > 0;
@@ -44,8 +62,9 @@ function indexOnOrAfter(rule: RecurrenceRule, date: LocalDate): number {
   if (compareDates(date, rule.startDate) <= 0) return 0;
   const [y0, m0, d0] = parts(rule.startDate);
   const [y, m, d] = parts(date);
-  let n = rule.frequency === 'WEEKLY'
-    ? Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(y0, m0 - 1, d0)) / (86400000 * 7 * rule.interval))
+  const dayStep = rule.frequency === 'DAILY' ? 1 : 7;
+  let n = rule.frequency === 'WEEKLY' || rule.frequency === 'DAILY'
+    ? Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(y0, m0 - 1, d0)) / (86400000 * dayStep * rule.interval))
     : Math.floor(((y - y0) * 12 + (m - m0)) / (rule.interval * (rule.frequency === 'YEARLY' ? 12 : 1)));
   n = Math.max(0, n - 1);
   while (compareDates(occurrenceAt(rule, n), date) < 0) n++;

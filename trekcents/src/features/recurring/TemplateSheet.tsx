@@ -5,7 +5,7 @@ import React, { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { Body, Button, Chip, ChipRow, Notice } from '../../components/ui';
-import { FREQUENCIES, MAX_INTERVAL, type Frequency } from '../../domain/recurrence';
+import { FREQUENCIES, MAX_INTERVALS, type Frequency } from '../../domain/recurrence';
 import type { ParticipantDoc, RecurringDoc } from '../../domain/schema';
 import { type as fontSize, useTheme } from '../../theme';
 import { useAppData } from '../app/AppData';
@@ -15,7 +15,9 @@ import { ExpenseForm, StepButton, type ExpenseFormHandle } from '../expenses/Exp
 import { SplitSheet } from '../expenses/SplitSheet';
 import { entryFromTemplate, fieldsOf, scheduleLabel, templateFromEntry, type Schedule } from './recurringModel';
 
-const frequencyLabel = (f: Frequency) => (f === 'WEEKLY' ? tr("Weekly") : f === 'MONTHLY' ? tr("Monthly") : tr("Yearly"));
+const frequencyLabel = (f: Frequency) => ({
+  DAILY: tr("Daily"), WEEKLY: tr("Weekly"), MONTHLY: tr("Monthly"), MONTHLY_LAST_DAY: tr("Last day of month"), YEARLY: tr("Yearly"),
+})[f];
 
 export function TemplateSheet({ ctx, payers, today, initialPayerId, template, onClose, onSaved }: {
   ctx: EntryContext;
@@ -94,13 +96,13 @@ export function TemplateSheet({ ctx, payers, today, initialPayerId, template, on
         <Text style={label}>{tr("Repeats")}</Text>
         <ChipRow>
           {FREQUENCIES.map((f) => (
-            <Chip key={f} label={frequencyLabel(f)} selected={schedule.frequency === f} onPress={() => setSchedule((s) => ({ ...s, frequency: f }))} testID={`template-frequency-${f}`} />
+            <Chip key={f} label={frequencyLabel(f)} selected={schedule.frequency === f} onPress={() => setSchedule((s) => ({ frequency: f, interval: Math.min(s.interval, MAX_INTERVALS[f]) }))} testID={`template-frequency-${f}`} />
           ))}
         </ChipRow>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <StepButton label={tr("Closer together")} icon="chevronLeft" onPress={() => setSchedule((s) => ({ ...s, interval: Math.max(1, s.interval - 1) }))} testID="template-interval-less" />
           <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', flexGrow: 1, textAlign: 'center' }} testID="template-schedule">{scheduleLabel(schedule)}</Text>
-          <StepButton label={tr("Further apart")} icon="chevronRight" onPress={() => setSchedule((s) => ({ ...s, interval: Math.min(MAX_INTERVAL, s.interval + 1) }))} testID="template-interval-more" />
+          <StepButton label={tr("Further apart")} icon="chevronRight" onPress={() => setSchedule((s) => ({ ...s, interval: Math.min(MAX_INTERVALS[s.frequency], s.interval + 1) }))} testID="template-interval-more" />
         </View>
       </View>
       <Button title={template ? tr("Save recurring expense") : tr("Create recurring expense")} busy={busy} onPress={() => void save()} testID="template-save" />

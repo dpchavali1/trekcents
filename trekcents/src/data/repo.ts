@@ -5,7 +5,7 @@ import { checkNewCategory, type CategoryInput, type CategoryPatch } from '../dom
 import { normalize } from '../domain/categories';
 import { clearRecurringOverlay, readRecurring, serverRecurringRevision, upsertRecurring, writeRecurringOverlay } from './recurringStore';
 import { MAX_RECURRING, parseRecurringFields, recurringPeopleProblem, type RecurringFields } from '../domain/recurringCommands';
-import { dueOccurrences, occurrenceExpenseId } from '../domain/recurrence';
+import { dueOccurrences, isRule, occurrenceExpenseId } from '../domain/recurrence';
 import { clearCategoryOverlay, readCategories, readCategorySettings, upsertCategorySetting, writeCategoryOverlay, type CategoryEntity, type CategorySettingDoc } from './categoryStore';
 import { participationBoundary, type Expense, type Participant } from '../domain/allocate';
 import { todayIn, type LocalDate } from '../domain/dates';
@@ -400,7 +400,8 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
         const status = combinedStatus(mine);
         if (doc.archivedAt != null && status.status !== 'NEEDS_ATTENTION') continue;
         let due: LocalDate[] = [];
-        if (doc.archivedAt == null) {
+        // A rule this build does not understand (a newer frequency) offers nothing: fail closed rather than guess dates.
+        if (doc.archivedAt == null && isRule(doc)) {
           const prefix = `${doc.recurringId}-`;
           const present = new Set((await db.getAllAsync<{ expense_id: string }>(
             'SELECT expense_id FROM expenses WHERE group_id = ? AND substr(expense_id, 1, ?) = ? AND (server_json IS NOT NULL OR local_uid = ?)',

@@ -5,7 +5,7 @@ import { currencyExponent, isCurrencyCode } from './currencies';
 import { EXPENSE_LIMITS } from './expenseCommands';
 import { date, id, int, isId, LIMITS, oneOf, record, text, ValidationError, type Rec } from './groupCommands';
 import { maxMinor } from './money';
-import { FREQUENCIES, isRule, MAX_INTERVAL, type Frequency } from './recurrence';
+import { FREQUENCIES, isMonthEnd, isRule, MAX_INTERVALS, type Frequency } from './recurrence';
 import type { LocalDate } from './dates';
 
 // V1 templates split equally: the amount can change from one occurrence to the next, so fixed shares don't fit.
@@ -51,6 +51,7 @@ export function parseRecurringFields(v: unknown): RecurringFields {
     if (!Array.isArray(ids) || ids.length < 1 || ids.length > LIMITS.participants || !ids.every(isId)) throw new ValidationError('explicitParticipantIds');
     explicitParticipantIds = [...new Set(ids as string[])].sort();
   } else if (r.explicitParticipantIds !== undefined) throw new ValidationError('explicitParticipantIds');
+  const frequency = oneOf(r, 'frequency', FREQUENCIES);
   const out: RecurringFields = {
     recurringId,
     description: text(r, 'description', EXPENSE_LIMITS.description),
@@ -60,12 +61,13 @@ export function parseRecurringFields(v: unknown): RecurringFields {
     splitMode,
     ...(explicitParticipantIds && { explicitParticipantIds }),
     categoryId: id(r, 'categoryId'),
-    frequency: oneOf(r, 'frequency', FREQUENCIES),
-    interval: int(r, 'interval', 1, MAX_INTERVAL),
+    frequency,
+    interval: int(r, 'interval', 1, MAX_INTERVALS[frequency]),
     startDate: date(r, 'startDate'),
     endDate: nullableDate(r, 'endDate'),
     doneThrough: nullableDate(r, 'doneThrough'),
   };
+  if (frequency === 'MONTHLY_LAST_DAY' && !isMonthEnd(out.startDate)) throw new ValidationError('startDate');
   if (!isRule(out)) throw new ValidationError('endDate');
   return out;
 }

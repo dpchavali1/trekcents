@@ -67,6 +67,18 @@ describe('recurring templates', () => {
     expect(await mk(tpl({ extra: 1 }))).toBe('INVALID_ARGUMENT');
   });
 
+  it('accepts custom intervals and last-day-of-month, and refuses bad ones (fail closed)', async () => {
+    const { alice, g } = await trip();
+    const mk = (r: object) => errorCode(createRecurring(on, alice.uid, { operationId: op(), groupId: g, recurring: r }, 1));
+    expect(await mk(tpl({ frequency: 'DAILY', interval: 10, recurringId: 'r-daily' }))).toBe('OK');
+    expect(await mk(tpl({ frequency: 'MONTHLY_LAST_DAY', interval: 1, startDate: '2026-11-30', recurringId: 'r-eom' }))).toBe('OK');
+    expect(await mk(tpl({ frequency: 'MONTHLY_LAST_DAY', startDate: '2026-11-29', recurringId: 'r-eom2' }))).toBe('INVALID_ARGUMENT');
+    expect(await mk(tpl({ frequency: 'DAILY', interval: 366, recurringId: 'r-d2' }))).toBe('INVALID_ARGUMENT');
+    expect(await mk(tpl({ frequency: 'WEEKLY', interval: 53, recurringId: 'r-w' }))).toBe('INVALID_ARGUMENT');
+    expect(await mk(tpl({ frequency: 'MONTHLY', interval: 25, recurringId: 'r-m' }))).toBe('INVALID_ARGUMENT');
+    expect(await mk(tpl({ frequency: 'FORTNIGHTLY', recurringId: 'r-f' }))).toBe('INVALID_ARGUMENT');
+    expect(await mk(tpl({ weekday: 3, recurringId: 'r-wd' }))).toBe('INVALID_ARGUMENT');
+  });
   it('updates with a revision lock (Skip moves doneThrough), archives, and viewers cannot write', async () => {
     const { alice, g } = await trip();
     await createRecurring(on, alice.uid, { operationId: op(), groupId: g, recurring: tpl() }, 1);
