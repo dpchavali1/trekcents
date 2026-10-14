@@ -11,6 +11,7 @@ export function fields(e: Record<string, unknown>) {
     if (e[k] === undefined) continue;
     if (k === 'explicitParticipantIds' && e.splitMode !== 'EXPLICIT_EQUAL') continue;
     if (k === 'splitShares' && !isShareMode(String(e.splitMode))) continue;
+    if (k === 'payerContributions' && e[k] === null) continue;
     out[k] = e[k];
   }
   return out;

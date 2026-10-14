@@ -1,6 +1,6 @@
 // Who has to agree to a change (docs/MEMBERSHIP_AND_CONFLICT_RESOLUTION_PLAN.md section 5). Kept apart from the
 // request commands so expenses.ts can ask the question without importing them.
-import { changedAllocations, splitParticipantIds, type Expense, type Participant } from '../../src/domain/allocate';
+import { changedAllocations, paidAmounts, payerIds, splitParticipantIds, type Expense, type Participant } from '../../src/domain/allocate';
 import { SETTLEMENT_CATEGORY } from '../../src/domain/categories';
 import { CREATOR_GRACE_MS, REQUEST_EXPIRY_MS, type RequestKind } from '../../src/domain/membershipCommands';
 import { auditStmt } from './command';
@@ -34,7 +34,7 @@ export async function votersForParticipants(db: D1Database, groupId: string, pid
   return [...out].sort();
 }
 
-// People whose balance an expense (or the edited version of it) touches: the payer and everyone in the split.
+// People whose balance an expense (or the edited version of it) touches: every payer and everyone in the split.
 async function expenseAffected(db: D1Database, groupId: string, docs: ExpenseDoc[]) {
   const g = await db.prepare('SELECT start_date FROM groups WHERE group_id = ?').bind(groupId).first<{ start_date: string }>();
   const { results } = await db.prepare('SELECT * FROM participants WHERE group_id = ?').bind(groupId).all<ParticipantRow>();
@@ -42,13 +42,14 @@ async function expenseAffected(db: D1Database, groupId: string, docs: ExpenseDoc
   const pids = new Set<string>();
   const shape: string[][] = [];
   for (const d of docs) {
-    pids.add(d.payerParticipantId);
+    for (const id of payerIds(d)) pids.add(id);
     let ids: string[] = [];
     try {
       ids = splitParticipantIds(d, people, g!.start_date);
       for (const id of ids) pids.add(id);
     } catch { /* an unreadable split can't name anyone */ }
-    shape.push([d.payerParticipantId, ...ids]);
+    // Several payers are listed after the split so the shape of a one-payer expense is unchanged.
+    shape.push(d.payerContributions ? [d.payerParticipantId, ...ids, '|', ...payerIds(d)] : [d.payerParticipantId, ...ids]);
   }
   return { pids, shape };
 }
@@ -89,7 +90,7 @@ export async function participantImpact(db: D1Database, groupId: string, after: 
   const changed = changedAllocations(rows.map((r) => JSON.parse(r.doc_json) as Expense), cur.map(participantDoc), after.map(participantDoc), g!.start_date);
   const pids = new Set<string>();
   for (const c of changed) {
-    pids.add(c.expense.payerParticipantId);
+    for (const id of payerIds(c.expense)) pids.add(id);
     for (const id of [...(c.before ?? []), ...(c.after ?? [])]) pids.add(id);
   }
   const voters = await votersForParticipants(db, groupId, pids, actorUid, newPid != null && pids.has(newPid));
@@ -130,8 +131,14 @@ const names = (rows: ParticipantRow[]) => Object.fromEntries(rows.map((r) => [r.
 const snapOf = (d: ExpenseDoc, people: Participant[], start: string) => {
   let splitIds: string[] = [];
   try { splitIds = splitParticipantIds(d, people, start); } catch { /* unreadable split shows as empty */ }
+  // Several payers: what each paid in the group currency, for "Paid by" (absent for one payer).
+  let payers: { participantId: string; amountMinor: number }[] | undefined;
+  if (d.payerContributions) {
+    try { payers = [...paidAmounts(d, people)].map(([participantId, amountMinor]) => ({ participantId, amountMinor })); } catch { payers = []; }
+  }
   return { description: d.description, amountMinor: d.convertedGroupAmountMinor, originalAmountMinor: d.originalAmountMinor, originalCurrencyCode: d.originalCurrencyCode,
-    originalCurrencyExponent: d.originalCurrencyExponent, rate: d.rateToGroupCurrency, payerParticipantId: d.payerParticipantId, expenseDate: d.expenseDate, splitMode: d.splitMode, splitIds, receiptId: d.receiptId ?? null };
+    originalCurrencyExponent: d.originalCurrencyExponent, rate: d.rateToGroupCurrency, payerParticipantId: d.payerParticipantId, expenseDate: d.expenseDate, splitMode: d.splitMode, splitIds, receiptId: d.receiptId ?? null,
+    ...(payers && { payers }) };
 };
 
 // What a voter needs to judge an expense change: the saved and proposed values, and what it does to each person (next === null: deleted).

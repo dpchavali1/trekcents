@@ -59,9 +59,11 @@ async function checkAgainstGroup(db: D1Database, groupId: string, e: ExpenseFiel
   return group.next_seq;
 }
 
-// Share-mode splits are stored only while the server has advancedSplits on, before any lookup (spec 18, decision 1).
+// Share-mode splits and several payers are stored only while the server has advancedSplits on, before any lookup
+// (spec 18, decision 1).
 export function assertShapeAccepted(env: Env, e: ExpenseFields) {
   if (isShareMode(e.splitMode) && !serverAccepts(env, 'advancedSplits')) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid splitMode');
+  if (e.payerContributions && !serverAccepts(env, 'advancedSplits')) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid payerContributions');
 }
 
 export function buildDoc(

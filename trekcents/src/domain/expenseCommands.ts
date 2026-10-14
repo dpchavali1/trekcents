@@ -3,7 +3,8 @@
 // them with the same parsers; checkExpenseInGroup needs the group and its
 // participants, so the server runs it inside the command's transaction.
 import {
-  AllocationFailure, hasLeft, isShareMode, payerError, splitParticipantIds, type Participant, type SplitMode, type SplitShare,
+  AllocationFailure, hasLeft, isShareMode, paidAmounts, payerError, splitParticipantIds, type Participant, type PayerContribution,
+  type SplitMode, type SplitShare,
 } from './allocate';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from './categories';
 import { currencyExponent, isCurrencyCode } from './currencies';
@@ -33,6 +34,8 @@ export interface ExpenseFields {
   splitMode: SplitMode;
   explicitParticipantIds?: string[]; // EXPLICIT_EQUAL only; deduplicated and sorted
   splitShares?: SplitShare[]; // EXACT / PERCENT / WEIGHTED only; non-zero, sorted by participant
+  // Several payers only: two or more non-zero amounts, sorted by participant; payerParticipantId is the largest.
+  payerContributions?: PayerContribution[];
   originalCurrencyCode: string;
   originalAmountMinor: number;
   originalCurrencyExponent: number;
@@ -47,6 +50,7 @@ export interface ExpenseFields {
 
 export const EXPENSE_FIELDS = [
   'expenseId', 'description', 'expenseDate', 'payerParticipantId', 'splitMode', 'explicitParticipantIds', 'splitShares',
+  'payerContributions',
   'originalCurrencyCode', 'originalAmountMinor', 'originalCurrencyExponent', 'rateToGroupCurrency',
   'rateSource', 'rateEnteredAt', 'convertedGroupAmountMinor', 'categoryId', 'categorySource', 'receiptId',
 ] as const satisfies readonly (keyof ExpenseFields)[];
@@ -115,6 +119,30 @@ function splitShares(r: Rec, mode: SplitMode, maxAmount: number): SplitShare[] {
   return out.sort((a, b) => (a.participantId < b.participantId ? -1 : 1));
 }
 
+// Canonical form only, so one bill paid the same way always hashes the same: zero amounts dropped, at least two
+// payers left (one payer is just payerParticipantId), sorted by participant, and payerParticipantId the largest
+// contributor (ties to the lowest ID). That they add up to the amount is checked in checkExpenseInGroup.
+function payerContributions(r: Rec, payer: string, maxAmount: number): PayerContribution[] {
+  const v = r.payerContributions;
+  if (!Array.isArray(v) || v.length < 2 || v.length > LIMITS.participants) throw new ValidationError('payerContributions');
+  const seen = new Set<string>();
+  const out: PayerContribution[] = [];
+  for (const item of v) {
+    const c = record(item, ['participantId', 'amountMinor'], 'payerContributions');
+    if (!isId(c.participantId) || seen.has(c.participantId)) throw new ValidationError('payerContributions');
+    seen.add(c.participantId);
+    const amountMinor = c.amountMinor;
+    if (typeof amountMinor !== 'number' || !Number.isInteger(amountMinor) || amountMinor < 0 || amountMinor > maxAmount) {
+      throw new ValidationError('payerContributions');
+    }
+    if (amountMinor) out.push({ participantId: c.participantId, amountMinor });
+  }
+  out.sort((a, b) => (a.participantId < b.participantId ? -1 : 1));
+  const largest = out.reduce<PayerContribution | null>((m, c) => (!m || c.amountMinor > m.amountMinor ? c : m), null);
+  if (out.length < 2 || largest?.participantId !== payer) throw new ValidationError('payerContributions');
+  return out;
+}
+
 export function parseExpenseFields(v: unknown): ExpenseFields {
   const r = record(v, EXPENSE_FIELDS, 'expense');
   const code = r.originalCurrencyCode;
@@ -131,14 +159,16 @@ export function parseExpenseFields(v: unknown): ExpenseFields {
   }
   if (!isShareMode(splitMode) && r.splitShares !== undefined) throw new ValidationError('splitShares');
   const maxAmount = maxMinor(exponent);
+  const payerParticipantId = id(r, 'payerParticipantId');
   return {
     expenseId: id(r, 'expenseId'),
     description: text(r, 'description', EXPENSE_LIMITS.description),
     expenseDate: date(r, 'expenseDate'),
-    payerParticipantId: id(r, 'payerParticipantId'),
+    payerParticipantId,
     splitMode,
     ...(splitMode === 'EXPLICIT_EQUAL' && { explicitParticipantIds: participantIds(r, 'explicitParticipantIds') }),
     ...(isShareMode(splitMode) && { splitShares: splitShares(r, splitMode, maxAmount) }),
+    ...(r.payerContributions !== undefined && { payerContributions: payerContributions(r, payerParticipantId, maxAmount) }),
     originalCurrencyCode: code,
     originalAmountMinor: int(r, 'originalAmountMinor', 1, maxAmount),
     originalCurrencyExponent: exponent,
@@ -192,7 +222,7 @@ export function checkExpenseInGroup(
   const invalid = (field: string): ExpenseCheck => ({ code: 'INVALID_ARGUMENT', field });
   const start = group.accountingStartDate;
   const payer = payerError(e, participants, start);
-  if (payer?.code === 'UNKNOWN_PAYER') return invalid('payerParticipantId');
+  if (payer?.code === 'UNKNOWN_PAYER') return invalid(payer.participantId === e.payerParticipantId ? 'payerParticipantId' : 'payerContributions');
   if (payer?.code === 'PAYER_BEFORE_JOIN') return { code: 'PAYER_BEFORE_JOIN', date: payer.effectiveFromDate };
   // New explicit splits can't include someone who has left; old ones keep counting them (allocate.ts only filters automatic splits).
   const splitField = isShareMode(e.splitMode) ? 'splitShares' : 'explicitParticipantIds';
@@ -204,8 +234,15 @@ export function checkExpenseInGroup(
     if (err instanceof AllocationFailure) return invalid(splitField);
     throw err;
   }
+  try {
+    paidAmounts(e, participants); // the contributions add up to the amount
+  } catch (err) {
+    if (err instanceof AllocationFailure) return invalid('payerContributions');
+    throw err;
+  }
 
   if (e.categoryId === SETTLEMENT_CATEGORY) {
+    if (e.payerContributions) return invalid('payerContributions');
     // A repayment: one person hands money to exactly one other, in the group's own currency.
     if (e.splitMode !== 'EXPLICIT_EQUAL') return invalid('splitMode');
     if (e.explicitParticipantIds?.length !== 1 || e.explicitParticipantIds[0] === e.payerParticipantId) return invalid('explicitParticipantIds');

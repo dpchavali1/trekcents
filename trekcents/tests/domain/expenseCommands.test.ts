@@ -181,3 +181,47 @@ describe('share-mode splits (step E2)', () => {
     expect(check(exact([{ participantId: 'pB', value: 120000 }], { categoryId: 'settlement' }))).toEqual({ code: 'INVALID_ARGUMENT', field: 'splitMode' });
   });
 });
+
+describe('several payers (step E4b)', () => {
+  const c = (participantId: string, amountMinor: unknown) => ({ participantId, amountMinor });
+  const paid = (payerContributions: unknown, more: Record<string, unknown> = {}) => ({ ...fields, payerContributions, ...more });
+  const check = (more: Record<string, unknown>) => checkExpenseInGroup(parseExpenseFields(more), group, people);
+  const bad = { code: 'INVALID_ARGUMENT', field: 'payerContributions' };
+
+  test('canonical: sorted, zero amounts dropped, and absent for one payer', () => {
+    expect(parseExpenseFields(paid([c('pB', 20000), c('pA', 100000), c('pD', 0)])).payerContributions)
+      .toEqual([c('pA', 100000), c('pB', 20000)]);
+    expect(parseExpenseFields(fields).payerContributions).toBeUndefined();
+  });
+
+  test('malformed, single-payer or wrongly named contributions are refused', () => {
+    for (const list of [
+      [], 'pA', [c('pA', 120000)], [c('pA', 120000), c('pB', 0)], [c('pA', 60000.5), c('pB', 59999.5)],
+      [c('pA', -1), c('pB', 120001)], [c('pA', 60000), c('pA', 60000)], [c('pA', '60000'), c('pB', 60000)],
+      [c('pA', 20000), c('pB', 100000)], // payerParticipantId must be the largest contributor
+    ]) expect(field(() => parseExpenseFields(paid(list)))).toBe('payerContributions');
+    // A tie goes to the lowest ID.
+    expect(parseExpenseFields(paid([c('pB', 60000), c('pA', 60000)])).payerParticipantId).toBe('pA');
+    expect(field(() => parseExpenseFields(paid([c('pB', 60000), c('pA', 60000)], { payerParticipantId: 'pB' })))).toBe('payerContributions');
+    expect(field(() => parseExpenseFields(paid([{ participantId: 'pA', amountMinor: 1, extra: 1 }, c('pB', 1)])))).toBe('payerContributions.extra');
+  });
+
+  test('in the group: they add up to the amount, name known people, and every payer has joined and not left', () => {
+    expect(check(paid([c('pA', 70000), c('pB', 50000)]))).toBeNull();
+    expect(check(paid([c('pA', 70000), c('pB', 49999)]))).toEqual(bad);
+    expect(check(paid([c('pA', 70000), c('pX', 50000)]))).toEqual(bad);
+    expect(check(paid([c('pA', 70000), c('pD', 50000)]))).toEqual({ code: 'PAYER_BEFORE_JOIN', date: '2026-11-04' });
+    const left: Participant[] = [people[0], { ...people[1], leftDate: '2026-11-02' }];
+    expect(checkExpenseInGroup(parseExpenseFields(paid([c('pA', 70000), c('pB', 50000)])), group, left)).toEqual(bad);
+  });
+
+  test('a foreign-currency bill: contributions are in the original currency', () => {
+    const usd = { ...fields, originalCurrencyCode: 'USD', originalAmountMinor: 1000, rateToGroupCurrency: '83.667', rateSource: 'MANUAL', convertedGroupAmountMinor: 83667 };
+    expect(check(paid([c('pA', 600), c('pB', 400)], usd))).toBeNull();
+  });
+
+  test('a repayment has one payer', () => {
+    expect(check(paid([c('pA', 70000), c('pB', 50000)], { categoryId: 'settlement', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['pD'], expenseDate: '2026-11-05' })))
+      .toEqual(bad);
+  });
+});

@@ -32,6 +32,7 @@ export function expenseRequest(op: OutboundOp): { name: string; data: unknown } 
     if (p[k] === undefined) continue;
     if (k === 'explicitParticipantIds' && p.splitMode !== 'EXPLICIT_EQUAL') continue;
     if (k === 'splitShares' && !isShareMode(String(p.splitMode))) continue;
+    if (k === 'payerContributions' && p[k] === null) continue;
     expense[k] = p[k];
   }
   return {

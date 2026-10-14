@@ -1,8 +1,10 @@
-// Step E4a: balances read payerContributions (docs/HIGH_VALUE_FEATURES_PHASE0.md F4). Nothing writes them yet.
+// Steps E4a/E4b: balances, history and approvals read payerContributions (docs/HIGH_VALUE_FEATURES_PHASE0.md F4).
 import {
   AllocationFailure, isEditableShape, isSupportedShape, paidAmounts, participationBoundary, payerError, payerIds, type Expense, type PayerContribution,
 } from '../../src/domain/allocate';
 import { SETTLEMENT_CATEGORY } from '../../src/domain/categories';
+import { diffExpense } from '../../src/domain/history';
+import { reviewLines, type ExpenseSnap } from '../../src/domain/requestReview';
 import { summarize } from '../../src/domain/settle';
 import { day, expense, person, START } from './fixtures';
 
@@ -98,5 +100,23 @@ describe('editing', () => {
     expect(isSupportedShape(e)).toBe(true);
     expect(isEditableShape(e)).toBe(false);
     expect(isEditableShape(expense(day(1), 100, 'a'))).toBe(true);
+  });
+});
+
+describe('history and review', () => {
+  test('a change in who paid how much is a payer change', () => {
+    const a = { payerParticipantId: 'a', splitMode: 'AUTO_ELIGIBLE', payerContributions: [c('a', 600), c('b', 400)] } as never;
+    const b = { payerParticipantId: 'a', splitMode: 'AUTO_ELIGIBLE', payerContributions: [c('a', 700), c('b', 300)] } as never;
+    expect(diffExpense(a, b).map((x) => x.field)).toEqual(['payer']);
+    expect(diffExpense(a, a)).toEqual([]);
+  });
+
+  test('approvals list every payer with what they paid', () => {
+    const snap = (payers?: ExpenseSnap['payers']): ExpenseSnap => ({ description: 'Hotel', amountMinor: 1000, originalAmountMinor: 1000, originalCurrencyCode: 'INR',
+      rate: '1', payerParticipantId: 'a', expenseDate: day(6), splitMode: 'AUTO_ELIGIBLE', splitIds: ['a', 'b'], receiptId: null, ...(payers && { payers }) });
+    const tx = (k: string, p: readonly unknown[] = []) => k.replace(/\{(\d)\}/g, (_, i) => String(p[+i]));
+    const fmt = (m: number) => String(m);
+    const lines = reviewLines({ before: snap(), after: snap([c('a', 600), c('b', 400)]), names: { a: 'Asha', b: 'Balu' } }, false, 'INR', tx, fmt);
+    expect(lines).toEqual(['Paid by: Asha → Asha 600, Balu 400']);
   });
 });
