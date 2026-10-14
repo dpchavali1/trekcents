@@ -5,15 +5,15 @@
 
 export const FEATURE_DEFAULTS = {
   smartParserV2: true, // already shipped: one-tap card for high-confidence shares
-  multiTransactionScreenshot: false,
+  multiTransactionScreenshot: true,
   receiptItemization: false,
   advancedSplits: false,
   multiplePayers: false,
   recurringExpenses: false,
-  expenseSearch: false,
-  merchantMemory: false,
+  expenseSearch: true,
+  merchantMemory: true,
   settlementRequests: false,
-  groupInsights: false,
+  groupInsights: true,
   splitwiseImport: false,
 } as const;
 
