@@ -1,6 +1,7 @@
 // "By item" in the split sheet (roadmap F3) as pure data: typed item rows and charges → itemizeShares → the amount
 // and an EXACT split for the entry form. The rows live only in this form while it is open; only the resulting
-// amounts are saved (decision 5).
+// amounts are saved (decision 5). Shared by the phone's ItemizePanel and the web ExpenseDialog.
+import { tr } from '../../i18n/core';
 import { itemizeShares, ItemizeFailure, type ItemizeError, type ReceiptExtra, type ReceiptItem } from '../../domain/itemize';
 import { minorToDecimalString } from '../../domain/money';
 import type { ExtraKind, ParsedReceipt } from '../../share/receiptItems';
@@ -20,6 +21,13 @@ export interface ExtraRow {
 }
 
 export const EXTRA_KINDS: readonly ExtraKind[] = ['TAX', 'SERVICE', 'TIP', 'DISCOUNT'];
+
+export const EXTRA_LABEL: Record<ExtraKind, () => string> = {
+  TAX: () => tr("Tax"),
+  SERVICE: () => tr("Service charge"),
+  TIP: () => tr("Tip"),
+  DISCOUNT: () => tr("Discount"),
+};
 
 export interface ItemDraft {
   items: ItemRow[];
@@ -53,6 +61,18 @@ export function draftFromReceipt(parsed: ParsedReceipt, currencyCode: string): I
   }
   d.printedTotalMinor = parsed.totalMinor ?? null;
   return d;
+}
+
+export function itemizeErrorText(r: DraftResult, draft: ItemDraft): string | null {
+  if (r.ok) return null;
+  const name = draft.items.find((i) => i.key === r.rowKey)?.name.trim() || tr("this item");
+  switch (r.error) {
+    case 'NO_ITEMS': return tr("Add the items on the receipt.");
+    case 'BAD_AMOUNT': return r.extra ? tr("Check the amount for {0}.", [EXTRA_LABEL[r.extra]()]) : tr("Check the price of {0}.", [name]);
+    case 'UNASSIGNED': return tr("Pick who had {0}.", [name]);
+    case 'NEGATIVE_SHARE': return tr("The discount is more than someone's items. Share it in proportion instead.");
+    default: return tr("Charges can't be shared in proportion when the items add up to 0.");
+  }
 }
 
 export function computeDraft(draft: ItemDraft, everyoneIds: readonly string[], currencyCode: string): DraftResult {

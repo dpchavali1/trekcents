@@ -7,9 +7,10 @@ import { conversionPreview, emptyEntry, entryErrorMessage, entryFromExpense, lat
 import { summarizeShares } from '../../../src/features/expenses/shareSplit';
 import { isEnabled } from '../../../src/config/features';
 import { parseAmountToMinor } from '../../../src/domain/money';
-import { isShareMode, type ShareMode } from '../../../src/domain/allocate';
+import { effectiveFrom, isShareMode, type ShareMode } from '../../../src/domain/allocate';
+import { computeDraft, emptyItemDraft, itemizeErrorText, newItemRow, type ItemDraft } from '../../../src/features/expenses/itemizeForm';
 import { formatMoney } from '../../../src/domain/money';
-import { todayIn } from '../../../src/domain/dates';
+import { compareDates, todayIn } from '../../../src/domain/dates';
 import type { ApiError } from '../auth/api';
 import { newId } from '../groups/api';
 import { requestExpenseChange } from '../groups/membership';
@@ -18,6 +19,7 @@ import type { GroupSnapshot } from '../groups/store';
 import { t } from '../i18n';
 import { ReceiptError, processReceipt, receiptProblemMessage, type Processed } from '../receipts/process';
 import { holdForApproval, uploadReceipt } from '../receipts/upload';
+import { ItemizeFields } from './ItemizeFields';
 
 const CURRENCIES = [...PINNED_CURRENCIES, ...allCurrencyCodes().filter((c) => !(PINNED_CURRENCIES as readonly string[]).includes(c))];
 
@@ -90,7 +92,15 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const sharing = snap.participants.filter((p) => p.isActive && !p.leftDate);
   // Amounts, percentages and shares are behind advancedSplits; an expense already saved that way stays editable.
   const advanced = isEnabled('advancedSplits') || (!!expense && isShareMode(expense.splitMode));
-  const choice = form.shareMode ?? (form.splitIds ? 'SOME' : 'EVERYONE');
+  const choice = form.itemDraft ? 'ITEMS' : form.shareMode ?? (form.splitIds ? 'SOME' : 'EVERYONE');
+  // "By item" makes an EXACT split from item rows (behind advancedSplits). "Everyone" on a row means people who had joined by the date.
+  const everyone = sharing.filter((p) => compareDates(effectiveFrom(p, g.accountingStartDate), form.expenseDate) <= 0).map((p) => p.participantId);
+  const itemized = form.itemDraft ? computeDraft(form.itemDraft, everyone, code) : null;
+  // The amount and shares follow the rows as they are typed; Save computes them once more for the current date and currency.
+  const setItems = (d: ItemDraft) => {
+    const r = computeDraft(d, everyone, code);
+    patch({ itemDraft: d, ...(r.ok ? r.patch : { shareMode: 'EXACT', shareTexts: {}, splitIds: null }) });
+  };
   const amount = parseAmountToMinor(form.amountText, code);
   const shares = form.shareMode ? summarizeShares(form.shareMode, form.shareTexts, amount.ok ? amount.value : null, code) : null;
   // Several payers is behind advancedSplits too; an expense already paid that way stays editable.
@@ -101,11 +111,12 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
     ? patch({ payerTexts: form.payerTexts ?? (form.payerId ? { [form.payerId]: form.amountText } : {}) })
     : patch({ payerId: v || null, payerTexts: null });
   const chooseSplit = (c: string) => {
-    if (c === 'EVERYONE') return patch({ splitIds: null, shareMode: null, shareTexts: {} });
-    if (c === 'SOME') return patch({ splitIds: form.splitIds ?? sharing.map((p) => p.participantId), shareMode: null, shareTexts: {} });
+    if (c === 'ITEMS') return setItems({ ...emptyItemDraft(), items: [newItemRow()] });
+    if (c === 'EVERYONE') return patch({ splitIds: null, shareMode: null, shareTexts: {}, itemDraft: null });
+    if (c === 'SOME') return patch({ splitIds: form.splitIds ?? sharing.map((p) => p.participantId), shareMode: null, shareTexts: {}, itemDraft: null });
     // Shares start at 1 each for whoever the split had; amounts and percentages start blank.
     const named = form.splitIds ?? sharing.map((p) => p.participantId);
-    patch({ shareMode: c as ShareMode, shareTexts: c === 'WEIGHTED' ? Object.fromEntries(named.map((id) => [id, '1'])) : {} });
+    patch({ shareMode: c as ShareMode, shareTexts: c === 'WEIGHTED' ? Object.fromEntries(named.map((id) => [id, '1'])) : {}, itemDraft: null });
   };
 
   async function pick(file: File | undefined) {
@@ -152,7 +163,9 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
     ev.preventDefault();
     if (busyRef.current) return;
     if (!op.current) submittedAt.current = Date.now();
-    const r = validateEntry(photo ? { ...form, receiptId: photo.receiptId } : form, ctx, submittedAt.current);
+    if (itemized && !itemized.ok) { setErrors([itemizeErrorText(itemized, form.itemDraft!)!]); return; }
+    const entry = itemized?.ok ? { ...form, ...itemized.patch } : form;
+    const r = validateEntry(photo ? { ...entry, receiptId: photo.receiptId } : entry, ctx, submittedAt.current);
     if (!r.ok) { setErrors(r.errors.map((x) => entryErrorMessage(x, ctx))); return; }
     setErrors([]);
     const expenseId = expense?.expenseId ?? (createdExpenseId.current ??= newId());
@@ -182,7 +195,8 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
       <form className="stack full" onSubmit={submit} noValidate>
         <fieldset className="stack full form-fields" disabled={busy}>
         <label className="field">{t('Amount')}
-          <input inputMode="decimal" value={form.amountText} onChange={(e) => patch({ amountText: e.target.value })} />
+          <input inputMode="decimal" value={itemized?.ok ? itemized.patch.amountText : form.amountText} readOnly={!!form.itemDraft} onChange={(e) => patch({ amountText: e.target.value })} />
+          {form.itemDraft && <small>{t('The amount is the total of the items.')}</small>}
         </label>
         <label className="field">{t('Currency')}
           <select value={code} onChange={(e) => patch({ paidCurrency: e.target.value === g.groupCurrencyCode ? null : e.target.value })}>
@@ -230,17 +244,19 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
               <option value="EXACT">{t('By amount')}</option>
               <option value="PERCENT">{t('By percentage')}</option>
               <option value="WEIGHTED">{t('By shares')}</option>
+              {isEnabled('advancedSplits') && <option value="ITEMS">{t('By item')}</option>}
             </select>
           ) : (
             <label><input type="checkbox" checked={form.splitIds === null} onChange={(e) => chooseSplit(e.target.checked ? 'EVERYONE' : 'SOME')} /> {t('Everyone sharing on this date')}</label>
           )}
-          {form.shareMode && sharing.map((p) => (
+          {form.itemDraft && itemized && <ItemizeFields draft={form.itemDraft} onChange={setItems} result={itemized} people={sharing} code={code} />}
+          {form.shareMode && !form.itemDraft && sharing.map((p) => (
             <label key={p.participantId} className="field">{form.shareMode === 'PERCENT' ? t('{0} (%)', [p.displayName]) : form.shareMode === 'EXACT' ? `${p.displayName} (${code})` : p.displayName}
               <input inputMode={form.shareMode === 'WEIGHTED' ? 'numeric' : 'decimal'} placeholder="0" value={form.shareTexts[p.participantId] ?? ''}
                 onChange={(e) => patch({ shareTexts: { ...form.shareTexts, [p.participantId]: e.target.value } })} />
             </label>
           ))}
-          {shares && form.shareMode !== 'WEIGHTED' && shares.remaining !== null && (
+          {shares && !form.itemDraft && form.shareMode !== 'WEIGHTED' && shares.remaining !== null && (
             <p aria-live="polite">{shareRemainderText(form.shareMode as 'EXACT' | 'PERCENT', shares.remaining, code)}</p>
           )}
           {!form.shareMode && form.splitIds && sharing.map((p) => (

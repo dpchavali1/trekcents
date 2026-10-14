@@ -9,27 +9,8 @@ import { formatMoney } from '../../i18n/money';
 import type { ParticipantDoc } from '../../domain/schema';
 import { recognizeImageText } from '../../share/ocr';
 import { nativeTextRecognizer } from '../../share/ocrNative';
-import { mergeLayoutRows, parseReceiptItems, type ExtraKind } from '../../share/receiptItems';
-import { draftFromReceipt, EXTRA_KINDS, newItemRow, type DraftResult, type ItemDraft, type ItemRow } from './itemizeForm';
-
-const EXTRA_LABEL: Record<ExtraKind, () => string> = {
-  TAX: () => tr("Tax"),
-  SERVICE: () => tr("Service charge"),
-  TIP: () => tr("Tip"),
-  DISCOUNT: () => tr("Discount"),
-};
-
-export function itemizeErrorText(r: DraftResult, draft: ItemDraft): string | null {
-  if (r.ok) return null;
-  const name = draft.items.find((i) => i.key === r.rowKey)?.name.trim() || tr("this item");
-  switch (r.error) {
-    case 'NO_ITEMS': return tr("Add the items on the receipt.");
-    case 'BAD_AMOUNT': return r.extra ? tr("Check the amount for {0}.", [EXTRA_LABEL[r.extra]()]) : tr("Check the price of {0}.", [name]);
-    case 'UNASSIGNED': return tr("Pick who had {0}.", [name]);
-    case 'NEGATIVE_SHARE': return tr("The discount is more than someone's items. Share it in proportion instead.");
-    default: return tr("Charges can't be shared in proportion when the items add up to 0.");
-  }
-}
+import { mergeLayoutRows, parseReceiptItems } from '../../share/receiptItems';
+import { draftFromReceipt, EXTRA_KINDS, EXTRA_LABEL, itemizeErrorText, newItemRow, type DraftResult, type ItemDraft, type ItemRow } from './itemizeForm';
 
 export function ItemizePanel({
   draft,
