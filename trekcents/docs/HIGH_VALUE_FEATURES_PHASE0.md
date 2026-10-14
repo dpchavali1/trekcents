@@ -423,6 +423,10 @@ for broad access to personal or financial data.
 | 2026-10-13 | 4 Multi-amount scoring | a35e74f | Amounts scored per line (spec 4.2 example used to return no amount); `remaining` down-ranked. |
 | 2026-10-13 | 3 Rejection states | 7ae86e4 | REFUND / INCOMING / CARD_PAYMENT split from REVERSAL / NON_EXPENSE with en/hi/te copy. hi/te strings need a native-speaker check. "Record as refund" not built (decision 6). |
 | 2026-10-13 | 5 One-tap behind flag | a63a70d | Flag off falls back to the normal review. |
+| 2026-10-13 | A Merchant → category memory | (none) | Already exists: per-trip `categoryOverride` "remembered choices", synced, used by share. Not rebuilt. |
+| 2026-10-13 | A Search + filters | 4288374 | Amount search; With / When / Show filters on phone and web (`expenseFilter.ts`). Not yet: cross-group search; amount/currency range (amount search covers it). |
+
+**Next: step B (settle-up reminders through the share sheet).**
 
 Still open in Phase 1: increments 1–2 (new provider profiles) need real redacted messages; increment 6 is device QA.
 Blocked on owner decisions 1–9 above before Phase 2+ (0.5b fail-closed reader first if split/payer work is approved).
