@@ -187,6 +187,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
       hasReceipt: !!e.receiptId,
     }));
   }, [snap, filters, names]);
+  const usedCurrencies = useMemo(() => [...new Set(liveExpenses(snap).map((e) => e.originalCurrencyCode).filter(Boolean))].sort(), [snap]);
   const catLabels = useMemo(() => {
     const m = new Map<string, string>(BUILT_IN_CATEGORIES.map((c) => [c.id, c.label]));
     for (const c of snap.categories) m.set(c.categoryId, c.label);
@@ -328,6 +329,24 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             <select value={filters.flag} onChange={(e) => { setFilters({ ...filters, flag: e.target.value as RowFlag }); setScrollTop(0); }}>
               <option value="">{t('All')}</option>
               <option value="receipt">{t('With receipt')}</option>
+            </select>
+          </label>
+          <label className="field">{t('From date')}
+            <input type="date" value={filters.dateFrom} onChange={(e) => { setFilters({ ...filters, dateFrom: e.target.value }); setScrollTop(0); }} />
+          </label>
+          <label className="field">{t('To date')}
+            <input type="date" value={filters.dateTo} onChange={(e) => { setFilters({ ...filters, dateTo: e.target.value }); setScrollTop(0); }} />
+          </label>
+          <label className="field">{t('Minimum amount')}
+            <input type="text" inputMode="decimal" value={filters.minAmount} onChange={(e) => { setFilters({ ...filters, minAmount: e.target.value }); setScrollTop(0); }} />
+          </label>
+          <label className="field">{t('Maximum amount')}
+            <input type="text" inputMode="decimal" value={filters.maxAmount} onChange={(e) => { setFilters({ ...filters, maxAmount: e.target.value }); setScrollTop(0); }} />
+          </label>
+          <label className="field">{t('Currency')}
+            <select value={filters.currency} onChange={(e) => { setFilters({ ...filters, currency: e.target.value }); setScrollTop(0); }}>
+              <option value="">{t('Any currency')}</option>
+              {usedCurrencies.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </label>
         </div>

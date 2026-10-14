@@ -7,7 +7,7 @@ import { currencyExponent } from './currencies';
 import type { LocalDate } from './dates';
 
 export type DatePeriod = '' | 'last7' | 'thisMonth' | 'lastMonth';
-export type RowFlag = '' | 'receipt' | 'unsynced';
+export type RowFlag = '' | 'receipt' | 'unsynced' | 'attention';
 
 export interface ExpenseFilters {
   text: string;
@@ -16,11 +16,29 @@ export interface ExpenseFilters {
   involvesId: string; // someone who shares the cost (or paid it)
   period: DatePeriod;
   flag: RowFlag;
+  // Custom date range (inclusive, YYYY-MM-DD; either end may be empty). When set it replaces `period`.
+  dateFrom: LocalDate | '';
+  dateTo: LocalDate | '';
+  // Amount range in major units as typed ("12.50"); empty = open. Compared in the group currency (converted amount),
+  // or in the expense's own currency when a currency is chosen.
+  minAmount: string;
+  maxAmount: string;
+  currency: string; // original currency code of the expense, '' = any
 }
-export const NO_FILTERS: ExpenseFilters = { text: '', categoryId: '', payerId: '', involvesId: '', period: '', flag: '' };
+export const NO_FILTERS: ExpenseFilters = {
+  text: '', categoryId: '', payerId: '', involvesId: '', period: '', flag: '',
+  dateFrom: '', dateTo: '', minAmount: '', maxAmount: '', currency: '',
+};
 
 export const filtersActive = (f: ExpenseFilters) =>
-  !!(f.text.trim() || f.categoryId || f.payerId || f.involvesId || f.period || f.flag);
+  !!(f.text.trim() || f.categoryId || f.payerId || f.involvesId || f.period || f.flag || f.dateFrom || f.dateTo ||
+    f.minAmount.trim() || f.maxAmount.trim() || f.currency);
+
+// "10", "10.5", "1,000.25" -> number; anything else (incl. empty) -> null, which means "no bound".
+export function parseAmountBound(s: string): number | null {
+  const n = s.trim().replace(/,/g, '');
+  return /^\d+(?:\.\d+)?$/.test(n) ? Number(n) : null;
+}
 
 // Who a split names, for RowFacts.involved. An everyone-split includes all members (undefined: never excluded by "With").
 export const namedInSplit = (e: { splitMode: string; explicitParticipantIds?: readonly string[]; splitShares?: readonly SplitShare[] | null }) =>
@@ -34,6 +52,8 @@ export interface RowFacts {
   involved?: readonly string[];
   hasReceipt?: boolean;
   unsynced?: boolean;
+  // Needs attention: the change failed or conflicted, or its receipt photo failed to upload.
+  needsAttention?: boolean;
   groupCurrencyCode?: string;
 }
 
@@ -76,16 +96,53 @@ export function periodRange(period: DatePeriod, today: LocalDate): [LocalDate, L
   return null;
 }
 
-export function matchesFilters(e: FilterableExpense, f: ExpenseFilters, facts: RowFacts | string = {}): boolean {
-  const x: RowFacts = typeof facts === 'string' ? { label: facts } : facts;
+// Lowercased description, computed once per expense object (lists re-filter on every keystroke).
+const lowerCache = new WeakMap<object, string>();
+const lowerDescription = (e: { description: string }) => {
+  let v = lowerCache.get(e);
+  if (v === undefined) { v = e.description.toLowerCase(); lowerCache.set(e, v); }
+  return v;
+};
+
+// Parse the filters once, then test many rows.
+export function compileFilters(f: ExpenseFilters): (e: FilterableExpense, facts?: RowFacts | string) => boolean {
   const q = f.text.trim().toLowerCase();
-  if (q && !e.description.toLowerCase().includes(q) && !(x.label ?? '').toLowerCase().includes(q) && !amountMatches(q, e, x.groupCurrencyCode)) return false;
-  if (f.categoryId && (e.categoryId ?? 'other') !== f.categoryId) return false;
-  if (f.payerId && !payerIds(e).includes(f.payerId)) return false;
-  if (f.involvesId && x.involved && !payerIds(e).includes(f.involvesId) && !x.involved.includes(f.involvesId)) return false;
-  const range = f.period && x.today && e.expenseDate ? periodRange(f.period, x.today) : null;
-  if (range && (e.expenseDate! < range[0] || e.expenseDate! > range[1])) return false;
-  if (f.flag === 'receipt' && x.hasReceipt === false) return false;
-  if (f.flag === 'unsynced' && x.unsynced === false) return false;
-  return true;
+  const min = parseAmountBound(f.minAmount);
+  const max = parseAmountBound(f.maxAmount);
+  const cur = f.currency.toUpperCase();
+  return (e, facts = {}) => {
+    const x: RowFacts = typeof facts === 'string' ? { label: facts } : facts;
+    if (q && !lowerDescription(e).includes(q) && !(x.label ?? '').toLowerCase().includes(q) && !amountMatches(q, e, x.groupCurrencyCode)) return false;
+    if (f.categoryId && (e.categoryId ?? 'other') !== f.categoryId) return false;
+    if (f.payerId && !payerIds(e).includes(f.payerId)) return false;
+    if (f.involvesId && x.involved && !payerIds(e).includes(f.involvesId) && !x.involved.includes(f.involvesId)) return false;
+    if (cur && (e.originalCurrencyCode ?? '').toUpperCase() !== cur) return false;
+    if (f.dateFrom || f.dateTo) {
+      if (e.expenseDate) {
+        if (f.dateFrom && e.expenseDate < f.dateFrom) return false;
+        if (f.dateTo && e.expenseDate > f.dateTo) return false;
+      }
+    } else {
+      const range = f.period && x.today && e.expenseDate ? periodRange(f.period, x.today) : null;
+      if (range && (e.expenseDate! < range[0] || e.expenseDate! > range[1])) return false;
+    }
+    if (min !== null || max !== null) {
+      let a: number | null = null;
+      if (cur && e.originalAmountMinor != null && e.originalCurrencyCode) a = major(e.originalAmountMinor, e.originalCurrencyCode);
+      else if (e.convertedGroupAmountMinor != null && x.groupCurrencyCode) a = major(e.convertedGroupAmountMinor, x.groupCurrencyCode);
+      else if (e.originalAmountMinor != null && e.originalCurrencyCode) a = major(e.originalAmountMinor, e.originalCurrencyCode);
+      if (a !== null) {
+        if (min !== null && a < min - 1e-9) return false;
+        if (max !== null && a > max + 1e-9) return false;
+      }
+    }
+    if (f.flag === 'receipt' && x.hasReceipt === false) return false;
+    if (f.flag === 'unsynced' && x.unsynced === false) return false;
+    if (f.flag === 'attention' && x.needsAttention === false) return false;
+    return true;
+  };
+}
+
+export function matchesFilters(e: FilterableExpense, f: ExpenseFilters, facts: RowFacts | string = {}): boolean {
+  return compileFilters(f)(e, facts);
 }

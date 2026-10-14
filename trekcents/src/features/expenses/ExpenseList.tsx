@@ -14,7 +14,7 @@ import { isEdited } from '../../domain/history';
 import { isSettlement } from '../../domain/settle';
 import { payerIds } from '../../domain/allocate';
 import { listNames } from './entryForm';
-import { filtersActive, matchesFilters, namedInSplit, NO_FILTERS, type DatePeriod, type RowFlag } from '../../domain/expenseFilter';
+import { compileFilters, filtersActive, namedInSplit, NO_FILTERS, type DatePeriod, type RowFlag } from '../../domain/expenseFilter';
 import { categoryLabel } from './ExpenseForm';
 import type { Category } from '../../domain/categories';
 import { whoName } from '../history/historyModel';
@@ -35,7 +35,7 @@ export function visibleExpenses(views: readonly ExpenseView[]): ExpenseView[] {
 }
 
 const PERIODS: readonly [DatePeriod, string][] = [['', 'Any time'], ['last7', 'Last 7 days'], ['thisMonth', 'This month'], ['lastMonth', 'Last month']];
-const FLAGS: readonly [RowFlag, string][] = [['', 'All'], ['receipt', 'With receipt'], ['unsynced', 'Not synced yet']];
+const FLAGS: readonly [RowFlag, string][] = [['', 'All'], ['receipt', 'With receipt'], ['unsynced', 'Not synced yet'], ['attention', 'Needs attention']];
 
 export function ExpenseList({
   views,
@@ -63,20 +63,24 @@ export function ExpenseList({
   const paidBy = (e: ExpenseView['expense']) => listNames(payerIds(e).map((id) => name(id)));
   const label = (e: ExpenseView['expense']) => (isSettlement(e) ? tr("{0} paid {1}", [name(e.payerParticipantId), name(e.explicitParticipantIds?.[0])]) : '');
   const rows = useMemo(
-    () =>
-      all.filter((v) =>
-        matchesFilters(v.expense, filters, {
+    () => {
+      const test = compileFilters(filters);
+      return all.filter((v) =>
+        test(v.expense, {
           label: label(v.expense),
           today,
           groupCurrencyCode: currencyCode,
           involved: namedInSplit(v.expense),
           hasReceipt: !!v.receipt,
           unsynced: v.status !== 'SYNCED',
+          needsAttention: v.status === 'NEEDS_ATTENTION' || v.receipt?.status === 'FAILED',
         }),
-      ),
+      );
+    },
     [all, filters, today, currencyCode], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const usedCategories = useMemo(() => [...new Set(all.map((v) => v.expense.categoryId))], [all]);
+  const usedCurrencies = useMemo(() => [...new Set(all.map((v) => v.expense.originalCurrencyCode).filter(Boolean))].sort(), [all]);
   const usedPayers = useMemo(() => [...new Set(all.flatMap((v) => payerIds(v.expense)))], [all]);
   if (!all.length) return <Body muted>{tr("No expenses yet. Use Add expense to record the first one.")}</Body>;
   const active = filtersActive(filters);
@@ -123,6 +127,25 @@ export function ExpenseList({
                 onPress={() => setFilters((f) => ({ ...f, period: f.period === id ? '' : id }))} />
             ))}
           </ChipRow>
+          <Field label={tr("From date (YYYY-MM-DD)")} testID="expense-filter-date-from" value={filters.dateFrom} autoCapitalize="none"
+            onChangeText={(v) => setFilters((f) => ({ ...f, dateFrom: v.trim() }))} />
+          <Field label={tr("To date (YYYY-MM-DD)")} testID="expense-filter-date-to" value={filters.dateTo} autoCapitalize="none"
+            onChangeText={(v) => setFilters((f) => ({ ...f, dateTo: v.trim() }))} />
+          <Field label={tr("Minimum amount")} testID="expense-filter-min" value={filters.minAmount} keyboardType="decimal-pad"
+            onChangeText={(minAmount) => setFilters((f) => ({ ...f, minAmount }))} />
+          <Field label={tr("Maximum amount")} testID="expense-filter-max" value={filters.maxAmount} keyboardType="decimal-pad"
+            onChangeText={(maxAmount) => setFilters((f) => ({ ...f, maxAmount }))} />
+          {usedCurrencies.length > 1 ? (
+            <>
+              <Heading level={3}>{tr("Currency")}</Heading>
+              <ChipRow>
+                {usedCurrencies.map((c) => (
+                  <Chip key={c} testID={`expense-filter-currency-${c}`} label={c} selected={filters.currency === c}
+                    onPress={() => setFilters((f) => ({ ...f, currency: f.currency === c ? '' : c }))} />
+                ))}
+              </ChipRow>
+            </>
+          ) : null}
           <Heading level={3}>{tr("Show")}</Heading>
           <ChipRow>
             {FLAGS.map(([id, text]) => (
