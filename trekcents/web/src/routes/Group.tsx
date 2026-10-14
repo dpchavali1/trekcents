@@ -23,6 +23,10 @@ import { ExportPanel } from './ExportPanel';
 import { PhotoViewer, ReceiptStatus } from '../receipts/ReceiptStatus';
 import { t, useLanguage } from '../i18n';
 import { isEnabled } from '../../../src/config/features';
+import { RecurringPanel } from './RecurringPanel';
+import { entryFromTemplate } from '../../../src/features/recurring/recurringModel';
+import { occurrenceExpenseId } from '../../../src/domain/recurrence';
+import type { RecurringDoc } from '../../../src/domain/schema';
 import { SplitwiseImportPanel } from './SplitwiseImportPanel';
 
 const POLL_MS = 5_000;
@@ -85,6 +89,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const [role, setRole] = useState<Role | null>(null);
   const [editing, setEditing] = useState<ExpenseDoc | 'new' | null>(null);
   const [viewing, setViewing] = useState<ExpenseDoc | null>(null);
+  const [occurrence, setOccurrence] = useState<{ doc: RecurringDoc; date: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const canWrite = role === 'owner' || role === 'editor';
@@ -286,11 +291,21 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         )}
       </section>
 
+      {isEnabled('recurringExpenses') && (
+        <RecurringPanel groupId={groupId} snap={snap} canWrite={canWrite} onAdd={(doc, date) => { setEditing(null); setOccurrence({ doc, date }); }}
+          onNotice={(m) => { setNotice(m); void store.sync().catch(() => undefined); }} />
+      )}
       <section className="card stack full expenses-card" aria-label={t('Expenses')}>
         <div className="section-heading full">
           <div><span className="eyebrow">{t('Your activity')}</span><h2>{t('Expenses')}</h2></div>
         </div>
         {notice && <p role="status">{notice}</p>}
+        {occurrence && dash !== 'ERROR' && (
+          <ExpenseDialog key={`${occurrence.doc.recurringId}-${occurrence.date}`} groupId={groupId} snap={snap} uid={uid} expense={null}
+            initial={entryFromTemplate(occurrence.doc, occurrence.date, g.groupCurrencyCode)} newExpenseId={occurrenceExpenseId(occurrence.doc.recurringId, occurrence.date)}
+            title={t('Add {0} for {1}', [occurrence.doc.description, occurrence.date])}
+            canDelete={false} onDone={(m, r) => { setOccurrence(null); finish(m, r); }} onCancel={() => setOccurrence(null)} />
+        )}
         {editing !== null && dash !== 'ERROR' && (
           <ExpenseDialog key={editing === 'new' ? 'new' : editing.expenseId + editing.revision} groupId={groupId} snap={snap} uid={uid} expense={editing === 'new' ? null : editing}
             canDelete={canWrite} onDone={finish} onCancel={() => setEditing(null)} />

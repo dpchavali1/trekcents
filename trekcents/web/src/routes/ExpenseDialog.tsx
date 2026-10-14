@@ -48,8 +48,10 @@ export const serverMessage = (e: unknown) => t(SERVER_MESSAGES[(e as ApiError | 
 type Conflict = { revision: number; doc: ExpenseDoc };
 
 /** Add (expense === null) or edit. "Saved" is only claimed after the server acknowledges. */
-export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, onCancel }: {
+export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, onCancel, initial, newExpenseId, title }: {
   groupId: string; snap: GroupSnapshot; uid: string; expense: ExpenseDoc | null; canDelete: boolean; onDone: (msg: string, requestId?: string) => void; onCancel: () => void;
+  /** A recurring occurrence: the form starts from the template, saves under its deterministic id (two people adding it collide), and the heading says which. */
+  initial?: EntryState; newExpenseId?: string; title?: string;
 }) {
   const g = snap.group!;
   const categories: Category[] = useMemo(() => [
@@ -61,7 +63,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
 
   const isPayment = expense?.categoryId === SETTLEMENT_CATEGORY;
   const receiverName = isPayment ? snap.participants.find((p) => p.participantId === expense?.explicitParticipantIds?.[0])?.displayName : undefined;
-  const [form, setForm] = useState<EntryState>(() => expense ? entryFromExpense(expense as never, ctx) : emptyEntry(todayIn(g.accountingTimeZone), mine));
+  const [form, setForm] = useState<EntryState>(() => expense ? entryFromExpense(expense as never, ctx) : initial ?? emptyEntry(todayIn(g.accountingTimeZone), mine));
   const [revision, setRevision] = useState(expense?.revision ?? 0);
   const [errors, setErrors] = useState<string[]>([]);
   const [itemsMismatch, setItemsMismatch] = useState(false);
@@ -183,7 +185,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
     const r = validateEntry(photo ? { ...entry, receiptId: photo.receiptId } : entry, ctx, submittedAt.current);
     if (!r.ok) { setErrors(r.errors.map((x) => entryErrorMessage(x, ctx))); return; }
     setErrors([]);
-    const expenseId = expense?.expenseId ?? (createdExpenseId.current ??= newId());
+    const expenseId = expense?.expenseId ?? newExpenseId ?? (createdExpenseId.current ??= newId());
     // The upload starts only after the server has the expense naming this receipt; a failed upload never undoes the save.
     const after = () => {
       void rememberItems(browserItemStore, expenseId, form.itemDraft);
@@ -199,7 +201,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
 
   return (
     <section ref={box} className="card stack full" role="dialog" aria-modal="true" aria-labelledby="expense-title" aria-busy={busy}>
-      <h2 id="expense-title" tabIndex={-1} ref={heading}>{expense ? t('Edit expense') : t('Add expense')}</h2>
+      <h2 id="expense-title" tabIndex={-1} ref={heading}>{title ?? (expense ? t('Edit expense') : t('Add expense'))}</h2>
       {conflict && (
         <div role="alertdialog" aria-labelledby="conflict-title" className="stack">
           <h3 id="conflict-title">{t('Someone else changed this expense')}</h3>

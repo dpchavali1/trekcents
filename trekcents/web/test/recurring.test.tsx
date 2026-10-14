@@ -1,0 +1,89 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { RouterProvider } from 'react-router';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { SessionProvider } from '../src/auth/session';
+import { clearStores } from '../src/groups/store';
+import { setLanguage } from '../src/i18n';
+import { createTestRouter } from '../src/routes/router';
+
+// Recurring templates on the web: list, Add (editable occurrence form, deterministic id), Skip, Stop, Remove, create.
+vi.mock('../../src/config/features', async (orig) => ({ ...(await orig<object>()), isEnabled: (f: string) => f === 'recurringExpenses' }));
+
+const ok = (data: unknown) => new Response(JSON.stringify({ data }), { status: 200 });
+const grp = { name: 'Goa', groupCurrencyCode: 'INR', currencyExponent: 2, accountingTimeZone: 'UTC', accountingStartDate: '2026-01-01' };
+const person = (id: string, claimedByUid?: string) => ({ participantId: id, displayName: id.toUpperCase(), effectiveFromDate: '2026-01-01', joiningPolicy: 'RETROACTIVE', isActive: true, claimedByUid, revision: 1 });
+const lunch = { expenseId: 'e1', description: 'Lunch', expenseDate: '2026-02-01', payerParticipantId: 'a', splitMode: 'AUTO_ELIGIBLE', convertedGroupAmountMinor: 1000, originalAmountMinor: 1000, originalCurrencyCode: 'INR', originalCurrencyExponent: 2, rateToGroupCurrency: '1', rateSource: 'SAME_CURRENCY', rateEnteredAt: 1, categoryId: 'food', categorySource: 'AUTO', revision: 3 };
+
+
+const tmpl = (more: object = {}) => ({
+  recurringId: 'rent', description: 'Rent', originalAmountMinor: 50000, originalCurrencyCode: 'INR', payerParticipantId: 'a', splitMode: 'AUTO_ELIGIBLE', categoryId: 'other',
+  frequency: 'MONTHLY', interval: 1, startDate: '2026-01-01', endDate: null, doneThrough: null, revision: 3, updatedAt: 1, updatedByUid: 'u1', createdByUid: 'u1', ...more,
+});
+type Call = { name: string; body: any };
+function serve(templates: object[]) {
+  const calls: Call[] = [];
+  const docs = [grp, person('a', 'u1'), person('b'), ...templates];
+  const feed = { items: docs.map((doc, i) => ({ seq: i + 1, entityType: i === 0 ? 'group' : i < 3 ? 'participant' : 'recurring', doc })), nextSeq: docs.length + 1, hasMore: false };
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/v1/auth/session') return ok({ uid: 'u1', email: 'a@b.co', csrfToken: 'tok' });
+    if (url === '/api/v1/me/groups') return ok([{ groupId: 'g1', role: 'owner', revoked: false, members: 2 }]);
+    if (url.includes('/changes')) return ok(feed);
+    const m = /\/v1\/call\/(\w+)/.exec(url);
+    if (m) { if (/Recurring|CreateExpense/.test(m[1])) calls.push({ name: m[1], body: JSON.parse(init!.body as string) }); return ok({ revision: 4 }); }
+    return new Response(JSON.stringify({ error: { details: {} } }), { status: 403 });
+  }));
+  render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>);
+  return calls;
+}
+beforeEach(() => { setLanguage('en'); clearStores(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it('lists a template with its due dates; Add opens the editable occurrence form and saves under the occurrence id', async () => {
+  const calls = serve([tmpl()]);
+  const add = await screen.findAllByRole('button', { name: /^Add Rent for / });
+  expect(add.length).toBeGreaterThan(1);
+  fireEvent.click(add[0]);
+  const dialog = within(screen.getByRole('dialog'));
+  expect((dialog.getByLabelText(/^Amount/) as HTMLInputElement).value).toBe('500.00');
+  fireEvent.change(dialog.getByLabelText(/^Amount/), { target: { value: '650' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+  await vi.waitFor(() => expect(calls.some((c) => c.name === 'v2CreateExpense')).toBe(true));
+  const c = calls.find((x) => x.name === 'v2CreateExpense')!;
+  expect(c.body.expense).toMatchObject({ expenseId: 'rent-20260101', expenseDate: '2026-01-01', originalAmountMinor: 65000 });
+});
+
+it('Skip moves doneThrough, Stop ends today, Remove archives, each with the revision lock', async () => {
+  const calls = serve([tmpl()]);
+  fireEvent.click((await screen.findAllByRole('button', { name: /^Skip Rent for 2026-01-01/ }))[0]);
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0]).toMatchObject({ name: 'v2UpdateRecurring', body: { recurringId: 'rent', expectedRevision: 3, recurring: { doneThrough: '2026-01-01' } } });
+  await screen.findByText(/Skipped “Rent”/);
+  fireEvent.click(screen.getByRole('button', { name: 'Stop Rent' }));
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stop repeating' }));
+  await vi.waitFor(() => expect(calls).toHaveLength(2));
+  await screen.findByText(/Stopped “Rent”/);
+  expect(calls[1].body.recurring.endDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Rent' }));
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
+  await vi.waitFor(() => expect(calls).toHaveLength(3));
+  expect(calls[2].body).toMatchObject({ archive: true, expectedRevision: 3 });
+});
+
+it('creates a last-day-of-month template whose first date snaps to a month end', async () => {
+  const calls = serve([]);
+  fireEvent.click(await screen.findByRole('button', { name: 'New recurring expense' }));
+  const form = within(screen.getByRole('form', { name: 'New recurring expense' }));
+  fireEvent.change(form.getByLabelText('Description'), { target: { value: 'Rent' } });
+  fireEvent.change(form.getByLabelText(/^Amount/), { target: { value: '1200' } });
+  fireEvent.change(form.getByLabelText('Repeats'), { target: { value: 'MONTHLY_LAST_DAY' } });
+  fireEvent.change(form.getByLabelText('First date'), { target: { value: '2026-02-10' } });
+  fireEvent.click(form.getByRole('button', { name: 'Create recurring expense' }));
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0]).toMatchObject({ name: 'v2CreateRecurring', body: { recurring: { frequency: 'MONTHLY_LAST_DAY', startDate: '2026-02-28', interval: 1, originalAmountMinor: 120000, splitMode: 'AUTO_ELIGIBLE' } } });
+});
+
+it('shows a rule it does not know without offering any dates (fail closed)', async () => {
+  serve([tmpl({ frequency: 'FORTNIGHTLY' })]);
+  expect(await screen.findByText(/Needs a newer version/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Add Rent/ })).toBeNull();
+});

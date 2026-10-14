@@ -1,4 +1,4 @@
-import type { CategoryDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc } from '../../../src/domain/schema';
+import type { CategoryDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc, RecurringDoc } from '../../../src/domain/schema';
 import { FEED_PAGE_LIMIT, type FeedItem, type FeedPage } from '../../../src/domain/apiContract';
 import { request } from '../auth/api';
 
@@ -16,6 +16,7 @@ export interface GroupSnapshot {
   expenses: ExpenseDoc[]; // live and tombstoned; callers filter
   categories: CategoryDoc[];
   receipts: ReceiptDoc[]; // metadata only; bytes are fetched on demand
+  recurring: RecurringDoc[]; // templates, including removed ones (archivedAt); only read behind recurringExpenses
 }
 
 export type FetchPage = (groupId: string, since: number, limit: number, signal?: AbortSignal) => Promise<FeedPage>;
@@ -36,6 +37,7 @@ export class GroupStore {
   private expenses = new Map<string, ExpenseDoc>();
   private categories = new Map<string, CategoryDoc>();
   private receipts = new Map<string, ReceiptDoc>();
+  private recurring = new Map<string, RecurringDoc>();
   private status: Completeness = 'LOADING';
   private everComplete = false;
   private running: Promise<void> | null = null;
@@ -57,7 +59,7 @@ export class GroupStore {
   private build(): GroupSnapshot {
     return {
       status: this.status, group: this.group, participants: [...this.participants.values()],
-      expenses: [...this.expenses.values()], categories: [...this.categories.values()], receipts: [...this.receipts.values()],
+      expenses: [...this.expenses.values()], categories: [...this.categories.values()], receipts: [...this.receipts.values()], recurring: [...this.recurring.values()],
     };
   }
   private publish() { this.snap = this.build(); this.listeners.forEach((fn) => fn()); }
@@ -68,6 +70,7 @@ export class GroupStore {
       case 'participant': { const d = i.doc as ParticipantDoc; put(this.participants, d.participantId, d); break; }
       case 'expense': { const d = i.doc as ExpenseDoc; put(this.expenses, d.expenseId, d); break; }
       case 'category': { const d = i.doc as CategoryDoc; put(this.categories, d.categoryId, d); break; }
+      case 'recurring': { const d = i.doc as RecurringDoc; put(this.recurring, d.recurringId, d); break; }
       case 'receipt': {
         // A purged receipt arrives as a removal; otherwise keep the newest revision.
         if (i.removed) { if (i.id) this.receipts.delete(i.id); }
@@ -80,7 +83,7 @@ export class GroupStore {
 
   private reset() {
     this.cursor = 0; this.group = null;
-    this.participants.clear(); this.expenses.clear(); this.categories.clear(); this.receipts.clear();
+    this.participants.clear(); this.expenses.clear(); this.categories.clear(); this.receipts.clear(); this.recurring.clear();
   }
 
   /** Loop pages from the cursor until hasMore=false. Returns false if the cursor misbehaved. */

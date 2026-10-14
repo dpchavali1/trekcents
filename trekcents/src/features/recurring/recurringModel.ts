@@ -1,4 +1,4 @@
-import { tr } from '../../i18n/index';
+import { tr } from '../../i18n/core'; // core, not index: the web app shares this file
 // Recurring expenses on the phone (roadmap G4, docs/RECURRING_PLAN.md): between a template and the add-expense form,
 // and the Skip / Stop changes. Pure; the sheets render these.
 import { compareDates, type LocalDate } from '../../domain/dates';
