@@ -1,3 +1,5 @@
+> **Superseded (2026-10-14).** This Phase 0 audit predates the work on `main` and `feature/high-value-gaps`. Use `HIGH_VALUE_RELEASE_READINESS.md` for current status; the gap list below is historical.
+
 # High-value features: Phase 0 audit
 
 Date: 2026-10-13. Baseline: `main` at `902dbfd`. Roadmap: `../MoniSplit_High_Value_Features_Claude_Master_Spec.md`.

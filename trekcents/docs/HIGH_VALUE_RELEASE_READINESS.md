@@ -141,6 +141,22 @@ Mobile file-picker import is not added in this branch; the web path avoids addin
 - approval-required group behavior
 - server flag off → graceful failure
 
+## Added on feature/high-value-gaps
+
+- Search and filters (spec 9): custom date range, amount range (group currency, or the paid amount once a currency is
+  chosen), currency, and a "Needs attention" flag (change failed or conflicted, or its receipt photo failed) in
+  `src/domain/expenseFilter.ts`, the phone `ExpenseList` and the web group page (web has no sync state, so no
+  attention flag there). Still in memory over the already-loaded group: `compileFilters` parses once, the lowercased
+  description is cached per expense, and a 1,000-expense test holds it under 150 ms. hi/te strings added. Not done:
+  an SQLite-indexed query path (spec 9.2 prefers it; revisit if groups grow past a few thousand expenses).
+- Tests added: `reminderMessage`, `SplitwiseImportPanel` (web), and Worker idempotency/duplicate handling for `sw_` ids.
+- Share profiles: Kotak, Amazon Pay, Apple Pay, Google Wallet, plus Uber/DoorDash/Amazon merchant cues. New fixtures
+  are synthetic (placeholder merchants and amounts, marked in `sourceUrl`); replace with redacted real samples when
+  available.
+- Merchant memory: `memoryConfidence` encodes the spec tiers (1 weak, 2-3 medium, 4+ high); existing preselect
+  thresholds are unchanged and the suggestion is still shown before Add. Tests cover account switch and the
+  recovery wipe.
+
 ## Production enablement order
 
 Recommended:
