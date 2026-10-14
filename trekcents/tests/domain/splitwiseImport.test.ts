@@ -1,0 +1,71 @@
+import { buildSplitwiseExpense, parseCsv, parseSplitwiseCsv, splitwiseExpenseId } from '../../src/import/splitwise';
+
+describe('Splitwise CSV adapter', () => {
+  const csv = [
+    'Date,Description,Category,Cost,Currency,Alice,Bob,Carol',
+    '10/12/2026,Dinner,Food & drink,90.00,USD,60.00,-30.00,-30.00',
+    '10/13/2026,"Museum, tickets",Entertainment,45.00,USD,30.00,-15.00,-15.00',
+    '10/14/2026,Alice paid Bob,Payment,20.00,USD,20.00,-20.00,0.00',
+    '10/15/2026,Euro hotel,Accommodation,100.00,EUR,50.00,-25.00,-25.00',
+  ].join('\n');
+
+  test('RFC4180-style quoted commas are parsed', () => {
+    expect(parseCsv('a,b\n"x,y",z\n')).toEqual([['a', 'b'], ['x,y', 'z']]);
+  });
+
+  test('previews ordinary expenses and identifies payment rows separately', () => {
+    const p = parseSplitwiseCsv(csv);
+    expect(p.participantNames).toEqual(['Alice', 'Bob', 'Carol']);
+    expect(p.rows).toHaveLength(3);
+    expect(p.rows[1].description).toBe('Museum, tickets');
+    expect(p.skipped).toEqual([{ rowIndex: 4, reason: 'PAYMENT', description: 'Alice paid Bob' }]);
+  });
+
+  test('builds one canonical EXACT split for a same-currency row', () => {
+    const row = parseSplitwiseCsv(csv).rows[0];
+    const r = buildSplitwiseExpense(row, { Alice: 'p1', Bob: 'p2', Carol: 'p3' }, 'USD', 123);
+    expect(r).toEqual({
+      ok: true,
+      expense: expect.objectContaining({
+        description: 'Dinner',
+        expenseDate: '2026-10-12',
+        payerParticipantId: 'p1',
+        splitMode: 'EXACT',
+        splitShares: [
+          { participantId: 'p1', value: 3000 },
+          { participantId: 'p2', value: 3000 },
+          { participantId: 'p3', value: 3000 },
+        ],
+        originalAmountMinor: 9000,
+        convertedGroupAmountMinor: 9000,
+        rateToGroupCurrency: '1',
+        categoryId: 'other',
+      }),
+    });
+  });
+
+  test('refuses foreign-currency rows without silently inventing an FX rate', () => {
+    const row = parseSplitwiseCsv(csv).rows[2];
+    expect(buildSplitwiseExpense(row, { Alice: 'p1', Bob: 'p2', Carol: 'p3' }, 'USD', 1)).toEqual({ ok: false, reason: 'CURRENCY' });
+  });
+
+  test('requires every participating Splitwise name to be mapped', () => {
+    const row = parseSplitwiseCsv(csv).rows[0];
+    expect(buildSplitwiseExpense(row, { Alice: 'p1', Bob: 'p2' }, 'USD', 1)).toEqual({ ok: false, reason: 'MAPPING' });
+  });
+
+  test('stable expense ids dedupe a re-import of the same row', () => {
+    const first = parseSplitwiseCsv(csv).rows[0];
+    const second = parseSplitwiseCsv(csv).rows[0];
+    expect(splitwiseExpenseId(first.fingerprint)).toBe(splitwiseExpenseId(second.fingerprint));
+    expect(splitwiseExpenseId(first.fingerprint)).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+  });
+
+  test('multiple positive net columns are refused because payer contributions are not uniquely recoverable', () => {
+    const p = parseSplitwiseCsv([
+      'Date,Description,Category,Cost,Currency,Alice,Bob,Carol',
+      '10/12/2026,Shared booking,Travel,100.00,USD,20.00,10.00,-30.00',
+    ].join('\n'));
+    expect(buildSplitwiseExpense(p.rows[0], { Alice: 'p1', Bob: 'p2', Carol: 'p3' }, 'USD', 1)).toEqual({ ok: false, reason: 'MULTI_PAYER' });
+  });
+});
