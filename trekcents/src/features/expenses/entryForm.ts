@@ -3,7 +3,7 @@ import { tr } from '../../i18n/core';
 // The "Add an expense" card as pure data (spec 2.4, 2.5, 12.1): the screen
 // keeps this state, this module validates it and builds the expense. No
 // financial arithmetic happens in components.
-import { effectiveFrom, payerError, splitParticipantIds, AllocationFailure, type Participant, type SplitMode } from '../../domain/allocate';
+import { effectiveFrom, isShareMode, payerError, splitParticipantIds, AllocationFailure, type Participant, type ShareMode, type SplitMode } from '../../domain/allocate';
 import { classify, type Category, type CategoryOverride } from '../../domain/categories';
 import { currencyExponent } from '../../domain/currencies';
 import { compareDates, isLocalDate, type LocalDate } from '../../domain/dates';
@@ -11,6 +11,7 @@ import { EXPENSE_LIMITS } from '../../domain/expenseCommands';
 import { convertMinor, maxMinor, parseAmountToMinor, parseRate, type MoneyError } from '../../domain/money';
 import type { ExpenseInput } from '../../data/repo';
 import { dateLabel } from '../format';
+import { namedByShares, percentText, shareTexts, summarizeShares } from './shareSplit';
 
 export interface EntryState {
   amountText: string;
@@ -26,6 +27,10 @@ export interface EntryState {
   expenseDate: LocalDate;
   // null = everyone sharing on the date (AUTO_ELIGIBLE); else an explicit set.
   splitIds: string[] | null;
+  // Set for a split by amounts, percentages or shares (advancedSplits); splitIds is then unused. shareTexts holds
+  // what was typed per participant id, blank or "0" meaning not in the split.
+  shareMode: ShareMode | null;
+  shareTexts: Record<string, string>;
   // The "Include them anyway?" answer for people in an explicit split who
   // had not joined by the date (spec 3.3); see preJoinKey.
   preJoinOk: string | null;
@@ -52,6 +57,8 @@ export type EntryError =
   | { field: 'payer'; code: 'MISSING' | 'BEFORE_JOIN'; date?: LocalDate; participantId?: string }
   | { field: 'date'; code: 'INVALID' | 'BEFORE_START' | 'NOBODY_SHARES' }
   | { field: 'split'; code: 'EMPTY' }
+  | { field: 'split'; code: 'BAD_SHARES'; mode: ShareMode; participantIds: string[] }
+  | { field: 'split'; code: 'SHARES_SUM'; mode: 'EXACT' | 'PERCENT'; remaining: bigint; currencyCode: string }
   | { field: 'split'; code: 'BEFORE_JOIN'; participantIds: string[]; key: string }
   | { field: 'rate'; code: MoneyError | 'CONVERTS_TO_ZERO' | 'CONVERTED_TOO_LARGE' };
 
@@ -69,6 +76,8 @@ export function emptyEntry(today: LocalDate, payerId: string | null): EntryState
     payerId,
     expenseDate: today,
     splitIds: null,
+    shareMode: null,
+    shareTexts: {},
     preJoinOk: null,
     receiptId: null,
   };
@@ -86,6 +95,8 @@ export function entryFromExpense(e: ExpenseInput, ctx?: EntryContext): EntryStat
     payerId: e.payerParticipantId,
     expenseDate: e.expenseDate,
     splitIds: e.splitMode === 'EXPLICIT_EQUAL' ? [...(e.explicitParticipantIds ?? [])] : null,
+    shareMode: isShareMode(e.splitMode) ? e.splitMode : null,
+    shareTexts: isShareMode(e.splitMode) ? shareTexts(e.splitMode, e.splitShares ?? [], e.originalCurrencyCode) : {},
     preJoinOk: null,
     receiptId: e.receiptId ?? null,
   };
@@ -114,18 +125,25 @@ export function categoryFor(
 export const paidCurrencyOf = (state: Pick<EntryState, 'paidCurrency'>, ctx: Pick<EntryContext, 'currencyCode'>) =>
   state.paidCurrency ?? ctx.currencyCode;
 
-// People in an explicit split whose sharing starts after the expense date.
-export function lateInSplit(state: Pick<EntryState, 'splitIds' | 'expenseDate'>, ctx: EntryContext): string[] {
-  if (!state.splitIds || !isLocalDate(state.expenseDate)) return [];
+type SplitDraft = Pick<EntryState, 'splitIds' | 'shareMode' | 'shareTexts' | 'expenseDate'>;
+
+// Who an explicit or share split names; null for everyone sharing on the date.
+export const namedInDraft = (state: Omit<SplitDraft, 'expenseDate'>) =>
+  state.shareMode ? namedByShares(state.shareTexts) : state.splitIds;
+
+// People in an explicit or share split whose sharing starts after the expense date.
+export function lateInSplit(state: SplitDraft, ctx: EntryContext): string[] {
+  const named = namedInDraft(state);
+  if (!named || !isLocalDate(state.expenseDate)) return [];
   return ctx.participants
-    .filter((p) => state.splitIds!.includes(p.participantId))
+    .filter((p) => named.includes(p.participantId))
     .filter((p) => compareDates(effectiveFrom(p, ctx.accountingStartDate), state.expenseDate) > 0)
     .map((p) => p.participantId)
     .sort();
 }
 
 // What the user confirmed: these people, on this date. Changing either asks again.
-export function preJoinKey(state: Pick<EntryState, 'splitIds' | 'expenseDate'>, ctx: EntryContext): string | null {
+export function preJoinKey(state: SplitDraft, ctx: EntryContext): string | null {
   const late = lateInSplit(state, ctx);
   return late.length ? `${state.expenseDate}|${late.join(',')}` : null;
 }
@@ -148,13 +166,14 @@ export function conversionPreview(state: EntryState, ctx: EntryContext): string 
 // Which messages a change makes stale; the others stay until the next tap.
 export function fieldsTouchedBy(patch: Partial<EntryState>): EntryField[] {
   const touched = new Set<EntryField>();
-  if ('amountText' in patch) touched.add('amount').add('rate');
-  if ('paidCurrency' in patch) touched.add('amount').add('rate');
+  // Exact amounts must add up to the amount, so it also touches the split.
+  if ('amountText' in patch) touched.add('amount').add('rate').add('split');
+  if ('paidCurrency' in patch) touched.add('amount').add('rate').add('split');
   if ('rateText' in patch) touched.add('rate');
   if ('description' in patch) touched.add('description');
   if ('payerId' in patch) touched.add('payer');
   if ('expenseDate' in patch) touched.add('date').add('payer').add('split');
-  if ('splitIds' in patch || 'preJoinOk' in patch) touched.add('split').add('date');
+  if ('splitIds' in patch || 'shareMode' in patch || 'shareTexts' in patch || 'preJoinOk' in patch) touched.add('split').add('date');
   return [...touched];
 }
 
@@ -174,13 +193,17 @@ export function validateEntry(state: EntryState, ctx: EntryContext, now: number)
   if (!dateOk) errors.push({ field: 'date', code: 'INVALID' });
   else if (compareDates(state.expenseDate, ctx.accountingStartDate) < 0) errors.push({ field: 'date', code: 'BEFORE_START' });
 
-  const splitMode: SplitMode = state.splitIds ? 'EXPLICIT_EQUAL' : 'AUTO_ELIGIBLE';
+  const mode = state.shareMode;
+  const splitMode: SplitMode = mode ?? (state.splitIds ? 'EXPLICIT_EQUAL' : 'AUTO_ELIGIBLE');
+  const shares = mode ? summarizeShares(mode, state.shareTexts, amount.ok ? amount.value : null, code) : null;
   const shape = {
     expenseId: 'draft',
     expenseDate: state.expenseDate,
     payerParticipantId: state.payerId ?? '',
     splitMode,
-    ...(state.splitIds && { explicitParticipantIds: state.splitIds }),
+    ...(!mode && state.splitIds && { explicitParticipantIds: state.splitIds }),
+    ...(shares && { splitShares: shares.shares }),
+    originalAmountMinor: amount.ok ? amount.value : 0,
     convertedGroupAmountMinor: 1,
   };
   const dateError = errors.some((e) => e.field === 'date');
@@ -192,9 +215,15 @@ export function validateEntry(state: EntryState, ctx: EntryContext, now: number)
       errors.push({ field: 'payer', code: 'BEFORE_JOIN', date: p.effectiveFromDate, participantId: p.participantId });
     } else if (p) errors.push({ field: 'payer', code: 'MISSING' });
   }
-  if (state.splitIds && !state.splitIds.length) {
+  if (shares?.bad.length) {
+    errors.push({ field: 'split', code: 'BAD_SHARES', mode: mode!, participantIds: shares.bad });
+  } else if (shares && !shares.shares.length) {
     errors.push({ field: 'split', code: 'EMPTY' });
-  } else if (!dateError) {
+  } else if (shares && (mode === 'EXACT' || mode === 'PERCENT') && shares.remaining !== null && shares.remaining !== 0n) {
+    errors.push({ field: 'split', code: 'SHARES_SUM', mode, remaining: shares.remaining, currencyCode: code });
+  } else if (!mode && state.splitIds && !state.splitIds.length) {
+    errors.push({ field: 'split', code: 'EMPTY' });
+  } else if (!dateError && !(mode === 'EXACT' && !amount.ok)) {
     try {
       splitParticipantIds(shape, ctx.participants, ctx.accountingStartDate);
       const key = preJoinKey(state, ctx);
@@ -203,7 +232,7 @@ export function validateEntry(state: EntryState, ctx: EntryContext, now: number)
       }
     } catch (e) {
       if (!(e instanceof AllocationFailure)) throw e;
-      errors.push(state.splitIds ? { field: 'split', code: 'EMPTY' } : { field: 'date', code: 'NOBODY_SHARES' });
+      errors.push(mode || state.splitIds ? { field: 'split', code: 'EMPTY' } : { field: 'date', code: 'NOBODY_SHARES' });
     }
   }
 
@@ -236,7 +265,8 @@ export function validateEntry(state: EntryState, ctx: EntryContext, now: number)
       expenseDate: state.expenseDate,
       payerParticipantId: state.payerId!,
       splitMode,
-      ...(state.splitIds && { explicitParticipantIds: [...new Set(state.splitIds)].sort() }),
+      ...(!mode && state.splitIds && { explicitParticipantIds: [...new Set(state.splitIds)].sort() }),
+      ...(shares && { splitShares: shares.shares }),
       originalCurrencyCode: code,
       originalAmountMinor: amount.value,
       originalCurrencyExponent: currencyExponent(code),
@@ -256,6 +286,14 @@ const nameOf = (ctx: Pick<EntryContext, 'participants'>, id?: string) =>
 
 function listNames(names: string[]): string {
   return names.length <= 1 ? names.join('') : tr("{0} and {1}", [names.slice(0, -1).join(', '), names[names.length - 1]]);
+}
+
+// The live line under typed shares, and the error when they don't add up. `remaining` as from summarizeShares.
+export function shareRemainderText(mode: 'EXACT' | 'PERCENT', remaining: bigint, currencyCode: string): string {
+  if (remaining === 0n) return tr("All of it is split.");
+  const abs = remaining < 0n ? -remaining : remaining;
+  const v = mode === 'EXACT' ? formatMoney(Number(abs), currencyCode) : `${percentText(abs)}%`;
+  return remaining > 0n ? tr("{0} is still to be split.", [v]) : tr("That is {0} more than the total.", [v]);
 }
 
 // English until T11 moves copy into i18n resources.
@@ -294,6 +332,15 @@ export function entryErrorMessage(e: EntryError, ctx: Pick<EntryContext, 'curren
           : tr("Choose a valid date.");
     case 'split':
       if (e.code === 'EMPTY') return tr("Choose at least one person to split with.");
+      if (e.code === 'BAD_SHARES') {
+        const names = listNames(e.participantIds.map((id) => nameOf(ctx, id)));
+        return e.mode === 'EXACT'
+          ? tr("Check the amount for {0}.", [names])
+          : e.mode === 'PERCENT'
+            ? tr("Check the percentage for {0}: at most 100, like 12.5.", [names])
+            : tr("Check the shares for {0}: whole numbers, like 1 or 2.", [names]);
+      }
+      if (e.code === 'SHARES_SUM') return shareRemainderText(e.mode, e.remaining, e.currencyCode);
       return tr("This cost is before {0} joined. Include them anyway?", [listNames(e.participantIds.map((id) => nameOf(ctx, id)))]);
     case 'rate':
       switch (e.code) {

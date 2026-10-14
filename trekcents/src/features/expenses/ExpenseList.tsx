@@ -17,6 +17,17 @@ import { categoryLabel } from './ExpenseForm';
 import type { Category } from '../../domain/categories';
 import { whoName } from '../history/historyModel';
 
+// After "paid · date": how the split differs from everyone sharing equally.
+function splitHint(mode: string): string {
+  switch (mode) {
+    case 'EXPLICIT_EQUAL': return tr(' · some people');
+    case 'EXACT': return tr(' · by amount');
+    case 'PERCENT': return tr(' · by percentage');
+    case 'WEIGHTED': return tr(' · by shares');
+    default: return '';
+  }
+}
+
 export function visibleExpenses(views: readonly ExpenseView[]): ExpenseView[] {
   return views.filter((v) => !v.deleted || v.status !== 'SYNCED').reverse();
 }
@@ -160,7 +171,7 @@ export function ExpenseList({
               <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{tr("Payment · {0}", [dayLabel(e.expenseDate, today)])}</Text>
             ) : (
             <Text style={{ color: t.ink2, fontSize: fontSize.small }}>
-              {tr("{0} paid · {1}{2}{3}", [name(e.payerParticipantId), dayLabel(e.expenseDate, today), e.splitMode === 'EXPLICIT_EQUAL' ? tr(' · some people') : '', v.receipt ? ' · 📷' : ''])}
+              {tr("{0} paid · {1}{2}{3}", [name(e.payerParticipantId), dayLabel(e.expenseDate, today), splitHint(e.splitMode), v.receipt ? ' · 📷' : ''])}
             </Text>
             )}
             {e.rateSource === 'MANUAL' ? (

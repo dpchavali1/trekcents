@@ -17,14 +17,14 @@ import type { ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
 import { CurrencySheet } from './CurrencySheet';
 import { entryFromExpense, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
-import { categoryLabel, ExpenseForm, splitLabel, type ExpenseFormHandle } from './ExpenseForm';
+import { categoryLabel, ExpenseForm, splitLabelOf, type ExpenseFormHandle } from './ExpenseForm';
 import { PhotoSheet } from './PhotoSheet';
 import { SplitSheet } from './SplitSheet';
 import { isEdited } from '../../domain/history';
 import { LOCAL_UID, isSample } from '../../data/sample';
 import { HistorySheet } from '../history/HistorySheet';
 import { whenLabel, whoName, type HistoryContext } from '../history/historyModel';
-import { isEditableShape } from '../../domain/allocate';
+import { isSupportedShape } from '../../domain/allocate';
 
 
 export function ExpenseSheet({
@@ -165,7 +165,7 @@ export function ExpenseSheet({
   const conflict = attention?.last_error_code === 'CONFLICT';
   const canEdit = !readOnly && !view.deleted;
   // Saved by a newer app: editing here would drop the split it chose (deleting is still safe).
-  const newer = !isEditableShape(e);
+  const newer = !isSupportedShape(e);
   const who: HistoryContext = { me: app.uid, people: ctx.participants, currencyCode: ctx.currencyCode, categories: ctx.categories };
   const a = view.authorship;
   // Shared groups only: a phone-only or sample trip has nobody else to account to.
@@ -224,7 +224,7 @@ export function ExpenseSheet({
               <Body small muted testID="expense-conversion">{conversionText(e, ctx.currencyCode)}</Body>
             ) : null}
             <Body muted>{tr("Paid by {0} · {1} · {2}", [payer, e.expenseDate, category])}</Body>
-            {newer ? null : <Body small muted>{tr("Split: {0}", [splitLabel(e.splitMode === 'EXPLICIT_EQUAL' ? e.explicitParticipantIds : null, ctx.participants)])}</Body>}
+            {newer ? null : <Body small muted>{tr("Split: {0}", [splitLabelOf(e, ctx.participants)])}</Body>}
             {hasHistory ? (
               <View style={{ gap: 6 }}>
                 <Body small muted testID="expense-authorship">

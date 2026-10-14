@@ -5,7 +5,7 @@ import { diffExpense, type HistoryEntry } from '../../domain/history';
 import type { ExpenseDoc, ParticipantDoc } from '../../domain/schema';
 import { tr } from '../../i18n/index';
 import { formatMoney } from '../../i18n/money';
-import { categoryLabel, splitLabel } from '../expenses/ExpenseForm';
+import { categoryLabel, splitLabelOf } from '../expenses/ExpenseForm';
 
 export interface HistoryContext {
   me: string | null;
@@ -46,7 +46,9 @@ export function headline(e: HistoryEntry, ctx: HistoryContext, fallbackDescripti
 export function changeLines(e: HistoryEntry, ctx: HistoryContext): string[] {
   const name = (id: unknown) => ctx.people.find((p) => p.participantId === id)?.displayName ?? '?';
   const money = (v: unknown) => (typeof v === 'number' ? formatMoney(v, ctx.currencyCode) : '?');
-  const split = (d: Partial<ExpenseDoc>) => splitLabel(d.splitMode === 'EXPLICIT_EQUAL' ? d.explicitParticipantIds : d.splitShares?.map((x) => x.participantId) ?? null, ctx.people);
+  // A change of shares alone may not carry the currency the amounts are in.
+  const currency = e.after?.originalCurrencyCode ?? e.before?.originalCurrencyCode ?? ctx.currencyCode;
+  const split = (d: Partial<ExpenseDoc>) => splitLabelOf({ ...d, originalCurrencyCode: d.originalCurrencyCode ?? currency }, ctx.people);
   if (e.type === 'EXPENSE_CREATED' && e.after?.convertedGroupAmountMinor !== undefined) {
     return [e.after.payerParticipantId
       ? tr('{0}, paid by {1}', [money(e.after.convertedGroupAmountMinor), name(e.after.payerParticipantId)])

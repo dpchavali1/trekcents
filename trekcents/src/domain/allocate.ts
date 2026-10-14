@@ -67,8 +67,8 @@ export function isSupportedShape(e: object): boolean {
   return EQUAL_MODES.has(mode) ? absent(doc.splitShares) : SHARE_MODES.has(mode) && Array.isArray(doc.splitShares);
 }
 
-// What the entry form can edit without losing anything. Narrower than isSupportedShape until the form learns share
-// modes: balances read an EXACT split, but saving it from the equal-only form would drop its shares.
+// What an equal-only form can edit without losing anything: saving an EXACT split from it would drop its shares.
+// The phone form edits every supported shape; the web dialog uses this until it learns share modes.
 export function isEditableShape(e: object): boolean {
   return isSupportedShape(e) && EQUAL_MODES.has((e as Record<string, unknown>).splitMode as string);
 }

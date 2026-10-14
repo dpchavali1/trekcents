@@ -5,11 +5,13 @@ import React, { forwardRef, useImperativeHandle, useRef } from 'react';
 import { AccessibilityInfo, Pressable, Text, View, type TextInput } from 'react-native';
 import { Icon, type IconName } from '../../components/Icon';
 import { Chip, ChipRow, ErrorText, Field } from '../../components/ui';
+import { isShareMode, type SplitShare } from '../../domain/allocate';
 import type { Category } from '../../domain/categories';
 import { BUILT_IN_CATEGORIES } from '../../domain/categories';
 import type { ParticipantDoc } from '../../domain/schema';
 import type { QuickPick } from '../../domain/quickpicks';
 import { TOUCH, type as fontSize, useTheme } from '../../theme';
+import { formatMoney } from '../../i18n/money';
 import { dateLabel, dayLabel, shiftDate } from '../format';
 import {
   categoryFor,
@@ -21,6 +23,7 @@ import {
   type EntryField,
   type EntryState,
 } from './entryForm';
+import { summarizeShares } from './shareSplit';
 
 export interface ExpenseFormHandle {
   focus(field: EntryField): void;
@@ -37,6 +40,22 @@ export function splitLabel(ids: readonly string[] | null | undefined, people: re
   if (!ids) return tr("Everyone sharing on this date");
   const names = people.filter((p) => ids.includes(p.participantId)).map((p) => p.displayName);
   return names.length ? tr("Only {0}", [names.join(', ')]) : tr("Nobody chosen");
+}
+
+// Any saved split: the equal labels above, or each person's amount, percentage or shares ("Asha ₹300.00, Balu ₹150.00").
+export function splitLabelOf(
+  d: { splitMode?: string; explicitParticipantIds?: readonly string[]; splitShares?: readonly SplitShare[] | null; originalCurrencyCode?: string },
+  people: readonly { participantId: string; displayName: string }[],
+) {
+  if (!d.splitMode || !isShareMode(d.splitMode)) return splitLabel(d.splitMode === 'EXPLICIT_EQUAL' ? d.explicitParticipantIds : null, people);
+  const mode = d.splitMode;
+  const parts = (d.splitShares ?? []).map((s) => {
+    const name = people.find((p) => p.participantId === s.participantId)?.displayName ?? tr("This person");
+    if (mode === 'EXACT') return `${name} ${formatMoney(Number(s.value), d.originalCurrencyCode ?? '')}`;
+    if (mode === 'PERCENT') return `${name} ${s.value}%`;
+    return s.value === 1 ? tr("{0} 1 share", [name]) : tr("{0} {1} shares", [name, s.value]);
+  });
+  return parts.length ? parts.join(', ') : tr("Nobody chosen");
 }
 
 export const ExpenseForm = forwardRef<
@@ -204,7 +223,9 @@ export const ExpenseForm = forwardRef<
       </View>
 
       <View ref={splitRef} style={{ gap: 6 }} accessible={false}>
-        <Row label={tr("Split")} value={splitLabel(state.splitIds, ctx.participants)} action={tr("Change")} onPress={onChangeSplit} testID={`${testID}-split`} />
+        <Row label={tr("Split")} value={state.shareMode
+          ? splitLabelOf({ splitMode: state.shareMode, splitShares: summarizeShares(state.shareMode, state.shareTexts, null, paidCurrencyOf(state, ctx)).shares, originalCurrencyCode: paidCurrencyOf(state, ctx) }, ctx.participants)
+          : splitLabel(state.splitIds, ctx.participants)} action={tr("Change")} onPress={onChangeSplit} testID={`${testID}-split`} />
         {splitErr ? <ErrorText>{err('split')}</ErrorText> : null}
         {splitErr?.code === 'BEFORE_JOIN' ? (
           <Chip label={tr("Include them anyway")} onPress={() => onChange({ preJoinOk: splitErr.key })} testID={`${testID}-split-confirm`} />
