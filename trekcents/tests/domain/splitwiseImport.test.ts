@@ -94,3 +94,28 @@ test('an explicit 0.00 for a person outside the expense is a zero share, not a b
   expect(p.skipped).toEqual([]);
   expect(p.rows[0].netByName).toEqual({ Alice: 1000, Bob: -1000, Cy: 0 });
 });
+
+describe('explicit zero nets (R03)', () => {
+  const head = 'Date,Description,Category,Cost,Currency,Alice,Bob,Carol';
+  test('a $60 dinner with Carol at 0.00 imports with Carol as a zero-share bystander', () => {
+    const p = parseSplitwiseCsv(`${head}\n10/12/2026,Dinner,Food,60.00,USD,30.00,-30.00,0.00`);
+    expect(p.skipped).toEqual([]);
+    const r = buildSplitwiseExpense(p.rows[0], { Alice: 'a', Bob: 'b', Carol: 'c' }, 'USD', 1);
+    expect(r.ok && r.expense.splitShares).toEqual([{ participantId: 'a', value: 3000 }, { participantId: 'b', value: 3000 }]);
+  });
+  test.each(['0', '-0', '+0', '0.0', '0.00', '-0.00', '.0'])('zero spelling %s is accepted in a zero-decimal currency', (zero) => {
+    const p = parseSplitwiseCsv(`${head}\n10/12/2026,Ramen,Food,1000,JPY,500,-500,${zero}`);
+    expect(p.skipped).toEqual([]);
+    expect(p.rows[0].netByName).toEqual({ Alice: 500, Bob: -500, Carol: 0 });
+  });
+  test('zero-decimal rows keep exact whole-unit nets and still reject fractions', () => {
+    const ok = parseSplitwiseCsv(`${head}\n10/12/2026,Ramen,Food,1000,JPY,1000,-500,-500`);
+    expect(ok.rows[0].costMinor).toBe(1000);
+    const bad = parseSplitwiseCsv(`${head}\n10/12/2026,Ramen,Food,1000,JPY,500.50,-500.50,0`);
+    expect(bad.skipped[0].reason).toBe('BAD_NETS');
+  });
+  test('a non-zero sum that is not balanced is still refused', () => {
+    const p = parseSplitwiseCsv(`${head}\n10/12/2026,Dinner,Food,60.00,USD,30.00,-20.00,0.00`);
+    expect(p.skipped[0].reason).toBe('BAD_NETS');
+  });
+});
