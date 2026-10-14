@@ -34,8 +34,8 @@ for (const mode of ['light', 'dark'] as const) {
     expect(await serious(page)).toEqual([]);
 
     await page.getByRole('button', { name: 'Add expense' }).click();
-    await page.getByLabel('Amount').fill('1234.5');
-    await page.getByLabel('Description').fill('A very long description that must wrap rather than push the page sideways');
+    await page.getByRole('textbox', { name: 'Amount', exact: true }).fill('1234.5');
+    await page.getByRole('textbox', { name: 'Description', exact: true }).fill('A very long description that must wrap rather than push the page sideways');
     const png = await page.evaluate(() => {
       const canvas = document.createElement('canvas'); canvas.width = 20; canvas.height = 20;
       const context = canvas.getContext('2d')!; context.fillStyle = 'white'; context.fillRect(0, 0, 20, 20);
