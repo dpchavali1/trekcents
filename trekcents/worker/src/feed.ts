@@ -11,6 +11,8 @@ export interface Feed { items: FeedItem[]; nextSeq: number; hasMore: boolean }
 
 // Entity tables the feed reads. `ids` travel as one JSON-array bind (D1 caps bound parameters per query).
 const TABLES: Record<string, { sql: string; key: (r: any) => string; doc: (r: any) => unknown }> = {
+  group: { sql: 'SELECT * FROM groups WHERE group_id = ? AND group_id IN (SELECT value FROM json_each(?))',
+    key: (r: GroupRow) => r.group_id, doc: groupDoc },
   participant: { sql: 'SELECT * FROM participants WHERE group_id = ? AND participant_id IN (SELECT value FROM json_each(?))',
     key: (r: ParticipantRow) => r.participant_id, doc: participantDoc },
   expense: { sql: 'SELECT expense_id, doc_json FROM expenses WHERE group_id = ? AND expense_id IN (SELECT value FROM json_each(?))',

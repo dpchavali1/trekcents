@@ -639,11 +639,16 @@ export async function setApprovalRequired(env: Env, uid: string, data: unknown, 
   const req = parse(parseSetApprovalRequired, data);
   return withRetry(async () => {
     const me = await requireAccess(db, uid, req.groupId, OWNER);
-    const g = await db.prepare('SELECT approval_required FROM groups WHERE group_id = ?').bind(req.groupId).first<{ approval_required: number }>();
-    if ((g?.approval_required === 1) !== req.enabled) {
+    // Read the change seq with the policy and assert it in the batch (same token as ledger and membership writes): an edit that
+    // read the old policy collides on `changes (group_id, seq)` and re-runs under the new one. The group row is published too.
+    const g = await db.prepare('SELECT approval_required, next_seq, revision FROM groups WHERE group_id = ?').bind(req.groupId)
+      .first<{ approval_required: number; next_seq: number; revision: number }>();
+    if (g && (g.approval_required === 1) !== req.enabled) {
       await db.batch([accessGuard(db, req.groupId, uid, me.revision),
-        db.prepare('UPDATE groups SET approval_required = ? WHERE group_id = ?').bind(req.enabled ? 1 : 0, req.groupId),
-        auditStmt(db, { groupId: req.groupId, type: 'APPROVAL_REQUIRED_SET', actorUid: uid, at: now, after: { enabled: req.enabled } })]);
+        db.prepare('UPDATE groups SET approval_required = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE group_id = ?')
+          .bind(req.enabled ? 1 : 0, now, uid, req.groupId),
+        ...changeStmts(db, req.groupId, g.next_seq, [{ entityType: 'group', entityId: req.groupId, revision: g.revision + 1 }]),
+        auditStmt(db, { groupId: req.groupId, type: 'APPROVAL_REQUIRED_SET', actorUid: uid, at: now, after: { enabled: req.enabled } }, g.next_seq)]);
     }
     return { approvalRequired: req.enabled };
   });
