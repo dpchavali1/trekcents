@@ -147,8 +147,17 @@ Mobile file-picker import is not added in this branch; the web path avoids addin
   chosen), currency, and a "Needs attention" flag (change failed or conflicted, or its receipt photo failed) in
   `src/domain/expenseFilter.ts`, the phone `ExpenseList` and the web group page (web has no sync state, so no
   attention flag there). Still in memory over the already-loaded group: `compileFilters` parses once, the lowercased
-  description is cached per expense, and a 1,000-expense test holds it under 150 ms. hi/te strings added. Not done:
-  an SQLite-indexed query path (spec 9.2 prefers it; revisit if groups grow past a few thousand expenses).
+  description is cached per expense, and a 1,000-expense test holds it under 150 ms. hi/te strings added. SQLite indexes
+  (spec 9.2) were evaluated and deliberately not added (no migration, `DB_VERSION` unchanged): the filter path does not
+  filter in SQL. `repo.listExpenses` runs one `SELECT * FROM expenses WHERE group_id = ?` (already served by the
+  `(group_id, expense_id)` primary key) and then merges, per row, the account's unsynced overlay (`local_json ?? server_json`),
+  the unsynced-outbox status/reason, receipt state and archived-category remapping before `compileFilters` runs. Every
+  predicate (text, payer, split involvement, category, date, amount, currency, receipt, pending, attention) depends on that
+  merged JSON or on derived state, and expense date/payer/category/description exist only inside the JSON blobs, so an
+  index on them would need new denormalized columns kept in step with both the server copy and the overlay, plus a second
+  SQL implementation of the same rules. That is not a small or safe change, and it would not beat the existing primary-key
+  prefix scan at group sizes the 1,000-expense test covers. Revisit with generated/denormalized columns if groups grow
+  past a few thousand expenses.
 - Tests added: `reminderMessage`, `SplitwiseImportPanel` (web), and Worker idempotency/duplicate handling for `sw_` ids.
 - Share profiles: Kotak, Amazon Pay, Apple Pay, Google Wallet, plus Uber/DoorDash/Amazon merchant cues. New fixtures
   are synthetic (placeholder merchants and amounts, marked in `sourceUrl`); replace with redacted real samples when
@@ -169,10 +178,19 @@ Mobile file-picker import is not added in this branch; the web path avoids addin
   app" next to Remind (only on money owed to me), and an inbox notice per incoming request with "Record payment" (opens the
   existing repayment confirmation; never records on its own) and "Dismiss". Tests: `worker/test/settlement-requests.test.ts`,
   `tests/domain/settlementRequestCommands.test.ts`, `tests/data/settlementActions.test.ts`.
-  Limitations: no web UI yet (web shows only the share/copy reminder); the inbox refreshes on opening a group, not by push
-  tap or polling; the amount is the sender's suggestion (Worker does not recompute balances, by design) and a recorded
-  request is not auto-closed when a repayment is recorded; the recipient dismisses it manually; push payload `kind:
-  'settlement'` is not yet routed to a screen by the app; not exercised on a real device or against real FCM.
+  Follow-ups done: web (behind the same flag) shows a "Payment requests" card (incoming with Record payment / Dismiss,
+  sent with Withdraw) and a "Request payment" button on money owed to me; Record payment opens the existing "Record this
+  payment?" confirmation prefilled and records nothing itself; the list refreshes when the tab becomes visible and after a
+  payment. Tapping the push opens the group on the phone through the existing notification-response handler
+  (`onNotificationOpen` reads `data.groupId`; `kind: 'settlement'` needs no separate route and the inbox is on that screen).
+  The inbox reloads when the app returns to the foreground. A request is closed (SUPERSEDED) server-side in the same D1
+  batch as `createExpense` when a settlement-category repayment for the same payer/receiver covers at least the asked
+  amount, including when it is finalized after receiver approval; a smaller payment leaves it open, and deleting the payment
+  does not reopen it. The phone also hides a covered request immediately after recording. Tests: `worker/test/settlement-requests.test.ts`,
+  `web/test/settlement-requests.test.tsx`.
+  Limitations: the phone inbox refreshes on opening a group and on foreground, not by polling or on push receipt while open;
+  the amount is the sender's suggestion (Worker does not recompute balances, by design); offline repayments close the
+  request only after they sync; web strings are English until translated; not exercised on a real device or against real FCM.
 - Splitwise import: the confirm step now shows a summary (people and how many are unmatched, currencies with row counts, rows
   that will import, and rows left out by reason: foreign currency, unmatched person, split not representable exactly,
   payments, unreadable). `summarizeSplitwise` in `src/import/splitwise.ts` reuses the import's own rules. Fixed: an explicit
