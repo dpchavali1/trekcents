@@ -8,7 +8,7 @@ import { ExportSheet } from '../sharing/ExportSheet';
 import { ManageCategoriesSheet } from '../categories/ManageCategoriesSheet';
 import { router } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { groupStatus, StatusBadge } from '../../components/StatusBadge';
 import { Icon } from '../../components/Icon';
@@ -94,6 +94,12 @@ export function GroupScreen({ groupId }: { groupId: string }) {
     if (r.ok) setIncoming(r.value.incoming.filter((x) => x.groupId === groupId));
   }, [settlementOn, myUid, cloudActions, groupId]);
   useEffect(() => { void reloadRequests(); }, [reloadRequests]);
+  // Coming back to the app (or tapping a request push) shows what arrived while it was in the background.
+  useEffect(() => {
+    if (!settlementOn) return;
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') void reloadRequests(); });
+    return () => sub.remove();
+  }, [settlementOn, reloadRequests]);
 
   const data = useLive(
     async (a) => {
@@ -214,6 +220,8 @@ export function GroupScreen({ groupId }: { groupId: string }) {
       await app.repo.addExpense(app.uid, expense, ids.clientOperationId);
       setUndoable({ expenseId: ids.expenseId });
       setNotice(rememberMessage("Recorded: {0} paid {1} {2}.", [repay.from, repay.to, formatMoney(repay.amountMinor, g.groupCurrencyCode)]));
+      // The server closes a request this payment covers once it syncs; hide it here right away.
+      setIncoming((list) => list.filter((x) => !(x.fromParticipantId === repay.fromId && x.toParticipantId === repay.toId && x.amountMinor <= repay.amountMinor)));
       setRepay(null);
       app.changed(); app.sync();
     } catch (e) {

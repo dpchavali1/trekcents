@@ -1,6 +1,6 @@
 import type { ExpenseDoc, Role } from '../../../src/domain/schema';
 import { SessionUnavailable } from '../auth/Unavailable';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router';
 import { isSupportedShape, payerIds } from '../../../src/domain/allocate';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from '../../../src/domain/categories';
@@ -28,6 +28,8 @@ import { entryFromTemplate } from '../../../src/features/recurring/recurringMode
 import { occurrenceExpenseId } from '../../../src/domain/recurrence';
 import type { RecurringDoc } from '../../../src/domain/schema';
 import { SplitwiseImportPanel } from './SplitwiseImportPanel';
+import { SettlementRequests, useSettlementRequests } from './SettlementRequests';
+import { sendSettlementRequest } from '../groups/settlementRequests';
 
 const POLL_MS = 5_000;
 const MAX_BACKOFF_MS = 60_000;
@@ -97,6 +99,21 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const [repaying, setRepaying] = useState<{ transfer: Transfer; operationId: string; expenseId: string; at: number; date: string } | null>(null);
   const [repayBusy, setRepayBusy] = useState(false);
   const [repayError, setRepayError] = useState<string | null>(null);
+  // Settlement requests (behind settlementRequests): reminders only; acting opens the repayment confirmation below.
+  const settlementOn = isEnabled('settlementRequests');
+  const reqs = useSettlementRequests(groupId, settlementOn);
+  const requestOps = useRef(new Map<string, string>());
+  const askForPayment = async (x: Transfer, currency: string, who: string) => {
+    const key = `${x.fromParticipantId}|${x.toParticipantId}|${x.amountMinor}`;
+    const operationId = requestOps.current.get(key) ?? newId();
+    requestOps.current.set(key, operationId);
+    setNotice(null);
+    try {
+      await sendSettlementRequest(operationId, { groupId, fromParticipantId: x.fromParticipantId, toParticipantId: x.toParticipantId, amountMinor: x.amountMinor, currencyCode: currency });
+      setNotice(t('Request sent to {0}. It is only a reminder: balances change when a payment is recorded.', [who]));
+      void reqs.reload();
+    } catch (e) { setNotice(t("Couldn't send the request to {0}. {1}", [who, serverMessage(e)])); }
+  };
   const [deletingPayment, setDeletingPayment] = useState<ExpenseDoc | null>(null);
   useEffect(() => { void myRole(groupId).then(setRole, () => undefined); }, [groupId]);
   // Requests the server filed instead of saving (a payment the receiver has to confirm). Nothing is recorded until they resolve.
@@ -152,6 +169,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         groupId, expenseId, ...repaymentFields({ from: x.fromParticipantId, to: x.toParticipantId, amountMinor: x.amountMinor, currencyCode: currency, date, note: t('Repayment'), now: at }),
       } as never);
       setRepaying(null);
+      void reqs.reload(); // the server closes a request this payment covers
       finish(t('Recorded: {0} paid {1} {2}.', [name(x.fromParticipantId), name(x.toParticipantId), money(x.amountMinor)]));
     } catch (e) {
       const { code, requestId } = (e ?? {}) as { code?: string; requestId?: string };
@@ -234,6 +252,11 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 ? <div className="summary-tile accent-tile"><span>{t('Your position')}</span><strong>{dash.you.balanceMinor >= 0 ? t('You get back {0}', [money(dash.you.balanceMinor)]) : t('You owe {0}', [money(-dash.you.balanceMinor)])}</strong></div>
                 : <div className="summary-tile"><span>{t('Your position')}</span><p>{t('Your account is not linked to a person in this group, so no balance is shown.')}</p></div>}
             </div>
+            {settlementOn && (
+              <SettlementRequests state={reqs} groupId={groupId} currency={g.groupCurrencyCode} canWrite={canWrite} names={names} money={money}
+                onAct={(x) => { setNotice(null); setRepayError(null); setRepaying({ transfer: x, operationId: newId(), expenseId: newId(), at: Date.now(), date: todayIn(g.accountingTimeZone) }); }}
+                onNotice={setNotice} />
+            )}
             <h2>{t('Settle up')}</h2>
             {dash.transfers.length === 0 ? <p>{t('Everyone is settled up.')}</p> : (
               <ul className="list">{dash.transfers.map((x) => {
@@ -241,6 +264,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 return (
                   <li key={x.fromParticipantId + x.toParticipantId}>{label}
                     {canWrite && <> <button type="button" className="btn secondary" aria-label={t('Mark as paid: {0}', [label])} onClick={() => { setNotice(null); setRepayError(null); setRepaying({ transfer: x, operationId: newId(), expenseId: newId(), at: Date.now(), date: todayIn(g.accountingTimeZone) }); }}>{t('Mark as paid')}</button></>}
+                    {settlementOn && canWrite && x.toParticipantId === dash.you?.participantId && <> <button type="button" className="btn secondary" aria-label={t('Request payment from {0}', [names.get(x.fromParticipantId) ?? ''])} onClick={() => void askForPayment(x, g.groupCurrencyCode, names.get(x.fromParticipantId) ?? '')}>{t('Request payment')}</button></>}
                     {x.fromParticipantId !== dash.you?.participantId && <> <button type="button" className="btn secondary" aria-label={t('Send a reminder to {0}', [names.get(x.fromParticipantId) ?? ''])} onClick={() => void remind(t("Hi {0}, MoniSplit shows you owe {1} {2} for “{3}”. Once it's paid, it can be marked as paid in the app.", [names.get(x.fromParticipantId) ?? '', names.get(x.toParticipantId) ?? '', money(x.amountMinor), g.name]))}>{t('Remind')}</button></>}
                   </li>
                 );

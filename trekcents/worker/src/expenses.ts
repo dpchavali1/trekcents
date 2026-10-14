@@ -5,6 +5,7 @@ import {
   checkExpenseInGroup, isBuiltInCategory, parseCreateExpense, parseDeleteExpense, parseUpdateExpense, type ExpenseFields,
 } from '../../src/domain/expenseCommands';
 import type { ExpenseDoc } from '../../src/domain/schema';
+import { SETTLEMENT_CATEGORY } from '../../src/domain/categories';
 import { isShareMode } from '../../src/domain/allocate';
 import { WRITE, accessGuard, requireAccess } from './access';
 import {
@@ -133,6 +134,14 @@ async function awaitAgreement(env: Env, kind: 'EXPENSE_CREATE' | 'EXPENSE_RESTOR
 
 // A payment claimed by someone other than its receiver is only filed here as a request; the receiver's confirmation (or an
 // approved request, `approved`) is what puts it in the ledger.
+// A recorded repayment closes the open settlement request for the same pair when it covers the asked amount (same transaction as
+// the repayment). A smaller payment leaves the request open. Requests never affect balances, so this only tidies the inbox.
+function closeMatchingRequests(db: Env['DB'], groupId: string, doc: ExpenseDoc, now: number) {
+  if (doc.categoryId !== SETTLEMENT_CATEGORY || doc.explicitParticipantIds?.length !== 1) return [];
+  return [db.prepare("UPDATE settlement_requests SET status = 'SUPERSEDED', updated_at = ? WHERE group_id = ? AND from_participant_id = ? AND to_participant_id = ? AND status = 'OPEN' AND amount_minor <= ?")
+    .bind(now, groupId, doc.payerParticipantId, doc.explicitParticipantIds[0], doc.convertedGroupAmountMinor)];
+}
+
 export async function createExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer, approved = false, bound?: string, fin?: Finalize): Promise<Versioned<ExpenseDoc>> {
   const db = env.DB;
   const req = parse(parseCreateExpense, data);
@@ -163,6 +172,7 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
           revision, created_at, created_by, updated_at, updated_by, client_operation_id) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 1, ?, ?, ?, ?, ?)`)
         .bind(req.groupId, doc.expenseId, ...cols(doc), JSON.stringify(doc), now, uid, now, uid, req.operationId),
       ...changeStmts(db, req.groupId, seq, [{ entityType: 'expense', entityId: doc.expenseId, revision: 1 }]),
+      ...closeMatchingRequests(db, req.groupId, doc, now),
       auditStmt(db, { groupId: req.groupId, type: 'EXPENSE_CREATED', actorUid: uid, at: now, subjectId: doc.expenseId,
         after: snapshot(doc) }, seq),
       recordOperation(db, op, begun.requestHash, result, now),

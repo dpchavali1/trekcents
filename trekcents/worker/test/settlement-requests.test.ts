@@ -1,6 +1,8 @@
 // In-app settlement requests (spec 11.2): informational rows, owner/editor to send, recipient or sender to dismiss, off unless FEATURES_ON.
 import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { createExpense } from '../src/expenses';
+import { repaymentFields } from '../../src/domain/repayment';
 import { createSettlementRequest, dismissSettlementRequest, listSettlementRequests } from '../src/settlementRequests';
 
 let n = Math.floor(Math.random() * 1e7);
@@ -104,6 +106,19 @@ describe('settlement requests', () => {
     const { alice, bob, g } = await trip();
     await createSettlementRequest(on, alice.uid, body(g), 10);
     await env.DB.prepare('UPDATE access SET revoked_at = 1 WHERE group_id = ? AND uid = ?').bind(g, bob.uid).run();
+    expect((await listSettlementRequests(on, bob.uid, {})).incoming).toEqual([]);
+  });
+
+  it('a recorded repayment of at least the asked amount closes the request; a smaller one does not', async () => {
+    const { alice, bob, g } = await trip();
+    const pay = (id: string, amountMinor: number) => createExpense(on, alice.uid, { operationId: op(), groupId: g,
+      expense: { expenseId: id, ...repaymentFields({ from: 'pB', to: 'pA', amountMinor, currencyCode: 'INR', date: '2026-11-02', note: 'Repayment', now: 5 }) } }, 30);
+    const r = await createSettlementRequest(on, alice.uid, body(g), 10);
+    const status = async () => (await row('SELECT status s FROM settlement_requests WHERE request_id = ?', r.doc.requestId)).s;
+    await pay('rp1', 1000);
+    expect(await status()).toBe('OPEN');
+    await pay('rp2', 4250);
+    expect(await status()).toBe('SUPERSEDED');
     expect((await listSettlementRequests(on, bob.uid, {})).incoming).toEqual([]);
   });
 });
