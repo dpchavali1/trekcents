@@ -178,6 +178,7 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
         receipt: (g, doc) => core.repo.upsertServerReceipt(g, doc),
         category: (g, doc) => core.repo.upsertServerCategory(g, doc),
         categoryOverride: (g, doc) => core.repo.upsertServerCategoryOverride(g, doc),
+        recurring: (g, doc) => core.repo.upsertServerRecurring(g, doc),
         receiptRemoved: (g, id) => core.repo.removeServerReceipt(g, id),
         requestResolved: (g, doc) => core.repo.applyRequestResolved(g, doc),
         changed,

@@ -61,6 +61,15 @@ export function categoryRequest(op: OutboundOp): { name: string; data: unknown }
   return { name, data: { operationId: op.clientOperationId, groupId: op.groupId, ...(op.payload as object), ...(op.opType === 'create' ? {} : { expectedRevision: op.expectedRevision }) } };
 }
 
+// Payload (repo.ts): `{recurring}` to create; `{recurringId, recurring}` or `{recurringId, archive: true}` to update.
+export function recurringRequest(op: OutboundOp): { name: string; data: unknown } | null {
+  if (op.opType === 'delete') return null; // Remove archives
+  const base = { operationId: op.clientOperationId, groupId: op.groupId, ...(op.payload as object) };
+  return op.opType === 'create'
+    ? { name: 'v2CreateRecurring', data: base }
+    : { name: 'v2UpdateRecurring', data: { ...base, expectedRevision: op.expectedRevision } };
+}
+
 // The reason shown after "Could not sync: " (English until T11).
 export function syncReason(code: CommandErrorCode, entity: EntityType = 'expense'): string {
   switch (code) {
@@ -70,6 +79,7 @@ export function syncReason(code: CommandErrorCode, entity: EntityType = 'expense
       return 'This category was archived. Choose another category; your change is kept on this phone.';
     case 'CONFLICT':
       if (entity === 'category' || entity === 'categoryOverride') return 'This category setting changed on another phone';
+      if (entity === 'recurring') return 'This recurring expense changed on another phone';
       return entity === 'participant' ? 'This person was changed on another phone' : 'This expense changed on another phone';
     case 'ACCESS_REVOKED':
     case 'ACCESS_DENIED':
@@ -146,7 +156,8 @@ export const APPROVAL_SENT_CODE = 'APPROVAL_SENT';
 
 export function createOutboxSend(call: Call): Send {
   return async (op) => {
-    const req = op.entityType === 'expense' ? expenseRequest(op) : op.entityType === 'participant' ? participantRequest(op) : categoryRequest(op);
+    const req = op.entityType === 'expense' ? expenseRequest(op) : op.entityType === 'participant' ? participantRequest(op)
+      : op.entityType === 'recurring' ? recurringRequest(op) : categoryRequest(op);
     if (!req) return { kind: 'failed', failure: { kind: 'rejected', code: 'UNSUPPORTED', message: 'Not supported' } };
     let res: ServerVersion;
     try {

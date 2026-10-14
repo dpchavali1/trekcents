@@ -1,7 +1,7 @@
 // Read path against the Cloudflare Worker (docs/CLOUDFLARE_PLAN.md 2.7): polls `/v1/me/groups` and each followed
 // group's change feed, and feeds the same ListenerSink as the Firestore listeners. Applies are serial, cursors
 // advance only after a page is fully applied, and nothing is requested while the app is inactive.
-import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc } from '../domain/schema';
+import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc, RecurringDoc } from '../domain/schema';
 import type { FeedItem, FeedPage, MyGroupRow, RequestResolvedDoc } from '../domain/apiContract';
 import type { Listeners, ListenerSink } from './listeners';
 
@@ -53,6 +53,7 @@ export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorSto
       case 'participant': return sink.participant(groupId, i.doc as ParticipantDoc);
       case 'category': return sink.category(groupId, i.doc as CategoryDoc);
       case 'categoryOverride': return sink.categoryOverride(groupId, i.doc as CategoryOverrideDoc);
+      case 'recurring': return sink.recurring?.(groupId, i.doc as RecurringDoc);
       case 'expense': return sink.expense(i.doc as ExpenseDoc);
       case 'receipt': return i.removed ? sink.receiptRemoved(groupId, i.id as string) : sink.receipt(groupId, i.doc as ReceiptDoc);
       case 'request': return sink.requestResolved?.(groupId, i.doc as RequestResolvedDoc);

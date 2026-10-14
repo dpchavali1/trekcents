@@ -4,7 +4,8 @@ import { LOCAL_UID, SAMPLE_UID, isSample } from './sample';
 // It runs only while the app is active; nothing here promises background
 // delivery. Queued rows simply wait in SQLite for the next launch (AT-040).
 import { clearCategoryOverlay, upsertCategorySetting } from './categoryStore';
-import type { CategoryDoc, CategoryOverrideDoc, ParticipantDoc } from '../domain/schema';
+import { clearRecurringOverlay, upsertRecurring } from './recurringStore';
+import type { CategoryDoc, CategoryOverrideDoc, ParticipantDoc, RecurringDoc } from '../domain/schema';
 import { transition, type SyncFailure } from './outbox';
 import {
   clearParticipantOverlay,
@@ -114,7 +115,8 @@ export async function syncPass(db: SqlDb, opts: SyncOptions, active = () => true
       result.waiting++;
     }
     blockedEntities.add(key);
-    if (row.entity_type !== 'expense') blockedGroups.add(row.group_id);
+    // Nothing else refers to an expense or a recurring template, so neither holds up the group.
+    if (row.entity_type !== 'expense' && row.entity_type !== 'recurring') blockedGroups.add(row.group_id);
   }
   return result;
 }
@@ -174,6 +176,7 @@ async function sendOne(db: SqlDb, row: OutboxRow, opts: SyncOptions): Promise<'s
 async function applyServerVersion(txn: SqlExecutor, row: OutboxRow, v: ServerVersion) {
   if (row.entity_type === 'expense') await upsertServerExpense(txn, row.group_id, row.entity_id, v.revision, v.doc);
   else if (row.entity_type === 'category' || row.entity_type === 'categoryOverride') await upsertCategorySetting(txn, row.group_id, row.entity_type, v.doc as CategoryDoc | CategoryOverrideDoc);
+  else if (row.entity_type === 'recurring') await upsertRecurring(txn, row.group_id, v.doc as RecurringDoc);
   else await upsertServerParticipant(txn, row.group_id, v.revision, v.doc as ParticipantDoc);
 }
 
@@ -190,6 +193,7 @@ async function chainNext(txn: SqlExecutor, row: OutboxRow, revision: number) {
 
 async function clearOverlayIfSettled(txn: SqlExecutor, row: OutboxRow) {
   if (row.entity_type === 'category' || row.entity_type === 'categoryOverride') return clearCategoryOverlay(txn, row.uid, row.group_id, row.entity_type, row.entity_id);
+  if (row.entity_type === 'recurring') return clearRecurringOverlay(txn, row.uid, row.group_id, row.entity_id);
   if (row.entity_type === 'participant') return clearParticipantOverlay(txn, row.group_id, row.entity_id);
   await txn.runAsync(
     `UPDATE expenses SET local_json = NULL, local_deleted = 0, local_uid = NULL

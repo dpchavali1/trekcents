@@ -188,6 +188,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
         await txn.runAsync('DELETE FROM sync_outbox WHERE uid = ? AND group_id = ?', [uid, groupId]);
         await txn.runAsync('DELETE FROM receipt_local WHERE uid = ? AND group_id = ?', [uid, groupId]);
         await txn.runAsync('DELETE FROM category_local WHERE uid = ? AND group_id = ?', [uid, groupId]);
+        await txn.runAsync('DELETE FROM recurring_local WHERE uid = ? AND group_id = ?', [uid, groupId]);
         await txn.runAsync('DELETE FROM participant_local WHERE uid = ? AND group_id = ?', [uid, groupId]);
         // Shared caches go only when no other account on this phone still shows the group.
         const others = await txn.getFirstAsync<{ n: number }>(
@@ -195,7 +196,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
           [groupId, uid],
         );
         if (!others?.n) {
-          for (const table of ['expenses', 'participants', 'receipts', 'category_settings', 'request_results', 'groups']) {
+          for (const table of ['expenses', 'participants', 'receipts', 'category_settings', 'recurring', 'request_results', 'groups']) {
             await txn.runAsync(`DELETE FROM ${table} WHERE group_id = ?`, [groupId]);
           }
           await txn.runAsync(`DELETE FROM sync_state WHERE key LIKE ? OR key IN (?, ?)`, [`rate:${groupId}:%`, `cursor:${groupId}`, `members:${groupId}`]);

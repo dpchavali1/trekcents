@@ -139,6 +139,18 @@ const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX request_results_entity ON request_results (group_id, entity_type, entity_id);
   `,
+  // v8 (roadmap G): recurring-expense templates, server cache + account-scoped overlay like v5.
+  `
+  CREATE TABLE recurring (
+    group_id TEXT NOT NULL, recurring_id TEXT NOT NULL,
+    server_json TEXT NOT NULL, server_revision INTEGER NOT NULL,
+    PRIMARY KEY (group_id, recurring_id)
+  );
+  CREATE TABLE recurring_local (
+    uid TEXT NOT NULL, group_id TEXT NOT NULL, recurring_id TEXT NOT NULL, local_json TEXT NOT NULL,
+    PRIMARY KEY (uid, group_id, recurring_id)
+  );
+  `,
 ];
 
 export const DB_VERSION = MIGRATIONS.length;

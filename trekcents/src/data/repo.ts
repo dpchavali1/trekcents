@@ -3,11 +3,14 @@
 // transaction, so "Saved on this phone" is only shown once both are durable.
 import { checkNewCategory, type CategoryInput, type CategoryPatch } from '../domain/categoryCommands';
 import { normalize } from '../domain/categories';
+import { clearRecurringOverlay, readRecurring, serverRecurringRevision, upsertRecurring, writeRecurringOverlay } from './recurringStore';
+import { MAX_RECURRING, parseRecurringFields, recurringPeopleProblem, type RecurringFields } from '../domain/recurringCommands';
+import { dueOccurrences, occurrenceExpenseId } from '../domain/recurrence';
 import { clearCategoryOverlay, readCategories, readCategorySettings, upsertCategorySetting, writeCategoryOverlay, type CategoryEntity, type CategorySettingDoc } from './categoryStore';
 import { participationBoundary, type Expense, type Participant } from '../domain/allocate';
-import { todayIn } from '../domain/dates';
+import { todayIn, type LocalDate } from '../domain/dates';
 import { LIMITS, nextEffectiveFrom, type AddParticipantRequest, type UpdateParticipantRequest } from '../domain/groupCommands';
-import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc } from '../domain/schema';
+import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc, RecurringDoc } from '../domain/schema';
 import { summarize, type GroupSummary } from '../domain/settle';
 import { newOpStatus, transition, userStatus, type OpState, type OpStatus, type UserSyncStatus } from './outbox';
 import type { RequestResolvedDoc } from '../domain/apiContract';
@@ -19,7 +22,7 @@ export type ExpenseInput = Omit<
   'revision' | 'updatedAt' | 'updatedByUid' | 'createdAt' | 'createdByUid' | 'clientOperationId' | 'schemaVersion'
 >;
 
-export type EntityType = 'expense' | 'participant' | CategoryEntity;
+export type EntityType = 'expense' | 'participant' | 'recurring' | CategoryEntity;
 export type OpType = 'create' | 'update' | 'delete';
 
 export interface OutboxRow {
@@ -350,6 +353,67 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
     async upsertServerCategory(groupId: string, doc: CategoryDoc) { await upsertCategorySetting(db, groupId, 'category', doc); },
     async upsertServerCategoryOverride(groupId: string, doc: CategoryOverrideDoc) { await upsertCategorySetting(db, groupId, 'categoryOverride', doc); },
 
+    // Recurring templates (roadmap G, docs/RECURRING_PLAN.md). Checked as the Worker checks them; the server stamps
+    // revision and authors. Adding an occurrence is an ordinary addExpense with occurrenceExpenseId.
+    async addRecurring(uid: string, groupId: string, input: RecurringFields, clientOperationId: string): Promise<SaveResult> {
+      const recurring = parseRecurringFields(input);
+      const op: NewOp = { uid, groupId, clientOperationId, entityType: 'recurring', entityId: recurring.recurringId, opType: 'create', payload: { recurring } };
+      return save(op, async (txn, hash, now) => {
+        if (!(await insertOp(txn, op, hash, 0, now))) return false;
+        const all = await readRecurring(txn, uid, groupId);
+        if (all.some((r) => r.recurringId === recurring.recurringId)) throw new Error('Recurring expense already exists');
+        if (all.filter((r) => r.archivedAt == null).length >= MAX_RECURRING) throw new Error(`A group can have at most ${MAX_RECURRING} recurring expenses.`);
+        await checkRecurringRefs(txn, uid, groupId, recurring);
+        await writeRecurringOverlay(txn, uid, groupId, { ...recurring, createdByUid: uid, revision: 0, updatedAt: now, updatedByUid: uid });
+        return true;
+      });
+    },
+
+    // Edit, Skip (doneThrough) and Stop (endDate) send the whole template again; Remove archives it.
+    async updateRecurring(uid: string, groupId: string, change: { recurring: RecurringFields } | { recurringId: string; archive: true }, clientOperationId: string): Promise<SaveResult> {
+      const recurring = 'recurring' in change ? parseRecurringFields(change.recurring) : null;
+      const recurringId = recurring ? recurring.recurringId : (change as { recurringId: string }).recurringId;
+      const payload = recurring ? { recurringId, recurring } : { recurringId, archive: true };
+      const op: NewOp = { uid, groupId, clientOperationId, entityType: 'recurring', entityId: recurringId, opType: 'update', payload };
+      return save(op, async (txn, hash, now) => {
+        const cur = (await readRecurring(txn, uid, groupId)).find((r) => r.recurringId === recurringId);
+        if (!cur || cur.archivedAt != null) throw new Error('This recurring expense is unavailable.');
+        if (recurring) await checkRecurringRefs(txn, uid, groupId, recurring);
+        const expected = await expectedRevisionFor(txn, groupId, 'recurring', recurringId, await serverRecurringRevision(txn, groupId, recurringId), uid);
+        if (!(await insertOp(txn, op, hash, expected, now))) return false;
+        const stamp = { createdByUid: cur.createdByUid, revision: cur.revision, updatedAt: now, updatedByUid: uid };
+        await writeRecurringOverlay(txn, uid, groupId, recurring ? { ...recurring, ...stamp } : { ...cur, ...stamp, archivedAt: now });
+        return true;
+      });
+    },
+
+    // Live templates (and a refused Remove, so it can be discarded), with the occurrences due today in the group's
+    // time zone. An occurrence whose expense is already on this phone, deleted or not, is not due.
+    async listRecurring(uid: string, groupId: string): Promise<RecurringView[]> {
+      const g = await db.getFirstAsync<{ server_json: string }>('SELECT server_json FROM groups WHERE group_id = ?', [groupId]);
+      if (!g) return [];
+      const today = todayIn((JSON.parse(g.server_json) as GroupDoc).accountingTimeZone, new Date(deps.now()));
+      const ops = await db.getAllAsync<OutboxRow>(`SELECT * FROM sync_outbox WHERE uid = ? AND group_id = ? AND entity_type = 'recurring' AND ${UNSYNCED} ORDER BY local_sequence`, [uid, groupId]);
+      const views: RecurringView[] = [];
+      for (const doc of await readRecurring(db, uid, groupId)) {
+        const mine = ops.filter((o) => o.entity_id === doc.recurringId);
+        const status = combinedStatus(mine);
+        if (doc.archivedAt != null && status.status !== 'NEEDS_ATTENTION') continue;
+        let due: LocalDate[] = [];
+        if (doc.archivedAt == null) {
+          const prefix = `${doc.recurringId}-`;
+          const present = new Set((await db.getAllAsync<{ expense_id: string }>(
+            'SELECT expense_id FROM expenses WHERE group_id = ? AND substr(expense_id, 1, ?) = ? AND (server_json IS NOT NULL OR local_uid = ?)',
+            [groupId, prefix.length, prefix, uid])).map((r) => r.expense_id));
+          due = dueOccurrences(doc, doc.doneThrough, today, (d) => present.has(occurrenceExpenseId(doc.recurringId, d)));
+        }
+        views.push({ doc, due, ...status, attentionOperationId: mine.find((o) => o.state === 'NEEDS_ATTENTION')?.client_operation_id ?? null });
+      }
+      return views;
+    },
+
+    async upsertServerRecurring(groupId: string, doc: RecurringDoc) { await upsertRecurring(db, groupId, doc); },
+
     // "+ Add person" (spec 3.3). Ids come from the sheet's draft, like expenses.
     async addParticipant(uid: string, groupId: string, input: ParticipantInput, clientOperationId: string): Promise<SaveResult> {
       const op: NewOp = {
@@ -639,6 +703,7 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
                   [row.group_id, row.entity_id],
                 )
               : row.entity_type === 'expense' ? await getExpenseRow(txn, row.group_id, row.entity_id)
+              : row.entity_type === 'recurring' ? { server_revision: await serverRecurringRevision(txn, row.group_id, row.entity_id) }
               : await txn.getFirstAsync<{ server_revision: number }>('SELECT server_revision FROM category_settings WHERE group_id = ? AND entity_type = ? AND entity_id = ?', [row.group_id, row.entity_type, row.entity_id]);
           await txn.runAsync('UPDATE sync_outbox SET expected_revision = ? WHERE local_sequence = ?', [
             e?.server_revision ?? (row.entity_type === 'categoryOverride' ? 0 : null),
@@ -669,6 +734,10 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
           await clearCategoryOverlay(txn, uid, row.group_id, row.entity_type, row.entity_id);
           return;
         }
+        if (row.entity_type === 'recurring') {
+          await clearRecurringOverlay(txn, uid, row.group_id, row.entity_id);
+          return;
+        }
         if (row.entity_type === 'participant') {
           await clearParticipantOverlay(txn, row.group_id, row.entity_id);
           return;
@@ -696,6 +765,14 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
   return api;
 }
 
+export interface RecurringView {
+  doc: RecurringDoc;
+  due: LocalDate[]; // oldest first, at most MAX_DUE
+  status: UserSyncStatus;
+  reason: string | null;
+  attentionOperationId: string | null;
+}
+
 export interface CategorySettingView {
   type: CategoryEntity;
   doc: CategorySettingDoc;
@@ -715,6 +792,13 @@ export interface ParticipantView {
   status: UserSyncStatus;
   reason: string | null;
   attentionOperationId: string | null;
+}
+
+// The payer and named people must be in the group, the category active (as the Worker requires).
+async function checkRecurringRefs(ex: SqlExecutor, uid: string, groupId: string, f: RecurringFields) {
+  const people = new Set((await readParticipants(ex, groupId, uid)).map((p) => p.participantId));
+  if (recurringPeopleProblem(f, people)) throw new Error('Choose people who are in this group.');
+  if (!(await readCategories(ex, uid, groupId)).some((c) => c.categoryId === f.categoryId && !c.archived)) throw new Error('Choose an active category.');
 }
 
 async function accountingStart(ex: SqlExecutor, groupId: string) {
