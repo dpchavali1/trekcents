@@ -1,6 +1,6 @@
 // Steps E1/E2: balances read EXACT / PERCENT / WEIGHTED splits (docs/HIGH_VALUE_FEATURES_PHASE0.md F4). Nothing writes them yet.
 import {
-  allocate, AllocationFailure, isEditableShape, isSupportedShape, splitParticipantIds, type Expense, type SplitShare,
+  allocate, AllocationFailure, isSupportedShape, splitParticipantIds, type Expense, type SplitShare,
 } from '../../src/domain/allocate';
 import { SETTLEMENT_CATEGORY } from '../../src/domain/categories';
 import { summarize } from '../../src/domain/settle';
@@ -121,11 +121,9 @@ describe('every share mode', () => {
 });
 
 describe('shape checks', () => {
-  test('balances can read share modes, but the equal-only form must not edit them', () => {
-    const e = split('EXACT', 100, [{ participantId: 'a', value: 100 }]);
-    expect(isSupportedShape(e)).toBe(true);
-    expect(isEditableShape(e)).toBe(false);
-    expect(isEditableShape(expense(day(1), 100, 'a'))).toBe(true);
+  test('balances can read share modes', () => {
+    expect(isSupportedShape(split('EXACT', 100, [{ participantId: 'a', value: 100 }]))).toBe(true);
+    expect(isSupportedShape(expense(day(1), 100, 'a'))).toBe(true);
   });
 
   test('share modes need splitShares; equal modes must not carry them; multiple payers are still unknown', () => {

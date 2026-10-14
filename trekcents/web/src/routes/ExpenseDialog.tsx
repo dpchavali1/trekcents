@@ -3,7 +3,11 @@ import { useDialog } from '../components/useDialog';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY, type Category } from '../../../src/domain/categories';
 import type { ExpenseDoc } from '../../../src/domain/schema';
-import { conversionPreview, emptyEntry, entryErrorMessage, entryFromExpense, lateInSplit, paidCurrencyOf, preJoinKey, validateEntry, type EntryContext, type EntryState } from '../../../src/features/expenses/entryForm';
+import { conversionPreview, emptyEntry, entryErrorMessage, entryFromExpense, lateInSplit, paidCurrencyOf, preJoinKey, shareRemainderText, validateEntry, type EntryContext, type EntryState } from '../../../src/features/expenses/entryForm';
+import { summarizeShares } from '../../../src/features/expenses/shareSplit';
+import { isEnabled } from '../../../src/config/features';
+import { parseAmountToMinor } from '../../../src/domain/money';
+import { isShareMode, type ShareMode } from '../../../src/domain/allocate';
 import { formatMoney } from '../../../src/domain/money';
 import { todayIn } from '../../../src/domain/dates';
 import type { ApiError } from '../auth/api';
@@ -83,6 +87,19 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const preview = conversionPreview(form, ctx);
   const late = lateInSplit(form, ctx);
   const key = preJoinKey(form, ctx);
+  const sharing = snap.participants.filter((p) => p.isActive && !p.leftDate);
+  // Amounts, percentages and shares are behind advancedSplits; an expense already saved that way stays editable.
+  const advanced = isEnabled('advancedSplits') || (!!expense && isShareMode(expense.splitMode));
+  const choice = form.shareMode ?? (form.splitIds ? 'SOME' : 'EVERYONE');
+  const amount = parseAmountToMinor(form.amountText, code);
+  const shares = form.shareMode ? summarizeShares(form.shareMode, form.shareTexts, amount.ok ? amount.value : null, code) : null;
+  const chooseSplit = (c: string) => {
+    if (c === 'EVERYONE') return patch({ splitIds: null, shareMode: null, shareTexts: {} });
+    if (c === 'SOME') return patch({ splitIds: form.splitIds ?? sharing.map((p) => p.participantId), shareMode: null, shareTexts: {} });
+    // Shares start at 1 each for whoever the split had; amounts and percentages start blank.
+    const named = form.splitIds ?? sharing.map((p) => p.participantId);
+    patch({ shareMode: c as ShareMode, shareTexts: c === 'WEIGHTED' ? Object.fromEntries(named.map((id) => [id, '1'])) : {} });
+  };
 
   async function pick(file: File | undefined) {
     if (!file || busyRef.current) return;
@@ -185,8 +202,27 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
         </label>
         <fieldset className="stack">
           <legend>{t('Split between')}</legend>
-          <label><input type="checkbox" checked={form.splitIds === null} onChange={(e) => patch({ splitIds: e.target.checked ? null : snap.participants.filter((p) => p.isActive && !p.leftDate).map((p) => p.participantId) })} /> {t('Everyone sharing on this date')}</label>
-          {form.splitIds && snap.participants.filter((p) => p.isActive && !p.leftDate).map((p) => (
+          {advanced ? (
+            <select aria-label={t('Split between')} value={choice} onChange={(e) => chooseSplit(e.target.value)}>
+              <option value="EVERYONE">{t('Everyone sharing on this date')}</option>
+              <option value="SOME">{t('Only some people')}</option>
+              <option value="EXACT">{t('By amount')}</option>
+              <option value="PERCENT">{t('By percentage')}</option>
+              <option value="WEIGHTED">{t('By shares')}</option>
+            </select>
+          ) : (
+            <label><input type="checkbox" checked={form.splitIds === null} onChange={(e) => chooseSplit(e.target.checked ? 'EVERYONE' : 'SOME')} /> {t('Everyone sharing on this date')}</label>
+          )}
+          {form.shareMode && sharing.map((p) => (
+            <label key={p.participantId} className="field">{form.shareMode === 'PERCENT' ? t('{0} (%)', [p.displayName]) : form.shareMode === 'EXACT' ? `${p.displayName} (${code})` : p.displayName}
+              <input inputMode={form.shareMode === 'WEIGHTED' ? 'numeric' : 'decimal'} placeholder="0" value={form.shareTexts[p.participantId] ?? ''}
+                onChange={(e) => patch({ shareTexts: { ...form.shareTexts, [p.participantId]: e.target.value } })} />
+            </label>
+          ))}
+          {shares && form.shareMode !== 'WEIGHTED' && shares.remaining !== null && (
+            <p aria-live="polite">{shareRemainderText(form.shareMode as 'EXACT' | 'PERCENT', shares.remaining, code)}</p>
+          )}
+          {!form.shareMode && form.splitIds && sharing.map((p) => (
             <label key={p.participantId}><input type="checkbox" checked={form.splitIds!.includes(p.participantId)}
               onChange={(e) => patch({ splitIds: e.target.checked ? [...form.splitIds!, p.participantId] : form.splitIds!.filter((i) => i !== p.participantId) })} /> {p.displayName}</label>
           ))}

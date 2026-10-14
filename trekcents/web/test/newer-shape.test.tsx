@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SessionProvider } from '../src/auth/session';
@@ -35,10 +35,22 @@ it('asks for a reload instead of showing balances, and offers no Edit for the ne
   expect(screen.getByText('Saved by a newer MoniSplit')).toBeTruthy();
 });
 
-it('reads an exact split into balances, but does not offer the equal-only Edit for it', async () => {
+it('reads an exact split into balances and edits it with its amounts', async () => {
   serve({ ...lunch, expenseId: 'e2', description: 'Hotel', splitMode: 'EXACT', splitShares: [{ participantId: 'a', value: 1000 }] });
   expect(await screen.findByRole('button', { name: 'Edit Lunch' })).toBeTruthy();
   expect(screen.queryByText(/Reload the page to see its balances/)).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Edit Hotel' })).toBeNull();
-  expect(screen.getByText('Saved by a newer MoniSplit')).toBeTruthy();
+  expect(screen.queryByText('Saved by a newer MoniSplit')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Hotel' }));
+  expect((screen.getByLabelText('Split between') as HTMLSelectElement).value).toBe('EXACT');
+  expect((screen.getByLabelText('A (INR)') as HTMLInputElement).value).toBe('10.00');
+  expect(screen.getByText('All of it is split.')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('B (INR)'), { target: { value: '2.5' } });
+  expect(screen.getByText('That is ₹2.50 more than the total.')).toBeTruthy();
+});
+
+it('offers only the equal split for an equal expense while advancedSplits is off', async () => {
+  serve({ ...lunch, expenseId: 'e2', description: 'Hotel' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Hotel' }));
+  expect(screen.queryByRole('combobox', { name: 'Split between' })).toBeNull();
+  expect(screen.getByLabelText('Everyone sharing on this date')).toBeTruthy();
 });

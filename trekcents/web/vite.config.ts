@@ -19,6 +19,8 @@ const tokens = (): Plugin => ({
 export default defineConfig({
   plugins: [react(), tokens(), privacyPage(fileURLToPath(new URL('../PRIVACY_POLICY.md', import.meta.url)))],
   resolve: { alias: { '@shared': shared } },
+  // The same per-build feature list as the app (src/config/features.ts), e.g. EXPO_PUBLIC_FEATURES=advancedSplits.
+  define: { 'process.env.EXPO_PUBLIC_FEATURES': JSON.stringify(process.env.EXPO_PUBLIC_FEATURES ?? '') },
   server: { fs: { allow: ['..'] }, proxy: { '/v1': 'http://localhost:8787', '/api': 'http://localhost:8787' } },
   build: { sourcemap: false, target: 'es2022' },
   test: { environment: 'jsdom', setupFiles: ['./test/setup.ts'], css: false, include: ['test/**/*.test.{ts,tsx}'] },
