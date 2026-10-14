@@ -34,6 +34,19 @@ describe('SplitwiseImportPanel', () => {
     expect(screen.queryByText('Import expenses')).toBeNull();
   });
 
+  it('shows a summary before confirm: people, currencies, and foreign-currency rows as skipped, never converted', async () => {
+    const mixed = [csv, '10/15/2026,Pizza,Food & drink,30.00,EUR,15.00,-15.00'].join('\n');
+    const { input } = mount();
+    await userEvent.upload(input, file(mixed));
+    const box = await screen.findByTestId('import-summary');
+    expect(box.textContent).toContain('2 people (0 not matched yet)');
+    expect(box.textContent).toContain('Currencies: USD ×2, EUR ×1');
+    expect(box.textContent).toContain('2 will be imported');
+    expect(box.textContent).toContain('1 skipped: not in USD. They are never converted.');
+    expect(box.textContent).toContain('1 payments between people are skipped');
+    expect(createExpense).not.toHaveBeenCalled();
+  });
+
   it('previews, auto-maps people by name, and imports each expense once with an sw_ id', async () => {
     createExpense.mockResolvedValue({});
     const { input, onImported } = mount();

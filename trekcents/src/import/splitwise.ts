@@ -104,8 +104,11 @@ export function parseSplitwiseCsv(text: string): SplitwisePreview {
     for (const p of people) {
       const raw = (r[p.i] ?? '').trim();
       if (!raw) { netByName[p.name] = 0; continue; }
+      const unsigned = raw.replace(/^[-+]/, '');
+      // Splitwise writes "0.00" for people not in an expense; the amount parser only accepts positive money.
+      if (/^0*(\.0*)?$/.test(unsigned) && unsigned !== '' && unsigned !== '.') { netByName[p.name] = 0; continue; }
       const sign = raw.startsWith('-') ? -1 : 1;
-      const parsed = parseAmountToMinor(raw.replace(/^[-+]/, ''), currencyCode);
+      const parsed = parseAmountToMinor(unsigned, currencyCode);
       if (!parsed.ok) { bad = true; break; }
       netByName[p.name] = sign * parsed.value;
     }
@@ -174,5 +177,38 @@ export function buildSplitwiseExpense(row: SplitwiseRow, mapping: ImportMapping,
       categoryId: 'other',
       categorySource: 'AUTO',
     },
+  };
+}
+
+export type NotImportedReason = Extract<ImportExpenseDraft, { ok: false }>['reason'];
+export interface ImportSummary {
+  people: number;
+  unmappedPeople: string[];
+  expenseRows: number; // rows that parsed as expenses
+  currencies: { code: string; count: number }[]; // most rows first
+  willImport: number;
+  // Rows that are not imported, with the reason; nothing is converted or approximated.
+  notImported: Record<NotImportedReason, number>;
+  skippedRows: Record<SplitwiseSkipped['reason'], number>; // rows the parser dropped (payments, bad dates, ...)
+}
+
+// What the confirm step shows before anything is created. Pure counting over the same rules the import itself applies.
+export function summarizeSplitwise(preview: SplitwisePreview, mapping: ImportMapping, groupCurrencyCode: string): ImportSummary {
+  const counts = new Map<string, number>();
+  const notImported: ImportSummary['notImported'] = { CURRENCY: 0, MAPPING: 0, MULTI_PAYER: 0, ALLOCATION: 0 };
+  const skippedRows: ImportSummary['skippedRows'] = { PAYMENT: 0, BAD_DATE: 0, BAD_CURRENCY: 0, BAD_COST: 0, BAD_NETS: 0, EMPTY: 0 };
+  let willImport = 0;
+  for (const row of preview.rows) {
+    counts.set(row.currencyCode, (counts.get(row.currencyCode) ?? 0) + 1);
+    const built = buildSplitwiseExpense(row, mapping, groupCurrencyCode, 0);
+    if (built.ok) willImport++; else notImported[built.reason]++;
+  }
+  for (const s of preview.skipped) skippedRows[s.reason]++;
+  return {
+    people: preview.participantNames.length,
+    unmappedPeople: preview.participantNames.filter((n) => !mapping[n]),
+    expenseRows: preview.rows.length,
+    currencies: [...counts].map(([code, count]) => ({ code, count })).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)),
+    willImport, notImported, skippedRows,
   };
 }

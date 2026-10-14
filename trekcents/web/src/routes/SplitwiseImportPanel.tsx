@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ParticipantDoc } from '../../../src/domain/schema';
-import { buildSplitwiseExpense, parseSplitwiseCsv, type ImportMapping, type SplitwisePreview } from '../../../src/import/splitwise';
+import { buildSplitwiseExpense, parseSplitwiseCsv, summarizeSplitwise, type ImportMapping, type SplitwisePreview } from '../../../src/import/splitwise';
 import { createExpense } from '../groups/mutations';
 import { newId } from '../groups/api';
 import { t } from '../i18n';
@@ -32,6 +32,8 @@ export function SplitwiseImportPanel({
     }
     return map;
   }, [participants]);
+
+  const summary = useMemo(() => (preview ? summarizeSplitwise(preview, mapping, currencyCode) : null), [preview, mapping, currencyCode]);
 
   async function choose(file: File | undefined) {
     setMessage(null);
@@ -98,6 +100,19 @@ export function SplitwiseImportPanel({
       </label>
       {preview && <>
         <p>{t('{0} expenses found; {1} rows will be skipped before import.', [preview.rows.length, preview.skipped.length])}</p>
+        {summary && <div data-testid="import-summary">
+          <h3>{t('Import summary')}</h3>
+          <ul>
+            <li>{t('{0} people ({1} not matched yet)', [summary.people, summary.unmappedPeople.length])}</li>
+            <li>{t('Currencies: {0}', [summary.currencies.map((c) => `${c.code} ×${c.count}`).join(', ')])}</li>
+            <li>{t('{0} will be imported', [summary.willImport])}</li>
+            {summary.notImported.CURRENCY > 0 && <li>{t('{0} skipped: not in {1}. They are never converted.', [summary.notImported.CURRENCY, currencyCode])}</li>}
+            {summary.notImported.MAPPING > 0 && <li>{t('{0} skipped: they involve someone who is not matched', [summary.notImported.MAPPING])}</li>}
+            {summary.notImported.MULTI_PAYER + summary.notImported.ALLOCATION > 0 && <li>{t('{0} skipped: split MoniSplit cannot represent exactly', [summary.notImported.MULTI_PAYER + summary.notImported.ALLOCATION])}</li>}
+            {summary.skippedRows.PAYMENT > 0 && <li>{t('{0} payments between people are skipped', [summary.skippedRows.PAYMENT])}</li>}
+            {preview.skipped.length - summary.skippedRows.PAYMENT > 0 && <li>{t('{0} unreadable rows are skipped', [preview.skipped.length - summary.skippedRows.PAYMENT])}</li>}
+          </ul>
+        </div>}
         <h3>{t('Match people')}</h3>
         {preview.participantNames.map((name) => (
           <label className="field" key={name}>{name}

@@ -69,3 +69,28 @@ describe('Splitwise CSV adapter', () => {
     expect(buildSplitwiseExpense(p.rows[0], { Alice: 'p1', Bob: 'p2', Carol: 'p3' }, 'USD', 1)).toEqual({ ok: false, reason: 'MULTI_PAYER' });
   });
 });
+
+describe('summarizeSplitwise', () => {
+  const text = [
+    'Date,Description,Category,Cost,Currency,Alice,Bob,Cy',
+    '10/12/2026,Dinner,Food,90.00,USD,60.00,-30.00,-30.00',
+    '10/13/2026,Taxi,Transport,20.00,USD,10.00,-10.00,',
+    '10/14/2026,Pizza,Food,30.00,EUR,15.00,-15.00,',
+    '10/15/2026,Alice paid Bob,Payment,20.00,USD,20.00,-20.00,',
+    '13/13/2026,Bad,Food,5.00,USD,5.00,-5.00,',
+  ].join('\n');
+  it('counts people, currencies, importable rows and the reason for each row left out', () => {
+    const { summarizeSplitwise, parseSplitwiseCsv } = require('../../src/import/splitwise');
+    const s = summarizeSplitwise(parseSplitwiseCsv(text), { Alice: 'a', Bob: 'b' }, 'USD');
+    expect(s).toMatchObject({ people: 3, unmappedPeople: ['Cy'], expenseRows: 3, willImport: 1 });
+    expect(s.currencies).toEqual([{ code: 'USD', count: 2 }, { code: 'EUR', count: 1 }]);
+    expect(s.notImported).toEqual({ CURRENCY: 1, MAPPING: 1, MULTI_PAYER: 0, ALLOCATION: 0 });
+    expect(s.skippedRows).toMatchObject({ PAYMENT: 1, BAD_DATE: 1 });
+  });
+});
+
+test('an explicit 0.00 for a person outside the expense is a zero share, not a bad row', () => {
+  const p = parseSplitwiseCsv(['Date,Description,Category,Cost,Currency,Alice,Bob,Cy', '10/12/2026,Taxi,Transport,20.00,USD,10.00,-10.00,0.00'].join('\n'));
+  expect(p.skipped).toEqual([]);
+  expect(p.rows[0].netByName).toEqual({ Alice: 1000, Bob: -1000, Cy: 0 });
+});
