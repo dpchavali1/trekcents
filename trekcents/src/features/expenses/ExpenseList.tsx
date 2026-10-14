@@ -12,6 +12,8 @@ import { TOUCH, type as fontSize, useTheme } from '../../theme';
 import { dayLabel } from '../format';
 import { isEdited } from '../../domain/history';
 import { isSettlement } from '../../domain/settle';
+import { payerIds } from '../../domain/allocate';
+import { listNames } from './entryForm';
 import { filtersActive, matchesFilters, namedInSplit, NO_FILTERS, type DatePeriod, type RowFlag } from '../../domain/expenseFilter';
 import { categoryLabel } from './ExpenseForm';
 import type { Category } from '../../domain/categories';
@@ -57,6 +59,8 @@ export function ExpenseList({
   const [open, setOpen] = useState(false);
   const all = visibleExpenses(views);
   const name = (id?: string) => participants.find((p) => p.participantId === id)?.displayName ?? '?';
+  // "Asha" or "Asha and Balu" when several paid.
+  const paidBy = (e: ExpenseView['expense']) => listNames(payerIds(e).map((id) => name(id)));
   const label = (e: ExpenseView['expense']) => (isSettlement(e) ? tr("{0} paid {1}", [name(e.payerParticipantId), name(e.explicitParticipantIds?.[0])]) : '');
   const rows = useMemo(
     () =>
@@ -73,7 +77,7 @@ export function ExpenseList({
     [all, filters, today, currencyCode], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const usedCategories = useMemo(() => [...new Set(all.map((v) => v.expense.categoryId))], [all]);
-  const usedPayers = useMemo(() => [...new Set(all.map((v) => v.expense.payerParticipantId))], [all]);
+  const usedPayers = useMemo(() => [...new Set(all.flatMap((v) => payerIds(v.expense)))], [all]);
   if (!all.length) return <Body muted>{tr("No expenses yet. Use Add expense to record the first one.")}</Body>;
   const active = filtersActive(filters);
   return (
@@ -144,7 +148,7 @@ export function ExpenseList({
           <Pressable
             key={e.expenseId}
             accessibilityRole="button"
-            accessibilityLabel={tr(repaid ? "{0}, {1}, payment, {3}{4}" : "{0}, {1}, paid by {2}, {3}{4}", [title, formatMoney(e.convertedGroupAmountMinor, currencyCode), name(e.payerParticipantId), dayLabel(e.expenseDate, today), v.deleted ? tr(', deleted') : ''])
+            accessibilityLabel={tr(repaid ? "{0}, {1}, payment, {3}{4}" : "{0}, {1}, paid by {2}, {3}{4}", [title, formatMoney(e.convertedGroupAmountMinor, currencyCode), paidBy(e), dayLabel(e.expenseDate, today), v.deleted ? tr(', deleted') : ''])
               + (editedBy ? `, ${tr('Edited by {0}', [editedBy])}` : '')}
             onPress={() => onOpen(v)}
             testID={`expense-${e.expenseId}`}
@@ -171,7 +175,7 @@ export function ExpenseList({
               <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{tr("Payment · {0}", [dayLabel(e.expenseDate, today)])}</Text>
             ) : (
             <Text style={{ color: t.ink2, fontSize: fontSize.small }}>
-              {tr("{0} paid · {1}{2}{3}", [name(e.payerParticipantId), dayLabel(e.expenseDate, today), splitHint(e.splitMode), v.receipt ? ' · 📷' : ''])}
+              {tr("{0} paid · {1}{2}{3}", [paidBy(e), dayLabel(e.expenseDate, today), splitHint(e.splitMode), v.receipt ? ' · 📷' : ''])}
             </Text>
             )}
             {e.rateSource === 'MANUAL' ? (

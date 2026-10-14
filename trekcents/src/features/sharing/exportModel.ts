@@ -1,6 +1,6 @@
 import { formatMoneyCode } from '../../i18n/money';
 import { SETTLEMENT_CATEGORY } from '../../domain/categories';
-import { allocate, AllocationFailure, isShareMode, splitParticipantIds } from '../../domain/allocate';
+import { allocate, AllocationFailure, isShareMode, paidAmounts, splitParticipantIds } from '../../domain/allocate';
 import { minorToDecimalString } from '../../domain/money';
 import { summarize, suggestTransfers } from '../../domain/settle';
 import type { GroupDoc, ParticipantDoc } from '../../domain/schema';
@@ -53,8 +53,12 @@ export function exportCsv(s: ExportSnapshot): string {
         : splitParticipantIds(e, participants, g.accountingStartDate).map(name);
     }
     catch (err) { split = [err instanceof AllocationFailure && err.detail.code === 'UNSUPPORTED_SHAPE' ? 'UNKNOWN — saved by a newer MoniSplit' : 'UNKNOWN — participant data incomplete']; }
+    let payer = name(e.payerParticipantId);
+    // Several payers list what each paid in the group currency, like unequal splits.
+    try { if (e.payerContributions) payer = [...paidAmounts(e, participants)].map(([id, m]) => `${name(id)}: ${minorToDecimalString(m, g.groupCurrencyCode)}`).join('; '); }
+    catch { /* the split column already says why */ }
     rows.push([g.name, g.groupCurrencyCode, e.expenseId, e.expenseDate, e.description, e.categoryId === SETTLEMENT_CATEGORY ? 'Payment' : s.categories.get(e.categoryId) ?? e.categoryId,
-      name(e.payerParticipantId), e.splitMode, JSON.stringify(split), e.originalCurrencyCode,
+      payer, e.splitMode, JSON.stringify(split), e.originalCurrencyCode,
       minorToDecimalString(e.originalAmountMinor, e.originalCurrencyCode), e.rateToGroupCurrency,
       minorToDecimalString(e.convertedGroupAmountMinor, g.groupCurrencyCode), e.receiptId || v.receipt ? 'YES' : 'NO',
       v.status, iso(op?.updated_at ?? (e as unknown as { updatedAt?: unknown }).updatedAt), v.deleted ? 'YES' : 'NO']);

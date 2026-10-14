@@ -17,14 +17,15 @@ import type { ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
 import { CurrencySheet } from './CurrencySheet';
 import { entryFromExpense, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
-import { categoryLabel, ExpenseForm, splitLabelOf, type ExpenseFormHandle } from './ExpenseForm';
+import { categoryLabel, ExpenseForm, payerLabelOf, splitLabelOf, type ExpenseFormHandle } from './ExpenseForm';
 import { PhotoSheet } from './PhotoSheet';
 import { SplitSheet } from './SplitSheet';
+import { PayerSheet } from './PayerSheet';
 import { isEdited } from '../../domain/history';
 import { LOCAL_UID, isSample } from '../../data/sample';
 import { HistorySheet } from '../history/HistorySheet';
 import { whenLabel, whoName, type HistoryContext } from '../history/historyModel';
-import { isEditableShape, isSupportedShape } from '../../domain/allocate';
+import { isSupportedShape } from '../../domain/allocate';
 
 
 export function ExpenseSheet({
@@ -45,7 +46,7 @@ export function ExpenseSheet({
   useLanguage();
   const app = useAppData();
   const e = view.expense;
-  const [mode, setMode] = useState<'view' | 'edit' | 'confirm-delete' | 'confirm-latest' | 'category' | 'photo' | 'currency' | 'split' | 'history'>(
+  const [mode, setMode] = useState<'view' | 'edit' | 'confirm-delete' | 'confirm-latest' | 'category' | 'photo' | 'currency' | 'split' | 'payers' | 'history'>(
     'view',
   );
   const [state, setState] = useState<EntryState>(() => ({ ...entryFromExpense(e, ctx), chosenCategoryId: e.categoryId }));
@@ -161,11 +162,11 @@ export function ExpenseSheet({
 
   const editing = mode !== 'view';
   const category = categoryLabel(e.categoryId, ctx.categories);
-  const payer = payers.find((p) => p.participantId === e.payerParticipantId)?.displayName ?? '?';
   const conflict = attention?.last_error_code === 'CONFLICT';
   const canEdit = !readOnly && !view.deleted;
   // Saved by a newer app: editing here would drop the split it chose (deleting is still safe).
   const newer = !isSupportedShape(e);
+  const payer = payerLabelOf(newer ? { payerParticipantId: e.payerParticipantId } : e, ctx.participants);
   const who: HistoryContext = { me: app.uid, people: ctx.participants, currencyCode: ctx.currencyCode, categories: ctx.categories };
   const a = view.authorship;
   // Shared groups only: a phone-only or sample trip has nobody else to account to.
@@ -184,7 +185,7 @@ export function ExpenseSheet({
             <Button title={tr("Save changes")} onPress={saveEdit} busy={busy} testID="edit-save" />
           ) : canEdit ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              {!isEditableShape(e) ? null : <Button title={tr("Edit")} tone="secondary" onPress={() => setMode('edit')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-edit" />}
+              {newer ? null : <Button title={tr("Edit")} tone="secondary" onPress={() => setMode('edit')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-edit" />}
               <Button title={tr("Delete")} tone="secondary" onPress={() => setMode('confirm-delete')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-delete" />
             </View>
           ) : null
@@ -207,6 +208,7 @@ export function ExpenseSheet({
             onChangeCategory={() => setMode('category')}
             onPickCurrency={() => setMode('currency')}
             onChangeSplit={() => setMode('split')}
+            onSeveralPayers={() => setMode('payers')}
             photo={{
               attached: !!(newReceipt || state.receiptId),
               onAdd: () => setMode('photo'),
@@ -321,6 +323,14 @@ export function ExpenseSheet({
       />
       <SplitSheet
         visible={mode === 'split'}
+        state={state}
+        ctx={ctx}
+        people={payers}
+        onDone={(patch) => setState((s) => ({ ...s, ...patch }))}
+        onClose={() => setMode('edit')}
+      />
+      <PayerSheet
+        visible={mode === 'payers'}
         state={state}
         ctx={ctx}
         people={payers}

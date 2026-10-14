@@ -3,12 +3,12 @@ import { tr } from '../../i18n/core';
 // The "Add an expense" card as pure data (spec 2.4, 2.5, 12.1): the screen
 // keeps this state, this module validates it and builds the expense. No
 // financial arithmetic happens in components.
-import { effectiveFrom, isShareMode, payerError, splitParticipantIds, AllocationFailure, type Participant, type ShareMode, type SplitMode } from '../../domain/allocate';
+import { effectiveFrom, isShareMode, payerError, splitParticipantIds, AllocationFailure, type Participant, type PayerContribution, type ShareMode, type SplitMode } from '../../domain/allocate';
 import { classify, type Category, type CategoryOverride } from '../../domain/categories';
 import { currencyExponent } from '../../domain/currencies';
 import { compareDates, isLocalDate, type LocalDate } from '../../domain/dates';
 import { EXPENSE_LIMITS } from '../../domain/expenseCommands';
-import { convertMinor, maxMinor, parseAmountToMinor, parseRate, type MoneyError } from '../../domain/money';
+import { convertMinor, maxMinor, minorToDecimalString, parseAmountToMinor, parseRate, type MoneyError } from '../../domain/money';
 import type { ExpenseInput } from '../../data/repo';
 import { dateLabel } from '../format';
 import { namedByShares, percentText, shareTexts, summarizeShares } from './shareSplit';
@@ -24,6 +24,9 @@ export interface EntryState {
   // classifier decides from the description.
   chosenCategoryId: string | null;
   payerId: string | null;
+  // Set when several people paid (advancedSplits): what each typed, in the paid currency; blank or "0" meaning they
+  // did not pay. payerId is then only the fallback shown before the amounts add up.
+  payerTexts: Record<string, string> | null;
   expenseDate: LocalDate;
   // null = everyone sharing on the date (AUTO_ELIGIBLE); else an explicit set.
   splitIds: string[] | null;
@@ -55,6 +58,8 @@ export type EntryError =
   | { field: 'amount'; code: MoneyError; currencyCode: string }
   | { field: 'description'; code: 'EMPTY' | 'TOO_LONG' }
   | { field: 'payer'; code: 'MISSING' | 'BEFORE_JOIN'; date?: LocalDate; participantId?: string }
+  | { field: 'payer'; code: 'BAD_AMOUNTS'; participantIds: string[] }
+  | { field: 'payer'; code: 'PAYERS_SUM'; remaining: bigint; currencyCode: string }
   | { field: 'date'; code: 'INVALID' | 'BEFORE_START' | 'NOBODY_SHARES' }
   | { field: 'split'; code: 'EMPTY' }
   | { field: 'split'; code: 'BAD_SHARES'; mode: ShareMode; participantIds: string[] }
@@ -74,6 +79,7 @@ export function emptyEntry(today: LocalDate, payerId: string | null): EntryState
     description: '',
     chosenCategoryId: null,
     payerId,
+    payerTexts: null,
     expenseDate: today,
     splitIds: null,
     shareMode: null,
@@ -93,6 +99,9 @@ export function entryFromExpense(e: ExpenseInput, ctx?: EntryContext): EntryStat
     description: e.description,
     chosenCategoryId: e.categorySource === 'AUTO' ? null : e.categoryId,
     payerId: e.payerParticipantId,
+    payerTexts: e.payerContributions
+      ? Object.fromEntries(e.payerContributions.map((c) => [c.participantId, minorToDecimalString(c.amountMinor, e.originalCurrencyCode)]))
+      : null,
     expenseDate: e.expenseDate,
     splitIds: e.splitMode === 'EXPLICIT_EQUAL' ? [...(e.explicitParticipantIds ?? [])] : null,
     shareMode: isShareMode(e.splitMode) ? e.splitMode : null,
@@ -167,11 +176,11 @@ export function conversionPreview(state: EntryState, ctx: EntryContext): string 
 export function fieldsTouchedBy(patch: Partial<EntryState>): EntryField[] {
   const touched = new Set<EntryField>();
   // Exact amounts must add up to the amount, so it also touches the split.
-  if ('amountText' in patch) touched.add('amount').add('rate').add('split');
-  if ('paidCurrency' in patch) touched.add('amount').add('rate').add('split');
+  if ('amountText' in patch) touched.add('amount').add('rate').add('split').add('payer');
+  if ('paidCurrency' in patch) touched.add('amount').add('rate').add('split').add('payer');
   if ('rateText' in patch) touched.add('rate');
   if ('description' in patch) touched.add('description');
-  if ('payerId' in patch) touched.add('payer');
+  if ('payerId' in patch || 'payerTexts' in patch) touched.add('payer');
   if ('expenseDate' in patch) touched.add('date').add('payer').add('split');
   if ('splitIds' in patch || 'shareMode' in patch || 'shareTexts' in patch || 'preJoinOk' in patch) touched.add('split').add('date');
   return [...touched];
@@ -196,10 +205,12 @@ export function validateEntry(state: EntryState, ctx: EntryContext, now: number)
   const mode = state.shareMode;
   const splitMode: SplitMode = mode ?? (state.splitIds ? 'EXPLICIT_EQUAL' : 'AUTO_ELIGIBLE');
   const shares = mode ? summarizeShares(mode, state.shareTexts, amount.ok ? amount.value : null, code) : null;
+  const paid = payersOf(state, amount.ok ? amount.value : null, code);
   const shape = {
     expenseId: 'draft',
     expenseDate: state.expenseDate,
-    payerParticipantId: state.payerId ?? '',
+    payerParticipantId: paid.payerId ?? '',
+    ...(paid.contributions && { payerContributions: paid.contributions }),
     splitMode,
     ...(!mode && state.splitIds && { explicitParticipantIds: state.splitIds }),
     ...(shares && { splitShares: shares.shares }),
@@ -207,7 +218,9 @@ export function validateEntry(state: EntryState, ctx: EntryContext, now: number)
     convertedGroupAmountMinor: 1,
   };
   const dateError = errors.some((e) => e.field === 'date');
-  if (!state.payerId) errors.push({ field: 'payer', code: 'MISSING' });
+  if (paid.bad.length) errors.push({ field: 'payer', code: 'BAD_AMOUNTS', participantIds: paid.bad });
+  else if (!paid.payerId) errors.push({ field: 'payer', code: 'MISSING' });
+  else if (paid.remaining) errors.push({ field: 'payer', code: 'PAYERS_SUM', remaining: paid.remaining, currencyCode: code });
   // A date before the start is the date's problem, not the payer's.
   else if (!dateError) {
     const p = payerError(shape, ctx.participants, ctx.accountingStartDate);
@@ -263,7 +276,8 @@ export function validateEntry(state: EntryState, ctx: EntryContext, now: number)
       groupId: ctx.groupId,
       description,
       expenseDate: state.expenseDate,
-      payerParticipantId: state.payerId!,
+      payerParticipantId: paid.payerId!,
+      ...(paid.contributions && { payerContributions: paid.contributions }),
       splitMode,
       ...(!mode && state.splitIds && { explicitParticipantIds: [...new Set(state.splitIds)].sort() }),
       ...(shares && { splitShares: shares.shares }),
@@ -281,10 +295,33 @@ export function validateEntry(state: EntryState, ctx: EntryContext, now: number)
   };
 }
 
+// Who paid, from the single payer or the typed payments. `remaining` is what is still unpaid in minor units of the paid
+// currency (0n while the amount doesn't parse). The canonical form the server wants: zero payments dropped, sorted,
+// two or more payers (one is just payerParticipantId), and the largest payer first in a tie by lowest id.
+export function payersOf(state: Pick<EntryState, 'payerId' | 'payerTexts'>, amountMinor: number | null, currencyCode: string) {
+  if (!state.payerTexts) return { payerId: state.payerId, contributions: null, bad: [] as string[], remaining: 0n };
+  const s = summarizeShares('EXACT', state.payerTexts, amountMinor, currencyCode);
+  const contributions: PayerContribution[] = s.shares.map((x) => ({ participantId: x.participantId, amountMinor: Number(x.value) }));
+  const largest = contributions.reduce<PayerContribution | null>((m, c) => (!m || c.amountMinor > m.amountMinor ? c : m), null);
+  return {
+    payerId: largest?.participantId ?? null,
+    contributions: contributions.length > 1 ? contributions : null,
+    bad: s.bad,
+    remaining: s.remaining ?? 0n,
+  };
+}
+
+// The live line under typed payments, and the error when they don't add up.
+export function payerRemainderText(remaining: bigint, currencyCode: string): string {
+  if (remaining === 0n) return tr("All of it is paid.");
+  const v = formatMoney(Number(remaining < 0n ? -remaining : remaining), currencyCode);
+  return remaining > 0n ? tr("{0} is still to be paid by someone.", [v]) : tr("That is {0} more than the total.", [v]);
+}
+
 const nameOf = (ctx: Pick<EntryContext, 'participants'>, id?: string) =>
   ctx.participants.find((p) => p.participantId === id)?.displayName ?? tr("This person");
 
-function listNames(names: string[]): string {
+export function listNames(names: string[]): string {
   return names.length <= 1 ? names.join('') : tr("{0} and {1}", [names.slice(0, -1).join(', '), names[names.length - 1]]);
 }
 
@@ -321,6 +358,8 @@ export function entryErrorMessage(e: EntryError, ctx: Pick<EntryContext, 'curren
         : tr("Keep it under {0} characters.", [EXPENSE_LIMITS.description]);
     case 'payer': {
       if (e.code === 'MISSING') return tr("Choose who paid.");
+      if (e.code === 'BAD_AMOUNTS') return tr("Check the amount {0} paid.", [listNames(e.participantIds.map((id) => nameOf(ctx, id)))]);
+      if (e.code === 'PAYERS_SUM') return payerRemainderText(e.remaining, e.currencyCode);
       const name = nameOf(ctx, e.participantId);
       return tr("{0} joined on {1}. Choose that date or later to make {2} the payer.", [name, dateLabel(e.date!), name]);
     }

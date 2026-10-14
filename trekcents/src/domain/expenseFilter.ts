@@ -2,7 +2,7 @@
 // "any". Text searches the description (or, for a repayment, the people's names) and, when it is a number, the
 // amount: "42" finds 42.00 and 42.18, "42.1" finds 42.10. All in memory: a group's expenses are already loaded for
 // its balances, so this needs no extra query or index.
-import { isShareMode, type SplitShare } from './allocate';
+import { isShareMode, payerIds, type PayerContribution, type SplitShare } from './allocate';
 import { currencyExponent } from './currencies';
 import type { LocalDate } from './dates';
 
@@ -41,6 +41,7 @@ interface FilterableExpense {
   description: string;
   categoryId?: string;
   payerParticipantId: string;
+  payerContributions?: readonly PayerContribution[] | null;
   expenseDate?: LocalDate;
   originalAmountMinor?: number;
   originalCurrencyCode?: string;
@@ -80,8 +81,8 @@ export function matchesFilters(e: FilterableExpense, f: ExpenseFilters, facts: R
   const q = f.text.trim().toLowerCase();
   if (q && !e.description.toLowerCase().includes(q) && !(x.label ?? '').toLowerCase().includes(q) && !amountMatches(q, e, x.groupCurrencyCode)) return false;
   if (f.categoryId && (e.categoryId ?? 'other') !== f.categoryId) return false;
-  if (f.payerId && e.payerParticipantId !== f.payerId) return false;
-  if (f.involvesId && x.involved && e.payerParticipantId !== f.involvesId && !x.involved.includes(f.involvesId)) return false;
+  if (f.payerId && !payerIds(e).includes(f.payerId)) return false;
+  if (f.involvesId && x.involved && !payerIds(e).includes(f.involvesId) && !x.involved.includes(f.involvesId)) return false;
   const range = f.period && x.today && e.expenseDate ? periodRange(f.period, x.today) : null;
   if (range && (e.expenseDate! < range[0] || e.expenseDate! > range[1])) return false;
   if (f.flag === 'receipt' && x.hasReceipt === false) return false;

@@ -80,7 +80,7 @@ export function isSupportedShape(e: object): boolean {
 }
 
 // The phone and web forms keep one payer only, so they must not open an expense several people paid: saving would
-// drop the others. Remove when the forms edit payerContributions (E4 UI step).
+// drop the others. The phone edits every supported shape; remove when the web dialog edits payerContributions (E4d).
 export const isEditableShape = (e: object) => isSupportedShape(e) && absent((e as Record<string, unknown>).payerContributions);
 
 export function assertSupportedShape(e: { expenseId: string }): void {

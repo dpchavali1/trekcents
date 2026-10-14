@@ -5,7 +5,8 @@ import React, { forwardRef, useImperativeHandle, useRef } from 'react';
 import { AccessibilityInfo, Pressable, Text, View, type TextInput } from 'react-native';
 import { Icon, type IconName } from '../../components/Icon';
 import { Chip, ChipRow, ErrorText, Field } from '../../components/ui';
-import { isShareMode, type SplitShare } from '../../domain/allocate';
+import { isEnabled } from '../../config/features';
+import { isShareMode, type PayerContribution, type SplitShare } from '../../domain/allocate';
 import type { Category } from '../../domain/categories';
 import { BUILT_IN_CATEGORIES } from '../../domain/categories';
 import type { ParticipantDoc } from '../../domain/schema';
@@ -58,6 +59,16 @@ export function splitLabelOf(
   return parts.length ? parts.join(', ') : tr("Nobody chosen");
 }
 
+// Who paid: one name, or each payer's amount in the paid currency ("Asha ₹400.00, Balu ₹600.00").
+export function payerLabelOf(
+  d: { payerParticipantId: string; payerContributions?: readonly PayerContribution[] | null; originalCurrencyCode?: string },
+  people: readonly { participantId: string; displayName: string }[],
+) {
+  const name = (id: string) => people.find((p) => p.participantId === id)?.displayName ?? tr("This person");
+  if (!d.payerContributions?.length) return name(d.payerParticipantId);
+  return d.payerContributions.map((c) => `${name(c.participantId)} ${formatMoney(c.amountMinor, d.originalCurrencyCode ?? '')}`).join(', ');
+}
+
 export const ExpenseForm = forwardRef<
   ExpenseFormHandle,
   {
@@ -71,10 +82,11 @@ export const ExpenseForm = forwardRef<
     onChangeCategory: () => void;
     onPickCurrency: () => void;
     onChangeSplit: () => void;
+    onSeveralPayers: () => void;
     photo: { attached: boolean; onAdd: () => void; onRemove: () => void };
     testID?: string;
   }
->(function ExpenseForm({ state, onChange, errors, ctx, payers, today, quickPicks, onChangeCategory, onPickCurrency, onChangeSplit, photo, testID = 'entry' }, ref) {
+>(function ExpenseForm({ state, onChange, errors, ctx, payers, today, quickPicks, onChangeCategory, onPickCurrency, onChangeSplit, onSeveralPayers, photo, testID = 'entry' }, ref) {
   const t = useTheme();
   const amountRef = useRef<TextInput>(null);
   const descriptionRef = useRef<TextInput>(null);
@@ -105,6 +117,11 @@ export const ExpenseForm = forwardRef<
   const paid = paidCurrencyOf(state, ctx);
   const preview = conversionPreview(state, ctx);
   const payerErr = errorOf('payer');
+  // Several payers is behind advancedSplits; an expense already saved that way stays editable.
+  const several = isEnabled('advancedSplits') || state.payerTexts !== null;
+  const payments = state.payerTexts
+    ? summarizeShares('EXACT', state.payerTexts, null, paid).shares.map((x) => ({ participantId: x.participantId, amountMinor: Number(x.value) }))
+    : null;
   const splitErr = errorOf('split');
   const label = { color: t.ink2, fontSize: fontSize.small, fontWeight: '700' as const };
 
@@ -195,12 +212,22 @@ export const ExpenseForm = forwardRef<
             <Chip
               key={p.participantId}
               label={p.displayName}
-              selected={state.payerId === p.participantId}
-              onPress={() => onChange({ payerId: p.participantId })}
+              selected={!state.payerTexts && state.payerId === p.participantId}
+              onPress={() => onChange({ payerId: p.participantId, payerTexts: null })}
               testID={`${testID}-payer-${p.participantId}`}
             />
           ))}
+          {several ? <Chip label={tr("Several people")} selected={!!state.payerTexts} onPress={onSeveralPayers} testID={`${testID}-payer-several`} /> : null}
         </ChipRow>
+        {state.payerTexts ? (
+          <Row
+            label={tr("Paid")}
+            value={payments?.length ? payerLabelOf({ payerParticipantId: '', payerContributions: payments, originalCurrencyCode: paid }, ctx.participants) : tr("Nobody chosen")}
+            action={tr("Change")}
+            onPress={onSeveralPayers}
+            testID={`${testID}-payers`}
+          />
+        ) : null}
         {payerErr ? <ErrorText>{err('payer')}</ErrorText> : null}
         {payerErr?.code === 'BEFORE_JOIN' && payerErr.date ? (
           // "Change date" (spec 3.3); "choose another payer" is the chips above.
