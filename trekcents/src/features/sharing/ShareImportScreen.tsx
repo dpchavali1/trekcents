@@ -207,7 +207,12 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const cards = useLive(async (a) => (a.uid ? a.groups.homeCards(a.uid) : Promise.resolve([])), []);
   const writable = useMemo(() => (cards.value ?? []).filter((c) => !c.revoked && c.role !== 'viewer'), [cards.value]);
   const rememberedGroupId =
-    merchantGroup && merchantGroup.count >= MERCHANT_PRESELECT_AT && writable.some((c) => c.groupId === merchantGroup.groupId) ? merchantGroup.groupId : null;
+    isEnabled('merchantMemory') &&
+    merchantGroup &&
+    merchantGroup.count >= MERCHANT_PRESELECT_AT &&
+    writable.some((card) => card.groupId === merchantGroup.groupId)
+      ? merchantGroup.groupId
+      : null;
   const effectiveGroupId = selectedGroupId ?? (writable.length === 1 ? writable[0].groupId : rememberedGroupId);
 
   const selected = useLive(
@@ -400,11 +405,9 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     reportShareEvent('share_added_expense', { sourceKind: cand.sourceKind, parserVersion: cand.parserVersion });
     if (app.uid && effectiveGroupId) {
       void writeRecentGroup(app.uid, effectiveGroupId);
-      if (cand.merchant) {
+      if (cand.merchant && isEnabled('merchantMemory')) {
         const key = merchantKey(cand.merchant);
-        void writeMerchantGroup(app.uid, key, effectiveGroupId).then(() => {
-          if (isEnabled('merchantMemory')) return writeMerchantCategory(app.uid!, key, expense.categoryId);
-        });
+        void writeMerchantGroup(app.uid, key, effectiveGroupId).then(() => writeMerchantCategory(app.uid!, key, expense.categoryId));
       }
     }
     clearIncomingShare();
@@ -465,11 +468,9 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
               reportShareEvent('share_added_expense', { sourceKind: item.sourceKind, parserVersion: item.parserVersion });
               if (app.uid && effectiveGroupId) {
                 void writeRecentGroup(app.uid, effectiveGroupId);
-                if (item.merchant) {
+                if (item.merchant && isEnabled('merchantMemory')) {
                   const key = merchantKey(item.merchant);
-                  void writeMerchantGroup(app.uid, key, effectiveGroupId).then(() => {
-                    if (isEnabled('merchantMemory')) return writeMerchantCategory(app.uid!, key, expense.categoryId);
-                  });
+                  void writeMerchantGroup(app.uid, key, effectiveGroupId).then(() => writeMerchantCategory(app.uid!, key, expense.categoryId));
                 }
               }
               const next = new Set(added).add(index);
@@ -664,7 +665,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
       {cards.value ? (
         <ShareGroupPicker
           cards={cards.value}
-          recentGroupId={merchantGroup?.groupId ?? recentGroupId}
+          recentGroupId={isEnabled('merchantMemory') ? merchantGroup?.groupId ?? recentGroupId : recentGroupId}
           selectedId={effectiveGroupId}
           onSelect={(id) => {
             setSelectedGroupId(id);
