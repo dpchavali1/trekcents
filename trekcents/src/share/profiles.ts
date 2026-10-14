@@ -16,6 +16,11 @@ export const PROFILES: readonly ShareProfile[] = [
   { id: 'sbi', cue: /\bsbi\b|\bstate bank of india\b/i, dayFirst: true, currency: 'INR', merchant: /\btrf\s+to\s+([^.;|]+?)(?=\s+ref|\.|$)/i },
   // Axis card alerts put the merchant on the line after the timestamp, before the limit line.
   { id: 'axis', cue: /\baxis\s*bank\b/i, dayFirst: true, currency: 'INR', merchant: /\d{1,2}:\d{2}:\d{2}(?:\s*IST)?\s+(?!IST\b)([^.]+?)(?=\s+Avl\b|$)/i },
+  { id: 'kotak', cue: /\bkotak\b/i, dayFirst: true, currency: 'INR' },
+  // Wallet and pay-app notifications. They are global products, so an explicit currency outranks any date order.
+  { id: 'amazonpay', cue: /\bamazon\s*pay\b/i, global: true, merchant: /\b(?:paid|payment of)\b.*?\bto\s+(.+?)(?=\s+(?:successful|using|via|on|with)\b|\.|$)/i },
+  { id: 'applepay', cue: /\bapple\s*(?:pay|card|cash)\b/i, global: true, merchant: /\bat\s+(.+?)(?=\s+(?:with|using|on|via)\b|\.|$)/i },
+  { id: 'googlewallet', cue: /\bgoogle\s*wallet\b/i, global: true, merchant: /\bat\s+(.+?)(?=\s+(?:with|using|on|via)\b|\.|$)/i },
   { id: 'upi', cue: /\b(?:phonepe|google\s*pay|gpay|paytm|bhim|upi)\b/i, dayFirst: true },
   { id: 'chase', cue: /\bchase\b/i, dayFirst: false, merchant: /\btransaction was made (?:at|to)\s+(.+?)(?=\s+on\s+(?:card|your|[a-z]{3}\b)|\.|$)/i },
   { id: 'amex', cue: /\bamerican express\b|\bamex\b/i, dayFirst: false, global: true, merchant: /\bcharge of\b.*?\bat\s+(.+?)(?:\.|$)/i },
@@ -23,6 +28,10 @@ export const PROFILES: readonly ShareProfile[] = [
   { id: 'citi', cue: /\bciti(?:bank)?\b/i, dayFirst: false, global: true },
   { id: 'bofa', cue: /\bbofa\b|\bbank of america\b/i, dayFirst: false, merchant: /\bcard\s*-?\s*\d{4},\s*([^,]+?)\s*,/i },
   { id: 'wellsfargo', cue: /\bwells fargo\b/i, dayFirst: false },
+  // Merchant cues for receipts and trip/order summaries that name no bank. They say nothing about date order.
+  { id: 'uber', cue: /\buber(?:\s*eats)?\b/i, merchant: /\b(uber(?:\s*eats)?)\b/i },
+  { id: 'doordash', cue: /\bdoordash\b/i, merchant: /\b(doordash)\b/i },
+  { id: 'amazon', cue: /\bamazon(?:\.com|\.in)\b|\bamazon\s+order\b/i, merchant: /\b(amazon(?:\.com|\.in)?)\b/i },
 ];
 
 export const detectProfile = (text: string): ShareProfile | undefined => PROFILES.find((p) => p.cue.test(text));

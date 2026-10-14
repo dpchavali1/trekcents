@@ -1582,5 +1582,129 @@
       "merchant": "TEST MERCHANT",
       "transactionDate": "2026-09-25"
     }
+  },
+  {
+    "id": "amazonpay-01",
+    "provider": "Amazon Pay",
+    "kind": "PURCHASE",
+    "text": "Amazon Pay: You paid $12.34 to Example Store using Amazon Pay balance on 14 Oct 2026.",
+    "sourceUrl": "synthetic: wording modelled on public notification formats; placeholder merchants and amounts, no real account data",
+    "template": true,
+    "expected": {
+      "amountText": "$12.34",
+      "currencyCode": "USD",
+      "merchant": "Example Store",
+      "transactionDate": "2026-10-14"
+    }
+  },
+  {
+    "id": "amazonpay-02",
+    "provider": "Amazon Pay",
+    "kind": "PURCHASE",
+    "text": "Amazon Pay: Payment of ₹123.45 to Example Store successful on 14-10-2026.",
+    "sourceUrl": "synthetic: wording modelled on public notification formats; placeholder merchants and amounts, no real account data",
+    "template": true,
+    "expected": {
+      "amountText": "₹123.45",
+      "currencyCode": "INR",
+      "merchant": "Example Store",
+      "transactionDate": "2026-10-14"
+    }
+  },
+  {
+    "id": "applepay-01",
+    "provider": "Apple Pay",
+    "kind": "PURCHASE",
+    "text": "Apple Pay: You paid $12.34 at Example Cafe with Apple Pay on Oct 14, 2026.",
+    "sourceUrl": "synthetic: wording modelled on public notification formats; placeholder merchants and amounts, no real account data",
+    "template": true,
+    "expected": {
+      "amountText": "$12.34",
+      "currencyCode": "USD",
+      "merchant": "Example Cafe",
+      "transactionDate": "2026-10-14"
+    }
+  },
+  {
+    "id": "applepay-02",
+    "provider": "Apple Pay",
+    "kind": "PURCHASE",
+    "text": "Apple Card: $12.34 at Example Cafe. 3% Daily Cash.",
+    "sourceUrl": "synthetic: wording modelled on public notification formats; placeholder merchants and amounts, no real account data",
+    "template": true,
+    "expected": {
+      "amountText": "$12.34",
+      "currencyCode": "USD",
+      "merchant": "Example Cafe"
+    }
+  },
+  {
+    "id": "googlewallet-01",
+    "provider": "Google Wallet",
+    "kind": "PURCHASE",
+    "text": "Google Wallet: Paid €12.34 at Example Shop with Google Wallet on 14/10/2026.",
+    "sourceUrl": "synthetic: wording modelled on public notification formats; placeholder merchants and amounts, no real account data",
+    "template": true,
+    "expected": {
+      "amountText": "€12.34",
+      "currencyCode": "EUR",
+      "merchant": "Example Shop",
+      "transactionDate": "2026-10-14"
+    }
+  },
+  {
+    "id": "googlewallet-02",
+    "provider": "Google Wallet",
+    "kind": "PURCHASE",
+    "text": "Google Wallet: You paid $12.34 at Example Shop with Visa ••1111.",
+    "sourceUrl": "synthetic: wording modelled on public notification formats; placeholder merchants and amounts, no real account data",
+    "template": true,
+    "expected": {
+      "amountText": "$12.34",
+      "currencyCode": "USD",
+      "merchant": "Example Shop"
+    }
+  },
+  {
+    "id": "uber-01",
+    "provider": "Uber",
+    "kind": "PURCHASE",
+    "text": "Uber: Your trip total is $12.34 on Oct 14, 2026.",
+    "sourceUrl": "synthetic: wording modelled on public notification formats; placeholder merchants and amounts, no real account data",
+    "template": true,
+    "expected": {
+      "amountText": "$12.34",
+      "currencyCode": "USD",
+      "merchant": "Uber",
+      "transactionDate": "2026-10-14"
+    }
+  },
+  {
+    "id": "doordash-01",
+    "provider": "DoorDash",
+    "kind": "PURCHASE",
+    "text": "Your DoorDash order from Example Pizza total $12.34 on 10/14/2026.",
+    "sourceUrl": "synthetic: wording modelled on public notification formats; placeholder merchants and amounts, no real account data",
+    "template": true,
+    "expected": {
+      "amountText": "$12.34",
+      "currencyCode": "USD",
+      "merchant": "DoorDash",
+      "transactionDate": "2026-10-14"
+    }
+  },
+  {
+    "id": "amazon-01",
+    "provider": "Amazon",
+    "kind": "PURCHASE",
+    "text": "Amazon.com order total $12.34 placed Oct 14, 2026.",
+    "sourceUrl": "synthetic: wording modelled on public notification formats; placeholder merchants and amounts, no real account data",
+    "template": true,
+    "expected": {
+      "amountText": "$12.34",
+      "currencyCode": "USD",
+      "merchant": "Amazon",
+      "transactionDate": "2026-10-14"
+    }
   }
 ]
