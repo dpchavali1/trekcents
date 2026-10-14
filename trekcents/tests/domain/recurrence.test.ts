@@ -33,14 +33,21 @@ describe('nextAfter and isOccurrence', () => {
 });
 
 describe('dueOccurrences', () => {
-  it('lists every occurrence from the next one up to today, at most MAX_DUE', () => {
-    expect(dueOccurrences(monthly, '2026-02-28', '2026-04-29')).toEqual(['2026-02-28', '2026-03-31']);
-    expect(dueOccurrences(monthly, '2026-02-28', '2026-02-27')).toEqual([]);
-    expect(dueOccurrences({ frequency: 'WEEKLY', interval: 1, startDate: '2020-01-01' }, '2020-01-01', '2026-01-01')).toHaveLength(MAX_DUE);
+  it('lists occurrences after the skipped-through date up to today, at most MAX_DUE', () => {
+    expect(dueOccurrences(monthly, null, '2026-03-30')).toEqual(['2026-01-31', '2026-02-28']);
+    expect(dueOccurrences(monthly, '2026-01-31', '2026-04-29')).toEqual(['2026-02-28', '2026-03-31']);
+    expect(dueOccurrences(monthly, null, '2026-01-30')).toEqual([]);
+    expect(dueOccurrences({ frequency: 'WEEKLY', interval: 1, startDate: '2020-01-01' }, null, '2026-01-01')).toHaveLength(MAX_DUE);
   });
-  it('stops at the end date and on a finished template', () => {
-    expect(dueOccurrences({ ...monthly, endDate: '2026-03-01' }, '2026-02-28', '2026-06-01')).toEqual(['2026-02-28']);
-    expect(dueOccurrences(monthly, null, '2026-06-01')).toEqual([]);
+  it('leaves out occurrences already added, still counting up to MAX_DUE', () => {
+    const weekly = { frequency: 'WEEKLY', interval: 1, startDate: '2026-01-05' } as const;
+    expect(dueOccurrences(weekly, null, '2026-01-26', (d) => d !== '2026-01-19')).toEqual(['2026-01-19']);
+    const due = dueOccurrences(weekly, null, '2027-01-01', (d) => d < '2026-06-01');
+    expect(due[0]).toBe('2026-06-01');
+    expect(due).toHaveLength(MAX_DUE);
+  });
+  it('stops at the end date', () => {
+    expect(dueOccurrences({ ...monthly, endDate: '2026-03-01' }, null, '2026-06-01')).toEqual(['2026-01-31', '2026-02-28']);
   });
 });
 

@@ -64,11 +64,21 @@ export function nextAfter(rule: RecurrenceRule, date: LocalDate): LocalDate | nu
   return ended(rule, next) ? null : next;
 }
 
-// Occurrences waiting to be added: from `next` (the template's next occurrence; null = finished) up to and including
-// `today` in the group's accounting time zone.
-export function dueOccurrences(rule: RecurrenceRule, next: LocalDate | null, today: LocalDate): LocalDate[] {
+// Occurrences waiting to be added, oldest first: schedule dates after `doneThrough` (moved only by Skip; null = from the
+// start) up to and including `today` in the group's accounting time zone, leaving out those `added` (their expense id
+// is already in the group, deleted ones too). Adding an occurrence writes no template, so two members adding the same
+// one collide only on its expense id.
+export function dueOccurrences(
+  rule: RecurrenceRule,
+  doneThrough: LocalDate | null,
+  today: LocalDate,
+  added: (date: LocalDate) => boolean = () => false,
+): LocalDate[] {
   const out: LocalDate[] = [];
-  for (let d = next; d !== null && compareDates(d, today) <= 0 && !ended(rule, d) && out.length < MAX_DUE; d = nextAfter(rule, d)) out.push(d);
+  let d: LocalDate | null = doneThrough === null ? rule.startDate : nextAfter(rule, doneThrough);
+  for (; d !== null && compareDates(d, today) <= 0 && !ended(rule, d) && out.length < MAX_DUE; d = nextAfter(rule, d)) {
+    if (!added(d)) out.push(d);
+  }
   return out;
 }
 
