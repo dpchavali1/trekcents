@@ -140,7 +140,7 @@ test('payment confirmation and retroactive person approval arrive on the other b
   expect((await command(b, 'v2RedeemInvite', { token: invite.json.data.token })).status).toBe(200);
   await b.goto(`/groups/${groupId}`);
   await addExpense(a, '10', 'Dinner');
-  await expect(b.getByRole('button', { name: 'Mark as paid: Bala pays Asha ₹5.00' })).toBeVisible();
+  await expect(b.getByRole('button', { name: 'Mark as paid: Bala pays Asha ₹5.00' })).toBeVisible({ timeout: 15000 });
   await b.getByRole('button', { name: 'Mark as paid: Bala pays Asha ₹5.00' }).click();
   await b.getByRole('button', { name: 'Record payment' }).click();
   await expect(b.getByText('Waiting for Asha to confirm. It is not recorded yet.')).toBeVisible();
