@@ -185,3 +185,10 @@ describe('Group page', () => {
     expect(screen.getByText('Your position')).toBeInTheDocument();
   });
 });
+
+it('narrow rows are taller than wide rows and both grow with the text size', async () => {
+  const { rowHeightPx } = await import('../src/routes/Group');
+  expect(rowHeightPx(false, 16)).toBe(112);
+  expect(rowHeightPx(true, 16)).toBeGreaterThan(rowHeightPx(false, 16));
+  expect(rowHeightPx(true, 24)).toBe(Math.ceil(rowHeightPx(true, 16) * 1.5));
+});

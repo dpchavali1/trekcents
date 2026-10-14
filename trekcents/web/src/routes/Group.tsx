@@ -33,8 +33,30 @@ import { sendSettlementRequest } from '../groups/settlementRequests';
 
 const POLL_MS = 5_000;
 const MAX_BACKOFF_MS = 60_000;
-export const ROW_HEIGHT = 112;
 export const VIEWPORT = 480;
+export const NARROW_MAX_WIDTH = 520; // keep in step with the `.vrow` layout in styles.css
+/** Row heights in rem, so larger text makes rows taller. Narrow rows stack the title block above the amount and actions. */
+export const ROW_REM = 7;
+export const NARROW_ROW_REM = 14;
+export const rowHeightPx = (narrow: boolean, rootPx: number) => Math.ceil((narrow ? NARROW_ROW_REM : ROW_REM) * rootPx);
+
+/** The fixed row height the virtual list needs, following the viewport width and the text-size setting. */
+function useRowHeight() {
+  const read = () => {
+    const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    return rowHeightPx(window.innerWidth <= NARROW_MAX_WIDTH, rootPx);
+  };
+  const [h, setH] = useState(read);
+  useEffect(() => {
+    const update = () => setH(read());
+    window.addEventListener('resize', update);
+    const mo = new MutationObserver(update); // the text-size buttons set the root font size
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+    update();
+    return () => { window.removeEventListener('resize', update); mo.disconnect(); };
+  }, []);
+  return h;
+}
 
 /** One timer per page: 5 s while visible, paused while hidden, immediate on focus/online, jittered backoff on failure. */
 function usePolling(sync: () => Promise<void>, enabled: boolean) {
@@ -199,6 +221,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
 
   const dash = useMemo(() => buildDashboard(snap, uid), [snap, uid]);
   const names = useMemo(() => new Map(snap.participants.map((p) => [p.participantId, p.displayName])), [snap.participants]);
+  const rowHeight = useRowHeight();
   const left = useMemo(() => new Set(snap.participants.filter((p) => p.leftDate).map((p) => p.participantId)), [snap.participants]);
   const rows = useMemo(() => {
     const today = snap.group ? todayIn(snap.group.accountingTimeZone) : undefined; // null while loading
@@ -229,7 +252,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   </section>;
   if (!g) return <p aria-live="polite">{t('Loading…')}</p>;
   const money = (n: number) => formatMoney(n, g.groupCurrencyCode);
-  const range = visibleRange(rows.length, scrollTop, VIEWPORT, ROW_HEIGHT);
+  const range = visibleRange(rows.length, scrollTop, VIEWPORT, rowHeight);
 
   return (
     <div className="stack full">
@@ -402,14 +425,14 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         <p aria-live="polite">{t('{0} expenses', [rows.length])}</p>
         {rows.length > 0 && (
           // Only the rows in view are mounted; the spacer keeps the scroll height of the full list.
-          <div className="vlist full" style={{ height: Math.min(VIEWPORT, rows.length * ROW_HEIGHT) }} tabIndex={0} role="region" aria-label={t('Expense list')}
+          <div className="vlist full" style={{ height: Math.min(VIEWPORT, rows.length * rowHeight) }} tabIndex={0} role="region" aria-label={t('Expense list')}
             onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
-            <ul className="list" style={{ height: rows.length * ROW_HEIGHT, position: 'relative' }}>
+            <ul className="list" style={{ height: rows.length * rowHeight, position: 'relative' }}>
               {rows.slice(range.start, range.end).map((e, i) => {
                 const payment = e.categoryId === SETTLEMENT_CATEGORY;
                 const title = payment ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : e.description;
                 return (
-                <li key={e.expenseId} className="vrow" style={{ top: (range.start + i) * ROW_HEIGHT, height: ROW_HEIGHT }}>
+                <li key={e.expenseId} className="vrow" style={{ top: (range.start + i) * rowHeight, height: rowHeight }}>
                   <span><strong>{title}</strong><br /><small>{e.expenseDate} · {payerIds(e).map((id) => names.get(id) ?? '').join(', ')} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span>
                   <span>{canWrite && (payment
                     ? <button type="button" className="btn secondary" aria-label={t('Delete payment: {0}', [title])} onClick={() => { setNotice(null); setRepayError(null); setDeletingPayment(e); }}>{t('Delete')}</button>

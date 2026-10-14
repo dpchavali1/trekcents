@@ -162,8 +162,13 @@ th { color: var(--ink2); font-weight: 750; }
   .section-heading .btn { width: 100%; }
   .group-primary-action { width: 100%; }
   .account-bar { align-items: flex-start; flex-direction: column; }
-  .vrow { padding: 0 10px; gap: 7px; }
-  .vrow .btn { margin-right: 3px; }
+  /* Identity and receipt action get the full row width; the amount and actions sit on their own line below. */
+  .vrow { flex-direction: column; align-items: stretch; justify-content: space-between; padding: .5rem 10px; gap: .25rem; }
+  .vrow > span:first-child { flex: 1 1 auto; min-height: 0; overflow: hidden; white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
+  .vrow > span:last-child { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .25rem .5rem; }
+  .vrow br { display: none; }
+  .vrow strong, .vrow small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .vrow .btn { margin-right: 0; }
 }
 @media (max-width: 360px) {
   .bar-inner { padding-inline: 10px; gap: 7px; }

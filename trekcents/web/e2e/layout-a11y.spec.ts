@@ -64,3 +64,53 @@ for (const mode of ['light', 'dark'] as const) {
     await ctx.close();
   });
 }
+
+test('320px with the largest text step: an expense row still shows its title, date, photo button, amount and Edit', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 640 }, bypassCSP: true });
+  const page = await ctx.newPage();
+  await page.goto(`/api/v1/auth/google/start?mockEmail=row-${stamp}@e2e.test&returnTo=/`);
+  await page.getByLabel('Group name').fill('Row layout');
+  await page.getByLabel('Your name in this group').fill('Alexandra');
+  await page.getByRole('button', { name: 'Create group' }).click();
+  await page.getByRole('link', { name: /Row layout/ }).click();
+  await page.getByRole('button', { name: 'Add expense' }).click();
+  await page.getByRole('textbox', { name: 'Amount', exact: true }).fill('123456.78');
+  await page.getByRole('textbox', { name: 'Description', exact: true }).fill('Groceries and household supplies for the weekend');
+  const png = await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 20; c.height = 20;
+    c.getContext('2d')!.fillRect(0, 0, 20, 20); return c.toDataURL().split(',')[1];
+  });
+  await page.getByLabel('Add or replace photo').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await expect(page.getByText('Photo ready: receipt.png')).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const photo = page.getByRole('button', { name: /^View photo for/ });
+  await expect(photo).toBeVisible({ timeout: 10000 });
+  for (const larger of [false, true]) {
+    if (larger) {
+      for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'A+ Larger text' }).click();
+      await expect(page.locator('html')).toHaveCSS('font-size', '24px');
+      await expect(photo).toBeVisible();
+    }
+    const row = page.locator('li.vrow').first();
+    const rowBox = (await row.boundingBox())!;
+    const inside = async (name: string, loc: ReturnType<Page['locator']>) => {
+      const b = await loc.boundingBox();
+      expect(b, `${name} is rendered`).not.toBeNull();
+      expect(b!.width, `${name} has width`).toBeGreaterThan(20);
+      expect(b!.height, `${name} has height`).toBeGreaterThan(8);
+      expect(b!.x, `${name} left`).toBeGreaterThanOrEqual(rowBox.x - 1);
+      expect(b!.x + b!.width, `${name} right`).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
+      expect(b!.y, `${name} top`).toBeGreaterThanOrEqual(rowBox.y - 1);
+      expect(b!.y + b!.height, `${name} bottom`).toBeLessThanOrEqual(rowBox.y + rowBox.height + 1);
+    };
+    await inside('title', row.locator('strong').first());
+    await inside('date and payer', row.locator('small').first());
+    await inside('photo button', photo);
+    await inside('Edit button', row.getByRole('button', { name: /^Edit / }));
+    await inside('amount', row.locator('> span:last-child'));
+    // The identity block must be a usable width, not squeezed to nothing beside the amount.
+    expect((await row.locator('> span:first-child').boundingBox())!.width).toBeGreaterThan(rowBox.width / 2);
+    expect(await noSideScroll(page)).toBe(true);
+  }
+  await ctx.close();
+});
