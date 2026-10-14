@@ -1266,5 +1266,13 @@
   "Could not copy the reminder.": {
     "hi": "रिमाइंडर कॉपी नहीं हो सका।",
     "te": "రిమైండర్‌ను కాపీ చేయలేకపోయాం."
+  },
+  "This group has an expense from a newer version of MoniSplit. Reload the page to see its balances.": {
+    "hi": "इस ग्रुप में MoniSplit के नए संस्करण से जोड़ा गया एक खर्च है। हिसाब देखने के लिए पेज रीलोड करें।",
+    "te": "ఈ గ్రూప్‌లో MoniSplit కొత్త వెర్షన్ నుండి జోడించిన ఒక ఖర్చు ఉంది. బ్యాలెన్స్‌లు చూడటానికి పేజీని రీలోడ్ చేయండి."
+  },
+  "Saved by a newer MoniSplit": {
+    "hi": "MoniSplit के नए संस्करण से सेव किया गया",
+    "te": "MoniSplit కొత్త వెర్షన్‌లో సేవ్ చేయబడింది"
   }
 }

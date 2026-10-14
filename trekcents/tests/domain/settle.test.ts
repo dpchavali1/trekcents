@@ -254,3 +254,36 @@ describe('repayments (settlement entries)', () => {
     expect(isSettlement(expense(day(1), 1, 'a', { categoryId: 'food' }))).toBe(false);
   });
 });
+
+describe('fail closed on expenses from a newer app (UNSUPPORTED_SHAPE)', () => {
+  const people = [person('a'), person('b')];
+  const failsClosed = (e: object) => {
+    try { summarize([e as Expense], people, START); } catch (err) {
+      return err instanceof AllocationFailure && err.detail.code === 'UNSUPPORTED_SHAPE' && err.detail.expenseId === (e as Expense).expenseId;
+    }
+    return false;
+  };
+
+  test('an unknown split mode is refused, not read as an equal split', () => {
+    expect(failsClosed(expense(day(1), 900, 'a', { splitMode: 'EXACT' as Expense['splitMode'] }))).toBe(true);
+    expect(failsClosed(expense(day(1), 900, 'a', { splitMode: undefined as unknown as Expense['splitMode'] }))).toBe(true);
+  });
+
+  test('newer split or payer fields are refused even with a known mode, repayments included', () => {
+    expect(failsClosed({ ...expense(day(1), 900, 'a'), splitShares: [{ participantId: 'a', value: 900 }] })).toBe(true);
+    expect(failsClosed({ ...expense(day(1), 900, 'a'), payerContributions: [{ participantId: 'a', amountMinor: 900 }] })).toBe(true);
+    expect(failsClosed({
+      ...expense(day(1), 900, 'a', { categoryId: SETTLEMENT_CATEGORY, splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['b'] }),
+      payerContributions: [],
+    })).toBe(true);
+  });
+
+  test('today\'s shapes, and empty newer fields, still add up; deleted newer expenses are ignored', () => {
+    const ok = summarize([
+      { ...expense(day(1), 900, 'a'), splitShares: null } as Expense,
+      expense(day(1), 400, 'b', { splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['a', 'b'] }),
+      expense(day(1), 900, 'a', { splitMode: 'EXACT' as Expense['splitMode'], deletedAt: 1 }),
+    ], people, START);
+    expect(ok.totalMinor).toBe(1300);
+  });
+});

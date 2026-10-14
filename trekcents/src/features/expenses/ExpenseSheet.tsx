@@ -24,6 +24,7 @@ import { isEdited } from '../../domain/history';
 import { LOCAL_UID, isSample } from '../../data/sample';
 import { HistorySheet } from '../history/HistorySheet';
 import { whenLabel, whoName, type HistoryContext } from '../history/historyModel';
+import { isSupportedShape } from '../../domain/allocate';
 
 
 export function ExpenseSheet({
@@ -163,6 +164,8 @@ export function ExpenseSheet({
   const payer = payers.find((p) => p.participantId === e.payerParticipantId)?.displayName ?? '?';
   const conflict = attention?.last_error_code === 'CONFLICT';
   const canEdit = !readOnly && !view.deleted;
+  // Saved by a newer app: editing here would drop the split it chose (deleting is still safe).
+  const newer = !isSupportedShape(e);
   const who: HistoryContext = { me: app.uid, people: ctx.participants, currencyCode: ctx.currencyCode, categories: ctx.categories };
   const a = view.authorship;
   // Shared groups only: a phone-only or sample trip has nobody else to account to.
@@ -181,13 +184,14 @@ export function ExpenseSheet({
             <Button title={tr("Save changes")} onPress={saveEdit} busy={busy} testID="edit-save" />
           ) : canEdit ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              <Button title={tr("Edit")} tone="secondary" onPress={() => setMode('edit')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-edit" />
+              {newer ? null : <Button title={tr("Edit")} tone="secondary" onPress={() => setMode('edit')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-edit" />}
               <Button title={tr("Delete")} tone="secondary" onPress={() => setMode('confirm-delete')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-delete" />
             </View>
           ) : null
         }
       >
         {problem ? <Notice tone="bad">{tr(problem)}</Notice> : null}
+        {newer ? <Notice tone="warn">{tr("This expense was saved by a newer version of MoniSplit. Update MoniSplit to see or change how it is split.")}</Notice> : null}
         {editing ? (
           <ExpenseForm
             ref={form}
@@ -220,7 +224,7 @@ export function ExpenseSheet({
               <Body small muted testID="expense-conversion">{conversionText(e, ctx.currencyCode)}</Body>
             ) : null}
             <Body muted>{tr("Paid by {0} · {1} · {2}", [payer, e.expenseDate, category])}</Body>
-            <Body small muted>{tr("Split: {0}", [splitLabel(e.splitMode === 'EXPLICIT_EQUAL' ? e.explicitParticipantIds : null, ctx.participants)])}</Body>
+            {newer ? null : <Body small muted>{tr("Split: {0}", [splitLabel(e.splitMode === 'EXPLICIT_EQUAL' ? e.explicitParticipantIds : null, ctx.participants)])}</Body>}
             {hasHistory ? (
               <View style={{ gap: 6 }}>
                 <Body small muted testID="expense-authorship">

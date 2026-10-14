@@ -13,7 +13,7 @@ const ok = (data: unknown) => json(200, { data });
 const grp = { name: 'Goa', groupCurrencyCode: 'INR', currencyExponent: 2, accountingStartDate: '2026-01-01' };
 const person = (id: string, claimedByUid?: string) => ({ participantId: id, displayName: id.toUpperCase(), effectiveFromDate: '2026-01-01', joiningPolicy: 'RETROACTIVE', isActive: true, claimedByUid, revision: 1 });
 const expense = (n: number) => ({
-  expenseId: `e${String(n).padStart(4, '0')}`, description: `Item ${n}`, expenseDate: '2026-02-01', payerParticipantId: n % 2 ? 'a' : 'b', splitMode: 'ALL_PARTICIPANTS',
+  expenseId: `e${String(n).padStart(4, '0')}`, description: `Item ${n}`, expenseDate: '2026-02-01', payerParticipantId: n % 2 ? 'a' : 'b', splitMode: 'AUTO_ELIGIBLE',
   convertedGroupAmountMinor: 1000, originalAmountMinor: 1000, originalCurrencyCode: 'INR', categoryId: 'food', revision: 1,
 });
 /** A fake feed serving `all` in pages of `limit`, with the group doc first and seq = index + 1. */

@@ -1,6 +1,6 @@
 // Paid / Share / Balance per participant and suggested transfers (spec 5.2, 5.4).
 // MoniSplit only suggests payments; it never moves money.
-import { allocate, type Expense, type Participant } from './allocate';
+import { allocate, assertSupportedShape, type Expense, type Participant } from './allocate';
 import { SETTLEMENT_CATEGORY } from './categories';
 import type { LocalDate } from './dates';
 
@@ -46,6 +46,7 @@ export function summarize(
 
   for (const e of expenses) {
     if (e.deletedAt) continue;
+    assertSupportedShape(e); // before the repayment branch, which reads the split fields directly
     const payer = people.get(e.payerParticipantId);
     if (!payer) throw new Error('Expense ' + e.expenseId + ' has unknown payer');
     if (isSettlement(e)) {

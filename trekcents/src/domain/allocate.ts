@@ -28,12 +28,29 @@ export type AllocationError =
   | { code: 'EMPTY_SPLIT' }
   | { code: 'UNKNOWN_PARTICIPANT'; participantId: string }
   | { code: 'UNKNOWN_PAYER'; participantId: string }
-  | { code: 'PAYER_BEFORE_JOIN'; participantId: string; effectiveFromDate: LocalDate };
+  | { code: 'PAYER_BEFORE_JOIN'; participantId: string; effectiveFromDate: LocalDate }
+  // Written by a newer app (a split mode or field this version does not know). Never guessed at: see isSupportedShape.
+  | { code: 'UNSUPPORTED_SHAPE'; expenseId: string };
 
 export class AllocationFailure extends Error {
   constructor(readonly detail: AllocationError) {
     super(detail.code);
   }
+}
+
+// Fail closed (docs/HIGH_VALUE_FEATURES_PHASE0.md 0.5 #2): an expense saved by a newer app with a split mode or
+// split/payer fields this version does not understand must not be read as an equal split. Balances refuse it and
+// editing is blocked, so an old app neither shows wrong numbers nor saves over the newer fields.
+const SPLIT_MODES: ReadonlySet<string> = new Set<SplitMode>(['AUTO_ELIGIBLE', 'EXPLICIT_EQUAL']);
+const NEWER_FIELDS = ['splitShares', 'payerContributions'] as const;
+
+export function isSupportedShape(e: object): boolean {
+  const doc = e as Record<string, unknown>;
+  return SPLIT_MODES.has(doc.splitMode as string) && NEWER_FIELDS.every((k) => doc[k] === undefined || doc[k] === null);
+}
+
+export function assertSupportedShape(e: { expenseId: string }): void {
+  if (!isSupportedShape(e)) throw new AllocationFailure({ code: 'UNSUPPORTED_SHAPE', expenseId: e.expenseId });
 }
 
 // Retroactive sharing always starts at the group's accounting start date.
@@ -51,6 +68,7 @@ export function splitParticipantIds(
   participants: readonly Participant[],
   accountingStartDate: LocalDate,
 ): string[] {
+  assertSupportedShape(expense);
   let ids: string[];
   if (expense.splitMode === 'EXPLICIT_EQUAL') {
     const known = new Set(participants.map((p) => p.participantId));

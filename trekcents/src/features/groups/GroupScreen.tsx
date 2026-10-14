@@ -19,6 +19,7 @@ import { todayIn } from '../../domain/dates';
 import { GUTTER, TOUCH, type as fontSize, leading, space, useTheme, weight } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
 import { buildDashboard, reminderMessage } from '../dashboard/dashboardModel';
+import { AllocationFailure } from '../../domain/allocate';
 import { Dashboard } from '../dashboard/Dashboard';
 import { EntryCard } from '../expenses/EntryCard';
 import { ExpenseList } from '../expenses/ExpenseList';
@@ -86,13 +87,16 @@ export function GroupScreen({ groupId }: { groupId: string }) {
       const operations = await a.repo.listOperations(uid);
       const whoDismissed = await a.groups.whoAskDismissed(uid, groupId);
       let dashboard = null;
+      let needsUpdate = false;
       try {
         dashboard = await a.repo.groupDashboard(uid, groupId);
-      } catch {
+      } catch (e) {
         // An expense names a person whose record hasn't arrived yet: the
-        // overview waits rather than showing wrong balances.
+        // overview waits rather than showing wrong balances. An expense from a
+        // newer app is never guessed at either.
+        needsUpdate = e instanceof AllocationFailure && e.detail.code === 'UNSUPPORTED_SHAPE';
       }
-      return { detail, expenses, lastPayer, dashboard, people, categoryContext, categorySettings, pendingChanges, operations, whoDismissed };
+      return { detail, expenses, lastPayer, dashboard, needsUpdate, people, categoryContext, categorySettings, pendingChanges, operations, whoDismissed };
     },
     [groupId],
   );
@@ -135,6 +139,17 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const { detail, expenses, dashboard } = d;
   const g = detail.group;
   const active = detail.participants.filter((p) => p.isActive && !hasLeftGroup(p));
+  const expenseList = (
+    <ExpenseList
+      views={expenses}
+      participants={detail.participants}
+      currencyCode={g.groupCurrencyCode}
+      today={today}
+      me={sample ? SAMPLE_UID : app.uid}
+      categories={d.categoryContext.categories}
+      onOpen={(v) => setOpenExpense(v.expense.expenseId)}
+    />
+  );
   const status = dashboard ? groupStatus(d.pendingChanges.pendingCount, d.pendingChanges.attentionCount) : null;
   const readOnly = detail.revoked || detail.role === 'viewer' || sample;
   const selected: ExpenseView | undefined = expenses.find((v) => v.expense.expenseId === openExpense);
@@ -270,18 +285,13 @@ export function GroupScreen({ groupId }: { groupId: string }) {
                 ? undefined
                 : (id) => setShareEarlier(detail.participants.find((p) => p.participantId === id) ?? null)
             }
-            expenses={
-              <ExpenseList
-                views={expenses}
-                participants={detail.participants}
-                currencyCode={g.groupCurrencyCode}
-                today={today}
-                me={sample ? SAMPLE_UID : app.uid}
-                categories={d.categoryContext.categories}
-                onOpen={(v) => setOpenExpense(v.expense.expenseId)}
-              />
-            }
+            expenses={expenseList}
           />
+        ) : d.needsUpdate ? (
+          <View style={{ gap: 12 }}>
+            <Notice tone="warn">{tr("This group has an expense from a newer version of MoniSplit. Update MoniSplit to see this group's balances.")}</Notice>
+            {expenseList}
+          </View>
         ) : (
           <Notice tone="info">{tr("Getting the latest people for this group… The overview appears once they arrive.")}</Notice>
         )}
