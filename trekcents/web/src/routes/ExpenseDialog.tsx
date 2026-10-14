@@ -98,7 +98,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   // Amounts, percentages and shares are behind advancedSplits; an expense already saved that way stays editable.
   const advanced = isEnabled('advancedSplits') || (!!expense && isShareMode(expense.splitMode));
   const choice = form.itemDraft ? 'ITEMS' : form.shareMode ?? (form.splitIds ? 'SOME' : 'EVERYONE');
-  // "By item" makes an EXACT split from item rows (behind advancedSplits). "Everyone" on a row means people who had joined by the date.
+  // "By item" makes an EXACT split from item rows (offered with advancedSplits + receiptItemization; item rows already open stay editable). "Everyone" on a row means people who had joined by the date.
   const everyone = sharing.filter((p) => compareDates(effectiveFrom(p, g.accountingStartDate), form.expenseDate) <= 0).map((p) => p.participantId);
   const itemized = form.itemDraft ? computeDraft(form.itemDraft, everyone, code) : null;
   // The amount and shares follow the rows as they are typed; Save computes them once more for the current date and currency.
@@ -120,8 +120,8 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   };
   const amount = parseAmountToMinor(form.amountText, code);
   const shares = form.shareMode ? summarizeShares(form.shareMode, form.shareTexts, amount.ok ? amount.value : null, code) : null;
-  // Several payers is behind advancedSplits too; an expense already paid that way stays editable.
-  const severalPayers = isEnabled('advancedSplits') || !!expense?.payerContributions;
+  // Several payers needs advancedSplits and its own switch (like the phone); an expense already paid that way stays editable.
+  const severalPayers = (isEnabled('advancedSplits') && isEnabled('multiplePayers')) || !!expense?.payerContributions || !!form.payerTexts;
   const payments = form.payerTexts ? summarizeShares('EXACT', form.payerTexts, amount.ok ? amount.value : null, code) : null;
   // The one payer chosen so far starts with the whole amount.
   const choosePayer = (v: string) => v === 'SEVERAL'
@@ -264,7 +264,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
               <option value="EXACT">{t('By amount')}</option>
               <option value="PERCENT">{t('By percentage')}</option>
               <option value="WEIGHTED">{t('By shares')}</option>
-              {isEnabled('advancedSplits') && <option value="ITEMS">{t('By item')}</option>}
+              {((isEnabled('advancedSplits') && isEnabled('receiptItemization')) || !!form.itemDraft) && <option value="ITEMS">{t('By item')}</option>}
             </select>
           ) : (
             <label><input type="checkbox" checked={form.splitIds === null} onChange={(e) => chooseSplit(e.target.checked ? 'EVERYONE' : 'SOME')} /> {t('Everyone sharing on this date')}</label>

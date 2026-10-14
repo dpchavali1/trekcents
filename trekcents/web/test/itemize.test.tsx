@@ -7,7 +7,7 @@ import { setLanguage } from '../src/i18n';
 import { createTestRouter } from '../src/routes/router';
 
 // "By item" on the web (roadmap F4): item rows become one EXACT split; only the amounts are sent.
-vi.mock('../../src/config/features', async (orig) => ({ ...(await orig<object>()), isEnabled: (f: string) => f === 'advancedSplits' }));
+vi.mock('../../src/config/features', async (orig) => ({ ...(await orig<object>()), isEnabled: (f: string) => f === 'advancedSplits' || f === 'receiptItemization' }));
 
 const ok = (data: unknown) => new Response(JSON.stringify({ data }), { status: 200 });
 const grp = { name: 'Goa', groupCurrencyCode: 'INR', currencyExponent: 2, accountingTimeZone: 'UTC', accountingStartDate: '2026-01-01' };
