@@ -129,6 +129,20 @@ describe('recognizeImageText', () => {
 });
 
 describe('recognizer contract', () => {
+  test('a row merger can consume recognizeLayout without exposing raw native errors', async () => {
+    const withLayout: TextRecognizer = {
+      recognizeLines: async () => ['unused'],
+      recognizeLayout: async () => [
+        { text: '$5.40', left: 50, top: 10, width: 10, height: 10 },
+        { text: 'Starbucks', left: 5, top: 10, width: 30, height: 10 },
+      ],
+    };
+    const r = await recognizeImageText(withLayout, 'file:///x.jpg', undefined, (lines) =>
+      lines.sort((a, b) => a.left - b.left).map((x) => x.text),
+    );
+    expect(r).toEqual({ ok: true, text: 'Starbucks\n$5.40' });
+  });
+
   test('recognizeLayout is optional and does not change the text result', async () => {
     const lines = ['Paid to SPOTIFY', '₹139'];
     const withLayout: TextRecognizer = {
