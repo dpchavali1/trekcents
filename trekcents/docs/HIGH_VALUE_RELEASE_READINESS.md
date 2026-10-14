@@ -156,6 +156,31 @@ Mobile file-picker import is not added in this branch; the web path avoids addin
 - Merchant memory: `memoryConfidence` encodes the spec tiers (1 weak, 2-3 medium, 4+ high); existing preselect
   thresholds are unchanged and the suggestion is still shown before Add. Tests cover account switch and the
   recovery wipe.
+- Settlement requests (spec 11.2), flag `settlementRequests` (client default off; Worker needs `FEATURES_ON` to name it,
+  production default empty). Worker migration `0011_settlement_requests.sql` (apply before enabling); commands
+  `v2CreateSettlementRequest`, `v2DismissSettlementRequest`, `v2ListSettlementRequests` in `worker/src/settlementRequests.ts`.
+  Informational only: rows never touch expenses, balances or the change feed, so old clients cannot see or misread them
+  and the old Worker answers `Unknown command`. Authz is server-side: owner/editor only to send, and only for money owed
+  to the sender's own linked person; the debtor must be a live member linked on their own phone (else `NO_RECIPIENT`, and
+  the Remind share sheet remains the fallback); recipient or sender may dismiss; revoked members see nothing. Idempotent
+  via the operation id (which is the request id); a newer request for the same pair supersedes the older; 30 sends/day per
+  account, 50 open per group; account deletion removes a user's rows. Push reuses the existing FCM path with generic text
+  ("A settlement was requested.", `data: {groupId, kind: 'settlement'}`): no names, amounts or group name. Phone: "Request in
+  app" next to Remind (only on money owed to me), and an inbox notice per incoming request with "Record payment" (opens the
+  existing repayment confirmation; never records on its own) and "Dismiss". Tests: `worker/test/settlement-requests.test.ts`,
+  `tests/domain/settlementRequestCommands.test.ts`, `tests/data/settlementActions.test.ts`.
+  Limitations: no web UI yet (web shows only the share/copy reminder); the inbox refreshes on opening a group, not by push
+  tap or polling; the amount is the sender's suggestion (Worker does not recompute balances, by design) and a recorded
+  request is not auto-closed when a repayment is recorded; the recipient dismisses it manually; push payload `kind:
+  'settlement'` is not yet routed to a screen by the app; not exercised on a real device or against real FCM.
+- Splitwise import: the confirm step now shows a summary (people and how many are unmatched, currencies with row counts, rows
+  that will import, and rows left out by reason: foreign currency, unmatched person, split not representable exactly,
+  payments, unreadable). `summarizeSplitwise` in `src/import/splitwise.ts` reuses the import's own rules. Fixed: an explicit
+  `0.00` net (what Splitwise writes for people not in an expense) used to drop the whole row as unreadable; it is now a zero
+  share. Not done: a phone import (no document-picker dependency exists in package.json and none was added; web only);
+  "convert with warning" for foreign-currency rows (no exact-rate mechanism exists for imports and the spec marks it optional),
+  so those rows are skipped with the reason shown and never converted; per-group multi-group CSVs and a duplicate-session id
+  beyond the existing `sw_` fingerprint ids remain as before.
 
 ## Production enablement order
 
@@ -167,5 +192,6 @@ Recommended:
 4. `receiptItemization`
 5. `recurringExpenses`
 6. `splitwiseImport`
+7. `settlementRequests` (apply migration 0011 first, then add to Worker `FEATURES_ON`, then ship the client flag)
 
 Enable one cohort/feature at a time and keep the Worker kill switch available.
