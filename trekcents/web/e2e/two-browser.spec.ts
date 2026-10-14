@@ -66,7 +66,7 @@ test('two people, one group: join, edit, conflict, revoke', async ({ browser }) 
   // 4-5. A adds an expense; B sees it.
   await addExpense(a, '250', 'Dinner');
   await b.goto(`/groups/${encodeURIComponent(groupId)}`);
-  await expect(b.getByText('Dinner')).toBeVisible();
+  await expect(b.getByText('Dinner', { exact: true })).toBeVisible();
 
   // 6-7. B edits it; A sees the update.
   await b.getByRole('button', { name: 'Edit Dinner' }).click();
