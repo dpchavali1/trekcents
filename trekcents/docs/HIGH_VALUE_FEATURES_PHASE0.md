@@ -381,6 +381,38 @@ Each line is one commit. Every commit runs typecheck, lint and `npm test`, plus 
 8. Settlement requests: share-sheet only (recommended for V1), or the server-side request with push.
 9. Splitwise import: web first, and is adding `expo-document-picker` acceptable.
 
+### Decisions (2026-10-13, delegated to Claude by the owner)
+Guiding goal from the owner: the most complete, easy and efficient shared-expense app on the market, without asking
+for broad access to personal or financial data.
+
+1. **Yes.** The fail-closed reader ships before any new split or payer type is written.
+2. **Yes.** A remote kill switch: Worker `GET /v1/config` returns flag overrides. The app caches the last value and
+   only ever turns features *off* from the server (it never turns on code the build did not enable).
+3. **In-memory filters**, not indexed SQLite. Per-group search first; cross-group search ("find any expense") on the
+   Groups screen afterwards, also in memory.
+4. **Synced templates**, with deterministic per-occurrence expense ids so two members accepting the same occurrence
+   cannot create a duplicate.
+5. **Only the resulting EXACT shares** go to the server. Item lines stay on the phone.
+6. **No refund accounting in V1.** Refund shares get accurate copy only; revisit after split modes ship.
+7. **No analytics.** The "no analytics" promise in the privacy policy is a selling point. Fix the out-of-date iOS
+   OCR line in the policy.
+8. **Share-sheet reminders only** for V1 (no server table, no push).
+9. **Splitwise import: web first**, then mobile. `expo-document-picker` is acceptable (it opens only the file the
+   user picks, with no storage permission).
+
+### Build order (quick everyday wins first, then the big differentiators)
+| Step | What | Why now |
+|---|---|---|
+| A | Merchant → category memory; search + filters (amount range, date range, category, payer) | Used daily; no schema change |
+| B | Settle-up reminders through the share sheet | High appeal, no schema change |
+| C | Group insights (top merchants, largest expenses, per-person spend) | On `dashboardModel.ts`, no schema change |
+| D | Kill switch, then fail-closed reader | Safety net before any accounting change |
+| E | Exact / percent / shares splits, then multiple payers | Biggest gap compared with competitors |
+| F | Receipt itemization (outputs EXACT shares) | Built on E |
+| G | Recurring expenses | Needs D1 + SQLite migration |
+| H | Multi-transaction screenshot | Needs device OCR testing |
+| I | Splitwise import (web, then mobile) | Acquisition |
+
 ---
 
 ## Progress log
