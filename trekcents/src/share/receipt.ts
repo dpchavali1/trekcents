@@ -21,7 +21,7 @@ function lastMoney(line: string): string | null {
   return null;
 }
 
-const totalLine = (l: string) => GRAND.test(l) && !(NOT_TOTAL.test(l.replace(GRAND, '')) || /^total\s+(?:savings?|saved)/i.test(l));
+export const totalLine = (l: string) => GRAND.test(l) && !(NOT_TOTAL.test(l.replace(GRAND, '')) || /^total\s+(?:savings?|saved)/i.test(l));
 
 export function looksLikeReceipt(lines: readonly string[]): boolean {
   if (lines.length < 4) return false;

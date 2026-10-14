@@ -1,0 +1,106 @@
+// Receipt line items (roadmap F2): item lines, quantities, subtotal, tax / service / tip / discount and the total,
+// read from OCR lines, plus the "totals don't match" check. Pure; nothing here is stored.
+import type { RecognizedLine } from '../../src/share/ocr';
+import { mergeLayoutRows, parseReceiptItems } from '../../src/share/receiptItems';
+
+const us = [
+  'LUIGI\'S TRATTORIA',
+  '123 Main St, Springfield IL 62701',
+  'Table 12   Server: Ann',
+  '10/12/2026 8:14 PM',
+  'Pizza                 18.00',
+  'Pasta                 16.00',
+  '2 x Beer               8.00',
+  'Dessert                7.00',
+  'Subtotal              49.00',
+  'Sales Tax 8.5%         4.20',
+  'Tip                   10.00',
+  'TOTAL                 63.20',
+  'VISA ****1234         63.20',
+  'Thank you!',
+];
+
+test('a restaurant receipt: items, quantities, extras and total', () => {
+  const r = parseReceiptItems(us, 'USD')!;
+  expect(r.merchant).toBe('LUIGI\'S TRATTORIA');
+  expect(r.items).toEqual([
+    { name: 'Pizza', quantity: 1, amountMinor: 1800 },
+    { name: 'Pasta', quantity: 1, amountMinor: 1600 },
+    { name: 'Beer', quantity: 2, amountMinor: 800 },
+    { name: 'Dessert', quantity: 1, amountMinor: 700 },
+  ]);
+  expect(r.subtotalMinor).toBe(4900);
+  expect(r.extras).toEqual([
+    { kind: 'TAX', label: 'Sales Tax 8.5%', amountMinor: 420 },
+    { kind: 'TIP', label: 'Tip', amountMinor: 1000 },
+  ]);
+  expect(r.totalMinor).toBe(6320);
+  expect(r.mismatchMinor).toBe(0);
+  expect(r.subtotalMismatchMinor).toBe(0);
+});
+
+test('an Indian bill: qty / rate / amount columns, split GST, service charge and a discount', () => {
+  const r = parseReceiptItems([
+    'Hotel Saravana Bhavan',
+    'GSTIN 33AAAAA0000A1Z5',
+    'Item            Qty   Rate    Amount',
+    'Masala Dosa      2    90.00   180.00',
+    'Filter Coffee    3    40.00   120.00',
+    'Paneer Tikka x1          250.00',
+    'Sub Total                550.00',
+    'Discount                 -50.00',
+    'Service Charge 5%         25.00',
+    'CGST 2.5%                 12.50',
+    'SGST 2.5%                 12.50',
+    'Grand Total ₹            550.00',
+  ], 'INR')!;
+  expect(r.items).toEqual([
+    { name: 'Masala Dosa', quantity: 2, amountMinor: 18000 },
+    { name: 'Filter Coffee', quantity: 3, amountMinor: 12000 },
+    { name: 'Paneer Tikka', quantity: 1, amountMinor: 25000 },
+  ]);
+  expect(r.extras.map((x) => [x.kind, x.amountMinor])).toEqual([
+    ['DISCOUNT', -5000], ['SERVICE', 2500], ['TAX', 1250], ['TAX', 1250],
+  ]);
+  expect(r.totalMinor).toBe(55000);
+  expect(r.mismatchMinor).toBe(0);
+});
+
+test('totals that do not add up are reported, not hidden', () => {
+  const lines = us.map((l) => (l.startsWith('Pasta') ? 'Pasta                 15.00' : l));
+  const r = parseReceiptItems(lines, 'USD')!;
+  expect(r.mismatchMinor).toBe(100); // the receipt says 1.00 more than its lines
+  expect(r.subtotalMismatchMinor).toBe(100);
+});
+
+test('payment lines after the total are not items', () => {
+  const r = parseReceiptItems(us, 'USD')!;
+  expect(r.items.map((i) => i.name)).not.toContain('VISA ****1234');
+});
+
+test('trailing tax flags and currency signs around a price are allowed', () => {
+  const r = parseReceiptItems(['STORE', 'Milk 2% $4.99 F', 'Bread $3.50 T', 'Total $8.49'], 'USD')!;
+  expect(r.items).toEqual([
+    { name: 'Milk 2%', quantity: 1, amountMinor: 499 },
+    { name: 'Bread', quantity: 1, amountMinor: 350 },
+  ]);
+});
+
+test('no item lines means no itemized receipt', () => {
+  expect(parseReceiptItems(['Paid to Ravi', '₹500.00', 'UPI ref 1234'], 'INR')).toBeNull();
+});
+
+test('no total still returns the items, with nothing to compare against', () => {
+  const r = parseReceiptItems(['Pizza 18.00', 'Pasta 16.00'], 'USD')!;
+  expect(r.totalMinor).toBeUndefined();
+  expect(r.mismatchMinor).toBe(0);
+});
+
+test('iOS layout: a name and its price on the same row become one line', () => {
+  const at = (text: string, left: number, top: number): RecognizedLine => ({ text, left, top, width: 0.2, height: 0.02 });
+  expect(mergeLayoutRows([
+    at('Pizza', 0.1, 0.300), at('18.00', 0.8, 0.302),
+    at('Pasta', 0.1, 0.330), at('16.00', 0.8, 0.329),
+    at('TOTAL', 0.1, 0.400), at('34.00', 0.8, 0.401),
+  ])).toEqual(['Pizza  18.00', 'Pasta  16.00', 'TOTAL  34.00']);
+});
