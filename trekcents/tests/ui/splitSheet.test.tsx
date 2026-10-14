@@ -11,9 +11,11 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 let mockAdvanced = true;
+let mockItemization = false;
 jest.mock('../../src/config/features', () => ({
   ...jest.requireActual('../../src/config/features'),
-  isEnabled: (f: string) => (f === 'advancedSplits' ? mockAdvanced : false),
+  isEnabled: (f: string) =>
+    f === 'advancedSplits' ? mockAdvanced : f === 'receiptItemization' ? mockItemization : false,
 }));
 
 const people = [
@@ -55,6 +57,7 @@ test('share modes are hidden with the flag off', async () => {
 
 test('splitting by item sets the amount and an exact split, and keeps the rows for the next open', async () => {
   mockAdvanced = true;
+  mockItemization = true;
   const onDone = jest.fn();
   await render(<SplitSheet visible state={state} ctx={ctx} people={people} onDone={onDone} onClose={() => {}} />);
   const user = userEvent.setup();
