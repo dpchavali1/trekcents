@@ -108,7 +108,7 @@
       "amountText": "INR 179735.00",
       "currencyCode": "INR",
       "transactionDate": "2022-05-30",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "INCOMING"
     }
   },
   {
@@ -276,7 +276,7 @@
     "expected": {
       "amountText": "Rs.34274.66",
       "currencyCode": "INR",
-      "rejectedReason": "REVERSAL"
+      "rejectedReason": "REFUND"
     }
   },
   {
@@ -290,7 +290,7 @@
       "amountText": "INR 6,657.00",
       "currencyCode": "INR",
       "transactionDate": "2026-09-30",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "INCOMING"
     }
   },
   {
@@ -304,7 +304,7 @@
       "amountText": "Rs 21369.18",
       "currencyCode": "INR",
       "transactionDate": "2016-01-05",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "CARD_PAYMENT"
     }
   },
   {
@@ -443,7 +443,7 @@
       "amountText": "Rs. 18,832.00",
       "currencyCode": "INR",
       "transactionDate": "2025-02-28",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "INCOMING"
     }
   },
   {
@@ -457,7 +457,7 @@
       "amountText": "Rs 26,266.00",
       "currencyCode": "INR",
       "transactionDate": "2025-12-06",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "CARD_PAYMENT"
     }
   },
   {
@@ -566,7 +566,7 @@
     "expected": {
       "amountText": "Rs.1,644.55",
       "currencyCode": "INR",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "CARD_PAYMENT"
     }
   },
   {
@@ -635,7 +635,7 @@
       "amountText": "Rs.250.00",
       "currencyCode": "INR",
       "transactionDate": "2025-10-14",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "INCOMING"
     }
   },
   {
@@ -649,7 +649,7 @@
       "amountText": "Rs. 329.00",
       "currencyCode": "INR",
       "transactionDate": "2026-04-15",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "INCOMING"
     }
   },
   {
@@ -664,7 +664,7 @@
       "currencyCode": "INR",
       "merchant": "Airport Lounge",
       "transactionDate": "2026-07-17",
-      "rejectedReason": "REVERSAL"
+      "rejectedReason": "REFUND"
     }
   },
   {
@@ -719,7 +719,7 @@
       "amountText": "Rs.1,372.00",
       "currencyCode": "INR",
       "transactionDate": "2026-04-27",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "INCOMING"
     }
   },
   {
@@ -746,7 +746,7 @@
     "expected": {
       "amountText": "₹1,565",
       "currencyCode": "INR",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "INCOMING"
     }
   },
   {
@@ -851,7 +851,7 @@
       "amountText": "$27.05",
       "currencyCode": "USD",
       "merchant": "KEYMELOCKSMITHS.COM",
-      "rejectedReason": "REVERSAL"
+      "rejectedReason": "REFUND"
     }
   },
   {
@@ -864,7 +864,7 @@
     "expected": {
       "amountText": "$304.78",
       "currencyCode": "USD",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "CARD_PAYMENT"
     }
   },
   {
@@ -906,7 +906,7 @@
       "amountText": "$2,218.33",
       "currencyCode": "USD",
       "transactionDate": "2023-02-28",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "INCOMING"
     }
   },
   {
@@ -1016,7 +1016,7 @@
       "amountText": "$185.28",
       "currencyCode": "USD",
       "transactionDate": "2026-07-30",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "CARD_PAYMENT"
     }
   },
   {
@@ -1085,7 +1085,7 @@
       "amountText": "$4,493.74",
       "currencyCode": "USD",
       "transactionDate": "2026-05-08",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "CARD_PAYMENT"
     }
   },
   {
@@ -1247,7 +1247,7 @@
       "amountText": "$5,603.85",
       "currencyCode": "USD",
       "transactionDate": "2021-09-15",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "INCOMING"
     }
   },
   {
@@ -1327,7 +1327,7 @@
       "amountText": "$500.00",
       "currencyCode": "USD",
       "transactionDate": "2025-12-18",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "CARD_PAYMENT"
     }
   },
   {
@@ -1341,7 +1341,7 @@
       "amountText": "$1,174.95",
       "currencyCode": "USD",
       "transactionDate": "2017-05-13",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "INCOMING"
     }
   },
   {
@@ -1366,7 +1366,7 @@
       "amountText": "£5.72",
       "currencyCode": "GBP",
       "merchant": "Waitrose & Partners",
-      "rejectedReason": "REVERSAL"
+      "rejectedReason": "REFUND"
     }
   },
   {
@@ -1379,7 +1379,7 @@
     "expected": {
       "amountText": "£149",
       "currencyCode": "GBP",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "INCOMING"
     }
   },
   {
@@ -1406,7 +1406,7 @@
     "expected": {
       "amountText": "£1,250.00",
       "currencyCode": "GBP",
-      "rejectedReason": "NON_EXPENSE"
+      "rejectedReason": "INCOMING"
     }
   },
   {

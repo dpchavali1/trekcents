@@ -89,3 +89,16 @@ test('a new shared payload replaces the one on screen', async () => {
   expect(await screen.findByText(/Costco/)).toBeTruthy();
   expect(screen.queryByText(/Uber/)).toBeNull();
 });
+
+test.each([
+  ['Payment of Rs 5,000 has been credited to your credit card XX1234.', /card bill payment/],
+  ['Refund of INR 300 from ZOMATO processed.', /looks like a refund/],
+  ['You received INR 2,500 from Ravi.', /money received/],
+])('a non-expense share explains why: %s', async (value, copy) => {
+  const h = await makeApp();
+  mockPayloads.mockReturnValue([{ value, shareType: 'text' }]);
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  await screen.findByTestId('share-import');
+  if (!screen.queryByText(copy)) await fireEvent.press(screen.getByTestId('share-review'));
+  expect(await screen.findByText(copy)).toBeTruthy();
+});

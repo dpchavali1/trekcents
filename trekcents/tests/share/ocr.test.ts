@@ -56,7 +56,7 @@ describe('OCR text through the shared parser', () => {
     ['Declined', 'FAILED'],
     ['Transaction Failed', 'FAILED'],
     ['Payment cancelled', 'FAILED'],
-    ['Refund processed', 'REVERSAL'],
+    ['Refund processed', 'REFUND'],
   ])('a %s screen is rejected', (word, reason) => {
     expect(ocr([...CITI, word]).rejectedReason).toBe(reason);
   });

@@ -27,7 +27,8 @@ export interface SharedExpenseCandidate {
     merchant: ShareConfidence;
     date: ShareConfidence;
   };
-  rejectedReason?: 'NON_EXPENSE' | 'OTP' | 'REVERSAL' | 'FAILED';
+  // REFUND, INCOMING and CARD_PAYMENT split what used to be REVERSAL / NON_EXPENSE so the review copy is accurate.
+  rejectedReason?: 'NON_EXPENSE' | 'OTP' | 'REVERSAL' | 'REFUND' | 'FAILED' | 'INCOMING' | 'CARD_PAYMENT';
   parserVersion: string;
   createdAt: number;
   expiresAt: number; // a candidate older than this is dropped, never turned into an expense (spec 25)
@@ -50,15 +51,21 @@ const GAP = '(?:[^.]|\\.(?=\\d)){0,40}';
 const rejected = (text: string): SharedExpenseCandidate['rejectedReason'] | undefined => {
   const t = text.toLowerCase();
   if (/\b(?:otp|one[- ]time password|verification code)\b/.test(t)) return 'OTP';
-  if (/\b(?:reversed|reversal|reverted|refund(?:ed|s)?|refund processed)\b|\bpending credit\b(?!\s*card)/.test(t)) return 'REVERSAL';
+  if (/\b(?:reversed|reversal|reverted)\b/.test(t)) return 'REVERSAL';
+  if (/\brefund(?:ed|s)?\b|\bpending credit\b(?!\s*card)/.test(t)) return 'REFUND';
   // A failed attempt that was put back ("unsuccessful transaction ... credited") is a reversal.
   if (/\b(?:failed|unsuccessful)\b/.test(t) && /\bcredited\b/.test(t)) return 'REVERSAL';
   if (/\b(?:failed|declined|unsuccessful|cancelled|canceled)\b/.test(t)) return 'FAILED';
   // Money coming in, a reminder that something is due, or a card bill being paid: none is a new expense.
-  if (/\b(?:deposited|direct deposit|just landed|landed in)\b/.test(t)) return 'NON_EXPENSE';
   if (/\b(?:is|are)\s+due\s+(?:on|by)\b|\bmin(?:imum)?\.?\s+(?:amount\s+)?due\b|\bpayment\s+(?:is\s+)?due\b|\bbill\s+alert\b/.test(t)) return 'NON_EXPENSE';
-  if (new RegExp(`\\bpaid\\b${GAP}\\bto your\\b[^.]*\\bcard\\b|\\bpayment\\b${GAP}\\b(?:posted|applied)\\s+to\\s+your\\b`).test(t)) return 'NON_EXPENSE';
-  if (/\b(?:received|credited|credit of|money received|payment received)\b/.test(t) && !/\b(?:debited|spent|paid|charged|purchase)\b/.test(t)) return 'NON_EXPENSE';
+  if (
+    new RegExp(
+      `\\bpaid\\b${GAP}\\bto your\\b[^.]*\\bcard\\b|\\bpayment\\b${GAP}\\b(?:posted|applied|credited|received)\\s+(?:to|on)\\s+your\\b` +
+        `|\\bwe(?:'ve|’ve| have)?\\s+received\\s+(?:your|a)\\b${GAP}\\bpayment\\b`, // "We've received your $304.78 payment"
+    ).test(t)
+  ) return 'CARD_PAYMENT';
+  if (/\b(?:deposited|direct deposit|just landed|landed in)\b/.test(t)) return 'INCOMING';
+  if (/\b(?:received|credited|credit of|money received|payment received)\b/.test(t) && !/\b(?:debited|spent|paid|charged|purchase)\b/.test(t)) return 'INCOMING';
   return undefined;
 };
 
@@ -232,7 +239,7 @@ export function parseSharedText(
   const isReceipt = looksLikeReceipt(lines);
   let reject = rejected(text);
   // "Refunds within 30 days" and "credit card" are ordinary receipt boilerplate.
-  if (isReceipt && (reject === 'REVERSAL' || reject === 'NON_EXPENSE')) reject = undefined;
+  if (isReceipt && reject && reject !== 'OTP' && reject !== 'FAILED') reject = undefined;
   if (reject) {
     return {
       candidateId,

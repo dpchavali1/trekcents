@@ -54,7 +54,10 @@ describe('Share to MoniSplit parser', () => {
     ['OTP 123456 for purchase of INR 900.', 'OTP'],
     ['Your transaction for INR 850 at SWIGGY was reversed.', 'REVERSAL'],
     ['INR 500 transaction failed at SHOP.', 'FAILED'],
-    ['You received INR 2,500 from Ravi.', 'NON_EXPENSE'],
+    ['You received INR 2,500 from Ravi.', 'INCOMING'],
+    ['Refund of INR 300 from ZOMATO processed.', 'REFUND'],
+    ['Payment of Rs 5,000 has been credited to your credit card XX1234.', 'CARD_PAYMENT'],
+    ['Payment of INR 1577 on your card is due on 13-07-26.', 'NON_EXPENSE'],
   ])('rejects non-completed-expense text: %s', (text, reason) => {
     expect(parseSharedText(text, 'c5').rejectedReason).toBe(reason);
   });
@@ -141,7 +144,7 @@ describe('Share to MoniSplit parser', () => {
       expect(parseSharedText('$12.00 charged at COSTCO', 'k2').kind).toBeUndefined();
     });
     test('a refund is flagged for review', () => {
-      expect(parseSharedText('Refund of $12.00 from COSTCO has been issued', 'k3').rejectedReason).toBe('REVERSAL');
+      expect(parseSharedText('Refund of $12.00 from COSTCO has been issued', 'k3').rejectedReason).toBe('REFUND');
     });
   });
 

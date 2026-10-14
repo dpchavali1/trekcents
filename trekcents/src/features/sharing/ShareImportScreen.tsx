@@ -541,11 +541,17 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
       ? tr("This looks like a verification message, not a completed expense. You can still enter the details manually.")
       : cand.rejectedReason === 'REVERSAL'
         ? tr("This looks like a reversed or refunded transaction. Review it before adding anything.")
-        : cand.rejectedReason === 'FAILED'
-          ? tr("This looks like a failed transaction. Review it before adding anything.")
-          : cand.rejectedReason === 'NON_EXPENSE'
-            ? tr("This looks like money received rather than an expense. Review it before adding anything.")
-            : null;
+        : cand.rejectedReason === 'REFUND'
+          ? tr("This looks like a refund rather than a new expense. Review it before adding anything.")
+          : cand.rejectedReason === 'FAILED'
+            ? tr("This looks like a failed transaction. Review it before adding anything.")
+            : cand.rejectedReason === 'INCOMING'
+              ? tr("This looks like money received rather than an expense. Review it before adding anything.")
+              : cand.rejectedReason === 'CARD_PAYMENT'
+                ? tr("This looks like a card bill payment. Add the purchases on the card instead, not the bill payment.")
+                : cand.rejectedReason === 'NON_EXPENSE'
+                  ? tr("This does not look like a new expense. Review it before adding anything.")
+                  : null;
   const kindCopy =
     cand.kind === 'PENDING' ? tr("This looks pending. The final amount may change, so check it before adding.")
       : cand.kind === 'CASH_WITHDRAWAL' ? tr("This looks like a cash withdrawal. Add it only if it is a shared expense.")

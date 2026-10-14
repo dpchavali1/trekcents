@@ -3098,5 +3098,17 @@
   "The request is no longer active. Review your draft and try again, or use the latest version.": {
     "hi": "अनुरोध अब सक्रिय नहीं है। अपना ड्राफ़्ट जाँचकर फिर कोशिश करें, या नवीनतम संस्करण इस्तेमाल करें।",
     "te": "అభ్యర్థన ఇక క్రియాశీలంగా లేదు. మీ డ్రాఫ్ట్‌ను చూసి మళ్లీ ప్రయత్నించండి లేదా తాజా వెర్షన్‌ను ఉపయోగించండి."
+  },
+  "This looks like a refund rather than a new expense. Review it before adding anything.": {
+    "hi": "यह नया खर्च नहीं, बल्कि रिफंड लगता है। कुछ जोड़ने से पहले इसकी समीक्षा करें।",
+    "te": "ఇది కొత్త ఖర్చు కాదు, రీఫండ్‌లా ఉంది. ఏదైనా చేర్చే ముందు పరిశీలించండి."
+  },
+  "This looks like a card bill payment. Add the purchases on the card instead, not the bill payment.": {
+    "hi": "यह कार्ड बिल का भुगतान लगता है। बिल भुगतान के बजाय कार्ड पर की गई खरीदारी जोड़ें।",
+    "te": "ఇది కార్డ్ బిల్ చెల్లింపులా ఉంది. బిల్ చెల్లింపు కాకుండా కార్డ్‌పై చేసిన కొనుగోళ్లను చేర్చండి."
+  },
+  "This does not look like a new expense. Review it before adding anything.": {
+    "hi": "यह नया खर्च नहीं लगता। कुछ जोड़ने से पहले इसकी समीक्षा करें।",
+    "te": "ఇది కొత్త ఖర్చులా లేదు. ఏదైనా చేర్చే ముందు పరిశీలించండి."
   }
 }
