@@ -119,3 +119,34 @@ describe('explicit zero nets (R03)', () => {
     expect(p.skipped[0].reason).toBe('BAD_NETS');
   });
 });
+
+describe('identical purchases in one export (R04)', () => {
+  const head = 'Date,Description,Category,Cost,Currency,Alice,Bob';
+  const row = '10/12/2026,Coffee,Food,10.00,USD,5.00,-5.00';
+  const map = { Alice: 'a', Bob: 'b' };
+  const ids = (text: string) => parseSplitwiseCsv(text).rows.map((r) => { const d = buildSplitwiseExpense(r, map, 'USD', 1); return d.ok ? d.expense.expenseId : null; });
+
+  test('two identical rows get two distinct ids', () => {
+    const got = ids(`${head}\n${row}\n${row}`);
+    expect(new Set(got).size).toBe(2);
+  });
+  test('re-importing the same file yields the same ids', () => {
+    const text = `${head}\n${row}\n${row}\n${row}`;
+    expect(ids(text)).toEqual(ids(text));
+    expect(new Set(ids(text)).size).toBe(3);
+  });
+  test('the first of a run keeps the id a single-row export had, so earlier imports still dedupe', () => {
+    expect(ids(`${head}\n${row}\n${row}`)[0]).toBe(ids(`${head}\n${row}`)[0]);
+  });
+  test('ordinals count per identical content, not per file position', () => {
+    const other = '10/13/2026,Taxi,Transport,20.00,USD,10.00,-10.00';
+    const got = ids(`${head}\n${row}\n${other}\n${row}`);
+    expect(new Set(got).size).toBe(3);
+    expect(ids(`${head}\n${other}`)[0]).toBe(got[1]);
+  });
+  test('the summary counts repeats so the preview can show them', () => {
+    const { summarizeSplitwise } = require('../../src/import/splitwise');
+    const s = summarizeSplitwise(parseSplitwiseCsv(`${head}\n${row}\n${row}\n${row}`), map, 'USD');
+    expect(s).toMatchObject({ expenseRows: 3, willImport: 3, repeatedRows: 2 });
+  });
+});

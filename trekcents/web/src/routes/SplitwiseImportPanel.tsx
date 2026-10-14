@@ -106,6 +106,7 @@ export function SplitwiseImportPanel({
             <li>{t('{0} people ({1} not matched yet)', [summary.people, summary.unmappedPeople.length])}</li>
             <li>{t('Currencies: {0}', [summary.currencies.map((c) => `${c.code} ×${c.count}`).join(', ')])}</li>
             <li>{t('{0} will be imported', [summary.willImport])}</li>
+            {summary.repeatedRows > 0 && <li>{t('{0} repeat an earlier identical row and are imported as separate purchases', [summary.repeatedRows])}</li>}
             {summary.notImported.CURRENCY > 0 && <li>{t('{0} skipped: not in {1}. They are never converted.', [summary.notImported.CURRENCY, currencyCode])}</li>}
             {summary.notImported.MAPPING > 0 && <li>{t('{0} skipped: they involve someone who is not matched', [summary.notImported.MAPPING])}</li>}
             {summary.notImported.MULTI_PAYER + summary.notImported.ALLOCATION > 0 && <li>{t('{0} skipped: split MoniSplit cannot represent exactly', [summary.notImported.MULTI_PAYER + summary.notImported.ALLOCATION])}</li>}

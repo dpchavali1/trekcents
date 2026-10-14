@@ -81,4 +81,18 @@ describe('SplitwiseImportPanel', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('0 added'));
     expect(createExpense).not.toHaveBeenCalled();
   });
+
+  it('shows repeated identical purchases distinctly and imports each under its own id', async () => {
+    createExpense.mockResolvedValue({});
+    const coffee = '10/12/2026,Coffee,Food & drink,10.00,USD,5.00,-5.00';
+    const { input } = mount();
+    await userEvent.upload(input, file(['Date,Description,Category,Cost,Currency,Alice,Bob', coffee, coffee].join('\n')));
+    const box = await screen.findByTestId('import-summary');
+    expect(box.textContent).toContain('2 will be imported');
+    expect(box.textContent).toContain('1 repeat an earlier identical row and are imported as separate purchases');
+    await userEvent.click(screen.getByText('Import expenses'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Import finished: 2 added, 0 duplicates, 0 skipped, 0 failed.'));
+    const ids = createExpense.mock.calls.map((c) => (c[2] as { expenseId: string }).expenseId);
+    expect(new Set(ids).size).toBe(2);
+  });
 });

@@ -16,6 +16,8 @@ export interface SplitwiseRow {
   currencyCode: string;
   costMinor: number;
   netByName: Record<string, number>;
+  // 0 for the first row with these exact values in one export, 1 for the next identical row, and so on.
+  ordinal: number;
   fingerprint: string;
 }
 
@@ -85,6 +87,7 @@ export function parseSplitwiseCsv(text: string): SplitwisePreview {
   const participantNames = people.map((p) => p.name);
   const rows: SplitwiseRow[] = [];
   const skipped: SplitwiseSkipped[] = [];
+  const seen = new Map<string, number>();
 
   table.slice(1).forEach((r, offset) => {
     const rowIndex = offset + 2;
@@ -115,8 +118,13 @@ export function parseSplitwiseCsv(text: string): SplitwisePreview {
     const sum = Object.values(netByName).reduce((a, b) => a + b, 0);
     if (bad || Math.abs(sum) > 1) return skipped.push({ rowIndex, reason: 'BAD_NETS', description });
 
-    const fingerprint = stableHash(JSON.stringify([date, description, category, currencyCode, cost.value, people.map((p) => [p.name, netByName[p.name]])]));
-    rows.push({ rowIndex, date, description: description || 'Imported expense', category, currencyCode, costMinor: cost.value, netByName, fingerprint });
+    const content = JSON.stringify([date, description, category, currencyCode, cost.value, people.map((p) => [p.name, netByName[p.name]])]);
+    // Two real purchases can look identical. The n-th identical row in an export gets ordinal n, so they import separately and a
+    // re-import of the same file yields the same ids. The first keeps the ordinal-free hash so earlier imports still match.
+    const ordinal = seen.get(content) ?? 0;
+    seen.set(content, ordinal + 1);
+    const fingerprint = stableHash(ordinal === 0 ? content : `${content}#${ordinal}`);
+    rows.push({ rowIndex, date, description: description || 'Imported expense', category, currencyCode, costMinor: cost.value, netByName, ordinal, fingerprint });
   });
   return { participantNames, rows, skipped };
 }
@@ -187,6 +195,7 @@ export interface ImportSummary {
   expenseRows: number; // rows that parsed as expenses
   currencies: { code: string; count: number }[]; // most rows first
   willImport: number;
+  repeatedRows: number; // rows identical to an earlier row in the file; each is a separate purchase and is imported separately
   // Rows that are not imported, with the reason; nothing is converted or approximated.
   notImported: Record<NotImportedReason, number>;
   skippedRows: Record<SplitwiseSkipped['reason'], number>; // rows the parser dropped (payments, bad dates, ...)
@@ -197,8 +206,9 @@ export function summarizeSplitwise(preview: SplitwisePreview, mapping: ImportMap
   const counts = new Map<string, number>();
   const notImported: ImportSummary['notImported'] = { CURRENCY: 0, MAPPING: 0, MULTI_PAYER: 0, ALLOCATION: 0 };
   const skippedRows: ImportSummary['skippedRows'] = { PAYMENT: 0, BAD_DATE: 0, BAD_CURRENCY: 0, BAD_COST: 0, BAD_NETS: 0, EMPTY: 0 };
-  let willImport = 0;
+  let willImport = 0, repeatedRows = 0;
   for (const row of preview.rows) {
+    if (row.ordinal > 0) repeatedRows++;
     counts.set(row.currencyCode, (counts.get(row.currencyCode) ?? 0) + 1);
     const built = buildSplitwiseExpense(row, mapping, groupCurrencyCode, 0);
     if (built.ok) willImport++; else notImported[built.reason]++;
@@ -209,6 +219,6 @@ export function summarizeSplitwise(preview: SplitwisePreview, mapping: ImportMap
     unmappedPeople: preview.participantNames.filter((n) => !mapping[n]),
     expenseRows: preview.rows.length,
     currencies: [...counts].map(([code, count]) => ({ code, count })).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)),
-    willImport, notImported, skippedRows,
+    willImport, repeatedRows, notImported, skippedRows,
   };
 }
