@@ -58,3 +58,19 @@ test('a parsed receipt fills the rows, unassigned, with charges summed per kind 
   const r = computeDraft({ ...d, items: d.items.map((i) => ({ ...i, ids: null })) }, ['a', 'b'], 'INR');
   expect(r.ok && r.mismatchMinor).toBe(500); // 320 printed, 315 from the rows
 });
+
+test('a custom tip is typed per person, must add up to the tip, and leaves items and tax alone', () => {
+  const items = [row('1', 'A', '60', ['ravi']), row('2', 'B', '40', ['siva'])];
+  const ok = computeDraft(draft({ items, extras: { ...emptyItemDraft().extras, TIP: { amountText: '10', equal: false, custom: true, customTexts: { ravi: '2', siva: '8' } } } }), everyone, 'USD');
+  expect(ok.ok && ok.patch.shareTexts).toEqual({ ravi: '62.00', siva: '48.00' });
+  const bad = computeDraft(draft({ items, extras: { ...emptyItemDraft().extras, TIP: { amountText: '10', equal: false, custom: true, customTexts: { ravi: '2', siva: '7' } } } }), everyone, 'USD');
+  expect(bad).toEqual({ ok: false, error: 'BAD_EXTRA' });
+  const typo = computeDraft(draft({ items, extras: { ...emptyItemDraft().extras, TIP: { amountText: '10', equal: false, custom: true, customTexts: { ravi: 'x' } } } }), everyone, 'USD');
+  expect(typo).toEqual({ ok: false, error: 'BAD_AMOUNT', extra: 'TIP' });
+});
+
+test('tax and tip can each be proportional or equal independently', () => {
+  const items = [row('1', 'A', '90', ['ravi']), row('2', 'B', '10', ['siva'])];
+  const r = computeDraft(draft({ items, extras: { ...emptyItemDraft().extras, TAX: { amountText: '10', equal: false }, TIP: { amountText: '10', equal: true } } }), everyone, 'USD');
+  expect(r.ok && r.patch.shareTexts).toEqual({ ravi: '104.00', siva: '16.00' });
+});

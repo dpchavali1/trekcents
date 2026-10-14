@@ -16,6 +16,8 @@ import { quickPicks } from '../../domain/quickpicks';
 import type { ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
 import { CurrencySheet } from './CurrencySheet';
+import { rememberItems } from './itemMemory';
+import { phoneItemStore } from './itemStore';
 import { emptyEntry, fieldsTouchedBy, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
 import { ExpenseForm, type ExpenseFormHandle } from './ExpenseForm';
 import { SplitSheet } from './SplitSheet';
@@ -141,6 +143,7 @@ export function EntryCard({
     try {
       const expense = { ...r.expense, expenseId: draft.current.expenseId };
       await app.repo.addExpense(app.uid, expense, draft.current.clientOperationId, receipt ?? undefined);
+      if (state.itemDraft) await rememberItems(phoneItemStore, expense.expenseId, state.itemDraft);
       try {
         await app.groups.setLastPayer(app.uid, ctx.groupId, expense.payerParticipantId);
         if (expense.rateSource === 'MANUAL') {

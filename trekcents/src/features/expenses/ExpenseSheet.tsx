@@ -18,6 +18,10 @@ import { useAppData } from '../app/AppData';
 import { CurrencySheet } from './CurrencySheet';
 import { entryFromExpense, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
 import { categoryLabel, ExpenseForm, payerLabelOf, splitLabelOf, type ExpenseFormHandle } from './ExpenseForm';
+import { forgetItems, recallItems, rememberItems } from './itemMemory';
+import { phoneItemStore } from './itemStore';
+import { effectiveFrom } from '../../domain/allocate';
+import { compareDates } from '../../domain/dates';
 import { PhotoSheet } from './PhotoSheet';
 import { SplitSheet } from './SplitSheet';
 import { PayerSheet } from './PayerSheet';
@@ -51,6 +55,7 @@ export function ExpenseSheet({
   );
   const [state, setState] = useState<EntryState>(() => ({ ...entryFromExpense(e, ctx), chosenCategoryId: e.categoryId }));
   const [errors, setErrors] = useState<EntryError[]>([]);
+  const [itemsMismatch, setItemsMismatch] = useState(false);
   const [newReceipt, setNewReceipt] = useState<LocalReceipt | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -59,6 +64,23 @@ export function ExpenseSheet({
   // One operation id per edit/delete started from this sheet (AT-033).
   const opId = useRef(app.deps.uuid());
   const form = useRef<ExpenseFormHandle>(null);
+
+  // Item rows remembered on this phone reopen "By item"; if they no longer match the saved split, the split wins.
+  useEffect(() => {
+    if (isSample(e.groupId) || e.splitMode !== 'EXACT') return;
+    let live = true;
+    const base = { ...entryFromExpense(e, ctx), chosenCategoryId: e.categoryId };
+    const everyone = ctx.participants
+      .filter((p) => compareDates(effectiveFrom(p, ctx.accountingStartDate), base.expenseDate) <= 0)
+      .map((p) => p.participantId);
+    void recallItems(phoneItemStore, e.expenseId, base, everyone, e.originalCurrencyCode).then((r) => {
+      if (!live) return;
+      setItemsMismatch(r.mismatch);
+      if (r.state.itemDraft) setState((s) => (s.itemDraft ? s : { ...s, itemDraft: r.state.itemDraft }));
+    });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [e.expenseId]);
 
   // The refused operation behind "Needs attention", for Try again / Use latest.
   useEffect(() => {
@@ -109,6 +131,8 @@ export function ExpenseSheet({
     const expense = { ...r.expense, categorySource: r.expense.categoryId === e.categoryId ? e.categorySource : r.expense.categorySource, expenseId: e.expenseId, rateEnteredAt: sameRate ? e.rateEnteredAt : r.expense.rateEnteredAt };
     act(async () => {
       await app.repo.updateExpense(uid, expense, opId.current, newReceipt ?? undefined);
+      await rememberItems(phoneItemStore, e.expenseId, state.itemDraft);
+      setItemsMismatch(false);
       if (!sameRate && expense.rateSource === 'MANUAL') {
         await app.groups.setLastRate(e.groupId, expense.originalCurrencyCode, expense.rateToGroupCurrency);
       }
@@ -137,7 +161,7 @@ export function ExpenseSheet({
         message={tr("{0} comes off everyone's balances. Others see it as deleted once it uploads.", [formatMoney(e.convertedGroupAmountMinor, ctx.currencyCode)])}
         confirmLabel={tr("Delete expense")}
         busy={busy}
-        onConfirm={() => act(() => app.repo.deleteExpense(app.uid!, e.groupId, e.expenseId, opId.current))}
+        onConfirm={() => act(async () => { await app.repo.deleteExpense(app.uid!, e.groupId, e.expenseId, opId.current); await forgetItems(phoneItemStore, e.expenseId); })}
         onCancel={() => setMode('view')}
       >
         {problem ? <Notice tone="bad">{tr(problem)}</Notice> : null}
@@ -192,6 +216,7 @@ export function ExpenseSheet({
         }
       >
         {problem ? <Notice tone="bad">{tr(problem)}</Notice> : null}
+        {itemsMismatch && editing ? <Notice tone="warn">{tr("The saved item details no longer match how this expense is split, so the saved split is shown.")}</Notice> : null}
         {newer ? <Notice tone="warn">{tr("This expense was saved by a newer version of MoniSplit. Update MoniSplit to see or change how it is split.")}</Notice> : null}
         {editing ? (
           <ExpenseForm

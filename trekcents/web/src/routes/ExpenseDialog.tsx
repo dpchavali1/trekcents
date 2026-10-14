@@ -19,6 +19,8 @@ import type { GroupSnapshot } from '../groups/store';
 import { t } from '../i18n';
 import { ReceiptError, processReceipt, receiptProblemMessage, type Processed } from '../receipts/process';
 import { holdForApproval, uploadReceipt } from '../receipts/upload';
+import { forgetItems, recallItems, rememberItems } from '../../../src/features/expenses/itemMemory';
+import { browserItemStore } from './itemStore';
 import { ItemizeFields } from './ItemizeFields';
 
 const CURRENCIES = [...PINNED_CURRENCIES, ...allCurrencyCodes().filter((c) => !(PINNED_CURRENCIES as readonly string[]).includes(c))];
@@ -62,6 +64,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const [form, setForm] = useState<EntryState>(() => expense ? entryFromExpense(expense as never, ctx) : emptyEntry(todayIn(g.accountingTimeZone), mine));
   const [revision, setRevision] = useState(expense?.revision ?? 0);
   const [errors, setErrors] = useState<string[]>([]);
+  const [itemsMismatch, setItemsMismatch] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -97,6 +100,18 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const everyone = sharing.filter((p) => compareDates(effectiveFrom(p, g.accountingStartDate), form.expenseDate) <= 0).map((p) => p.participantId);
   const itemized = form.itemDraft ? computeDraft(form.itemDraft, everyone, code) : null;
   // The amount and shares follow the rows as they are typed; Save computes them once more for the current date and currency.
+  // Item rows remembered in this browser reopen "By item"; if they no longer match the saved split, the split wins.
+  useEffect(() => {
+    if (!expense || expense.splitMode !== 'EXACT') return;
+    let live = true;
+    void recallItems(browserItemStore, expense.expenseId, form, everyone, paidCurrencyOf(form, ctx)).then((r) => {
+      if (!live) return;
+      setItemsMismatch(r.mismatch);
+      if (r.state.itemDraft) setForm((f) => (f.itemDraft ? f : { ...f, itemDraft: r.state.itemDraft }));
+    });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expense?.expenseId]);
   const setItems = (d: ItemDraft) => {
     const r = computeDraft(d, everyone, code);
     patch({ itemDraft: d, ...(r.ok ? r.patch : { shareMode: 'EXACT', shareTexts: {}, splitIds: null }) });
@@ -170,7 +185,10 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
     setErrors([]);
     const expenseId = expense?.expenseId ?? (createdExpenseId.current ??= newId());
     // The upload starts only after the server has the expense naming this receipt; a failed upload never undoes the save.
-    const after = photo ? () => { void uploadReceipt(groupId, expenseId, photo.receiptId, photo.processed); } : undefined;
+    const after = () => {
+      void rememberItems(browserItemStore, expenseId, form.itemDraft);
+      if (photo) void uploadReceipt(groupId, expenseId, photo.receiptId, photo.processed);
+    };
     pendingChange.current = expense ? () => requestExpenseChange(groupId, 'update', expenseId, expectedRevision, fields({ ...r.expense, expenseId })) : null;
     void run((operationId) => expense || createLanded.current
       ? updateExpense(operationId, groupId, expectedRevision, { ...r.expense, expenseId } as never)
@@ -249,6 +267,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
           ) : (
             <label><input type="checkbox" checked={form.splitIds === null} onChange={(e) => chooseSplit(e.target.checked ? 'EVERYONE' : 'SOME')} /> {t('Everyone sharing on this date')}</label>
           )}
+          {itemsMismatch && !form.itemDraft && <p role="status"><small>{t('The saved item details no longer match how this expense is split, so the saved split is shown.')}</small></p>}
           {form.itemDraft && itemized && <ItemizeFields draft={form.itemDraft} onChange={setItems} result={itemized} people={sharing} code={code} />}
           {form.shareMode && !form.itemDraft && sharing.map((p) => (
             <label key={p.participantId} className="field">{form.shareMode === 'PERCENT' ? t('{0} (%)', [p.displayName]) : form.shareMode === 'EXACT' ? `${p.displayName} (${code})` : p.displayName}
@@ -289,7 +308,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
       {expense && canDelete && (confirmDelete ? (
         <div className="stack">
           <p>{t('Delete this expense? You can restore it afterwards.')}</p>
-          <button className="btn" type="button" disabled={busy} onClick={() => { pendingChange.current = () => requestExpenseChange(groupId, 'delete', expense.expenseId, revision); void run((operationId) => deleteExpense(operationId, groupId, expense.expenseId, revision), t('Deleted')); }}>{t('Delete')}</button>
+          <button className="btn" type="button" disabled={busy} onClick={() => { pendingChange.current = () => requestExpenseChange(groupId, 'delete', expense.expenseId, revision); void run((operationId) => deleteExpense(operationId, groupId, expense.expenseId, revision), t('Deleted'), () => { void forgetItems(browserItemStore, expense.expenseId); }); }}>{t('Delete')}</button>
           <button className="btn secondary" type="button" disabled={busy} onClick={() => setConfirmDelete(false)}>{t('Keep it')}</button>
         </div>
       ) : <button className="btn secondary" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>{t('Delete expense')}</button>)}

@@ -15,9 +15,9 @@ const person = (id: string, claimedByUid?: string) => ({ participantId: id, disp
 const lunch = { expenseId: 'e1', description: 'Lunch', expenseDate: '2026-02-01', payerParticipantId: 'a', splitMode: 'AUTO_ELIGIBLE', convertedGroupAmountMinor: 1000, originalAmountMinor: 1000, originalCurrencyCode: 'INR', originalCurrencyExponent: 2, rateToGroupCurrency: '1', rateSource: 'SAME_CURRENCY', rateEnteredAt: 1, categoryId: 'food', categorySource: 'AUTO', revision: 3 };
 
 type Call = { name: string; body: any };
-function serve() {
+function serve(exp: object = lunch) {
   const calls: Call[] = [];
-  const feed = { items: [grp, person('a', 'u1'), person('b'), lunch].map((doc, i) => ({ seq: i + 1, entityType: i === 0 ? 'group' : i < 3 ? 'participant' : 'expense', doc })), nextSeq: 4, hasMore: false };
+  const feed = { items: [grp, person('a', 'u1'), person('b'), exp].map((doc, i) => ({ seq: i + 1, entityType: i === 0 ? 'group' : i < 3 ? 'participant' : 'expense', doc })), nextSeq: 4, hasMore: false };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/v1/auth/session') return ok({ uid: 'u1', email: 'a@b.co', csrfToken: 'tok' });
     if (url === '/api/v1/me/groups') return ok([{ groupId: 'g1', role: 'owner', revoked: false, members: 2 }]);
@@ -69,4 +69,42 @@ it('does not save while an item has nobody picked', async () => {
   fireEvent.change(dialog.getByLabelText('Split between'), { target: { value: 'EVERYONE' } });
   expect(dialog.queryByLabelText('Price (INR)')).toBeNull();
   expect(calls).toHaveLength(0);
+});
+
+const itemized = { ...lunch, splitMode: 'EXACT', splitShares: [{ participantId: 'a', value: 600 }, { participantId: 'b', value: 400 }] };
+const remembered = JSON.stringify({ v: 1, items: [{ name: 'Pizza', amountText: '6', ids: ['a'] }, { name: 'Beer', amountText: '4', ids: ['b'] }],
+  extras: { TAX: { amountText: '', equal: false }, SERVICE: { amountText: '', equal: false }, TIP: { amountText: '', equal: false }, DISCOUNT: { amountText: '', equal: false } }, printedTotalMinor: null });
+
+it('reopens an itemized expense in By item from the rows remembered in this browser', async () => {
+  localStorage.setItem('monisplit.items.v1.e1', remembered);
+  serve(itemized);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Lunch' }));
+  const dialog = within(screen.getByRole('dialog'));
+  await vi.waitFor(() => expect((dialog.getAllByLabelText('Item')[0] as HTMLInputElement).value).toBe('Pizza'));
+  expect((dialog.getAllByLabelText('Item')[1] as HTMLInputElement).value).toBe('Beer');
+});
+
+it('shows the saved split plainly when the remembered rows no longer match it', async () => {
+  localStorage.setItem('monisplit.items.v1.e1', remembered);
+  serve({ ...itemized, splitShares: [{ participantId: 'a', value: 700 }, { participantId: 'b', value: 300 }] });
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Lunch' }));
+  const dialog = within(screen.getByRole('dialog'));
+  await vi.waitFor(() => expect(dialog.getByText(/no longer match how this expense is split/)).toBeTruthy());
+  expect(dialog.queryByLabelText('Item')).toBeNull();
+});
+
+it('offers a custom tip, typed per person, that must add up', async () => {
+  serve();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Lunch' }));
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.change(dialog.getByLabelText('Split between'), { target: { value: 'ITEMS' } });
+  fireEvent.change(dialog.getAllByLabelText('Price (INR)')[0], { target: { value: '100' } });
+  fireEvent.click(dialog.getAllByLabelText('Everyone')[0]);
+  fireEvent.change(dialog.getByLabelText('Tip (INR)'), { target: { value: '10' } });
+  fireEvent.change(dialog.getByLabelText('How to share Tip'), { target: { value: 'CUSTOM' } });
+  fireEvent.change(dialog.getByLabelText('Tip for A (INR)'), { target: { value: '3' } });
+  fireEvent.change(dialog.getByLabelText('Tip for B (INR)'), { target: { value: '7' } });
+  expect(dialog.getByText('Total ₹110.00')).toBeTruthy();
+  fireEvent.change(dialog.getByLabelText('Tip for B (INR)'), { target: { value: '6' } });
+  expect(dialog.getByText(/don't add up to the charge/)).toBeTruthy();
 });

@@ -47,11 +47,17 @@ export function ItemizeFields({ draft, onChange, result, people, code }: {
             </label>
             {err && <small className="error">{err}</small>}
             {/[1-9]/.test(x.amountText) && (
-              <select aria-label={t('How to share {0}', [EXTRA_LABEL[kind]()])} value={x.equal ? 'EQUAL' : 'PROP'} onChange={(e) => set({ equal: e.target.value === 'EQUAL' })}>
+              <select aria-label={t('How to share {0}', [EXTRA_LABEL[kind]()])} value={x.custom ? 'CUSTOM' : x.equal ? 'EQUAL' : 'PROP'} onChange={(e) => set({ equal: e.target.value === 'EQUAL', custom: e.target.value === 'CUSTOM' })}>
                 <option value="PROP">{t('By what each had')}</option>
                 <option value="EQUAL">{t('Equally')}</option>
+                {kind === 'TIP' && <option value="CUSTOM">{t('Custom')}</option>}
               </select>
             )}
+            {kind === 'TIP' && x.custom && /[1-9]/.test(x.amountText) && people.map((p) => (
+              <label key={p.participantId} className="field">{t('Tip for {0}', [p.displayName])} ({code})
+                <input inputMode="decimal" placeholder="0" value={x.customTexts?.[p.participantId] ?? ''} onChange={(e) => set({ customTexts: { ...x.customTexts, [p.participantId]: e.target.value } })} />
+              </label>
+            ))}
           </div>
         );
       })}

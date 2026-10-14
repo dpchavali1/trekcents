@@ -111,10 +111,25 @@ export function ItemizePanel({
             />
             {/[1-9]/.test(x.amountText) ? (
               <ChipRow>
-                <Chip label={tr("By what each had")} selected={!x.equal} onPress={() => set({ equal: false })} testID={`itemize-prop-${kind}`} />
-                <Chip label={tr("Equally")} selected={x.equal} onPress={() => set({ equal: true })} testID={`itemize-equal-${kind}`} />
+                <Chip label={tr("By what each had")} selected={!x.equal && !x.custom} onPress={() => set({ equal: false, custom: false })} testID={`itemize-prop-${kind}`} />
+                <Chip label={tr("Equally")} selected={x.equal && !x.custom} onPress={() => set({ equal: true, custom: false })} testID={`itemize-equal-${kind}`} />
+                {kind === 'TIP' ? <Chip label={tr("Custom")} selected={!!x.custom} onPress={() => set({ custom: true })} testID={`itemize-custom-${kind}`} /> : null}
               </ChipRow>
             ) : null}
+            {kind === 'TIP' && x.custom && /[1-9]/.test(x.amountText)
+              ? people.map((p) => (
+                <Field
+                  key={p.participantId}
+                  label={tr("Tip for {0}", [p.displayName])}
+                  prefix={code}
+                  value={x.customTexts?.[p.participantId] ?? ''}
+                  onChangeText={(v) => set({ customTexts: { ...x.customTexts, [p.participantId]: v } })}
+                  placeholder="0"
+                  keyboardType="decimal-pad"
+                  testID={`itemize-tip-${p.participantId}`}
+                />
+              ))
+              : null}
           </View>
         );
       })}

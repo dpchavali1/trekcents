@@ -18,6 +18,9 @@ export interface ItemRow {
 export interface ExtraRow {
   amountText: string; // positive, a discount too
   equal: boolean; // false = in proportion to each person's items
+  // Tip only: typed per person, must add up to the charge. Wins over `equal` while set.
+  custom?: boolean;
+  customTexts?: Record<string, string>;
 }
 
 export const EXTRA_KINDS: readonly ExtraKind[] = ['TAX', 'SERVICE', 'TIP', 'DISCOUNT'];
@@ -70,6 +73,7 @@ export function itemizeErrorText(r: DraftResult, draft: ItemDraft): string | nul
     case 'NO_ITEMS': return tr("Add the items on the receipt.");
     case 'BAD_AMOUNT': return r.extra ? tr("Check the amount for {0}.", [EXTRA_LABEL[r.extra]()]) : tr("Check the price of {0}.", [name]);
     case 'UNASSIGNED': return tr("Pick who had {0}.", [name]);
+    case 'BAD_EXTRA': return tr("The amounts typed for each person don't add up to the charge.");
     case 'NEGATIVE_SHARE': return tr("The discount is more than someone's items. Share it in proportion instead.");
     default: return tr("Charges can't be shared in proportion when the items add up to 0.");
   }
@@ -90,7 +94,17 @@ export function computeDraft(draft: ItemDraft, everyoneIds: readonly string[], c
     const x = draft.extras[kind];
     const v = parseShare('EXACT', x.amountText, currencyCode);
     if (typeof v !== 'number') return { ok: false, error: 'BAD_AMOUNT', extra: kind };
-    if (v) extras.push({ kind, amountMinor: kind === 'DISCOUNT' ? -v : v, mode: x.equal ? 'EQUAL' : 'PROPORTIONAL' });
+    if (!v) continue;
+    const amountMinor = kind === 'DISCOUNT' ? -v : v;
+    if (x.custom) {
+      const custom: { participantId: string; amountMinor: number }[] = [];
+      for (const id of everyoneIds) {
+        const c = parseShare('EXACT', x.customTexts?.[id] ?? '', currencyCode);
+        if (typeof c !== 'number') return { ok: false, error: 'BAD_AMOUNT', extra: kind };
+        if (c) custom.push({ participantId: id, amountMinor: c });
+      }
+      extras.push({ kind, amountMinor, mode: 'CUSTOM', custom });
+    } else extras.push({ kind, amountMinor, mode: x.equal ? 'EQUAL' : 'PROPORTIONAL' });
   }
   try {
     const r = itemizeShares(items, extras);
