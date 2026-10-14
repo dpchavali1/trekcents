@@ -3,7 +3,7 @@ import { useDialog } from '../components/useDialog';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY, type Category } from '../../../src/domain/categories';
 import type { ExpenseDoc } from '../../../src/domain/schema';
-import { conversionPreview, emptyEntry, entryErrorMessage, entryFromExpense, lateInSplit, paidCurrencyOf, preJoinKey, shareRemainderText, validateEntry, type EntryContext, type EntryState } from '../../../src/features/expenses/entryForm';
+import { conversionPreview, emptyEntry, entryErrorMessage, entryFromExpense, lateInSplit, listNames, paidCurrencyOf, payerRemainderText, preJoinKey, shareRemainderText, validateEntry, type EntryContext, type EntryState } from '../../../src/features/expenses/entryForm';
 import { summarizeShares } from '../../../src/features/expenses/shareSplit';
 import { isEnabled } from '../../../src/config/features';
 import { parseAmountToMinor } from '../../../src/domain/money';
@@ -93,6 +93,13 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const choice = form.shareMode ?? (form.splitIds ? 'SOME' : 'EVERYONE');
   const amount = parseAmountToMinor(form.amountText, code);
   const shares = form.shareMode ? summarizeShares(form.shareMode, form.shareTexts, amount.ok ? amount.value : null, code) : null;
+  // Several payers is behind advancedSplits too; an expense already paid that way stays editable.
+  const severalPayers = isEnabled('advancedSplits') || !!expense?.payerContributions;
+  const payments = form.payerTexts ? summarizeShares('EXACT', form.payerTexts, amount.ok ? amount.value : null, code) : null;
+  // The one payer chosen so far starts with the whole amount.
+  const choosePayer = (v: string) => v === 'SEVERAL'
+    ? patch({ payerTexts: form.payerTexts ?? (form.payerId ? { [form.payerId]: form.amountText } : {}) })
+    : patch({ payerId: v || null, payerTexts: null });
   const chooseSplit = (c: string) => {
     if (c === 'EVERYONE') return patch({ splitIds: null, shareMode: null, shareTexts: {} });
     if (c === 'SOME') return patch({ splitIds: form.splitIds ?? sharing.map((p) => p.participantId), shareMode: null, shareTexts: {} });
@@ -192,11 +199,25 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
           <input maxLength={100} value={form.description} onChange={(e) => patch({ description: e.target.value })} />
         </label>
         <label className="field">{t('Paid by')}
-          <select value={form.payerId ?? ''} onChange={(e) => patch({ payerId: e.target.value || null })}>
+          <select value={form.payerTexts ? 'SEVERAL' : form.payerId ?? ''} onChange={(e) => choosePayer(e.target.value)}>
             <option value="">{t('Choose…')}</option>
-            {snap.participants.filter((p) => p.isActive && !p.leftDate).map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}</option>)}
+            {sharing.map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}</option>)}
+            {severalPayers && <option value="SEVERAL">{t('Several people')}</option>}
           </select>
         </label>
+        {form.payerTexts && (
+          <fieldset className="stack">
+            <legend>{t('Type what each person paid, in {0}. Leave anyone out with 0.', [code])}</legend>
+            {sharing.map((p) => (
+              <label key={p.participantId} className="field">{t('{0} paid ({1})', [p.displayName, code])}
+                <input inputMode="decimal" placeholder="0" value={form.payerTexts![p.participantId] ?? ''}
+                  onChange={(e) => patch({ payerTexts: { ...form.payerTexts, [p.participantId]: e.target.value } })} />
+              </label>
+            ))}
+            {payments && payments.remaining !== null && <p aria-live="polite">{payerRemainderText(payments.remaining, code)}</p>}
+            {payments && payments.bad.length > 0 && <p aria-live="polite">{t('Check the amount {0} paid.', [listNames(payments.bad.map((id) => sharing.find((p) => p.participantId === id)?.displayName ?? ''))])}</p>}
+          </fieldset>
+        )}
         <label className="field">{t('Date')}
           <input type="date" value={form.expenseDate} onChange={(e) => patch({ expenseDate: e.target.value })} />
         </label>

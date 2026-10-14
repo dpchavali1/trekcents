@@ -79,10 +79,6 @@ export function isSupportedShape(e: object): boolean {
   return EQUAL_MODES.has(mode) ? absent(doc.splitShares) : SHARE_MODES.has(mode) && Array.isArray(doc.splitShares);
 }
 
-// The phone and web forms keep one payer only, so they must not open an expense several people paid: saving would
-// drop the others. The phone edits every supported shape; remove when the web dialog edits payerContributions (E4d).
-export const isEditableShape = (e: object) => isSupportedShape(e) && absent((e as Record<string, unknown>).payerContributions);
-
 export function assertSupportedShape(e: { expenseId: string }): void {
   if (!isSupportedShape(e)) throw new AllocationFailure({ code: 'UNSUPPORTED_SHAPE', expenseId: e.expenseId });
 }

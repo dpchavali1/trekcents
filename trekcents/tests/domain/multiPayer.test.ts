@@ -1,6 +1,6 @@
 // Steps E4a/E4b: balances, history and approvals read payerContributions (docs/HIGH_VALUE_FEATURES_PHASE0.md F4).
 import {
-  AllocationFailure, isEditableShape, isSupportedShape, paidAmounts, participationBoundary, payerError, payerIds, type Expense, type PayerContribution,
+  AllocationFailure, isSupportedShape, paidAmounts, participationBoundary, payerError, payerIds, type Expense, type PayerContribution,
 } from '../../src/domain/allocate';
 import { SETTLEMENT_CATEGORY } from '../../src/domain/categories';
 import { diffExpense } from '../../src/domain/history';
@@ -95,11 +95,8 @@ describe('date rules', () => {
 });
 
 describe('editing', () => {
-  test('balances read several payers, but the one-payer forms may not open them', () => {
-    const e = paid(1000, [c('a', 600), c('b', 400)]);
-    expect(isSupportedShape(e)).toBe(true);
-    expect(isEditableShape(e)).toBe(false);
-    expect(isEditableShape(expense(day(1), 100, 'a'))).toBe(true);
+  test('an expense several people paid is a supported shape, so both forms open it', () => {
+    expect(isSupportedShape(paid(1000, [c('a', 600), c('b', 400)]))).toBe(true);
   });
 });
 

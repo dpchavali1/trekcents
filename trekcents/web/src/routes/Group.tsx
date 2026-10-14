@@ -2,7 +2,7 @@ import type { ExpenseDoc, Role } from '../../../src/domain/schema';
 import { SessionUnavailable } from '../auth/Unavailable';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router';
-import { isEditableShape, isSupportedShape } from '../../../src/domain/allocate';
+import { isSupportedShape, payerIds } from '../../../src/domain/allocate';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from '../../../src/domain/categories';
 import { todayIn } from '../../../src/domain/dates';
 import { namedInSplit, type DatePeriod, type RowFlag } from '../../../src/domain/expenseFilter';
@@ -342,11 +342,10 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 const title = payment ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : e.description;
                 return (
                 <li key={e.expenseId} className="vrow" style={{ top: (range.start + i) * ROW_HEIGHT, height: ROW_HEIGHT }}>
-                  <span><strong>{title}</strong><br /><small>{e.expenseDate} · {names.get(e.payerParticipantId) ?? ''} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span>
+                  <span><strong>{title}</strong><br /><small>{e.expenseDate} · {payerIds(e).map((id) => names.get(id) ?? '').join(', ')} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span>
                   <span>{canWrite && (payment
                     ? <button type="button" className="btn secondary" aria-label={t('Delete payment: {0}', [title])} onClick={() => { setNotice(null); setRepayError(null); setDeletingPayment(e); }}>{t('Delete')}</button>
                     : !isSupportedShape(e) ? <small>{t('Saved by a newer MoniSplit')}</small> // editing here would drop the split it chose
-                    : !isEditableShape(e) ? null // paid by several people: the dialog keeps one payer
                     : <button type="button" className="btn secondary" aria-label={t('Edit {0}', [e.description])} onClick={() => { setNotice(null); setEditing(e); }}>{t('Edit')}</button>)} {money(e.convertedGroupAmountMinor)}{e.originalCurrencyCode !== g.groupCurrencyCode && <><br /><small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small></>}</span>
                 </li>
                 );

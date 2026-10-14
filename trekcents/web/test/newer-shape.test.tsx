@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SessionProvider } from '../src/auth/session';
@@ -53,4 +53,25 @@ it('offers only the equal split for an equal expense while advancedSplits is off
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Hotel' }));
   expect(screen.queryByRole('combobox', { name: 'Split between' })).toBeNull();
   expect(screen.getByLabelText('Everyone sharing on this date')).toBeTruthy();
+});
+
+it('edits an expense several people paid, with each payment', async () => {
+  serve({ ...lunch, expenseId: 'e2', description: 'Hotel', payerParticipantId: 'b',
+    payerContributions: [{ participantId: 'a', amountMinor: 400 }, { participantId: 'b', amountMinor: 600 }] });
+  expect(await screen.findByText(/B, A ·/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Hotel' }));
+  const dialog = within(screen.getByRole('dialog'));
+  expect((dialog.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('SEVERAL');
+  expect((screen.getByLabelText('A paid (INR)') as HTMLInputElement).value).toBe('4.00');
+  expect(screen.getByText('All of it is paid.')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('B paid (INR)'), { target: { value: '5' } });
+  expect(screen.getByText('₹1.00 is still to be paid by someone.')).toBeTruthy();
+  fireEvent.change(dialog.getByLabelText('Paid by'), { target: { value: 'a' } });
+  expect(screen.queryByLabelText('A paid (INR)')).toBeNull();
+});
+
+it('offers several payers only with advancedSplits on', async () => {
+  serve({ ...lunch, expenseId: 'e2', description: 'Hotel' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Hotel' }));
+  expect(screen.queryByRole('option', { name: 'Several people' })).toBeNull();
 });
