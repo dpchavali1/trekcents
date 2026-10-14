@@ -1,6 +1,7 @@
 import { readJson } from './body';
 import { refresh, register } from './auth';
 import { createCategory, setCategoryOverride, updateCategory } from './categories';
+import { createRecurring, updateRecurring } from './recurring';
 import { cleanupExpiredAuth } from './cleanup';
 import { cleanupReceipts, getReceiptUrl, issueReceiptUpload, readReceipt, uploadReceipt } from './receipts';
 import { getChanges, myGroups } from './feed';
@@ -32,6 +33,7 @@ export const CALLS: Record<string, Handler> = {
   v2CreateExpense: createExpense, v2UpdateExpense: updateExpense, v2DeleteExpense: deleteExpense, v2RestoreExpense: restoreExpense, v2GetHistory: getHistory,
   v2IssueReceiptUpload: issueReceiptUpload, v2GetReceiptUrl: getReceiptUrl,
   v2CreateCategory: createCategory, v2UpdateCategory: updateCategory, v2SetCategoryOverride: setCategoryOverride,
+  v2CreateRecurring: createRecurring, v2UpdateRecurring: updateRecurring,
   v2CreateWebLinkCode: createWebLinkCode, v2RecoverAccount: recoverAccount,
   v2RegisterPushToken: registerPushToken, v2UnregisterPushToken: unregisterPushToken,
   v2PreviewMembership: previewMembership, v2LeaveGroup: leaveGroup, v2RemoveMember: revokeAccess, v2ProposeResolution: proposeResolution,

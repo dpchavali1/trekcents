@@ -19,6 +19,8 @@ const TABLES: Record<string, { sql: string; key: (r: any) => string; doc: (r: an
     key: (r) => r.category_id, doc: (r) => JSON.parse(r.doc_json) },
   categoryOverride: { sql: 'SELECT override_id, doc_json FROM category_overrides WHERE group_id = ? AND override_id IN (SELECT value FROM json_each(?))',
     key: (r) => r.override_id, doc: (r) => JSON.parse(r.doc_json) },
+  recurring: { sql: 'SELECT recurring_id, doc_json FROM recurring WHERE group_id = ? AND recurring_id IN (SELECT value FROM json_each(?))',
+    key: (r) => r.recurring_id, doc: (r) => JSON.parse(r.doc_json) },
   receipt: { sql: 'SELECT receipt_id, doc_json FROM receipts WHERE group_id = ? AND receipt_id IN (SELECT value FROM json_each(?))',
     key: (r) => r.receipt_id, doc: (r) => JSON.parse(r.doc_json) },
   request: { sql: `SELECT r.request_id, r.kind, r.subject_id, r.status, r.resolved_at, r.requested_by,

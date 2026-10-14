@@ -3,6 +3,7 @@
 // Timestamps are typed loosely here; adapters convert Firestore Timestamps.
 import type { Expense, Participant } from './allocate';
 import type { LocalDate } from './dates';
+import type { RecurringFields } from './recurringCommands';
 
 export const SCHEMA_VERSION = 2 as const;
 // Top-level collection for V2 groups; legacy V1 data stays in `groups`.
@@ -94,6 +95,12 @@ export interface CategoryDoc extends Revisioned {
   createdByUid: string;
 }
 
+// A recurring-expense template (roadmap G). Its occurrences are ordinary expenses; see recurringCommands.ts.
+export interface RecurringDoc extends RecurringFields, Revisioned {
+  archivedAt?: Ts;
+  createdByUid: string;
+}
+
 // Trip-scoped "this phrase means that category" mapping (spec 4.3).
 export interface CategoryOverrideDoc extends Revisioned {
   cleared?: boolean; // tombstone keeps revision for safe concurrent clearing
@@ -149,6 +156,9 @@ export type AuditType =
   | 'CATEGORY_RENAMED'
   | 'CATEGORY_ARCHIVED'
   | 'CATEGORY_OVERRIDE_CHANGED'
+  | 'RECURRING_CREATED'
+  | 'RECURRING_CHANGED'
+  | 'RECURRING_ARCHIVED'
   | 'GROUP_CREATED'
   | 'PARTICIPANT_ADDED'
   | 'PARTICIPANT_RENAMED'

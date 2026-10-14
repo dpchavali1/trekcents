@@ -12,7 +12,7 @@
     adding the same occurrence collide only on the expense (the Worker answers CONFLICT "Expense exists").
   - **Skip** moves `doneThrough` to that date (a revisioned template update).
   - **Stop** sets `endDate`; **Remove** archives the template.
-- Gate: client flag `recurring`, plus Worker `FEATURES_ON` naming `recurring` (as with `advancedSplits`). Old clients
+- Gate: client flag `recurringExpenses`, plus Worker `FEATURES_ON` naming `recurringExpenses` (as with `advancedSplits`). Old clients
   ignore the unknown feed type (phone poller, web store).
 - No notifications in V1; a "due" banner on the group screen.
 
