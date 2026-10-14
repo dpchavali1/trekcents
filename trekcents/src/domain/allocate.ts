@@ -218,7 +218,7 @@ export function changedAllocations(
 
 // Integer group-currency minor units by largest remainder: each person gets floor(amount × weight / total), then the
 // leftover units go one each to the largest fractional parts, ties to the lowest ID. The parts always sum to amount.
-function largestRemainder(amountMinor: number, weights: ReadonlyMap<string, bigint>): Map<string, number> {
+export function largestRemainder(amountMinor: number, weights: ReadonlyMap<string, bigint>): Map<string, number> {
   const amount = BigInt(amountMinor);
   const total = [...weights.values()].reduce((a, b) => a + b, 0n);
   const rows = [...weights].map(([id, w], i) => ({ id, i, share: (amount * w) / total, rest: (amount * w) % total }));
