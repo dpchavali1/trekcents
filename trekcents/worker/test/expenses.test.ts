@@ -177,3 +177,18 @@ describe('repayments', () => {
     expect(bad.code).toBe('INVALID_ARGUMENT');
   });
 });
+
+describe('Splitwise-style sw_ expense ids', () => {
+  const swId = 'sw_' + 'a1b2c3d4e5f60718';
+  it('are accepted, replay on the same operation, and a re-import under a new operation is a CONFLICT with one stored row', async () => {
+    const { alice, g } = await trip();
+    const body = { operationId: op(), groupId: g, expense: exp(swId, { description: 'Dinner' }) };
+    const a = await call(alice, 'v2CreateExpense', body);
+    expect(a.status).toBe(200);
+    expect(a.data.doc.expenseId).toBe(swId);
+    expect((await call(alice, 'v2CreateExpense', body)).data).toEqual(a.data); // retry of the same import click
+    const again = await call(alice, 'v2CreateExpense', { ...body, operationId: op() }); // importing the same CSV again
+    expect(again.code).toBe('CONFLICT');
+    expect(await rows('SELECT 1 FROM expenses WHERE group_id = ?', g)).toHaveLength(1);
+  });
+});

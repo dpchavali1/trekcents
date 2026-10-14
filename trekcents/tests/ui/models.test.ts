@@ -123,3 +123,9 @@ describe('New group form', () => {
     expect(card).toMatchObject({ name: 'Goa', role: 'owner', peopleCount: 1 });
   });
 });
+
+test('reminderMessage names the debtor, the creditor, the amount and the group, and sends nothing itself', () => {
+  const { reminderMessage } = require('../../src/features/dashboard/dashboardModel');
+  const row = { fromId: 'b', toId: 'a', from: 'Balu', to: 'Asha', amountMinor: 500 };
+  expect(reminderMessage(row, '₹5.00', 'Goa trip')).toBe("Hi Balu, MoniSplit shows you owe Asha ₹5.00 for “Goa trip”. Once it's paid, it can be marked as paid in the app.");
+});
