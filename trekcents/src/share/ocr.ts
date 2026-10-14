@@ -4,9 +4,9 @@
 import { MAX_SHARED_TEXT } from './parser';
 
 /**
- * One visual line with its position. Coordinates are fractions (0..1) of the image with a TOP-LEFT
- * origin: `top` grows downward, so `top + height` is the line's bottom edge. Lines are ordered top to
- * bottom, then left to right. Only iOS (Apple Vision) provides this today.
+ * One visual line with its position in a consistent image coordinate system with a TOP-LEFT origin.
+ * iOS Vision returns normalized fractions; Android ML Kit returns pixels. Consumers must use relative
+ * geometry only (for example vertical overlap / left-to-right ordering), never compare coordinates across images.
  */
 export interface RecognizedLine {
   text: string;
@@ -20,8 +20,8 @@ export interface TextRecognizer {
   /** Recognized text lines in reading order. `imageUri` must be the sanitized, app-owned copy. */
   recognizeLines(imageUri: string): Promise<string[]>;
   /**
-   * OPTIONAL extra: the same lines (same order and text as `recognizeLines`) with positions. Absent on
-   * Android. Callers must feature-check; `recognizeImageText` does not use it.
+   * OPTIONAL extra: the same lines with positions. Callers must feature-check; `recognizeImageText`
+   * uses it only when a row-merging callback is supplied.
    */
   recognizeLayout?(imageUri: string): Promise<RecognizedLine[]>;
 }

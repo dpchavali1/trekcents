@@ -1,7 +1,7 @@
 import '../ui/testApp'; // installs the AsyncStorage mock
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { merchantKey, normalizeMerchant } from '../../src/share/merchants';
-import { clearShareState, MERCHANT_PRESELECT_AT, readMerchantGroup, writeMerchantGroup } from '../../src/share/state';
+import { clearShareState, MERCHANT_CATEGORY_PRESELECT_AT, MERCHANT_PRESELECT_AT, readMerchantCategory, readMerchantGroup, writeMerchantCategory, writeMerchantGroup } from '../../src/share/state';
 
 beforeEach(() => AsyncStorage.clear());
 
@@ -15,11 +15,28 @@ describe('merchant -> group memory', () => {
     expect(await readMerchantGroup('u1', key)).toEqual({ groupId: 'g2', count: 1 });
     expect(MERCHANT_PRESELECT_AT).toBeGreaterThan(1);
   });
+  test('remembers an accepted category only after the merchant already has group memory', async () => {
+    const key = 'uber';
+    await writeMerchantCategory('u1', key, 'transport', 1);
+    expect(await readMerchantCategory('u1', key)).toBeNull();
+    await writeMerchantGroup('u1', key, 'g1', 2);
+    await writeMerchantCategory('u1', key, 'transport', 3);
+    await writeMerchantCategory('u1', key, 'transport', 4);
+    expect(await readMerchantCategory('u1', key)).toEqual({ categoryId: 'transport', count: 2 });
+    await writeMerchantCategory('u1', key, 'food', 5);
+    expect(await readMerchantCategory('u1', key)).toEqual({ categoryId: 'food', count: 1 });
+    expect(MERCHANT_CATEGORY_PRESELECT_AT).toBeGreaterThan(1);
+    expect(await readMerchantGroup('u1', key)).toEqual({ groupId: 'g1', count: 1 });
+  });
+
   test('is per account and cleared with the share state', async () => {
     await writeMerchantGroup('u1', 'uber', 'g1');
+    await writeMerchantCategory('u1', 'uber', 'transport');
     expect(await readMerchantGroup('u2', 'uber')).toBeNull();
+    expect(await readMerchantCategory('u2', 'uber')).toBeNull();
     await clearShareState();
     expect(await readMerchantGroup('u1', 'uber')).toBeNull();
+    expect(await readMerchantCategory('u1', 'uber')).toBeNull();
   });
   test('keeps only the most recent 50 merchants and never stores anything but keys and ids', async () => {
     for (let i = 0; i < 60; i++) await writeMerchantGroup('u1', `m${i}`, 'g1', i);

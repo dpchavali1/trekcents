@@ -6,7 +6,7 @@
 // keeps table numbers, dates, phone numbers and IDs out. Lines after the total (payment, change) are ignored.
 import { currencyExponent } from '../domain/currencies';
 import { parseAmountToMinor } from '../domain/money';
-import type { RecognizedLine } from './ocr';
+import { mergeLayoutRows } from './rows';
 import { receiptMerchantLine, totalLine } from './receipt';
 
 export const MAX_RECEIPT_ITEMS = 100;
@@ -120,17 +120,4 @@ export function parseReceiptItems(lines: readonly string[], currencyCode: string
   };
 }
 
-// iOS layout (Apple Vision) can return a name and its price as separate lines; join the pieces that sit on one
-// visual row (vertical centres within half a line height), left to right. Android has no layout and needs nothing.
-export function mergeLayoutRows(layout: readonly RecognizedLine[]): string[] {
-  const rows: { centre: number; height: number; parts: RecognizedLine[] }[] = [];
-  for (const l of layout) {
-    const centre = l.top + l.height / 2;
-    const row = rows.find((r) => Math.abs(r.centre - centre) < Math.max(r.height, l.height) / 2);
-    if (row) row.parts.push(l);
-    else rows.push({ centre, height: l.height, parts: [l] });
-  }
-  return rows
-    .sort((a, b) => a.centre - b.centre)
-    .map((r) => r.parts.sort((a, b) => a.left - b.left).map((p) => p.text.trim()).join('  '));
-}
+export { mergeLayoutRows } from './rows';

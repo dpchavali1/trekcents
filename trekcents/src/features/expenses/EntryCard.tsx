@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Notice } from '../../components/ui';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
-import { newExpenseDraftIds, type ExpenseView, type LocalReceipt } from '../../data/repo';
+import { newExpenseDraftIds, type ExpenseInput, type ExpenseView, type LocalReceipt } from '../../data/repo';
 import { reportDiagnostic } from '../../data/diagnostics';
 import { CategoryPicker } from '../categories/CategoryPicker';
 import { CategorySuggestion } from '../categories/CategorySuggestion';
@@ -55,7 +55,7 @@ export function EntryCard({
   initialReceipt?: LocalReceipt | null;
   title?: string;
   notice?: string;
-  onSaved?: () => void;
+  onSaved?: (expense: ExpenseInput) => void;
   onReceiptDiscarded?: (receipt: LocalReceipt) => void;
   /** One-tap review: save once on open through the normal validation. If anything is wrong the form just stays open with the errors. */
   autoSubmit?: boolean;
@@ -158,7 +158,7 @@ export function EntryCard({
       setState(next);
       app.changed();
       app.sync();
-      onSaved?.();
+      onSaved?.(expense);
     } catch (e) {
       setSaveError(rememberMessage("Couldn't save on this phone: {0}. Nothing was added.", [errorMessage((e as Error).message)]));
     } finally {

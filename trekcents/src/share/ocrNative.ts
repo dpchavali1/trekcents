@@ -31,13 +31,26 @@ function iosRecognizer(): TextRecognizer | null {
 }
 
 function androidRecognizer(): TextRecognizer {
+  const read = async (imageUri: string) => {
+    // Loaded lazily so the native module is only touched when an image is actually shared.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { recognizeText } = require('@infinitered/react-native-mlkit-text-recognition') as typeof import('@infinitered/react-native-mlkit-text-recognition');
+    return recognizeText(imageUri);
+  };
   return {
     async recognizeLines(imageUri) {
-      // Loaded lazily so the native module is only touched when an image is actually shared.
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { recognizeText } = require('@infinitered/react-native-mlkit-text-recognition') as typeof import('@infinitered/react-native-mlkit-text-recognition');
-      const result = await recognizeText(imageUri);
+      const result = await read(imageUri);
       return result.blocks.flatMap((b) => b.lines.map((l) => l.text));
+    },
+    async recognizeLayout(imageUri) {
+      const result = await read(imageUri);
+      return result.blocks.flatMap((b) => b.lines.map((l) => ({
+        text: l.text,
+        left: l.frame.left,
+        top: l.frame.top,
+        width: Math.max(0, l.frame.right - l.frame.left),
+        height: Math.max(0, l.frame.bottom - l.frame.top),
+      })));
     },
   };
 }

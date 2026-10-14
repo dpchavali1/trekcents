@@ -23,8 +23,8 @@ async function command<T = any>(page: Page, name: string, body: object): Promise
 
 const addExpense = async (page: Page, amount: string, description: string) => {
   await page.getByRole('button', { name: 'Add expense' }).click();
-  await page.getByLabel('Amount').fill(amount);
-  await page.getByLabel('Description').fill(description);
+  await page.getByRole('textbox', { name: 'Amount', exact: true }).fill(amount);
+  await page.getByRole('textbox', { name: 'Description', exact: true }).fill(description);
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 };
@@ -66,34 +66,34 @@ test('two people, one group: join, edit, conflict, revoke', async ({ browser }) 
   // 4-5. A adds an expense; B sees it.
   await addExpense(a, '250', 'Dinner');
   await b.goto(`/groups/${encodeURIComponent(groupId)}`);
-  await expect(b.getByText('Dinner')).toBeVisible();
+  await expect(b.getByText('Dinner', { exact: true })).toBeVisible();
 
   // 6-7. B edits it; A sees the update.
   await b.getByRole('button', { name: 'Edit Dinner' }).click();
-  await b.getByLabel('Description').fill('Dinner at the beach');
+  await b.getByRole('textbox', { name: 'Description', exact: true }).fill('Dinner at the beach');
   await b.getByRole('button', { name: 'Save' }).click();
   await expect(b.getByText('Saved', { exact: true })).toBeVisible();
   await a.reload();
-  await expect(a.getByText('Dinner at the beach')).toBeVisible();
+  await expect(a.getByText('Dinner at the beach', { exact: true })).toBeVisible();
 
   // 8-9. Both open the same expense; A saves first, so B's save is a conflict.
   await a.getByRole('button', { name: 'Edit Dinner at the beach' }).click();
   await b.reload();
   await b.getByRole('button', { name: 'Edit Dinner at the beach' }).click();
-  await a.getByLabel('Description').fill('Beach dinner (A)');
+  await a.getByRole('textbox', { name: 'Description', exact: true }).fill('Beach dinner (A)');
   await a.getByRole('button', { name: 'Save' }).click();
   await expect(a.getByText('Saved', { exact: true })).toBeVisible();
-  await b.getByLabel('Description').fill('Beach dinner (B)');
+  await b.getByRole('textbox', { name: 'Description', exact: true }).fill('Beach dinner (B)');
   await b.getByRole('button', { name: 'Save' }).click();
   await expect(b.getByRole('alertdialog')).toContainText('Someone else changed this expense');
   await expect(b.getByRole('alertdialog')).toContainText('Beach dinner (A)');
   await b.getByRole('button', { name: 'Use the latest' }).click();
-  await expect(b.getByText('Beach dinner (A)')).toBeVisible();
+  await expect(b.getByText('Beach dinner (A)', { exact: true })).toBeVisible();
 
   // 10-11. B has a half-filled add form; A revokes B. B can no longer read or write: the server says so and the page offers no controls.
   await b.getByRole('button', { name: 'Add expense' }).click();
-  await b.getByLabel('Amount').fill('99');
-  await b.getByLabel('Description').fill('After revoke');
+  await b.getByRole('textbox', { name: 'Amount', exact: true }).fill('99');
+  await b.getByRole('textbox', { name: 'Description', exact: true }).fill('After revoke');
   const bUid: string = (await b.evaluate(async () => (await (await fetch('/api/v1/auth/session', { credentials: 'same-origin' })).json()).data.uid));
   const revoke = await command(a, 'v2RevokeAccess', { operationId: `rev-${stamp}`, groupId, targetUid: bUid });
   expect(revoke.status).toBe(200);

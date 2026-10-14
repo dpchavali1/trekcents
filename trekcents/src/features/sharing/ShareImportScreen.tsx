@@ -25,8 +25,20 @@ import { nativeTextRecognizer } from '../../share/ocrNative';
 import { candidateFromImage, parseSharedText, type SharedExpenseCandidate } from '../../share/parser';
 import { isExpired } from '../../share/retention';
 import { MAX_SHARED_IMAGE_BYTES, sniffImageMime, validateSharedPayloads, type ShareFailure } from '../../share/sanitize';
-import { clearIncomingShare, clearShareState, MERCHANT_PRESELECT_AT, readMerchantGroup, readRecentGroup, writeMerchantGroup, writeRecentGroup } from '../../share/state';
+import {
+  clearIncomingShare,
+  clearShareState,
+  MERCHANT_CATEGORY_PRESELECT_AT,
+  MERCHANT_PRESELECT_AT,
+  readMerchantCategory,
+  readMerchantGroup,
+  readRecentGroup,
+  writeMerchantCategory,
+  writeMerchantGroup,
+  writeRecentGroup,
+} from '../../share/state';
 import { segmentTransactions } from '../../share/segment';
+import { mergeLayoutRows } from '../../share/rows';
 import { isEnabled } from '../../config/features';
 import { MultiShareList } from './MultiShareList';
 import { ShareGroupPicker } from './ShareGroupPicker';
@@ -48,7 +60,7 @@ const failureCopy = (failure: ShareFailure) =>
 function readSharedInput(payloads: Sharing.SharePayload[], candidateId: string, now: number): SharedInput {
   const v = validateSharedPayloads(payloads, [Paths.cache.uri, Paths.document.uri]);
   if (!v.ok) return { kind: 'unsupported', failure: v.failure };
-  if (v.kind === 'text') return { kind: 'text', candidate: parseSharedText(v.text, candidateId, now), list: segmentTransactions(v.text, candidateId, now) };
+  if (v.kind === 'text') return { kind: 'text', candidate: parseSharedText(v.text, candidateId, now), list: isEnabled('multiTransactionScreenshot') ? segmentTransactions(v.text, candidateId, now) : null };
   return { kind: 'image', candidate: candidateFromImage(candidateId, now), uri: v.uri };
 }
 
@@ -113,6 +125,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const [skipPrompt, setSkipPrompt] = useState(false);
   const [altChoice, setAltChoice] = useState<AmountChoice | null>(null);
   const [merchantGroup, setMerchantGroup] = useState<{ groupId: string; count: number } | null>(null);
+  const [merchantCategory, setMerchantCategory] = useState<{ categoryId: string; count: number } | null>(null);
   const [attach, setAttach] = useState(true);
   const [receipt, setReceipt] = useState<Awaited<ReturnType<typeof prepareReceipt>> | null>(null);
   const [receiptBusy, setReceiptBusy] = useState(false);
@@ -179,8 +192,12 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   useEffect(() => {
     if (!app.uid || !merchantName) return;
     let live = true;
-    void readMerchantGroup(app.uid, merchantKey(merchantName)).then((g) => {
-      if (live) setMerchantGroup(g);
+    const key = merchantKey(merchantName);
+    void Promise.all([readMerchantGroup(app.uid, key), readMerchantCategory(app.uid, key)]).then(([g, category]) => {
+      if (live) {
+        setMerchantGroup(g);
+        setMerchantCategory(category);
+      }
     });
     return () => {
       live = false;
@@ -190,7 +207,12 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const cards = useLive(async (a) => (a.uid ? a.groups.homeCards(a.uid) : Promise.resolve([])), []);
   const writable = useMemo(() => (cards.value ?? []).filter((c) => !c.revoked && c.role !== 'viewer'), [cards.value]);
   const rememberedGroupId =
-    merchantGroup && merchantGroup.count >= MERCHANT_PRESELECT_AT && writable.some((c) => c.groupId === merchantGroup.groupId) ? merchantGroup.groupId : null;
+    isEnabled('merchantMemory') &&
+    merchantGroup &&
+    merchantGroup.count >= MERCHANT_PRESELECT_AT &&
+    writable.some((card) => card.groupId === merchantGroup.groupId)
+      ? merchantGroup.groupId
+      : null;
   const effectiveGroupId = selectedGroupId ?? (writable.length === 1 ? writable[0].groupId : rememberedGroupId);
 
   const selected = useLive(
@@ -275,7 +297,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     const base = input.candidate;
     setOcr({ status: 'reading', candidate: null, list: null, failed: false });
     reportShareEvent('share_ocr_started', { sourceKind: 'IMAGE' });
-    void recognizeImageText(nativeTextRecognizer, receiptUri).then((r) => {
+    void recognizeImageText(nativeTextRecognizer, receiptUri, undefined, isEnabled('multiTransactionScreenshot') ? mergeLayoutRows : undefined).then((r) => {
       if (!mounted.current) return;
       if (!r.ok) {
         if (r.reason === 'EMPTY') reportShareEvent('share_ocr_empty', { sourceKind: 'IMAGE' });
@@ -284,7 +306,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
         return;
       }
       const parsed = parseSharedText(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
-      const found = segmentTransactions(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
+      const found = isEnabled('multiTransactionScreenshot') ? segmentTransactions(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' }) : null;
       const useful = !!found || !!parsed.amountText || !!parsed.descriptionSuggestion || !!parsed.rejectedReason;
       const bucket = confidenceOf(parsed);
       reportShareEvent(useful ? 'share_ocr_success' : 'share_ocr_empty', { sourceKind: 'IMAGE', parserVersion: parsed.parserVersion, confidenceBucket: bucket });
@@ -354,6 +376,14 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
         }
       : null;
 
+  const rememberedCategoryId =
+    isEnabled('merchantMemory') &&
+    merchantCategory &&
+    merchantCategory.count >= MERCHANT_CATEGORY_PRESELECT_AT &&
+    ctx?.categories?.some((category) => category.categoryId === merchantCategory.categoryId)
+      ? merchantCategory.categoryId
+      : null;
+
   const stateFor = (c: SharedExpenseCandidate): Partial<EntryState> | undefined =>
     ctx
       ? {
@@ -361,6 +391,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
           ...(c.currencyCode && c.currencyCode !== ctx.currencyCode ? { paidCurrency: c.currencyCode } : {}),
           ...(c.descriptionSuggestion ? { description: c.descriptionSuggestion } : {}),
           ...(c.transactionDate && isLocalDate(c.transactionDate) ? { expenseDate: c.transactionDate } : {}),
+          ...(c.merchant && rememberedCategoryId ? { chosenCategoryId: rememberedCategoryId } : {}),
         }
       : undefined;
   const initialState = stateFor(cand);
@@ -369,12 +400,15 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const duplicate = found?.match ?? null;
   const dupLevel: DuplicateLevel | null = found?.level ?? null;
 
-  const finishSaved = () => {
+  const finishSaved = (expense: { categoryId: string }) => {
     saved.current = true;
     reportShareEvent('share_added_expense', { sourceKind: cand.sourceKind, parserVersion: cand.parserVersion });
     if (app.uid && effectiveGroupId) {
       void writeRecentGroup(app.uid, effectiveGroupId);
-      if (cand.merchant) void writeMerchantGroup(app.uid, merchantKey(cand.merchant), effectiveGroupId);
+      if (cand.merchant && isEnabled('merchantMemory')) {
+        const key = merchantKey(cand.merchant);
+        void writeMerchantGroup(app.uid, key, effectiveGroupId).then(() => writeMerchantCategory(app.uid!, key, expense.categoryId));
+      }
     }
     clearIncomingShare();
     if (effectiveGroupId) router.replace({ pathname: '/group/[id]', params: { id: effectiveGroupId } });
@@ -430,11 +464,14 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
             initialState={stateFor(item)}
             assumedCurrency={item.currencyAssumed ? item.currencyCode : undefined}
             title={dup ? `${title} · ${dup === 'EXACT' ? tr("Very likely already in this group") : tr("May already be in this group")}` : title}
-            onSaved={() => {
+            onSaved={(expense) => {
               reportShareEvent('share_added_expense', { sourceKind: item.sourceKind, parserVersion: item.parserVersion });
               if (app.uid && effectiveGroupId) {
                 void writeRecentGroup(app.uid, effectiveGroupId);
-                if (item.merchant) void writeMerchantGroup(app.uid, merchantKey(item.merchant), effectiveGroupId);
+                if (item.merchant && isEnabled('merchantMemory')) {
+                  const key = merchantKey(item.merchant);
+                  void writeMerchantGroup(app.uid, key, effectiveGroupId).then(() => writeMerchantCategory(app.uid!, key, expense.categoryId));
+                }
               }
               const next = new Set(added).add(index);
               setAdded(next);
@@ -628,7 +665,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
       {cards.value ? (
         <ShareGroupPicker
           cards={cards.value}
-          recentGroupId={merchantGroup?.groupId ?? recentGroupId}
+          recentGroupId={isEnabled('merchantMemory') ? merchantGroup?.groupId ?? recentGroupId : recentGroupId}
           selectedId={effectiveGroupId}
           onSelect={(id) => {
             setSelectedGroupId(id);
