@@ -92,7 +92,8 @@ describe('expense history', () => {
 describe('linkSelf', () => {
   it('links the caller to one person, moves the claim on relink, and audits it', async () => {
     const { alice, bob, g } = await trip();
-    const r = await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' });
+    expect((await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' })).data.doc).toMatchObject({ pendingParticipantId: 'pB' });
+    const r = await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: bob.uid, approve: true });
     expect(r.data.doc).toMatchObject({ linkedParticipantId: 'pB' });
     expect(await rows('SELECT participant_id, claimed_by_uid FROM participants WHERE group_id = ? ORDER BY participant_id', g))
       .toEqual([{ participant_id: 'pA', claimed_by_uid: alice.uid }, { participant_id: 'pB', claimed_by_uid: bob.uid }]);
@@ -104,16 +105,16 @@ describe('linkSelf', () => {
     expect((await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pA' })).code).toBe('PARTICIPANT_CLAIMED');
     await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: null });
     expect(await rows('SELECT claimed_by_uid FROM participants WHERE group_id = ? AND participant_id = ?', g, 'pB')).toEqual([{ claimed_by_uid: null }]);
-    expect(await rows("SELECT before_json, after_json FROM audit WHERE group_id = ? AND type = 'ACCESS_LINKED' ORDER BY id", g)).toEqual([
-      { before_json: '{"participantId":null}', after_json: '{"participantId":"pB"}' },
-      { before_json: '{"participantId":"pB"}', after_json: '{"participantId":null}' },
+    expect(await rows("SELECT type, before_json, after_json FROM audit WHERE group_id = ? AND type IN ('ACCESS_LINKED', 'CLAIM_APPROVED') ORDER BY id", g)).toEqual([
+      { type: 'CLAIM_APPROVED', before_json: '{"participantId":null}', after_json: '{"participantId":"pB"}' },
+      { type: 'ACCESS_LINKED', before_json: '{"participantId":"pB"}', after_json: '{"participantId":null}' },
     ]);
   });
 
   // Identity isolation item 1: removing access never frees an accounting identity.
   it('refuses a person whose account was removed, and rejects unknown people', async () => {
     const { alice, bob, g } = await trip();
-    await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' });
+    await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: bob.uid, participantId: 'pB' });
     await call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: bob.uid });
     const carol = await user();
     const inv = (await call(alice, 'v2CreateInvite', { groupId: g })).data as { token: string };
@@ -129,7 +130,7 @@ describe('expense push', () => {
     const carol = await user();
     const inv = (await call(alice, 'v2CreateInvite', { groupId: g })).data as { token: string };
     await call(carol, 'v2RedeemInvite', { token: inv.token });
-    await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' });
+    await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: bob.uid, participantId: 'pB' });
     const ta = tok(`a${++n}`), tb = tok(`b${++n}`), tc = tok(`c${++n}`);
     await call(alice, 'v2RegisterPushToken', { token: ta });
     await call(bob, 'v2RegisterPushToken', { token: tb });

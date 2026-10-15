@@ -135,8 +135,9 @@ describe('finding 3: unlinking needs a settled balance', () => {
     expect((await call(alice, 'v2SetLink', { groupId: g, operationId: op(), targetUid: bob.uid, participantId: 'pD' })).code).toBe('BALANCE_NOT_ZERO');
   });
   it('at zero, a mistaken identity can still be corrected', async () => {
-    const { bob, g } = await trip();
+    const { alice, bob, g } = await trip();
     expect((await call(bob, 'v2LinkSelf', { groupId: g, operationId: op(), participantId: 'pD' })).status).toBe(200);
+    expect((await call(alice, 'v2ResolveClaim', { groupId: g, operationId: op(), targetUid: bob.uid, approve: true })).status).toBe(200);
     expect((await call(bob, 'v2LinkSelf', { groupId: g, operationId: op(), participantId: null })).status).toBe(200);
   });
 });

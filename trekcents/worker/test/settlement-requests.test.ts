@@ -27,7 +27,7 @@ async function join(alice: User, g: string, role: 'editor' | 'viewer', link?: st
   const u = await user();
   const inv = await call(alice, 'v2CreateInvite', { groupId: g, role });
   await call(u, 'v2RedeemInvite', { token: inv.data.token });
-  if (link) await call(u, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: link });
+  if (link) await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: u.uid, participantId: link });
   return u;
 }
 // Alice (owner) is pA; Bob (editor) is pB; Cara is a viewer; pC has no account on a phone.

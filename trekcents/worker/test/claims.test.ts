@@ -133,7 +133,7 @@ describe('bound invites', () => {
     const { alice, g } = await trip();
     const inv = await invite(alice, g, { participantId: 'pB' });
     const carol = await join(alice, g);
-    await call(carol, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' });
+    await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: carol.uid, participantId: 'pB' });
     const bob = await user();
     expect((await call(bob, 'v2RedeemInvite', { token: inv.token })).code).toBe('PARTICIPANT_CLAIMED');
     expect((await row('SELECT uses u FROM invites WHERE invite_id = ?', inv.inviteId)).u).toBe(0);
@@ -164,12 +164,6 @@ describe('bound invites', () => {
 });
 
 describe('claim approval', () => {
-  it('off by default: self-claims link immediately', async () => {
-    const { alice, g } = await trip(); const bob = await join(alice, g);
-    await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' });
-    expect(await linked(g, bob)).toEqual({ l: 'pB', p: null });
-  });
-
   it('on: a member claim waits as pending, the owner approves it', async () => {
     const { alice, g } = await trip(); const bob = await join(alice, g);
     expect((await call(alice, 'v2SetClaimApproval', { groupId: g, enabled: true })).data).toEqual({ claimApproval: true });

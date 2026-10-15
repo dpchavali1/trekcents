@@ -125,5 +125,9 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return "You can't do that right now.";
     case 'NO_RECIPIENT':
       return "That person isn't using MoniSplit on their own phone, so there is nobody to notify. Use Remind to share a message instead.";
+    case 'PARTICIPANT_HAS_HISTORY':
+      return 'This person already has expenses or repayments. Add yourself as a new person instead.';
+    case 'CLAIM_APPROVAL_REQUIRED':
+      return 'An owner always approves who people say they are.';
   }
 }

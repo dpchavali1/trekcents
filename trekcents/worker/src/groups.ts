@@ -298,9 +298,10 @@ async function applyLink(db: D1Database, op: Op, requestHash: string, me: Access
   return result;
 }
 
-// "This is me": links the caller's account to one person so history and the cards can name who changed what.
-// Any member may link themselves (viewers too), never someone else. In a group with claim approval on, a non-owner's
-// pick only becomes a pending request until an owner approves it (unlinking is always immediate).
+// "This is me": links the caller's account to one person so history and the cards can name who changed what, never
+// someone else. A non-owner's pick only becomes a pending request until an owner approves it, whatever the group's old
+// claim-approval setting; viewers can't claim at all. The owner links at once, but only to a person with no history.
+// Unlinking is always immediate.
 export async function linkSelf(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<AccessDoc>> {
   const db = env.DB;
   const req = parse(parseLinkSelf, data);
@@ -312,16 +313,27 @@ export async function linkSelf(env: Env, uid: string, data: unknown, now: number
     const begun = await beginOperation<Versioned<AccessDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
     const me = (await accessRow(db, req.groupId, uid))!;
-    const group = await loadGroup(db, req.groupId);
-    if (group.claim_approval === 1 && me.role !== 'owner' && req.participantId !== null && req.participantId !== me.linked_participant_id) {
+    const claiming = req.participantId !== null && req.participantId !== me.linked_participant_id;
+    if (claiming && me.role === 'viewer') throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Viewers can\'t claim a person.');
+    if (claiming && me.role === 'owner') {
+      // Nobody else could approve it, so an owner never takes over a person with a ledger unless it was already theirs.
+      const target = await personRow(db, req.groupId, req.participantId!);
+      if (target && target.last_claimed_by_uid !== uid && (await participantUsed(db, req.groupId, target.participant_id))) {
+        throw commandError('failed-precondition', 'PARTICIPANT_HAS_HISTORY', 'This person already has expenses; add yourself as a new person.');
+      }
+    }
+    if (claiming && me.role !== 'owner') {
       if (me.pending_participant_id === req.participantId) {
         const same = { revision: me.revision, doc: accessDoc(me) };
         await recordOperation(db, op, begun.requestHash, same, now).run();
         return same;
       }
-      const target = await personRow(db, req.groupId, req.participantId);
+      const target = await personRow(db, req.groupId, req.participantId!);
       if (!target) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown participant.');
       assertFree(target, uid);
+      // A claim that moves away from an unsettled person could never be approved; say so now.
+      const balanceMinor = await participantBalance(db, req.groupId, me.linked_participant_id);
+      if (balanceMinor !== 0) throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle the balance first.', { balanceMinor });
       const revision = me.revision + 1;
       const result: Versioned<AccessDoc> = { revision, doc: accessDoc({ ...me, pending_participant_id: req.participantId, revision, updated_at: now, updated_by: uid }) };
       await db.batch([
@@ -349,6 +361,8 @@ export async function setLink(env: Env, uid: string, data: unknown, now: number)
     const owner = await requireAccess(db, uid, req.groupId, OWNER);
     const begun = await beginOperation<Versioned<AccessDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
+    // The owner's own link goes through "this is me", which checks the person has no history.
+    if (req.targetUid === uid) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Use "this is me" for yourself.');
     const member = await accessRow(db, req.groupId, req.targetUid);
     if (!member || member.revoked_at != null) throw commandError('not-found', 'INVALID_ARGUMENT', 'Not a member.');
     return applyLink(db, op, begun.requestHash, member, req.participantId, uid, now, 'ACCESS_LINKED', req.groupId, [accessGuard(db, req.groupId, uid, owner.revision)]);
@@ -390,24 +404,24 @@ export async function listMembers(env: Env, uid: string, data: unknown, _now: nu
   const db = env.DB;
   const req = parse(parseListInvites, data);
   await requireAccess(db, uid, req.groupId, OWNER);
-  const [group, rows] = await Promise.all([
-    loadGroup(db, req.groupId),
-    db.prepare('SELECT * FROM access WHERE group_id = ? AND revoked_at IS NULL ORDER BY joined_at, uid').bind(req.groupId).all<AccessRow>(),
-  ]);
+  const rows = await db.prepare('SELECT * FROM access WHERE group_id = ? AND revoked_at IS NULL ORDER BY joined_at, uid').bind(req.groupId).all<AccessRow>();
   return {
-    claimApproval: group.claim_approval === 1,
+    claimApproval: true, // always on (identity isolation item 2); still reported for older clients
+
     members: rows.results.map((r) => ({
       uid: r.uid, role: r.role, joinedAt: r.joined_at, linkedParticipantId: r.linked_participant_id, pendingParticipantId: r.pending_participant_id,
     })),
   };
 }
 
-// Owner-only. Idempotent by nature (sets a value), so it carries no operationId.
+// Owner-only. Idempotent by nature (sets a value), so it carries no operationId. Approval can only be switched on:
+// an owner can't weaken the claim baseline for everyone, so turning it off is refused and claims ignore the column.
 export async function setClaimApproval(env: Env, uid: string, data: unknown, now: number) {
   const db = env.DB;
   const req = parse(parseSetClaimApproval, data);
   return withRetry(async () => {
     const me = await requireAccess(db, uid, req.groupId, OWNER);
+    if (!req.enabled) throw commandError('failed-precondition', 'CLAIM_APPROVAL_REQUIRED', 'Claim approval is always on.');
     const group = await loadGroup(db, req.groupId);
     if ((group.claim_approval === 1) !== req.enabled) {
       await db.batch([

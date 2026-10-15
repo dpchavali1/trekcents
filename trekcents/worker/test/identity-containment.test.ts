@@ -36,9 +36,9 @@ async function trip() {
   expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: bob.uid, participantId: 'pB' })).status).toBe(200);
   return { alice, g, bob };
 }
-async function join(alice: User, g: string, u?: User) {
+async function join(alice: User, g: string, u?: User, role: 'editor' | 'viewer' = 'editor') {
   u ??= await user();
-  const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
+  const inv = await call(alice, 'v2CreateInvite', { groupId: g, role });
   expect((await call(u, 'v2RedeemInvite', { token: inv.data.token })).status).toBe(200);
   return u;
 }
@@ -90,5 +90,48 @@ describe('1. previously bound participants are never claimable by someone else',
     const dan = await join(alice, g);
     expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: dan.uid, participantId: 'pB' })).status).toBe(200);
     expect(await claimedBy(g, 'pB')).toBe(dan.uid);
+  });
+});
+
+const linked = async (g: string, u: User) => (await one('SELECT linked_participant_id l, pending_participant_id p FROM access WHERE group_id = ? AND uid = ?', g, u.uid));
+
+describe('2. every generic claim needs owner approval; viewers never self-claim; owners self-bind only unused placeholders', () => {
+  it('a generic invite recipient picking someone else\'s placeholder only files a pending claim', async () => {
+    const { alice, g } = await trip();
+    const dan = await join(alice, g);
+    const r = await call(dan, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pC' });
+    expect(r.status).toBe(200);
+    expect(await linked(g, dan)).toEqual({ l: null, p: 'pC' });
+    expect(await claimedBy(g, 'pC')).toBeNull();
+    expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: dan.uid, approve: true })).status).toBe(200);
+    expect(await claimedBy(g, 'pC')).toBe(dan.uid);
+  });
+
+  it('claim approval cannot be switched off, and groups that had it off still require it', async () => {
+    const { alice, g } = await trip();
+    expect((await call(alice, 'v2SetClaimApproval', { groupId: g, enabled: false })).code).toBe('CLAIM_APPROVAL_REQUIRED');
+    await env.DB.prepare('UPDATE groups SET claim_approval = 0 WHERE group_id = ?').bind(g).run();
+    const dan = await join(alice, g);
+    await call(dan, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pC' });
+    expect(await linked(g, dan)).toEqual({ l: null, p: 'pC' });
+    expect((await call(alice, 'v2ListMembers', { groupId: g })).data.claimApproval).toBe(true);
+  });
+
+  it('a viewer cannot claim a person, but can still unlink', async () => {
+    const { alice, g } = await trip();
+    const vic = await join(alice, g, undefined, 'viewer');
+    expect((await call(vic, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pC' })).code).toBe('ROLE_FORBIDDEN');
+    expect(await linked(g, vic)).toEqual({ l: null, p: null });
+    expect((await call(vic, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: null })).status).toBe(200);
+  });
+
+  it('the owner may self-bind an unused placeholder at once, but not one with history', async () => {
+    const { alice, g } = await trip();
+    expect((await call(alice, 'v2CreateExpense', { operationId: op(), groupId: g, expense: exp('e1', { payerParticipantId: 'pC', explicitParticipantIds: ['pC'] }) })).status).toBe(200);
+    expect((await call(alice, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pC' })).code).toBe('PARTICIPANT_HAS_HISTORY');
+    expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: alice.uid, participantId: 'pC' })).code).toBe('INVALID_ARGUMENT');
+    expect(await claimedBy(g, 'pC')).toBeNull();
+    expect((await call(alice, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pD' })).status).toBe(200);
+    expect(await claimedBy(g, 'pD')).toBe(alice.uid);
   });
 });

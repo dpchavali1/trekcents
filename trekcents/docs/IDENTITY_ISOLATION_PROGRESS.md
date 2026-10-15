@@ -8,7 +8,7 @@ Implement the design, phase by phase. Phase 4 (expense consent) is a separate pr
 
 ## Next step
 
-Continue phase 1 at item 2. Checklist: the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
+Continue phase 1 at item 3 (owner assignment becomes a proposal; it also needs client UI, so consider building the pending-claim UI first). Checklist: the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
 
 ## Decisions already made (do not re-ask)
 
@@ -37,7 +37,7 @@ MEMBERSHIP_PROGRESS.md records "placeholders represented by owner" and "sole-own
 
 | Phase | Status |
 | --- | --- |
-| 1. Containment | In progress (item 1 done) |
+| 1. Containment | In progress (items 1–2 done; item 2 needs client UI before deploy) |
 | 2. Accounts and sessions | Not started |
 | 3. Binding and client cutover | Not started |
 | 4. Consent | Awaiting product decision |
@@ -50,4 +50,7 @@ Update this table and add a dated line per completed checklist item as work land
 Proving tests live in `worker/test/identity-containment.test.ts`, one `describe` per checklist item.
 
 - 2026-10-15, item 1: migration `0012_participant_last_claim.sql` adds `participants.last_claimed_by_uid`, kept by triggers on every bind and never cleared by leave/removal; backfilled from current claims, the link audit, and `'legacy-unknown'` for departed members with no audit (group creators). `assertFree` (now synchronous) refuses anyone but that account. `applyLink` clears it only when undoing a link to a participant with no ledger history (`participantUsed` in `approvals.ts`), so mistaken picks stay correctable. `history.test.ts` updated: a revoked member's participant is no longer claimable. Not yet applied to staging.
-  - Follow-up (client): `PeopleSheet.tsx` still shows "This is me" on departed or previously bound participants; the server refuses with `PARTICIPANT_CLAIMED`, which the app shows as a generic error. Backfill is conservative: a participant once mistakenly linked and unlinked before this migration stays bound to that account.
+- 2026-10-15, item 2: `linkSelf` ignores `groups.claim_approval` (migration `0013_claim_approval_always.sql` sets it to 1 everywhere); a non-owner's claim is always pending until an owner approves. Viewers get `ROLE_FORBIDDEN` for claims (unlinking still works). The owner links at once only to a person with no ledger history, or one already theirs; otherwise `PARTICIPANT_HAS_HISTORY`. `setLink` refuses `targetUid` = the owner (`INVALID_ARGUMENT`) so it can't bypass that. `setClaimApproval(false)` returns `CLAIM_APPROVAL_REQUIRED`; `listMembers` always reports `claimApproval: true`. A pending claim away from an unsettled person is refused up front with `BALANCE_NOT_ZERO`. New codes added to `src/domain/commandErrors.ts` and messages in `src/data/session.ts`. Fixtures in claims/history/review-fixes/settlement-requests tests now link via owner `v2SetLink` or approval.
+  - **Deploy blocker (client):** the app never calls `v2ListMembers`/`v2ResolveClaim` and never reads `pendingParticipantId`. With item 2 live, an editor's "This is me" silently stays pending and owners can't approve it. Ship a pending-claim indicator and an owner approve/reject UI before deploying item 2's worker change.
+  - Gap: the owner's "no history" check runs before the write batch, not inside it; an expense added in between can slip through. Revisit with the binding table in phase 3.
+  - Follow-up (client, item 1): `PeopleSheet.tsx` still shows "This is me" on departed or previously bound participants; the server refuses with `PARTICIPANT_CLAIMED`, which the app shows as a generic error. Backfill is conservative: a participant once mistakenly linked and unlinked before this migration stays bound to that account.
