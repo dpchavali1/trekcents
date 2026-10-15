@@ -164,6 +164,16 @@ describe('owner proposals (the member accepts)', () => {
     expect(relevant(server.calls)).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ participantId: null }) }]);
   });
 
+  test('a viewer whose person-specific invite filed a claim sees it waiting and can cancel it', async () => {
+    const server = fakeServer([], undefined, undefined, [member('u1', { role: 'viewer', pendingParticipantId: 'b' })]);
+    const h = await makeApp({ call: server.call, role: 'viewer' });
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    expect(await screen.findByText('Waiting for the owner to confirm you’re B.')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('who-cancel'));
+    expect(relevant(server.calls)).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ participantId: null }) }]);
+  });
+
   test('the owner is not asked to approve their own proposal', async () => {
     const server = fakeServer([], undefined, undefined, [member('u1', { role: 'owner' }), member('u2', { pendingParticipantId: 'b', pendingProposedBy: 'u1' })]);
     const h = await makeApp({ call: server.call });

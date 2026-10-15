@@ -52,7 +52,7 @@ export function prepareCreateGroup({ name, currency, yourName }: NewGroup) {
 export const createGroup = (input: NewGroup) => prepareCreateGroup(input)();
 
 export const previewInvite = (token: string) => call<InvitePreview>('v2PreviewInvite', { token });
-export const redeemInvite = (token: string) => call<{ groupId: string; role: Role; alreadyMember: boolean; participantId?: string }>('v2RedeemInvite', { token });
+export const redeemInvite = (token: string) => call<{ groupId: string; role: Role; alreadyMember: boolean; pendingParticipantId?: string }>('v2RedeemInvite', { token });
 /** `pendingParticipantId` comes back instead of a link when the group's owner must approve claims. */
 export const linkSelf = (groupId: string, participantId: string) => call<{ revision: number; doc: { linkedParticipantId?: string; pendingParticipantId?: string } }>('v2LinkSelf', { operationId: newId(), groupId, participantId });
 

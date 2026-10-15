@@ -197,7 +197,8 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const shared = !sample && app.cloudConfigured && g.createdByUid !== LOCAL_UID;
   const dueCount = d.recurring.reduce((n, v) => n + v.due.length, 0);
   // Viewers can't claim a person, so they aren't asked; anyone is asked about an owner's proposal, which they can decline.
-  const askWho = shared && !detail.revoked && !!app.uid && (!!claims.myProposal || (detail.role !== 'viewer' && !d.whoDismissed
+  // A viewer is never asked, but still sees an owner's proposal and the claim a person's invite filed for them.
+  const askWho = shared && !detail.revoked && !!app.uid && (!!claims.myProposal || !!claims.myPending || (detail.role !== 'viewer' && !d.whoDismissed
     && !detail.participants.some((p) => p.claimedByUid === app.uid)));
   const isOwner = detail.role === 'owner' && !detail.revoked;
 

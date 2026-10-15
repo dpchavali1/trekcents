@@ -106,30 +106,23 @@ describe('v2SetLink (owner proposes / unlinks)', () => {
 });
 
 describe('bound invites', () => {
-  it('links the joiner to the person atomically, forces one use, and previews the name', async () => {
+  it('files the joiner\'s claim on the person atomically, forces one use, and previews the name; the owner\'s approval links', async () => {
     const { alice, g } = await trip();
     const inv = await invite(alice, g, { participantId: 'pB', maxUses: 5 });
     expect((await row('SELECT max_uses m FROM invites WHERE invite_id = ?', inv.inviteId)).m).toBe(1);
     const bob = await user();
     expect((await call(bob, 'v2PreviewInvite', { token: inv.token })).data.participantName).toBe('Bala');
     const r = await call(bob, 'v2RedeemInvite', { token: inv.token });
-    expect(r.data).toEqual({ groupId: g, role: 'editor', alreadyMember: false, participantId: 'pB' });
+    expect(r.data).toEqual({ groupId: g, role: 'editor', alreadyMember: false, pendingParticipantId: 'pB' });
+    expect(await linked(g, bob)).toEqual({ l: null, p: 'pB' });
+    expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: bob.uid, approve: true })).status).toBe(200);
     expect(await claimedBy(g, 'pB')).toBe(bob.uid);
-    expect((await linked(g, bob)).l).toBe('pB');
     // The change feed carries the new claim.
     const feed = await SELF.fetch(`https://api.test/v1/groups/${g}/changes?since=0`, { headers: { Authorization: `Bearer ${alice.token}`, 'CF-Connecting-IP': alice.ip } });
     const items = ((await feed.json()) as any).data.items as any[];
     expect(items.find((i) => i.entityType === 'participant' && i.doc.participantId === 'pB').doc.claimedByUid).toBe(bob.uid);
     // The single use is gone.
     expect((await call(await user(), 'v2RedeemInvite', { token: inv.token })).code).toBe('INVITE_INVALID');
-  });
-
-  it('applies even when approval is on (trusted claim)', async () => {
-    const { alice, g } = await trip();
-    await call(alice, 'v2SetClaimApproval', { groupId: g, enabled: true });
-    const bob = await user();
-    await call(bob, 'v2RedeemInvite', { token: (await invite(alice, g, { participantId: 'pB' })).token });
-    expect(await linked(g, bob)).toEqual({ l: 'pB', p: null });
   });
 
   it('only owners may bind; unknown, inactive or taken people are refused at creation', async () => {
@@ -169,6 +162,7 @@ describe('bound invites', () => {
     const unbound = await user();
     const t = await invite(alice, g);
     expect((await call(unbound, 'v2RedeemInvite', { token: t.token })).data).toEqual({ groupId: g, role: 'editor', alreadyMember: false });
+    expect(await linked(g, unbound)).toEqual({ l: null, p: null });
     expect((await call(unbound, 'v2PreviewInvite', { token: t.token })).data.participantName).toBeUndefined();
   });
 });

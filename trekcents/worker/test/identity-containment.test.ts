@@ -225,3 +225,76 @@ describe('3. owner assignment is a proposal the recipient accepts', () => {
     ]);
   });
 });
+
+describe('4. participant-bound invites are pinned to one recipient and accepted only by POST', () => {
+  const bound = async (alice: User, g: string, extra: object = {}) =>
+    (await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor', participantId: 'pC', ...extra })).data as { inviteId: string; token: string };
+  const pending = async (g: string, u: User) =>
+    (await one('SELECT linked_participant_id l, pending_participant_id p, pending_proposed_by b FROM access WHERE group_id = ? AND uid = ?', g, u.uid));
+
+  it('a bound invite opened by a different account binds no one: that account waits for the owner, and nobody else can use it', async () => {
+    const { alice, g } = await trip();
+    const inv = await bound(alice, g);
+    const mallory = await user(); // the link was forwarded
+    expect((await call(mallory, 'v2RedeemInvite', { token: inv.token })).data).toEqual({ groupId: g, role: 'editor', alreadyMember: false, pendingParticipantId: 'pC' });
+    expect(await claimedBy(g, 'pC')).toBeNull();
+    expect(await pending(g, mallory)).toEqual({ l: null, p: 'pC', b: null });
+    // Pinned to Mallory now: the real Chitra can't use it either.
+    expect((await call(await user(), 'v2RedeemInvite', { token: inv.token })).code).toBe('INVITE_INVALID');
+    // The owner sees which account asked and rejects it; the person stays unbound.
+    expect((await call(alice, 'v2ListMembers', { groupId: g })).data.members).toContainEqual(expect.objectContaining({ uid: mallory.uid, pendingParticipantId: 'pC', pendingProposedBy: null }));
+    expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: mallory.uid, approve: false })).status).toBe(200);
+    expect(await claimedBy(g, 'pC')).toBeNull();
+    expect(await pending(g, mallory)).toEqual({ l: null, p: null, b: null });
+  });
+
+  it('the owner approving that specific account binds it', async () => {
+    const { alice, g } = await trip();
+    const chitra = await user();
+    await call(chitra, 'v2RedeemInvite', { token: (await bound(alice, g)).token });
+    expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: chitra.uid, approve: true })).status).toBe(200);
+    expect(await claimedBy(g, 'pC')).toBe(chitra.uid);
+    const audits = (await env.DB.prepare("SELECT type, actor_uid a FROM audit WHERE group_id = ? AND subject_id = ? AND type IN ('ACCESS_GRANTED', 'CLAIM_REQUESTED', 'CLAIM_APPROVED') ORDER BY rowid").bind(g, chitra.uid).all<any>()).results;
+    expect(audits).toEqual([{ type: 'ACCESS_GRANTED', a: chitra.uid }, { type: 'CLAIM_REQUESTED', a: chitra.uid }, { type: 'CLAIM_APPROVED', a: alice.uid }]);
+  });
+
+  it('a viewer invited for a person also waits, and the owner can approve them', async () => {
+    const { alice, g } = await trip();
+    const vic = await user();
+    await call(vic, 'v2RedeemInvite', { token: (await bound(alice, g, { role: 'viewer' })).token });
+    expect(await pending(g, vic)).toEqual({ l: null, p: 'pC', b: null });
+    expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: vic.uid, approve: true })).status).toBe(200);
+    expect(await claimedBy(g, 'pC')).toBe(vic.uid);
+  });
+
+  it('an email scanner fetching the link, or a GET to the command, consumes nothing', async () => {
+    const { alice, g } = await trip();
+    const inv = await bound(alice, g);
+    const page = await SELF.fetch(`https://api.test/join/${inv.token}`);
+    expect(page.status).toBe(200);
+    await page.text();
+    const get = await SELF.fetch(`https://api.test/v1/call/v2RedeemInvite?token=${inv.token}`);
+    expect(get.status).toBeGreaterThanOrEqual(400);
+    await get.text();
+    expect((await call(await user(), 'v2PreviewInvite', { token: inv.token })).data.participantName).toBe('Chitra');
+    expect((await one('SELECT uses u FROM invites WHERE invite_id = ?', inv.inviteId)).u).toBe(0);
+    expect((await one('SELECT COUNT(*) c FROM access WHERE group_id = ?', g)).c).toBe(2);
+  });
+
+  it('lasts at most 7 days', async () => {
+    const { alice, g } = await trip();
+    expect((await call(alice, 'v2CreateInvite', { groupId: g, participantId: 'pC', ttlHours: 7 * 24 + 1 })).code).toBe('INVALID_ARGUMENT');
+    const inv = await call(alice, 'v2CreateInvite', { groupId: g, participantId: 'pC' });
+    expect(inv.data.expiresAt - Date.now()).toBeLessThanOrEqual(7 * 24 * 3600_000);
+  });
+
+  it('dies when its inviter is no longer an owner', async () => {
+    const { alice, g, bob } = await trip();
+    await env.DB.prepare("UPDATE access SET role = 'owner', revision = revision + 1 WHERE group_id = ? AND uid = ?").bind(g, bob.uid).run();
+    const inv = (await call(bob, 'v2CreateInvite', { groupId: g, participantId: 'pC' })).data;
+    await env.DB.prepare("UPDATE access SET role = 'editor', revision = revision + 1 WHERE group_id = ? AND uid = ?").bind(g, bob.uid).run();
+    const u = await user();
+    expect((await call(u, 'v2RedeemInvite', { token: inv.token })).code).toBe('INVITE_INVALID');
+    expect(await one('SELECT 1 x FROM access WHERE group_id = ? AND uid = ?', g, u.uid)).toBeNull();
+  });
+});
