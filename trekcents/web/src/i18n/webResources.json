@@ -1366,5 +1366,17 @@
   "{0} repeat an earlier identical row and are imported as separate purchases": {
     "hi": "{0} पहले की समान पंक्ति दोहराती हैं और अलग खरीद के रूप में आयात होंगी",
     "te": "{0} మునుపటి ఒకేరకమైన వరుసను పునరావృతం చేస్తాయి మరియు వేర్వేరు కొనుగోళ్లుగా దిగుమతి అవుతాయి"
+  },
+  "Steps for each are on the Help page.": {
+    "hi": "हर एक के चरण सहायता पेज पर हैं।",
+    "te": "ప్రతిదాని దశలు సహాయం పేజీలో ఉన్నాయి."
+  },
+  "Why MoniSplit": {
+    "hi": "MoniSplit क्यों",
+    "te": "MoniSplit ఎందుకు"
+  },
+  "Open Help": {
+    "hi": "सहायता खोलें",
+    "te": "సహాయం తెరవండి"
   }
 }

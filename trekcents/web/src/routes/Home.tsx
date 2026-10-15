@@ -7,6 +7,8 @@ import { DeleteAccount } from './DeleteAccount';
 import { recalledVotes } from '../groups/membership';
 import { prepareCreateGroup, loadGroups, type GroupSummary } from '../groups/api';
 import { t, useLanguage } from '../i18n';
+import { Highlights } from './Highlights';
+import { WhatsNew } from '../components/WhatsNew';
 
 const POLL_MS = 30_000;
 const CURRENCIES = [...PINNED_CURRENCIES, ...allCurrencyCodes().filter((c) => !(PINNED_CURRENCIES as readonly string[]).includes(c))];
@@ -102,6 +104,7 @@ function HomeView() {
   if (state.status === 'unavailable') return <SessionUnavailable />;
   if (state.status === 'out') {
     return (
+      <>
       <div className="welcome-layout">
         <section className="welcome-hero stack">
           <span className="eyebrow">{t('Shared expenses, made simple')}</span>
@@ -118,6 +121,8 @@ function HomeView() {
           </ol>
         </section>
       </div>
+      <Highlights />
+      </>
     );
   }
 
@@ -129,6 +134,7 @@ function HomeView() {
   return (
     <div className={`home-layout full${groups?.length === 0 ? ' is-empty' : ''}`}>
       <div className="home-main stack full">
+        <WhatsNew />
         <div className="page-heading stack">
           <span className="eyebrow">{t('Your space')}</span>
           <h1>{t('Your groups')}</h1>

@@ -18,6 +18,7 @@ import { GroupCard } from './GroupCard';
 import { JoinSheet } from './JoinSheet';
 import { SettingsSheet } from '../settings/SettingsSheet';
 import { RemoveFromPhone } from './RemoveFromPhone';
+import { WhatsNewCard } from '../app/WhatsNewCard';
 
 type Open = { kind: 'none' } | { kind: 'create' } | { kind: 'join'; text?: string } | { kind: 'options'; card: HomeGroupCard } | { kind: 'remove'; card: HomeGroupCard } | { kind: 'settings' };
 
@@ -72,6 +73,8 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           </View>
           <IconButton icon="settings" accessibilityLabel={tr("Settings")} onPress={() => setOpen({ kind: 'settings' })} testID="settings" />
         </View>
+
+        <WhatsNewCard />
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           <Button title={tr("New group")} icon="plus" size="sm" onPress={() => setOpen({ kind: 'create' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="new-group" />
