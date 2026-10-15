@@ -228,3 +228,11 @@ Recommended:
 7. `settlementRequests` (apply migration 0011 first, then add to Worker `FEATURES_ON`, then ship the client flag)
 
 Enable one cohort/feature at a time and keep the Worker kill switch available.
+
+## Help and highlights (branch `feature/help-and-highlights`)
+
+- Help (`src/help/content.ts`, shared by phone and web) has new topics "Splitting in detail" and "Find, repeat and remind", a "What makes MoniSplit different?" entry, and a corrected multi-screenshot entry (cap 20). Each entry can list `needs` rollout flags; `helpFor` hides it unless every flag is on, so production never documents hidden features.
+- `src/help/highlights.ts` holds the benefit tiles and the "What's new" items (same flag gating). Phone: dismissible card on Home (`WhatsNewCard`, remembered in AsyncStorage under `monisplit.whatsNew.seen.v1`). Web: the same card on signed-in Home (localStorage `trekcents.whatsNew.seen`) and a "Highlights" tile section on the signed-out Home. Bump `WHATS_NEW_ID` to show the card again for a new release.
+- `web/index.html` now has a real title, meta description, favicon and Open Graph text tags. No `og:image` yet: it needs an absolute URL and the CSP test forbids `http(s)://` in `index.html`; add it with the production domain when decided.
+- Not gated by a flag in the UI, so not gated in Help: expense search/filters and group insights (`expenseSearch`, `groupInsights` are declared but the screens do not check them).
+- Hindi and Telugu strings for all of this are plain first drafts and need native-speaker review (Help text, highlights, and the new UI strings in both `resources.json` files). The existing Splitwise import panel strings still have no hi/te entries in `webResources.json`.
