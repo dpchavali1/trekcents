@@ -21,7 +21,7 @@ case "$ENV_NAME" in
   staging)
     URL="https://staging.monisplit.com"; DB="trekcents-staging"; WRANGLER_ENV=(--env staging)
     # Staging intentionally exercises the schema-changing high-value features. A caller can override this list.
-    export EXPO_PUBLIC_FEATURES="${EXPO_PUBLIC_FEATURES:-advancedSplits,multiplePayers,receiptItemization,recurringExpenses,splitwiseImport}"
+    export EXPO_PUBLIC_FEATURES="${EXPO_PUBLIC_FEATURES:-advancedSplits,multiplePayers,receiptItemization,recurringExpenses,splitwiseImport,settlementRequests}"
     ;;
   production)
     URL="https://monisplit.com"; DB="trekcents"; WRANGLER_ENV=(--env "")  # explicit top-level env silences wrangler's warning

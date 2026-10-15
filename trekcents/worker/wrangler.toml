@@ -57,7 +57,7 @@ routes = [{ pattern = "staging.monisplit.com", custom_domain = true }]
 APP_ORIGIN = "https://staging.monisplit.com"
 # Staging is the compatibility proving ground for the high-value writers. Production stays reader-safe with
 # FEATURES_ON empty until physical-device and mixed-version QA are complete.
-FEATURES_ON = "advancedSplits,recurringExpenses"
+FEATURES_ON = "advancedSplits,recurringExpenses,settlementRequests"
 FEATURES_OFF = ""
 
 # OWNER: `wrangler d1 create trekcents-staging` then paste the printed database_id here.
