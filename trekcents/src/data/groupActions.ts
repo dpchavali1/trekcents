@@ -7,7 +7,7 @@ import { currencyExponent } from '../domain/currencies';
 import type { CreateGroupRequest } from '../domain/groupCommands';
 import { todayIn } from '../domain/dates';
 import type { HistoryPage } from '../domain/history';
-import type { ExpenseDoc, GroupDoc, ParticipantDoc, Role } from '../domain/schema';
+import type { AccessDoc, ExpenseDoc, GroupDoc, ParticipantDoc, Role } from '../domain/schema';
 import type { Call } from './expenseTransport';
 import type { GroupStore } from './groups';
 import { createMembershipActions } from './membershipActions';
@@ -25,6 +25,8 @@ export const GROUP_CALLABLES = {
   redeemLegacy: 'v2RedeemLegacyCode',
   history: 'v2GetHistory',
   linkSelf: 'v2LinkSelf',
+  listMembers: 'v2ListMembers',
+  resolveClaim: 'v2ResolveClaim',
   restore: 'v2RestoreExpense',
 } as const;
 
@@ -36,6 +38,15 @@ export interface InvitePreview {
   role: Role;
   expiresAt: number;
   alreadyMember: boolean;
+}
+
+// A member's link and any claim waiting for the owner (v2ListMembers). Owners get every member, others only themselves.
+export interface MemberLink {
+  uid: string;
+  role: Role;
+  joinedAt: number;
+  linkedParticipantId: string | null;
+  pendingParticipantId: string | null;
 }
 
 export interface CreateGroupDraft {
@@ -198,13 +209,32 @@ export function createGroupActions(d: GroupActionDeps) {
       return runCloudCommand(d.session, async () => (await call(GROUP_CALLABLES.history, { groupId, ...opts })) as HistoryPage);
     },
 
-    // "This is me" (null: "I'm not in this list"). The person's new claimedByUid arrives through the feed.
-    async linkSelf(groupId: string, participantId: string | null): Promise<CloudResult<void>> {
+    // "This is me" (null: "I'm not in this list"). The person's new claimedByUid arrives through the feed; a member's
+    // claim only waits for the owner (pendingParticipantId in the returned access doc), which the feed never carries.
+    async linkSelf(groupId: string, participantId: string | null): Promise<CloudResult<AccessDoc>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () =>
+        ((await call(GROUP_CALLABLES.linkSelf, { operationId: d.uuid(), groupId, participantId })) as { doc: AccessDoc }).doc);
+    },
+
+    // Read live: pending claims are not in the change feed.
+    async listMembers(groupId: string): Promise<CloudResult<MemberLink[]>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () =>
+        ((await call(GROUP_CALLABLES.listMembers, { groupId })) as { members?: MemberLink[] }).members ?? []);
+    },
+
+    // Owner answers a member's "this is me". Approving links them; the person's claimedByUid arrives through the feed.
+    async resolveClaim(groupId: string, targetUid: string, approve: boolean): Promise<CloudResult<void>> {
       if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
       const call = d.call;
       if (!call) return notConfigured;
       return runCloudCommand(d.session, async () => {
-        await call(GROUP_CALLABLES.linkSelf, { operationId: d.uuid(), groupId, participantId });
+        await call(GROUP_CALLABLES.resolveClaim, { operationId: d.uuid(), groupId, targetUid, approve });
       });
     },
 

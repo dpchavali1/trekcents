@@ -7,21 +7,38 @@ import { Body, Button, Notice } from '../../components/ui';
 import { cloudErrorMessage } from '../../data/session';
 import type { ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
+import type { Claims } from './useClaims';
 
-export function WhoAreYou({ groupId, people, canAddPerson }: { groupId: string; people: readonly ParticipantDoc[]; canAddPerson: boolean }) {
+// A member's pick is a claim the owner approves (identity isolation item 2); until then this card says so.
+export function WhoAreYou({ groupId, people, canAddPerson, claims }: { groupId: string; people: readonly ParticipantDoc[]; canAddPerson: boolean; claims: Claims }) {
   useLanguage();
   const app = useAppData();
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const open = people.filter((p) => p.isActive && !p.leftDate && !p.claimedByUid);
 
-  async function pick(participantId: string) {
-    setBusy(participantId);
+  const waitingFor = claims.myPending ? people.find((p) => p.participantId === claims.myPending) : undefined;
+
+  async function pick(participantId: string | null) {
+    setBusy(participantId ?? 'cancel');
     setProblem(null);
     const r = await app.actions.linkSelf(groupId, participantId);
     setBusy(null);
     if (!r.ok) return setProblem(cloudErrorMessage(r.code));
+    claims.adopt(r.value);
     app.changed();
+  }
+
+  if (waitingFor) {
+    return (
+      <Notice tone="info">
+        <View style={{ gap: 8 }} testID="who-waiting">
+          <Body small>{tr('Waiting for the owner to confirm you’re {0}.', [waitingFor.displayName])}</Body>
+          {problem ? <Body small>{problem}</Body> : null}
+          <Button title={tr('Cancel request')} tone="quiet" size="sm" busy={busy === 'cancel'} onPress={() => pick(null)} testID="who-cancel" />
+        </View>
+      </Notice>
+    );
   }
 
   async function notListed() {

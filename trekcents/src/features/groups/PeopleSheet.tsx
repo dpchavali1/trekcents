@@ -2,7 +2,7 @@ import { rememberMessage, errorMessage, tr, useLanguage } from '../../i18n/index
 // "View people" (spec 2.4, 3.3): who shares from when, rename (audited on
 // the server), "Share earlier costs too" for late joiners, and each
 // person's own upload state with Try again / Discard after a refusal.
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -11,12 +11,13 @@ import type { ParticipantView } from '../../data/repo';
 import { cloudErrorMessage } from '../../data/session';
 import { hasLeftGroup } from './membershipModel';
 import { effectiveFrom } from '../../domain/allocate';
-import { compareDates, type LocalDate } from '../../domain/dates';
+import { compareDates, todayIn, type LocalDate } from '../../domain/dates';
 import { LIMITS } from '../../domain/groupCommands';
 import type { ParticipantDoc } from '../../domain/schema';
 import { useTheme } from '../../theme';
 import { useAppData } from '../app/AppData';
 import { dayLabel } from '../format';
+import { claimantName, type Claims } from './useClaims';
 
 export function PeopleSheet({
   visible,
@@ -24,9 +25,11 @@ export function PeopleSheet({
   people,
   accountingStartDate,
   today,
+  timeZone,
   readOnly,
   canLink,
   isOwner,
+  claims,
   onRemove,
   onShareEarlier,
   onAddPerson,
@@ -36,17 +39,25 @@ export function PeopleSheet({
   groupId: string;
   people: readonly ParticipantView[];
   accountingStartDate: LocalDate;
-  today: string;
+  today: LocalDate;
+  timeZone: string;
   readOnly: boolean;
   // A shared group this account is still in: people can say which one they are.
   canLink: boolean;
   isOwner: boolean;
+  claims: Claims;
   onRemove: (uid: string, name: string) => void;
   onShareEarlier: (p: ParticipantDoc) => void;
   onAddPerson: () => void;
   onClose: () => void;
 }) {
   useLanguage();
+  const app = useAppData();
+  const { reload } = claims;
+  // Claims are polled; opening the sheet is when the owner is most likely to act on one.
+  useEffect(() => { if (visible) void reload(); }, [visible, reload]);
+  const docs = people.map((v) => v.participant);
+  const myLinked = docs.find((p) => !!app.uid && p.claimedByUid === app.uid)?.participantId ?? null;
   return (
     <Sheet
       visible={visible}
@@ -62,9 +73,13 @@ export function PeopleSheet({
           groupId={groupId}
           accountingStartDate={accountingStartDate}
           today={today}
+          timeZone={timeZone}
           readOnly={readOnly}
           canLink={canLink}
           isOwner={isOwner}
+          claims={claims}
+          docs={docs}
+          myLinked={myLinked}
           onRemove={onRemove}
           onShareEarlier={onShareEarlier}
         />
@@ -78,19 +93,27 @@ function PersonRow({
   groupId,
   accountingStartDate,
   today,
+  timeZone,
   readOnly,
   canLink,
   isOwner,
+  claims,
+  docs,
+  myLinked,
   onRemove,
   onShareEarlier,
 }: {
   view: ParticipantView;
   groupId: string;
   accountingStartDate: LocalDate;
-  today: string;
+  today: LocalDate;
+  timeZone: string;
   readOnly: boolean;
   canLink: boolean;
   isOwner: boolean;
+  claims: Claims;
+  docs: readonly ParticipantDoc[];
+  myLinked: string | null;
   onRemove: (uid: string, name: string) => void;
   onShareEarlier: (p: ParticipantDoc) => void;
 }) {
@@ -123,13 +146,27 @@ function PersonRow({
   }
 
   const isMe = !!app.uid && p.claimedByUid === app.uid;
+  const waitingForOwner = claims.myPending === p.participantId;
+  const claimants = isOwner ? claims.waiting.filter((m) => m.pendingParticipantId === p.participantId) : [];
   async function link(participantId: string | null) {
     setBusy(true);
     setError(null);
     const r = await app.actions.linkSelf(groupId, participantId);
     setBusy(false);
     if (!r.ok) return setError(cloudErrorMessage(r.code));
+    claims.adopt(r.value);
     app.changed();
+  }
+
+  async function resolve(targetUid: string, approve: boolean) {
+    setBusy(true);
+    setError(null);
+    const r = await app.actions.resolveClaim(groupId, targetUid, approve);
+    setBusy(false);
+    if (!r.ok) setError(cloudErrorMessage(r.code));
+    await claims.reload();
+    app.changed();
+    app.sync();
   }
 
   async function saveName() {
@@ -166,7 +203,31 @@ function PersonRow({
         </Notice>
       ) : null}
 
-      {canLink && view.status === 'SYNCED' && (isMe || !p.claimedByUid) ? (
+      {waitingForOwner ? (
+        <Notice tone="info">
+          <Body small>{tr("Waiting for the owner to confirm this is you.")}</Body>
+          {/* Re-sending the current link (or none) clears the waiting claim and keeps that link. */}
+          <Button title={tr("Cancel request")} tone="quiet" size="sm" busy={busy} onPress={() => link(myLinked)} testID={`person-${p.participantId}-cancel-claim`} />
+        </Notice>
+      ) : null}
+      {claimants.map((m) => {
+        const name = claimantName(m, docs);
+        const joined = dayLabel(todayIn(timeZone, new Date(m.joinedAt)), today);
+        return (
+          <Notice key={m.uid} tone="info">
+            <Body small>{name
+              ? tr("{0} says they are {1}.", [name, p.displayName])
+              : tr("A member who joined {0} says they are {1}.", [joined, p.displayName])}</Body>
+            <Body small muted>{tr("Approve only if you know it’s them. Their account will be {0} in this group.", [p.displayName])}</Body>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Button title={tr("Approve")} size="sm" busy={busy} onPress={() => resolve(m.uid, true)} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-approve-${m.uid}`} />
+              <Button title={tr("Reject")} tone="secondary" size="sm" disabled={busy} onPress={() => resolve(m.uid, false)} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-reject-${m.uid}`} />
+            </View>
+          </Notice>
+        );
+      })}
+      {/* Viewers can't claim anyone (only drop their own link); a claim already waiting shows Cancel above instead. */}
+      {canLink && view.status === 'SYNCED' && (isMe || (!p.claimedByUid && !readOnly && !waitingForOwner)) ? (
         <Button
           title={isMe ? tr('This isn’t me') : tr('This is me')}
           tone="quiet"

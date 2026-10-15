@@ -134,4 +134,18 @@ describe('2. every generic claim needs owner approval; viewers never self-claim;
     expect((await call(alice, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pD' })).status).toBe(200);
     expect(await claimedBy(g, 'pD')).toBe(alice.uid);
   });
+
+  it('a member reads only their own claim state; the owner sees every pending claim', async () => {
+    const { alice, g, bob } = await trip();
+    const dan = await join(alice, g);
+    await call(dan, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pC' });
+    const mine = await call(dan, 'v2ListMembers', { groupId: g });
+    expect(mine.status).toBe(200);
+    expect(mine.data.members).toEqual([expect.objectContaining({ uid: dan.uid, linkedParticipantId: null, pendingParticipantId: 'pC' })]);
+    const all = (await call(alice, 'v2ListMembers', { groupId: g })).data.members.map((m: any) => m.uid);
+    expect(all).toEqual(expect.arrayContaining([alice.uid, bob.uid, dan.uid]));
+    // After a rejection the member sees the claim gone, not still waiting.
+    expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: dan.uid, approve: false })).status).toBe(200);
+    expect((await call(dan, 'v2ListMembers', { groupId: g })).data.members[0].pendingParticipantId).toBeNull();
+  });
 });

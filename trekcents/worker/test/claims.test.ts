@@ -211,7 +211,7 @@ describe('claim approval', () => {
   it('owner-only commands refuse members, and replays do not repeat', async () => {
     const { alice, g } = await trip(); const bob = await join(alice, g);
     expect((await call(bob, 'v2SetClaimApproval', { groupId: g, enabled: true })).code).toBe('ROLE_FORBIDDEN');
-    expect((await call(bob, 'v2ListMembers', { groupId: g })).code).toBe('ROLE_FORBIDDEN');
+    expect((await call(bob, 'v2ListMembers', { groupId: g })).data.members.map((m: { uid: string }) => m.uid)).toEqual([bob.uid]);
     expect((await call(bob, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: bob.uid, approve: true })).code).toBe('ROLE_FORBIDDEN');
     await call(alice, 'v2SetClaimApproval', { groupId: g, enabled: true });
     await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' });

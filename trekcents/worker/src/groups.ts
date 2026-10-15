@@ -399,12 +399,15 @@ export async function resolveClaim(env: Env, uid: string, data: unknown, now: nu
   });
 }
 
-// Owner-only: who has access and what they are linked to or waiting for, plus the approval setting.
+// Who has access and what they are linked to or waiting for, plus the approval setting. Owners see every member;
+// anyone else sees only their own row, which is how a member learns their claim was approved or rejected.
 export async function listMembers(env: Env, uid: string, data: unknown, _now: number) {
   const db = env.DB;
   const req = parse(parseListInvites, data);
-  await requireAccess(db, uid, req.groupId, OWNER);
-  const rows = await db.prepare('SELECT * FROM access WHERE group_id = ? AND revoked_at IS NULL ORDER BY joined_at, uid').bind(req.groupId).all<AccessRow>();
+  const me = await requireAccess(db, uid, req.groupId, READ);
+  const sql = 'SELECT * FROM access WHERE group_id = ? AND revoked_at IS NULL' + (me.role === 'owner' ? '' : ' AND uid = ?') + ' ORDER BY joined_at, uid';
+  const binds = me.role === 'owner' ? [req.groupId] : [req.groupId, uid];
+  const rows = await db.prepare(sql).bind(...binds).all<AccessRow>();
   return {
     claimApproval: true, // always on (identity isolation item 2); still reported for older clients
 
