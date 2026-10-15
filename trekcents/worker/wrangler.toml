@@ -18,7 +18,7 @@ APP_ORIGIN = "https://monisplit.com"
 FEATURES_OFF = ""
 # Features whose new data shapes the Worker accepts, e.g. "advancedSplits". Empty: an older-app-safe Worker that
 # refuses them. Turn one on only once the reader that understands it is in testers' hands.
-FEATURES_ON = "advancedSplits"
+FEATURES_ON = "advancedSplits,recurringExpenses,settlementRequests"
 
 # OWNER: `wrangler d1 create trekcents` then paste the printed database_id here.
 [[d1_databases]]
