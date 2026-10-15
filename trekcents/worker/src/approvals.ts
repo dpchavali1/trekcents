@@ -79,6 +79,20 @@ export async function participantBalance(db: D1Database, groupId: string, pid: s
   return people.get(pid)?.balanceMinor ?? 0;
 }
 
+// Whether a person appears anywhere in the ledger, deleted entries included. Once they do, the account bound to them
+// stays attached to that history: unlinking it no longer frees the person for anyone else.
+export async function participantUsed(db: D1Database, groupId: string, pid: string): Promise<boolean> {
+  const g = await db.prepare('SELECT start_date FROM groups WHERE group_id = ?').bind(groupId).first<{ start_date: string }>();
+  const [participants, expenses] = await Promise.all([
+    db.prepare('SELECT * FROM participants WHERE group_id = ?').bind(groupId).all<ParticipantRow>(),
+    db.prepare('SELECT doc_json FROM expenses WHERE group_id = ?').bind(groupId).all<{ doc_json: string }>(),
+  ]);
+  if (expenses.results.some((r) => r.doc_json.includes(JSON.stringify(pid)))) return true;
+  const docs = expenses.results.map((r) => ({ ...(JSON.parse(r.doc_json) as Expense), deletedAt: null }));
+  const p = summarize(docs, participants.results.map(participantDoc), g!.start_date).people.get(pid);
+  return !!p && (p.paidMinor !== 0 || p.shareMinor !== 0 || (p.settledMinor ?? 0) !== 0);
+}
+
 // Saved expenses whose automatic split a participant change would alter, who has to agree, and a binding for the request.
 // `after` holds the participants as they would be (a new person included).
 export async function participantImpact(db: D1Database, groupId: string, after: ParticipantRow[], actorUid: string, newPid: string | null) {

@@ -110,14 +110,15 @@ describe('linkSelf', () => {
     ]);
   });
 
-  it('lets someone claim a person whose account was removed, and rejects unknown people', async () => {
+  // Identity isolation item 1: removing access never frees an accounting identity.
+  it('refuses a person whose account was removed, and rejects unknown people', async () => {
     const { alice, bob, g } = await trip();
     await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' });
     await call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: bob.uid });
     const carol = await user();
     const inv = (await call(alice, 'v2CreateInvite', { groupId: g })).data as { token: string };
     await call(carol, 'v2RedeemInvite', { token: inv.token });
-    expect((await call(carol, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' })).status).toBe(200);
+    expect((await call(carol, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' })).status).toBe(412);
     expect((await call(carol, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'nobody' })).status).toBe(404);
   });
 });

@@ -8,7 +8,7 @@ import {
 } from '../../src/domain/groupCommands';
 import type { AccessDoc, GroupDoc, ParticipantDoc } from '../../src/domain/schema';
 import { OWNER, READ, WRITE, accessGuard, requireAccess } from './access';
-import { approvalOn, assertBound, participantBalance, participantImpact } from './approvals';
+import { approvalOn, assertBound, participantBalance, participantImpact, participantUsed } from './approvals';
 import {
   RATES, auditStmt, beginOperation, changeStmts, consumeRate, guardedBump, parse, recordOperation, withRetry, type Finalize, type Versioned,
 } from './command';
@@ -243,12 +243,11 @@ const accessRow = (db: D1Database, groupId: string, uid: string) =>
 const personRow = (db: D1Database, groupId: string, pid: string) =>
   db.prepare('SELECT * FROM participants WHERE group_id = ? AND participant_id = ?').bind(groupId, pid).first<ParticipantRow>();
 
-// A person already linked to another live member is taken; one whose account was removed can be claimed again.
-export async function assertFree(db: D1Database, groupId: string, target: ParticipantRow, forUid: string) {
-  if (target.claimed_by_uid == null || target.claimed_by_uid === forUid) return;
-  const holder = await db.prepare('SELECT revoked_at FROM access WHERE group_id = ? AND uid = ?')
-    .bind(groupId, target.claimed_by_uid).first<{ revoked_at: number | null }>();
-  if (holder && holder.revoked_at == null) throw commandError('failed-precondition', 'PARTICIPANT_CLAIMED', 'Someone else is this person.');
+// A person held, or once held, by another account is taken: leaving or being removed never frees an accounting
+// identity. Only the same account may come back to it.
+export function assertFree(target: ParticipantRow, forUid: string) {
+  const holder = target.claimed_by_uid ?? target.last_claimed_by_uid ?? null;
+  if (holder != null && holder !== forUid) throw commandError('failed-precondition', 'PARTICIPANT_CLAIMED', 'Someone else is this person.');
 }
 
 type Op = Parameters<typeof beginOperation>[1];
@@ -266,7 +265,7 @@ async function applyLink(db: D1Database, op: Op, requestHash: string, me: Access
   }
   const target = participantId === null ? null : await personRow(db, groupId, participantId);
   if (participantId !== null && !target) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown participant.');
-  if (target) await assertFree(db, groupId, target, me.uid);
+  if (target) assertFree(target, me.uid);
   const old = from === null ? null : await personRow(db, groupId, from);
   const group = await loadGroup(db, groupId);
   // Whoever is behind a balance stays tied to it: unlinking or reassigning would strand the debt on an unclaimed person
@@ -275,13 +274,15 @@ async function applyLink(db: D1Database, op: Op, requestHash: string, me: Access
     const balanceMinor = await participantBalance(db, groupId, from);
     if (balanceMinor !== 0) throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle the balance first.', { balanceMinor });
   }
-
+  // Undoing a link to a person with no history forgets it entirely (a mistaken pick); after any history it stays theirs.
+  const forget = old !== null && old.participant_id !== participantId && !(await participantUsed(db, groupId, old.participant_id));
   const revision = me.revision + 1;
   const next: AccessRow = { ...me, linked_participant_id: participantId, pending_participant_id: null, revision, updated_at: now, updated_by: actor };
   const result: Versioned<AccessDoc> = { revision, doc: accessDoc(next) };
   const claim = (p: ParticipantRow, claimer: string | null) =>
     guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', p.revision, p.revision + 1,
-      [groupId, p.participant_id], 'claimed_by_uid = ?, updated_at = ?, updated_by = ?', [claimer, now, actor]);
+      [groupId, p.participant_id], `claimed_by_uid = ?, ${claimer === null && forget ? 'last_claimed_by_uid = NULL, ' : ''}updated_at = ?, updated_by = ?`,
+      [claimer, now, actor]);
   // Only drop the account's own claim on the old person; a takeover may already have moved it to someone else.
   const touched = [...(old && old.participant_id !== target?.participant_id && old.claimed_by_uid === me.uid ? [old] : []), ...(target ? [target] : [])];
   await db.batch([
@@ -320,7 +321,7 @@ export async function linkSelf(env: Env, uid: string, data: unknown, now: number
       }
       const target = await personRow(db, req.groupId, req.participantId);
       if (!target) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown participant.');
-      await assertFree(db, req.groupId, target, uid);
+      assertFree(target, uid);
       const revision = me.revision + 1;
       const result: Versioned<AccessDoc> = { revision, doc: accessDoc({ ...me, pending_participant_id: req.participantId, revision, updated_at: now, updated_by: uid }) };
       await db.batch([

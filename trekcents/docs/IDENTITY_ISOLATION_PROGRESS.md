@@ -1,6 +1,6 @@
 # Identity isolation: implementation progress (2026-10-15)
 
-Design: IDENTITY_ISOLATION_DESIGN.md (revision 4). Branch `docs/identity-isolation-design`; design committed, not merged to `main`, not pushed. No code implemented yet.
+Design: IDENTITY_ISOLATION_DESIGN.md (revision 4). Branch `docs/identity-isolation-design`; not merged to `main`, not pushed. Phase 1 under way (see log below).
 
 ## Goal
 
@@ -8,7 +8,7 @@ Implement the design, phase by phase. Phase 4 (expense consent) is a separate pr
 
 ## Next step
 
-Start phase 1 using the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
+Continue phase 1 at item 2. Checklist: the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
 
 ## Decisions already made (do not re-ask)
 
@@ -37,10 +37,17 @@ MEMBERSHIP_PROGRESS.md records "placeholders represented by owner" and "sole-own
 
 | Phase | Status |
 | --- | --- |
-| 1. Containment | Not started |
+| 1. Containment | In progress (item 1 done) |
 | 2. Accounts and sessions | Not started |
 | 3. Binding and client cutover | Not started |
 | 4. Consent | Awaiting product decision |
 | 5. Passkeys and consolidation | Not started |
 
 Update this table and add a dated line per completed checklist item as work lands.
+
+## Phase 1 log
+
+Proving tests live in `worker/test/identity-containment.test.ts`, one `describe` per checklist item.
+
+- 2026-10-15, item 1: migration `0012_participant_last_claim.sql` adds `participants.last_claimed_by_uid`, kept by triggers on every bind and never cleared by leave/removal; backfilled from current claims, the link audit, and `'legacy-unknown'` for departed members with no audit (group creators). `assertFree` (now synchronous) refuses anyone but that account. `applyLink` clears it only when undoing a link to a participant with no ledger history (`participantUsed` in `approvals.ts`), so mistaken picks stay correctable. `history.test.ts` updated: a revoked member's participant is no longer claimable. Not yet applied to staging.
+  - Follow-up (client): `PeopleSheet.tsx` still shows "This is me" on departed or previously bound participants; the server refuses with `PARTICIPANT_CLAIMED`, which the app shows as a generic error. Backfill is conservative: a participant once mistakenly linked and unlinked before this migration stays bound to that account.

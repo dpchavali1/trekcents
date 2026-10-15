@@ -11,7 +11,7 @@ export interface GroupRow {
 export interface ParticipantRow {
   group_id: string; participant_id: string; display_name: string; effective_from: string; joining_policy: string;
   is_active: number; claimed_by_uid: string | null; added_at: number; added_by: string; revision: number;
-  updated_at: number; updated_by: string; left_date?: string | null;
+  updated_at: number; updated_by: string; left_date?: string | null; last_claimed_by_uid?: string | null;
 }
 export interface AccessRow {
   group_id: string; uid: string; role: string; linked_participant_id: string | null; joined_at: number;

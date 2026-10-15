@@ -41,7 +41,7 @@ export async function createInvite(env: Env, uid: string, data: unknown, now: nu
       bound = await db.prepare('SELECT * FROM participants WHERE group_id = ? AND participant_id = ? AND is_active = 1')
         .bind(req.groupId, req.participantId).first<ParticipantRow>();
       if (!bound) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown participant.');
-      await assertFree(db, req.groupId, bound, ''); // nobody is exempt: a held person can't be offered
+      assertFree(bound, ''); // nobody is exempt: a held person can't be offered
     }
     const maxUses = bound ? 1 : req.maxUses;
     // 128 bits from a CSPRNG; only its hash is stored.
@@ -196,7 +196,7 @@ export async function redeemInvite(env: Env, uid: string, data: unknown, now: nu
       : await db.prepare('SELECT * FROM participants WHERE group_id = ? AND participant_id = ? AND is_active = 1').bind(groupId, inv.participant_id).first<ParticipantRow>();
     if (inv.participant_id != null) {
       if (!bound) throw invalid();
-      await assertFree(db, groupId, bound, uid);
+      assertFree(bound, uid);
     }
     const seq = bound ? (await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(groupId).first<{ next_seq: number }>())!.next_seq : 0;
     await db.batch([
