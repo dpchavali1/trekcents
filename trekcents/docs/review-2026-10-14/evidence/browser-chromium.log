@@ -1,0 +1,42 @@
+
+> e2e
+> vite build --configLoader runner && playwright test --project=chromium
+
+vite v8.3.4 building client environment for production...
+transforming...
+✓ 92 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                         0.59 kB │ gzip:  0.31 kB
+dist/privacy.html                       9.61 kB │ gzip:  3.72 kB
+dist/privacy.css                        0.68 kB │ gzip:  0.39 kB
+dist/assets/index-CheTiTs9.css         15.86 kB │ gzip:  4.32 kB
+dist/assets/RecoverPhone-DuYLcjxH.js    1.66 kB │ gzip:  0.85 kB
+dist/assets/LinkPhone-C2alX4O4.js       2.18 kB │ gzip:  1.12 kB
+dist/assets/SignIn-EMSrdjLY.js          3.09 kB │ gzip:  1.35 kB
+dist/assets/Join-l98DM9LK.js            5.46 kB │ gzip:  1.92 kB
+dist/assets/Group-BZYalToG.js          62.13 kB │ gzip: 18.42 kB
+dist/assets/Help-o9bomNKR.js           67.44 kB │ gzip: 17.52 kB
+dist/assets/session-ClmTVdyL.js       100.76 kB │ gzip: 33.68 kB
+dist/assets/index-C9LhtocG.js         248.86 kB │ gzip: 79.72 kB
+dist/assets/i18n-D9QxeeAt.js          278.82 kB │ gzip: 58.70 kB
+
+✓ built in 307ms
+[2m[WebServer] [22m(node:4117) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+[2m[WebServer] [22m(node:4188) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 5 tests using 1 worker
+
+(node:4262) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:4262) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [chromium] › e2e/layout-a11y.spec.ts:21:3 › 320px, light: no horizontal scroll and no serious axe violations on every main screen (2.8s)
+  ✓  2 [chromium] › e2e/layout-a11y.spec.ts:21:3 › 320px, dark: no horizontal scroll and no serious axe violations on every main screen (2.3s)
+  ✓  3 [chromium] › e2e/two-browser.spec.ts:50:1 › two people, one group: join, edit, conflict, revoke (5.8s)
+  ✓  4 [chromium] › e2e/two-browser.spec.ts:210:1 › sign out, then Back does not restore the private page (606ms)
+  ✓  5 [chromium] › e2e/two-browser.spec.ts:228:1 › payment confirmation and retroactive person approval arrive on the other browser without a reload (28.0s)
+
+  5 passed (48.1s)

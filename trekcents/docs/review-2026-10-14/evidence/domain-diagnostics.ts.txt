@@ -1,0 +1,29 @@
+// Diagnostic assertions describe current defects, not desired regression behavior.
+import { buildSplitwiseExpense, parseSplitwiseCsv } from '../../src/import/splitwise';
+import { matchesFilters, namedInSplit, NO_FILTERS } from '../../src/domain/expenseFilter';
+import { splitParticipantIds } from '../../src/domain/allocate';
+
+test('diagnostic: ordinary Splitwise rows with a zero net column are discarded', () => {
+  const preview = parseSplitwiseCsv('Date,Description,Category,Cost,Currency,Alice,Bob,Carol\n10/12/2026,Dinner,Food,60.00,USD,30.00,-30.00,0.00');
+  expect(preview.rows).toHaveLength(0);
+  expect(preview.skipped[0].reason).toBe('BAD_NETS');
+});
+
+test('diagnostic: two identical real expenses collapse onto a single import id', () => {
+  const row = '10/12/2026,Coffee,Food,10.00,USD,5.00,-5.00';
+  const p = parseSplitwiseCsv(`Date,Description,Category,Cost,Currency,Alice,Bob\n${row}\n${row}`);
+  expect(p.rows).toHaveLength(2);
+  const drafts = p.rows.map(r => buildSplitwiseExpense(r, { Alice: 'a', Bob: 'b' }, 'USD', 1));
+  expect(drafts.every(d => d.ok)).toBe(true);
+  expect(new Set(drafts.map(d => d.ok && d.expense.expenseId)).size).toBe(1);
+});
+
+test('diagnostic: With filter includes an automatic expense before that person joined', () => {
+  const e = { expenseId: 'e', description: 'Dinner', payerParticipantId: 'a', expenseDate: '2026-02-01', splitMode: 'AUTO_ELIGIBLE' as const, convertedGroupAmountMinor: 1000 };
+  const people = [
+    { participantId: 'a', displayName: 'A', effectiveFromDate: '2026-01-01', joiningPolicy: 'PROSPECTIVE' as const },
+    { participantId: 'b', displayName: 'B', effectiveFromDate: '2026-03-01', joiningPolicy: 'PROSPECTIVE' as const },
+  ];
+  expect(splitParticipantIds(e, people, '2026-01-01')).toEqual(['a']);
+  expect(matchesFilters(e, { ...NO_FILTERS, involvesId: 'b' }, { involved: namedInSplit(e) })).toBe(true);
+});

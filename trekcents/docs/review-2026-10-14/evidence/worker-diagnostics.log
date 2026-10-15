@@ -1,0 +1,24 @@
+
+> test
+> vitest run test/review-2026-10-14.diagnostic.test.ts --testTimeout=15000
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vitest.config.ts:6:55). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+=======================================================================================
+WARNING: @cloudflare/vitest-pool-workers has been renamed to @cloudflare/vitest-plugin.
+This package will not receive future updates.
+Run `npx @cloudflare/codemods vitest:pool-workers-to-vitest-plugin` to migrate.
+=======================================================================================
+
+
+ RUN  v4.1.11 /Users/dchavali/GitHub/trekcents/trekcents/worker
+
+Using secrets defined in .dev.vars
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  17:57:48
+   Duration  625ms (transform 110ms, setup 224ms, import 7ms, tests 39ms, environment 0ms)
+

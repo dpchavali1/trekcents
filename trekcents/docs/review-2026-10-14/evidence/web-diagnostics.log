@@ -1,0 +1,13 @@
+
+> test
+> vitest run --configLoader runner test/review14.diagnostic.test.tsx --maxWorkers=1
+
+
+ RUN  v5.0.3 /Users/dchavali/GitHub/trekcents/trekcents/web
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  17:57:49
+   Duration  578ms (environment 40%, tests 28%, transform 19%, setup 7%, import 5%)
+
