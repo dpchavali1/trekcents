@@ -216,7 +216,7 @@ describe('members panel', () => {
       expect(calls[1].body).toMatchObject({ targetUid: 'u2', approve: false });
     });
 
-    it('assigns an unlinked member to an unclaimed person', async () => {
+    it('proposes an unclaimed person to an unlinked member, who must accept it', async () => {
       membersResponse = roster();
       const calls = mockApi('owner', () => ok({}));
       await open();
@@ -224,8 +224,21 @@ describe('members panel', () => {
       expect(screen.getByRole('button', { name: 'Assign member who joined 1970-01-03' })).toBeDisabled();
       await userEvent.selectOptions(pick, 'b');
       await userEvent.click(screen.getByRole('button', { name: 'Assign member who joined 1970-01-03' }));
-      await screen.findByText('Linked.');
+      await screen.findByText('Sent. They need to accept it.');
       expect(calls[0]).toMatchObject({ name: 'v2SetLink', body: { groupId: 'g1', targetUid: 'u3', participantId: 'b' } });
+    });
+
+    it('shows its own proposal as waiting on the member, offering only withdrawal', async () => {
+      membersResponse = roster({ members: [
+        { uid: 'u1', role: 'owner', joinedAt: 0, linkedParticipantId: 'a', pendingParticipantId: null },
+        { uid: 'u3', role: 'viewer', joinedAt: 172800000, linkedParticipantId: null, pendingParticipantId: 'b', pendingProposedBy: 'u1' }] });
+      const calls = mockApi('owner', () => ok({}));
+      await open();
+      expect(await screen.findByText(/Waiting for a member to accept being B\./)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Approve request for B' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Withdraw suggestion for B' }));
+      await screen.findByText('Suggestion withdrawn.');
+      expect(calls[0]).toMatchObject({ name: 'v2ResolveClaim', body: { targetUid: 'u3', approve: false } });
     });
 
     it('turns the approval setting on', async () => {
@@ -255,13 +268,27 @@ describe('members panel', () => {
       expect(calls[0]).toMatchObject({ name: 'v2CreateInvite', body: { groupId: 'g1', participantId: 'b' } });
     });
 
-    it('editors and viewers never load or see the trust controls', async () => {
+    it('editors and viewers never see the trust controls', async () => {
       membersResponse = roster();
-      const calls = mockApi('editor', () => ok({}));
+      mockApi('editor', () => ok({}));
       await open(); await screen.findByText('Lunch');
       expect(screen.queryByText('Who is who')).toBeNull();
       expect(screen.queryByLabelText('Invite for')).toBeNull();
-      expect(calls.some((c) => c.name === 'v2ListMembers')).toBe(false);
+    });
+
+    it('a member accepts or declines an owner\'s proposal', async () => {
+      const unlinked = { ...feed, items: feed.items.map((i) => (i.entityType === 'participant' && (i.doc as { participantId: string }).participantId === 'a' ? { ...i, doc: person('a', 'u9') } : i)) };
+      membersResponse = { claimApproval: true, members: [{ uid: 'u1', role: 'editor', joinedAt: 0, linkedParticipantId: null, pendingParticipantId: 'b', pendingProposedBy: 'u9' }] };
+      const calls = mockApi('editor', () => ok({ revision: 2, doc: {} }), unlinked);
+      await open();
+      expect(await screen.findByText('The owner says you are B. Is that right?')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'I am B' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Yes, that’s me' }));
+      await screen.findByText('Linked.');
+      expect(calls[0]).toMatchObject({ name: 'v2LinkSelf', body: { groupId: 'g1', participantId: 'b' } });
+      await userEvent.click(screen.getByRole('button', { name: 'Not me' }));
+      await screen.findByText('Declined.');
+      expect(calls[1]).toMatchObject({ name: 'v2LinkSelf', body: { participantId: null } });
     });
 
     it('a pending self-claim tells the person to wait', async () => {

@@ -10,7 +10,7 @@ import { Resolution } from './Resolution';
 import { serverMessage } from './ExpenseDialog';
 
 interface InviteInfo { inviteId: string; role: 'editor' | 'viewer'; mine: boolean; createdAt: number; expiresAt: number; maxUses: number; uses: number; revokedAt: number | null; participantName?: string | null }
-interface MemberInfo { uid: string; role: string; joinedAt: number; linkedParticipantId: string | null; pendingParticipantId: string | null }
+interface MemberInfo { uid: string; role: string; joinedAt: number; linkedParticipantId: string | null; pendingParticipantId: string | null; pendingProposedBy?: string | null }
 interface MemberList { claimApproval: boolean; members: MemberInfo[] }
 
 /**
@@ -45,7 +45,8 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
   const [invites, setInvites] = useState<InviteInfo[] | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string; operationId: string } | null>(null);
   const linked = people.some((p) => p.claimedByUid === uid);
-  // Owner-only trust controls: who is waiting, who is not linked yet, and whether claims need approval.
+  // Owner-only trust controls: who is waiting, who is not linked yet, and whether claims need approval. A non-owner's
+  // roster is just their own row, which carries any owner's proposal waiting for them to accept.
   const [roster, setRoster] = useState<MemberList | null>(null);
   const [inviteFor, setInviteFor] = useState('');
   const [assign, setAssign] = useState<Record<string, string>>({});
@@ -55,7 +56,9 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
   async function loadRoster() {
     try { const r = await call<MemberList>('v2ListMembers', { groupId }); setRoster(r && Array.isArray(r.members) ? r : null); } catch { setRoster(null); }
   }
-  useEffect(() => { if (isOwner) void loadRoster(); }, [groupId, isOwner, people]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void loadRoster(); }, [groupId, isOwner, people]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mine = roster?.members.find((m) => m.uid === uid);
+  const proposedToMe = mine?.pendingProposedBy && mine.pendingParticipantId ? mine.pendingParticipantId : null;
 
   async function act(fn: () => Promise<unknown>, done: string) {
     if (busy) return;
@@ -64,7 +67,11 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
   }
   const setApproval = (enabled: boolean) => act(() => call('v2SetClaimApproval', { groupId, enabled }), enabled ? t('Claims now need your approval.') : t('Claims no longer need approval.'));
   const resolve = (targetUid: string, approve: boolean) => act(() => call('v2ResolveClaim', { operationId: newId(), groupId, targetUid, approve }), approve ? t('Claim approved.') : t('Claim rejected.'));
-  const setLinkFor = (targetUid: string, participantId: string | null) => act(() => call('v2SetLink', { operationId: newId(), groupId, targetUid, participantId }), participantId ? t('Linked.') : t('Unlinked.'));
+  const withdraw = (targetUid: string) => act(() => call('v2ResolveClaim', { operationId: newId(), groupId, targetUid, approve: false }), t('Suggestion withdrawn.'));
+  // Assigning only proposes (identity isolation item 3): nothing is linked until that member accepts.
+  const setLinkFor = (targetUid: string, participantId: string | null) => act(() => call('v2SetLink', { operationId: newId(), groupId, targetUid, participantId }), participantId ? t('Sent. They need to accept it.') : t('Unlinked.'));
+  // Accepting is "this is me" for the proposed person; declining re-sends the current link (or none).
+  const answerProposal = (accept: boolean) => act(() => call('v2LinkSelf', { operationId: newId(), groupId, participantId: accept ? proposedToMe : people.find((p) => p.claimedByUid === uid)?.participantId ?? null }), accept ? t('Linked.') : t('Declined.'));
 
   async function loadInvites() {
     try { const r = await call<InviteInfo[]>('v2ListInvites', { groupId }); setInvites(Array.isArray(r) ? r : null); } catch { setInvites(null); }
@@ -160,7 +167,17 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
 
   return (
     <div className="stack full members">
-      {!linked && people.some((p) => !p.claimedByUid && !isLeft(p)) && (
+      {proposedToMe && (
+        <div className="stack">
+          <p>{t('The owner says you are {0}. Is that right?', [nameOf(proposedToMe)])}</p>
+          <p>{t('Only say yes if it’s you. Your account will be {0} in this group.', [nameOf(proposedToMe)])}</p>
+          <p>
+            <button type="button" className="btn" disabled={busy} onClick={() => void answerProposal(true)}>{t('Yes, that’s me')}</button>{' '}
+            <button type="button" className="btn secondary" disabled={busy} onClick={() => void answerProposal(false)}>{t('Not me')}</button>
+          </p>
+        </div>
+      )}
+      {!linked && !proposedToMe && people.some((p) => !p.claimedByUid && !isLeft(p)) && (
         <div className="stack">
           <h3>{t('Which person are you?')}</h3>
           <ul className="list">{people.filter((p) => !p.claimedByUid && !isLeft(p)).map((p) => (
@@ -247,7 +264,12 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
             <input type="checkbox" checked={roster.claimApproval} disabled={busy} onChange={(e) => void setApproval(e.target.checked)} /> {t('Owner approves who is who')}
           </label>
           <p>{t('When on, someone who picks a person waits for an owner to approve it. Links made for one person are trusted.')}</p>
-          {roster.members.filter((m) => m.pendingParticipantId).map((m) => (
+          {roster.members.filter((m) => m.pendingParticipantId && m.pendingProposedBy).map((m) => (
+            <p key={m.uid}>{t('Waiting for a member to accept being {0}.', [nameOf(m.pendingParticipantId)])}{' '}
+              <button type="button" className="btn secondary" disabled={busy} aria-label={t('Withdraw suggestion for {0}', [nameOf(m.pendingParticipantId)])} onClick={() => void withdraw(m.uid)}>{t('Withdraw')}</button>
+            </p>
+          ))}
+          {roster.members.filter((m) => m.pendingParticipantId && !m.pendingProposedBy).map((m) => (
             <p key={m.uid}>{t('A member asks to be {0}.', [nameOf(m.pendingParticipantId)])}{' '}
               <button type="button" className="btn" disabled={busy} aria-label={t('Approve request for {0}', [nameOf(m.pendingParticipantId)])} onClick={() => void resolve(m.uid, true)}>{t('Approve')}</button>{' '}
               <button type="button" className="btn secondary" disabled={busy} aria-label={t('Reject request for {0}', [nameOf(m.pendingParticipantId)])} onClick={() => void resolve(m.uid, false)}>{t('Reject')}</button>

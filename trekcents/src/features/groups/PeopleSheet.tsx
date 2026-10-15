@@ -147,6 +147,7 @@ function PersonRow({
 
   const isMe = !!app.uid && p.claimedByUid === app.uid;
   const waitingForOwner = claims.myPending === p.participantId;
+  const proposedToMe = claims.myProposal === p.participantId;
   const claimants = isOwner ? claims.waiting.filter((m) => m.pendingParticipantId === p.participantId) : [];
   async function link(participantId: string | null) {
     setBusy(true);
@@ -210,6 +211,15 @@ function PersonRow({
           <Button title={tr("Cancel request")} tone="quiet" size="sm" busy={busy} onPress={() => link(myLinked)} testID={`person-${p.participantId}-cancel-claim`} />
         </Notice>
       ) : null}
+      {proposedToMe ? (
+        <Notice tone="info">
+          <Body small>{tr("The owner says you are {0}. Is that right?", [p.displayName])}</Body>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Button title={tr("Yes, that’s me")} size="sm" busy={busy} onPress={() => link(p.participantId)} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-accept`} />
+            <Button title={tr("Not me")} tone="secondary" size="sm" disabled={busy} onPress={() => link(myLinked)} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-decline`} />
+          </View>
+        </Notice>
+      ) : null}
       {claimants.map((m) => {
         const name = claimantName(m, docs);
         const joined = dayLabel(todayIn(timeZone, new Date(m.joinedAt)), today);
@@ -227,7 +237,7 @@ function PersonRow({
         );
       })}
       {/* Viewers can't claim anyone (only drop their own link); a claim already waiting shows Cancel above instead. */}
-      {canLink && view.status === 'SYNCED' && (isMe || (!p.claimedByUid && !readOnly && !waitingForOwner)) ? (
+      {canLink && view.status === 'SYNCED' && (isMe || (!p.claimedByUid && !readOnly && !waitingForOwner && !proposedToMe)) ? (
         <Button
           title={isMe ? tr('This isn’t me') : tr('This is me')}
           tone="quiet"

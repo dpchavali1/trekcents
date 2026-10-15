@@ -34,6 +34,7 @@ async function trip() {
   expect(r.status).toBe(200);
   const bob = await join(alice, g);
   expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: bob.uid, participantId: 'pB' })).status).toBe(200);
+  expect((await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' })).status).toBe(200);
   return { alice, g, bob };
 }
 async function join(alice: User, g: string, u?: User, role: 'editor' | 'viewer' = 'editor') {
@@ -87,8 +88,10 @@ describe('1. previously bound participants are never claimable by someone else',
   it('a mistaken link with no history can still be corrected', async () => {
     const { alice, g, bob } = await trip();
     expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: bob.uid, participantId: 'pC' })).status).toBe(200);
+    expect((await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pC' })).status).toBe(200);
     const dan = await join(alice, g);
     expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: dan.uid, participantId: 'pB' })).status).toBe(200);
+    expect((await call(dan, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' })).status).toBe(200);
     expect(await claimedBy(g, 'pB')).toBe(dan.uid);
   });
 });
@@ -147,5 +150,78 @@ describe('2. every generic claim needs owner approval; viewers never self-claim;
     // After a rejection the member sees the claim gone, not still waiting.
     expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: dan.uid, approve: false })).status).toBe(200);
     expect((await call(dan, 'v2ListMembers', { groupId: g })).data.members[0].pendingParticipantId).toBeNull();
+  });
+});
+
+const proposed = async (g: string, u: User) => (await one('SELECT pending_proposed_by b FROM access WHERE group_id = ? AND uid = ?', g, u.uid)).b;
+
+describe('3. owner assignment is a proposal the recipient accepts', () => {
+  it('the owner targets the wrong account: nothing is linked, and the wrong account can decline', async () => {
+    const { alice, g } = await trip();
+    const dan = await join(alice, g); const eve = await join(alice, g);
+    // Alice meant Eve but picked Dan.
+    expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: dan.uid, participantId: 'pC' })).status).toBe(200);
+    expect(await linked(g, dan)).toEqual({ l: null, p: 'pC' });
+    expect(await proposed(g, dan)).toBe(alice.uid);
+    expect(await claimedBy(g, 'pC')).toBeNull();
+    // The owner can't approve her own proposal for him.
+    expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: dan.uid, approve: true })).code).toBe('NOT_ELIGIBLE');
+    // Dan declines by keeping his current link (none).
+    expect((await call(dan, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: null })).status).toBe(200);
+    expect(await linked(g, dan)).toEqual({ l: null, p: null });
+    expect(await claimedBy(g, 'pC')).toBeNull();
+    // Eve, the intended account, accepts her own proposal.
+    expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: eve.uid, participantId: 'pC' })).status).toBe(200);
+    expect((await call(eve, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pC' })).status).toBe(200);
+    expect(await claimedBy(g, 'pC')).toBe(eve.uid);
+    expect(await linked(g, eve)).toEqual({ l: 'pC', p: null });
+  });
+
+  it('the owner can withdraw a proposal; a viewer may accept one', async () => {
+    const { alice, g } = await trip();
+    const vic = await join(alice, g, undefined, 'viewer');
+    await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: vic.uid, participantId: 'pC' });
+    expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: vic.uid, approve: false })).status).toBe(200);
+    expect(await linked(g, vic)).toEqual({ l: null, p: null });
+    await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: vic.uid, participantId: 'pC' });
+    expect((await call(vic, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pC' })).status).toBe(200);
+    expect(await claimedBy(g, 'pC')).toBe(vic.uid);
+  });
+
+  it('assigning the person a member already asked for approves their claim at once', async () => {
+    const { alice, g } = await trip();
+    const dan = await join(alice, g);
+    await call(dan, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pC' });
+    expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: dan.uid, participantId: 'pC' })).status).toBe(200);
+    expect(await claimedBy(g, 'pC')).toBe(dan.uid);
+  });
+
+  it('a member\'s own different claim replaces the owner\'s proposal and waits for approval', async () => {
+    const { alice, g } = await trip();
+    const dan = await join(alice, g);
+    await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: dan.uid, participantId: 'pC' });
+    expect((await call(dan, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pD' })).status).toBe(200);
+    expect(await linked(g, dan)).toEqual({ l: null, p: 'pD' });
+    expect(await proposed(g, dan)).toBeNull();
+    expect(await claimedBy(g, 'pD')).toBeNull();
+  });
+
+  it('a proposal from someone who is no longer an owner cannot be accepted', async () => {
+    const { alice, g, bob } = await trip();
+    const dan = await join(alice, g);
+    await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: dan.uid, participantId: 'pC' });
+    await env.DB.prepare("UPDATE access SET role = 'editor' WHERE group_id = ? AND uid = ?").bind(g, alice.uid).run();
+    await env.DB.prepare("UPDATE access SET role = 'owner' WHERE group_id = ? AND uid = ?").bind(g, bob.uid).run();
+    expect((await call(dan, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pC' })).code).toBe('REQUEST_CLOSED');
+    expect(await claimedBy(g, 'pC')).toBeNull();
+  });
+
+  it('members see a proposal as one, in their own row', async () => {
+    const { alice, g } = await trip();
+    const dan = await join(alice, g);
+    await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: dan.uid, participantId: 'pC' });
+    expect((await call(dan, 'v2ListMembers', { groupId: g })).data.members).toEqual([
+      expect.objectContaining({ uid: dan.uid, pendingParticipantId: 'pC', pendingProposedBy: alice.uid }),
+    ]);
   });
 });

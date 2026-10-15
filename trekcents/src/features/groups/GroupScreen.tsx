@@ -196,9 +196,9 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   // Shared in the cloud (not the sample, not a phone-only trip): it has members to account to.
   const shared = !sample && app.cloudConfigured && g.createdByUid !== LOCAL_UID;
   const dueCount = d.recurring.reduce((n, v) => n + v.due.length, 0);
-  // Viewers can't claim a person, so they aren't asked.
-  const askWho = shared && !detail.revoked && detail.role !== 'viewer' && !!app.uid && !d.whoDismissed
-    && !detail.participants.some((p) => p.claimedByUid === app.uid);
+  // Viewers can't claim a person, so they aren't asked; anyone is asked about an owner's proposal, which they can decline.
+  const askWho = shared && !detail.revoked && !!app.uid && (!!claims.myProposal || (detail.role !== 'viewer' && !d.whoDismissed
+    && !detail.participants.some((p) => p.claimedByUid === app.uid)));
   const isOwner = detail.role === 'owner' && !detail.revoked;
 
   // Sends the request through the server; a retry of the same suggestion reuses its operation id, so it is one request.

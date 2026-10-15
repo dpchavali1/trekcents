@@ -252,8 +252,8 @@ export function assertFree(target: ParticipantRow, forUid: string) {
 
 type Op = Parameters<typeof beginOperation>[1];
 
-// Links `me` (a live access row) to one person, or unlinks (null), clearing any pending claim. Shared by "this is
-// me", the owner's assign/unlink and the owner approving a claim; `actor` is who did it.
+// Links `me` (a live access row) to one person, or unlinks (null), clearing any pending claim or proposal. Shared by
+// "this is me", accepting an owner's proposal, the owner's unlink and the owner approving a claim; `actor` is who did it.
 async function applyLink(db: D1Database, op: Op, requestHash: string, me: AccessRow, participantId: string | null, actor: string, now: number,
   audit: string, groupId: string, actorGuard: D1PreparedStatement[] = []): Promise<Versioned<AccessDoc>> {
   const from = me.linked_participant_id;
@@ -277,7 +277,7 @@ async function applyLink(db: D1Database, op: Op, requestHash: string, me: Access
   // Undoing a link to a person with no history forgets it entirely (a mistaken pick); after any history it stays theirs.
   const forget = old !== null && old.participant_id !== participantId && !(await participantUsed(db, groupId, old.participant_id));
   const revision = me.revision + 1;
-  const next: AccessRow = { ...me, linked_participant_id: participantId, pending_participant_id: null, revision, updated_at: now, updated_by: actor };
+  const next: AccessRow = { ...me, linked_participant_id: participantId, pending_participant_id: null, pending_proposed_by: null, revision, updated_at: now, updated_by: actor };
   const result: Versioned<AccessDoc> = { revision, doc: accessDoc(next) };
   const claim = (p: ParticipantRow, claimer: string | null) =>
     guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', p.revision, p.revision + 1,
@@ -288,7 +288,7 @@ async function applyLink(db: D1Database, op: Op, requestHash: string, me: Access
   await db.batch([
     ...actorGuard,
     guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', me.revision, revision, [groupId, me.uid],
-      'linked_participant_id = ?, pending_participant_id = NULL, updated_at = ?, updated_by = ?', [participantId, now, actor]),
+      'linked_participant_id = ?, pending_participant_id = NULL, pending_proposed_by = NULL, updated_at = ?, updated_by = ?', [participantId, now, actor]),
     ...touched.map((p) => claim(p, p === target ? me.uid : null)),
     ...changeStmts(db, groupId, group.next_seq, touched.map((p) => ({ entityType: 'participant', entityId: p.participant_id, revision: p.revision + 1 }))),
     auditStmt(db, { groupId, type: audit, actorUid: actor, at: now, subjectId: me.uid,
@@ -301,7 +301,7 @@ async function applyLink(db: D1Database, op: Op, requestHash: string, me: Access
 // "This is me": links the caller's account to one person so history and the cards can name who changed what, never
 // someone else. A non-owner's pick only becomes a pending request until an owner approves it, whatever the group's old
 // claim-approval setting; viewers can't claim at all. The owner links at once, but only to a person with no history.
-// Unlinking is always immediate.
+// Unlinking is always immediate. Picking the person an owner proposed accepts that proposal, which links at once.
 export async function linkSelf(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<AccessDoc>> {
   const db = env.DB;
   const req = parse(parseLinkSelf, data);
@@ -313,6 +313,15 @@ export async function linkSelf(env: Env, uid: string, data: unknown, now: number
     const begun = await beginOperation<Versioned<AccessDoc>>(db, op);
     if ('replay' in begun) return begun.replay;
     const me = (await accessRow(db, req.groupId, uid))!;
+    if (req.participantId !== null && req.participantId === me.pending_participant_id && me.pending_proposed_by != null) {
+      // Both sides now agree, provided whoever proposed it can still assign people; the guard holds that to the write.
+      const proposer = await accessRow(db, req.groupId, me.pending_proposed_by);
+      if (!proposer || proposer.revoked_at != null || proposer.role !== 'owner') {
+        throw commandError('failed-precondition', 'REQUEST_CLOSED', 'Whoever suggested this is no longer an owner.');
+      }
+      return applyLink(db, op, begun.requestHash, me, req.participantId, uid, now, 'LINK_ACCEPTED', req.groupId,
+        [accessGuard(db, req.groupId, proposer.uid, proposer.revision)]);
+    }
     const claiming = req.participantId !== null && req.participantId !== me.linked_participant_id;
     if (claiming && me.role === 'viewer') throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Viewers can\'t claim a person.');
     if (claiming && me.role === 'owner') {
@@ -335,10 +344,11 @@ export async function linkSelf(env: Env, uid: string, data: unknown, now: number
       const balanceMinor = await participantBalance(db, req.groupId, me.linked_participant_id);
       if (balanceMinor !== 0) throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle the balance first.', { balanceMinor });
       const revision = me.revision + 1;
-      const result: Versioned<AccessDoc> = { revision, doc: accessDoc({ ...me, pending_participant_id: req.participantId, revision, updated_at: now, updated_by: uid }) };
+      // Replaces any owner's proposal: the member's own pick now waits for an owner instead.
+      const result: Versioned<AccessDoc> = { revision, doc: accessDoc({ ...me, pending_participant_id: req.participantId, pending_proposed_by: null, revision, updated_at: now, updated_by: uid }) };
       await db.batch([
         guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', me.revision, revision, [req.groupId, uid],
-          'pending_participant_id = ?, updated_at = ?, updated_by = ?', [req.participantId, now, uid]),
+          'pending_participant_id = ?, pending_proposed_by = NULL, updated_at = ?, updated_by = ?', [req.participantId, now, uid]),
         auditStmt(db, { groupId: req.groupId, type: 'CLAIM_REQUESTED', actorUid: uid, at: now, subjectId: uid, after: { participantId: req.participantId } }),
         recordOperation(db, op, begun.requestHash, result, now),
       ]);
@@ -348,8 +358,10 @@ export async function linkSelf(env: Env, uid: string, data: unknown, now: number
   });
 }
 
-// Owner-only: link another live member to a person, or unlink them. A person held by a different live member is
-// refused (PARTICIPANT_CLAIMED); unlink the holder first so a takeover is always two explicit steps.
+// Owner-only: propose that another live member is a person, or unlink them. The proposal links nothing until that member
+// accepts it with "this is me" (identity isolation item 3), so a wrong pick of account binds no one; naming the person the
+// member already asked for approves their claim instead. A person held by a different live member is refused
+// (PARTICIPANT_CLAIMED); unlink the holder first so a takeover is always two explicit steps.
 export async function setLink(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<AccessDoc>> {
   const db = env.DB;
   const req = parse(parseSetLink, data);
@@ -365,11 +377,41 @@ export async function setLink(env: Env, uid: string, data: unknown, now: number)
     if (req.targetUid === uid) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Use "this is me" for yourself.');
     const member = await accessRow(db, req.groupId, req.targetUid);
     if (!member || member.revoked_at != null) throw commandError('not-found', 'INVALID_ARGUMENT', 'Not a member.');
-    return applyLink(db, op, begun.requestHash, member, req.participantId, uid, now, 'ACCESS_LINKED', req.groupId, [accessGuard(db, req.groupId, uid, owner.revision)]);
+    const guard = [accessGuard(db, req.groupId, uid, owner.revision)];
+    const pid = req.participantId;
+    if (pid === null || pid === member.linked_participant_id) {
+      return applyLink(db, op, begun.requestHash, member, pid, uid, now, 'ACCESS_LINKED', req.groupId, guard);
+    }
+    if (pid === member.pending_participant_id && member.pending_proposed_by == null) {
+      return applyLink(db, op, begun.requestHash, member, pid, uid, now, 'CLAIM_APPROVED', req.groupId, guard);
+    }
+    if (pid === member.pending_participant_id) {
+      const same = { revision: member.revision, doc: accessDoc(member) };
+      await db.batch([...guard, recordOperation(db, op, begun.requestHash, same, now)]);
+      return same;
+    }
+    const target = await personRow(db, req.groupId, pid);
+    if (!target) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown participant.');
+    assertFree(target, member.uid);
+    // Accepting would move them off an unsettled person, which applyLink refuses; say so now.
+    const balanceMinor = await participantBalance(db, req.groupId, member.linked_participant_id);
+    if (balanceMinor !== 0) throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle the balance first.', { balanceMinor });
+    const revision = member.revision + 1;
+    const result: Versioned<AccessDoc> = { revision, doc: accessDoc({ ...member, pending_participant_id: pid, pending_proposed_by: uid, revision, updated_at: now, updated_by: uid }) };
+    await db.batch([
+      ...guard,
+      guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', member.revision, revision, [req.groupId, member.uid],
+        'pending_participant_id = ?, pending_proposed_by = ?, updated_at = ?, updated_by = ?', [pid, uid, now, uid]),
+      auditStmt(db, { groupId: req.groupId, type: 'LINK_PROPOSED', actorUid: uid, at: now, subjectId: member.uid,
+        before: { participantId: member.linked_participant_id }, after: { participantId: pid } }),
+      recordOperation(db, op, begun.requestHash, result, now),
+    ]);
+    return result;
   });
 }
 
-// Owner-only: approve (links the requested person) or reject a member's pending claim.
+// Owner-only: approve (links the requested person) or reject a member's pending claim. An owner's own proposal can
+// only be withdrawn here (approve: false); accepting it is the member's to do.
 export async function resolveClaim(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<AccessDoc>> {
   const db = env.DB;
   const req = parse(parseResolveClaim, data);
@@ -385,14 +427,16 @@ export async function resolveClaim(env: Env, uid: string, data: unknown, now: nu
     if (!member || member.revoked_at != null) throw commandError('not-found', 'INVALID_ARGUMENT', 'Not a member.');
     const pending = member.pending_participant_id;
     if (pending == null) throw commandError('failed-precondition', 'CONFLICT', 'No claim is waiting.');
+    const proposal = member.pending_proposed_by != null;
+    if (req.approve && proposal) throw commandError('failed-precondition', 'NOT_ELIGIBLE', 'Only that member can accept this.');
     if (req.approve) return applyLink(db, op, begun.requestHash, member, pending, uid, now, 'CLAIM_APPROVED', req.groupId, guard);
     const revision = member.revision + 1;
-    const result: Versioned<AccessDoc> = { revision, doc: accessDoc({ ...member, pending_participant_id: null, revision, updated_at: now, updated_by: uid }) };
+    const result: Versioned<AccessDoc> = { revision, doc: accessDoc({ ...member, pending_participant_id: null, pending_proposed_by: null, revision, updated_at: now, updated_by: uid }) };
     await db.batch([
       ...guard,
       guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', member.revision, revision, [req.groupId, req.targetUid],
-        'pending_participant_id = NULL, updated_at = ?, updated_by = ?', [now, uid]),
-      auditStmt(db, { groupId: req.groupId, type: 'CLAIM_REJECTED', actorUid: uid, at: now, subjectId: req.targetUid, before: { participantId: pending } }),
+        'pending_participant_id = NULL, pending_proposed_by = NULL, updated_at = ?, updated_by = ?', [now, uid]),
+      auditStmt(db, { groupId: req.groupId, type: proposal ? 'LINK_PROPOSAL_WITHDRAWN' : 'CLAIM_REJECTED', actorUid: uid, at: now, subjectId: req.targetUid, before: { participantId: pending } }),
       recordOperation(db, op, begun.requestHash, result, now),
     ]);
     return result;
@@ -413,6 +457,7 @@ export async function listMembers(env: Env, uid: string, data: unknown, _now: nu
 
     members: rows.results.map((r) => ({
       uid: r.uid, role: r.role, joinedAt: r.joined_at, linkedParticipantId: r.linked_participant_id, pendingParticipantId: r.pending_participant_id,
+      pendingProposedBy: r.pending_proposed_by ?? null,
     })),
   };
 }

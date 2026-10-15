@@ -40,13 +40,16 @@ export interface InvitePreview {
   alreadyMember: boolean;
 }
 
-// A member's link and any claim waiting for the owner (v2ListMembers). Owners get every member, others only themselves.
+// A member's link and anything pending (v2ListMembers): their own claim waiting for an owner, or (pendingProposedBy set)
+// an owner's proposal waiting for them. Owners get every member, others only themselves.
 export interface MemberLink {
   uid: string;
   role: Role;
   joinedAt: number;
   linkedParticipantId: string | null;
   pendingParticipantId: string | null;
+  // Absent from servers before identity isolation item 3.
+  pendingProposedBy?: string | null;
 }
 
 export interface CreateGroupDraft {

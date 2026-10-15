@@ -212,7 +212,7 @@ export async function redeemInvite(env: Env, uid: string, data: unknown, now: nu
         // The person's revision is checked so a claim that landed since the read aborts the batch (the retry reports it).
         guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', bound.revision, bound.revision + 1,
           [groupId, bound.participant_id], 'claimed_by_uid = ?, updated_at = ?, updated_by = ?', [uid, now, uid]),
-        db.prepare('UPDATE access SET linked_participant_id = ?, pending_participant_id = NULL WHERE group_id = ? AND uid = ?').bind(bound.participant_id, groupId, uid),
+        db.prepare('UPDATE access SET linked_participant_id = ?, pending_participant_id = NULL, pending_proposed_by = NULL WHERE group_id = ? AND uid = ?').bind(bound.participant_id, groupId, uid),
         ...changeStmts(db, groupId, seq, [{ entityType: 'participant', entityId: bound.participant_id, revision: bound.revision + 1 }]),
         auditStmt(db, { groupId, type: 'ACCESS_LINKED', actorUid: uid, at: now, subjectId: uid, after: { participantId: bound.participant_id, inviteId: inv.invite_id } }, seq),
       ] : []),

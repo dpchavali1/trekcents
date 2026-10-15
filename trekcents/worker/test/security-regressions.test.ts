@@ -38,6 +38,7 @@ async function trip() {
     const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
     expect((await call(u, 'v2RedeemInvite', { token: inv.data.token })).status).toBe(200);
     expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: u.uid, participantId: pid })).status).toBe(200);
+    expect((await call(u, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: pid })).status).toBe(200); // accepts the owner's proposal
     return u;
   };
   return { alice, g, bob: await member('pB'), carol: await member('pC') };
@@ -169,6 +170,7 @@ describe('S03: account merges cannot abandon debt or the last owner', () => {
     const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
     await call(target, 'v2RedeemInvite', { token: inv.data.token });
     await call(alice, 'v2SetLink', { groupId: g, operationId: op(), targetUid: target.uid, participantId: 'pD' });
+    await call(target, 'v2LinkSelf', { groupId: g, operationId: op(), participantId: 'pD' }); // accepts the owner's proposal
     const code = await createRecoveryCode(env, target.uid, Date.now());
     const rec = await call(bob, 'v2RecoverAccount', { code: code.code });
     expect(rec.status).toBe(412);

@@ -137,6 +137,42 @@ describe('pending claims (owner approval)', () => {
   });
 });
 
+describe('owner proposals (the member accepts)', () => {
+  const member = (uid: string, more: Partial<MemberLink> = {}): MemberLink =>
+    ({ uid, role: 'editor', joinedAt: Date.UTC(2026, 9, 3, 6), linkedParticipantId: null, pendingParticipantId: null, ...more });
+  const relevant = (calls: { name: string; data: any }[]) => calls.filter((c) => !/^v2List/.test(c.name));
+
+  test('a member is asked about the owner\'s proposal and accepts it by saying "this is me"', async () => {
+    const server = fakeServer([], undefined, undefined, [member('u1', { pendingParticipantId: 'b', pendingProposedBy: 'u0' })]);
+    const h = await makeApp({ call: server.call, role: 'editor' });
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    expect(await screen.findByText('The owner says you are B. Is that right?')).toBeOnTheScreen();
+    expect(screen.queryByText('Waiting for the owner to confirm you’re B.')).not.toBeOnTheScreen();
+    await user.press(screen.getByTestId('who-accept'));
+    expect(relevant(server.calls)).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ groupId: 'g1', participantId: 'b' }) }]);
+  });
+
+  test('a viewer can decline from People, which keeps their current link (none)', async () => {
+    const server = fakeServer([], undefined, undefined, [member('u1', { role: 'viewer', pendingParticipantId: 'b', pendingProposedBy: 'u0' })]);
+    const h = await makeApp({ call: server.call, role: 'viewer' });
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    expect(await screen.findByTestId('who-proposed')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'View people (2)' }));
+    await user.press(await screen.findByTestId('person-b-decline'));
+    expect(relevant(server.calls)).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ participantId: null }) }]);
+  });
+
+  test('the owner is not asked to approve their own proposal', async () => {
+    const server = fakeServer([], undefined, undefined, [member('u1', { role: 'owner' }), member('u2', { pendingParticipantId: 'b', pendingProposedBy: 'u1' })]);
+    const h = await makeApp({ call: server.call });
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    expect(await screen.findByRole('button', { name: /View people/ })).toBeOnTheScreen();
+    expect(screen.queryByTestId('claims-review')).not.toBeOnTheScreen();
+  });
+});
+
 describe('expense history', () => {
   test('a changed expense says who changed it, and its History shows each field before and after', async () => {
     const before = doc('e1', 1000);

@@ -8,7 +8,7 @@ Implement the design, phase by phase. Phase 4 (expense consent) is a separate pr
 
 ## Next step
 
-Next: phase 1 item 3. Checklist: the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
+Next: phase 1 item 4. Checklist: the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
 
 ## Decisions already made (do not re-ask)
 
@@ -37,7 +37,7 @@ MEMBERSHIP_PROGRESS.md records "placeholders represented by owner" and "sole-own
 
 | Phase | Status |
 | --- | --- |
-| 1. Containment | In progress (items 1–2 done, with client UI) |
+| 1. Containment | In progress (items 1–3 done, with client UI) |
 | 2. Accounts and sessions | Not started |
 | 3. Binding and client cutover | Not started |
 | 4. Consent | Awaiting product decision |
@@ -54,3 +54,5 @@ Proving tests live in `worker/test/identity-containment.test.ts`, one `describe`
   - 2026-10-15, pending-claim UI (was the deploy blocker): `useClaims` (`src/features/groups/useClaims.ts`) polls `v2ListMembers` like requests and re-reads when the people sheet opens; `v2ListMembers` now answers non-owners with only their own row, so a member learns of approval or rejection after a restart. The member sees "Waiting for the owner to confirm…" on the "Which one is you?" card and in People, with Cancel request (re-sends their current link, which clears the claim). The owner gets a "N people are waiting…" notice and Approve/Reject per claim in People, naming the claimant by the person they are already linked to, else by join date, never login details. Viewers are no longer asked "Which one is you?" and get no "This is me". UI tests in `tests/ui/history.test.tsx` ("pending claims"); new strings have Hindi/Telugu drafts that want a native-speaker check. The blocker is cleared, but older app versions still cannot show or approve claims, so release the app update before (or with) the worker change.
   - Gap: the owner's "no history" check runs before the write batch, not inside it; an expense added in between can slip through. Revisit with the binding table in phase 3.
   - Follow-up (client, item 1): `PeopleSheet.tsx` still shows "This is me" on departed or previously bound participants; the server refuses with `PARTICIPANT_CLAIMED`, which the app shows as a generic error. Backfill is conservative: a participant once mistakenly linked and unlinked before this migration stays bound to that account.
+- 2026-10-15, item 3: `setLink` with a person no longer links; it stores a proposal in `access.pending_participant_id` with the new `pending_proposed_by` (migration `0014_link_proposals.sql`; NULL = the member's own claim, so existing rows keep their meaning). The member accepts with `linkSelf` on that same person (audit `LINK_ACCEPTED`), which rechecks that the proposer is still a live owner (`REQUEST_CLOSED` otherwise) and guards the proposer's access row in the write batch; viewers may accept. Declining is `linkSelf` with their current link (or null). `resolveClaim` refuses to approve a proposal (`NOT_ELIGIBLE`) and `approve: false` withdraws it (`LINK_PROPOSAL_WITHDRAWN`). A member's own different claim replaces a proposal. `setLink` naming the person a member already claimed approves that claim at once (`CLAIM_APPROVED`); unlinking stays immediate. `listMembers`/`accessDoc` expose `pendingProposedBy`. App: `useClaims.myProposal`; "The owner says you are X" with Yes/Not me on the "Which one is you?" card (shown to viewers too, and even after "Not in this list") and in People; owner proposals no longer count as claims waiting for the owner. Web Members: members load their own roster row and answer the proposal; the owner's Assign says "Sent. They need to accept it." and shows Withdraw. Test fixtures that assigned via `v2SetLink` now also accept. New strings have Hindi/Telugu drafts. Not yet applied to staging.
+  - Old clients: the previous app shows a proposal as "Waiting for the owner to confirm…" and can only cancel it (declines); the old web "I am X" list still accepts. Ship the app update with the worker change.

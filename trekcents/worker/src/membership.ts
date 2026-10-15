@@ -154,7 +154,7 @@ async function departure(env: Env, ctx: Ctx, member: AccessRow, how: { by: strin
   for (const c of closing) refs.push({ entityType: 'request', entityId: c.request_id, revision: 1 });
   stmts.push(
     guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', member.revision, member.revision + 1, [group.group_id, member.uid],
-      'revoked_at = ?, left_at = ?, removed_by = ?, linked_participant_id = NULL, pending_participant_id = NULL, updated_at = ?, updated_by = ?',
+      'revoked_at = ?, left_at = ?, removed_by = ?, linked_participant_id = NULL, pending_participant_id = NULL, pending_proposed_by = NULL, updated_at = ?, updated_by = ?',
       [how.now, how.mode === 'remove' ? null : how.now, how.mode === 'remove' ? how.by : null, how.now, how.by]),
     // A request that member started, or was still to answer, can't be completed any more (status quo wins).
     db.prepare(`UPDATE change_requests SET status = 'cancelled', resolved_at = ? WHERE group_id = ? AND status = 'pending'

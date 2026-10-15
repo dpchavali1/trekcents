@@ -115,6 +115,7 @@ describe('linkSelf', () => {
   it('refuses a person whose account was removed, and rejects unknown people', async () => {
     const { alice, bob, g } = await trip();
     await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: bob.uid, participantId: 'pB' });
+    await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' }); // accepts the owner's proposal
     await call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: bob.uid });
     const carol = await user();
     const inv = (await call(alice, 'v2CreateInvite', { groupId: g })).data as { token: string };
@@ -131,6 +132,7 @@ describe('expense push', () => {
     const inv = (await call(alice, 'v2CreateInvite', { groupId: g })).data as { token: string };
     await call(carol, 'v2RedeemInvite', { token: inv.token });
     await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: bob.uid, participantId: 'pB' });
+    await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' }); // accepts the owner's proposal
     const ta = tok(`a${++n}`), tb = tok(`b${++n}`), tc = tok(`c${++n}`);
     await call(alice, 'v2RegisterPushToken', { token: ta });
     await call(bob, 'v2RegisterPushToken', { token: tb });

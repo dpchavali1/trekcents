@@ -1,5 +1,5 @@
-// Pending "this is me" claims (identity isolation item 2). Not in the change feed, so read live and polled like
-// requests: an owner sees every member waiting for approval, anyone else only their own claim.
+// Pending "this is me" claims (identity isolation item 2) and owner proposals (item 3). Not in the change feed, so read
+// live and polled like requests: an owner sees every member, anyone else only their own row.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MemberLink } from '../../data/groupActions';
 import type { AccessDoc, ParticipantDoc } from '../../domain/schema';
@@ -11,7 +11,9 @@ export interface Claims {
   members: MemberLink[];
   // This account's own claim waiting for the owner, if any.
   myPending: string | null;
-  // Other members waiting for this owner to answer.
+  // The person an owner proposed this account is; nothing is linked until it accepts.
+  myProposal: string | null;
+  // Other members waiting for this owner to answer (not the owner's own proposals, which wait on the member).
   waiting: MemberLink[];
   reload: () => Promise<void>;
   // Apply a "this is me" result at once rather than waiting for the next poll.
@@ -37,7 +39,7 @@ export function useClaims(groupId: string, enabled: boolean): Claims {
   }, [actions, uid, groupId, enabled]);
 
   const adopt = useCallback((doc: AccessDoc) => {
-    const next = { linkedParticipantId: doc.linkedParticipantId ?? null, pendingParticipantId: doc.pendingParticipantId ?? null };
+    const next = { linkedParticipantId: doc.linkedParticipantId ?? null, pendingParticipantId: doc.pendingParticipantId ?? null, pendingProposedBy: doc.pendingProposedBy ?? null };
     setMembers((ms) => ms.some((m) => m.uid === doc.uid)
       ? ms.map((m) => (m.uid === doc.uid ? { ...m, ...next } : m))
       : [...ms, { uid: doc.uid, role: doc.role, joinedAt: doc.joinedAt as number, ...next }]);
@@ -52,9 +54,11 @@ export function useClaims(groupId: string, enabled: boolean): Claims {
     if (resolved) changed();
   }, [members, changed]);
 
-  const myPending = members.find((m) => m.uid === uid)?.pendingParticipantId ?? null;
-  const waiting = members.filter((m) => m.uid !== uid && m.pendingParticipantId);
-  return { members, myPending, waiting, reload, adopt };
+  const mine = members.find((m) => m.uid === uid);
+  const myPending = (!mine?.pendingProposedBy && mine?.pendingParticipantId) || null;
+  const myProposal = (mine?.pendingProposedBy && mine.pendingParticipantId) || null;
+  const waiting = members.filter((m) => m.uid !== uid && m.pendingParticipantId && !m.pendingProposedBy);
+  return { members, myPending, myProposal, waiting, reload, adopt };
 }
 
 // How the owner sees a claimant: by the person they are already linked to, never by login details.

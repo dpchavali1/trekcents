@@ -9,7 +9,8 @@ import type { ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
 import type { Claims } from './useClaims';
 
-// A member's pick is a claim the owner approves (identity isolation item 2); until then this card says so.
+// A member's pick is a claim the owner approves (identity isolation item 2); until then this card says so. An owner's
+// proposal (item 3) is asked here too, and links only if this member accepts it.
 export function WhoAreYou({ groupId, people, canAddPerson, claims }: { groupId: string; people: readonly ParticipantDoc[]; canAddPerson: boolean; claims: Claims }) {
   useLanguage();
   const app = useAppData();
@@ -18,15 +19,34 @@ export function WhoAreYou({ groupId, people, canAddPerson, claims }: { groupId: 
   const open = people.filter((p) => p.isActive && !p.leftDate && !p.claimedByUid);
 
   const waitingFor = claims.myPending ? people.find((p) => p.participantId === claims.myPending) : undefined;
+  const proposed = claims.myProposal ? people.find((p) => p.participantId === claims.myProposal) : undefined;
+  const myLinked = people.find((p) => !!app.uid && p.claimedByUid === app.uid)?.participantId ?? null;
 
-  async function pick(participantId: string | null) {
-    setBusy(participantId ?? 'cancel');
+  async function pick(participantId: string | null, key = participantId ?? 'cancel') {
+    setBusy(key);
     setProblem(null);
     const r = await app.actions.linkSelf(groupId, participantId);
     setBusy(null);
     if (!r.ok) return setProblem(cloudErrorMessage(r.code));
     claims.adopt(r.value);
     app.changed();
+  }
+
+  if (proposed) {
+    return (
+      <Notice tone="info">
+        <View style={{ gap: 8 }} testID="who-proposed">
+          <Body small>{tr('The owner says you are {0}. Is that right?', [proposed.displayName])}</Body>
+          <Body small muted>{tr('Only say yes if it’s you. Your account will be {0} in this group.', [proposed.displayName])}</Body>
+          {problem ? <Body small>{problem}</Body> : null}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Button title={tr('Yes, that’s me')} size="sm" busy={busy === proposed.participantId} onPress={() => pick(proposed.participantId)} style={{ flexGrow: 1 }} testID="who-accept" />
+            {/* Re-sending the current link (or none) declines and keeps that link. */}
+            <Button title={tr('Not me')} tone="secondary" size="sm" busy={busy === 'cancel'} onPress={() => pick(myLinked, 'cancel')} style={{ flexGrow: 1 }} testID="who-decline" />
+          </View>
+        </View>
+      </Notice>
+    );
   }
 
   if (waitingFor) {
