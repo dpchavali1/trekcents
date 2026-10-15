@@ -39,7 +39,8 @@ it('shows an incoming request; Record payment opens the repayment confirmation p
   // u1 is person a, who owes b 500? lunch was paid by a, so b owes a; make the request come from b to a.
   const calls = serve({ incoming: [view({ fromParticipantId: 'a', toParticipantId: 'b' })], sent: [] });
   const group = await screen.findByRole('group', { name: /B asked for/ });
-  fireEvent.click(within(group).getByRole('button', { name: 'Record payment' }));
+  // The card can render before the group and role have loaded; the button appears only once the person can write.
+  fireEvent.click(await within(group).findByRole('button', { name: 'Record payment' }));
   const confirm = await screen.findByRole('group', { name: 'Record this payment?' });
   expect(confirm.textContent).toMatch(/A paid B/);
   expect(calls.some((c) => c.name === 'v2CreateExpense')).toBe(false);
