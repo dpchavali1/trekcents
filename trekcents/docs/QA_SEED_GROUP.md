@@ -58,7 +58,7 @@ Flags: A = `advancedSplits`, R = `recurringExpenses`, S = `settlementRequests`.
 | Percent split 50/30/20 | A | Bot 1000, Ravi 600, Zoë 400. |
 | Weighted shares 1:2:3 | A | You 300, Asha 600, Zoë 900. |
 | Multiple payers | A | Paid shows you 600 + Asha 400. |
-| Itemized receipt result | A | Exact split from items + 5% GST + Rs 50 tip; shares sum to 1,241.50. |
+| Itemized receipt result | A | Exact split from items + 5% GST + Rs 50 tip; shares sum to 1,236.50. |
 | Foreign currency | | USD 45.50 at 83.25 shows Rs 3,787.88 and the conversion line. |
 | Late joiner (Larry, from 10 days ago) | | Excluded from the 20-days-ago expense, included in the 5-days-ago one. |
 | Participant who left (Gita) | | Shares her last expense (3 days ago), not the one dated today; shown as no longer sharing. |
@@ -71,7 +71,7 @@ Flags: A = `advancedSplits`, R = `recurringExpenses`, S = `settlementRequests`.
 | Deleted expense | | Hidden from the list, visible in History; not in balances. |
 | Edited expense (revision 2) | | Shows the edited text and Rs 450; History shows the change. |
 | Repayments recorded | | Asha paid Bot 300, Zoë paid Asha 150: change balances, not spending totals. |
-| Open settlement request | S | Ravi (another account) owes Bot Rs 250 request; listed as sent on the bot side only. |
+| Open settlement request | S | A request from QA Bot asking Ravi (a second throwaway account) for Rs 250; it lives on the bot and Ravi sides, not on your phone. |
 | Recurring due now / with skipped occurrence | R | Two templates: the rent is due today, the weekly one has its first occurrence skipped and only today's is due. No expense is created until you add it. |
 | JPY group (`--extra-groups jpy`) | A for splits | No decimals anywhere; 1000 among 3 is 334/333/333; USD 20.00 at 149.85 is 2,997; 1 yen splits to one person. |
 | Approval group (`--extra-groups approval`) | | Editing or deleting an expense asks for approval (QA Bot is the approver and cannot answer; you should see the request sent). |
