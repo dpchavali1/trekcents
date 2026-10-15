@@ -61,12 +61,13 @@ npm ci --silent --prefix web
 
 if [ "$SKIP_CHECKS" -ne 1 ]; then
   step "Typecheck + tests"
+  # Tests assert the default (production) flags; the staging feature list applies to the web build only.
   npm run typecheck
-  npm test
+  env -u EXPO_PUBLIC_FEATURES npm test
   npm run typecheck --prefix worker
-  npm test --prefix worker
+  env -u EXPO_PUBLIC_FEATURES npm test --prefix worker
   npm run typecheck --prefix web
-  npm test --prefix web
+  env -u EXPO_PUBLIC_FEATURES npm test --prefix web
 else
   echo "(checks skipped)"
 fi
