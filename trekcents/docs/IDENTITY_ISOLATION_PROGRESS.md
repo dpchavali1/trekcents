@@ -1,0 +1,46 @@
+# Identity isolation: implementation progress (2026-10-15)
+
+Design: IDENTITY_ISOLATION_DESIGN.md (revision 4). Branch `docs/identity-isolation-design`; design committed, not merged to `main`, not pushed. No code implemented yet.
+
+## Goal
+
+Implement the design, phase by phase. Phase 4 (expense consent) is a separate product decision; do not start it without the user's go-ahead.
+
+## Next step
+
+Start phase 1 using the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
+
+## Decisions already made (do not re-ask)
+
+- Verified sign-in (Google, Apple, or email code) is required to create or join a cloud group. Local drafts stay anonymous.
+- Email-code sign-up enrolls email login; Google/Apple sign-ups are offered "Also sign in with email". Matching email text never merges accounts.
+- `legacy_device_only` accounts keep existing groups with no deadline; must add a verified method before any new create/join.
+- One account per installation; every identity change is a journaled wipe-then-switch (I9). Multi-profile is optional, later.
+- Lost phone with no recovery: new participant + counterparty-approved balance transfer, never rebinding.
+- Sole-owner deletion: handover or explicit ownerless; ownerless groups keep view/export/repayments.
+- Owner may self-bind an unused (no-history) placeholder.
+- Invites pinned to an account: 7 days; generic: 24 hours. Native sessions 90 days idle; web 7 days idle / 30 absolute.
+- Passkeys are phase 5.
+
+## Reverses earlier membership-plan choices
+
+MEMBERSHIP_PROGRESS.md records "placeholders represented by owner" and "sole-owner account deletion promotes longest-standing editor". The identity design removes both (checklist items 5 and 6). Update MEMBERSHIP_AND_CONFLICT_RESOLUTION_PLAN.md and its tests when implementing them.
+
+## How to verify each step
+
+- Worker: `cd worker && npm run typecheck && npm test` (recovery.test.ts rate-limit test is known flaky).
+- App: `npx tsc --noEmit`, `npx expo lint`, `npm test` (pre-existing tsc error in src/data/session.ts may still exist).
+- Do not run `expo prebuild` for iOS; `ios/` is hand-maintained (see AGENTS.md). No EAS.
+- Migrations: new numbered files in `worker/migrations/`; apply to staging before production.
+
+## Status
+
+| Phase | Status |
+| --- | --- |
+| 1. Containment | Not started |
+| 2. Accounts and sessions | Not started |
+| 3. Binding and client cutover | Not started |
+| 4. Consent | Awaiting product decision |
+| 5. Passkeys and consolidation | Not started |
+
+Update this table and add a dated line per completed checklist item as work lands.
