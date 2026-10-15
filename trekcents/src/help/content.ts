@@ -1,14 +1,17 @@
 // Help page content shared by the app (Settings > Help) and the web (/help).
 // Each entry says where it applies; text is authored in all three languages
 // here rather than in the translation tables, so a new scenario is one edit.
+import { isEnabled, type Feature } from '../config/features';
+
 export type HelpLang = 'en' | 'hi' | 'te';
 export type HelpPlatform = 'app' | 'web';
 type L = Record<HelpLang, string>;
 
-export type HelpEntry = { id: string; on: 'both' | HelpPlatform; q: L; a: L };
+// `needs` lists rollout flags that must all be on for the entry to show, so Help never describes a hidden feature.
+export type HelpEntry = { id: string; on: 'both' | HelpPlatform; q: L; a: L; needs?: Feature[] };
 export type HelpGroup = { id: string; title: L; entries: HelpEntry[] };
 
-const e = (id: string, on: HelpEntry['on'], q: L, a: L): HelpEntry => ({ id, on, q, a });
+const e = (id: string, on: HelpEntry['on'], q: L, a: L, needs?: Feature[]): HelpEntry => (needs ? { id, on, q, a, needs } : { id, on, q, a });
 
 export const HELP: HelpGroup[] = [
   {
@@ -18,6 +21,11 @@ export const HELP: HelpGroup[] = [
       e('what', 'both',
         { en: 'What is MoniSplit?', hi: 'MoniSplit क्या है?', te: 'MoniSplit అంటే ఏమిటి?' },
         { en: 'MoniSplit keeps track of shared expenses for a trip, a home or any group. Everyone adds what they paid, and MoniSplit shows who owes whom. It never moves money itself.', hi: 'MoniSplit किसी यात्रा, घर या समूह के साझा खर्च का हिसाब रखता है। हर कोई अपना भुगतान जोड़ता है और MoniSplit दिखाता है कि किसे किसको कितना देना है। यह खुद पैसे नहीं भेजता।', te: 'MoniSplit ట్రిప్, ఇల్లు లేదా ఏ గ్రూప్ అయినా పంచుకున్న ఖర్చులను లెక్కిస్తుంది. ప్రతి ఒక్కరూ తాము చెల్లించినది జోడిస్తారు, ఎవరు ఎవరికి ఎంత ఇవ్వాలో MoniSplit చూపిస్తుంది. ఇది డబ్బును స్వయంగా పంపదు.' }),
+      e('why', 'both',
+        { en: 'What makes MoniSplit different?', hi: 'MoniSplit में खास क्या है?', te: 'MoniSplit ప్రత్యేకత ఏమిటి?' },
+        { en: '• Your phone comes first: expenses are saved on the phone, work without internet, and upload when you are online.\n• Exact money: amounts are kept in whole paise or cents, so splits always add up to the total.\n• Fair to latecomers: people only share costs from the day they joined, unless you choose otherwise.\n• Changes need agreement: leaving, removal and (if the owner turns it on) edits and deletes ask the people affected to approve.\n• Private by design: shared messages and screenshots are read on your phone, and bill photos are shrunk with their location data removed.\n• Your language: English, Hindi and Telugu.\n\nMoniSplit keeps the record. It never moves money.',
+          hi: '• फ़ोन पहले: खर्च फ़ोन में सहेजे जाते हैं, बिना इंटरनेट चलते हैं और ऑनलाइन होने पर अपलोड होते हैं।\n• सटीक हिसाब: राशि पूरे पैसे या सेंट में रखी जाती है, इसलिए बँटवारे का जोड़ हमेशा कुल के बराबर रहता है।\n• देर से जुड़ने वालों के साथ न्याय: लोग जुड़ने के दिन से ही खर्च बाँटते हैं, जब तक आप कुछ और न चुनें।\n• बदलाव के लिए सहमति: समूह छोड़ना, हटाना और (मालिक चालू करे तो) संपादन व हटाना प्रभावित लोगों से स्वीकृति माँगते हैं।\n• गोपनीयता पहले: शेयर किए संदेश और स्क्रीनशॉट आपके फ़ोन पर पढ़े जाते हैं, और बिल की फोटो छोटी करके लोकेशन डेटा हटाया जाता है।\n• आपकी भाषा: अंग्रेज़ी, हिंदी और तेलुगु।\n\nMoniSplit रिकॉर्ड रखता है। यह पैसे नहीं भेजता।',
+          te: '• ముందు ఫోన్: ఖర్చులు ఫోన్‌లో సేవ్ అవుతాయి, ఇంటర్నెట్ లేకుండా పనిచేస్తాయి, ఆన్‌లైన్ రాగానే అప్‌లోడ్ అవుతాయి.\n• ఖచ్చితమైన లెక్క: మొత్తాలు పూర్తి పైసలు లేదా సెంట్లలో ఉంటాయి, కాబట్టి విభజన మొత్తం ఎల్లప్పుడూ కూడికకు సమానం.\n• ఆలస్యంగా చేరినవారికి న్యాయం: మీరు వేరేగా ఎంచుకుంటే తప్ప, చేరిన రోజు నుండే ఖర్చులు పంచుకుంటారు.\n• మార్పులకు అంగీకారం: గ్రూప్ వదలడం, తొలగింపు మరియు (యజమాని ఆన్ చేస్తే) సవరణలు, తొలగింపులు ప్రభావితమైనవారి ఆమోదం అడుగుతాయి.\n• గోప్యతకు ప్రాధాన్యం: షేర్ చేసిన సందేశాలు, స్క్రీన్‌షాట్లు మీ ఫోన్‌లోనే చదవబడతాయి; బిల్ ఫోటోలు చిన్నవి చేసి లొకేషన్ డేటా తొలగిస్తారు.\n• మీ భాషలో: ఇంగ్లీష్, హిందీ, తెలుగు.\n\nMoniSplit రికార్డు ఉంచుతుంది. డబ్బు కదపదు.' }),
       e('create', 'both',
         { en: 'How do I create a group?', hi: 'समूह कैसे बनाऊँ?', te: 'గ్రూప్‌ను ఎలా సృష్టించాలి?' },
         { en: 'On Home, choose Create a group, give it a name and a currency, and add the people who share the costs. You become the group owner.', hi: 'होम पर “समूह बनाएँ” चुनें, नाम और मुद्रा दें, और खर्च बाँटने वाले लोगों को जोड़ें। आप समूह के मालिक बन जाते हैं।', te: 'హోమ్‌లో “గ్రూప్ సృష్టించండి” ఎంచుకుని, పేరు మరియు కరెన్సీ ఇచ్చి, ఖర్చులు పంచుకునే వారిని జోడించండి. మీరు గ్రూప్ యజమాని అవుతారు.' }),
@@ -112,9 +120,10 @@ export const HELP: HelpGroup[] = [
           te: 'మీ గోప్యత కోసం షేర్ చేసినది కేవలం 30 నిమిషాలే ఉంచబడుతుంది. గడువు ముగిస్తే MoniSplit చెబుతుంది; మళ్లీ షేర్ చేయండి.\n\nయాప్ లాక్ వాడితే, మీరు MoniSplit ను అన్‌లాక్ చేసే వరకు షేర్ చేసినది కనిపించదు. ఒకసారి ఒకదాన్ని షేర్ చేయండి; అనేకం వేచి ఉంటే అవి ఒక్కొక్కటిగా తెరుచుకుంటాయి.' }),
       e('share-several', 'app',
         { en: 'A screenshot with several expenses', hi: 'कई खर्चों वाला स्क्रीनशॉट', te: 'అనేక ఖర్చులున్న స్క్రీన్‌షాట్' },
-        { en: 'If a screenshot or message lists several payments (up to 15), MoniSplit shows them as a list. Tick the ones you want, tap Add selected, then check and confirm each one in turn. Nothing is saved until you confirm it.',
-          hi: 'अगर कई खर्च मिलें तो आप चुन सकते हैं कि कौन-से जोड़ने हैं। हर एक सहेजने से पहले जाँचा और आपसे पुष्ट कराया जाता है।',
-          te: 'అనేక ఖర్చులు కనిపిస్తే వాటిలో ఏవి జోడించాలో ఎంచుకోవచ్చు. ప్రతి ఒక్కటీ సేవ్ చేసే ముందు పరిశీలించి, మీ నిర్ధారణ తీసుకుంటారు.' }),
+        { en: 'If a screenshot or message lists several payments (up to 20), MoniSplit shows them as a list.\n1. Share the screenshot to MoniSplit and pick the group.\n2. Tick the payments you want. None are ticked to start with.\n3. Tap Add selected.\n4. Check and confirm each one in turn. Use Skip this one or Stop adding any time.\n\nNothing is saved until you confirm it. If a payment is already in the group, it is marked “May already be in this group”.',
+          hi: 'अगर स्क्रीनशॉट या संदेश में कई भुगतान हों (अधिकतम 20), तो MoniSplit उन्हें सूची में दिखाता है।\n1. स्क्रीनशॉट MoniSplit को शेयर करें और समूह चुनें।\n2. जो भुगतान चाहिए उन पर टिक करें। शुरू में कोई चुना हुआ नहीं होता।\n3. “चुने हुए जोड़ें” दबाएँ।\n4. हर एक को बारी-बारी से जाँचें और पुष्ट करें। कभी भी “इसे छोड़ें” या “जोड़ना बंद करें” दबा सकते हैं।\n\nआपकी पुष्टि तक कुछ सहेजा नहीं जाता। कोई भुगतान समूह में पहले से हो तो उस पर “यह समूह में पहले से हो सकता है” लिखा आता है।',
+          te: 'స్క్రీన్‌షాట్ లేదా సందేశంలో అనేక చెల్లింపులు ఉంటే (గరిష్ఠంగా 20), MoniSplit వాటిని జాబితాగా చూపిస్తుంది.\n1. స్క్రీన్‌షాట్‌ను MoniSplit కు షేర్ చేసి గ్రూప్‌ను ఎంచుకోండి.\n2. కావలసిన చెల్లింపులకు టిక్ చేయండి. మొదట ఏవీ టిక్ చేసి ఉండవు.\n3. “ఎంచుకున్నవి చేర్చండి” నొక్కండి.\n4. ఒక్కొక్కటిగా పరిశీలించి నిర్ధారించండి. ఎప్పుడైనా “దీన్ని వదిలేయండి” లేదా “చేర్చడం ఆపండి” నొక్కవచ్చు.\n\nమీ నిర్ధారణ వరకు ఏదీ సేవ్ కాదు. గ్రూప్‌లో ఇప్పటికే ఉన్న చెల్లింపుపై “ఇది గ్రూప్‌లో ఇప్పటికే ఉండవచ్చు” అని కనిపిస్తుంది.' },
+        ['multiTransactionScreenshot']),
       e('share-privacy', 'app',
         { en: 'Privacy: what happens to what I share?', hi: 'गोपनीयता: जो मैं शेयर करता हूँ उसका क्या होता है?', te: 'గోప్యత: నేను షేర్ చేసినదానికి ఏమవుతుంది?' },
         { en: 'MoniSplit reads what you share on your phone and does not upload the message or the image. On iPhone the item waits in MoniSplit\'s private storage until you open the app. Only the cleaned-up expense you approve is saved to the group (and a bill photo only if you choose to keep it).',
@@ -125,6 +134,80 @@ export const HELP: HelpGroup[] = [
         { en: '• Share the text of the alert rather than a photo of it; text is read more reliably.\n• Include the line with the amount and the merchant name.\n• For a screenshot, crop out everything else and keep it sharp and well lit.\n• Share one item at a time.\n• Always check the amount, who paid and the group before you tap Add expense.',
           hi: '• अलर्ट की फोटो के बजाय उसका टेक्स्ट शेयर करें; टेक्स्ट ज़्यादा भरोसेमंद ढंग से पढ़ा जाता है।\n• राशि और दुकान के नाम वाली पंक्ति शामिल करें।\n• स्क्रीनशॉट में बाकी सब कुछ काट दें और उसे साफ़ व रोशनी में रखें।\n• एक बार में एक चीज़ शेयर करें।\n• “खर्च जोड़ें” दबाने से पहले राशि, किसने भुगतान किया और समूह हमेशा जाँचें।',
           te: '• అలర్ట్ ఫోటోకు బదులు దాని టెక్స్ట్‌ను షేర్ చేయండి; టెక్స్ట్ మరింత నమ్మకంగా చదవబడుతుంది.\n• మొత్తం, వ్యాపారి పేరు ఉన్న లైన్‌ను చేర్చండి.\n• స్క్రీన్‌షాట్‌లో మిగతావన్నీ కత్తిరించి, స్పష్టంగా ఉంచండి.\n• ఒకసారి ఒకదాన్ని షేర్ చేయండి.\n• “ఖర్చు చేర్చండి” నొక్కే ముందు మొత్తం, ఎవరు చెల్లించారు, గ్రూప్‌ను ఎల్లప్పుడూ పరిశీలించండి.' }),
+    ],
+  },
+  {
+    id: 'splits',
+    title: { en: 'Splitting in detail', hi: 'बँटवारा विस्तार से', te: 'విభజన వివరంగా' },
+    entries: [
+      e('join-dates', 'both',
+        { en: 'What if someone joins the group later?', hi: 'कोई बाद में समूह में जुड़े तो क्या होगा?', te: 'ఎవరైనా తర్వాత గ్రూప్‌లో చేరితే ఏమవుతుంది?' },
+        { en: 'Each person has a join date. An equal split includes everyone who had joined by the expense date, so people added later are not charged for earlier costs. You can choose to include them anyway when you add or edit an expense. On the phone, the group page lists people who joined later and offers Share earlier costs too.',
+          hi: 'हर व्यक्ति की जुड़ने की तारीख होती है। बराबर बँटवारे में खर्च की तारीख तक जुड़ चुके लोग शामिल होते हैं, इसलिए बाद में जुड़े लोगों पर पुराने खर्च नहीं लगते। खर्च जोड़ते या बदलते समय आप उन्हें फिर भी शामिल कर सकते हैं। फ़ोन पर समूह पेज बाद में जुड़े लोगों को दिखाता है और “पहले के खर्च भी साझा करें” का विकल्प देता है।',
+          te: 'ప్రతి వ్యక్తికి చేరిన తేదీ ఉంటుంది. సమాన విభజనలో ఖర్చు తేదీ నాటికి చేరినవారు ఉంటారు, కాబట్టి తర్వాత చేరినవారికి పాత ఖర్చులు పడవు. ఖర్చు జోడించేటప్పుడు లేదా సవరించేటప్పుడు వారిని అయినా చేర్చవచ్చు. ఫోన్‌లో గ్రూప్ పేజీ తర్వాత చేరినవారిని చూపి, “మునుపటి ఖర్చులు కూడా పంచుకోండి” ఎంపిక ఇస్తుంది.' }),
+      e('advanced-splits', 'both',
+        { en: 'Splitting by amount, percentage or shares', hi: 'राशि, प्रतिशत या हिस्सों से बँटवारा', te: 'మొత్తం, శాతం లేదా వాటాలతో విభజన' },
+        { en: 'Not everyone shares equally. When adding or editing an expense, open the split options:\n1. By amount: type what each person owes. Together they must equal the total.\n2. By percentage: type each person’s percentage. They must add up to 100. Leave someone out with 0.\n3. By shares: type whole numbers. Someone with 2 shares pays twice as much as someone with 1. Leave someone out with 0.\n4. Check the totals shown, then save.\n\nMoniSplit works in whole minor units (paise, cents), so there are no rounding drifts. Any odd leftover paisa is given out in a fixed way and the parts always add up to the total.',
+          hi: 'हर कोई बराबर नहीं बाँटता। खर्च जोड़ते या बदलते समय बँटवारे के विकल्प खोलें:\n1. राशि के अनुसार: हर व्यक्ति की देनदारी लिखें। कुल मिलाकर पूरी राशि के बराबर होनी चाहिए।\n2. प्रतिशत के अनुसार: हर व्यक्ति का प्रतिशत लिखें। जोड़ 100 होना चाहिए। किसी को बाहर रखने के लिए 0 लिखें।\n3. हिस्सों के अनुसार: पूर्ण संख्याएँ लिखें। 2 हिस्से वाला 1 हिस्से वाले से दोगुना देता है। किसी को बाहर रखने के लिए 0 लिखें।\n4. दिखाए गए जोड़ जाँचें, फिर सहेजें।\n\nMoniSplit सबसे छोटी इकाई (पैसे, सेंट) में हिसाब करता है, इसलिए पूर्णांकन की गड़बड़ी नहीं होती। बचा हुआ एक-दो पैसा तय तरीके से बाँटा जाता है और हिस्सों का जोड़ हमेशा कुल के बराबर रहता है।',
+          te: 'అందరూ సమానంగా పంచుకోరు. ఖర్చు జోడించేటప్పుడు లేదా సవరించేటప్పుడు విభజన ఎంపికలు తెరవండి:\n1. మొత్తం ప్రకారం: ప్రతి వ్యక్తి ఇవ్వాల్సినది టైప్ చేయండి. అన్నీ కలిపి మొత్తానికి సమానం కావాలి.\n2. శాతం ప్రకారం: ప్రతి వ్యక్తి శాతం టైప్ చేయండి. మొత్తం 100 కావాలి. ఒకరిని మినహాయించడానికి 0 ఇవ్వండి.\n3. వాటాల ప్రకారం: పూర్ణ సంఖ్యలు టైప్ చేయండి. 2 వాటాలున్నవారు 1 వాటా ఉన్నవారికంటే రెట్టింపు ఇస్తారు. మినహాయించడానికి 0 ఇవ్వండి.\n4. చూపిన మొత్తాలను పరిశీలించి సేవ్ చేయండి.\n\nMoniSplit అతి చిన్న యూనిట్లలో (పైసలు, సెంట్లు) లెక్కిస్తుంది, కాబట్టి రౌండింగ్ తేడాలు రావు. మిగిలిన పైసా నిర్ణీత పద్ధతిలో పంచబడి, భాగాల మొత్తం ఎల్లప్పుడూ మొత్తానికి సమానమవుతుంది.' },
+        ['advancedSplits']),
+      e('several-payers', 'both',
+        { en: 'Several people paid for one expense', hi: 'एक खर्च में कई लोगों ने भुगतान किया', te: 'ఒక ఖర్చును అనేకమంది చెల్లించారు' },
+        { en: '1. Add an expense and, for Paid by, choose Several people.\n2. Type how much each person paid.\n3. Make sure the amounts add up to the total.\n4. Pick who shares the cost, then save.\n\nBalances count each payer for what they actually paid.',
+          hi: '1. खर्च जोड़ें और “भुगतानकर्ता” में “कई लोग” चुनें।\n2. हर व्यक्ति ने कितना दिया, लिखें।\n3. जाँचें कि राशियों का जोड़ कुल के बराबर है।\n4. चुनें कि खर्च कौन बाँटेगा, फिर सहेजें।\n\nशेष राशि में हर भुगतानकर्ता को उतना ही गिना जाता है जितना उसने सच में दिया।',
+          te: '1. ఖర్చు జోడించి, “చెల్లించినవారు”లో “చాలా మంది” ఎంచుకోండి.\n2. ప్రతి ఒక్కరూ ఎంత చెల్లించారో టైప్ చేయండి.\n3. మొత్తాలు కలిపితే మొత్తానికి సమానం కావాలి.\n4. ఖర్చును ఎవరు పంచుకుంటారో ఎంచుకుని సేవ్ చేయండి.\n\nబ్యాలెన్స్‌లో ప్రతి చెల్లింపుదారు నిజంగా చెల్లించినంత లెక్కిస్తారు.' },
+        ['advancedSplits', 'multiplePayers']),
+      e('itemize', 'both',
+        { en: 'Splitting a receipt by item', hi: 'रसीद को आइटम के हिसाब से बाँटना', te: 'రసీదును ఐటమ్‌ల వారీగా విభజించడం' },
+        { en: '1. In the split options choose By item.\n2. Add each item and pick who had it. An item can be shared by several people.\n3. Add tax, service charge, tip or a discount. They are shared in proportion to what each person had.\n4. Check that the items and charges match the receipt total, then save.\n\nOn the phone you can also tap Read items from the receipt photo; edit what it finds, because photos are not always read right. Item names stay on the device you saved from. Only what each person owes is saved to the group, so the details reopen for editing only on that device or browser. Everyone else sees the shares.',
+          hi: '1. बँटवारे के विकल्पों में “आइटम के अनुसार” चुनें।\n2. हर आइटम जोड़ें और चुनें कि किसने लिया। एक आइटम कई लोग बाँट सकते हैं।\n3. टैक्स, सर्विस चार्ज, टिप या छूट जोड़ें। ये हर व्यक्ति के आइटम के अनुपात में बँटते हैं।\n4. जाँचें कि आइटम और शुल्क रसीद के कुल से मेल खाते हैं, फिर सहेजें।\n\nफ़ोन पर “रसीद की फोटो से आइटम पढ़ें” भी दबा सकते हैं; जो मिले उसे सुधारें, क्योंकि फोटो हमेशा सही नहीं पढ़ी जाती। आइटम के नाम उसी डिवाइस पर रहते हैं जहाँ से आपने सहेजा। समूह में केवल हर व्यक्ति की देनदारी सहेजी जाती है, इसलिए विवरण दोबारा संपादन के लिए सिर्फ़ उसी डिवाइस या ब्राउज़र पर खुलता है। बाकी सब हिस्से देखते हैं।',
+          te: '1. విభజన ఎంపికలలో “ఐటమ్ ప్రకారం” ఎంచుకోండి.\n2. ప్రతి ఐటమ్‌ను జోడించి, ఎవరు తీసుకున్నారో ఎంచుకోండి. ఒక ఐటమ్‌ను అనేకమంది పంచుకోవచ్చు.\n3. పన్ను, సర్వీస్ ఛార్జ్, టిప్ లేదా డిస్కౌంట్ జోడించండి. ఇవి ప్రతి వ్యక్తి ఐటమ్‌ల నిష్పత్తిలో పంచబడతాయి.\n4. ఐటమ్‌లు, ఛార్జీలు రసీదు మొత్తానికి సరిపోతున్నాయో చూసి సేవ్ చేయండి.\n\nఫోన్‌లో “రసీదు ఫోటో నుండి ఐటమ్‌లను చదవండి” కూడా నొక్కవచ్చు; దొరికినదాన్ని సరిచూడండి, ఫోటోలు ఎల్లప్పుడూ సరిగా చదవబడవు. ఐటమ్ పేర్లు మీరు సేవ్ చేసిన డివైస్‌లోనే ఉంటాయి. గ్రూప్‌కు ప్రతి వ్యక్తి ఇవ్వాల్సినది మాత్రమే సేవ్ అవుతుంది, కాబట్టి వివరాలు ఆ డివైస్ లేదా బ్రౌజర్‌లో మాత్రమే మళ్లీ సవరణకు తెరుచుకుంటాయి. మిగతావారు వాటాలను చూస్తారు.' },
+        ['advancedSplits', 'receiptItemization']),
+    ],
+  },
+  {
+    id: 'tools',
+    title: { en: 'Find, repeat and remind', hi: 'खोजें, दोहराएँ और याद दिलाएँ', te: 'వెతకండి, పునరావృతం, గుర్తుచేయండి' },
+    entries: [
+      e('search-filter', 'both',
+        { en: 'How do I find an expense?', hi: 'कोई खर्च कैसे खोजूँ?', te: 'ఒక ఖర్చును ఎలా కనుగొనాలి?' },
+        { en: 'Open the group and type in Search by name or amount above the expense list. On the phone, tap Filters to narrow the list further, and Clear filters to start over. On the web, filters such as category and who paid sit beside the search box. Search only looks at what is already on your device, so it also works offline.',
+          hi: 'समूह खोलें और खर्च सूची के ऊपर “नाम या राशि से खोजें” में लिखें। फ़ोन पर सूची और छोटी करने के लिए “फ़िल्टर” दबाएँ, और फिर से शुरू करने के लिए “फ़िल्टर हटाएँ”। वेब पर श्रेणी और भुगतानकर्ता जैसे फ़िल्टर खोज बॉक्स के पास हैं। खोज केवल आपके डिवाइस पर पहले से मौजूद डेटा में होती है, इसलिए ऑफ़लाइन भी चलती है।',
+          te: 'గ్రూప్ తెరిచి, ఖర్చుల జాబితా పైన “పేరు లేదా మొత్తంతో వెతకండి”లో టైప్ చేయండి. ఫోన్‌లో జాబితాను మరింత తగ్గించడానికి “ఫిల్టర్లు” నొక్కండి; మళ్లీ మొదలుపెట్టడానికి “ఫిల్టర్లను తొలగించండి”. వెబ్‌లో వర్గం, చెల్లించినవారు వంటి ఫిల్టర్లు శోధన పెట్టె పక్కనే ఉంటాయి. శోధన మీ డివైస్‌లో ఇప్పటికే ఉన్న వాటిలోనే జరుగుతుంది, కాబట్టి ఆఫ్‌లైన్‌లో కూడా పనిచేస్తుంది.' }),
+      e('merchant-memory', 'app',
+        { en: 'Does MoniSplit remember my usual shops?', hi: 'क्या MoniSplit मेरी आम दुकानें याद रखता है?', te: 'MoniSplit నా తరచు వెళ్లే దుకాణాలను గుర్తుంచుకుంటుందా?' },
+        { en: 'Yes, when you share a bank or UPI message. If you keep adding a shop to the same group, MoniSplit suggests that group next time. After you repeatedly accept the same category for a shop, it pre-fills that category, but only if the group has it. You can change anything before you add the expense.\n\nThe memory stays on this phone. It is not uploaded.',
+          hi: 'हाँ, जब आप बैंक या UPI संदेश शेयर करते हैं। आप किसी दुकान को बार-बार एक ही समूह में जोड़ें तो अगली बार MoniSplit वही समूह सुझाता है। किसी दुकान की एक ही श्रेणी आप बार-बार मंज़ूर करें तो वह श्रेणी पहले से भर देता है, पर तभी जब समूह में वह श्रेणी हो। खर्च जोड़ने से पहले आप कुछ भी बदल सकते हैं।\n\nयह याददाश्त इसी फ़ोन पर रहती है। इसे अपलोड नहीं किया जाता।',
+          te: 'అవును, మీరు బ్యాంక్ లేదా UPI సందేశాన్ని షేర్ చేసినప్పుడు. ఒక దుకాణాన్ని మీరు తరచు ఒకే గ్రూప్‌లో జోడిస్తే, తదుపరిసారి MoniSplit ఆ గ్రూప్‌ను సూచిస్తుంది. ఒక దుకాణానికి ఒకే వర్గాన్ని మీరు పదేపదే ఆమోదిస్తే ఆ వర్గాన్ని ముందే నింపుతుంది, కానీ గ్రూప్‌లో ఆ వర్గం ఉంటేనే. ఖర్చు జోడించే ముందు ఏదైనా మార్చవచ్చు.\n\nఈ జ్ఞాపకం ఈ ఫోన్‌లోనే ఉంటుంది. అప్‌లోడ్ చేయబడదు.' },
+        ['merchantMemory']),
+      e('insights', 'app',
+        { en: 'Where did the money go?', hi: 'पैसा कहाँ गया?', te: 'డబ్బు ఎక్కడికి వెళ్లింది?' },
+        { en: 'Open a group and look at its overview. Where it went shows spending by category, Spending by day shows each day, and Highlights shows the average per day, the average per person, the places where you spent more than once and the biggest expenses. Repayments and deleted expenses are left out. All of it is worked out on your phone from the group’s expenses.',
+          hi: 'समूह खोलें और उसका ओवरव्यू देखें। “कहाँ खर्च हुआ” श्रेणी के हिसाब से खर्च दिखाता है, “दैनिक खर्च” हर दिन, और “मुख्य बातें” प्रति दिन और प्रति व्यक्ति औसत, जहाँ एक से ज़्यादा बार खर्च हुआ वे जगहें और सबसे बड़े खर्च। चुकौतियाँ और हटाए गए खर्च शामिल नहीं होते। यह सब आपके फ़ोन पर समूह के खर्चों से निकाला जाता है।',
+          te: 'గ్రూప్ తెరిచి దాని ఓవర్‌వ్యూ చూడండి. “ఎక్కడ ఖర్చయింది” వర్గాల వారీగా ఖర్చును, “రోజువారీ ఖర్చు” ప్రతి రోజును, “ముఖ్యాంశాలు” రోజుకు, వ్యక్తికి సగటు, ఒకటికంటే ఎక్కువసార్లు ఖర్చు చేసిన చోట్లు, అతిపెద్ద ఖర్చులను చూపిస్తాయి. తిరిగి చెల్లింపులు, తొలగించిన ఖర్చులు చేర్చబడవు. ఇదంతా మీ ఫోన్‌లో గ్రూప్ ఖర్చుల నుండి లెక్కించబడుతుంది.' }),
+      e('recurring', 'both',
+        { en: 'Rent and bills that repeat', hi: 'किराया और बार-बार आने वाले बिल', te: 'అద్దె, మళ్లీ మళ్లీ వచ్చే బిల్లులు' },
+        { en: '1. Phone: open the group, tap More, then Recurring expenses. Web: use Recurring expenses on the group page.\n2. Create one: give it a name, amount, category and how often it repeats (daily, weekly, monthly, last day of the month, or yearly).\n3. When one is due, it is listed with its date. Choose Add to open the expense for you to check and save, or Skip to pass on that date.\n4. Choose Stop to end the series. Saved expenses stay as they are.\n\nNothing is ever created for you in the background. A recurring expense has one payer and splits equally. Dates already due wait until you add or skip them.',
+          hi: '1. फ़ोन: समूह खोलें, “और” दबाएँ, फिर “आवर्ती खर्च”। वेब: समूह पेज पर “आवर्ती खर्च” इस्तेमाल करें।\n2. नया बनाएँ: नाम, राशि, श्रेणी और कितनी बार दोहराना है (रोज़, हर हफ़्ते, हर महीने, महीने का आख़िरी दिन, या हर साल) चुनें।\n3. जब कोई देय हो, वह तारीख के साथ दिखता है। “जोड़ें” दबाएँ तो खर्च जाँचने और सहेजने के लिए खुलता है; उस तारीख को छोड़ने के लिए “छोड़ें”।\n4. श्रृंखला खत्म करने के लिए “रोकें” चुनें। सहेजे हुए खर्च वैसे ही रहते हैं।\n\nबैकग्राउंड में कभी कुछ अपने-आप नहीं बनता। आवर्ती खर्च में एक भुगतानकर्ता होता है और वह बराबर बँटता है। जो तारीखें देय हो चुकी हैं वे तब तक रुकी रहती हैं जब तक आप जोड़ें या छोड़ें।',
+          te: '1. ఫోన్: గ్రూప్ తెరిచి, “మరిన్ని” నొక్కి, “పునరావృత ఖర్చులు” ఎంచుకోండి. వెబ్: గ్రూప్ పేజీలో “పునరావృత ఖర్చులు” వాడండి.\n2. కొత్తది సృష్టించండి: పేరు, మొత్తం, వర్గం, ఎంత తరచుగా (రోజూ, వారం, నెల, నెల చివరి రోజు, లేదా ఏడాది) ఇవ్వండి.\n3. ఒకటి గడువుకు వస్తే అది తేదీతో కనిపిస్తుంది. “జోడించండి” నొక్కితే ఖర్చు పరిశీలించి సేవ్ చేయడానికి తెరుచుకుంటుంది; ఆ తేదీని వదిలేయడానికి “దాటవేయండి”.\n4. సిరీస్ ముగించడానికి “ఆపండి” ఎంచుకోండి. సేవ్ చేసిన ఖర్చులు అలాగే ఉంటాయి.\n\nబ్యాక్‌గ్రౌండ్‌లో మీ కోసం ఏదీ ఎప్పుడూ సృష్టించబడదు. పునరావృత ఖర్చుకు ఒకే చెల్లింపుదారు ఉంటారు, సమానంగా విభజించబడుతుంది. గడువు వచ్చిన తేదీలు మీరు జోడించే లేదా వదిలేసే వరకు వేచి ఉంటాయి.' },
+        ['recurringExpenses']),
+      e('remind', 'both',
+        { en: 'How do I remind someone to pay?', hi: 'किसी को भुगतान की याद कैसे दिलाऊँ?', te: 'చెల్లించమని ఒకరికి ఎలా గుర్తు చేయాలి?' },
+        { en: 'Under Who pays whom (phone) or the suggested payments (web), next to a payment someone owes, tap Remind. The phone opens its share sheet with a ready message; on the web the message is shared or copied for you to paste. You choose the app and send it. MoniSplit sends nothing by itself and never moves money.',
+          hi: '“कौन किसे देगा” (फ़ोन) या सुझाए गए भुगतान (वेब) में, जिस भुगतान का कोई देनदार है उसके पास “याद दिलाएँ” दबाएँ। फ़ोन शेयर शीट खोलता है जिसमें तैयार संदेश होता है; वेब पर संदेश शेयर या कॉपी होता है ताकि आप चिपका सकें। ऐप आप चुनते हैं और भेजते भी आप हैं। MoniSplit खुद कुछ नहीं भेजता और पैसे नहीं हिलाता।',
+          te: '“ఎవరు ఎవరికి ఇవ్వాలి” (ఫోన్) లేదా సూచించిన చెల్లింపులు (వెబ్)లో, ఒకరు ఇవ్వాల్సిన చెల్లింపు పక్కన “గుర్తు చేయండి” నొక్కండి. ఫోన్ సిద్ధమైన సందేశంతో షేర్ షీట్ తెరుస్తుంది; వెబ్‌లో సందేశం షేర్ లేదా కాపీ అవుతుంది, మీరు పేస్ట్ చేయవచ్చు. యాప్‌ను మీరే ఎంచుకుని పంపుతారు. MoniSplit స్వయంగా ఏదీ పంపదు, డబ్బు కదపదు.' }),
+      e('payment-request', 'both',
+        { en: 'What is Request in app?', hi: '“ऐप में अनुरोध भेजें” क्या है?', te: '“యాప్‌లో అభ్యర్థన పంపండి” అంటే ఏమిటి?' },
+        { en: 'If someone owes you, tap Request in app (on the web, Request payment) next to that payment. The other person gets a notification and sees the request in MoniSplit. It is a reminder only: nothing changes until a payment is actually recorded, and it never records one for them. They need the app on their phone and notifications turned on to be pinged. You can only send a request for a payment owed to you.',
+          hi: 'अगर किसी पर आपका बकाया है, तो उस भुगतान के पास “ऐप में अनुरोध भेजें” दबाएँ (वेब पर “भुगतान का अनुरोध”)। दूसरे व्यक्ति को सूचना मिलती है और अनुरोध MoniSplit में दिखता है। यह केवल याद दिलाना है: जब तक भुगतान सच में दर्ज नहीं होता, कुछ नहीं बदलता, और यह उनकी ओर से कभी भुगतान दर्ज नहीं करता। सूचना पाने के लिए उनके फ़ोन में ऐप और सूचनाएँ चालू होनी चाहिए। आप केवल उसी भुगतान का अनुरोध भेज सकते हैं जो आपको मिलना है।',
+          te: 'ఎవరైనా మీకు ఇవ్వాల్సి ఉంటే, ఆ చెల్లింపు పక్కన “యాప్‌లో అభ్యర్థన పంపండి” నొక్కండి. అవతలి వ్యక్తికి నోటిఫికేషన్ వచ్చి, అభ్యర్థన MoniSplit లో కనిపిస్తుంది. ఇది గుర్తుచేయడం మాత్రమే: చెల్లింపు నిజంగా నమోదయ్యే వరకు ఏదీ మారదు, వారి తరఫున అది ఎప్పుడూ చెల్లింపును నమోదు చేయదు. నోటిఫికేషన్ రావాలంటే వారి ఫోన్‌లో యాప్, నోటిఫికేషన్లు ఆన్‌లో ఉండాలి. మీకు రావాల్సిన చెల్లింపుకు మాత్రమే అభ్యర్థన పంపవచ్చు.' },
+        ['settlementRequests']),
+      e('splitwise-import', 'web',
+        { en: 'Moving over from Splitwise', hi: 'Splitwise से आना', te: 'Splitwise నుండి మారడం' },
+        { en: '1. In Splitwise, export one group as a CSV.\n2. Here, open the matching MoniSplit group and choose Import from Splitwise.\n3. Pick the CSV file. It is read in this browser; only the expenses you confirm are uploaded.\n4. Match each Splitwise person to a person in the group.\n5. Read the summary, then choose Import expenses.\n\nLimits: one group CSV at a time and the group must already exist with its people. Only expenses in the group’s currency are imported; other currencies are never converted. Payments between people and rows MoniSplit cannot split exactly (such as several payers) are skipped, and the summary counts them. Importing the same file twice is flagged as duplicates. Import is on the web only, not in the phone app.',
+          hi: '1. Splitwise में एक समूह को CSV के रूप में एक्सपोर्ट करें।\n2. यहाँ मेल खाता MoniSplit समूह खोलें और “Splitwise से आयात करें” चुनें।\n3. CSV फ़ाइल चुनें। यह इसी ब्राउज़र में पढ़ी जाती है; केवल वही खर्च अपलोड होते हैं जिन्हें आप पुष्ट करें।\n4. हर Splitwise व्यक्ति को समूह के किसी व्यक्ति से मिलाएँ।\n5. सारांश पढ़ें, फिर “खर्च आयात करें” चुनें।\n\nसीमाएँ: एक बार में एक समूह की CSV, और समूह अपने लोगों के साथ पहले से बना होना चाहिए। केवल समूह की मुद्रा वाले खर्च आयात होते हैं; दूसरी मुद्राएँ कभी बदली नहीं जातीं। लोगों के बीच भुगतान और ऐसी पंक्तियाँ जिन्हें MoniSplit ठीक-ठीक नहीं बाँट सकता (जैसे कई भुगतानकर्ता) छोड़ दी जाती हैं, और सारांश उन्हें गिनता है। वही फ़ाइल दोबारा लेने पर दोहराव बताया जाता है। आयात केवल वेब पर है, फ़ोन ऐप में नहीं।',
+          te: '1. Splitwise లో ఒక గ్రూప్‌ను CSV గా ఎగుమతి చేయండి.\n2. ఇక్కడ సరిపోయే MoniSplit గ్రూప్ తెరిచి “Splitwise నుండి దిగుమతి” ఎంచుకోండి.\n3. CSV ఫైల్ ఎంచుకోండి. ఇది ఈ బ్రౌజర్‌లోనే చదవబడుతుంది; మీరు నిర్ధారించిన ఖర్చులు మాత్రమే అప్‌లోడ్ అవుతాయి.\n4. ప్రతి Splitwise వ్యక్తిని గ్రూప్‌లోని వ్యక్తితో జతచేయండి.\n5. సారాంశం చదివి “ఖర్చులు దిగుమతి చేయండి” ఎంచుకోండి.\n\nపరిమితులు: ఒకసారి ఒక గ్రూప్ CSV మాత్రమే, గ్రూప్ ముందే వ్యక్తులతో ఉండాలి. గ్రూప్ కరెన్సీలోని ఖర్చులు మాత్రమే దిగుమతి అవుతాయి; ఇతర కరెన్సీలు ఎప్పుడూ మార్చబడవు. వ్యక్తుల మధ్య చెల్లింపులు, MoniSplit ఖచ్చితంగా పంచలేని వరుసలు (అనేక చెల్లింపుదారులు వంటివి) వదిలేయబడతాయి, సారాంశం వాటిని లెక్కిస్తుంది. అదే ఫైల్‌ను మళ్లీ ఎక్కిస్తే డూప్లికేట్‌గా చూపిస్తుంది. దిగుమతి వెబ్‌లో మాత్రమే, ఫోన్ యాప్‌లో లేదు.' },
+        ['splitwiseImport', 'advancedSplits']),
     ],
   },
   {
@@ -190,7 +273,7 @@ export const HELP: HelpGroup[] = [
 ];
 
 export function helpFor(platform: HelpPlatform): HelpGroup[] {
-  return HELP.map((g) => ({ ...g, entries: g.entries.filter((x) => x.on === 'both' || x.on === platform) })).filter((g) => g.entries.length > 0);
+  return HELP.map((g) => ({ ...g, entries: g.entries.filter((x) => (x.on === 'both' || x.on === platform) && (x.needs ?? []).every(isEnabled)) })).filter((g) => g.entries.length > 0);
 }
 
 // Entries whose question or answer contains every word typed, in the reader's

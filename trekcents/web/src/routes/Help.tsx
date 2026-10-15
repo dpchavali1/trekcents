@@ -4,7 +4,7 @@ import { HELP_VIDEOS, answerBlocks, helpFor, searchHelp, type AnswerBlock, type 
 import { t, useLanguage } from '../i18n';
 
 const TOPIC_ICONS: Record<string, string> = {
-  start: '🚀', people: '👥', expenses: '🧾', adding: '📤', balances: '⚖️', phone: '📱', account: '🔐', display: '🎨',
+  start: '🚀', people: '👥', expenses: '🧾', adding: '📤', splits: '✂️', tools: '🔎', balances: '⚖️', phone: '📱', account: '🔐', display: '🎨',
 };
 
 // Help in three layers: search everything, or pick a topic tile to see only its

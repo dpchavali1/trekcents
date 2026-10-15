@@ -10,7 +10,7 @@ import { HELP_VIDEO_SOURCES } from './helpVideoSources';
 import { HelpVideoPlayer } from './HelpVideoPlayer';
 
 const TOPIC_ICONS: Record<string, IconName> = {
-  start: 'flag', people: 'users', expenses: 'receipt', adding: 'share', balances: 'balance', phone: 'phone', account: 'lock', display: 'textSize',
+  start: 'flag', people: 'users', expenses: 'receipt', adding: 'share', splits: 'tag', tools: 'sync', balances: 'balance', phone: 'phone', account: 'lock', display: 'textSize',
 };
 
 // Help in three layers: search everything, or pick a topic tile to see only its
