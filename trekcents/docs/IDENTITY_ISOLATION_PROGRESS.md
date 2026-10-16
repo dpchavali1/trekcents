@@ -8,7 +8,7 @@ Implement the design, phase by phase. Phase 4 (expense consent) is a separate pr
 
 ## Next step
 
-Phase 1 code is complete (items 1–15). Next: break phases 2 and 3 into a checklist like phase 1's (files and a proving test per item, with a size estimate), then start phase 2. Phase 1 is on staging (2026-10-16): migrations 0012–0014 applied to `trekcents-staging`, Worker and web deployed together (version `75309aad-5bae-4731-a194-813b98af8fb4`, `/v1/config` reports `environment: staging`). Still to do: build the app against staging, walk through items 1–15 on devices, then production (migrations, Worker and web, app release together; see the "Old clients" notes below). The per-item "Not yet applied/deployed to staging" notes below predate this.
+Phase 1 code is complete (items 1–15). Next: break phases 2 and 3 into a checklist like phase 1's (files and a proving test per item, with a size estimate), then start phase 2. Phase 1 is on staging (2026-10-16): migrations 0012–0014 applied to `trekcents-staging`, Worker and web deployed together (version `75309aad-5bae-4731-a194-813b98af8fb4`, `/v1/config` reports `environment: staging`). Android staging APK built and installed. Device checks: joining a seeded group with a bound invite filed a claim, the seed script approved it, the phone linked and balances matched (items 2–4). Still to check on devices: receipts (11), push taps (10), stale web tab (14), last-owner deletion (6), export with duplicate names (15), reset (8–9); then then production (migrations, Worker and web, app release together; see the "Old clients" notes below). The per-item "Not yet applied/deployed to staging" notes below predate this.
 
 ## Decisions already made (do not re-ask)
 
