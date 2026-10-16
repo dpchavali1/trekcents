@@ -27,7 +27,7 @@ Built 2026-10-16 (code + test, not yet on a device): `src/features/app/SignInGat
 - **Builds with no cloud** (no API URL; development only) aren't gated: there is nothing to sign in to. Production and staging builds always have a cloud.
 - **Sample trip:** "Try a sample trip locally" removed from Home and its help entry dropped. A sample trip already on a phone from an older version still shows and can be removed.
 - Maestro `tests/maestro/smoke.yaml` now asserts the gate on a fresh install, then waits up to 3 min for a hand sign-in (Maestro can't read the emailed code).
-Still to do: device check on the production APK (fresh install → sign in; device-only account → add email, groups stay; airplane mode after confirming → opens; invite link opened while gated — unverified whether the join sheet survives the gate, it may land on plain Home), then the AAB and iOS builds.
+Production APK from `e7898d3` (API `https://monisplit.com`, sha256 `a0865bbb…`) installed on `R3GL70JYLRW` 2026-10-16 16:45 over the existing app (data kept). Still to do: device check on the production APK (fresh install → sign in; device-only account → add email, groups stay; airplane mode after confirming → opens; invite link opened while gated — unverified whether the join sheet survives the gate, it may land on plain Home), then the AAB and iOS builds.
 
 ## Production release (user decided 2026-10-16)
 
