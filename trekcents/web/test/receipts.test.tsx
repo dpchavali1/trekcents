@@ -101,8 +101,8 @@ describe('receipt UI', () => {
       if (url === '/api/v1/auth/session') return ok({ uid: 'u1', email: 'a@b.co', csrfToken: 'tok' });
       if (url === '/api/v1/me/groups') return ok([{ groupId: 'g1', role: 'viewer', revoked: false, members: 2 }]);
       if (url.includes('/changes')) return ok(feed);
-      if (url.endsWith('/v1/call/v2GetReceiptUrl')) return ok({ url: 'https://app.test/api/v1/receipts/read/TOKEN', headers: {}, expiresAt: 1 });
-      if (url.includes('/receipts/read/')) { reads.push(JSON.stringify({ url, credentials: init?.credentials })); return read(); }
+      if (url.endsWith('/v1/call/v2GetReceiptUrl')) return ok({ url: 'https://app.test/api/v1/groups/g1/receipts/r1', headers: {} });
+      if (url.includes('/receipts/r1')) { reads.push(JSON.stringify({ url, credentials: init?.credentials })); return read(); }
       return json(404, {});
     }));
     return reads;
@@ -117,13 +117,13 @@ describe('receipt UI', () => {
     expect(screen.getByText('The photo could not be saved. Edit the expense to add it again.')).toBeInTheDocument();
   });
 
-  it('fetches a viewed photo without cookies, shows it, and revokes the URL on close', async () => {
+  it('fetches a viewed photo with its own session, shows it, and revokes the URL on close', async () => {
     const reads = mock(() => new Response(new Uint8Array([1])));
     open();
     await userEvent.click(await screen.findByRole('button', { name: 'View photo for Ready' }));
     expect(await screen.findByRole('img', { name: 'Receipt for Ready' })).toHaveAttribute('src', 'blob:x');
-    expect(reads).toHaveLength(1); expect(JSON.parse(reads[0]).credentials).toBe('omit');
-    expect(document.body.innerHTML).not.toContain('TOKEN');
+    expect(reads).toHaveLength(1); expect(JSON.parse(reads[0]).credentials).toBe('same-origin');
+    expect(document.body.innerHTML).not.toContain('/receipts/r1');
     await userEvent.click(screen.getByRole('button', { name: 'Close photo' }));
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x');
     expect(screen.queryByRole('img', { name: 'Receipt for Ready' })).toBeNull();

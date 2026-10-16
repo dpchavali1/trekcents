@@ -124,6 +124,20 @@ describe('New group form', () => {
   });
 });
 
+test('11. a bill photo is loaded with this phone’s own session, never a bearer link', async () => {
+  const db = await openTestDb();
+  const deps = testDeps();
+  const repo = createRepo(db, deps);
+  const groups = createGroupStore(db, repo, deps);
+  const session: SessionDeps = { currentUid: async () => 'u1', signInAnonymously: async () => 'u1' };
+  const call = async () => ({ url: 'https://api.test/v1/groups/g1/receipts/r1', headers: {} });
+  const authHeaders = async () => ({ Authorization: 'Bearer mine' });
+  const actions = createGroupActions({ session, call, authHeaders, repo, groups, now: deps.now, uuid: deps.uuid });
+  expect(await actions.receiptUrl('g1', 'r1')).toEqual({ ok: true, value: { url: 'https://api.test/v1/groups/g1/receipts/r1', headers: { Authorization: 'Bearer mine' } } });
+  const noAuth = createGroupActions({ session, call, repo, groups, now: deps.now, uuid: deps.uuid });
+  expect(await noAuth.receiptUrl('g1', 'r1')).toEqual({ ok: false, code: 'NOT_CONFIGURED' });
+});
+
 test('reminderMessage names the debtor, the creditor, the amount and the group, and sends nothing itself', () => {
   const { reminderMessage } = require('../../src/features/dashboard/dashboardModel');
   const row = { fromId: 'b', toId: 'a', from: 'Balu', to: 'Asha', amountMinor: 500 };

@@ -92,6 +92,8 @@ export function createGroupRequest(draft: CreateGroupDraft, input: CreateGroupIn
 export interface GroupActionDeps {
   session: SessionDeps | null;
   call: Call | null;
+  // This phone's own Authorization header, for reads that aren't callables (receipt bytes).
+  authHeaders?: (() => Promise<Record<string, string>>) | null;
   repo: Repo;
   groups: GroupStore;
   now: () => number;
@@ -193,14 +195,16 @@ export function createGroupActions(d: GroupActionDeps) {
       });
     },
 
-    // Short-lived read URL for a READY photo (ADR-003); headers are only set in the emulator.
+    // Where a READY photo's bytes are (ADR-003). The URL is not a capability: the server reads them only for this
+    // phone's own session with live group access (identity isolation item 11), so the image sends our bearer token.
     async receiptUrl(groupId: string, receiptId: string): Promise<CloudResult<{ url: string; headers?: Record<string, string> }>> {
       if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
       const call = d.call;
-      if (!call) return notConfigured;
+      const authHeaders = d.authHeaders;
+      if (!call || !authHeaders) return notConfigured;
       return runCloudCommand(d.session, async () => {
         const res = (await call(RECEIPT_CALLABLES.read, { groupId, receiptId })) as { url: string; headers?: Record<string, string> };
-        return { url: res.url, headers: res.headers };
+        return { url: res.url, headers: { ...res.headers, ...(await authHeaders()) } };
       });
     },
 

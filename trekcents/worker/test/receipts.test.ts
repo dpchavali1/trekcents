@@ -1,4 +1,4 @@
-// C6: receipts through R2, the upload/read capability routes and cron cleanup.
+// C6: receipts through R2, the upload capability route, the session-authenticated read route and cron cleanup.
 import { env, SELF } from 'cloudflare:test';
 import { cleanupReceipts, signCap } from "../src/receipts";
 import { describe, expect, it } from 'vitest';
@@ -69,13 +69,13 @@ describe('issue + upload + read', () => {
     const inv = (await call(alice, 'v2CreateInvite', { groupId: g, role: 'viewer' })).data;
     const viewer = await user(); await call(viewer, 'v2RedeemInvite', { token: inv.token });
     const url = (await call(viewer, 'v2GetReceiptUrl', { groupId: g, receiptId: 'r1' })).data;
-    const r = await SELF.fetch(url.url.replace(/^https?:\/\/[^/]+/, 'https://api.test'));
+    const r = await SELF.fetch(url.url.replace(/^https?:\/\/[^/]+/, 'https://api.test'), { headers: { Authorization: `Bearer ${viewer.token}` } });
     expect(r.status).toBe(200); expect(r.headers.get('Content-Type')).toBe('image/jpeg');
     expect(new Uint8Array(await r.arrayBuffer())).toEqual(bytes);
     expect((await call(await user(), 'v2GetReceiptUrl', { groupId: g, receiptId: 'r1' })).code).toBe('ACCESS_DENIED');
   });
 
-  it("a removed member's already-issued read and upload links stop working", async () => {
+  it("a removed member's already-issued upload link and read URL stop working", async () => {
     const { alice, g } = await withExpense(); const bytes = jpeg(300);
     const member = async (role: string) => {
       const inv = (await call(alice, 'v2CreateInvite', { groupId: g, role })).data;
@@ -94,7 +94,7 @@ describe('issue + upload + read', () => {
     const viewer = await member('viewer');
     const link = (await call(viewer, 'v2GetReceiptUrl', { groupId: g, receiptId: 'r1' })).data.url;
     await remove(viewer);
-    expect((await SELF.fetch(link.replace(/^https?:\/\/[^/]+/, 'https://api.test'))).status).toBe(403);
+    expect((await SELF.fetch(link.replace(/^https?:\/\/[^/]+/, 'https://api.test'), { headers: { Authorization: `Bearer ${viewer.token}` } })).status).toBe(403);
   });
 
   it('viewers cannot issue; the expense must name the receipt', async () => {
@@ -151,7 +151,6 @@ describe('issue + upload + read', () => {
     expect((await put(`https://api.test/v1/receipts/upload/${body}.${sig.slice(0, -2)}xx`, bytes)).status).toBe(403);
     const expired = await signCap(env, { k: 'u', g, r: 'r1', u: alice.uid, h: await sha(bytes), s: bytes.length, e: Date.now() - 1 });
     expect((await put(`https://api.test/v1/receipts/upload/${expired}`, bytes)).status).toBe(403);
-    expect((await SELF.fetch(`https://api.test/v1/receipts/read/${tok}`)).status).toBe(403); // upload token cannot read
     expect(await rec(g, 'r1')).toMatchObject({ status: 'PENDING' });
   });
 

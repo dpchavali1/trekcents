@@ -5,7 +5,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { router } from 'expo-router';
 import { AppState } from 'react-native';
 import { JoinBanner } from './JoinBanner';
-import { cloudCall, cloudPollApi, cloudReleasePush, cloudSessionDeps, getCloud, nativeKillSwitch } from '../../data/cloud';
+import { cloudAuthHeaders, cloudCall, cloudPollApi, cloudReleasePush, cloudSessionDeps, getCloud, nativeKillSwitch } from '../../data/cloud';
 import { applyCachedKillList, refreshKillList } from '../../config/killSwitch';
 import { LOCAL_UID } from '../../data/sample';
 import { reportDiagnostic } from '../../data/diagnostics';
@@ -115,7 +115,7 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     if (boot.kind !== 'ready') return null;
     const repo = createRepo(boot.db, nativeDeps);
     const groups = createGroupStore(boot.db, repo, nativeDeps);
-    const actions = createGroupActions({ session: cloudSessionDeps(), call: cloudCall(), repo, groups, now: nativeDeps.now, uuid: nativeDeps.uuid });
+    const actions = createGroupActions({ session: cloudSessionDeps(), call: cloudCall(), authHeaders: cloudAuthHeaders(), repo, groups, now: nativeDeps.now, uuid: nativeDeps.uuid });
     return { db: boot.db, repo, groups, actions };
   }, [boot]);
 

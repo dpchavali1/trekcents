@@ -6,9 +6,8 @@ import { ValidationError, id, int, record } from './groupCommands';
 export const RECEIPT_LIMITS = {
   // Spec 7.1 proposal: 5 MB after processing.
   maxBytes: 5 * 1024 * 1024,
-  // Signed upload/download URLs live at most this long (ADR-003 §3).
+  // Signed upload URLs live at most this long (ADR-003 §3). Reads need the requester's session, not a URL.
   urlTtlMs: 10 * 60_000,
-  readUrlTtlMs: 5 * 60_000,
 } as const;
 
 // Retention (spec 9.2 asks for a schedule before production; these are the

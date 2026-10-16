@@ -214,6 +214,8 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data ?? {}),
     })) as Call,
     poll: { get: (path) => authed(path, { method: 'GET' }) } as PollApi,
+    // For the photo viewer's image request, which can't go through authed(); never registers.
+    authHeaders: async (): Promise<Record<string, string>> => ({ Authorization: `Bearer ${(await ensureSession(false)).token}` }),
     session: {
       // Reads the persisted identity; a premature null would mint a new uid and orphan the old one's access.
       currentUid: async () => (await readIdentity(store))?.uid ?? null,
@@ -236,6 +238,7 @@ export const cloudSessionDeps = (): SessionDeps | null => getClient()?.session ?
 // Transport for the sync worker (./expenseTransport): never registers, only runs for a stored identity.
 export const cloudCall = (): Call | null => getClient()?.call ?? null;
 export const cloudPollApi = (): PollApi | null => getClient()?.poll ?? null;
+export const cloudAuthHeaders = (): (() => Promise<Record<string, string>>) | null => getClient()?.authHeaders ?? null;
 // No credential (./push releaseStalePushBinding): frees the push binding a previous account left on this phone.
 export function cloudReleasePush(): ((b: PushBinding) => Promise<void>) | null {
   const c = getCloud();

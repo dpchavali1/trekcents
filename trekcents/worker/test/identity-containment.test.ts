@@ -618,3 +618,78 @@ describe('10. push payloads are account-neutral and a reset phone can release it
     expect(await release({ token: t2 })).toBe(400);
   });
 });
+
+describe('11. receipts are read only with the requester’s own session and live group access', () => {
+  const jpeg = new Uint8Array(512).fill(7); jpeg.set([0xff, 0xd8, 0xff, 0xe0]);
+  const fetchAs = (url: string, u?: User) =>
+    SELF.fetch(url.replace(/^https?:\/\/[^/]+/, 'https://api.test'), { headers: u ? { Authorization: `Bearer ${u.token}`, 'CF-Connecting-IP': u.ip } : {} });
+  async function withReceipt() {
+    const t = await trip();
+    expect((await call(t.alice, 'v2CreateExpense', { operationId: op(), groupId: t.g, expense: exp('e1', { receiptId: 'r1' }) })).status).toBe(200);
+    const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', jpeg))].map((x) => x.toString(16).padStart(2, '0')).join('');
+    const up = await call(t.alice, 'v2IssueReceiptUpload', { groupId: t.g, expenseId: 'e1', receiptId: 'r1', sha256, byteSize: jpeg.length });
+    const put = await SELF.fetch(up.data.target.url.replace(/^https?:\/\/[^/]+/, 'https://api.test'), { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg });
+    expect(put.status).toBe(200);
+    return t;
+  }
+
+  it('the read URL is not a bearer capability: without the requester’s session it is refused while the issuer still has access', async () => {
+    const { alice, g, bob } = await withReceipt();
+    const { url } = (await call(alice, 'v2GetReceiptUrl', { groupId: g, receiptId: 'r1' })).data;
+    expect((await fetchAs(url)).status).toBe(401);
+    const stranger = await user();
+    expect((await fetchAs(url, stranger)).status).toBe(403);
+    const own = await fetchAs(url, alice);
+    expect(own.status).toBe(200);
+    expect(own.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(new Uint8Array(await own.arrayBuffer())).toEqual(jpeg);
+    // Another member reads the issuer's URL with their own session; it names the receipt, not who asked for it.
+    expect((await fetchAs(url, bob)).status).toBe(200);
+  });
+
+  it('the web reads through its own cookie session on /api; a member’s URL never works for another browser', async () => {
+    const { outbox } = await import('../src/webauth/email');
+    const ORIGIN = 'https://app.test';
+    const web = async () => {
+      const ip = `10.${(next() >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`; const email = `rcpt${n}@example.test`;
+      const post = (path: string, body: unknown) => SELF.fetch(`${ORIGIN}/api${path}`, { method: 'POST', headers: { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      await post('/v1/auth/email/start', { email });
+      const res = await post('/v1/auth/email/verify', { email, code: outbox.filter((m) => m.to === email).at(-1)!.code });
+      const d = ((await res.json()) as any).data;
+      return { uid: d.uid as string, csrf: d.csrfToken as string, ip, cookie: res.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!.split(';')[0] };
+    };
+    const { alice, g } = await withReceipt();
+    const member = await web(); const outsider = await web();
+    const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'viewer' });
+    const redeem = await SELF.fetch(`${ORIGIN}/api/v1/call/v2RedeemInvite`, { method: 'POST', headers: { 'CF-Connecting-IP': member.ip, Cookie: member.cookie, Origin: ORIGIN, 'Content-Type': 'application/json', 'X-TrekCents-CSRF': member.csrf }, body: JSON.stringify({ token: inv.data.token }) });
+    expect(redeem.status).toBe(200);
+    const path = `/api/v1/groups/${g}/receipts/r1`;
+    const read = (w?: { cookie: string; ip: string }) => SELF.fetch(`${ORIGIN}${path}`, { headers: w ? { Cookie: w.cookie, 'CF-Connecting-IP': w.ip } : {} });
+    expect((await read(member)).status).toBe(200);
+    expect((await read(outsider)).status).toBe(403);
+    expect((await read()).status).toBe(401);
+  });
+
+  it('a removed member is refused at once with their own session', async () => {
+    const { alice, g } = await withReceipt();
+    const viewer = await join(alice, g, undefined, 'viewer');
+    const { url } = (await call(viewer, 'v2GetReceiptUrl', { groupId: g, receiptId: 'r1' })).data;
+    expect((await fetchAs(url, viewer)).status).toBe(200);
+    expect((await call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: viewer.uid })).status).toBe(200);
+    expect((await fetchAs(url, viewer)).status).toBe(403);
+  });
+
+  it('a receipt is reachable only through its own group', async () => {
+    const one = await withReceipt(); const other = await withReceipt();
+    const { url } = (await call(one.alice, 'v2GetReceiptUrl', { groupId: one.g, receiptId: 'r1' })).data;
+    expect((await fetchAs(url, other.alice)).status).toBe(403);
+    expect((await fetchAs(url.replace(one.g, other.g), one.alice)).status).toBe(403);
+  });
+
+  it('the old signed read links are gone', async () => {
+    const { alice, g } = await withReceipt();
+    const { url } = (await call(alice, 'v2GetReceiptUrl', { groupId: g, receiptId: 'r1' })).data;
+    expect(url).not.toContain('/receipts/read/');
+    expect((await fetchAs('https://api.test/v1/receipts/read/eyJrIjoiciJ9.c2ln')).status).toBe(404);
+  });
+});

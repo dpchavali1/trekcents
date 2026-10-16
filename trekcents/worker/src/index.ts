@@ -85,8 +85,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, url: URL
       }
       const up = /^\/v1\/receipts\/upload\/([A-Za-z0-9_.-]{1,2048})$/.exec(url.pathname);
       if (request.method === 'PUT' && up) return Response.json({ data: await uploadReceipt(env, request, up[1], now) });
-      const rd = /^\/v1\/receipts\/read\/([A-Za-z0-9_.-]{1,2048})$/.exec(url.pathname);
-      if (request.method === 'GET' && rd) return await readReceipt(env, rd[1], now);
+      const rd = /^\/v1\/groups\/([A-Za-z0-9_-]{1,64})\/receipts\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname);
+      if (request.method === 'GET' && rd) return await readReceipt(env, (await resolvePrincipal(env, request, now, viaApi)).uid, rd[1], rd[2]);
       const feed = /^\/v1\/groups\/([A-Za-z0-9_-]{1,64})\/changes$/.exec(url.pathname);
       if (request.method === 'GET' && feed) {
         const { uid } = await resolvePrincipal(env, request, now, viaApi);

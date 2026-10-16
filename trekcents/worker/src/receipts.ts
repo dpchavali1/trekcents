@@ -1,7 +1,7 @@
 import { readCapped } from './body';
 // Receipts through R2 (docs/CLOUDFLARE_PLAN.md 2.6), ported from functions/src/receipts.ts. Workers can't hand out
-// signed bucket URLs on the free plan, so uploads and reads are Worker routes guarded by short-lived HMAC capability
-// tokens. The upload route verifies size, JPEG magic and sha256 BEFORE writing to R2 and flips the receipt to
+// signed bucket URLs on the free plan, so uploads are a Worker route guarded by short-lived HMAC capability tokens,
+// and reads are a session-authenticated route (identity isolation item 11: no bearer read links). The upload route verifies size, JPEG magic and sha256 BEFORE writing to R2 and flips the receipt to
 // READY/FAILED in the same request, which replaces the storage-finalize trigger: bad bytes are never stored.
 import {
   RECEIPT_CONTENT_TYPE, RECEIPT_LIMITS, RECEIPT_RETENTION, RECEIPTS_PREFIX, looksLikeJpeg, parseGetReceiptUrl,
@@ -26,7 +26,7 @@ const loadReceipt = (db: D1Database, groupId: string, receiptId: string) =>
   db.prepare('SELECT * FROM receipts WHERE group_id = ? AND receipt_id = ?').bind(groupId, receiptId).first<ReceiptRow>();
 
 // ---- capability tokens -------------------------------------------------------------------------------------------
-interface Cap { k: 'u' | 'r'; g: string; r: string; u: string; h: string; s: number; e: number }
+interface Cap { k: 'u'; g: string; r: string; u: string; h: string; s: number; e: number }
 
 async function hmac(env: Env, data: string) {
   const key = await crypto.subtle.importKey('raw', enc.encode(env.RECEIPT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -116,14 +116,14 @@ export async function issueReceiptUpload(env: Env, uid: string, data: unknown, n
   return { status: 'UPLOAD', revision: out.revision, target: { url: `${origin}/v1/receipts/upload/${token}`, method: 'PUT', headers: { 'Content-Type': RECEIPT_CONTENT_TYPE }, expiresAt } };
 }
 
-export async function getReceiptUrl(env: Env, uid: string, data: unknown, now: number, _ip: string, origin: string) {
+// The URL is not a capability: reading it takes the requester's own session and live access (identity design,
+// "Protection across groups"). This call only checks up front so the app can say why a photo is unavailable.
+export async function getReceiptUrl(env: Env, uid: string, data: unknown, _now: number, _ip: string, origin: string) {
   const req = parse(parseGetReceiptUrl, data);
   await requireAccess(env.DB, uid, req.groupId, READ);
   const row = await loadReceipt(env.DB, req.groupId, req.receiptId);
   if (row?.status !== 'READY') throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt not available.');
-  const expiresAt = now + RECEIPT_LIMITS.readUrlTtlMs;
-  const token = await signCap(env, { k: 'r', g: req.groupId, r: req.receiptId, u: uid, h: row.sha256, s: row.byte_size, e: expiresAt });
-  return { url: `${origin}/v1/receipts/read/${token}`, headers: {}, expiresAt };
+  return { url: `${origin}/v1/groups/${req.groupId}/receipts/${req.receiptId}`, headers: {} };
 }
 
 // ---- routes -----------------------------------------------------------------------------------------------------
@@ -162,14 +162,16 @@ export async function uploadReceipt(env: Env, request: Request, token: string, n
   return { ok: true };
 }
 
-export async function readReceipt(env: Env, token: string, now: number): Promise<Response> {
-  const cap = await openCap(env, token, 'r', now);
-  await requireAccess(env.DB, cap.u, cap.g, READ); // likewise for a read link
-  const row = await loadReceipt(env.DB, cap.g, cap.r);
+// `uid` is the authenticated requester (bearer or web session), never whoever fetched the URL.
+export async function readReceipt(env: Env, uid: string, groupId: string, receiptId: string): Promise<Response> {
+  await requireAccess(env.DB, uid, groupId, READ);
+  const row = await loadReceipt(env.DB, groupId, receiptId);
   if (row?.status !== 'READY') throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt not available.');
   const obj = await env.RECEIPTS.get(row.r2_key);
   if (!obj) throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt not available.');
-  return new Response(obj.body, { headers: { 'Content-Type': RECEIPT_CONTENT_TYPE, 'Cache-Control': 'private, no-store', 'Content-Length': String(obj.size) } });
+  return new Response(obj.body, { headers: {
+    'Content-Type': RECEIPT_CONTENT_TYPE, 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie', 'Content-Length': String(obj.size),
+  } });
 }
 
 // ---- cleanup (cron) ---------------------------------------------------------------------------------------------
