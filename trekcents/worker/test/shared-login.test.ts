@@ -186,6 +186,14 @@ describe('2.3 adding email sign-in to an existing account', () => {
     expect((await me(phone)).status).toBe(200); // the original phone keeps its device credential
   });
 
+  it('v2GetSignInMethods reports none for a device-only account and the address once enrolled', async () => {
+    const phone = await register();
+    expect((await call(phone, 'v2GetSignInMethods', {})).data).toEqual({ email: null, providers: [] });
+    const email = `methods${n}@example.test`;
+    await enroll(phone, email);
+    expect((await call(phone, 'v2GetSignInMethods', {})).data).toEqual({ email, providers: ['email'] });
+  });
+
   it('an address that signs in to another account is refused, and neither account changes', async () => {
     const email = `taken${next()}@example.test`;
     const owner = await phoneSignIn(email);

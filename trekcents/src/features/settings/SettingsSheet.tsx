@@ -8,6 +8,8 @@ import { clearShareState } from '../../share/state';
 import { cloudCall, recoverCloudAccount } from '../../data/cloud';
 import { cloudErrorMessage } from '../../data/session';
 import { formatLinkCode, requestWebLinkCode } from '../../data/webLink';
+import { getSignInMethods, type SignInMethods } from '../../data/emailAuth';
+import { EmailSignIn } from './EmailSignIn';
 import { beginSwitch, finishSwitch, wipeAllData } from '../../data/wipe';
 import { nativeSwitchDeps } from '../app/switchDeps';
 import { nativeReceiptFiles } from '../../data/receiptFiles';
@@ -65,6 +67,19 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [ownerless, setOwnerless] = useState<{ groupId: string; name: string }[] | null>(null);
   const [appearanceError, setAppearanceError] = useState(false);
   const [section, setSection] = useState<Section>('home');
+  // Email sign-in (identity isolation 2.4): how this account signs in elsewhere, shown and used for the leave warning.
+  const [emailMode, setEmailMode] = useState<'signin' | 'enroll' | null>(null);
+  const [methods, setMethods] = useState<SignInMethods | null>(null);
+  const [methodsError, setMethodsError] = useState(false);
+  const [enrolled, setEnrolled] = useState<string | null>(null);
+  const hasGroups = useLive(async (a) => !!(await a.db.getFirstAsync('SELECT 1 FROM groups LIMIT 1', [])), []);
+  useEffect(() => {
+    const call = cloudCall();
+    if (section !== 'account' || !app.uid || !call) return;
+    let live = true;
+    void getSignInMethods(call).then((m) => { if (live) { setMethods(m); setMethodsError(false); } }).catch(() => { if (live) setMethodsError(true); });
+    return () => { live = false; };
+  }, [section, app.uid]);
   const [defaultCurrency, setDefaultCurrency] = useState('INR');
   const [currencyPicker, setCurrencyPicker] = useState(false);
   const [currencyError, setCurrencyError] = useState(false);
@@ -231,12 +246,32 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         <Body muted>
           {!app.cloudConfigured
             ? tr("No cloud account. Your trips are stored on this phone only; uninstalling the app deletes them. Export a CSV from a trip to keep a copy.")
-            : app.uid
-            ? tr("This phone is signed in without an account. To get your groups back after uninstalling or changing phones, link a web account first with “Use MoniSplit on the web”.")
-            : tr("You're not signed in yet. Creating or joining a group signs this phone in.")}
+            : !app.uid
+            ? tr("You're not signed in. Sign in with email to get the groups you use on the web or another phone. Creating or joining a group also signs this phone in.")
+            : methods?.email
+            ? tr("Signed in as {0}. Sign in with this email on another phone or on the web to reach your groups.", [methods.email])
+            : methods?.providers.length
+            ? tr("This account signs in on the web. Add email sign-in to use it on another phone too.")
+            : tr("This phone is signed in without an email. To get your groups back after uninstalling or changing phones, add email sign-in.")}
         </Body>
+        {methodsError ? <Body muted small>{tr("Couldn't check how this account signs in. Check your connection.")}</Body> : null}
+        {enrolled ? <Notice tone="good">{tr("{0} now signs in to this account on any phone and on the web.", [enrolled])}</Notice> : null}
         {pending.value && app.cloudConfigured ? (
           <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice>
+        ) : null}
+
+        {app.cloudConfigured && app.uid && methods && !methods.email ? (
+          <Button title={tr("Add email sign-in")} tone="secondary" onPress={() => setEmailMode((m) => (m === 'enroll' ? null : 'enroll'))} testID="email-enroll-open" />
+        ) : null}
+        {app.cloudConfigured ? (
+          <Button title={tr("Sign in with email")} tone="secondary" onPress={() => setEmailMode((m) => (m === 'signin' ? null : 'signin'))} testID="email-signin-open" />
+        ) : null}
+        {emailMode ? (
+          <EmailSignIn
+            key={emailMode} mode={emailMode} methods={methods} hasGroups={!!hasGroups.value} pending={pending.value ?? 0}
+            onEnrolled={(email) => { setEmailMode(null); setEnrolled(email); setMethods((m) => ({ email, providers: [...(m?.providers ?? []), 'email'] })); }}
+            onSignedIn={(uid) => { app.adoptUid(uid); app.changed(); onClose(); }}
+          />
         ) : null}
 
         {app.cloudConfigured ? (

@@ -29,7 +29,7 @@ test('no longer promises recovery "later", and says how to be able to recover', 
   const { user } = await open();
   await user.press(screen.getByRole('button', { name: 'Account and recovery' }));
   expect(screen.queryByText(/until account recovery arrives/)).not.toBeOnTheScreen();
-  expect(screen.getByText(/link a web account/i)).toBeOnTheScreen();
+  expect(screen.getByText(/add email sign-in/i)).toBeOnTheScreen();
 });
 
 test('a good code signs in as the account, replaces the local trips and closes', async () => {

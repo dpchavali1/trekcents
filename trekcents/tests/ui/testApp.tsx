@@ -19,7 +19,8 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 jest.mock('../../src/data/cloud', () => ({
   getCloud: () => null,
-  cloudCall: () => null,
+  cloudCall: () => mockCloud.call,
+  cloudEmailSignIn: () => mockCloud.emailSignIn,
   cloudSessionDeps: () => null,
   cloudPollApi: () => null,
   recoverCloudAccount: jest.fn(),
@@ -38,6 +39,9 @@ jest.mock('../../src/data/receiptFiles', () => ({
 }));
 
 // The phone's two credential slots (see src/data/wipe.ts). Recovery tests stage the recovered account here.
+// Set by a test that needs the server; reset to none by makeApp.
+export const mockCloud: { call: ((name: string, data?: unknown) => Promise<unknown>) | null; emailSignIn: { start(email: string): Promise<void>; verify(email: string, code: string): Promise<string> } | null } = { call: null, emailSignIn: null };
+
 export const mockCredentials = {
   current: 'u1' as string | null,
   staged: null as string | null,
@@ -55,6 +59,7 @@ export interface Harness {
 
 export async function makeApp(opts: { call?: (name: string, data: unknown) => Promise<unknown>; role?: 'owner' | 'editor' | 'viewer' } = {}): Promise<Harness> {
   mockCredentials.current = 'u1'; mockCredentials.staged = null;
+  mockCloud.call = null; mockCloud.emailSignIn = null;
   const db = await openTestDb();
   const deps = testDeps();
   const repo = createRepo(db, deps);

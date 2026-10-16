@@ -19,6 +19,14 @@ async function hasEmailLogin(env: Env, uid: string): Promise<boolean> {
   return !!(await env.DB.prepare("SELECT 1 FROM web_identities WHERE uid = ? AND provider = 'email' AND disabled_at IS NULL").bind(uid).first());
 }
 
+/** v2GetSignInMethods: how this account can sign in on another phone or the web. The phone shows it in Settings and warns
+ *  before leaving an account that has none. Only the email address is returned; other providers are named, not identified. */
+export async function getSignInMethods(env: Env, uid: string): Promise<{ email: string | null; providers: string[] }> {
+  const { results } = await env.DB.prepare('SELECT provider, normalized_email FROM web_identities WHERE uid = ? AND disabled_at IS NULL ORDER BY provider')
+    .bind(uid).all<{ provider: string; normalized_email: string | null }>();
+  return { email: results.find((r) => r.provider === 'email')?.normalized_email ?? null, providers: results.map((r) => r.provider) };
+}
+
 const alreadyEnrolled = () => commandError('failed-precondition', 'EMAIL_ALREADY_ENROLLED', 'This account already signs in with an email address.');
 
 /** v2StartEmailEnroll { email }. Same response whether or not the address is in use elsewhere; that is only told at verify. */

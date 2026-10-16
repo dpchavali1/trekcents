@@ -9,6 +9,7 @@ import type { PollApi } from './poller';
 import type { PushBinding } from './push';
 import type { SessionDeps } from './session';
 import type { Credentials } from './wipe';
+import type { EmailSignInClient } from './emailAuth';
 import { environmentOf, storageNames } from './environment';
 
 const DEV_URL = 'http://127.0.0.1:8787';
@@ -32,8 +33,12 @@ export function getCloud(): Cloud | null {
   return (cloud = baseUrl ? { baseUrl } : null);
 }
 
-interface Identity { uid: string; deviceSecret: string }
+// The stored login credential: an older install's device secret, or a native session from email sign-in (identity
+// isolation 2.4) whose refresh secret rotates on every refresh. Both live in the same secure-store slots.
+interface DeviceIdentity { uid: string; deviceSecret: string }
+type Identity = DeviceIdentity | { uid: string; sessionId: string; refreshToken: string };
 interface Session { token: string; expiresAt: number }
+interface NativeSession { uid: string; sessionId: string; refreshToken: string; accessToken: string; expiresAt: number }
 
 // Errors have the shape the Firebase SDK produced, so session.ts / failureOf keep working.
 export interface CloudError extends Error { code: string; details?: Record<string, unknown> }
@@ -73,8 +78,11 @@ async function readIdentity(store: IdentityStore): Promise<Identity | null> {
   const raw = await store.get();
   if (!raw) return null;
   try {
-    const v = JSON.parse(raw) as Partial<Identity>;
-    return typeof v.uid === 'string' && typeof v.deviceSecret === 'string' ? { uid: v.uid, deviceSecret: v.deviceSecret } : null;
+    const v = JSON.parse(raw) as { uid?: unknown; deviceSecret?: unknown; sessionId?: unknown; refreshToken?: unknown };
+    if (typeof v.uid !== 'string') return null;
+    if (typeof v.deviceSecret === 'string') return { uid: v.uid, deviceSecret: v.deviceSecret };
+    if (typeof v.sessionId === 'string' && typeof v.refreshToken === 'string') return { uid: v.uid, sessionId: v.sessionId, refreshToken: v.refreshToken };
+    return null;
   } catch {
     return null;
   }
@@ -126,9 +134,18 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
       const id = await readIdentity(store);
       current(g);
       if (!id) throw cloudError('unauthenticated', 'Sign-in required.', { code: 'AUTH_REQUIRED' });
-      const response = (await post('/v1/auth/refresh', id)) as { accessToken: string; expiresAt: number };
+      if ('deviceSecret' in id) {
+        const response = (await post('/v1/auth/refresh', id)) as { accessToken: string; expiresAt: number };
+        current(g);
+        return keep(response);
+      }
+      // The server has already rotated the refresh secret: save the new one before anything else, since presenting the
+      // old one again signs the session out. Not after a reset or switch, whose credential must not be overwritten.
+      const r = (await post('/v1/auth/session/refresh', { sessionId: id.sessionId, refreshToken: id.refreshToken })) as NativeSession;
       current(g);
-      return keep(response);
+      await store.set(JSON.stringify({ uid: r.uid, sessionId: r.sessionId, refreshToken: r.refreshToken }));
+      current(g);
+      return keep(r);
     })().finally(() => { pending = null; });
     return pending;
   }
@@ -153,7 +170,7 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
     const g = generation;
     if (resetting) return Promise.reject(cloudError('cancelled', 'Identity was reset.'));
     return (registering ??= (async () => {
-      const r = (await post('/v1/auth/register', {})) as Identity & { accessToken: string; expiresAt: number };
+      const r = (await post('/v1/auth/register', {})) as DeviceIdentity & { accessToken: string; expiresAt: number };
       current(g);
       await store.set(JSON.stringify({ uid: r.uid, deviceSecret: r.deviceSecret }));
       current(g);
@@ -172,12 +189,27 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
     if (!(await readIdentity(store))) await register();
     const r = (await authed('/v1/call/v2RecoverAccount', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
-    })) as Identity & { accessToken: string; expiresAt: number };
+    })) as DeviceIdentity & { accessToken: string; expiresAt: number };
     current(g);
     session = null; // the throwaway's token is retired; nothing runs as the new account before the commit
     await staged.set(JSON.stringify({ uid: r.uid, deviceSecret: r.deviceSecret }));
     return r.uid;
   }
+
+  // Email sign-in (2.4): the same codes and account as the web. Like recovery, the new session goes to the staged slot and
+  // only finishSwitch (./wipe) commits it, so the caller journals the switch before verifying.
+  const emailSignIn = {
+    start: async (email: string): Promise<void> => { await post('/v1/auth/email/start', { email }); },
+    async verify(email: string, code: string): Promise<string> {
+      const g = generation;
+      current(g);
+      await staged.clear(); // never let an earlier, abandoned credential be committed in this one's place
+      const r = (await post('/v1/auth/email/verify', { email, code })) as NativeSession;
+      current(g);
+      await staged.set(JSON.stringify({ uid: r.uid, sessionId: r.sessionId, refreshToken: r.refreshToken }));
+      return r.uid;
+    },
+  };
 
   // The staged credential becomes the live one. Repeatable: a crash between the two writes leaves both equal.
   async function commitStaged(): Promise<void> {
@@ -209,6 +241,7 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
   return {
     forget,
     recover,
+    emailSignIn,
     credentials,
     call: ((name, data, expectedAccount) => authed(`/v1/call/${name}`, {
       method: 'POST', body: JSON.stringify(data ?? {}),
@@ -233,6 +266,8 @@ function getClient() {
 
 // Stages the recovered account's credential; finishSwitch (./wipe) commits it.
 export const recoverCloudAccount = (code: string): Promise<string> | null => getClient()?.recover(code) ?? null;
+// Sends and checks email sign-in codes; verify stages the session for finishSwitch (./emailAuth).
+export const cloudEmailSignIn = (): EmailSignInClient | null => getClient()?.emailSignIn ?? null;
 // forget() deletes the stored identity. Any cloud group this phone belonged to becomes unreachable from it.
 export const cloudCredentials = (): Credentials | null => getClient()?.credentials ?? null;
 export const cloudSessionDeps = (): SessionDeps | null => getClient()?.session ?? null;

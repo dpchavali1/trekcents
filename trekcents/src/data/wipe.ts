@@ -37,7 +37,9 @@ export interface SwitchDeps {
   cleanup(): Promise<void>;
 }
 
-export type SwitchKind = 'recover' | 'reset';
+// 'signin' (email sign-in, ./emailAuth) stages a credential like 'recover', but keeps the local data when it already
+// belongs to the signed-in account or to nobody (anonymous drafts, which that account takes over as on a first create).
+export type SwitchKind = 'recover' | 'signin' | 'reset';
 interface Journal { kind: SwitchKind; from: string | null }
 
 const get = async (db: SqlDb, key: string) =>
@@ -67,15 +69,19 @@ export async function finishSwitch(deps: SwitchDeps): Promise<{ uid: string | nu
   if (raw === undefined) return { uid: await current(), switched: false };
   const journal = JSON.parse(raw) as Journal;
   let next: string | null = null;
-  if (journal.kind === 'recover') {
+  if (journal.kind !== 'reset') {
     next = (await credentials?.stagedUid()) ?? null;
     if (!next) {
       await drop(db, 'switch');
       return { uid: await current(), switched: false };
     }
   }
-  await wipeAllData(db);
-  await deps.cleanup();
+  // The recorded owner, not the journal's `from`, says whose data this is (I9).
+  const recorded = await owner(db);
+  if (journal.kind !== 'signin' || recorded === undefined || (recorded !== null && recorded !== next)) {
+    await wipeAllData(db);
+    await deps.cleanup();
+  }
   await setOwner(db, next);
   if (next) await credentials?.commitStaged();
   else await credentials?.forget();

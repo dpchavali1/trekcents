@@ -2,6 +2,7 @@
 // until the database's recorded account matches the signed-in one (I9).
 import { createRepo } from '../../src/data/repo';
 import { beginSwitch, claimProfile, finishSwitch, reconcileProfile, type Credentials, type SwitchDeps } from '../../src/data/wipe';
+import { signInWithEmail } from '../../src/data/emailAuth';
 import { openTestDb, seedGroup, testDeps, type TestDb } from './harness';
 
 // Two secure-store slots, as on the phone: the committed credential and one staged by recovery.
@@ -114,5 +115,61 @@ describe('8. journaled wipe-then-switch', () => {
     const deps: SwitchDeps = { db, credentials: null, cleanup: async () => undefined };
     expect(await reconcileProfile(deps, 'local')).toEqual({ uid: 'local', wiped: false });
     expect(await reconcileProfile(deps, 'local')).toEqual({ uid: 'local', wiped: false });
+  });
+});
+
+// Identity isolation 2.4: email sign-in stages a session and finishes through the same journal.
+describe('2.4 email sign-in through the switch journal', () => {
+  const client = (creds: ReturnType<typeof fakeCredentials>, uid: string | null, fail?: Error) => ({
+    start: async () => undefined,
+    verify: async () => {
+      if (uid) creds.staged = uid; // the server answered and the session reached the staged slot
+      if (fail) throw fail;
+      return uid as string;
+    },
+  });
+
+  test('a different account: the old data is wiped before the new session is committed', async () => {
+    const { db, creds, cleanup, deps } = await phone('old');
+    expect(await signInWithEmail(deps(), client(creds, 'acct'), 'A@Example.test', '123456', 'old')).toBe('acct');
+    expect(await groupsOn(db)).toEqual([]);
+    expect(cleanup).toHaveBeenCalled();
+    expect(creds).toMatchObject({ current: 'acct', staged: null });
+    expect(await reconcileProfile(deps(), null)).toEqual({ uid: 'acct', wiped: false });
+  });
+
+  test('the same account (a device account that enrolled this email) keeps its data', async () => {
+    const { db, creds, cleanup, deps } = await phone('same');
+    expect(await signInWithEmail(deps(), client(creds, 'same'), 'a@example.test', '123456', 'same')).toBe('same');
+    expect(await groupsOn(db)).toEqual(['g1']);
+    expect(cleanup).not.toHaveBeenCalled();
+  });
+
+  test('a phone with no account: its anonymous drafts become the signed-in account’s', async () => {
+    const { db, creds, cleanup, deps } = await phone(null);
+    expect(await signInWithEmail(deps(), client(creds, 'acct'), 'a@example.test', '123456', null)).toBe('acct');
+    expect(await groupsOn(db)).toEqual(['g1']);
+    expect(cleanup).not.toHaveBeenCalled();
+    expect(await reconcileProfile(deps(), null)).toEqual({ uid: 'acct', wiped: false });
+  });
+
+  test('a wrong code changes nothing and leaves no journal', async () => {
+    const { db, creds, deps } = await phone('old');
+    const bad = Object.assign(new Error('bad code'), { code: 'unauthenticated' });
+    await expect(signInWithEmail(deps(), client(creds, null, bad), 'a@example.test', '000000', 'old')).rejects.toBe(bad);
+    expect(await groupsOn(db)).toEqual(['g1']);
+    expect(creds.current).toBe('old');
+    expect(await db.getAllAsync('SELECT key FROM profile WHERE key = ?', ['switch'])).toEqual([]);
+  });
+
+  test('crash after the session was staged: restart finishes the switch before anything renders', async () => {
+    const { db, creds, deps } = await phone('old');
+    await beginSwitch(db, 'signin', 'old');
+    creds.staged = 'acct';
+    const path = db.path; db.kill();
+    const reopened = await openTestDb(path);
+    expect(await reconcileProfile(deps(reopened), null)).toEqual({ uid: 'acct', wiped: true });
+    expect(await groupsOn(reopened)).toEqual([]);
+    expect(creds.current).toBe('acct');
   });
 });
