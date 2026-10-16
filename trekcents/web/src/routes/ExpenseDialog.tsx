@@ -41,6 +41,7 @@ const SERVER_MESSAGES: Record<string, string> = {
   OWNER_MUST_TRANSFER: 'Transfer ownership to someone else first.',
   OWNERLESS_CONFIRMATION_REQUIRED: "You're the only owner of a group. Hand it to someone else first, or confirm it can go on with no owner.",
   GROUP_OWNERLESS: 'This group has no owner, and nobody can take it over.',
+  ACCOUNT_CHANGED: 'You signed in to a different account in another tab. Nothing was changed.',
   REQUEST_CLOSED: 'That request is no longer active.',
   NOT_ELIGIBLE: 'You cannot do this right now.',
 };

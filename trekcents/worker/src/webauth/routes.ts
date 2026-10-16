@@ -5,7 +5,7 @@ import { senderFor, startEmail, verifyEmail } from './email';
 import { finishGoogle, googleConfigured, startGoogle } from './google';
 import { redeemWebLink } from './link';
 import { createRecoveryCode } from './recovery';
-import { requireMutationGuards } from './principal';
+import { requireExpectedAccount, requireMutationGuards } from './principal';
 import { ABSOLUTE_MS, csrfToken, revokeSession, sessionFromRequest } from './session';
 
 const redirect = (location: string, ...cookies: string[]) => {
@@ -54,12 +54,14 @@ export async function webAuthRoute(env: Env, request: Request, url: URL, ip: str
   if (request.method === 'POST' && p === '/v1/auth/link') {
     const s = await sessionFromRequest(env, request, now);
     if (!s) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
+    requireExpectedAccount(request, s.uid, true);
     await requireMutationGuards(env, request, s.sessionId);
     return Response.json({ data: await redeemWebLink(env, s.uid, await readJson(), ip, now) });
   }
   if (request.method === 'POST' && p === '/v1/auth/recovery-code') {
     const s = await sessionFromRequest(env, request, now);
     if (!s) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
+    requireExpectedAccount(request, s.uid, true);
     await requireMutationGuards(env, request, s.sessionId);
     return Response.json({ data: await createRecoveryCode(env, s.uid, now) });
   }

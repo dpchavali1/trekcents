@@ -39,7 +39,7 @@ async function webUser(): Promise<Web> {
   return { cookie: pair(res.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!), csrf: d.csrfToken, uid: d.uid, ip };
 }
 function webApi(w: Web, method: string, path: string, body?: unknown, o: { csrf?: string | null } = {}) {
-  const h: Record<string, string> = { 'CF-Connecting-IP': w.ip, Cookie: w.cookie };
+  const h: Record<string, string> = { 'CF-Connecting-IP': w.ip, Cookie: w.cookie, 'X-Expected-Account': w.uid };
   if (method !== 'GET') { h.Origin = ORIGIN; h['Content-Type'] = 'application/json'; }
   if (o.csrf !== null) h['X-TrekCents-CSRF'] = o.csrf ?? w.csrf;
   return SELF.fetch(`${ORIGIN}${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -80,6 +80,8 @@ describe('POST /api/v1/auth/link', () => {
     const r = await link(w, await mintCode(p));
     expect(r.status).toBe(200);
     expect(r.data.uid).toBe(p.uid);
+    expect(await groupsOf(w)).toBe(undefined); // the tab still names the old account until it re-reads its session
+    w.uid = r.data.uid;
     expect(await groupsOf(w)).toContain(gid);
     const s = ((await (await webApi(w, 'GET', '/api/v1/auth/session')).json()) as any).data;
     expect(s.uid).toBe(p.uid);
@@ -157,6 +159,7 @@ describe('POST /api/v1/auth/link', () => {
   it('is a no-op success when the session is already the phone uid', async () => {
     const p = await phone(); const w = await webUser();
     expect((await link(w, await mintCode(p))).status).toBe(200);
+    w.uid = p.uid;
     expect((await link(w, await mintCode(p))).status).toBe(200);
   });
 

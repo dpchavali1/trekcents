@@ -7,8 +7,14 @@ const REQUEST_TIMEOUT_MS = 20_000;
 let csrf: string | null = null;
 export const setCsrf = (t: string | null) => { csrf = t; };
 
+// The account this page shows. Every request names it, so after another tab signs in as someone else the shared cookie
+// can't act or read for this page (ACCOUNT_CHANGED); the page then re-reads its session instead.
+let account: string | null = null;
+export const setAccount = (uid: string | null) => { account = uid; };
+export const accountHeaders = (): Record<string, string> => (account ? { 'X-Expected-Account': account } : {});
+
 export async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = accountHeaders();
   if (method === 'POST') { headers['Content-Type'] = 'application/json'; if (csrf) headers['X-TrekCents-CSRF'] = csrf; }
   const res = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', cache: 'no-store', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS), body: body === undefined ? undefined : JSON.stringify(body) });
   const json = await res.json().catch(() => null) as { data?: T; error?: { details?: { code?: string; server?: { revision: number; doc: unknown }; date?: string; requestId?: unknown; balanceMinor?: unknown; currencyCode?: unknown; groups?: unknown } } } | null;
@@ -17,6 +23,7 @@ export async function request<T>(method: 'GET' | 'POST', path: string, body?: un
     // Auth endpoints have their own flow (including expected 401s for bad sign-in codes).
     if (res.status === 401 && !path.startsWith('/v1/auth/')) window.dispatchEvent(new Event('trekcents:session-expired'));
     const d = json?.error?.details;
+    if (d?.code === 'ACCOUNT_CHANGED') window.dispatchEvent(new Event('trekcents:account-changed'));
     throw { status: res.status, code: d?.code ?? 'UNKNOWN', server: d?.server, date: d?.date, requestId: typeof d?.requestId === 'string' ? d.requestId : undefined, balanceMinor: typeof d?.balanceMinor === 'number' ? d.balanceMinor : undefined, currencyCode: typeof d?.currencyCode === 'string' ? d.currencyCode : undefined, groups: Array.isArray(d?.groups) ? d.groups as { groupId: string; name: string }[] : undefined } satisfies ApiError;
   }
   return json.data;

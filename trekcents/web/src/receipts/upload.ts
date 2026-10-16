@@ -1,5 +1,5 @@
 import type { IssueReceiptUploadResult } from '../../../src/domain/receipts';
-import { call } from '../auth/api';
+import { accountHeaders, call } from '../auth/api';
 import type { Processed } from './process';
 
 /** Fired when the server has the bytes, so open groups re-read receipt status now instead of showing "unavailable" until the next poll. */
@@ -78,7 +78,7 @@ export const discardLocalReceipt = (receiptId: string) => { items.delete(receipt
  */
 export async function viewReceipt(groupId: string, receiptId: string): Promise<string> {
   const target = await call<{ url: string }>('v2GetReceiptUrl', { groupId, receiptId });
-  const res = await fetch(target.url, { credentials: 'same-origin', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(BYTES_TIMEOUT_MS) });
+  const res = await fetch(target.url, { headers: accountHeaders(), credentials: 'same-origin', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(BYTES_TIMEOUT_MS) });
   if (!res.ok) throw { status: res.status, code: 'RECEIPT_UNAVAILABLE' };
   return URL.createObjectURL(await res.blob());
 }

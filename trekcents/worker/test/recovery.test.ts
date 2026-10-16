@@ -46,7 +46,7 @@ async function webUser(): Promise<Web> {
   return { cookie: pair(res.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!), csrf: d.csrfToken, uid: d.uid, ip };
 }
 function webApi(w: Web, method: string, path: string, body?: unknown, o: { csrf?: string | null } = {}) {
-  const h: Record<string, string> = { 'CF-Connecting-IP': w.ip, Cookie: w.cookie };
+  const h: Record<string, string> = { 'CF-Connecting-IP': w.ip, Cookie: w.cookie, 'X-Expected-Account': w.uid };
   if (method !== 'GET') { h.Origin = ORIGIN; h['Content-Type'] = 'application/json'; }
   if (o.csrf !== null) h['X-TrekCents-CSRF'] = o.csrf ?? w.csrf;
   return SELF.fetch(`${ORIGIN}${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });

@@ -11,9 +11,12 @@ let n = Math.floor(Math.random() * 1e7);
 const fresh = () => { ++n; return { ip: `172.${(n >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`, email: `User${n}@Example.Test` }; };
 
 interface Opts { cookie?: string; csrf?: string; bearer?: string; origin?: string | null; ip?: string; json?: boolean; body?: string }
+// The web names the account it believes it is signed in to; by default a request names the cookie's own account.
+const accountOf = new Map<string, string>();
 function api(method: string, path: string, body?: unknown, o: Opts = {}) {
   const h: Record<string, string> = { 'CF-Connecting-IP': o.ip ?? '9.9.9.9' };
   if (o.cookie) h.Cookie = o.cookie;
+  if (o.cookie && accountOf.has(o.cookie)) h['X-Expected-Account'] = accountOf.get(o.cookie)!;
   if (o.csrf) h['X-TrekCents-CSRF'] = o.csrf;
   if (o.bearer) h.Authorization = `Bearer ${o.bearer}`;
   if (o.origin !== null && method !== 'GET') h.Origin = o.origin ?? ORIGIN;
@@ -30,7 +33,9 @@ async function signIn(): Promise<{ cookie: string; csrf: string; uid: string; em
   const res = await api('POST', '/api/v1/auth/email/verify', { email, code }, { ip });
   expect(res.status).toBe(200);
   const d = ((await res.json()) as any).data;
-  return { cookie: pair(cookieOf(res, '__Host-trekcents_session')!), csrf: d.csrfToken, uid: d.uid, email: email.toLowerCase(), ip };
+  const cookie = pair(cookieOf(res, '__Host-trekcents_session')!);
+  accountOf.set(cookie, d.uid);
+  return { cookie, csrf: d.csrfToken, uid: d.uid, email: email.toLowerCase(), ip };
 }
 
 describe('email code sign-in', () => {

@@ -119,3 +119,20 @@ test('a repayment edit without a request id goes out as v2RequestExpenseChange',
   expect(res).toMatchObject({ failure: { code: 'APPROVAL_SENT' } });
   expect(calls).toEqual(['v2UpdateExpense', 'v2RequestExpenseChange']);
 });
+
+describe('14. queued writes name the account that made them', () => {
+  test('every call for an outbox row, including the approval request it turns into, names the row\'s account', async () => {
+    const seen: (string | undefined)[] = [];
+    const send = createOutboxSend(async (name, _data, expected) => {
+      seen.push(expected);
+      if (name === 'v2UpdateExpense') throw callableError('APPROVAL_REQUIRED');
+      return { requestId: 'r1' };
+    });
+    await send(op({ uid: 'alice', opType: 'update', expectedRevision: 1 }));
+    expect(seen).toEqual(['alice', 'alice']);
+  });
+
+  test('ACCOUNT_CHANGED stops the pass and keeps the change queued for its own account; it is never rejected or rewritten', () => {
+    expect(failureOf(callableError('ACCOUNT_CHANGED'))).toEqual({ failure: { kind: 'offline' } });
+  });
+});

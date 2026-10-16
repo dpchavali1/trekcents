@@ -146,3 +146,22 @@ describe('recover', () => {
     } finally { fetchMock.mockRestore(); }
   });
 });
+
+describe('14. a call can name the account it was made for', () => {
+  const reply = (data: unknown) => ({ ok: true, status: 200, json: async () => ({ data }) }) as never;
+  const live = { get: async () => JSON.stringify({ uid: 'u1', deviceSecret: 's' }), set: async () => {}, clear: async () => {} };
+  const none = { get: async () => null, set: async () => {}, clear: async () => {} };
+
+  test('sends X-Expected-Account only when the caller gives one', async () => {
+    const client = createClient('https://api.test', live, none);
+    const fetchMock = jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(reply({ accessToken: 'tok', expiresAt: Date.now() + 3600000 }))
+      .mockResolvedValue(reply({ ok: 1 }));
+    try {
+      await client.call('v2CreateExpense', {}, 'u0');
+      await client.call('v2ListMembers', {});
+      expect((fetchMock.mock.calls[1][1] as RequestInit).headers).toMatchObject({ Authorization: 'Bearer tok', 'X-Expected-Account': 'u0' });
+      expect((fetchMock.mock.calls[2][1] as RequestInit).headers).not.toHaveProperty('X-Expected-Account');
+    } finally { fetchMock.mockRestore(); }
+  });
+});

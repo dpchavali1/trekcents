@@ -210,8 +210,9 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
     forget,
     recover,
     credentials,
-    call: ((name, data) => authed(`/v1/call/${name}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data ?? {}),
+    call: ((name, data, expectedAccount) => authed(`/v1/call/${name}`, {
+      method: 'POST', body: JSON.stringify(data ?? {}),
+      headers: { 'Content-Type': 'application/json', ...(expectedAccount ? { 'X-Expected-Account': expectedAccount } : {}) },
     })) as Call,
     poll: { get: (path) => authed(path, { method: 'GET' }) } as PollApi,
     // For the photo viewer's image request, which can't go through authed(); never registers.

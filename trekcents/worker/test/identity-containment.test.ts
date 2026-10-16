@@ -664,10 +664,10 @@ describe('11. receipts are read only with the requester’s own session and live
     const { alice, g } = await withReceipt();
     const member = await web(); const outsider = await web();
     const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'viewer' });
-    const redeem = await SELF.fetch(`${ORIGIN}/api/v1/call/v2RedeemInvite`, { method: 'POST', headers: { 'CF-Connecting-IP': member.ip, Cookie: member.cookie, Origin: ORIGIN, 'Content-Type': 'application/json', 'X-TrekCents-CSRF': member.csrf }, body: JSON.stringify({ token: inv.data.token }) });
+    const redeem = await SELF.fetch(`${ORIGIN}/api/v1/call/v2RedeemInvite`, { method: 'POST', headers: { 'CF-Connecting-IP': member.ip, Cookie: member.cookie, Origin: ORIGIN, 'Content-Type': 'application/json', 'X-TrekCents-CSRF': member.csrf, 'X-Expected-Account': member.uid }, body: JSON.stringify({ token: inv.data.token }) });
     expect(redeem.status).toBe(200);
     const path = `/api/v1/groups/${g}/receipts/r1`;
-    const read = (w?: { cookie: string; ip: string }) => SELF.fetch(`${ORIGIN}${path}`, { headers: w ? { Cookie: w.cookie, 'CF-Connecting-IP': w.ip } : {} });
+    const read = (w?: { cookie: string; ip: string; uid: string }) => SELF.fetch(`${ORIGIN}${path}`, { headers: w ? { Cookie: w.cookie, 'CF-Connecting-IP': w.ip, 'X-Expected-Account': w.uid } : {} });
     expect((await read(member)).status).toBe(200);
     expect((await read(outsider)).status).toBe(403);
     expect((await read()).status).toBe(401);
@@ -788,5 +788,92 @@ describe('13. mock sign-in works only in an allowlisted test deployment', () => 
     expect(environmentName(env)).toBe('test');
     const r = await SELF.fetch('https://api.test/v1/config');
     expect(((await r.json()) as any).data.environment).toBe('test');
+  });
+});
+
+describe('14. every request can name the account it expects; a stale web tab fails after the cookie switched accounts', () => {
+  const ORIGIN = 'https://app.test';
+  interface Web { uid: string; csrf: string; ip: string; cookie: string }
+  const web = async (): Promise<Web> => {
+    const ip = `10.${(next() >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`; const email = `tab${n}@example.test`;
+    const post = (path: string, body: unknown) => SELF.fetch(`${ORIGIN}/api${path}`, { method: 'POST', headers: { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    await post('/v1/auth/email/start', { email });
+    const res = await post('/v1/auth/email/verify', { email, code: outbox.filter((m) => m.to === email).at(-1)!.code });
+    const d = ((await res.json()) as any).data;
+    return { uid: d.uid, csrf: d.csrfToken, ip, cookie: res.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!.split(';')[0] };
+  };
+  // `tab` is what the page believes (its account and CSRF token); `jar` is whichever session cookie the browser holds now.
+  const webCall = async (tab: Web, jar: Web, name: string, body: unknown, expected: string | null = tab.uid): Promise<Res> => {
+    const headers: Record<string, string> = { 'CF-Connecting-IP': tab.ip, Cookie: jar.cookie, Origin: ORIGIN, 'Content-Type': 'application/json', 'X-TrekCents-CSRF': tab.csrf };
+    if (expected !== null) headers['X-Expected-Account'] = expected;
+    const r = await SELF.fetch(`${ORIGIN}/api/v1/call/${name}`, { method: 'POST', headers, body: JSON.stringify(body) });
+    const j = (await r.json()) as any;
+    return { status: r.status, data: j.data, code: j.error?.details?.code };
+  };
+  const webGet = async (jar: Web, path: string, expected: string | null): Promise<Res> => {
+    const headers: Record<string, string> = { 'CF-Connecting-IP': jar.ip, Cookie: jar.cookie };
+    if (expected !== null) headers['X-Expected-Account'] = expected;
+    const r = await SELF.fetch(`${ORIGIN}/api${path}`, { headers });
+    const j = (await r.json()) as any;
+    return { status: r.status, data: j.data, code: j.error?.details?.code };
+  };
+  // Alice and Bob are both web members of one group, so only the precondition tells their requests apart.
+  async function shared() {
+    const alice = await web(); const bob = await web(); const g = `tab-${next()}`;
+    expect((await webCall(alice, alice, 'v2CreateGroup', {
+      operationId: op(), groupId: g, name: 'Goa', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-01-01',
+      participants: [{ participantId: 'pA', displayName: 'Asha' }, { participantId: 'pB', displayName: 'Bala' }], creatorParticipantId: 'pA',
+    })).status).toBe(200);
+    const inv = await webCall(alice, alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
+    expect((await webCall(bob, bob, 'v2RedeemInvite', { token: inv.data.token })).status).toBe(200);
+    return { alice, bob, g };
+  }
+  const expenses = async (g: string) => (await one('SELECT COUNT(*) c FROM expenses WHERE group_id = ?', g)).c;
+
+  it('Alice’s stale tab cannot write once the cookie is Bob’s, even though Bob is in the group', async () => {
+    const { alice, bob, g } = await shared();
+    const r = await webCall(alice, bob, 'v2CreateExpense', { operationId: op(), groupId: g, expense: exp('e1') });
+    expect(r).toMatchObject({ status: 412, code: 'ACCOUNT_CHANGED' });
+    expect(await expenses(g)).toBe(0);
+    // Bob's own tab, with the same cookie, writes normally.
+    expect((await webCall(bob, bob, 'v2CreateExpense', { operationId: op(), groupId: g, expense: exp('e2') })).status).toBe(200);
+  });
+
+  it('a stale tab’s reads fail too, so Bob’s data never reaches Alice’s page', async () => {
+    const { alice, bob, g } = await shared();
+    expect(await webGet(bob, `/v1/groups/${g}/changes`, alice.uid)).toMatchObject({ status: 412, code: 'ACCOUNT_CHANGED' });
+    expect(await webGet(bob, '/v1/me/groups', alice.uid)).toMatchObject({ status: 412, code: 'ACCOUNT_CHANGED' });
+    expect((await webGet(bob, `/v1/groups/${g}/changes`, bob.uid)).status).toBe(200);
+  });
+
+  it('the web must name its account; a request without it is refused before anything runs', async () => {
+    const { alice, g } = await shared();
+    expect(await webCall(alice, alice, 'v2CreateExpense', { operationId: op(), groupId: g, expense: exp('e1') }, null)).toMatchObject({ status: 412, code: 'ACCOUNT_CHANGED' });
+    expect(await webGet(alice, '/v1/me', null)).toMatchObject({ status: 412, code: 'ACCOUNT_CHANGED' });
+    expect(await expenses(g)).toBe(0);
+  });
+
+  it('web account actions outside groups check it as well', async () => {
+    const { alice, bob } = await shared();
+    for (const path of ['/v1/auth/recovery-code', '/v1/auth/link']) {
+      const r = await SELF.fetch(`${ORIGIN}/api${path}`, { method: 'POST', headers: { 'CF-Connecting-IP': alice.ip, Cookie: bob.cookie, Origin: ORIGIN, 'Content-Type': 'application/json', 'X-TrekCents-CSRF': bob.csrf, 'X-Expected-Account': alice.uid }, body: JSON.stringify({ code: '12345678' }) });
+      expect(r.status).toBe(412);
+    }
+    expect(await one('SELECT COUNT(*) c FROM recovery_codes WHERE uid = ?', bob.uid)).toMatchObject({ c: 0 });
+  });
+
+  it('a phone’s queued write names the account that made it; a mismatch is refused and nothing is written', async () => {
+    const { alice, g, bob } = await trip();
+    const send = (expected?: string) => SELF.fetch(`https://api.test/v1/call/v2CreateExpense`, {
+      method: 'POST', headers: { Authorization: `Bearer ${bob.token}`, 'CF-Connecting-IP': bob.ip, ...(expected ? { 'X-Expected-Account': expected } : {}) },
+      body: JSON.stringify({ operationId: op(), groupId: g, expense: exp(`e-${next()}`) }),
+    });
+    const r = await send(alice.uid);
+    expect(r.status).toBe(412);
+    expect(((await r.json()) as any).error.details.code).toBe('ACCOUNT_CHANGED');
+    expect(await expenses(g)).toBe(0);
+    expect((await send(bob.uid)).status).toBe(200);
+    // Phones from before this change send nothing; their bearer token is still the only authority.
+    expect((await send()).status).toBe(200);
   });
 });

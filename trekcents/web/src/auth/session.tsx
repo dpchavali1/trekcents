@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clearStores } from '../groups/store';
 import { clearLocalReceipts } from '../receipts/upload';
-import { getSession, logoutRequest, setCsrf, type SessionInfo } from './api';
+import { getSession, logoutRequest, setAccount, setCsrf, type SessionInfo } from './api';
 
 type State = { status: 'loading' } | { status: 'out' } | { status: 'unavailable' } | { status: 'in'; session: SessionInfo };
 interface Ctx { state: State; refresh: () => Promise<void>; signOut: () => Promise<void>; forget: () => void }
@@ -16,7 +16,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const clearLocal = useCallback(() => {
     generation.current++;
     uid.current = null;
-    setCsrf(null); clearStores(); clearLocalReceipts(); setState({ status: 'out' });
+    setCsrf(null); setAccount(null); clearStores(); clearLocalReceipts(); setState({ status: 'out' });
   }, []);
 
   const refresh = useCallback(async () => {
@@ -26,6 +26,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (current !== generation.current) return;
       if (uid.current && uid.current !== session.uid) { clearStores(); clearLocalReceipts(); }
       uid.current = session.uid;
+      setAccount(session.uid);
       setCsrf(session.csrfToken);
       setState({ status: 'in', session });
     } catch (e) {
@@ -59,9 +60,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Back/forward cache can show a signed-in page after logout; re-check before trusting it.
     const onShow = (e: PageTransitionEvent) => { if (e.persisted) void refresh(); };
     const onExpired = () => clearLocal();
+    // The cookie now belongs to another account (signed in from another tab): show whichever account it really is.
+    const onAccountChanged = () => void refresh();
     addEventListener('pageshow', onShow);
     addEventListener('trekcents:session-expired', onExpired);
-    return () => { generation.current++; channel?.close(); removeEventListener('pageshow', onShow); removeEventListener('trekcents:session-expired', onExpired); };
+    addEventListener('trekcents:account-changed', onAccountChanged);
+    return () => {
+      generation.current++; channel?.close(); removeEventListener('pageshow', onShow);
+      removeEventListener('trekcents:session-expired', onExpired); removeEventListener('trekcents:account-changed', onAccountChanged);
+    };
   }, [refresh, clearLocal]);
 
   const value = useMemo(() => ({ state, refresh, signOut, forget }), [state, refresh, signOut, forget]);

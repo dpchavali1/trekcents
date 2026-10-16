@@ -8,7 +8,7 @@ Implement the design, phase by phase. Phase 4 (expense consent) is a separate pr
 
 ## Next step
 
-Next: phase 1 item 14. Checklist: the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
+Next: phase 1 item 15. Checklist: the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
 
 ## Decisions already made (do not re-ask)
 
@@ -37,7 +37,7 @@ MEMBERSHIP_PROGRESS.md records "placeholders represented by owner" and "sole-own
 
 | Phase | Status |
 | --- | --- |
-| 1. Containment | In progress (items 1–13 done, with client UI) |
+| 1. Containment | In progress (items 1–14 done, with client UI) |
 | 2. Accounts and sessions | Not started |
 | 3. Binding and client cutover | Not started |
 | 4. Consent | Awaiting product decision |
@@ -88,3 +88,6 @@ Proving tests live in `worker/test/identity-containment.test.ts`, one `describe`
   - Deploy order: the deployed staging Worker doesn't report `environment` yet, so the seed script refuses staging until this Worker is deployed there.
   - Local dev: `wrangler dev` reads `ENVIRONMENT = "production"` from the top of `wrangler.toml`, so mock sign-in now needs `ENVIRONMENT=development` in `.dev.vars` (added to the local file and the example).
   - Not done: `workers_dev` stays on for production, because older app builds use `trekcents-api.trekcents-contact.workers.dev` as their API URL. There is no CI job that builds the production artifact; the worker tests cover the production config with the mock variable set.
+- 2026-10-15, item 14: every authenticated request can name the account it was made for in `X-Expected-Account`; `requireExpectedAccount` (`worker/src/webauth/principal.ts`) compares it with the uid the credential names and refuses a mismatch with `ACCOUNT_CHANGED` (412) before anything runs. The header is a precondition only; the uid still comes from the bearer or cookie. It sits in `resolvePrincipal`, so it covers every `/v1/call` command (writes and reads), the changes feed, `/me`, `/me/groups` and receipt reads, plus `/auth/link` and `/auth/recovery-code`. Web cookie sessions must send it (a missing header is also `ACCOUNT_CHANGED`); native bearer requests may (older app builds send nothing). It is checked before CSRF, so a stale tab gets the real reason instead of `ACCESS_DENIED`. Web: `api.ts` sends the session's uid on every request (`setAccount`, also on the receipt image fetch) and an `ACCOUNT_CHANGED` reply fires `trekcents:account-changed`, which makes `SessionProvider` re-read `/auth/session`; when the uid differs it clears the stores and shows the real account. App: `Call` takes an optional `expectedAccount`; the outbox sends each row's own `uid` (also on the approval request it turns into), and `failureOf` treats `ACCOUNT_CHANGED` like offline: the pass stops and the row stays queued for its account, never rejected or resent as the new one. New message in `session.ts` and web `SERVER_MESSAGES` (Hindi/Telugu drafts). Proving tests: `identity-containment.test.ts` "14." (stale tab write and reads after the cookie switched to another member of the same group, missing header on web, link/recovery-code, native queued write), `tests/data/expenseTransport.test.ts` and `tests/ui/identityStore.test.ts` "14.", `web/test/auth.test.tsx` "14.". Web-session tests in `link`/`recovery`/`webauth` now name their account; after `/auth/link` the tab must adopt the phone's uid (the web Link page already re-reads its session). No migration. Not yet deployed to staging.
+  - Deploy: the web bundle and the Worker ship together. A tab opened before the deploy sends no header, so its next request fails with `ACCOUNT_CHANGED`, which that old bundle shows as "Could not save…"; reloading fixes it.
+  - Not done: direct (non-outbox) app commands and the app's poller don't send the header yet; on the phone they are fenced by the cloud client's generation check (`current(g)`), which isn't re-checked after a response arrives. Requiring the header from phones, membership/binding revisions in the envelope (`IDENTITY_CHANGED`), and operation keys scoped by account are phase 2–3 (mutation envelope).

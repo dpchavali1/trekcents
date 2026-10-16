@@ -129,6 +129,27 @@ describe('session lifecycle', () => {
     expect(screen.queryByText('Signed in as a@b.co')).toBeNull();
   });
 
+  it('14. names its account on every request, and re-reads the session when the cookie now belongs to someone else', async () => {
+    let cookie = 'u1';
+    const fetchMock = mockApi((url, init) => {
+      if (url === '/api/v1/auth/session') return json(200, cookie === 'u1' ? sessionBody : { data: { uid: 'u2', email: 'b@c.co', csrfToken: 'tok2' } });
+      if (url === '/api/v1/me/groups') {
+        const expected = (init?.headers as Record<string, string>)['X-Expected-Account'];
+        return expected === cookie ? json(200, { data: [] }) : json(412, { error: { details: { code: 'ACCOUNT_CHANGED' } } });
+      }
+      return json(404, {});
+    });
+    app('/');
+    await screen.findByText('Signed in as a@b.co');
+    const groups = fetchMock.mock.calls.find((c) => c[0] === '/api/v1/me/groups')!;
+    expect(groups[1]!.headers).toMatchObject({ 'X-Expected-Account': 'u1' });
+    cookie = 'u2'; // another tab signed in as someone else
+    window.dispatchEvent(new Event('focus'));
+    expect(await screen.findByText('Signed in as b@c.co')).toBeInTheDocument();
+    expect(screen.queryByText('Signed in as a@b.co')).toBeNull();
+    await waitFor(() => expect(fetchMock.mock.calls.at(-1)![1]!.headers).toMatchObject({ 'X-Expected-Account': 'u2' }));
+  });
+
   it('another tab signing out signs this one out (BroadcastChannel)', async () => {
     mockApi(() => json(200, sessionBody));
     app('/');

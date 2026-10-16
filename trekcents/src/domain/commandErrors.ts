@@ -37,6 +37,7 @@ const CODES = [
   'OWNERLESS_CONFIRMATION_REQUIRED', // account deletion: the last owner of these groups must hand them over or confirm they go on with no owner; details.groups
   'GROUP_OWNERLESS', // the group has no owner (its last owner deleted their account), and nobody can take it over
   'IDENTITY_IN_USE', // recovery or web linking: the account that would be replaced already has groups or history; accounts are never merged
+  'ACCOUNT_CHANGED', // the request named a different account than its credential (a stale tab after a sign-in elsewhere, or a write queued before an account switch); never retried as the new account
 ] as const;
 
 export type CommandErrorCode = (typeof CODES)[number];
