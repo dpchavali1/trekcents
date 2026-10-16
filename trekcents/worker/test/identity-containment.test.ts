@@ -11,13 +11,13 @@ async function user(): Promise<User> {
   const d = ((await r.json()) as any).data;
   return { uid: d.uid, token: d.accessToken, ip };
 }
-interface Res { status: number; data?: any; code?: string }
+interface Res { status: number; data?: any; code?: string; details?: any }
 async function call(u: User, name: string, body: unknown): Promise<Res> {
   const r = await SELF.fetch(`https://api.test/v1/call/${name}`, {
     method: 'POST', headers: { Authorization: `Bearer ${u.token}`, 'CF-Connecting-IP': u.ip }, body: JSON.stringify(body),
   });
   const j = (await r.json()) as any;
-  return { status: r.status, data: j.data, code: j.error?.details?.code };
+  return { status: r.status, data: j.data, code: j.error?.details?.code, details: j.error?.details };
 }
 const op = () => `op-${next()}`;
 const one = async (sql: string, ...b: unknown[]) => await env.DB.prepare(sql).bind(...b).first<any>();
@@ -356,5 +356,72 @@ describe('5. nobody consents for an unlinked participant, the owner included', (
     await approvalOn(alice, g);
     unlinked(await call(alice, 'v2RequestParticipantChange', { operationId: op(), groupId: g, kind: 'add',
       participant: { participantId: 'pE', displayName: 'Esha', joiningPolicy: 'RETROACTIVE', effectiveFromDate: '2026-01-01' } }));
+  });
+});
+
+describe('6. no automatic owner promotion; the last owner hands over or confirms an ownerless group', () => {
+  const del = (u: User, more: object = {}) => call(u, 'v2DeleteAccount', { confirm: true, ...more });
+  const roles = async (g: string) => (await env.DB.prepare('SELECT uid, role FROM access WHERE group_id = ? AND revoked_at IS NULL ORDER BY joined_at').bind(g).all<any>()).results;
+
+  it('the sole owner deleting their account must confirm each group they would leave ownerless; nobody is promoted', async () => {
+    const { alice, g, bob } = await trip();
+    const r = await del(alice);
+    expect(r.status).toBe(412);
+    expect(r.code).toBe('OWNERLESS_CONFIRMATION_REQUIRED');
+    expect(r.details.groups).toEqual([{ groupId: g, name: 'Goa' }]);
+    expect(await one('SELECT 1 x FROM devices WHERE uid = ?', alice.uid)).not.toBeNull(); // nothing was deleted
+    // Confirming some other group does not count.
+    expect((await del(alice, { ownerlessGroupIds: ['other'] })).code).toBe('OWNERLESS_CONFIRMATION_REQUIRED');
+    expect((await del(alice, { ownerlessGroupIds: [g] })).data.deleted).toBe(true);
+    expect(await roles(g)).toEqual([{ uid: bob.uid, role: 'editor' }]);
+    expect((await one("SELECT type FROM audit WHERE group_id = ? AND type = 'OWNER_TRANSFERRED'", g))).toBeNull();
+  });
+
+  it('an ownerless group freezes owner-only actions but still allows viewing and repayments', async () => {
+    const { alice, g, bob } = await trip();
+    const carol = await join(alice, g);
+    await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: carol.uid, participantId: 'pC' });
+    await call(carol, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pC' });
+    expect((await call(bob, 'v2CreateExpense', { operationId: op(), groupId: g, expense: exp('o1', { payerParticipantId: 'pB', explicitParticipantIds: ['pB', 'pC'] }) })).status).toBe(200);
+    expect((await del(alice, { ownerlessGroupIds: [g] })).data.deleted).toBe(true);
+    expect((await call(bob, 'v2SetApprovalRequired', { groupId: g, enabled: true })).code).toBe('ROLE_FORBIDDEN');
+    expect((await call(carol, 'v2GetHistory', { groupId: g })).status).toBe(200);
+    const paid = exp('o2', { payerParticipantId: 'pC', explicitParticipantIds: ['pB'], categoryId: 'settlement', categorySource: 'USER', description: 'Paid' });
+    expect((await call(bob, 'v2CreateExpense', { operationId: op(), groupId: g, expense: paid })).status).toBe(200); // Bala records what Chitra paid him
+  });
+
+  it('nobody can take over an ownerless group, however long it has been', async () => {
+    const { alice, g, bob } = await trip();
+    expect((await del(alice, { ownerlessGroupIds: [g] })).data.deleted).toBe(true);
+    await env.DB.prepare('UPDATE groups SET created_at = ? WHERE group_id = ?').bind(Date.now() - 400 * 864e5, g).run();
+    expect((await call(bob, 'v2ClaimOwnership', { groupId: g, operationId: op() })).code).toBe('GROUP_OWNERLESS');
+  });
+
+  it('a takeover filed while an owner existed goes stale if the group becomes ownerless', async () => {
+    const { alice, g, bob } = await trip();
+    const carol = await join(alice, g);
+    await env.DB.prepare('UPDATE devices SET last_seen_at = ? WHERE uid = ?').bind(Date.now() - 15 * 864e5, alice.uid).run();
+    await env.DB.prepare('UPDATE groups SET created_at = ? WHERE group_id = ?').bind(Date.now() - 40 * 864e5, g).run();
+    const claimed = await call(bob, 'v2ClaimOwnership', { groupId: g, operationId: op() });
+    expect(claimed.status).toBe(200);
+    expect((await del(alice, { ownerlessGroupIds: [g] })).data.deleted).toBe(true);
+    const done = await call(carol, 'v2RespondToRequest', { operationId: op(), requestId: claimed.data.requestId, approve: true });
+    expect(done.data.status).toBe('stale');
+    expect((await one('SELECT role FROM access WHERE group_id = ? AND uid = ?', g, bob.uid)).role).toBe('editor');
+  });
+
+  it('after an accepted handover the former owner deletes without any confirmation', async () => {
+    const { alice, g, bob } = await trip();
+    const t = await call(alice, 'v2TransferOwnership', { operationId: op(), groupId: g, successorUid: bob.uid });
+    expect((await call(bob, 'v2RespondToRequest', { operationId: op(), requestId: t.data.requestId, approve: true })).data.status).toBe('approved');
+    expect((await del(alice)).data.deleted).toBe(true);
+    expect(await roles(g)).toEqual([{ uid: bob.uid, role: 'owner' }]);
+  });
+
+  it('a group with no other members needs no confirmation', async () => {
+    const solo = await user(); const g = `iso-${next()}`;
+    await call(solo, 'v2CreateGroup', { operationId: op(), groupId: g, name: 'Solo', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-01-01',
+      participants: [{ participantId: 'pA', displayName: 'Asha' }], creatorParticipantId: 'pA' });
+    expect((await del(solo)).data.deleted).toBe(true);
   });
 });

@@ -392,9 +392,13 @@ export async function finalizeIfReady(env: Env, requestId: string, now: number, 
       const target = ctx.access.find((a) => a.uid === payload.successorUid);
       const from = payload.fromUid ? ctx.access.find((a) => a.uid === payload.fromUid) : undefined;
       if (!target) return stale('MEMBER_CHANGED');
+      const owners = ctx.access.filter((a) => a.role === 'owner');
+      if (row.kind === 'OWNER_TAKEOVER' && !owners.length) return stale('GROUP_OWNERLESS');
       if (row.kind === 'OWNER_TAKEOVER' && now - await ownersLastActive(db, ctx) < OWNER_INACTIVE_MS) return stale('OWNER_ACTIVE');
       if (row.kind === 'OWNER_TRANSFER' && (!from || from.role !== 'owner')) return stale('OWNER_CHANGED');
       const stmts: D1PreparedStatement[] = [
+        // A takeover only adds an owner; if the last one deleted their account meanwhile, the batch fails and this re-runs as stale.
+        ...(row.kind === 'OWNER_TAKEOVER' ? owners.map((o) => accessGuard(db, ctx.group.group_id, o.uid, o.revision)) : []),
         guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', target.revision, target.revision + 1, [row.group_id, target.uid],
           "role = 'owner', updated_at = ?, updated_by = ?", [now, row.requested_by]),
         ...(row.kind === 'OWNER_TRANSFER' && from ? [guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', from.revision, from.revision + 1,
@@ -619,7 +623,8 @@ export async function claimOwnership(env: Env, uid: string, data: unknown, now: 
     const begun = await beginOperation<Versioned<string>>(db, op);
     if ('replay' in begun) return begun.replay;
     const ctx = await loadCtx(db, req.groupId);
-    const owners = ctx.access.filter((a) => a.role === 'owner');
+    // A group whose last owner deleted their account stays ownerless: the design leaves takeover rules for later.
+    if (!ctx.access.some((a) => a.role === 'owner')) throw commandError('failed-precondition', 'GROUP_OWNERLESS', 'This group has no owner.');
     await assertOwnersAbsent(db, ctx, now);
     const senior = ctx.access.filter((a) => a.role === 'editor')[0];
     if (senior?.uid !== uid) throw commandError('permission-denied', 'NOT_ELIGIBLE', 'The longest-standing member goes first.');
@@ -750,31 +755,43 @@ export async function sweepRequests(env: Env, now: number): Promise<Record<strin
 
 // ---------------------------------------------------------------- account deletion
 
+// Deleting `uid` would leave other members in a group with no owner.
+function strandsOthers(ctx: Ctx, uid: string): boolean {
+  const self = ctx.access.find((a) => a.uid === uid);
+  return self?.role === 'owner' && !ctx.access.some((a) => a.role === 'owner' && a.uid !== uid) && ctx.access.some((a) => a.uid !== uid);
+}
+const ownerlessUnconfirmed = (groups: { groupId: string; name: string }[]) => commandError('failed-precondition', 'OWNERLESS_CONFIRMATION_REQUIRED',
+  'Hand these groups to someone else first, or confirm they go on with no owner.', { groups });
+
 // Store requirement: the user can erase their account. Groups keep their history, with this person shown as a former
 // member; identity, sessions, devices, push tokens and recovery codes are purged. Balances must be zero everywhere.
 export async function deleteAccount(env: Env, uid: string, data: unknown, now: number) {
   const db = env.DB;
-  parse(parseDeleteAccount, data);
+  const req = parse(parseDeleteAccount, data);
+  const confirmed = new Set(req.ownerlessGroupIds);
   const mine = (await db.prepare('SELECT * FROM access WHERE uid = ? AND revoked_at IS NULL').bind(uid).all<AccessRow>()).results;
+  const unconfirmed: { groupId: string; name: string }[] = [];
   for (const m of mine) {
-    const balanceMinor = balanceOf(await loadCtx(db, m.group_id), m.linked_participant_id);
+    const ctx = await loadCtx(db, m.group_id);
+    const balanceMinor = balanceOf(ctx, m.linked_participant_id);
     if (balanceMinor !== 0) throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle your balance in every group first.', { balanceMinor });
+    if (strandsOthers(ctx, uid) && !confirmed.has(m.group_id)) unconfirmed.push({ groupId: m.group_id, name: ctx.group.name });
   }
+  if (unconfirmed.length) throw ownerlessUnconfirmed(unconfirmed);
   for (const member of mine) {
     await withRetry(async () => {
       const fresh = await loadCtx(db, member.group_id);
       const self = fresh.access.find((a) => a.uid === uid);
       if (!self) return;
       if (balanceOf(fresh, self.linked_participant_id) !== 0) throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle your balance first.');
+      // Nobody is promoted (identity design, ownership succession): the group goes on with no owner, as the user confirmed.
+      // Guard the other owners' rows so an owner leaving at the same moment can't make this an unconfirmed ownerless group.
       const extra: D1PreparedStatement[] = [];
-      if (self.role === 'owner' && !fresh.access.some((a) => a.role === 'owner' && a.uid !== uid)) {
-        // The only owner: the longest-standing editor (or anyone) takes over; with nobody left the group is just archived.
-        const heir = fresh.access.find((a) => a.uid !== uid && a.role === 'editor') ?? fresh.access.find((a) => a.uid !== uid);
-        if (heir) {
-          extra.push(guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', heir.revision, heir.revision + 1, [member.group_id, heir.uid],
-            "role = 'owner', updated_at = ?, updated_by = ?", [now, uid]),
-          auditStmt(db, { groupId: member.group_id, type: 'OWNER_TRANSFERRED', actorUid: uid, at: now, subjectId: heir.uid, before: { owner: uid }, after: { owner: heir.uid, kind: 'ACCOUNT_DELETED' } }));
-        }
+      if (strandsOthers(fresh, uid)) {
+        if (!confirmed.has(member.group_id)) throw ownerlessUnconfirmed([{ groupId: member.group_id, name: fresh.group.name }]);
+        extra.push(auditStmt(db, { groupId: member.group_id, type: 'GROUP_OWNERLESS', actorUid: uid, at: now, before: { owner: uid } }));
+      } else if (self.role === 'owner') {
+        for (const o of fresh.access.filter((a) => a.role === 'owner' && a.uid !== uid)) extra.push(accessGuard(db, member.group_id, o.uid, o.revision));
       }
       const dep = await departure(env, fresh, self, { by: uid, mode: 'delete', now }, null);
       await db.batch([...extra, ...dep.stmts, ...finish(db, fresh.group, dep.refs)]);

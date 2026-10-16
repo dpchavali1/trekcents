@@ -343,10 +343,12 @@ describe('account deletion', () => {
     expect((await call(bob, 'v2PreviewMembership', { groupId: g2 })).code).toBe('AUTH_REQUIRED'); // device row gone: the bearer is revoked
   });
 
-  it('the only owner of a shared group hands it to the longest-standing member', async () => {
+  // Identity design item 6: no automatic promotion (identity-containment.test.ts proves the rest).
+  it('the only owner of a shared group confirms it goes on with no owner; nobody is promoted', async () => {
     const { g, alice, bob } = await trip();
-    expect((await call(alice, 'v2DeleteAccount', { confirm: true })).data.deleted).toBe(true);
-    expect((await one('SELECT role FROM access WHERE group_id = ? AND uid = ?', g, bob.uid)).role).toBe('owner');
+    expect((await call(alice, 'v2DeleteAccount', { confirm: true })).code).toBe('OWNERLESS_CONFIRMATION_REQUIRED');
+    expect((await call(alice, 'v2DeleteAccount', { confirm: true, ownerlessGroupIds: [g] })).data.deleted).toBe(true);
+    expect((await one('SELECT role FROM access WHERE group_id = ? AND uid = ?', g, bob.uid)).role).toBe('editor');
   });
 });
 

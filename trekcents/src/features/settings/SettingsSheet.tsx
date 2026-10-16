@@ -71,6 +71,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteText, setDeleteText] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [ownerless, setOwnerless] = useState<{ groupId: string; name: string }[] | null>(null);
   const [appearanceError, setAppearanceError] = useState(false);
   const [section, setSection] = useState<Section>('home');
   const [defaultCurrency, setDefaultCurrency] = useState('INR');
@@ -185,7 +186,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   async function deleteAccount() {
     if (deleteText.trim().toUpperCase() !== 'DELETE') { setDeleteError(tr("Type DELETE to confirm.")); return; }
     setBusy(true); setDeleteError(null);
-    const r = await app.actions.deleteAccount();
+    const r = await app.actions.deleteAccount(ownerless?.map((g) => g.groupId));
     if (!r.ok) {
       setBusy(false);
       setDeleteError(r.code === 'BALANCE_NOT_ZERO' || r.code === 'OWNER_MUST_TRANSFER'
@@ -193,6 +194,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         : cloudErrorMessage(r.code));
       return;
     }
+    // The last owner of groups other people are in: nobody takes over automatically, so ask before going on.
+    if (r.value.ownerless) { setBusy(false); setOwnerless(r.value.ownerless); return; }
     try {
       await app.withSyncPaused(async () => {
         await wipeAllData(app.db);
@@ -264,8 +267,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             {webCode ? <Notice tone="good">{tr("Enter {0} at monisplit.com/link within 5 minutes.", [formatLinkCode(webCode)])}</Notice> : null}
             {webCodeError ? <Notice tone="warn">{webCodeError}</Notice> : null}
             <Heading level={3}>{tr("Delete account")}</Heading>
-            <Body muted>{tr("Deletes your MoniSplit account and removes you from every group. What you added stays in those groups' history under a generic name. You must settle your balances and hand over any group you own first. This can't be undone.")}</Body>
-            <Button title={tr("Delete my account")} tone="danger" onPress={() => { setDeleteText(''); setDeleteError(null); setDeleteOpen(true); }} testID="delete-account" />
+            <Body muted>{tr("Deletes your MoniSplit account and removes you from every group. What you added stays in those groups' history under a generic name. You must settle your balances first. If you're the only owner of a group, hand it over or confirm it goes on with no owner. This can't be undone.")}</Body>
+            <Button title={tr("Delete my account")} tone="danger" onPress={() => { setDeleteText(''); setDeleteError(null); setOwnerless(null); setDeleteOpen(true); }} testID="delete-account" />
           </>
         ) : null}
         </> : null}
@@ -359,12 +362,17 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         testID="confirm-delete-account"
         title={tr("Delete your account?")}
         message={pending.value ? tr("Your account and access to every group will be deleted for good, and {0} not yet uploaded will be lost. This can't be undone.", [plural(pending.value, 'change')]) : tr("Your account and access to every group will be deleted for good. This can't be undone.")}
-        confirmLabel={tr("Delete account")}
+        confirmLabel={ownerless ? tr("Delete anyway") : tr("Delete account")}
         cancelLabel={tr("Keep my account")}
         busy={busy}
         onConfirm={() => void deleteAccount()}
         onCancel={() => setDeleteOpen(false)}
       >
+        {ownerless ? (
+          <Notice tone="warn">
+            {tr("You're the only owner of {0}. Nobody takes over automatically. To keep an owner, cancel and use \"Make someone else owner\" in that group first. If you delete anyway, the members keep the group and can still view, export and record repayments, but nobody can change its settings or approve new people.", [ownerless.map((g) => g.name).join(', ')])}
+          </Notice>
+        ) : null}
         <Field label={tr("Type DELETE to confirm")} value={deleteText} onChangeText={(v) => { setDeleteText(v); setDeleteError(null); }} autoCapitalize="characters" autoCorrect={false} error={deleteError} testID="delete-account-text" />
       </ConfirmSheet>
       <ConfirmSheet

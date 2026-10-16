@@ -131,5 +131,9 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return 'An owner always approves who people say they are.';
     case 'UNLINKED_CONSENT_REQUIRED':
       return "Someone this affects hasn't joined the group, and nobody can agree for them. Invite them to join first.";
+    case 'OWNERLESS_CONFIRMATION_REQUIRED':
+      return "You're the only owner of a group. Hand it to someone else first, or confirm it can go on with no owner.";
+    case 'GROUP_OWNERLESS':
+      return "This group has no owner, and nobody can take it over.";
   }
 }

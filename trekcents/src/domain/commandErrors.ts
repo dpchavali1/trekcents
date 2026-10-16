@@ -34,6 +34,8 @@ const CODES = [
   'PARTICIPANT_HAS_HISTORY', // an owner can only say "this is me" for a person with no expenses or repayments yet
   'CLAIM_APPROVAL_REQUIRED', // claim approval can't be switched off: every "this is me" by a member needs an owner's approval
   'UNLINKED_CONSENT_REQUIRED', // someone who must agree has no account in the group, and nobody (not even an owner) may agree for them; details.participantIds
+  'OWNERLESS_CONFIRMATION_REQUIRED', // account deletion: the last owner of these groups must hand them over or confirm they go on with no owner; details.groups
+  'GROUP_OWNERLESS', // the group has no owner (its last owner deleted their account), and nobody can take it over
 ] as const;
 
 export type CommandErrorCode = (typeof CODES)[number];
@@ -47,6 +49,7 @@ export interface CommandErrorDetails {
   groupName?: string; // BALANCE_NOT_ZERO on an account merge: the shared group
   requestId?: string; // PENDING_REQUESTS: the request in the way
   participantIds?: string[]; // UNLINKED_CONSENT_REQUIRED: the people with no account to ask
+  groups?: { groupId: string; name: string }[]; // OWNERLESS_CONFIRMATION_REQUIRED: the groups that would be left with no owner
 }
 
 export function isCommandErrorCode(v: unknown): v is CommandErrorCode {

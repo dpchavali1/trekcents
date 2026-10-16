@@ -1,4 +1,4 @@
-export interface ApiError { status: number; code: string; server?: { revision: number; doc: unknown }; date?: string; requestId?: string; balanceMinor?: number; currencyCode?: string }
+export interface ApiError { status: number; code: string; server?: { revision: number; doc: unknown }; date?: string; requestId?: string; balanceMinor?: number; currencyCode?: string; groups?: { groupId: string; name: string }[] }
 export interface SessionInfo { uid: string; email: string | null; csrfToken: string }
 
 // A hung connection must surface as a retryable network failure instead of an endless spinner.
@@ -11,13 +11,13 @@ export async function request<T>(method: 'GET' | 'POST', path: string, body?: un
   const headers: Record<string, string> = {};
   if (method === 'POST') { headers['Content-Type'] = 'application/json'; if (csrf) headers['X-TrekCents-CSRF'] = csrf; }
   const res = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', cache: 'no-store', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS), body: body === undefined ? undefined : JSON.stringify(body) });
-  const json = await res.json().catch(() => null) as { data?: T; error?: { details?: { code?: string; server?: { revision: number; doc: unknown }; date?: string; requestId?: unknown; balanceMinor?: unknown; currencyCode?: unknown } } } | null;
+  const json = await res.json().catch(() => null) as { data?: T; error?: { details?: { code?: string; server?: { revision: number; doc: unknown }; date?: string; requestId?: unknown; balanceMinor?: unknown; currencyCode?: unknown; groups?: unknown } } } | null;
   if (!res.ok || !json || json.data === undefined) {
     // A rejected authenticated request means the page must stop showing private data.
     // Auth endpoints have their own flow (including expected 401s for bad sign-in codes).
     if (res.status === 401 && !path.startsWith('/v1/auth/')) window.dispatchEvent(new Event('trekcents:session-expired'));
     const d = json?.error?.details;
-    throw { status: res.status, code: d?.code ?? 'UNKNOWN', server: d?.server, date: d?.date, requestId: typeof d?.requestId === 'string' ? d.requestId : undefined, balanceMinor: typeof d?.balanceMinor === 'number' ? d.balanceMinor : undefined, currencyCode: typeof d?.currencyCode === 'string' ? d.currencyCode : undefined } satisfies ApiError;
+    throw { status: res.status, code: d?.code ?? 'UNKNOWN', server: d?.server, date: d?.date, requestId: typeof d?.requestId === 'string' ? d.requestId : undefined, balanceMinor: typeof d?.balanceMinor === 'number' ? d.balanceMinor : undefined, currencyCode: typeof d?.currencyCode === 'string' ? d.currencyCode : undefined, groups: Array.isArray(d?.groups) ? d.groups as { groupId: string; name: string }[] : undefined } satisfies ApiError;
   }
   return json.data;
 }

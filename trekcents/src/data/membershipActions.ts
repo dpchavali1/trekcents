@@ -117,8 +117,18 @@ export function createMembershipActions(d: { session: SessionDeps | null; call: 
     setApprovalRequired: (groupId: string, enabled: boolean) =>
       run(groupId, async (call) => { await call(MEMBERSHIP_CALLABLES.approval, { groupId, enabled }); }),
 
-    // The server deletes the account; the caller wipes this phone afterwards.
-    deleteAccount: () =>
-      run(null, async (call) => { await call(MEMBERSHIP_CALLABLES.deleteAccount, { confirm: true }); }),
+    // The server deletes the account; the caller wipes this phone afterwards. When this is the last owner of groups other
+    // people are in, nothing is deleted and `ownerless` names them: the caller asks, then retries with their IDs.
+    deleteAccount: (ownerlessGroupIds: string[] = []) =>
+      run(null, async (call): Promise<{ ownerless: { groupId: string; name: string }[] | null }> => {
+        try {
+          await call(MEMBERSHIP_CALLABLES.deleteAccount, { confirm: true, ...(ownerlessGroupIds.length && { ownerlessGroupIds }) });
+          return { ownerless: null };
+        } catch (e) {
+          const d = (e as { details?: { code?: unknown; groups?: unknown } } | null)?.details;
+          if (d?.code === 'OWNERLESS_CONFIRMATION_REQUIRED' && Array.isArray(d.groups)) return { ownerless: d.groups as { groupId: string; name: string }[] };
+          throw e;
+        }
+      }),
   };
 }

@@ -2559,9 +2559,9 @@
     "hi": "खाता हटाएं",
     "te": "ఖాతాను తొలగించండి"
   },
-  "Deletes your MoniSplit account and removes you from every group. What you added stays in those groups' history under a generic name. You must settle your balances and hand over any group you own first. This can't be undone.": {
-    "hi": "यह आपका MoniSplit खाता हटाता है और आपको हर ग्रुप से निकाल देता है। आपने जो जोड़ा वह उन ग्रुप के इतिहास में सामान्य नाम से रहेगा। पहले अपने बैलेंस चुकता करें और जो ग्रुप आपके हैं उन्हें सौंपें। इसे वापस नहीं किया जा सकता।",
-    "te": "ఇది మీ MoniSplit ఖాతాను తొలగించి, మిమ్మల్ని ప్రతి గ్రూప్ నుండి తీసివేస్తుంది. మీరు జోడించినవి ఆ గ్రూప్‌ల చరిత్రలో సాధారణ పేరుతో ఉంటాయి. ముందు మీ బ్యాలెన్స్‌లు తేల్చుకోండి, మీ గ్రూప్‌లను అప్పగించండి. దీన్ని వెనక్కి తీసుకోలేరు."
+  "Deletes your MoniSplit account and removes you from every group. What you added stays in those groups' history under a generic name. You must settle your balances first. If you're the only owner of a group, hand it over or confirm it goes on with no owner. This can't be undone.": {
+    "hi": "आपका MoniSplit खाता हटाता है और आपको हर समूह से हटा देता है। आपने जो जोड़ा है वह उन समूहों के इतिहास में एक सामान्य नाम से रहेगा। पहले आपको अपने बैलेंस चुकाने होंगे। अगर आप किसी समूह के अकेले मालिक हैं, तो उसे सौंपें या पुष्टि करें कि वह बिना मालिक के चलता रहेगा। इसे पहले जैसा नहीं किया जा सकता।",
+    "te": "మీ MoniSplit ఖాతాను తొలగించి, ప్రతి గ్రూప్ నుండి మిమ్మల్ని తీసివేస్తుంది. మీరు జోడించినవి ఆ గ్రూపుల చరిత్రలో సాధారణ పేరుతో ఉంటాయి. ముందు మీ బ్యాలెన్స్‌లు సెటిల్ చేయాలి. మీరు ఏదైనా గ్రూప్‌కి ఒక్కరే యజమాని అయితే, దాన్ని అప్పగించండి లేదా అది యజమాని లేకుండా కొనసాగుతుందని నిర్ధారించండి. దీన్ని వెనక్కి తీసుకోలేరు."
   },
   "Delete my account": {
     "hi": "मेरा खाता हटाएं",
@@ -3734,5 +3734,13 @@
   "Not me": {
     "hi": "मैं नहीं हूँ",
     "te": "నేను కాదు"
+  },
+  "Delete anyway": {
+    "hi": "फिर भी हटाएँ",
+    "te": "అయినా తొలగించండి"
+  },
+  "You're the only owner of {0}. Nobody takes over automatically. To keep an owner, cancel and use \"Make someone else owner\" in that group first. If you delete anyway, the members keep the group and can still view, export and record repayments, but nobody can change its settings or approve new people.": {
+    "hi": "आप {0} के अकेले मालिक हैं। कोई अपने आप मालिक नहीं बनेगा। मालिक बनाए रखने के लिए, रद्द करें और पहले उस समूह में \"किसी और को मालिक बनाएँ\" का उपयोग करें। अगर आप फिर भी हटाते हैं, तो सदस्य समूह रखेंगे और देख सकेंगे, एक्सपोर्ट कर सकेंगे और भुगतान दर्ज कर सकेंगे, लेकिन कोई इसकी सेटिंग नहीं बदल सकेगा या नए लोगों को मंज़ूरी नहीं दे सकेगा।",
+    "te": "{0}కి మీరు ఒక్కరే యజమాని. ఎవరూ ఆటోమేటిక్‌గా యజమాని కారు. యజమాని ఉండాలంటే, రద్దు చేసి ముందు ఆ గ్రూప్‌లో \"వేరొకరిని యజమానిగా చేయండి\" ఉపయోగించండి. అయినా తొలగిస్తే, సభ్యులకు గ్రూప్ ఉంటుంది, వారు చూడవచ్చు, ఎగుమతి చేయవచ్చు, చెల్లింపులు నమోదు చేయవచ్చు, కానీ ఎవరూ దాని సెట్టింగ్‌లు మార్చలేరు లేదా కొత్తవారిని ఆమోదించలేరు."
   }
 }
