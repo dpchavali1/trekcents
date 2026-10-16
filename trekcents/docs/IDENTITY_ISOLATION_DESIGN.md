@@ -23,6 +23,41 @@ Date: 2026-10-15. Revision 4: revision 3 (enforceable invariants, failure states
 | 14 | Expected-account precondition on all write paths | worker command handlers, `src/data/sync.ts` | Stale web tab submits after cookie switched accounts |
 | 15 | Participant IDs and disambiguators in exports | `src/features/sharing/exportModel.ts` | Two people named Alex in one group |
 
+## Phases 2–3 checklist (2026-10-16)
+
+Goal set by the user: **the app and the web share one login, by email.** The account that signs in with an email code on the web is the same account that signs in with that code on a phone. Shared email sign-in therefore comes first (2.1–2.5).
+
+Today the web has email-code and Google sign-in (`web_identities`, cookie `web_sessions`). The phone only has an anonymous device identity (`devices.uid` plus a device secret), and a bearer token works only for a uid that has a `devices` row. Sizes: S is under about 150 changed lines, M is 150–400, L is over 400.
+
+### Phase 2: accounts and sessions
+
+| # | Change | Where | Proving test | Size |
+| --- | --- | --- | --- | --- |
+| 2.1 | Native sessions: a `native_sessions` table with a rotating refresh secret (digest only), 90 days idle, reuse of a consumed refresh secret revokes the session. Access tokens carry `sid`; `authenticate` accepts a live session or a device row. Account deletion and recovery revoke the account's native sessions | `worker/migrations/0015_native_sessions.sql`, `worker/src/{auth,jwt,nativeSession}.ts`, `worker/src/membership.ts`, `worker/src/webauth/recovery.ts` | Replaying a rotated refresh secret signs that session out; a deleted account's session token is refused | M |
+| 2.2 | Native email-code sign-in: `POST /v1/auth/email/{start,verify}` on the bare native surface, with the same codes, limits and identity lookup as the web. Verify returns a native session for the same account the web gets for that address | `worker/src/index.ts`, `worker/src/webauth/email.ts` | One address signs in on web and on a phone and gets the same uid; a group created on one is listed on the other | S |
+| 2.3 | Add email sign-in to an existing account (enrollment): a signed-in account (phone bearer or web cookie) proves an inbox with a code bound to that account. If the address already signs in to a different account, nothing changes (`EMAIL_IN_USE`). One email method per account; changing it is a later, separate operation | `worker/src/webauth/enroll.ts`, `worker/src/commands.ts` | A phone's device-only account adds email, then that email signs in on the web as the phone's account; an address owned by another account is refused with both accounts unchanged | M |
+| 2.4 | App: sign in with email (new phone, or after reset) and "Add email sign-in" in Settings. Credentials are stored as `{uid, sessionId, refreshToken}` beside the legacy `{uid, deviceSecret}`. Signing in to a different account than the one on the phone goes through the wipe-then-switch journal; if the phone's current account has groups and no sign-in method, warn first that it will be unreachable | `src/data/{cloud,session,emailAuth}.ts`, `src/features/settings/SettingsSheet.tsx`, new sign-in sheet | Sign in on a fresh install with an address used on the web: the web's groups appear; crash mid-switch shows no old data (reuses item 8's journal tests) | L |
+| 2.5 | Web: "Also sign in with email" for Google accounts, and a Settings reminder while an account has one sign-in method; the web shows which methods are enrolled | `web/src/routes/*`, `web/src/auth/api.ts`, `GET /api/v1/auth/session` | Google account enrolls email, signs out, signs in with the code, same uid | S |
+| 2.6 | Verified sign-in required for new cloud use: create group and join (invite or code) return `SIGN_IN_REQUIRED` when the account has no login method. Existing memberships keep working (`legacy_device_only`, no deadline). Server switch ships off and is turned on only after the app release with 2.4 is out | `worker/src/{groups,invites}.ts`, `worker/src/env.ts` flag, app/web prompts | Device-only account: create refused, existing group still writable; after enrolling email, create succeeds | M |
+| 2.7 | Recovery without codes: a lost phone is recovered by signing in with the enrolled method on the new phone (2.4). The 8-digit recovery and web-link routes stay only for accounts without a method and are retired once 2.6 is on | `worker/src/webauth/{recovery,link}.ts`, `SettingsSheet.tsx` copy | Email sign-in on a second phone leaves the first phone signed in, with no membership change (I6) | S |
+| 2.8 | Accounts table: `accounts(account_id = uid, state, created_at)` backfilled from the union of `devices`, `web_identities` and historical actors; state `legacy_device_only` or `active`. Credential writes keep it current | `worker/migrations/0016_accounts.sql`, `worker/src/webauth/identity.ts`, `worker/src/auth.ts` | Backfill counts match a manifest query; a new email sign-in creates exactly one account row under a race | M |
+| 2.9 | Sessions list and revocation: Settings (app and web) lists this account's sessions with last use, and can sign one out | `worker/src/commands.ts`, `SettingsSheet.tsx`, `web/src/routes/Settings*` | Revoking the phone's session from the web makes the phone's next call `AUTH_REQUIRED` | M |
+| 2.10 | Push registration generations bound to a native session; revoking the session stops sends; a late older registration cannot take the token back | `worker/migrations/`, `worker/src/push.ts`, `src/data/push.ts` | Old session registers after a newer one: newer keeps the token | M |
+| 2.11 | Lost-account balance transfer: anyone proposes moving an old participant's net balance to a new participant; it applies once the new account and every counterparty with a nonzero balance (and the owner) approve | `worker/src/transfers.ts`, migration, app and web UI | Transfer pending until the last counterparty approves; history of the old participant is unchanged | L |
+
+### Phase 3: binding and client cutover
+
+| # | Change | Where | Proving test | Size |
+| --- | --- | --- | --- | --- |
+| 3.1 | One authoritative `participant_bindings` table (immutable revisions, partial unique indexes); `claimed_by_uid` becomes a projection updated in the same batch | migration, `worker/src/groups.ts`, `worker/src/access.ts` | Two concurrent acceptances: one binding, loser conflicts with no partial writes | L |
+| 3.2 | Membership generations: re-granted access gets a new generation; queued writes and votes from the old one are refused (`IDENTITY_CHANGED`) | migration, `worker/src/{membership,command}.ts`, `src/data/sync.ts` | Remove then re-add a member; their pre-removal queued write is refused | M |
+| 3.3 | Account-scoped idempotency: `(account, scope, operation_id)` with a request hash; authorize before replaying a stored result | `worker/src/command.ts` | Same operation id from another account cannot read the first result | M |
+| 3.4 | Protocol version gate: affected writes from older clients get `UPGRADE_REQUIRED`; reads stay | `worker/src/index.ts`, `src/data/cloud.ts` | Old protocol header on a create: refused; reads succeed | S |
+| 3.5 | Read responses carry account context; app and web discard mismatched responses before caching | `worker/src/index.ts`, `src/data/sync.ts`, `web/src/api/*` | Late response for account A arriving after a switch to B is dropped | M |
+| 3.6 | Separate staging app identifiers (Android `applicationIdSuffix`; iOS bundle, Share Extension, App Group, Firebase config) | `app.config`, `plugins/`, `ios/` by hand, `scripts/build-*.sh` | Staging and production apps installed side by side, each signed in separately | M |
+| 3.7 | Normalized expense party rows with composite foreign keys to their group | migration, `worker/src/expenses.ts` | Payer from another group refused by the database, not only by validation | L |
+| 3.8 | Crash and race suite across switch, refresh rotation and binding | `worker/test/`, `tests/data/` | The phase 3 exit gate in "Migration and release order" | M |
+
 ## Decision
 
 Give every account an immutable account ID. Treat login methods, devices, sessions, group memberships, and group participants as separate records. Bind them explicitly and enforce their relationships on the server and in storage.
