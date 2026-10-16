@@ -214,6 +214,27 @@ describe('2.3 adding email sign-in to an existing account', () => {
     expect((await call(a, 'v2VerifyEmailEnroll', { email, code: lastCode(email) })).data).toEqual({ email });
   });
 
+  it('2.5: a Google web account adds email, signs out, signs in with the code and is the same account', async () => {
+    next(); const ip = ipOf();
+    const gmail = `gina${n}@example.test`;
+    const start = await SELF.fetch(`${ORIGIN}/api/v1/auth/google/start?mockEmail=${gmail}`, { headers: { 'CF-Connecting-IP': ip }, redirect: 'manual' });
+    const flow = start.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_flow='))!.split(';')[0];
+    const cb = await SELF.fetch(`${ORIGIN}/api/v1/auth/google/callback?${new URL(start.headers.get('Location')!).searchParams}`, { headers: { Cookie: flow }, redirect: 'manual' });
+    const cookie = cb.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!.split(';')[0];
+    const session = async (c: string) => body(await SELF.fetch(`${ORIGIN}/api/v1/auth/session`, { headers: { Cookie: c } }));
+    const before = (await session(cookie)).data;
+    expect(before.methods).toEqual({ email: null, providers: ['google'] });
+    const h = { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json', Cookie: cookie, 'X-TrekCents-CSRF': before.csrfToken, 'X-Expected-Account': before.uid };
+    const post = (path: string, b: unknown) => SELF.fetch(`${ORIGIN}/api/v1${path}`, { method: 'POST', headers: h, body: JSON.stringify(b) }).then(body);
+    // The same address as the Google account: matching text alone never signed it in, enrolling it does.
+    expect((await post('/call/v2StartEmailEnroll', { email: gmail })).data).toEqual({ sent: true });
+    expect((await post('/call/v2VerifyEmailEnroll', { email: gmail, code: lastCode(gmail) })).data).toEqual({ email: gmail });
+    expect((await session(cookie)).data.methods).toEqual({ email: gmail, providers: ['email', 'google'] });
+    expect((await post('/auth/logout', {})).status).toBe(200);
+    expect((await session(cookie)).status).toBe(401);
+    expect((await webSignIn(gmail)).uid).toBe(before.uid);
+  });
+
   it('one email sign-in per account: a second address is refused, including from the web', async () => {
     const phone = await register();
     expect((await enroll(phone, `first${n}@example.test`)).status).toBe(200);

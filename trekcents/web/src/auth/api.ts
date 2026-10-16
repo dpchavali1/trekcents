@@ -1,5 +1,7 @@
 export interface ApiError { status: number; code: string; server?: { revision: number; doc: unknown }; date?: string; requestId?: string; balanceMinor?: number; currencyCode?: string; groups?: { groupId: string; name: string }[] }
-export interface SessionInfo { uid: string; email: string | null; csrfToken: string }
+export interface SignInMethods { email: string | null; providers: string[] }
+// methods is absent from a Worker older than identity 2.5.
+export interface SessionInfo { uid: string; email: string | null; methods?: SignInMethods; csrfToken: string }
 
 // A hung connection must surface as a retryable network failure instead of an endless spinner.
 const REQUEST_TIMEOUT_MS = 20_000;

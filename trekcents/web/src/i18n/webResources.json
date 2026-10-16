@@ -1438,5 +1438,25 @@
   "You signed in to a different account in another tab. Nothing was changed.": {
     "hi": "आपने किसी दूसरे टैब में किसी अलग खाते से साइन इन किया है। कुछ भी नहीं बदला गया।",
     "te": "మీరు మరో ట్యాబ్‌లో వేరే ఖాతాతో సైన్ ఇన్ చేశారు. ఏదీ మార్చలేదు."
+  },
+  "Also sign in with email": {
+    "hi": "ईमेल से भी साइन इन करें",
+    "te": "ఈమెయిల్‌తో కూడా సైన్ ఇన్ చేయండి"
+  },
+  "This account signs in only with Google. Add email sign-in to use the same account in the phone app, and to get in without Google.": {
+    "hi": "यह खाता केवल Google से साइन इन होता है। फ़ोन ऐप में इसी खाते का उपयोग करने और Google के बिना भी साइन इन कर पाने के लिए ईमेल साइन-इन जोड़ें।",
+    "te": "ఈ ఖాతా Google తో మాత్రమే సైన్ ఇన్ అవుతుంది. ఫోన్ యాప్‌లో ఇదే ఖాతాను ఉపయోగించడానికి, Google లేకుండా కూడా లోపలికి రావడానికి ఈమెయిల్ సైన్-ఇన్ జోడించండి."
+  },
+  "Signs in with: {0}": {
+    "hi": "साइन इन का तरीका: {0}",
+    "te": "సైన్ ఇన్ పద్ధతి: {0}"
+  },
+  "Google": {
+    "hi": "Google",
+    "te": "Google"
+  },
+  "Email ({0})": {
+    "hi": "ईमेल ({0})",
+    "te": "ఈమెయిల్ ({0})"
   }
 }

@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
 import { useSession } from '../auth/session';
 import { DeleteAccount } from './DeleteAccount';
+import { EmailSignIn } from './EmailSignIn';
 import { recalledVotes } from '../groups/membership';
 import { prepareCreateGroup, loadGroups, type GroupSummary } from '../groups/api';
 import { t, useLanguage } from '../i18n';
@@ -165,6 +166,7 @@ function HomeView() {
               setSigningOut(true); setSignOutError(false);
               void signOut().catch(() => setSignOutError(true)).finally(() => setSigningOut(false));
             }}>{t('Sign out')}</button></div>
+          {state.session.methods && <EmailSignIn methods={state.session.methods} />}
           <DeleteAccount />
           {signOutError && <p role="alert" className="error">{t('Could not sign out. Check your connection and try again.')}</p>}
         </section>
