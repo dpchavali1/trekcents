@@ -1,6 +1,7 @@
 import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { signToken, verifyToken } from '../src/jwt';
+import { tokenKeys } from '../src/env';
 import { requireAccess, WRITE } from '../src/access';
 import { rateLimit } from '../src/ratelimit';
 
@@ -33,12 +34,12 @@ describe('device auth', () => {
     const r1 = await post('/v1/call/v2CreateGroup', {});
     expect(r1.status).toBe(401); expect(await errorCode(r1)).toBe('AUTH_REQUIRED');
     expect(await errorCode(await post('/v1/call/v2CreateGroup', {}, 'not.a.jwt'))).toBe('AUTH_REQUIRED');
-    const forged = (await signToken('someone', ['another-secret-another-secret-12345'], Date.now())).token;
+    const forged = (await signToken('someone', { ...tokenKeys(env), secrets: ['another-secret-another-secret-12345'] }, Date.now())).token;
     expect(await errorCode(await post('/v1/call/v2CreateGroup', {}, forged))).toBe('AUTH_REQUIRED');
   });
 
   it('an expired token is rejected, and a tampered payload fails the signature', async () => {
-    const secrets = [env.JWT_SECRET];
+    const secrets = tokenKeys(env);
     const old = await signToken('u1', secrets, Date.now() - 2 * 3600_000);
     expect(await verifyToken(old.token, secrets, Date.now())).toBeNull();
     const fresh = await signToken('u1', secrets, Date.now());
@@ -49,8 +50,9 @@ describe('device auth', () => {
   });
 
   it('a token signed with the previous secret still verifies during rotation', async () => {
-    const t = await signToken('u9', ['old-secret-old-secret-old-secret-123'], Date.now());
-    expect(await verifyToken(t.token, [env.JWT_SECRET, 'old-secret-old-secret-old-secret-123'], Date.now())).toBe('u9');
+    const keys = tokenKeys(env);
+    const t = await signToken('u9', { ...keys, secrets: ['old-secret-old-secret-old-secret-123'] }, Date.now());
+    expect(await verifyToken(t.token, { ...keys, secrets: [env.JWT_SECRET, 'old-secret-old-secret-old-secret-123'] }, Date.now())).toBe('u9');
   });
 
   it('refresh works with the right secret and fails alike for a wrong secret or unknown uid', async () => {

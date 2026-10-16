@@ -8,12 +8,9 @@ import type { Call } from './expenseTransport';
 import type { PollApi } from './poller';
 import type { SessionDeps } from './session';
 import type { Credentials } from './wipe';
+import { environmentOf, storageNames } from './environment';
 
 const DEV_URL = 'http://127.0.0.1:8787';
-const IDENTITY_KEY = 'trekcents.v2.identity';
-// A recovered account's credential waits here until the identity switch (./wipe) has removed the old data.
-const STAGED_IDENTITY_KEY = 'trekcents.v2.identity.staged';
-const KILL_LIST_KEY = 'trekcents.v2.featuresOff';
 const TIMEOUT_MS = 20_000;
 const EXPIRY_SLACK_MS = 60_000;
 
@@ -23,6 +20,9 @@ export function apiBaseUrl(): string | null {
   const v = process.env.EXPO_PUBLIC_API_URL?.trim() || (__DEV__ ? DEV_URL : '');
   return v ? v.replace(/\/+$/, '') : null;
 }
+
+// This build's database and key names: a staging build never reads production's login or data (./environment).
+export const appStorage = storageNames(environmentOf(apiBaseUrl()));
 
 let cloud: Cloud | null | undefined;
 export function getCloud(): Cloud | null {
@@ -45,28 +45,28 @@ export interface IdentityStore { get(): Promise<string | null>; set(value: strin
 
 // deviceSecret is a long-lived login credential, so it lives in the iOS Keychain / Android Keystore.
 // Installs from before this change kept it in AsyncStorage: move it across on first read.
-export const secureIdentityStore: IdentityStore = {
-  async get() {
-    const v = await SecureStore.getItemAsync(IDENTITY_KEY);
-    if (v) return v;
-    const legacy = await AsyncStorage.getItem(IDENTITY_KEY);
-    if (!legacy) return null;
-    await SecureStore.setItemAsync(IDENTITY_KEY, legacy);
-    await AsyncStorage.removeItem(IDENTITY_KEY);
-    return legacy;
-  },
-  set: (v) => SecureStore.setItemAsync(IDENTITY_KEY, v),
-  async clear() {
-    await SecureStore.deleteItemAsync(IDENTITY_KEY);
-    await AsyncStorage.removeItem(IDENTITY_KEY);
-  },
-};
+export function secureIdentityStoreAt(key: string): IdentityStore {
+  return {
+    async get() {
+      const v = await SecureStore.getItemAsync(key);
+      if (v) return v;
+      const legacy = await AsyncStorage.getItem(key);
+      if (!legacy) return null;
+      await SecureStore.setItemAsync(key, legacy);
+      await AsyncStorage.removeItem(key);
+      return legacy;
+    },
+    set: (v) => SecureStore.setItemAsync(key, v),
+    async clear() {
+      await SecureStore.deleteItemAsync(key);
+      await AsyncStorage.removeItem(key);
+    },
+  };
+}
 
-export const secureStagedIdentityStore: IdentityStore = {
-  get: () => SecureStore.getItemAsync(STAGED_IDENTITY_KEY),
-  set: (v) => SecureStore.setItemAsync(STAGED_IDENTITY_KEY, v),
-  clear: () => SecureStore.deleteItemAsync(STAGED_IDENTITY_KEY),
-};
+export const secureIdentityStore = secureIdentityStoreAt(appStorage.identityKey);
+// A recovered account's credential waits here until the identity switch (./wipe) has removed the old data.
+export const secureStagedIdentityStore = secureIdentityStoreAt(appStorage.stagedIdentityKey);
 
 async function readIdentity(store: IdentityStore): Promise<Identity | null> {
   const raw = await store.get();
@@ -239,8 +239,8 @@ export const cloudPollApi = (): PollApi | null => getClient()?.poll ?? null;
 // Remote kill switch (GET /v1/config, no account needed). Cached in AsyncStorage, not SQLite, so signing out or
 // deleting local data does not drop a switch-off before the next fetch.
 export const nativeKillSwitch: KillSwitchDeps = {
-  read: () => AsyncStorage.getItem(KILL_LIST_KEY),
-  write: (v) => AsyncStorage.setItem(KILL_LIST_KEY, v),
+  read: () => AsyncStorage.getItem(appStorage.killListKey),
+  write: (v) => AsyncStorage.setItem(appStorage.killListKey, v),
   fetchConfig: async () => {
     const cloud = getCloud();
     if (!cloud) throw cloudError('not-configured', 'No server configured');

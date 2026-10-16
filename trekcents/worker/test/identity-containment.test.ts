@@ -2,6 +2,9 @@
 import { env, SELF } from 'cloudflare:test';
 import { createRecoveryCode, recoverAccount } from '../src/webauth/recovery';
 import { createWebLinkCode, redeemWebLink } from '../src/webauth/link';
+import { environmentName, tokenKeys } from '../src/env';
+import { signToken } from '../src/jwt';
+import { b64url, fromB64url } from '../src/crypto';
 import { raceBeforeWrite } from './race';
 import { describe, expect, it } from 'vitest';
 
@@ -513,5 +516,34 @@ describe('7. recovery and web linking never merge an identity that has membershi
     expect(await one('SELECT 1 x FROM web_identities WHERE uid = ?', bob.uid)).not.toBeNull();
     expect(await groupsOf(bob.uid)).toEqual([g]);
     expect(await claimedBy(g, 'pB')).toBe(bob.uid);
+  });
+});
+
+describe('9. tokens name their environment and only that environment accepts them', () => {
+  const claimsOf = (token: string) => JSON.parse(new TextDecoder().decode(fromB64url(token.split('.')[1])));
+  const me = async (token: string) => {
+    const r = await SELF.fetch('https://api.test/v1/me', { headers: { Authorization: `Bearer ${token}` } });
+    return { status: r.status, code: ((await r.json()) as any).error?.details?.code as string | undefined };
+  };
+
+  it('a staging build\'s token is refused by production even when both share a signing secret', async () => {
+    const u = await user();
+    expect(environmentName(env)).toBe('production');
+    expect(claimsOf(u.token).env).toBe('production');
+    expect((await me(u.token)).status).toBe(200);
+    // Same uid, same secret, same auth generation: only the environment differs.
+    const staging = await signToken(u.uid, { ...tokenKeys(env), environment: 'staging' }, Date.now());
+    expect(await me(staging.token)).toEqual({ status: 401, code: 'AUTH_REQUIRED' });
+  });
+
+  it('a token from before the claim existed is refused (the client refreshes once and gets one that works)', async () => {
+    const u = await user();
+    const claims = claimsOf(u.token);
+    delete claims.env;
+    const [h] = u.token.split('.');
+    const body = `${h}.${b64url(new TextEncoder().encode(JSON.stringify(claims)))}`;
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.JWT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const legacy = `${body}.${b64url(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body)))}`;
+    expect(await me(legacy)).toEqual({ status: 401, code: 'AUTH_REQUIRED' });
   });
 });

@@ -1,3 +1,4 @@
+import type { TokenKeys } from './jwt';
 export interface Env {
   DB: D1Database;
   RECEIPTS: R2Bucket;
@@ -25,5 +26,10 @@ export interface Env {
   FEATURES_OFF?: string;
   // Comma list of features whose new data shapes this Worker stores (off unless listed; FEATURES_OFF still wins).
   FEATURES_ON?: string;
+  // Deployment name ("production", "staging"), put in every access token and checked on every request. Unset (a bare
+  // `wrangler dev` without the toml) is "development".
+  ENVIRONMENT?: string;
 }
 export const jwtSecrets = (env: Env) => [env.JWT_SECRET, ...(env.JWT_SECRET_PREVIOUS ? [env.JWT_SECRET_PREVIOUS] : [])];
+export const environmentName = (env: Env) => env.ENVIRONMENT?.trim() || 'development';
+export const tokenKeys = (env: Env): TokenKeys => ({ secrets: jwtSecrets(env), environment: environmentName(env) });

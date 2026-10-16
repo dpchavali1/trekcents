@@ -1,6 +1,6 @@
 import { randomToken, sha256Hex, timingSafeEqual } from './crypto';
 import { commandError } from './errors';
-import { jwtSecrets, type Env } from './env';
+import { tokenKeys, type Env } from './env';
 import { signToken, verifyClaims } from './jwt';
 import { rateLimit } from './ratelimit';
 
@@ -13,7 +13,7 @@ export async function register(env: Env, ip: string, now: number) {
   const deviceSecret = randomToken(32);
   await env.DB.prepare('INSERT INTO devices (uid, created_at, last_seen_at, secret_hash) VALUES (?, ?, ?, ?)')
     .bind(uid, now, now, await sha256Hex(deviceSecret)).run();
-  const { token, expiresAt } = await signToken(uid, jwtSecrets(env), now);
+  const { token, expiresAt } = await signToken(uid, tokenKeys(env), now);
   return { uid, deviceSecret, accessToken: token, expiresAt };
 }
 
@@ -28,7 +28,7 @@ export async function refresh(env: Env, body: unknown, ip: string, now: number) 
   const given = await sha256Hex(b.deviceSecret);
   if (!row || !timingSafeEqual(row.secret_hash, given)) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
   await env.DB.prepare('UPDATE devices SET last_seen_at = ? WHERE uid = ?').bind(now, b.uid).run();
-  const { token, expiresAt } = await signToken(b.uid, jwtSecrets(env), now, row.auth_gen);
+  const { token, expiresAt } = await signToken(b.uid, tokenKeys(env), now, row.auth_gen);
   return { uid: b.uid, accessToken: token, expiresAt };
 }
 
@@ -37,7 +37,7 @@ export async function refresh(env: Env, body: unknown, ip: string, now: number) 
 export async function authenticate(env: Env, request: Request, now: number): Promise<string> {
   const header = request.headers.get('Authorization') ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-  const claims = token ? await verifyClaims(token, jwtSecrets(env), now) : null;
+  const claims = token ? await verifyClaims(token, tokenKeys(env), now) : null;
   const device = claims && await env.DB.prepare('SELECT auth_gen FROM devices WHERE uid = ?').bind(claims.uid).first<{ auth_gen: number }>();
   if (!claims || !device || device.auth_gen !== claims.gen) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
   return claims.uid;

@@ -13,6 +13,8 @@ routes = [
 
 [vars]
 APP_ORIGIN = "https://monisplit.com"
+# Put in every access token as the `env` claim; a token is accepted only by the environment that issued it.
+ENVIRONMENT = "production"
 # Kill switch: comma list of app features to switch off without a store release, e.g. "advancedSplits,multiplePayers".
 # Apps only turn features off from this list, never on. Served by GET /v1/config (cached 5 minutes).
 FEATURES_OFF = ""
@@ -55,6 +57,7 @@ routes = [{ pattern = "staging.monisplit.com", custom_domain = true }]
 
 [env.staging.vars]
 APP_ORIGIN = "https://staging.monisplit.com"
+ENVIRONMENT = "staging"
 # Staging is the compatibility proving ground for the high-value writers. Production stays reader-safe with
 # FEATURES_ON empty until physical-device and mixed-version QA are complete.
 FEATURES_ON = "advancedSplits,recurringExpenses,settlementRequests"

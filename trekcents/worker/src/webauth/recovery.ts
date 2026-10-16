@@ -1,7 +1,7 @@
 import { withRetry } from '../command';
 import { randomToken, sha256Hex } from '../crypto';
 import type { Env } from '../env';
-import { jwtSecrets } from '../env';
+import { tokenKeys } from '../env';
 import { commandError } from '../errors';
 import { signToken } from '../jwt';
 import { rateLimit } from '../ratelimit';
@@ -70,6 +70,6 @@ export async function recoverAccount(env: Env, callerUid: string, data: unknown,
     return uid;
   }, invalidCode); // lost the single-use race
   const gen = (await db.prepare('SELECT auth_gen FROM devices WHERE uid = ?').bind(uid).first<{ auth_gen: number }>())?.auth_gen ?? 0;
-  const { token, expiresAt } = await signToken(uid, jwtSecrets(env), now, gen);
+  const { token, expiresAt } = await signToken(uid, tokenKeys(env), now, gen);
   return { uid, deviceSecret, accessToken: token, expiresAt };
 }

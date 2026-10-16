@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient, secureIdentityStore } from '../../src/data/cloud';
+import { createClient, secureIdentityStoreAt } from '../../src/data/cloud';
+import { environmentOf, storageNames } from '../../src/data/environment';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -11,7 +12,8 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: async (k: string) => void mockSecure.delete(k),
 }));
 
-const KEY = 'trekcents.v2.identity';
+const KEY = storageNames('production').identityKey;
+const secureIdentityStore = secureIdentityStoreAt(KEY);
 beforeEach(async () => { mockSecure.clear(); await AsyncStorage.clear(); });
 
 test('a new identity is written to secure storage, never AsyncStorage', async () => {
@@ -25,6 +27,16 @@ test('an identity left in AsyncStorage by an older install moves to secure stora
   expect(await secureIdentityStore.get()).toBe('{"uid":"old"}');
   expect(mockSecure.get(KEY)).toBe('{"uid":"old"}');
   expect(await AsyncStorage.getItem(KEY)).toBeNull();
+});
+
+test('a staging build and a production build on one phone keep separate logins', async () => {
+  const production = secureIdentityStoreAt(storageNames(environmentOf('https://monisplit.com')).identityKey);
+  const staging = secureIdentityStoreAt(storageNames(environmentOf('https://staging.monisplit.com')).identityKey);
+  await production.set('{"uid":"prod"}');
+  expect(await staging.get()).toBeNull();
+  await staging.set('{"uid":"stg"}');
+  await staging.clear();
+  expect(await production.get()).toBe('{"uid":"prod"}');
 });
 
 test('clear removes the identity from both stores', async () => {

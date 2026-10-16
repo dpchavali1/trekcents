@@ -8,7 +8,7 @@ Implement the design, phase by phase. Phase 4 (expense consent) is a separate pr
 
 ## Next step
 
-Next: phase 1 item 9. Checklist: the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
+Next: phase 1 item 10. Checklist: the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
 
 ## Decisions already made (do not re-ask)
 
@@ -37,7 +37,7 @@ MEMBERSHIP_PROGRESS.md records "placeholders represented by owner" and "sole-own
 
 | Phase | Status |
 | --- | --- |
-| 1. Containment | In progress (items 1–8 done, with client UI) |
+| 1. Containment | In progress (items 1–9 done, with client UI) |
 | 2. Accounts and sessions | Not started |
 | 3. Binding and client cutover | Not started |
 | 4. Consent | Awaiting product decision |
@@ -72,3 +72,6 @@ Proving tests live in `worker/test/identity-containment.test.ts`, one `describe`
 - 2026-10-15, item 8 (app only, no worker change): every identity change is a journaled wipe-then-switch (`src/data/wipe.ts`). SQLite migration v9 adds a `profile` table (never wiped) holding `account` (whose data this is; `''` = anonymous drafts) and `switch` (the journal: kind and old uid, no secrets). Recovery now writes the returned credential to a separate secure-store slot (`trekcents.v2.identity.staged`) instead of the live one, and drops the throwaway's token; `finishSwitch` wipes data, receipt files and share state, records the new owner, then commits the staged credential, then clears the journal. Each step can be repeated, so `reconcileProfile` runs at launch before `AppDataProvider` renders anything: it finishes a switch whose credential arrived, drops one whose response never did (old account and data intact), and wipes any database recorded for an account other than the signed-in one (including one whose credential is gone). Reset and account deletion use the same journal (kind `reset`: wipe, forget both slots, owner `''`). Installs from before v9 record their current account on first launch; `adoptUid` (first create/join) claims an unowned database, and if that write is lost, the next launch does it. `resetCloudIdentity` is gone (use `cloudCredentials().forget`). Proving tests in `tests/data/identitySwitch.test.ts` "8."; client tests in `tests/ui/identityStore.test.ts` and `recoverAccount.test.tsx`.
   - Gap: account deletion journals only after the server confirms, so a crash between the server deleting the account and the journal write relaunches into the deleted account's data until "Reset MoniSplit on this phone". Journaling earlier could wipe a phone whose deletion never happened.
   - Not covered here: the environment half of I9 (database and keys per environment) is item 9; per-callback session-generation fences and `ACCOUNT_CHANGED` are item 14.
+- 2026-10-15, item 9: access tokens carry an `env` claim and `verifyClaims` accepts only its own environment (`ENVIRONMENT` var in `wrangler.toml`: `production` at top level, `staging` under `[env.staging.vars]`; unset is `development`). `jwt.ts` now takes `TokenKeys` (`tokenKeys(env)` in `env.ts`) instead of a secret list. Tokens without the claim are refused, so on deploy every client refreshes once (both apps already retry a 401 with a refresh). App: `src/data/environment.ts` derives the environment from `EXPO_PUBLIC_API_URL` (`https://monisplit.com` = `production`, otherwise host and port, `local` with no server) and names the SQLite file, identity and staged-identity keys and kill-list cache from it. Production keeps the original names, so existing installs keep their data and login; a staging build now uses `trekcents-v2.staging.monisplit.com.db` and `trekcents.v2.staging.monisplit.com.identity`. Proving tests: `worker/test/identity-containment.test.ts` "9." and `tests/data/environment.test.ts`; `tests/ui/identityStore.test.ts` checks the two logins stay apart. No migration. Worker not yet deployed to staging.
+  - Transition: a staging build from before this change wrote to the production names. Staging testers lose their staging login and data on update (left untouched in the production slots, not deleted); a phone whose last old build was staging and then installs production opens that staging data under production until "Reset MoniSplit on this phone". Testers should reset before switching.
+  - Not keyed yet: AsyncStorage share state and merchant memory, theme/language, and the iOS App Group share snapshot. The design's separate app IDs for staging (bundle ID, App Group, extension, Firebase config) are still to do.
