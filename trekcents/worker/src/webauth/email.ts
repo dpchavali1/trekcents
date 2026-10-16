@@ -56,7 +56,7 @@ export function normalizeEmail(raw: unknown): string {
   return e;
 }
 
-function sixDigits(): string {
+export function sixDigits(): string {
   const buf = new Uint32Array(1);
   do crypto.getRandomValues(buf); while (buf[0] >= 4_294_000_000); // 4,294,000,000 = 1,000,000 × 4,294: no modulo bias
   return String(buf[0] % 1_000_000).padStart(6, '0');

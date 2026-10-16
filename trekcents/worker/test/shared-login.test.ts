@@ -17,7 +17,7 @@ const nativePost = (path: string, b: unknown, ip: string, token?: string) => SEL
   method: 'POST', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   body: JSON.stringify(b),
 });
-const lastCode = (email: string) => outbox.filter((m) => m.to === email).at(-1)!.code;
+const lastCode = (email: string) => outbox.filter((m) => m.to === email.toLowerCase()).at(-1)!.code;
 
 interface Phone { uid: string; sessionId: string; refreshToken: string; accessToken: string; ip: string }
 async function phoneSignIn(email: string): Promise<Phone> {
@@ -162,5 +162,55 @@ describe('2.1 native sessions', () => {
     await cleanupExpiredAuth(env.DB, Date.now());
     expect(await env.DB.prepare('SELECT 1 FROM native_sessions WHERE session_id = ?').bind(old.sessionId).first()).toBeNull();
     expect((await me(live)).status).toBe(200);
+  });
+});
+
+describe('2.3 adding email sign-in to an existing account', () => {
+  const register = async () => { next(); const ip = ipOf(); return { ...(await body(await nativePost('/v1/auth/register', {}, ip))).data, ip } as { uid: string; accessToken: string; ip: string }; };
+  const call = (p: { accessToken: string; ip: string }, name: string, b: unknown) => nativePost(`/v1/call/${name}`, b, p.ip, p.accessToken).then(body);
+  const enroll = async (p: { accessToken: string; ip: string }, email: string) => {
+    expect((await call(p, 'v2StartEmailEnroll', { email })).data).toEqual({ sent: true });
+    return call(p, 'v2VerifyEmailEnroll', { email, code: lastCode(email) });
+  };
+
+  it('a phone’s device-only account adds email, then that address signs in to it on the web and on another phone', async () => {
+    const phone = await register();
+    const g = `g-enroll-${n}`;
+    expect((await call(phone, 'v2CreateGroup', group(g))).status).toBe(200);
+    const email = `Enroll${n}@Example.Test`;
+    expect((await enroll(phone, email)).data).toEqual({ email: email.toLowerCase() });
+    expect((await webSignIn(email)).uid).toBe(phone.uid);
+    const second = await phoneSignIn(email);
+    expect(second.uid).toBe(phone.uid);
+    expect(JSON.stringify(await myGroups(second))).toContain(g);
+    expect((await me(phone)).status).toBe(200); // the original phone keeps its device credential
+  });
+
+  it('an address that signs in to another account is refused, and neither account changes', async () => {
+    const email = `taken${next()}@example.test`;
+    const owner = await phoneSignIn(email);
+    const phone = await register();
+    const r = await enroll(phone, email);
+    expect(r.code).toBe('EMAIL_IN_USE');
+    expect(await env.DB.prepare('SELECT 1 FROM web_identities WHERE uid = ?').bind(phone.uid).first()).toBeNull();
+    expect((await phoneSignIn(email)).uid).toBe(owner.uid);
+  });
+
+  it('a sign-in code cannot complete an enrollment, and one account’s enrollment code cannot enroll another', async () => {
+    const a = await register(); const b = await register();
+    const email = `bound${n}@example.test`;
+    await nativePost('/v1/auth/email/start', { email }, a.ip);
+    expect((await call(a, 'v2VerifyEmailEnroll', { email, code: lastCode(email) })).code).toBe('AUTH_REQUIRED');
+    await call(a, 'v2StartEmailEnroll', { email });
+    expect((await call(b, 'v2VerifyEmailEnroll', { email, code: lastCode(email) })).code).toBe('AUTH_REQUIRED');
+    expect((await call(a, 'v2VerifyEmailEnroll', { email, code: lastCode(email) })).data).toEqual({ email });
+  });
+
+  it('one email sign-in per account: a second address is refused, including from the web', async () => {
+    const phone = await register();
+    expect((await enroll(phone, `first${n}@example.test`)).status).toBe(200);
+    expect((await call(phone, 'v2StartEmailEnroll', { email: `second${n}@example.test` })).code).toBe('EMAIL_ALREADY_ENROLLED');
+    const web = await webSignIn(`webonly${next()}@example.test`);
+    expect((await body(await web.call('v2StartEmailEnroll', { email: `other${n}@example.test` }))).code).toBe('EMAIL_ALREADY_ENROLLED');
   });
 });

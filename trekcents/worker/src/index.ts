@@ -23,6 +23,7 @@ import { resolvePrincipal } from './webauth/principal';
 import { webAuthRoute } from './webauth/routes';
 import { createWebLinkCode } from './webauth/link';
 import { recoverAccount } from './webauth/recovery';
+import { startEmailEnroll, verifyEmailEnroll } from './webauth/enroll';
 import { withApiHeaders } from './webauth/headers';
 import { configResponse } from './config';
 import { createInvite, listInvites, previewInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
@@ -37,7 +38,7 @@ export const CALLS: Record<string, Handler> = {
   v2CreateCategory: createCategory, v2UpdateCategory: updateCategory, v2SetCategoryOverride: setCategoryOverride,
   v2CreateRecurring: createRecurring, v2UpdateRecurring: updateRecurring,
   v2CreateSettlementRequest: createSettlementRequest, v2DismissSettlementRequest: dismissSettlementRequest, v2ListSettlementRequests: listSettlementRequests,
-  v2CreateWebLinkCode: createWebLinkCode, v2RecoverAccount: recoverAccount,
+  v2CreateWebLinkCode: createWebLinkCode, v2RecoverAccount: recoverAccount, v2StartEmailEnroll: startEmailEnroll, v2VerifyEmailEnroll: verifyEmailEnroll,
   v2RegisterPushToken: registerPushToken, v2UnregisterPushToken: unregisterPushToken, v2OpenPushRef: openPushRef,
   v2PreviewMembership: previewMembership, v2LeaveGroup: leaveGroup, v2RemoveMember: revokeAccess, v2ProposeResolution: proposeResolution,
   v2RespondToRequest: respondToRequest, v2CancelRequest: cancelRequest, v2ListRequests: listRequests, v2TransferOwnership: transferOwnership,
