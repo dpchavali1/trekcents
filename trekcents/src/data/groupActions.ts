@@ -94,6 +94,7 @@ export interface GroupActionDeps {
   call: Call | null;
   // This phone's own Authorization header, for reads that aren't callables (receipt bytes).
   authHeaders?: (() => Promise<Record<string, string>>) | null;
+  fetch?: typeof fetch;
   repo: Repo;
   groups: GroupStore;
   now: () => number;
@@ -195,16 +196,25 @@ export function createGroupActions(d: GroupActionDeps) {
       });
     },
 
-    // Where a READY photo's bytes are (ADR-003). The URL is not a capability: the server reads them only for this
-    // phone's own session with live group access (identity isolation item 11), so the image sends our bearer token.
-    async receiptUrl(groupId: string, receiptId: string): Promise<CloudResult<{ url: string; headers?: Record<string, string> }>> {
+    // A READY photo as a data: URI (ADR-003). The URL is not a capability: the server reads it only for this phone's
+    // own session with live group access (identity isolation item 11). We fetch the bytes ourselves because Android's
+    // <Image> drops source.headers, so it would ask without our bearer token and get 401.
+    async receiptUrl(groupId: string, receiptId: string): Promise<CloudResult<{ url: string }>> {
       if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
       const call = d.call;
       const authHeaders = d.authHeaders;
+      const fetchBytes = d.fetch ?? globalThis.fetch;
       if (!call || !authHeaders) return notConfigured;
       return runCloudCommand(d.session, async () => {
-        const res = (await call(RECEIPT_CALLABLES.read, { groupId, receiptId })) as { url: string; headers?: Record<string, string> };
-        return { url: res.url, headers: { ...res.headers, ...(await authHeaders()) } };
+        const target = (await call(RECEIPT_CALLABLES.read, { groupId, receiptId })) as { url: string; headers?: Record<string, string> };
+        let res: Response;
+        try { res = await fetchBytes(target.url, { headers: { ...target.headers, ...(await authHeaders()) } }); }
+        catch { throw { details: { code: 'OFFLINE' } }; }
+        if (!res.ok) throw { details: { code: res.status === 401 || res.status === 403 ? 'ACCESS_DENIED' : 'RECEIPT_UNAVAILABLE' } };
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return { url: `data:${res.headers.get('Content-Type') ?? 'image/jpeg'};base64,${btoa(binary)}` };
       });
     },
 

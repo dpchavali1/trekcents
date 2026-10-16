@@ -132,8 +132,18 @@ test('11. a bill photo is loaded with this phone’s own session, never a bearer
   const session: SessionDeps = { currentUid: async () => 'u1', signInAnonymously: async () => 'u1' };
   const call = async () => ({ url: 'https://api.test/v1/groups/g1/receipts/r1', headers: {} });
   const authHeaders = async () => ({ Authorization: 'Bearer mine' });
-  const actions = createGroupActions({ session, call, authHeaders, repo, groups, now: deps.now, uuid: deps.uuid });
-  expect(await actions.receiptUrl('g1', 'r1')).toEqual({ ok: true, value: { url: 'https://api.test/v1/groups/g1/receipts/r1', headers: { Authorization: 'Bearer mine' } } });
+  // Android's <Image> drops source.headers (found on staging: the GET arrived with no Authorization and got 401),
+  // so the app fetches the bytes itself and hands the image a data: URI.
+  const fetchBytes = jest.fn(async (_url: string, _init?: RequestInit) => new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { status: 200, headers: { 'Content-Type': 'image/jpeg' } }));
+  const actions = createGroupActions({ session, call, authHeaders, fetch: fetchBytes as unknown as typeof fetch, repo, groups, now: deps.now, uuid: deps.uuid });
+  expect(await actions.receiptUrl('g1', 'r1')).toEqual({ ok: true, value: { url: 'data:image/jpeg;base64,/9j/2Q==' } });
+  expect(fetchBytes).toHaveBeenCalledWith('https://api.test/v1/groups/g1/receipts/r1', { headers: { Authorization: 'Bearer mine' } });
+  const refused = createGroupActions({ session, call, authHeaders, fetch: (async () => new Response('', { status: 403 })) as unknown as typeof fetch, repo, groups, now: deps.now, uuid: deps.uuid });
+  expect(await refused.receiptUrl('g1', 'r1')).toEqual({ ok: false, code: 'ACCESS_DENIED' });
+  const gone = createGroupActions({ session, call, authHeaders, fetch: (async () => new Response('', { status: 404 })) as unknown as typeof fetch, repo, groups, now: deps.now, uuid: deps.uuid });
+  expect(await gone.receiptUrl('g1', 'r1')).toEqual({ ok: false, code: 'RECEIPT_UNAVAILABLE' });
+  const offline = createGroupActions({ session, call, authHeaders, fetch: (async () => { throw new TypeError('Network request failed'); }) as unknown as typeof fetch, repo, groups, now: deps.now, uuid: deps.uuid });
+  expect(await offline.receiptUrl('g1', 'r1')).toEqual({ ok: false, code: 'OFFLINE' });
   const noAuth = createGroupActions({ session, call, repo, groups, now: deps.now, uuid: deps.uuid });
   expect(await noAuth.receiptUrl('g1', 'r1')).toEqual({ ok: false, code: 'NOT_CONFIGURED' });
 });
