@@ -23,8 +23,8 @@ const op = () => `op-${next()}`;
 const one = async (sql: string, ...b: unknown[]) => await env.DB.prepare(sql).bind(...b).first<any>();
 const all = async (sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).bind(...b).all<any>()).results;
 
-// Alice (owner, pA), Bob (pB) and Carol (pC) are signed in; Dora (pD) is a placeholder nobody holds.
-async function trip() {
+// Alice (owner, pA), Bob (pB) and Carol (pC) are signed in; Dora (pD) is a placeholder nobody holds, unless `withDora`.
+async function trip(withDora = false) {
   const alice = await user(); const g = `mem-${next()}`;
   const r = await call(alice, 'v2CreateGroup', {
     operationId: op(), groupId: g, name: 'Goa', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-01-01',
@@ -40,7 +40,7 @@ async function trip() {
     expect((await call(u, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: pid })).status).toBe(200); // accepts the owner's proposal
     return u;
   };
-  return { alice, g, bob: await member('pB'), carol: await member('pC') };
+  return { alice, g, bob: await member('pB'), carol: await member('pC'), dora: withDora ? await member('pD') : null };
 }
 const exp = (id: string, more: object = {}) => ({
   expenseId: id, description: 'Lunch', expenseDate: '2026-02-01', payerParticipantId: 'pA', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['pA', 'pB', 'pC'],
@@ -145,14 +145,14 @@ describe('finding 3: unlinking needs a settled balance', () => {
 
 describe('finding 4: join changes that alter allocations need approval', () => {
   const setup = async () => {
-    const t = await trip();
+    const t = await trip(true);
     await spend(t.alice, t.g, auto('auto', '2026-02-01'));
     await call(t.alice, 'v2SetApprovalRequired', { groupId: t.g, enabled: true });
     return t;
   };
   const change = async (u: User, g: string, more: object) => call(u, 'v2UpdateParticipant', { operationId: op(), groupId: g, participantId: 'pB', expectedRevision: await participantRev(g, 'pB'), ...more });
   it('refuses the direct change, applies it once everyone affected agrees', async () => {
-    const { alice, bob, carol, g } = await setup();
+    const { alice, bob, carol, dora, g } = await setup();
     const res = await change(bob, g, { effectiveFromDate: '2026-03-01' });
     expect(res.code).toBe('APPROVAL_REQUIRED');
     expect((await totals(g)).pB[0]).toBe(7500);
@@ -162,7 +162,8 @@ describe('finding 4: join changes that alter allocations need approval', () => {
     expect(req.data.status).toBe('pending');
     expect((await totals(g)).pB[0]).toBe(7500);
     await respond(alice, req.data.requestId, true);
-    expect((await respond(carol, req.data.requestId, true)).data.status).toBe('approved');
+    await respond(carol, req.data.requestId, true);
+    expect((await respond(dora!, req.data.requestId, true)).data.status).toBe('approved');
     expect((await totals(g)).pB[0]).toBe(0);
   });
   it('renames stay direct, and so do changes that alter no existing split', async () => {
@@ -170,10 +171,10 @@ describe('finding 4: join changes that alter allocations need approval', () => {
     expect((await change(bob, g, { displayName: 'Balu' })).status).toBe(200);
     expect((await change(bob, g, { effectiveFromDate: '2026-01-15' })).status).toBe(200);
   });
-  it('retroactive additions that join existing automatic splits need approval', async () => {
+  it('retroactive additions that join existing automatic splits need the new person\'s own agreement, so are refused', async () => {
     const { alice, g } = await setup();
     const res = await call(alice, 'v2AddParticipant', { operationId: op(), groupId: g, participantId: 'pE', displayName: 'Esha', joiningPolicy: 'RETROACTIVE', effectiveFromDate: '2026-01-01' });
-    expect(res.code).toBe('APPROVAL_REQUIRED');
+    expect(res.code).toBe('UNLINKED_CONSENT_REQUIRED');
   });
   it('with approval off the change is direct', async () => {
     const { alice, bob, g } = await setup();
@@ -183,25 +184,25 @@ describe('finding 4: join changes that alter allocations need approval', () => {
 });
 
 describe('finding 5: approvals are bound to the state that was reviewed', () => {
-  it('goes stale when a placeholder gets an account before the votes complete', async () => {
-    const { alice, bob, carol, g } = await trip();
-    const e = await spend(alice, g, auto('approval-auto', '2026-02-01'));
+  it('goes stale when someone affected unlinks before the votes complete', async () => {
+    const { alice, bob, carol, dora, g } = await trip(true);
+    // Dora is only in the proposed version, so she has no balance yet and may unlink.
+    const e = await spend(alice, g, exp('approval-auto'));
     const req = await call(alice, 'v2RequestExpenseChange', { groupId: g, operationId: op(), expenseId: 'approval-auto', expectedRevision: e.revision, kind: 'update',
-      expense: auto('approval-auto', '2026-02-01', { originalAmountMinor: 60000, convertedGroupAmountMinor: 60000 }) });
-    const added = await user();
-    const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
-    await call(added, 'v2RedeemInvite', { token: inv.data.token });
-    await call(alice, 'v2SetLink', { groupId: g, operationId: op(), targetUid: added.uid, participantId: 'pD' });
-    await call(added, 'v2LinkSelf', { groupId: g, operationId: op(), participantId: 'pD' }); // accepts the owner's proposal
+      expense: auto('approval-auto', '2026-02-01') });
+    expect(req.status).toBe(200);
+    expect((await call(dora!, 'v2LinkSelf', { groupId: g, operationId: op(), participantId: null })).status).toBe(200);
     await respond(bob, req.data.requestId, true);
-    expect((await respond(carol, req.data.requestId, true)).data.status).toBe('stale');
-    expect((await totals(g)).pD[0]).toBe(7500);
+    await respond(carol, req.data.requestId, true);
+    expect((await respond(dora!, req.data.requestId, true)).data.status).toBe('stale');
+    expect((await one('SELECT revision FROM expenses WHERE group_id = ? AND expense_id = ?', g, 'approval-auto')).revision).toBe(e.revision);
   });
   it('still applies when nothing relevant changed', async () => {
-    const { alice, bob, carol, g } = await trip();
+    const { alice, bob, carol, dora, g } = await trip(true);
     const e = await spend(alice, g, auto('ok', '2026-02-01'));
     const req = await call(alice, 'v2RequestExpenseChange', { groupId: g, operationId: op(), expenseId: 'ok', expectedRevision: e.revision, kind: 'delete' });
     await respond(bob, req.data.requestId, true);
-    expect((await respond(carol, req.data.requestId, true)).data.status).toBe('approved');
+    await respond(carol, req.data.requestId, true);
+    expect((await respond(dora!, req.data.requestId, true)).data.status).toBe('approved');
   });
 });

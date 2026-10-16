@@ -129,5 +129,7 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return 'This person already has expenses or repayments. Add yourself as a new person instead.';
     case 'CLAIM_APPROVAL_REQUIRED':
       return 'An owner always approves who people say they are.';
+    case 'UNLINKED_CONSENT_REQUIRED':
+      return "Someone this affects hasn't joined the group, and nobody can agree for them. Invite them to join first.";
   }
 }

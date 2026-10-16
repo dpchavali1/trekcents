@@ -14,7 +14,7 @@ import { repaymentFields } from '../../src/domain/repayment';
 import type { AccessDoc, ExpenseDoc } from '../../src/domain/schema';
 import { summarize, type PersonTotals } from '../../src/domain/settle';
 import { OWNER, READ, accessGuard, requireAccess } from './access';
-import { createRequestStmts, expenseBinding, expenseReview, expenseVoters, participantImpact, votersForParticipants, type FiledKind, type NewRequest } from './approvals';
+import { consentFor, createRequestStmts, expenseBinding, expenseReview, expenseVoters, participantImpact, votersForParticipants, type FiledKind, type NewRequest } from './approvals';
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type ChangeRef, type Finalize, type Versioned,
 } from './command';
@@ -375,6 +375,9 @@ export async function finalizeIfReady(env: Env, requestId: string, now: number, 
         const entries = payload.entries as AdjustmentEntry[];
         const live = new Set(ctx.participants.filter((p) => p.left_date == null).map((p) => p.participant_id));
         if (entries.some((e) => !live.has(e.from) || !live.has(e.to))) return stale('PARTICIPANT_CHANGED');
+        // A request filed while the owner still stood in for placeholders must not settle anything on their behalf.
+        const parties = payload.method === 'WRITE_OFF' ? entries.map((e) => e.to) : entries.flatMap((e) => [e.from, e.to]);
+        if ((await consentFor(db, row.group_id, parties, null)).unlinked.length) return stale('UNLINKED_CONSENT_REQUIRED');
         const dep = await departure(env, ctx, member, { by: row.requested_by, mode: payload.mode as 'leave' | 'remove', now },
           { list: entries, method: payload.method as ResolutionMethod, tagSource: requestId, actor: row.requested_by });
         // The cancel-others statement inside `departure` must not hit this very request, which is marked first.

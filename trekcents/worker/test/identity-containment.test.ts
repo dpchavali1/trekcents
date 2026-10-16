@@ -298,3 +298,63 @@ describe('4. participant-bound invites are pinned to one recipient and accepted 
     expect(await one('SELECT 1 x FROM access WHERE group_id = ? AND uid = ?', g, u.uid)).toBeNull();
   });
 });
+
+describe('5. nobody consents for an unlinked participant, the owner included', () => {
+  const add = (u: User, g: string, e: object) => call(u, 'v2CreateExpense', { operationId: op(), groupId: g, expense: e });
+  const pay = (id: string, from: string, to: string) => exp(id, { payerParticipantId: from, explicitParticipantIds: [to], categoryId: 'settlement', categorySource: 'USER', description: 'Paid' });
+  const approvalOn = (alice: User, g: string) => call(alice, 'v2SetApprovalRequired', { groupId: g, enabled: true });
+  const unlinked = (r: Res) => { expect(r.code).toBe('UNLINKED_CONSENT_REQUIRED'); expect(r.status).toBe(412); };
+
+  it('changing an expense shared with a placeholder is refused, not filed with the owner voting for them', async () => {
+    const { alice, g, bob } = await trip();
+    await approvalOn(alice, g);
+    const e = (await add(alice, g, exp('u1', { explicitParticipantIds: ['pA', 'pC'] }))).data;
+    unlinked(await call(bob, 'v2UpdateExpense', { operationId: op(), groupId: g, expectedRevision: e.revision, expense: { ...exp('u1', { explicitParticipantIds: ['pA', 'pC'] }), originalAmountMinor: 10, convertedGroupAmountMinor: 10 } }));
+    unlinked(await call(bob, 'v2RequestExpenseChange', { groupId: g, operationId: op(), expenseId: 'u1', expectedRevision: e.revision, kind: 'delete' }));
+    // Not even the owner, who used to stand in for placeholders, may change it alone.
+    const b = (await add(bob, g, exp('u2', { payerParticipantId: 'pB', explicitParticipantIds: ['pB', 'pD'] }))).data;
+    unlinked(await call(alice, 'v2DeleteExpense', { operationId: op(), groupId: g, expenseId: 'u2', expectedRevision: b.revision }));
+    expect((await one("SELECT COUNT(*) n FROM change_requests WHERE group_id = ?", g)).n).toBe(0);
+    // Expenses among signed-in people still go through the ordinary approval.
+    const ok = (await add(alice, g, exp('u3'))).data;
+    expect((await call(bob, 'v2DeleteExpense', { operationId: op(), groupId: g, expenseId: 'u3', expectedRevision: ok.revision })).code).toBe('APPROVAL_REQUIRED');
+  });
+
+  it('a repayment to a placeholder needs a receiver who can confirm it; money a signed-in receiver got needs nobody', async () => {
+    const { alice, g, bob } = await trip();
+    unlinked(await add(bob, g, pay('r1', 'pB', 'pC')));
+    unlinked(await add(alice, g, pay('r2', 'pB', 'pC')));
+    expect((await one("SELECT COUNT(*) n FROM change_requests WHERE group_id = ?", g)).n).toBe(0);
+    expect((await add(alice, g, pay('r3', 'pC', 'pA'))).status).toBe(200);
+  });
+
+  it('a departing member cannot hand their balance to a placeholder', async () => {
+    const { alice, g, bob } = await trip();
+    expect((await add(alice, g, exp('l1'))).status).toBe(200); // Bob owes Asha 150
+    const v = (await call(bob, 'v2PreviewMembership', { groupId: g })).data.version;
+    unlinked(await call(bob, 'v2ProposeResolution', { operationId: op(), groupId: g, targetUid: bob.uid, method: 'TRANSFER', recipientParticipantIds: ['pC'], version: v }));
+  });
+
+  it('a hand-over approved after its recipient unlinked goes stale instead of applying', async () => {
+    const { alice, g, bob } = await trip();
+    const carol = await join(alice, g);
+    await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: carol.uid, participantId: 'pC' });
+    await call(carol, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pC' });
+    expect((await add(alice, g, exp('l2'))).status).toBe(200);
+    const v = (await call(bob, 'v2PreviewMembership', { groupId: g })).data.version;
+    const p = await call(bob, 'v2ProposeResolution', { operationId: op(), groupId: g, targetUid: bob.uid, method: 'TRANSFER', recipientParticipantIds: ['pC'], version: v });
+    expect(p.status).toBe(200);
+    expect((await call(carol, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: null })).status).toBe(200);
+    await call(alice, 'v2RespondToRequest', { operationId: op(), requestId: p.data.requestId, approve: true });
+    expect((await call(carol, 'v2RespondToRequest', { operationId: op(), requestId: p.data.requestId, approve: true })).data.status).toBe('stale');
+    expect((await one('SELECT revoked_at FROM access WHERE group_id = ? AND uid = ?', g, bob.uid)).revoked_at).toBeNull();
+  });
+
+  it('adding a person who would share earlier costs is refused when that needs their own agreement', async () => {
+    const { alice, g } = await trip();
+    expect((await add(alice, g, { ...exp('n1'), splitMode: 'AUTO_ELIGIBLE', explicitParticipantIds: undefined })).status).toBe(200);
+    await approvalOn(alice, g);
+    unlinked(await call(alice, 'v2RequestParticipantChange', { operationId: op(), groupId: g, kind: 'add',
+      participant: { participantId: 'pE', displayName: 'Esha', joiningPolicy: 'RETROACTIVE', effectiveFromDate: '2026-01-01' } }));
+  });
+});

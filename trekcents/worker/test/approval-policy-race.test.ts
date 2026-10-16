@@ -52,7 +52,7 @@ it('a retroactive participant change authorized under the old policy is re-check
   const { uid, bob, groupId, now } = await trip();
   const racing = raceBeforeWrite(env, () => setApprovalRequired(env, uid, { groupId, enabled: true }, now));
   await expect(addParticipant(racing, bob, { groupId, operationId: op(), participantId: 'c', displayName: 'C', joiningPolicy: 'RETROACTIVE', effectiveFromDate: '2026-01-01' }, now))
-    .rejects.toMatchObject({ code: 'APPROVAL_REQUIRED' });
+    .rejects.toMatchObject({ code: 'UNLINKED_CONSENT_REQUIRED' }); // the new person would have to agree, and has no account yet
   expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM participants WHERE group_id = ? AND participant_id = ?').bind(groupId, 'c').first('n')).toBe(0);
 });
 

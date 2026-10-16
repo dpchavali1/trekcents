@@ -11,27 +11,45 @@ import { commandError } from './errors';
 import { participantDoc, type ParticipantRow } from './docs';
 import { EXPENSE_FIELDS } from '../../src/domain/expenseCommands';
 
-// The live accounts behind these people. A person nobody is signed in as (a placeholder) is represented by the
-// group's longest-standing owner, so their balance never changes with nobody's consent. People who already left
-// have no account to ask. `exceptUid` (whoever is asking) is left out: they agree by asking.
-export async function votersForParticipants(db: D1Database, groupId: string, pids: Iterable<string>, exceptUid: string | null, standIn = false): Promise<string[]> {
-  const { results } = await db.prepare(`SELECT p.participant_id AS pid, p.claimed_by_uid AS uid, p.left_date AS left_date,
+// Who would have to agree for these people: the live account behind each, and the people nobody is signed in as
+// (placeholders, and `adding`, a person not saved yet). People who already left have no account to ask. `exceptUid`
+// (whoever is asking) is left out of `voters`: they agree by asking.
+export async function consentFor(db: D1Database, groupId: string, pids: Iterable<string>, exceptUid: string | null, adding: string | null = null) {
+  const { results } = await db.prepare(`SELECT p.participant_id AS pid, p.left_date AS left_date,
       a.uid AS live FROM participants p LEFT JOIN access a ON a.group_id = p.group_id AND a.uid = p.claimed_by_uid AND a.revoked_at IS NULL
-      WHERE p.group_id = ?`).bind(groupId).all<{ pid: string; uid: string | null; left_date: string | null; live: string | null }>();
+      WHERE p.group_id = ?`).bind(groupId).all<{ pid: string; left_date: string | null; live: string | null }>();
   const byPid = new Map(results.map((r) => [r.pid, r]));
-  const out = new Set<string>();
+  const voters = new Set<string>();
+  const unlinked = new Set<string>();
   for (const pid of pids) {
     const r = byPid.get(pid);
+    if (pid === adding && !r) unlinked.add(pid);
     if (!r || r.left_date != null) continue;
-    if (r.live) out.add(r.live); else standIn = true;
+    if (r.live) voters.add(r.live); else unlinked.add(pid);
   }
-  if (standIn) {
-    const owner = await db.prepare(`SELECT uid FROM access WHERE group_id = ? AND role = 'owner' AND revoked_at IS NULL ORDER BY joined_at, uid LIMIT 1`)
-      .bind(groupId).first<{ uid: string }>();
-    if (owner) out.add(owner.uid);
-  }
-  if (exceptUid) out.delete(exceptUid);
-  return [...out].sort();
+  if (exceptUid) voters.delete(exceptUid);
+  return { voters: [...voters].sort(), unlinked: [...unlinked].sort() };
+}
+
+// Nobody may agree on behalf of a person without an account in the group, the owner included (identity design, phase 1
+// item 5), so a change that needs their agreement waits until they join and claim themselves.
+export function assertLinked(unlinked: string[]) {
+  if (unlinked.length) throw commandError('failed-precondition', 'UNLINKED_CONSENT_REQUIRED',
+    'Someone this affects has not joined the group, and nobody can agree for them. Invite them to join first.', { participantIds: unlinked });
+}
+
+// The accounts that must agree to a change touching these people; refused when one of them has no account to ask.
+export async function votersForParticipants(db: D1Database, groupId: string, pids: Iterable<string>, exceptUid: string | null, adding: string | null = null): Promise<string[]> {
+  const { voters, unlinked } = await consentFor(db, groupId, pids, exceptUid, adding);
+  assertLinked(unlinked);
+  return voters;
+}
+
+// What a binding records about who must agree. People with no account are named only when there are any, so bindings of
+// requests that never involved one are unchanged, and a request filed while the owner stood in for one goes stale.
+async function consentBinding(db: D1Database, groupId: string, pids: Iterable<string>, adding: string | null = null) {
+  const { voters, unlinked } = await consentFor(db, groupId, pids, null, adding);
+  return unlinked.length ? { voters, unlinked } : { voters };
 }
 
 // People whose balance an expense (or the edited version of it) touches: every payer and everyone in the split.
@@ -64,7 +82,7 @@ export async function expenseBinding(db: D1Database, groupId: string, docs: Expe
   const { pids, shape } = await expenseAffected(db, groupId, docs);
   const versions = docs.map((d) => ({ revision: d.revision,
     fields: EXPENSE_FIELDS.map((key) => d[key] ?? null) }));
-  return sha256Hex(JSON.stringify({ versions, shape, voters: await votersForParticipants(db, groupId, pids, null) }));
+  return sha256Hex(JSON.stringify({ versions, shape, ...await consentBinding(db, groupId, pids) }));
 }
 
 // A person's balance in the live ledger (0 for nobody).
@@ -107,14 +125,14 @@ export async function participantImpact(db: D1Database, groupId: string, after: 
     for (const id of payerIds(c.expense)) pids.add(id);
     for (const id of [...(c.before ?? []), ...(c.after ?? [])]) pids.add(id);
   }
-  const voters = await votersForParticipants(db, groupId, pids, actorUid, newPid != null && pids.has(newPid));
+  const voters = await votersForParticipants(db, groupId, pids, actorUid, newPid);
   const l = await ledger(db, groupId);
   const review = { names: names(after), effects: effectsBetween(l.expenses, l.people, l.expenses, after.map(participantDoc), l.start) };
   // Voters saw these monetary effects, so the consent is only good for exactly these expense revisions, amounts and effects.
   const binding = await sha256Hex(JSON.stringify({
     changed: changed.map((c) => { const e = c.expense as unknown as ExpenseDoc; return [e.expenseId, c.before, c.after, e.revision ?? null,
       e.convertedGroupAmountMinor, e.originalAmountMinor, e.payerParticipantId, e.expenseDate]; }).sort(),
-    effects: review.effects, voters: await votersForParticipants(db, groupId, pids, null, newPid != null && pids.has(newPid)) }));
+    effects: review.effects, ...await consentBinding(db, groupId, pids, newPid) }));
   return { changed: changed.length, voters, binding, review };
 }
 
@@ -222,7 +240,7 @@ export const isRepayment = (d: { categoryId: string; explicitParticipantIds?: re
 const paymentTerms = (d: ExpenseDoc) => JSON.stringify([d.payerParticipantId, d.explicitParticipantIds, d.convertedGroupAmountMinor, d.categoryId, d.expenseDate]);
 
 // A payment someone else claims to have made to you is only real once you confirm it; money you record receiving needs nobody.
-// The receiver is the person in the split (a placeholder is represented by the group's owner, see votersForParticipants).
+// The receiver is the person in the split; a placeholder receiver can't confirm, so their payment is refused (votersForParticipants).
 export async function paymentConfirmers(db: D1Database, groupId: string, doc: ExpenseDoc, actorUid: string): Promise<string[]> {
   return isRepayment(doc) ? votersForParticipants(db, groupId, doc.explicitParticipantIds!, actorUid) : [];
 }

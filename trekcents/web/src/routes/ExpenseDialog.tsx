@@ -37,6 +37,7 @@ const SERVER_MESSAGES: Record<string, string> = {
   BALANCE_NOT_ZERO: 'The balance must be zero first. Settle up, transfer or write it off.',
   PENDING_REQUESTS: 'A request is already open for this person.',
   APPROVAL_REQUIRED: 'This group needs everyone affected to agree first.',
+  UNLINKED_CONSENT_REQUIRED: "Someone this affects hasn't joined the group, and nobody can agree for them. Invite them to join first.",
   OWNER_MUST_TRANSFER: 'Transfer ownership to someone else first.',
   REQUEST_CLOSED: 'That request is no longer active.',
   NOT_ELIGIBLE: 'You cannot do this right now.',

@@ -166,11 +166,11 @@ describe('removal with a balance', () => {
     expect((await balances(g)).pB).toBe(0);
   });
 
-  it('a placeholder on the other side is represented by the owner', async () => {
+  it('a placeholder on the other side is not represented by anyone: the owner cannot agree for them', async () => {
     const { g, alice, bob } = await trip();
     await spend(alice, g, exp('e3', { payerParticipantId: 'pD', explicitParticipantIds: ['pD', 'pB'], originalAmountMinor: 4000, convertedGroupAmountMinor: 4000 }));
     const p = await propose(bob, g, bob.uid, (await preview(bob, g)).version);
-    expect(p.data.votes.map((x: any) => x.uid).sort()).toEqual([alice.uid, bob.uid].sort());
+    expect(p.code).toBe('UNLINKED_CONSENT_REQUIRED');
   });
 
   it('refuses a stale preview, and an approved request goes stale if the balance moved', async () => {

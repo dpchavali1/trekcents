@@ -33,6 +33,7 @@ const CODES = [
   'NO_RECIPIENT', // settlement request: that person is not using MoniSplit on their own phone, so there is nobody to notify
   'PARTICIPANT_HAS_HISTORY', // an owner can only say "this is me" for a person with no expenses or repayments yet
   'CLAIM_APPROVAL_REQUIRED', // claim approval can't be switched off: every "this is me" by a member needs an owner's approval
+  'UNLINKED_CONSENT_REQUIRED', // someone who must agree has no account in the group, and nobody (not even an owner) may agree for them; details.participantIds
 ] as const;
 
 export type CommandErrorCode = (typeof CODES)[number];
@@ -45,6 +46,7 @@ export interface CommandErrorDetails {
   currencyCode?: string; // BALANCE_NOT_ZERO on an account merge: the shared group's currency
   groupName?: string; // BALANCE_NOT_ZERO on an account merge: the shared group
   requestId?: string; // PENDING_REQUESTS: the request in the way
+  participantIds?: string[]; // UNLINKED_CONSENT_REQUIRED: the people with no account to ask
 }
 
 export function isCommandErrorCode(v: unknown): v is CommandErrorCode {

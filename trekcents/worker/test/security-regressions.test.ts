@@ -24,8 +24,8 @@ const op = () => `op-${next()}`;
 const one = async (sql: string, ...b: unknown[]) => await env.DB.prepare(sql).bind(...b).first<any>();
 const all = async (sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).bind(...b).all<any>()).results;
 
-// Alice (owner, pA), Bob (pB) and Carol (pC) are signed in; Dora (pD) is a placeholder nobody holds.
-async function trip() {
+// Alice (owner, pA), Bob (pB) and Carol (pC) are signed in; Dora (pD) is a placeholder nobody holds, unless `withDora`.
+async function trip(withDora = false) {
   const alice = await user(); const g = `mem-${next()}`;
   const r = await call(alice, 'v2CreateGroup', {
     operationId: op(), groupId: g, name: 'Goa', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-01-01',
@@ -41,7 +41,7 @@ async function trip() {
     expect((await call(u, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: pid })).status).toBe(200); // accepts the owner's proposal
     return u;
   };
-  return { alice, g, bob: await member('pB'), carol: await member('pC') };
+  return { alice, g, bob: await member('pB'), carol: await member('pC'), dora: withDora ? await member('pD') : null };
 }
 const exp = (id: string, more: object = {}) => ({
   expenseId: id, description: 'Lunch', expenseDate: '2026-02-01', payerParticipantId: 'pA', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['pA', 'pB', 'pC'],
@@ -198,7 +198,7 @@ describe('S03: account merges cannot abandon debt or the last owner', () => {
 
 describe('S04: participant-change consent is bound to the monetary effect', () => {
   it('an expense change after the participant request was reviewed makes that request stale instead of applying it', async () => {
-    const { alice, bob, carol, g } = await trip();
+    const { alice, bob, carol, dora, g } = await trip(true);
     await spend(alice, g, auto('auto', '2026-02-01'));
     await call(alice, 'v2SetApprovalRequired', { groupId: g, enabled: true });
     const participantReq = await call(bob, 'v2RequestParticipantChange', { groupId: g, operationId: op(), kind: 'update', participant: { participantId: 'pB', expectedRevision: await participantRev(g, 'pB'), effectiveFromDate: '2026-03-01' } });
@@ -206,8 +206,10 @@ describe('S04: participant-change consent is bound to the monetary effect', () =
     await respond(alice, participantReq.data.requestId, true);
     const expenseReq = await call(alice, 'v2RequestExpenseChange', { groupId: g, operationId: op(), expenseId: 'auto', expectedRevision: 1, kind: 'update', expense: auto('auto', '2026-02-01', { originalAmountMinor: 3000000, convertedGroupAmountMinor: 3000000 }) });
     await respond(bob, expenseReq.data.requestId, true);
-    expect((await respond(carol, expenseReq.data.requestId, true)).data.status).toBe('approved');
+    await respond(carol, expenseReq.data.requestId, true);
+    expect((await respond(dora!, expenseReq.data.requestId, true)).data.status).toBe('approved');
     expect((await totals(g)).pB[1]).toBe(-750000);
+    await respond(dora!, participantReq.data.requestId, true);
     const last = await respond(carol, participantReq.data.requestId, true);
     expect(last.data.status).toBe('stale');
     expect((await totals(g)).pB[1]).toBe(-750000);
