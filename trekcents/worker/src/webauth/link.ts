@@ -3,7 +3,7 @@ import { sha256Hex } from '../crypto';
 import type { Env } from '../env';
 import { commandError } from '../errors';
 import { rateLimit } from '../ratelimit';
-import { hasHistory, identityInUse, retryRedeem } from './fresh';
+import { CODE_REDEEM_BUDGET, hasHistory, identityInUse, retryRedeem } from './fresh';
 
 const CODE_TTL_MS = 5 * 60_000;
 const invalidCode = () => commandError('not-found', 'LINK_CODE_INVALID', 'That code is not valid. Ask the phone for a new one.');
@@ -36,6 +36,7 @@ export async function redeemWebLink(env: Env, webUid: string, data: unknown, ip:
   await rateLimit(env.DB, `linkRedeemIp:${ip}`, 30, 3600_000, now);
   const code = (data as { code?: unknown } | null)?.code;
   if (typeof code !== 'string' || !/^\d{8}$/.test(code)) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Enter the 8-digit code.');
+  await rateLimit(env.DB, 'linkRedeemAll', CODE_REDEEM_BUDGET.limit, CODE_REDEEM_BUDGET.windowMs, now);
   const codeHash = await sha256Hex(code);
   const db = env.DB;
   const phoneUid = await retryRedeem(async () => {

@@ -8,7 +8,7 @@ Implement the design, phase by phase. Phase 4 (expense consent) is a separate pr
 
 ## Next step
 
-Next: phase 1 item 12. Checklist: the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
+Next: phase 1 item 13. Checklist: the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
 
 ## Decisions already made (do not re-ask)
 
@@ -37,7 +37,7 @@ MEMBERSHIP_PROGRESS.md records "placeholders represented by owner" and "sole-own
 
 | Phase | Status |
 | --- | --- |
-| 1. Containment | In progress (items 1–11 done, with client UI) |
+| 1. Containment | In progress (items 1–12 done, with client UI) |
 | 2. Accounts and sessions | Not started |
 | 3. Binding and client cutover | Not started |
 | 4. Consent | Awaiting product decision |
@@ -81,3 +81,6 @@ Proving tests live in `worker/test/identity-containment.test.ts`, one `describe`
 - 2026-10-15, item 11: receipt reads are no longer bearer links. `v2GetReceiptUrl` still checks access and READY up front (so the app can explain an unavailable photo) but returns a plain `/v1/groups/:groupId/receipts/:receiptId` URL with no capability and no `expiresAt`; that GET route runs `resolvePrincipal` (phone bearer, or the web cookie session on `/api`) and `requireAccess(READ)` for the requester on every read, answering `private, no-store` with `Vary: Authorization, Cookie`. The old `GET /v1/receipts/read/:token` route and read capabilities (`Cap.k = 'r'`, `RECEIPT_LIMITS.readUrlTtlMs`) are gone; upload capabilities are unchanged (they already recheck the issuer's live write access). App: the cloud client exposes `authHeaders` (`cloudAuthHeaders`), and `groupActions.receiptUrl` adds this phone's `Authorization` header to the `Image` source. Web: `viewReceipt` fetches with `credentials: 'same-origin'` instead of `'omit'`. Proving tests: `identity-containment.test.ts` "11." (no session 401, stranger 403 while the issuer still has access, removed member 403, cross-group 403, web cookie read, old route 404) and `tests/ui/models.test.ts` "11."; `worker/test/receipts.test.ts` and `web/test/receipts.test.tsx` updated. No migration. Not yet deployed to staging.
   - Old clients: the previous app and web load the returned URL without a session, so bill photos fail to open ("unavailable") until they update; nothing is lost. Read links issued before deploy stop working at once. Ship the app update with the worker change.
   - Not done: uploads are still issuer-capability PUTs with no attempt-scoped quarantine (design "Uploads need the same protection"); the RN image memory cache is keyed by URL, which names group and receipt, so only someone with access to that group could hit it.
+- 2026-10-15, item 12 (worker only): each 8-digit code redeem endpoint has one shared budget, `CODE_REDEEM_BUDGET` in `webauth/fresh.ts` (120 attempts an hour from all callers and IPs together; rate-limit keys `recoverRedeemAll` and `linkRedeemAll`). Every attempt counts, hit or miss, because a wrong guess names no account and there can be no per-code limit. It is charged after the per-caller and per-IP limits and the format check, so one caller that hits its own limit doesn't also spend the shared budget. When it runs out, everyone gets `RATE_LIMITED` (the same code and message as the other limits, so the response doesn't say which limit tripped), even with the right code, until the hour turns; the code stays unused. With one live code, an attacker who spends the whole budget has about a 1% chance a year of hitting it. Proving tests in `identity-containment.test.ts` "12." (they clear the two keys before and after, since test files share one database). No migration, no client change. Not yet deployed to staging.
+  - Accepted cost: anyone can spend the budget and pause recovery and web linking for everyone for up to an hour. The numbers are a guess; the design asks for load tests before release. Phase 2 challenges replace these codes.
+  - Not added: an issuance cap. An attacker can only create codes for their own accounts, so a cap wouldn't make other people's codes easier or harder to guess.

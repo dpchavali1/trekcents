@@ -30,3 +30,12 @@ export async function retryRedeem<T>(attempt: () => Promise<T>, onExhausted: () 
 }
 
 export const identityInUse = (message: string) => () => commandError('failed-precondition', 'IDENTITY_IN_USE', message);
+
+/**
+ * One budget per endpoint for redeeming 8-digit codes, shared by every caller and IP (identity design, phase 1 item 12).
+ * A wrong guess names no account, so no per-code or per-target limit can exist, and anonymous uids and IPs are cheap. Every
+ * attempt counts, hit or miss. With K live codes, an attacker holding the whole budget finds one with probability about
+ * K × 120 / 10^8 an hour (about 1% a year for one live code). Spending it pauses redemption for everyone until the window
+ * turns: the accepted cost until challenge-based proofs replace these codes.
+ */
+export const CODE_REDEEM_BUDGET = { limit: 120, windowMs: 3600_000 };

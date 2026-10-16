@@ -2,6 +2,7 @@
 import { env, SELF } from 'cloudflare:test';
 import { createRecoveryCode, recoverAccount } from '../src/webauth/recovery';
 import { createWebLinkCode, redeemWebLink } from '../src/webauth/link';
+import { CODE_REDEEM_BUDGET } from '../src/webauth/fresh';
 import { environmentName, tokenKeys } from '../src/env';
 import { signToken } from '../src/jwt';
 import { b64url, fromB64url } from '../src/crypto';
@@ -692,4 +693,53 @@ describe('11. receipts are read only with the requester’s own session and live
     expect(url).not.toContain('/receipts/read/');
     expect((await fetchAs('https://api.test/v1/receipts/read/eyJrIjoiciJ9.c2ln')).status).toBe(404);
   });
+});
+
+describe('12. legacy 8-digit codes have an endpoint-wide guess budget', () => {
+  const wrong = (code: string) => String((Number(code) + 1) % 1e8).padStart(8, '0');
+  // Test files share one database: start from an unspent budget and leave it unspent for the rest.
+  const fresh = async (key: string, run: () => Promise<void>) => {
+    await env.DB.prepare('DELETE FROM rate_limits WHERE key = ?').bind(key).run();
+    try { await run(); } finally { await env.DB.prepare('DELETE FROM rate_limits WHERE key = ?').bind(key).run(); }
+  };
+
+  it('recovery guesses from many accounts and IPs exhaust one budget, which then refuses even the right code', () => fresh('recoverRedeemAll', async () => {
+    const now = Date.now();
+    const account = await user();
+    const code = await createRecoveryCode(env, account.uid, now);
+    for (let i = 0; i < CODE_REDEEM_BUDGET.limit; i++) {
+      // Each guess comes from its own uid and IP, so the per-caller and per-IP limits never trip.
+      await expect(recoverAccount(env, `guesser-${next()}`, { code: wrong(code.code) }, now, `192.0.${i >> 8}.${i & 255}`)).rejects.toMatchObject({ code: 'RECOVERY_CODE_INVALID' });
+    }
+    const owner = await user();
+    await expect(recoverAccount(env, owner.uid, { code: code.code }, now, owner.ip)).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    expect((await one('SELECT used_at u FROM recovery_codes WHERE uid = ?', account.uid)).u).toBe(0);
+    const later = now + CODE_REDEEM_BUDGET.windowMs;
+    const again = await createRecoveryCode(env, account.uid, later);
+    expect((await recoverAccount(env, owner.uid, { code: again.code }, later, owner.ip)).uid).toBe(account.uid);
+  }));
+
+  it('web link guesses from many accounts and IPs exhaust one budget, which then refuses even the right code', () => fresh('linkRedeemAll', async () => {
+    const now = Date.now();
+    const phone = await user();
+    const code = await createWebLinkCode(env, phone.uid, {}, now);
+    for (let i = 0; i < CODE_REDEEM_BUDGET.limit; i++) {
+      await expect(redeemWebLink(env, `web-${next()}`, { code: wrong(code.code) }, `198.51.${i >> 8}.${i & 255}`, now)).rejects.toMatchObject({ code: 'LINK_CODE_INVALID' });
+    }
+    await expect(redeemWebLink(env, `web-${next()}`, { code: code.code }, '203.0.113.1', now)).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    expect((await one('SELECT used_at u FROM link_codes WHERE uid = ?', phone.uid)).u).toBe(0);
+    const later = now + CODE_REDEEM_BUDGET.windowMs;
+    const again = await createWebLinkCode(env, phone.uid, {}, later);
+    expect(await redeemWebLink(env, `web-${next()}`, { code: again.code }, '203.0.113.1', later)).toEqual({ uid: phone.uid });
+  }));
+
+  it('the two endpoints keep separate budgets', () => fresh('recoverRedeemAll', () => fresh('linkRedeemAll', async () => {
+    const now = Date.now();
+    for (let i = 0; i < CODE_REDEEM_BUDGET.limit; i++) {
+      await expect(recoverAccount(env, `guesser-${next()}`, { code: '00000000' }, now, `192.0.${i >> 8}.${i & 255}`)).rejects.toMatchObject({ code: 'RECOVERY_CODE_INVALID' });
+    }
+    const phone = await user();
+    const code = await createWebLinkCode(env, phone.uid, {}, now);
+    expect(await redeemWebLink(env, `web-${next()}`, { code: code.code }, '203.0.113.2', now)).toEqual({ uid: phone.uid });
+  })));
 });
