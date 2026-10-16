@@ -98,3 +98,16 @@ test('signing in with the account’s own email shows no warning and keeps local
   await waitFor(() => expect(adopt).toHaveBeenCalledWith('u1'));
   expect(await groups(h)).toEqual([{ group_id: 'g1' }]);
 });
+
+test('2.7: an account with email sign-in is told to sign in on the web with it, with no link code offered', async () => {
+  await open({ email: 'me@example.test', providers: ['email'] });
+  expect(await screen.findByText('To use MoniSplit on the web, sign in at monisplit.com with me@example.test.')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Use MoniSplit on the web' })).not.toBeOnTheScreen();
+});
+
+test('2.7: a link code refused because codes are retired points to adding email sign-in', async () => {
+  const { user, call } = await open();
+  call.mockImplementationOnce(async () => { throw err('USE_EMAIL_SIGN_IN'); });
+  await user.press(await screen.findByRole('button', { name: 'Use MoniSplit on the web' }));
+  expect(await screen.findByText('Add email sign-in above, then sign in at monisplit.com with that address.')).toBeOnTheScreen();
+});

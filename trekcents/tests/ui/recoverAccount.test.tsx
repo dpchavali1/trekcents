@@ -94,3 +94,12 @@ test('recovery refused because this phone\'s account already has trips says to r
   expect(adopt).not.toHaveBeenCalled();
   expect((await h.db.getAllAsync('SELECT group_id FROM groups', [])).length).toBeGreaterThan(0);
 });
+
+test('2.7: a recovery code refused because the account signs in with email points to email sign-in, and keeps the trips', async () => {
+  const { h, user, adopt } = await open();
+  recover.mockRejectedValue(Object.assign(new Error('x'), { code: 'failed-precondition', details: { code: 'USE_EMAIL_SIGN_IN' } }));
+  await enter(user, '12345678');
+  expect(await screen.findByText(/This account signs in with email\. Use "Sign in with email" above instead of a code/)).toBeOnTheScreen();
+  expect(adopt).not.toHaveBeenCalled();
+  expect((await h.db.getAllAsync('SELECT group_id FROM groups', [])).length).toBeGreaterThan(0);
+});

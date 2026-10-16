@@ -145,5 +145,7 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return 'This account already signs in with an email address.';
     case 'SIGN_IN_REQUIRED':
       return 'Creating or joining a group needs email sign-in. Add it in Settings, under Account and recovery. Your existing groups keep working.';
+    case 'USE_EMAIL_SIGN_IN':
+      return 'Codes are no longer used for this account. Sign in with email instead; if you have not added email sign-in yet, add it first in Settings, under Account and recovery.';
   }
 }

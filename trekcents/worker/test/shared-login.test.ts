@@ -134,7 +134,9 @@ describe('2.1 native sessions', () => {
     const v = await SELF.fetch(`${ORIGIN}/api/v1/auth/email/verify`, { method: 'POST', headers: h, body: JSON.stringify({ email, code: lastCode(email) }) });
     const d = ((await v.json()) as any).data;
     const cookie = v.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!.split(';')[0];
-    const rc = await body(await SELF.fetch(`${ORIGIN}/api/v1/auth/recovery-code`, { method: 'POST', headers: { ...h, Cookie: cookie, 'X-TrekCents-CSRF': d.csrfToken, 'X-Expected-Account': d.uid }, body: '{}' }));
+    // An account with email sign-in gets no recovery code (2.7); model one whose remaining method is Google.
+    await env.DB.prepare("UPDATE web_identities SET provider = 'google', provider_subject = 'g-' || identity_id WHERE uid = ?").bind(d.uid).run();
+    const rc =await body(await SELF.fetch(`${ORIGIN}/api/v1/auth/recovery-code`, { method: 'POST', headers: { ...h, Cookie: cookie, 'X-TrekCents-CSRF': d.csrfToken, 'X-Expected-Account': d.uid }, body: '{}' }));
     const fresh = (await body(await nativePost('/v1/auth/register', {}, ip))).data;
     const rec = await body(await nativePost('/v1/call/v2RecoverAccount', { code: rc.data.code }, ip, fresh.accessToken));
     expect(rec.data?.uid).toBe(p.uid);
@@ -241,5 +243,23 @@ describe('2.3 adding email sign-in to an existing account', () => {
     expect((await call(phone, 'v2StartEmailEnroll', { email: `second${n}@example.test` })).code).toBe('EMAIL_ALREADY_ENROLLED');
     const web = await webSignIn(`webonly${next()}@example.test`);
     expect((await body(await web.call('v2StartEmailEnroll', { email: `other${n}@example.test` }))).code).toBe('EMAIL_ALREADY_ENROLLED');
+  });
+
+  it('2.7: email sign-in on a second phone leaves the first phone signed in, with no membership change (I6)', async () => {
+    const first = await register() as { uid: string; accessToken: string; deviceSecret: string; ip: string };
+    expect((await call(first, 'v2CreateGroup', group(`g-i6-${n}`))).status).toBe(200);
+    const email = `i6-${n}@example.test`;
+    expect((await enroll(first, email)).status).toBe(200);
+    const snapshot = async () => JSON.stringify([
+      (await env.DB.prepare('SELECT * FROM access WHERE uid = ? ORDER BY group_id').bind(first.uid).all()).results,
+      (await env.DB.prepare('SELECT * FROM participants WHERE claimed_by_uid = ? ORDER BY group_id').bind(first.uid).all()).results,
+      await env.DB.prepare('SELECT secret_hash, auth_gen FROM devices WHERE uid = ?').bind(first.uid).first(),
+    ]);
+    const before = await snapshot();
+    const second = await phoneSignIn(email);
+    expect(second.uid).toBe(first.uid);
+    expect(await snapshot()).toBe(before);
+    expect((await me(first)).status).toBe(200);
+    expect((await nativePost('/v1/auth/refresh', { uid: first.uid, deviceSecret: first.deviceSecret }, first.ip)).status).toBe(200);
   });
 });

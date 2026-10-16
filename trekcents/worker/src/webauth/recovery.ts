@@ -5,6 +5,7 @@ import { tokenKeys } from '../env';
 import { commandError } from '../errors';
 import { signToken } from '../jwt';
 import { rateLimit } from '../ratelimit';
+import { refuseRetiredCodes } from './enroll';
 import { CODE_REDEEM_BUDGET, hasHistory, identityInUse, retryRedeem } from './fresh';
 
 const CODE_TTL_MS = 5 * 60_000;
@@ -12,6 +13,7 @@ const invalidCode = () => commandError('not-found', 'RECOVERY_CODE_INVALID', 'Th
 
 /** POST /api/v1/auth/recovery-code: an 8-digit single-use code for the signed-in account, stored hashed. A new code replaces the unused ones. */
 export async function createRecoveryCode(env: Env, uid: string, now: number) {
+  await refuseRetiredCodes(env, uid);
   await rateLimit(env.DB, `recoveryCreate:${uid}`, 10, 3600_000, now);
   return withRetry(async () => {
     const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e8).padStart(8, '0');
@@ -49,6 +51,7 @@ export async function recoverAccount(env: Env, callerUid: string, data: unknown,
     if (!row || row.used_at !== 0 || row.expires_at <= now) throw invalidCode();
     const uid = row.uid;
     if (uid === callerUid) throw invalidCode();
+    await refuseRetiredCodes(env, uid); // email added after the code was made; the code stays unused
     const used = await db.prepare(`SELECT ${callerUsed('?1')} AS used`).bind(callerUid).first<{ used: number }>();
     if (used?.used) throw callerInUse();
     // A plain UPDATE succeeds with zero rows if the code was replaced after our lookup, and the caller could join a group

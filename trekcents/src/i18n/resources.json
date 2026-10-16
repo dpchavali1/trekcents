@@ -2139,9 +2139,29 @@
     "hi": "अपलोड के इंतज़ार में बचे बदलाव खो जाएँगे।",
     "te": "అప్‌లోడ్ కోసం వేచి ఉన్న మార్పులు పోతాయి."
   },
-  "On the web, sign in and open monisplit.com/recover to get a code. Recovering replaces the trips now on this phone with your account's trips.": {
-    "hi": "वेब पर साइन इन करके कोड के लिए monisplit.com/recover खोलें। वापस पाने पर इस फ़ोन की मौजूदा यात्राएँ आपके खाते की यात्राओं से बदल जाती हैं।",
-    "te": "వెబ్‌లో సైన్ ఇన్ చేసి కోడ్ కోసం monisplit.com/recover తెరవండి. తిరిగి పొందితే ఈ ఫోన్‌లోని ట్రిప్‌లు మీ ఖాతా ట్రిప్‌లతో మారతాయి."
+  "Otherwise, on the web, sign in and open monisplit.com/recover to get a code. Recovering replaces the trips now on this phone with your account's trips.": {
+    "hi": "नहीं तो, वेब पर साइन इन करके कोड के लिए monisplit.com/recover खोलें। वापस पाने पर इस फ़ोन की मौजूदा यात्राएँ आपके खाते की यात्राओं से बदल जाती हैं।",
+    "te": "లేకపోతే, వెబ్‌లో సైన్ ఇన్ చేసి కోడ్ కోసం monisplit.com/recover తెరవండి. తిరిగి పొందితే ఈ ఫోన్‌లోని ట్రిప్‌లు మీ ఖాతా ట్రిప్‌లతో మారతాయి."
+  },
+  "If your account has email sign-in, use \"Sign in with email\" above instead: no code is needed and your other phones stay signed in.": {
+    "hi": "अगर आपके खाते में ईमेल से साइन इन है, तो इसके बजाय ऊपर \"ईमेल से साइन इन करें\" चुनें: कोई कोड नहीं चाहिए और आपके दूसरे फ़ोन साइन इन रहेंगे।",
+    "te": "మీ ఖాతాకు ఈమెయిల్ సైన్ ఇన్ ఉంటే, బదులుగా పైన \"ఈమెయిల్‌తో సైన్ ఇన్ చేయండి\" ఉపయోగించండి: కోడ్ అవసరం లేదు, మీ ఇతర ఫోన్‌లు సైన్ ఇన్‌లోనే ఉంటాయి."
+  },
+  "This account signs in with email. Use \"Sign in with email\" above instead of a code; your other phone stays signed in.": {
+    "hi": "यह खाता ईमेल से साइन इन करता है। कोड के बजाय ऊपर \"ईमेल से साइन इन करें\" चुनें; आपका दूसरा फ़ोन साइन इन रहेगा।",
+    "te": "ఈ ఖాతా ఈమెయిల్‌తో సైన్ ఇన్ అవుతుంది. కోడ్‌కు బదులుగా పైన \"ఈమెయిల్‌తో సైన్ ఇన్ చేయండి\" ఉపయోగించండి; మీ ఇతర ఫోన్ సైన్ ఇన్‌లోనే ఉంటుంది."
+  },
+  "Add email sign-in above, then sign in at monisplit.com with that address.": {
+    "hi": "ऊपर ईमेल से साइन इन जोड़ें, फिर उसी पते से monisplit.com पर साइन इन करें।",
+    "te": "పైన ఈమెయిల్ సైన్ ఇన్ జోడించండి, తర్వాత అదే చిరునామాతో monisplit.com లో సైన్ ఇన్ చేయండి."
+  },
+  "To use MoniSplit on the web, sign in at monisplit.com with {0}.": {
+    "hi": "वेब पर MoniSplit इस्तेमाल करने के लिए monisplit.com पर {0} से साइन इन करें।",
+    "te": "వెబ్‌లో MoniSplit ఉపయోగించడానికి monisplit.com లో {0} తో సైన్ ఇన్ చేయండి."
+  },
+  "Codes are no longer used for this account. Sign in with email instead; if you have not added email sign-in yet, add it first in Settings, under Account and recovery.": {
+    "hi": "इस खाते के लिए अब कोड इस्तेमाल नहीं होते। इसके बजाय ईमेल से साइन इन करें; अगर आपने अभी तक ईमेल से साइन इन नहीं जोड़ा है, तो पहले उसे सेटिंग में, खाता और पुनर्प्राप्ति के अंदर जोड़ें।",
+    "te": "ఈ ఖాతాకు ఇకపై కోడ్‌లు ఉపయోగించబడవు. బదులుగా ఈమెయిల్‌తో సైన్ ఇన్ చేయండి; మీరు ఇంకా ఈమెయిల్ సైన్ ఇన్ జోడించకపోతే, ముందుగా సెట్టింగ్‌లలో, ఖాతా మరియు పునరుద్ధరణ కింద జోడించండి."
   },
   "This phone is signed in without an account. To get your groups back after uninstalling or changing phones, link a web account first with “Use MoniSplit on the web”.": {
     "hi": "यह फ़ोन बिना खाते के साइन इन है। ऐप हटाने या फ़ोन बदलने के बाद अपने ग्रुप वापस पाने के लिए पहले “वेब पर MoniSplit इस्तेमाल करें” से वेब खाता लिंक करें।",

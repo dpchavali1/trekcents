@@ -34,7 +34,7 @@ const group = (id: string) => ({
 });
 
 interface Web { cookie: string; csrf: string; uid: string; ip: string }
-async function webUser(): Promise<Web> {
+async function webUser(opts: { google?: boolean } = {}): Promise<Web> {
   const ip = ipOf(); const email = `rec${next()}@example.test`;
   const start = await SELF.fetch(`${ORIGIN}/api/v1/auth/email/start`, { method: 'POST', headers: { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
   const sent = outbox.filter((m) => m.to === email);
@@ -43,6 +43,8 @@ async function webUser(): Promise<Web> {
   const body = (await res.json()) as any;
   if (res.status !== 200) throw new Error(`webUser sign-in failed: start=${start.status} sent=${sent.length} email=${email} ip=${ip} verify=${res.status} ${JSON.stringify(body.error ?? body)}`);
   const d = body.data;
+  // Codes are only for accounts without email sign-in (2.7): a Google-only web login, which a phone can't use yet.
+  if (opts.google !== false) await env.DB.prepare("UPDATE web_identities SET provider = 'google', provider_subject = 'g-' || identity_id WHERE uid = ?").bind(d.uid).run();
   return { cookie: pair(res.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!), csrf: d.csrfToken, uid: d.uid, ip };
 }
 function webApi(w: Web, method: string, path: string, body?: unknown, o: { csrf?: string | null } = {}) {
@@ -207,5 +209,34 @@ describe('v2RecoverAccount', () => {
     const p = await phone();
     for (let i = 0; i < 5; i++) expect((await recover(p, '00000000')).code).toBe('RECOVERY_CODE_INVALID');
     expect((await recover(p, '00000000')).status).toBe(429);
+  });
+});
+
+describe('2.7 recovery codes only for accounts without email sign-in', () => {
+  const on = { ...env, REQUIRE_SIGN_IN: 'on' };
+  const errorCode = (p: Promise<unknown>) => p.then(() => 'OK', (e: any) => e?.details?.code ?? e?.code ?? String(e));
+
+  it('an account with email sign-in gets no code: the new phone signs in with that address', async () => {
+    const w = await webUser({ google: false });
+    expect((await mint(w)).error).toBe('USE_EMAIL_SIGN_IN');
+  });
+
+  it('a code made before the account added email is refused and stays unused', async () => {
+    const { w } = await accountWithGroup();
+    const { code } = await mint(w);
+    await env.DB.prepare(`INSERT INTO web_identities (identity_id, provider, provider_subject, uid, normalized_email, email_verified, created_at, last_login_at)
+      VALUES (?1, 'email', ?2, ?3, ?2, 1, 0, 0)`).bind(`id-${next()}`, `rec27-${n}@example.test`, w.uid).run();
+    const fresh = await phone();
+    expect((await recover(fresh, code)).code).toBe('USE_EMAIL_SIGN_IN');
+    expect((await env.DB.prepare('SELECT used_at FROM recovery_codes WHERE uid = ?').bind(w.uid).first<{ used_at: number }>())?.used_at).toBe(0);
+    expect(await groupIdsOf(fresh.uid)).toEqual([]);
+  });
+
+  it('with REQUIRE_SIGN_IN on, recovery codes are retired for every account', async () => {
+    const { w } = await accountWithGroup();
+    const { code } = await mint(w);
+    const fresh = await phone();
+    expect(await errorCode(createRecoveryCode(on, w.uid, Date.now()))).toBe('USE_EMAIL_SIGN_IN');
+    expect(await errorCode(recoverAccount(on, fresh.uid, { code }, Date.now()))).toBe('USE_EMAIL_SIGN_IN');
   });
 });

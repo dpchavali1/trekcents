@@ -40,6 +40,7 @@ const CODES = [
   'EMAIL_IN_USE', // adding email sign-in: that address already signs in to a different account; neither account changed
   'EMAIL_ALREADY_ENROLLED', // adding email sign-in: this account already has one; changing it is a separate operation
   'SIGN_IN_REQUIRED', // creating or joining a group: this account has no sign-in method (device-only); add one first. Existing groups keep working
+  'USE_EMAIL_SIGN_IN', // recovery or web-link code: the account signs in with email, so use that on the new phone or the web; codes are retired once sign-in is required
   'ACCOUNT_CHANGED', // the request named a different account than its credential (a stale tab after a sign-in elsewhere, or a write queued before an account switch); never retried as the new account
 ] as const;
 

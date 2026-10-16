@@ -33,7 +33,8 @@ type Section ='home' | 'account' | 'appearance' | 'expense' | 'notifications' | 
 function recoverErrorText(e: unknown): string {
   const code = (e as { details?: { code?: unknown } } | null)?.details?.code;
   if (code === 'IDENTITY_IN_USE') return tr("This phone's current account already has trips, so it can't switch accounts. Use \"Reset MoniSplit on this phone\" first, then enter the same code again.");
-  return code === 'RECOVERY_CODE_INVALID' || code === 'RATE_LIMITED' ? errorMessage(cloudErrorMessage(code)) : tr("Couldn't recover. Check your connection and try again.");
+  if (code === 'USE_EMAIL_SIGN_IN') return tr("This account signs in with email. Use \"Sign in with email\" above instead of a code; your other phone stays signed in.");
+  return code === 'RECOVERY_CODE_INVALID' || code === 'RATE_LIMITED' ?errorMessage(cloudErrorMessage(code)) : tr("Couldn't recover. Check your connection and try again.");
 }
 
 // Settings hub over Home, with focused sections for account and device controls.
@@ -112,7 +113,11 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     if (!call) return;
     setBusy(true); setWebCode(null); setWebCodeError(null);
     try { setWebCode((await requestWebLinkCode(call)).code); }
-    catch { setWebCodeError(tr("Couldn't get a code. Check your connection and try again.")); }
+    catch (e) {
+      // 2.7: an account with email sign-in, or any account once sign-in is required, uses email on the web instead of a code.
+      const code = (e as { details?: { code?: unknown } } | null)?.details?.code;
+      setWebCodeError(code === 'USE_EMAIL_SIGN_IN' ? tr("Add email sign-in above, then sign in at monisplit.com with that address.") : tr("Couldn't get a code. Check your connection and try again."));
+    }
     finally { setBusy(false); }
   }
 
@@ -279,7 +284,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             <Button title={tr("Recover my trips")} tone="secondary" onPress={() => { setRecovering((r) => !r); setRecoverError(null); }} testID="recover-open" />
             {recovering ? (
               <>
-                <Body muted>{tr("On the web, sign in and open monisplit.com/recover to get a code. Recovering replaces the trips now on this phone with your account's trips.")}</Body>
+                <Body muted>{tr("If your account has email sign-in, use \"Sign in with email\" above instead: no code is needed and your other phones stay signed in.")}</Body>
+                <Body muted>{tr("Otherwise, on the web, sign in and open monisplit.com/recover to get a code. Recovering replaces the trips now on this phone with your account's trips.")}</Body>
                 {pending.value ? <Notice tone="warn">{tr("Changes still waiting to upload will be lost.")}</Notice> : null}
                 <Field
                   label={tr("8-digit recovery code")} testID="recover-code" value={recoverCode} keyboardType="number-pad"
@@ -294,7 +300,9 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
 
         {app.cloudConfigured && app.uid ? (
           <>
-            <Button title={tr("Use MoniSplit on the web")} tone="secondary" busy={busy} onPress={() => void showWebCode()} testID="web-link" />
+            {methods?.email
+              ? <Body muted testID="web-email-hint">{tr("To use MoniSplit on the web, sign in at monisplit.com with {0}.", [methods.email])}</Body>
+              : <Button title={tr("Use MoniSplit on the web")} tone="secondary" busy={busy} onPress={() => void showWebCode()} testID="web-link" />}
             {webCode ? <Notice tone="good">{tr("Enter {0} at monisplit.com/link within 5 minutes.", [formatLinkCode(webCode)])}</Notice> : null}
             {webCodeError ? <Notice tone="warn">{webCodeError}</Notice> : null}
             <Heading level={3}>{tr("Delete account")}</Heading>

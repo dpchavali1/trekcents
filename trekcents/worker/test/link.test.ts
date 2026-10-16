@@ -36,6 +36,8 @@ async function webUser(): Promise<Web> {
   const code = outbox.filter((m) => m.to === email).at(-1)!.code;
   const res = await SELF.fetch(`${ORIGIN}/api/v1/auth/email/verify`, { method: 'POST', headers: { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, code }) });
   const d = ((await res.json()) as any).data;
+  // Codes are only for accounts without email sign-in (2.7); once linked, the phone holds this login, so make it Google-only.
+  await env.DB.prepare("UPDATE web_identities SET provider = 'google', provider_subject = 'g-' || identity_id WHERE uid = ?").bind(d.uid).run();
   return { cookie: pair(res.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!), csrf: d.csrfToken, uid: d.uid, ip };
 }
 function webApi(w: Web, method: string, path: string, body?: unknown, o: { csrf?: string | null } = {}) {
@@ -167,5 +169,35 @@ describe('POST /api/v1/auth/link', () => {
     const w = await webUser(); let last = 0;
     for (let i = 0; i < 12; i++) last = (await link(w, '00000000')).status;
     expect(last).toBe(429);
+  });
+});
+
+describe('2.7 codes only for accounts without email sign-in', () => {
+  const on = { ...env, REQUIRE_SIGN_IN: 'on' };
+  const addEmail = (uid: string) => env.DB.prepare(`INSERT INTO web_identities (identity_id, provider, provider_subject, uid, normalized_email, email_verified, created_at, last_login_at)
+    VALUES (?1, 'email', ?2, ?3, ?2, 1, 0, 0)`).bind(`id-${next()}`, `link27-${n}@example.test`, uid).run();
+  const errorCode = (p: Promise<unknown>) => p.then(() => 'OK', (e: any) => e?.details?.code ?? e?.code ?? String(e));
+
+  it('a phone with email sign-in gets no link code: it signs in on the web with that address', async () => {
+    const p = await phone();
+    await addEmail(p.uid);
+    const r = await phoneCall(p, 'v2CreateWebLinkCode', {});
+    expect(r.code).toBe('USE_EMAIL_SIGN_IN');
+  });
+
+  it('a code made before the phone added email is refused, unused, and the web account is unchanged', async () => {
+    const p = await phone(); const w = await webUser();
+    const code = await mintCode(p);
+    await addEmail(p.uid);
+    expect((await link(w, code)).code).toBe('USE_EMAIL_SIGN_IN');
+    expect((await env.DB.prepare('SELECT used_at FROM link_codes WHERE uid = ?').bind(p.uid).first<{ used_at: number }>())?.used_at).toBe(0);
+    expect((await env.DB.prepare('SELECT COUNT(*) AS c FROM web_identities WHERE uid = ?').bind(w.uid).first<{ c: number }>())?.c).toBe(1);
+  });
+
+  it('with REQUIRE_SIGN_IN on, link codes are retired for every account', async () => {
+    const p = await phone(); const w = await webUser();
+    const code = await mintCode(p);
+    expect(await errorCode(createWebLinkCode(on, p.uid, {}, Date.now()))).toBe('USE_EMAIL_SIGN_IN');
+    expect(await errorCode(redeemWebLink(on, w.uid, { code }, w.ip, Date.now()))).toBe('USE_EMAIL_SIGN_IN');
   });
 });

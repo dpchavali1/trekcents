@@ -35,6 +35,14 @@ export async function requireSignInMethod(env: Env, uid: string): Promise<void> 
   throw commandError('failed-precondition', 'SIGN_IN_REQUIRED', 'Add email sign-in to this account before creating or joining a group.');
 }
 
+/** Identity isolation 2.7: the 8-digit recovery and phone-to-web link codes are only for accounts without email sign-in. An
+ *  account that has it signs in with that address on the new phone or the web instead, which leaves its other phones signed
+ *  in and changes no membership (I6). Once REQUIRE_SIGN_IN is on the codes are retired: an account adds email sign-in first. */
+export async function refuseRetiredCodes(env: Env, uid: string): Promise<void> {
+  if (env.REQUIRE_SIGN_IN?.trim() !== 'on' && !(await hasEmailLogin(env, uid))) return;
+  throw commandError('failed-precondition', 'USE_EMAIL_SIGN_IN', 'Sign in with email instead of using a code.');
+}
+
 const alreadyEnrolled = () => commandError('failed-precondition', 'EMAIL_ALREADY_ENROLLED', 'This account already signs in with an email address.');
 
 /** v2StartEmailEnroll { email }. Same response whether or not the address is in use elsewhere; that is only told at verify. */

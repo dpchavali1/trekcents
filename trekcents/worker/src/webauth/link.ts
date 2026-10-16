@@ -3,6 +3,7 @@ import { sha256Hex } from '../crypto';
 import type { Env } from '../env';
 import { commandError } from '../errors';
 import { rateLimit } from '../ratelimit';
+import { refuseRetiredCodes } from './enroll';
 import { CODE_REDEEM_BUDGET, hasHistory, identityInUse, retryRedeem } from './fresh';
 
 const CODE_TTL_MS = 5 * 60_000;
@@ -10,6 +11,7 @@ const invalidCode = () => commandError('not-found', 'LINK_CODE_INVALID', 'That c
 
 /** Phone command v2CreateWebLinkCode: an 8-digit single-use code, stored hashed. A new code replaces the phone's unused ones. */
 export async function createWebLinkCode(env: Env, uid: string, _data: unknown, now: number) {
+  await refuseRetiredCodes(env, uid);
   await rateLimit(env.DB, `linkCreate:${uid}`, 10, 3600_000, now);
   return withRetry(async () => {
     const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e8).padStart(8, '0');
@@ -51,6 +53,7 @@ export async function redeemWebLink(env: Env, webUid: string, data: unknown, ip:
       ) ${guardWeb ? `AND NOT ${webUsed('?4')}` : ''} THEN ?3 ELSE NULL END
       ON CONFLICT (code_hash) DO UPDATE SET used_at = excluded.used_at`).bind(codeHash, phoneUid, now, ...(guardWeb ? [webUid] : []));
     if (phoneUid === webUid) { await markUsed(false).run(); return phoneUid; }
+    await refuseRetiredCodes(env, phoneUid); // email added after the code was made; the code stays unused
     const taken = await db.prepare('SELECT 1 AS x FROM web_identities WHERE uid = ? LIMIT 1').bind(phoneUid).first();
     if (taken) throw commandError('already-exists', 'ALREADY_LINKED', 'This phone is already linked to a web account.');
     const used = await db.prepare(`SELECT ${webUsed('?1')} AS used`).bind(webUid).first<{ used: number }>();

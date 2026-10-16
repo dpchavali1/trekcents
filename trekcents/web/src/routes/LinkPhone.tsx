@@ -25,6 +25,7 @@ export function LinkPhone() {
       const { status, code: c } = e as ApiError;
       // Linking never merges: a web account with groups of its own can't take over a phone's account.
       setError(c === 'IDENTITY_IN_USE' ? t('This web account already has its own groups, so it can\'t be linked to a phone. Sign in with a different account to link this phone. Your code was not used.')
+        : c === 'USE_EMAIL_SIGN_IN' ? t('Codes are no longer used to link a phone. On the phone, add email sign-in in Settings, under Account and recovery, if it isn\'t there yet. Then sign in here with that address. Your code was not used.')
         : c === 'ALREADY_LINKED' ? t('This phone is already linked to a web account.')
         : status === 429 ? t('Too many tries. Wait a while and try again.')
         : t('That code has expired or was already used. Get a new one on your phone.'));
