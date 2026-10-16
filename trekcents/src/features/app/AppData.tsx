@@ -22,6 +22,8 @@ import { nativeReceiptFiles, uploadReceiptFile } from '../../data/receiptFiles';
 import { createRepo, type Repo } from '../../data/repo';
 import type { DataDeps, SqlDb } from '../../data/sql';
 import { createSyncWorker, recoverInterrupted } from '../../data/sync';
+import { claimProfile, reconcileProfile } from '../../data/wipe';
+import { nativeSwitchDeps } from './switchDeps';
 
 // Retry cadence while the app is open; the outbox's own backoff decides
 // what is actually due, so most passes send nothing.
@@ -97,8 +99,8 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
       await recoverInterrupted(db, nativeDeps.now());
       // Restore, never mint: a new anonymous uid would orphan the old one's
       // groups. Signing in happens on the first create/join (spec 3.1).
-      const session = cloudSessionDeps();
-      const restored = (session ? await session.currentUid() : null) ?? (getCloud() ? null : LOCAL_UID);
+      // First finish or drop an interrupted identity switch; another account's data is never opened (identity I9).
+      const { uid: restored } = await reconcileProfile(nativeSwitchDeps(db, nativeDeps.now), getCloud() ? null : LOCAL_UID);
       if (live) {
         setUid(restored);
         setBoot({ kind: 'ready', db, uid: restored });
@@ -226,12 +228,15 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     listenersRef.current?.refresh();
     changed();
   }, [changed]);
+  const db = core?.db;
   const adoptUid = useCallback(
     (u: string) => {
+      // If this write is lost, the next launch records the account the same way.
+      if (db) void claimProfile(db, u).catch(() => undefined);
       setUid(u);
       notify();
     },
-    [notify],
+    [db, notify],
   );
   const dropUid = useCallback(() => {
     setUid(null);

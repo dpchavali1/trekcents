@@ -7,9 +7,12 @@ import type { KillSwitchDeps } from '../config/killSwitch';
 import type { Call } from './expenseTransport';
 import type { PollApi } from './poller';
 import type { SessionDeps } from './session';
+import type { Credentials } from './wipe';
 
 const DEV_URL = 'http://127.0.0.1:8787';
 const IDENTITY_KEY = 'trekcents.v2.identity';
+// A recovered account's credential waits here until the identity switch (./wipe) has removed the old data.
+const STAGED_IDENTITY_KEY = 'trekcents.v2.identity.staged';
 const KILL_LIST_KEY = 'trekcents.v2.featuresOff';
 const TIMEOUT_MS = 20_000;
 const EXPIRY_SLACK_MS = 60_000;
@@ -59,6 +62,12 @@ export const secureIdentityStore: IdentityStore = {
   },
 };
 
+export const secureStagedIdentityStore: IdentityStore = {
+  get: () => SecureStore.getItemAsync(STAGED_IDENTITY_KEY),
+  set: (v) => SecureStore.setItemAsync(STAGED_IDENTITY_KEY, v),
+  clear: () => SecureStore.deleteItemAsync(STAGED_IDENTITY_KEY),
+};
+
 async function readIdentity(store: IdentityStore): Promise<Identity | null> {
   const raw = await store.get();
   if (!raw) return null;
@@ -93,7 +102,7 @@ async function send(baseUrl: string, path: string, init: RequestInit): Promise<u
   throw cloudError(code, body?.error?.message ?? `HTTP ${res.status}`, body?.error?.details);
 }
 
-export function createClient(baseUrl: string, store: IdentityStore = secureIdentityStore) {
+export function createClient(baseUrl: string, store: IdentityStore = secureIdentityStore, staged: IdentityStore = secureStagedIdentityStore) {
   let session: Session | null = null;
   let pending: Promise<Session> | null = null;
   let generation = 0;
@@ -154,7 +163,8 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
 
   // Account recovery: sign in as the account behind a recovery code. A phone with no identity gets a throwaway one first
   // (the call needs a caller); the server refuses (IDENTITY_IN_USE) if that identity holds any group or history, otherwise
-  // retires it and hands back the account's uid with a new device secret, which replaces the stored identity.
+  // retires it and hands back the account's uid with a new device secret. That goes to the staged slot, not the live
+  // one: only finishSwitch (./wipe) commits it, once the old data is gone, so a crash in between never pairs them.
   async function recover(code: string): Promise<string> {
     const g = generation;
     current(g);
@@ -163,25 +173,42 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
     })) as Identity & { accessToken: string; expiresAt: number };
     current(g);
-    await store.set(JSON.stringify({ uid: r.uid, deviceSecret: r.deviceSecret }));
-    current(g);
-    keep(r);
+    session = null; // the throwaway's token is retired; nothing runs as the new account before the commit
+    await staged.set(JSON.stringify({ uid: r.uid, deviceSecret: r.deviceSecret }));
     return r.uid;
   }
 
-  // Forget this phone's cloud identity: stored credential and cached token. Cloud groups are not touched.
+  // The staged credential becomes the live one. Repeatable: a crash between the two writes leaves both equal.
+  async function commitStaged(): Promise<void> {
+    const raw = await staged.get();
+    if (!raw) return;
+    generation++; session = null;
+    await store.set(raw);
+    await staged.clear();
+  }
+
+  // Forget this phone's cloud identity: stored credentials and cached token. Cloud groups are not touched.
   async function forget(): Promise<void> {
     resetting = true; generation++; session = null;
     try {
       // A secure-store write already started cannot be cancelled; clear only after it settles.
       await Promise.allSettled([pending, registering]);
       await store.clear();
+      await staged.clear();
     } finally { session = null; resetting = false; }
   }
+
+  const credentials: Credentials = {
+    currentUid: async () => (await readIdentity(store))?.uid ?? null,
+    stagedUid: async () => (await readIdentity(staged))?.uid ?? null,
+    commitStaged,
+    forget,
+  };
 
   return {
     forget,
     recover,
+    credentials,
     call: ((name, data) => authed(`/v1/call/${name}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data ?? {}),
     })) as Call,
@@ -200,9 +227,10 @@ function getClient() {
   return c ? (client ??= createClient(c.baseUrl)) : null;
 }
 
-// Deletes the stored identity. Any cloud group this phone belonged to becomes unreachable from it.
+// Stages the recovered account's credential; finishSwitch (./wipe) commits it.
 export const recoverCloudAccount = (code: string): Promise<string> | null => getClient()?.recover(code) ?? null;
-export const resetCloudIdentity = async (): Promise<void> => { await getClient()?.forget(); };
+// forget() deletes the stored identity. Any cloud group this phone belonged to becomes unreachable from it.
+export const cloudCredentials = (): Credentials | null => getClient()?.credentials ?? null;
 export const cloudSessionDeps = (): SessionDeps | null => getClient()?.session ?? null;
 // Transport for the sync worker (./expenseTransport): never registers, only runs for a stored identity.
 export const cloudCall = (): Call | null => getClient()?.call ?? null;

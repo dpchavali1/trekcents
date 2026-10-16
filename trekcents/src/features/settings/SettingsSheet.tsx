@@ -5,10 +5,11 @@ import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { Body, Button, Chip, ChipRow, ErrorText, Field, Heading, Notice } from '../../components/ui';
 import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { clearShareState } from '../../share/state';
-import { cloudCall, recoverCloudAccount, resetCloudIdentity } from '../../data/cloud';
+import { cloudCall, recoverCloudAccount } from '../../data/cloud';
 import { cloudErrorMessage } from '../../data/session';
 import { formatLinkCode, requestWebLinkCode } from '../../data/webLink';
-import { wipeAllData } from '../../data/wipe';
+import { beginSwitch, finishSwitch, wipeAllData } from '../../data/wipe';
+import { nativeSwitchDeps } from '../app/switchDeps';
 import { nativeReceiptFiles } from '../../data/receiptFiles';
 import { sweepReceiptFiles } from '../../data/receipts';
 import { useAppLock } from '../../security/AppLockGate';
@@ -110,10 +111,14 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       await app.withSyncPaused(async () => {
         const signingIn = recoverCloudAccount(digits);
         if (!signingIn) return;
-        recovered = await signingIn;
-        await wipeAllData(app.db);
-        await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
-        await clearShareState(); // a pending shared item must not outlive the data it was meant for
+        // Journaled: if the app dies after the server answers, the next launch finishes the wipe before showing anything.
+        await beginSwitch(app.db, 'recover', app.uid);
+        let failure: unknown = null;
+        try { await signingIn; } catch (e) { failure = e; }
+        // Wipes and commits the new credential if it arrived (even if the call failed after that); otherwise keeps everything.
+        const done = await finishSwitch(nativeSwitchDeps(app.db, app.deps.now));
+        if (!done.switched) throw failure ?? new Error('Recovery did not complete.');
+        recovered = done.uid;
       });
     } catch (e) {
       setRecoverError(recoverErrorText(e));
@@ -148,18 +153,25 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     } finally { setBusy(false); }
   }
 
+  // Data, credential and owner record go together; a crash part-way is finished on the next launch.
+  async function resetSwitch() {
+    await beginSwitch(app.db, 'reset', app.uid);
+    await finishSwitch(nativeSwitchDeps(app.db, app.deps.now));
+  }
+
   // 'data' keeps the cloud identity, so groups can sync back down. 'reset' also deletes the identity.
   async function wipe(mode: 'data' | 'reset') {
     setBusy(true); setError(null);
     try {
       await app.withSyncPaused(async () => {
+        if (mode === 'reset') {
+          await resetSwitch();
+          app.dropUid();
+          return;
+        }
         await wipeAllData(app.db);
         await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
         await clearShareState(); // a pending shared item must not outlive the data it was meant for
-        if (mode === 'reset') {
-          await resetCloudIdentity();
-          app.dropUid();
-        }
       });
       app.changed();
       setConfirmWipe(null);
@@ -185,10 +197,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     if (r.value.ownerless) { setBusy(false); setOwnerless(r.value.ownerless); return; }
     try {
       await app.withSyncPaused(async () => {
-        await wipeAllData(app.db);
-        await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
-        await clearShareState(); // a pending shared item must not outlive the data it was meant for
-        await resetCloudIdentity();
+        await resetSwitch();
         app.dropUid();
       });
     } catch {

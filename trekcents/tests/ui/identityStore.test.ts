@@ -69,27 +69,37 @@ test('reset discards an in-flight token refresh before it can issue an authentic
 
 describe('recover', () => {
   const reply = (data: unknown, ok = true) => ({ ok, status: ok ? 200 : 404, json: async () => (ok ? { data } : data) }) as never;
-  const mk = (initial: string | null) => {
+  const slot = (initial: string | null) => {
     let saved = initial;
-    return { client: createClient('https://api.test', { get: async () => saved, set: async (v) => { saved = v; }, clear: async () => { saved = null; } }), saved: () => saved };
+    return { get: async () => saved, set: async (v: string) => { saved = v; }, clear: async () => { saved = null; }, saved: () => saved };
+  };
+  const mk = (initial: string | null, stagedInitial: string | null = null) => {
+    const live = slot(initial), staged = slot(stagedInitial);
+    return { client: createClient('https://api.test', live, staged), saved: live.saved, staged: staged.saved };
   };
 
-  test('takes over the account: stores its uid and new secret and signs in as it', async () => {
+  test('stages the account until the switch commits it, then signs in as it', async () => {
     const t = mk(JSON.stringify({ uid: 'fresh', deviceSecret: 'fs' }));
     const fetchMock = jest.spyOn(global, 'fetch')
       .mockResolvedValueOnce(reply({ accessToken: 'tok1', expiresAt: Date.now() + 3600000 })) // refresh as the fresh install
       .mockResolvedValueOnce(reply({ uid: 'acct', deviceSecret: 'new', accessToken: 'tok2', expiresAt: Date.now() + 3600000 }));
     try {
       expect(await t.client.recover('12345678')).toBe('acct');
-      expect(JSON.parse(t.saved()!)).toEqual({ uid: 'acct', deviceSecret: 'new' });
-      expect(await t.client.session.currentUid()).toBe('acct');
       const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
       expect(url).toBe('https://api.test/v1/call/v2RecoverAccount');
       expect(JSON.parse(init.body as string)).toEqual({ code: '12345678' });
-      // The new token is used without another refresh.
-      fetchMock.mockResolvedValueOnce(reply({ ok: 1 }));
+      // Until the old data is wiped, the live slot still holds the old identity and the new one only waits.
+      expect(JSON.parse(t.saved()!).uid).toBe('fresh');
+      expect(await t.client.credentials.stagedUid()).toBe('acct');
+      await t.client.credentials.commitStaged();
+      expect(JSON.parse(t.saved()!)).toEqual({ uid: 'acct', deviceSecret: 'new' });
+      expect(t.staged()).toBeNull();
+      expect(await t.client.session.currentUid()).toBe('acct');
+      // The next request refreshes with the committed secret.
+      fetchMock.mockResolvedValueOnce(reply({ accessToken: 'tok3', expiresAt: Date.now() + 3600000 })).mockResolvedValueOnce(reply({ ok: 1 }));
       await t.client.poll.get('/v1/me');
-      expect((fetchMock.mock.calls[2][1] as RequestInit).headers).toMatchObject({ Authorization: 'Bearer tok2' });
+      expect(JSON.parse((fetchMock.mock.calls[2][1] as RequestInit).body as string)).toEqual({ uid: 'acct', deviceSecret: 'new' });
+      expect((fetchMock.mock.calls[3][1] as RequestInit).headers).toMatchObject({ Authorization: 'Bearer tok3' });
     } finally { fetchMock.mockRestore(); }
   });
 
@@ -101,8 +111,14 @@ describe('recover', () => {
     try {
       expect(await t.client.recover('12345678')).toBe('acct');
       expect((fetchMock.mock.calls[0] as [string])[0]).toBe('https://api.test/v1/auth/register');
-      expect(JSON.parse(t.saved()!).uid).toBe('acct');
+      expect(JSON.parse(t.staged()!).uid).toBe('acct');
     } finally { fetchMock.mockRestore(); }
+  });
+
+  test('forget clears the staged slot too', async () => {
+    const t = mk(JSON.stringify({ uid: 'a', deviceSecret: 's' }), JSON.stringify({ uid: 'b', deviceSecret: 't' }));
+    await t.client.forget();
+    expect([t.saved(), t.staged()]).toEqual([null, null]);
   });
 
   test('a rejected code leaves the stored identity alone', async () => {
@@ -114,6 +130,7 @@ describe('recover', () => {
     try {
       await expect(t.client.recover('00000000')).rejects.toMatchObject({ details: { code: 'RECOVERY_CODE_INVALID' } });
       expect(t.saved()).toBe(before);
+      expect(t.staged()).toBeNull();
     } finally { fetchMock.mockRestore(); }
   });
 });

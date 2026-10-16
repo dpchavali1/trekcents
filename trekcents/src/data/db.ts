@@ -151,6 +151,10 @@ const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (uid, group_id, recurring_id)
   );
   `,
+  // v9 (identity isolation I9): which account the data belongs to, and an identity switch in progress. Never wiped.
+  `
+  CREATE TABLE profile (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `,
 ];
 
 export const DB_VERSION = MIGRATIONS.length;
