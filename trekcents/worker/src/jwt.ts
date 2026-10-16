@@ -14,9 +14,10 @@ const part = (o: unknown) => b64url(enc.encode(JSON.stringify(o)));
 export interface TokenKeys { secrets: string[]; environment: string }
 
 // HS256. `gen` is the device's auth generation; the server rejects a token whose generation is no longer current.
-export async function signToken(uid: string, keys: TokenKeys, now: number, gen = 0): Promise<{ token: string; expiresAt: number }> {
+// `sid` names a native session (nativeSession.ts) instead of a device row; such a token is good while that session is live.
+export async function signToken(uid: string, keys: TokenKeys, now: number, gen = 0, sid?: string): Promise<{ token: string; expiresAt: number }> {
   const expiresAt = now + TOKEN_TTL_MS;
-  const body = `${part({ alg: 'HS256', typ: 'JWT', kid: 0 })}.${part({ sub: uid, iat: Math.floor(now / 1000), exp: Math.floor(expiresAt / 1000), gen, env: keys.environment })}`;
+  const body = `${part({ alg: 'HS256', typ: 'JWT', kid: 0 })}.${part({ sub: uid, iat: Math.floor(now / 1000), exp: Math.floor(expiresAt / 1000), gen, env: keys.environment, ...(sid ? { sid } : {}) })}`;
   const sig = b64url(await crypto.subtle.sign('HMAC', await hmac(keys.secrets[0]), enc.encode(body)));
   return { token: `${body}.${sig}`, expiresAt };
 }
@@ -28,7 +29,7 @@ export async function verifyToken(token: string, keys: TokenKeys, now: number): 
 
 // Like verifyToken, plus the auth generation (0 for tokens issued before generations existed).
 // A token without `env` (issued before the claim existed) is refused; clients refresh once and carry on.
-export async function verifyClaims(token: string, keys: TokenKeys, now: number): Promise<{ uid: string; gen: number } | null> {
+export async function verifyClaims(token: string, keys: TokenKeys, now: number): Promise<{ uid: string; gen: number; sid?: string } | null> {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   try {
@@ -44,7 +45,7 @@ export async function verifyClaims(token: string, keys: TokenKeys, now: number):
     const claims = JSON.parse(new TextDecoder().decode(fromB64url(parts[1])));
     if (typeof claims.sub !== 'string' || typeof claims.exp !== 'number' || claims.exp * 1000 <= now) return null;
     if (claims.env !== keys.environment) return null;
-    return { uid: claims.sub, gen: typeof claims.gen === 'number' ? claims.gen : 0 };
+    return { uid: claims.sub, gen: typeof claims.gen === 'number' ? claims.gen : 0, ...(typeof claims.sid === 'string' ? { sid: claims.sid } : {}) };
   } catch {
     return null;
   }

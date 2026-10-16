@@ -67,6 +67,8 @@ export async function recoverAccount(env: Env, callerUid: string, data: unknown,
       db.prepare(`INSERT INTO devices (uid, created_at, last_seen_at, secret_hash) VALUES (?1, ?2, ?2, ?3)
         ON CONFLICT (uid) DO UPDATE SET secret_hash = excluded.secret_hash, last_seen_at = excluded.last_seen_at, auth_gen = devices.auth_gen + 1`).bind(uid, now, secretHash),
       db.prepare('DELETE FROM devices WHERE uid = ?').bind(callerUid),
+      // Recovery is for a lost phone: the account's signed-in sessions end too (design, "Protection across devices").
+      db.prepare('UPDATE native_sessions SET revoked_at = ?1 WHERE uid = ?2 AND revoked_at IS NULL').bind(now, uid),
     ]);
     return uid;
   }, invalidCode); // lost the single-use race

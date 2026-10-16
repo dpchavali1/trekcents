@@ -155,9 +155,12 @@ describe('principal: cookie sessions, CSRF and credentials', () => {
     expect((await api('GET', '/api/v1/me')).status).toBe(401);
   });
 
+  // Email sign-in is on both surfaces since identity isolation 2.2 (phones get a native session, no cookie; see
+  // shared-login.test.ts). The cookie-session routes stay web-only.
   it('web-only auth routes do not exist on the bare /v1 surface', async () => {
     expect((await SELF.fetch(`${ORIGIN}/v1/auth/session`)).status).toBe(404);
-    expect((await SELF.fetch(`${ORIGIN}/v1/auth/email/start`, { method: 'POST', body: '{}' })).status).toBe(404);
+    expect((await SELF.fetch(`${ORIGIN}/v1/auth/logout`, { method: 'POST', body: '{}' })).status).toBe(404);
+    expect((await SELF.fetch(`${ORIGIN}/v1/auth/recovery-code`, { method: 'POST', body: '{}' })).status).toBe(404);
   });
 
   it('idle, absolute and revoked sessions are refused', async () => {

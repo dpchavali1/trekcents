@@ -1,5 +1,6 @@
 import { readJson } from './body';
 import { refresh, register } from './auth';
+import { nativeAuthRoute } from './nativeAuthRoutes';
 import { createCategory, setCategoryOverride, updateCategory } from './categories';
 import { createRecurring, updateRecurring } from './recurring';
 import { createSettlementRequest, dismissSettlementRequest, listSettlementRequests } from './settlementRequests';
@@ -75,6 +76,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, url: URL
       if (request.method === 'GET' && url.pathname === '/v1/config') return configResponse(env);
       if (request.method === 'POST' && url.pathname === '/v1/auth/register') return Response.json({ data: await register(env, ip, now) });
       if (request.method === 'POST' && url.pathname === '/v1/auth/refresh') return Response.json({ data: await refresh(env, await readJson(request), ip, now) });
+      if (!viaApi) {
+        const native = await nativeAuthRoute(env, request, url.pathname, ip, now);
+        if (native) return native;
+      }
       if (request.method === 'POST' && url.pathname === '/v1/push/release') return Response.json({ data: await releasePushToken(env, await readJson(request)) });
       const call = /^\/v1\/call\/([A-Za-z0-9]{1,64})$/.exec(url.pathname);
       if (request.method === 'POST' && call) {

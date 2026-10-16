@@ -803,6 +803,7 @@ export async function deleteAccount(env: Env, uid: string, data: unknown, now: n
     db.prepare('DELETE FROM push_tokens WHERE uid = ?').bind(uid),
     db.prepare('DELETE FROM settlement_requests WHERE requester_uid = ? OR recipient_uid = ?').bind(uid, uid),
     db.prepare('DELETE FROM web_sessions WHERE uid = ?').bind(uid),
+    db.prepare('DELETE FROM native_sessions WHERE uid = ?').bind(uid),
     db.prepare('DELETE FROM web_identities WHERE uid = ?').bind(uid),
     db.prepare('DELETE FROM link_codes WHERE uid = ?').bind(uid),
     db.prepare('DELETE FROM recovery_codes WHERE uid = ?').bind(uid),

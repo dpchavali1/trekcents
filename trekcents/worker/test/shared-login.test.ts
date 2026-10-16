@@ -1,0 +1,166 @@
+// Identity isolation 2.1–2.2: one email address signs in to one account on the web and on phones. Phones signed in this
+// way hold a native session (rotating refresh secret) instead of a device secret.
+import { env, SELF } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import { outbox } from '../src/webauth/email';
+import { cleanupExpiredAuth } from '../src/cleanup';
+
+const ORIGIN = 'https://app.test';
+let n = 0;
+const next = () => ++n;
+const ipOf = () => `100.${(n >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`;
+const body = async (r: Response) => {
+  const j = (await r.json()) as any;
+  return { status: r.status, data: j.data, code: j.error?.details?.code as string | undefined };
+};
+const nativePost = (path: string, b: unknown, ip: string, token?: string) => SELF.fetch(`https://api.test${path}`, {
+  method: 'POST', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  body: JSON.stringify(b),
+});
+const lastCode = (email: string) => outbox.filter((m) => m.to === email).at(-1)!.code;
+
+interface Phone { uid: string; sessionId: string; refreshToken: string; accessToken: string; ip: string }
+async function phoneSignIn(email: string): Promise<Phone> {
+  next(); const ip = ipOf();
+  expect((await body(await nativePost('/v1/auth/email/start', { email }, ip))).data).toEqual({ sent: true });
+  const r = await body(await nativePost('/v1/auth/email/verify', { email, code: lastCode(email) }, ip));
+  expect(r.status).toBe(200);
+  return { ...r.data, ip };
+}
+async function webSignIn(email: string) {
+  next(); const ip = ipOf();
+  const h = { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' };
+  await SELF.fetch(`${ORIGIN}/api/v1/auth/email/start`, { method: 'POST', headers: h, body: JSON.stringify({ email }) });
+  const res = await SELF.fetch(`${ORIGIN}/api/v1/auth/email/verify`, { method: 'POST', headers: h, body: JSON.stringify({ email, code: lastCode(email) }) });
+  const d = ((await res.json()) as any).data;
+  const cookie = res.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!.split(';')[0];
+  const call = (name: string, b: unknown) => SELF.fetch(`${ORIGIN}/api/v1/call/${name}`, {
+    method: 'POST', headers: { ...h, Cookie: cookie, 'X-TrekCents-CSRF': d.csrfToken, 'X-Expected-Account': d.uid }, body: JSON.stringify(b),
+  });
+  return { uid: d.uid as string, call };
+}
+const me = (p: { accessToken: string }) => SELF.fetch('https://api.test/v1/me', { headers: { Authorization: `Bearer ${p.accessToken}` } });
+const myGroups = async (p: { accessToken: string }) => (await body(await SELF.fetch('https://api.test/v1/me/groups', { headers: { Authorization: `Bearer ${p.accessToken}` } }))).data;
+const refresh = (p: Phone, refreshToken = p.refreshToken) => nativePost('/v1/auth/session/refresh', { sessionId: p.sessionId, refreshToken }, p.ip);
+const group = (id: string) => ({
+  operationId: `op-${next()}`, groupId: id, name: 'Shared login', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-11-01',
+  participants: [{ participantId: 'pA', displayName: 'Asha' }], creatorParticipantId: 'pA',
+});
+
+describe('2.2 one email login on web and phone', () => {
+  it('an address signs in to the same account on the web and on a phone, which sees the web’s groups', async () => {
+    const email = `shared${next()}@example.test`;
+    const web = await webSignIn(email);
+    const g = `g-shared-${n}`;
+    expect((await web.call('v2CreateGroup', group(g))).status).toBe(200);
+    const phone = await phoneSignIn(email);
+    expect(phone.uid).toBe(web.uid);
+    expect((await body(await me(phone))).data).toEqual({ uid: web.uid });
+    expect(JSON.stringify(await myGroups(phone))).toContain(g);
+  });
+
+  it('a second phone gets its own session; the first stays signed in', async () => {
+    const email = `two${next()}@example.test`;
+    const a = await phoneSignIn(email); const b = await phoneSignIn(email);
+    expect(b.uid).toBe(a.uid);
+    expect(b.sessionId).not.toBe(a.sessionId);
+    expect((await me(a)).status).toBe(200);
+    expect((await me(b)).status).toBe(200);
+  });
+
+  it('a wrong code is refused with no session, and the phone surface sets no cookie', async () => {
+    const email = `wrong${next()}@example.test`; const ip = ipOf();
+    await nativePost('/v1/auth/email/start', { email }, ip);
+    const bad = lastCode(email) === '000000' ? '111111' : '000000';
+    const r = await nativePost('/v1/auth/email/verify', { email, code: bad }, ip);
+    expect(r.status).toBe(401);
+    const ok = await nativePost('/v1/auth/email/verify', { email, code: lastCode(email) }, ip);
+    expect(ok.headers.getSetCookie()).toEqual([]);
+  });
+});
+
+describe('2.1 native sessions', () => {
+  it('refresh rotates the secret; the new access token works', async () => {
+    const p = await phoneSignIn(`rot${next()}@example.test`);
+    const r = await body(await refresh(p));
+    expect(r.status).toBe(200);
+    expect(r.data.refreshToken).not.toBe(p.refreshToken);
+    expect(r.data.uid).toBe(p.uid);
+    expect((await me(r.data)).status).toBe(200);
+  });
+
+  it('replaying a rotated refresh secret signs the session out', async () => {
+    const p = await phoneSignIn(`replay${next()}@example.test`);
+    const rotated = (await body(await refresh(p))).data;
+    expect((await refresh(p)).status).toBe(401); // the old secret again: a copy
+    expect((await me(rotated)).status).toBe(401);
+    expect((await refresh(p, rotated.refreshToken)).status).toBe(401);
+  });
+
+  it('an unknown refresh secret is refused without ending the session', async () => {
+    const p = await phoneSignIn(`guess${next()}@example.test`);
+    expect((await refresh(p, 'not-the-secret')).status).toBe(401);
+    expect((await refresh(p)).status).toBe(200);
+  });
+
+  it('sign out ends the session; its token and refresh secret stop working', async () => {
+    const p = await phoneSignIn(`out${next()}@example.test`);
+    expect((await nativePost('/v1/auth/session/logout', {}, p.ip, p.accessToken)).status).toBe(200);
+    expect((await me(p)).status).toBe(401);
+    expect((await refresh(p)).status).toBe(401);
+  });
+
+  it('an idle session expires', async () => {
+    const p = await phoneSignIn(`idle${next()}@example.test`);
+    await env.DB.prepare('UPDATE native_sessions SET idle_expires_at = ? WHERE session_id = ?').bind(Date.now() - 1, p.sessionId).run();
+    expect((await me(p)).status).toBe(401);
+    expect((await refresh(p)).status).toBe(401);
+  });
+
+  it('deleting the account ends its sessions', async () => {
+    const p = await phoneSignIn(`del${next()}@example.test`);
+    const del = await body(await nativePost('/v1/call/v2DeleteAccount', { confirm: true }, p.ip, p.accessToken));
+    expect(del.data?.deleted).toBe(true);
+    expect((await me(p)).status).toBe(401);
+    expect(await env.DB.prepare('SELECT 1 FROM native_sessions WHERE uid = ?').bind(p.uid).first()).toBeNull();
+  });
+
+  it('recovering the account onto another phone ends its signed-in sessions', async () => {
+    const email = `recov${next()}@example.test`;
+    const p = await phoneSignIn(email);
+    next(); const ip = ipOf();
+    const h = { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' };
+    await SELF.fetch(`${ORIGIN}/api/v1/auth/email/start`, { method: 'POST', headers: h, body: JSON.stringify({ email }) });
+    const v = await SELF.fetch(`${ORIGIN}/api/v1/auth/email/verify`, { method: 'POST', headers: h, body: JSON.stringify({ email, code: lastCode(email) }) });
+    const d = ((await v.json()) as any).data;
+    const cookie = v.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!.split(';')[0];
+    const rc = await body(await SELF.fetch(`${ORIGIN}/api/v1/auth/recovery-code`, { method: 'POST', headers: { ...h, Cookie: cookie, 'X-TrekCents-CSRF': d.csrfToken, 'X-Expected-Account': d.uid }, body: '{}' }));
+    const fresh = (await body(await nativePost('/v1/auth/register', {}, ip))).data;
+    const rec = await body(await nativePost('/v1/call/v2RecoverAccount', { code: rc.data.code }, ip, fresh.accessToken));
+    expect(rec.data?.uid).toBe(p.uid);
+    expect((await me(p)).status).toBe(401);
+  });
+
+  it('the refresh secret is stored only as a digest', async () => {
+    const p = await phoneSignIn(`digest${next()}@example.test`);
+    const row = await env.DB.prepare('SELECT refresh_hash FROM native_sessions WHERE session_id = ?').bind(p.sessionId).first<{ refresh_hash: string }>();
+    expect(row!.refresh_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(row!.refresh_hash).not.toBe(p.refreshToken);
+  });
+
+  it('a token naming a session of another account is refused', async () => {
+    const a = await phoneSignIn(`own-a${next()}@example.test`);
+    const b = await phoneSignIn(`own-b${next()}@example.test`);
+    await env.DB.prepare('UPDATE native_sessions SET uid = ? WHERE session_id = ?').bind(b.uid, a.sessionId).run();
+    expect((await me(a)).status).toBe(401);
+  });
+
+  it('cleanup removes expired and long-revoked sessions only', async () => {
+    const live = await phoneSignIn(`keep${next()}@example.test`);
+    const old = await phoneSignIn(`old${next()}@example.test`);
+    await env.DB.prepare('UPDATE native_sessions SET idle_expires_at = ? WHERE session_id = ?').bind(Date.now() - 3 * 86400_000, old.sessionId).run();
+    await cleanupExpiredAuth(env.DB, Date.now());
+    expect(await env.DB.prepare('SELECT 1 FROM native_sessions WHERE session_id = ?').bind(old.sessionId).first()).toBeNull();
+    expect((await me(live)).status).toBe(200);
+  });
+});
