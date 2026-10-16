@@ -136,6 +136,7 @@ async function sendAll(env: Env, sa: ServiceAccount, bearer: string, to: Recipie
 // Sends to every token; tokens FCM says are dead are deleted. An auth rejection drops the cached bearer and retries once. Never throws.
 export async function sendPush(env: Env, to: Recipient[], msg: PushMessage, now: number): Promise<void> {
   const sa = account(env);
+  if (!sa && env.FCM_SERVICE_ACCOUNT && to.length > 0) log('push-config-invalid', {});
   if (!sa || to.length === 0) return;
   try {
     // One reference per recipient account: it opens only for that account.
@@ -144,7 +145,8 @@ export async function sendPush(env: Env, to: Recipient[], msg: PushMessage, now:
     const retry = await sendAll(env, sa, await accessToken(sa, now), to, msg, refs);
     if (retry.length > 0) {
       cached = null;
-      await sendAll(env, sa, await accessToken(sa, now), retry, msg, refs);
+      const still = await sendAll(env, sa, await accessToken(sa, now), retry, msg, refs);
+      if (still.length > 0) log('push-auth-failed', { count: still.length });
     }
   } catch (e) {
     cached = null;
