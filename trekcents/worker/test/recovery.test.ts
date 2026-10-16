@@ -157,18 +157,19 @@ describe('v2RecoverAccount', () => {
     expect((await recover(await phone(), linkCode)).code).toBe('RECOVERY_CODE_INVALID');
   });
 
-  it('merges groups the fresh install already made onto the account (the account\'s own row wins)', async () => {
+  it('refuses a caller that already made a group, keeps both accounts apart, and leaves the code usable', async () => {
     const { w, gid } = await accountWithGroup();
-    const fresh = await phone();
+    const used = await phone();
     const mine = `g${next()}`;
-    expect((await phoneCall(fresh, 'v2CreateGroup', group(mine))).status).toBe(200);
-    const r = await recover(fresh, (await mint(w)).code);
-    expect(r.status).toBe(200);
-    expect((await groupIdsOf(w.uid)).sort()).toEqual([gid, mine].sort());
-    expect(await groupIdsOf(fresh.uid)).toEqual([]);
-    const claimed = await env.DB.prepare('SELECT claimed_by_uid FROM participants WHERE group_id = ? AND participant_id = ?').bind(mine, 'pA').first<{ claimed_by_uid: string }>();
-    expect(claimed?.claimed_by_uid).toBe(w.uid);
-    // The throwaway identity can no longer sign in.
+    expect((await phoneCall(used, 'v2CreateGroup', group(mine))).status).toBe(200);
+    const { code } = await mint(w);
+    expect((await recover(used, code)).code).toBe('IDENTITY_IN_USE');
+    expect(await groupIdsOf(w.uid)).toEqual([gid]);
+    expect(await groupIdsOf(used.uid)).toEqual([mine]);
+    expect(await refresh(used.uid, used.secret)).toBe(200);
+    // The same code works from a fresh install, which can no longer sign in as itself afterwards.
+    const fresh = await phone();
+    expect((await recover(fresh, code)).status).toBe(200);
     expect(await refresh(fresh.uid, fresh.secret)).toBe(401);
   });
 

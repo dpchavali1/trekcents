@@ -153,8 +153,8 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
   };
 
   // Account recovery: sign in as the account behind a recovery code. A phone with no identity gets a throwaway one first
-  // (the call needs a caller); the server merges anything that identity already holds, retires it, and hands back the
-  // account's uid with a new device secret, which replaces the stored identity.
+  // (the call needs a caller); the server refuses (IDENTITY_IN_USE) if that identity holds any group or history, otherwise
+  // retires it and hands back the account's uid with a new device secret, which replaces the stored identity.
   async function recover(code: string): Promise<string> {
     const g = generation;
     current(g);

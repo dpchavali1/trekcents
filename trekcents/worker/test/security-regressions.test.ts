@@ -73,7 +73,6 @@ const auto = (id: string, date: string, more: object = {}) => exp(id, { splitMod
 const later = (days: number) => { let d = todayIn(TZ); for (let i = 0; i < days; i++) d = nextDay(d); return d; };
 const participantRev = async (g: string, pid: string) => (await one('SELECT revision FROM participants WHERE group_id = ? AND participant_id = ?', g, pid)).revision;
 
-import { createRecoveryCode } from '../src/webauth/recovery';
 import { cancelRequest, finalizeIfReady, revokeAccess } from '../src/membership';
 import { setLink, resolveClaim } from '../src/groups';
 import { raceBeforeWrite } from './race';
@@ -160,39 +159,6 @@ describe('S08: creator grace ends once someone has settled against the entry', (
     const { alice, g } = await owing();
     await call(alice, 'v2SetApprovalRequired', { groupId: g, enabled: true });
     expect((await call(alice, 'v2DeleteExpense', { groupId: g, operationId: op(), expenseId: 'e1', expectedRevision: 1 })).status).toBe(200);
-  });
-});
-
-describe('S03: account merges cannot abandon debt or the last owner', () => {
-  it('recovery into an identity in the same group is refused while the discarded claim owes money', async () => {
-    const { alice, bob, g } = await owing();
-    const target = await user();
-    const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
-    await call(target, 'v2RedeemInvite', { token: inv.data.token });
-    await call(alice, 'v2SetLink', { groupId: g, operationId: op(), targetUid: target.uid, participantId: 'pD' });
-    await call(target, 'v2LinkSelf', { groupId: g, operationId: op(), participantId: 'pD' }); // accepts the owner's proposal
-    const code = await createRecoveryCode(env, target.uid, Date.now());
-    const rec = await call(bob, 'v2RecoverAccount', { code: code.code });
-    expect(rec.status).toBe(412);
-    expect(rec.code).toBe('BALANCE_NOT_ZERO');
-    expect(rec.details.balanceMinor).toBe(-10000);
-    expect(rec.details.currencyCode).toBe((await one('SELECT currency_code FROM groups WHERE group_id = ?', g)).currency_code);
-    expect(rec.details.currencyCode).toMatch(/^[A-Z]{3}$/);
-    expect((await one("SELECT claimed_by_uid FROM participants WHERE group_id = ? AND participant_id = 'pB'", g)).claimed_by_uid).toBe(bob.uid);
-    expect((await one('SELECT COUNT(*) AS n FROM access WHERE group_id = ? AND uid = ? AND revoked_at IS NULL', g, bob.uid)).n).toBe(1);
-    // The recovery code was not spent by the refused attempt.
-    expect((await one('SELECT COUNT(*) AS n FROM recovery_codes WHERE uid = ?', target.uid)).n).toBe(1);
-  });
-
-  it('at a zero balance the merge goes through, and an owner folded into a non-owner leaves the group owned', async () => {
-    const { alice, g } = await trip();
-    const other = await user();
-    const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
-    await call(other, 'v2RedeemInvite', { token: inv.data.token });
-    const code = await createRecoveryCode(env, other.uid, Date.now());
-    expect((await call(alice, 'v2RecoverAccount', { code: code.code })).status).toBe(200);
-    expect((await one("SELECT COUNT(*) AS n FROM access WHERE group_id = ? AND role = 'owner' AND revoked_at IS NULL", g)).n).toBe(1);
-    expect((await one('SELECT role FROM access WHERE group_id = ? AND uid = ?', g, other.uid)).role).toBe('owner');
   });
 });
 
@@ -341,15 +307,5 @@ describe('review follow-ups', () => {
     expect(restored.code).toBe('APPROVAL_REQUIRED');
     expect(restored.details.requestId).not.toBe(upd.data.requestId);
     expect((await one('SELECT kind FROM change_requests WHERE request_id = ?', restored.details.requestId)).kind).toBe('EXPENSE_RESTORE');
-  });
-
-  it('a merge that promotes the kept identity to owner leaves an audit row', async () => {
-    const { alice, g } = await trip();
-    const other = await user();
-    const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
-    await call(other, 'v2RedeemInvite', { token: inv.data.token });
-    const code = await createRecoveryCode(env, other.uid, Date.now());
-    expect((await call(alice, 'v2RecoverAccount', { code: code.code })).status).toBe(200);
-    expect((await one("SELECT COUNT(*) AS n FROM audit WHERE group_id = ? AND type = 'OWNER_TRANSFERRED' AND subject_id = ?", g, other.uid)).n).toBe(1);
   });
 });

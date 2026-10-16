@@ -124,29 +124,18 @@ describe('new request kinds', () => {
   });
 });
 
-describe('link blocked by a balance', () => {
-  it('tells the user to settle first, with the amount, and keeps the form', async () => {
+describe('link refused because the web account already has groups', () => {
+  it('says accounts are never combined, and the code was not used', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/v1/auth/session') return ok({ uid: 'w', email: 'a@b.co', csrfToken: 'tok' });
-      if (url === '/api/v1/auth/link') return json(412, { error: { details: { code: 'BALANCE_NOT_ZERO', balanceMinor: -123450 } } });
+      if (url === '/api/v1/auth/link') return json(412, { error: { details: { code: 'IDENTITY_IN_USE' } } });
       return json(404, {});
     }));
     render(<SessionProvider><RouterProvider router={createTestRouter('/link')} /></SessionProvider>);
     await userEvent.type(await screen.findByLabelText('8-digit code from your phone'), '12345678');
     await userEvent.click(screen.getByRole('button', { name: 'Link my phone' }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/Settle the balance \(1,234\.50\) in the shared group first/);
+    expect(alert).toHaveTextContent(/already has its own groups, so it can't be linked to a phone/);
     expect(alert).toHaveTextContent(/code was not used/);
-  });
-  it('formats the amount in the group currency when the server names it', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url === '/api/v1/auth/session') return ok({ uid: 'w', email: 'a@b.co', csrfToken: 'tok' });
-      if (url === '/api/v1/auth/link') return json(412, { error: { details: { code: 'BALANCE_NOT_ZERO', balanceMinor: -123450, currencyCode: 'INR' } } });
-      return json(404, {});
-    }));
-    render(<SessionProvider><RouterProvider router={createTestRouter('/link')} /></SessionProvider>);
-    await userEvent.type(await screen.findByLabelText('8-digit code from your phone'), '12345678');
-    await userEvent.click(screen.getByRole('button', { name: 'Link my phone' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Settle the balance \(₹1,234\.50\) in the shared group first/);
   });
 });

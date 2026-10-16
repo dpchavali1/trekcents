@@ -5,7 +5,7 @@ import { jwtSecrets } from '../env';
 import { commandError } from '../errors';
 import { signToken } from '../jwt';
 import { rateLimit } from '../ratelimit';
-import { mergeIdentityStatements, retryMerge } from './merge';
+import { hasHistory, identityInUse, retryRedeem } from './fresh';
 
 const CODE_TTL_MS = 5 * 60_000;
 const invalidCode = () => commandError('not-found', 'RECOVERY_CODE_INVALID', 'That code is not valid. Make a new one on the web.');
@@ -24,11 +24,15 @@ export async function createRecoveryCode(env: Env, uid: string, now: number) {
   });
 }
 
+const callerInUse = identityInUse('This phone is signed in to an account that already has trips. Reset this phone in Settings first, then use the same code again.');
+// The caller must be a throwaway: no group history (fresh.ts) and no web login of its own.
+const callerUsed = (p: string) => `(${hasHistory(p)} OR EXISTS (SELECT 1 FROM web_identities WHERE uid = ${p}))`;
+
 /**
  * Phone command v2RecoverAccount: the fresh install (caller, an anonymous uid) takes over the account's uid. In one batch the
- * code is consumed, the account gets a new device secret (the old phone's stops working), and whatever the throwaway uid
- * already held is merged onto the account (the account's own row wins when both belong to a group). The phone stores the
- * returned identity and signs in as the account from then on.
+ * code is consumed, the account gets a new device secret (the old phone's stops working) and the throwaway uid is retired.
+ * Nothing is merged: a caller holding any membership, claim, vote or history is refused (IDENTITY_IN_USE) and the code stays
+ * usable. The phone stores the returned identity and signs in as the account from then on.
  */
 export async function recoverAccount(env: Env, callerUid: string, data: unknown, now: number, ip = '') {
   const db = env.DB;
@@ -39,20 +43,23 @@ export async function recoverAccount(env: Env, callerUid: string, data: unknown,
   const codeHash = await sha256Hex(code);
   const deviceSecret = randomToken(32);
   const secretHash = await sha256Hex(deviceSecret);
-  const uid = await retryMerge(async () => {
+  const uid = await retryRedeem(async () => {
     const row = await db.prepare('SELECT uid, expires_at, used_at FROM recovery_codes WHERE code_hash = ?').bind(codeHash).first<{ uid: string; expires_at: number; used_at: number }>();
     if (!row || row.used_at !== 0 || row.expires_at <= now) throw invalidCode();
     const uid = row.uid;
     if (uid === callerUid) throw invalidCode();
-    // A plain UPDATE succeeds with zero rows if the code was replaced after our lookup; this row-level guard aborts the batch instead.
+    const used = await db.prepare(`SELECT ${callerUsed('?1')} AS used`).bind(callerUid).first<{ used: number }>();
+    if (used?.used) throw callerInUse();
+    // A plain UPDATE succeeds with zero rows if the code was replaced after our lookup, and the caller could join a group
+    // after the check above; this row-level guard aborts the batch in either case.
     const markUsed = db.prepare(`INSERT INTO recovery_codes (code_hash, uid, created_at, expires_at, used_at)
       SELECT ?1, ?2, 0, 0, CASE WHEN EXISTS (
         SELECT 1 FROM recovery_codes WHERE code_hash = ?1 AND uid = ?2 AND used_at = 0 AND expires_at > ?3
-      ) THEN ?3 ELSE NULL END
-      ON CONFLICT (code_hash) DO UPDATE SET used_at = excluded.used_at`).bind(codeHash, uid, now);
+      ) AND NOT ${callerUsed('?4')} THEN ?3 ELSE NULL END
+      ON CONFLICT (code_hash) DO UPDATE SET used_at = excluded.used_at`).bind(codeHash, uid, now, callerUid);
     await db.batch([
       markUsed,
-      ...await mergeIdentityStatements(db, callerUid, uid, now),
+      // The push token is this phone's; it follows the phone to the account it now signs in as.
       db.prepare('DELETE FROM push_tokens WHERE uid = ?').bind(uid),
       db.prepare('UPDATE push_tokens SET uid = ? WHERE uid = ?').bind(uid, callerUid),
       // Advancing auth_gen revokes every bearer token the old phone still holds; the new phone signs in with the new generation.

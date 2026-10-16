@@ -1,0 +1,32 @@
+import { commandError } from '../errors';
+
+// Recovery and web linking retire one uid in favour of another. They never move memberships, claims or votes (identity
+// design I6): the retired uid must be a throwaway with nothing attached. This SQL condition is true when the uid bound to
+// `p` (e.g. '?4') carries anything that ties it to a person: a membership (current or past), a participant it holds or once
+// held, a group it created, a request, vote, settlement request, operation or audit entry.
+export const hasHistory = (p: string) => `(EXISTS (SELECT 1 FROM access WHERE uid = ${p})
+  OR EXISTS (SELECT 1 FROM participants WHERE claimed_by_uid = ${p} OR last_claimed_by_uid = ${p})
+  OR EXISTS (SELECT 1 FROM groups WHERE created_by = ${p})
+  OR EXISTS (SELECT 1 FROM change_requests WHERE requested_by = ${p})
+  OR EXISTS (SELECT 1 FROM change_request_votes WHERE uid = ${p})
+  OR EXISTS (SELECT 1 FROM settlement_requests WHERE requester_uid = ${p} OR recipient_uid = ${p})
+  OR EXISTS (SELECT 1 FROM operations WHERE uid = ${p})
+  OR EXISTS (SELECT 1 FROM audit WHERE actor_uid = ${p}))`;
+
+export function isConstraintError(e: unknown): boolean {
+  return e instanceof Error && /constraint|SQLITE_/i.test(e.message);
+}
+
+/** The redeem races other writers through its guards; retry the whole read-then-write a few times before giving up. */
+export async function retryRedeem<T>(attempt: () => Promise<T>, onExhausted: () => Error): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await attempt();
+    } catch (e) {
+      if (!isConstraintError(e) || 'code' in (e as object)) throw e;
+      if (i >= 3) throw onExhausted();
+    }
+  }
+}
+
+export const identityInUse = (message: string) => () => commandError('failed-precondition', 'IDENTITY_IN_USE', message);

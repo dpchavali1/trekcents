@@ -85,23 +85,23 @@ describe('POST /api/v1/auth/link', () => {
     expect(s.uid).toBe(p.uid);
   });
 
-  it('keeps groups the web-only uid already had (merge)', async () => {
+  it('refuses a web uid that already has a group of its own, and leaves the code usable (never merges)', async () => {
     const p = await phone(); const w = await webUser(); const webGid = `weblink-${next()}`;
     // The web uid creates a group through its own session before linking.
     const created = await webApi(w, 'POST', '/api/v1/call/v2CreateGroup', group(webGid));
     expect(created.status).toBe(200);
-    expect((await link(w, await mintCode(p))).status).toBe(200);
-    expect(await groupsOf(w)).toContain(webGid);
+    const code = await mintCode(p);
+    expect((await link(w, code)).code).toBe('IDENTITY_IN_USE');
+    expect(JSON.parse(await groupsOf(w)).map((x: any) => x.groupId)).toEqual([webGid]);
+    expect((await link(await webUser(), code)).status).toBe(200);
   });
 
-  it('copes with a group both identities already belong to', async () => {
+  it('refuses a web uid that joined one of the phone\'s groups', async () => {
     const p = await phone(); const w = await webUser(); const gid = `both-${next()}`;
     expect((await phoneCall(p, 'v2CreateGroup', group(gid))).status).toBe(200);
-    const inv = (await phoneCall(p, 'v2CreateInvite', { operationId: `op-${next()}`, groupId: gid, role: 'member', maxUses: 1, expiresInHours: 1 })).data;
-    const token = inv?.token ?? inv?.inviteToken;
-    if (token) await webApi(w, 'POST', '/api/v1/call/v2RedeemInvite', { operationId: `op-${next()}`, token, participantId: 'pB' });
-    expect((await link(w, await mintCode(p))).status).toBe(200);
-    expect(await groupsOf(w)).toContain(gid);
+    const inv = (await phoneCall(p, 'v2CreateInvite', { groupId: gid, role: 'editor' })).data;
+    expect((await webApi(w, 'POST', '/api/v1/call/v2RedeemInvite', { token: inv.token })).status).toBe(200);
+    expect((await link(w, await mintCode(p))).code).toBe('IDENTITY_IN_USE');
   });
 
   it('accepts a code only once', async () => {

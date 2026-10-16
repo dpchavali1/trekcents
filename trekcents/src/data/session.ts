@@ -135,5 +135,7 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return "You're the only owner of a group. Hand it to someone else first, or confirm it can go on with no owner.";
     case 'GROUP_OWNERLESS':
       return "This group has no owner, and nobody can take it over.";
+    case 'IDENTITY_IN_USE':
+      return "This account already has its own trips, so it can't be combined with another. Nothing was changed.";
   }
 }

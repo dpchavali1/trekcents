@@ -1,5 +1,8 @@
 // Identity isolation phase 1 (docs/IDENTITY_ISOLATION_DESIGN.md, "Phase 1 checklist"): each describe proves one item.
 import { env, SELF } from 'cloudflare:test';
+import { createRecoveryCode, recoverAccount } from '../src/webauth/recovery';
+import { createWebLinkCode, redeemWebLink } from '../src/webauth/link';
+import { raceBeforeWrite } from './race';
 import { describe, expect, it } from 'vitest';
 
 let n = Math.floor(Math.random() * 1e7);
@@ -423,5 +426,92 @@ describe('6. no automatic owner promotion; the last owner hands over or confirms
     await call(solo, 'v2CreateGroup', { operationId: op(), groupId: g, name: 'Solo', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-01-01',
       participants: [{ participantId: 'pA', displayName: 'Asha' }], creatorParticipantId: 'pA' });
     expect((await del(solo)).data.deleted).toBe(true);
+  });
+});
+
+describe('7. recovery and web linking never merge an identity that has memberships or history', () => {
+  const devGen = async (uid: string) => (await one('SELECT auth_gen g FROM devices WHERE uid = ?', uid))?.g;
+  const recoveryUsed = async (uid: string) => (await one('SELECT used_at u FROM recovery_codes WHERE uid = ?', uid)).u;
+  const groupsOf = async (uid: string) => (await env.DB.prepare('SELECT group_id FROM access WHERE uid = ?').bind(uid).all<{ group_id: string }>()).results.map((r) => r.group_id);
+
+  it('recovery on a phone holding another person\'s identity is refused and changes nothing', async () => {
+    const { g, bob } = await trip();
+    const account = await user();
+    const genBefore = await devGen(account.uid);
+    const code = await createRecoveryCode(env, account.uid, Date.now());
+    await expect(recoverAccount(env, bob.uid, { code: code.code }, Date.now(), bob.ip)).rejects.toMatchObject({ code: 'IDENTITY_IN_USE' });
+    expect(await claimedBy(g, 'pB')).toBe(bob.uid);
+    expect(await groupsOf(bob.uid)).toEqual([g]);
+    expect(await groupsOf(account.uid)).toEqual([]);
+    expect(await devGen(account.uid)).toBe(genBefore);
+    expect(await devGen(bob.uid)).toBeDefined();
+    expect(await recoveryUsed(account.uid)).toBe(0);
+  });
+
+  it('a caller who left every group still carries history and is refused', async () => {
+    const { g, bob } = await trip();
+    expect((await call(bob, 'v2LeaveGroup', { operationId: op(), groupId: g })).status).toBe(200);
+    const account = await user();
+    const code = await createRecoveryCode(env, account.uid, Date.now());
+    await expect(recoverAccount(env, bob.uid, { code: code.code }, Date.now(), bob.ip)).rejects.toMatchObject({ code: 'IDENTITY_IN_USE' });
+  });
+
+  it('a caller with its own web login is refused', async () => {
+    const caller = await user(); const account = await user();
+    await env.DB.prepare("INSERT INTO web_identities (identity_id, provider, provider_subject, uid, created_at, last_login_at) VALUES (?1, 'google', ?1, ?2, 1, 1)").bind(`sub-${next()}`, caller.uid).run();
+    const code = await createRecoveryCode(env, account.uid, Date.now());
+    await expect(recoverAccount(env, caller.uid, { code: code.code }, Date.now(), caller.ip)).rejects.toMatchObject({ code: 'IDENTITY_IN_USE' });
+  });
+
+  it('a caller that joins a group after the check aborts the batch and is refused', async () => {
+    const { alice, g } = await trip();
+    const caller = await user(); const account = await user();
+    const code = await createRecoveryCode(env, account.uid, Date.now());
+    const racing = raceBeforeWrite(env, () => join(alice, g, caller));
+    await expect(recoverAccount(racing, caller.uid, { code: code.code }, Date.now(), caller.ip)).rejects.toMatchObject({ code: 'IDENTITY_IN_USE' });
+    expect(await groupsOf(caller.uid)).toEqual([g]);
+    expect(await groupsOf(account.uid)).toEqual([]);
+    expect(await recoveryUsed(account.uid)).toBe(0);
+  });
+
+  it('a fresh caller recovers the account; only credentials change', async () => {
+    const { g, bob } = await trip();
+    const caller = await user();
+    const genBefore = await devGen(bob.uid);
+    const code = await createRecoveryCode(env, bob.uid, Date.now());
+    const r = await recoverAccount(env, caller.uid, { code: code.code }, Date.now(), caller.ip);
+    expect(r.uid).toBe(bob.uid);
+    expect(await devGen(bob.uid)).toBe(genBefore + 1);
+    expect(await devGen(caller.uid)).toBeUndefined();
+    expect(await claimedBy(g, 'pB')).toBe(bob.uid);
+    expect(await groupsOf(bob.uid)).toEqual([g]);
+  });
+
+  it('a web uid with its own groups cannot take over a phone\'s account', async () => {
+    const { g, bob } = await trip();
+    const phone = await user();
+    const code = await createWebLinkCode(env, phone.uid, {}, Date.now());
+    // bob stands in for a web-first account: it has a group and a claim.
+    await expect(redeemWebLink(env, bob.uid, { code: code.code }, bob.ip, Date.now())).rejects.toMatchObject({ code: 'IDENTITY_IN_USE' });
+    expect(await groupsOf(bob.uid)).toEqual([g]);
+    expect(await groupsOf(phone.uid)).toEqual([]);
+    expect((await one('SELECT used_at u FROM link_codes WHERE uid = ?', phone.uid)).u).toBe(0);
+  });
+
+  it('a web uid that is itself a phone\'s account is refused', async () => {
+    const phone = await user(); const other = await user();
+    const code = await createWebLinkCode(env, phone.uid, {}, Date.now());
+    await expect(redeemWebLink(env, other.uid, { code: code.code }, other.ip, Date.now())).rejects.toMatchObject({ code: 'IDENTITY_IN_USE' });
+  });
+
+  it('a fresh web login links to the phone\'s account without touching memberships', async () => {
+    const { g, bob } = await trip();
+    const webUid = `web-${next()}`;
+    await env.DB.prepare("INSERT INTO web_identities (identity_id, provider, provider_subject, uid, created_at, last_login_at) VALUES (?1, 'google', ?1, ?2, 1, 1)").bind(`sub-${next()}`, webUid).run();
+    const code = await createWebLinkCode(env, bob.uid, {}, Date.now());
+    expect(await redeemWebLink(env, webUid, { code: code.code }, bob.ip, Date.now())).toEqual({ uid: bob.uid });
+    expect(await one('SELECT 1 x FROM web_identities WHERE uid = ?', bob.uid)).not.toBeNull();
+    expect(await groupsOf(bob.uid)).toEqual([g]);
+    expect(await claimedBy(g, 'pB')).toBe(bob.uid);
   });
 });

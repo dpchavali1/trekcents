@@ -72,16 +72,13 @@ const auto = (id: string, date: string, more: object = {}) => exp(id, { splitMod
 const later = (days: number) => { let d = todayIn(TZ); for (let i = 0; i < days; i++) d = nextDay(d); return d; };
 const participantRev = async (g: string, pid: string) => (await one('SELECT revision FROM participants WHERE group_id = ? AND participant_id = ?', g, pid)).revision;
 
-import { createRecoveryCode, recoverAccount } from '../src/webauth/recovery';
 import { cancelRequest, finalizeIfReady, revokeAccess } from '../src/membership';
 import { setLink, resolveClaim } from '../src/groups';
-import { raceBeforeWrite } from './race';
 
 const claimedPayment = (amountMinor = 10000, more: object = {}) =>
   ({ expenseId: 'claimed-payment', ...repaymentFields({ from: 'pB', to: 'pA', amountMinor, currencyCode: 'INR', date: todayIn(TZ), note: 'Claimed paid', now: Date.now() }), ...more });
 
 
-import { createExpense } from '../src/expenses';
 
 describe('2026-10-13 review regressions', () => {
   it('R01: a confirmed payment cannot become an ordinary expense without the receiver', async () => {
@@ -126,42 +123,6 @@ describe('2026-10-13 review regressions', () => {
     expect(row.convertedGroupAmountMinor).toBe(60000);
     expect((await one('SELECT status FROM change_requests WHERE request_id=?', req.data.requestId)).status).toBe('stale');
   });
-  it('R03: a ledger write between merge balance validation and the final batch cannot abandon debt', async () => {
-    const {alice, bob, g} = await trip();
-    const other = await user();
-    const invite = await call(alice, 'v2CreateInvite', {groupId:g, role:'editor'});
-    await call(other, 'v2RedeemInvite', {token:invite.data.token});
-    let fired = false;
-    const racingDb = new Proxy(env.DB, {get(target, key) {
-      if (key !== 'prepare') { const v = Reflect.get(target, key); return typeof v === 'function' ? v.bind(target) : v; }
-      return (sql: string) => {
-        const stmt = target.prepare(sql);
-        if (!sql.startsWith('SELECT next_seq FROM groups')) return stmt;
-        return new Proxy(stmt, {get(s, k) {
-          if (k === 'bind') return (...args: unknown[]) => {
-            const bound = s.bind(...args);
-            return new Proxy(bound, {get(b, method) {
-              if (method === 'first') return async (...a: unknown[]) => {
-                const out = await (b.first as any)(...a);
-                if (!fired) { fired = true; await createExpense(env, alice.uid, {groupId:g, operationId:op(), expense:exp('race-expense')}, Date.now()); }
-                return out;
-              };
-              const v = Reflect.get(b, method); return typeof v === 'function' ? v.bind(b) : v;
-            }});
-          };
-          const v = Reflect.get(s, k); return typeof v === 'function' ? v.bind(s) : v;
-        }});
-      };
-    }});
-    const code = await createRecoveryCode(env, other.uid, Date.now());
-    // The write lands right after the group's sequence is first read; the merge must not commit on its stale zero-balance view.
-    let outcome: unknown; try { outcome = await recoverAccount({...env, DB:racingDb}, bob.uid, {code:code.code}, Date.now(), bob.ip); } catch (e) { outcome = e; }
-    expect(fired).toBe(true);
-    expect((await totals(g)).pB[1]).toBe(-10000);
-    expect((await one('SELECT claimed_by_uid FROM participants WHERE group_id=? AND participant_id=?',g,'pB')).claimed_by_uid).toBe(bob.uid);
-    expect(await one('SELECT * FROM access WHERE group_id=? AND uid=?',g,bob.uid)).not.toBeNull();
-    expect((outcome as any)?.uid).not.toBe(other.uid);
-  });
   it('R06: automatically filed payment requests name the parties and carry a review snapshot', async () => {
     const {alice, bob, g} = await owing();
     const pending = await call(bob, 'v2CreateExpense', {groupId:g, operationId:op(), expense:claimedPayment()});
@@ -187,18 +148,6 @@ describe('2026-10-13 review regressions', () => {
 });
 
 import { getChanges } from '../src/feed';
-
-it('R03: a write after a zero-balance merge check aborts the guarded batch and preserves the recovery code', async () => {
-  const { alice, bob, g } = await trip(); const other = await user();
-  const invite = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
-  await call(other, 'v2RedeemInvite', { token: invite.data.token });
-  const code = await createRecoveryCode(env, other.uid, Date.now());
-  const racing = raceBeforeWrite(env, () => createExpense(env, alice.uid,
-    { groupId: g, operationId: op(), expense: exp('late-debt') }, Date.now()));
-  await expect(recoverAccount(racing, bob.uid, { code: code.code }, Date.now(), bob.ip)).rejects.toMatchObject({ code: 'BALANCE_NOT_ZERO' });
-  expect((await one('SELECT claimed_by_uid FROM participants WHERE group_id=? AND participant_id=?', g, 'pB')).claimed_by_uid).toBe(bob.uid);
-  expect((await one('SELECT used_at FROM recovery_codes WHERE uid=?', other.uid)).used_at).toBe(0);
-});
 
 it('R04: approved expense and participant outcomes identify the original operation and exact resulting revision', async () => {
   const { alice, bob, carol, dora, g } = await owing(true);

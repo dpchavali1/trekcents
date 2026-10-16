@@ -14,7 +14,6 @@ import { sweepReceiptFiles } from '../../data/receipts';
 import { useAppLock } from '../../security/AppLockGate';
 import { useAppData, useLive } from '../app/AppData';
 import { plural } from '../format';
-import { formatMoney } from '../../i18n/money';
 import { FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice } from '../../theme';
 import { HelpList } from './HelpList';
 import { nativePush } from '../../data/pushNative';
@@ -26,20 +25,11 @@ const PRIVACY_URL = 'https://monisplit.com/privacy';
 
 type Section ='home' | 'account' | 'appearance' | 'expense' | 'notifications' | 'security' | 'data' | 'help';
 
-// Recovery and web linking merge this phone's identity into the account; a debt in a shared group blocks that, and the
-// code is not used up, so the same code works once the balance is settled.
+// Recovery never merges: if this phone's current account already has trips the server refuses, and the code is not used
+// up, so the same code works after resetting the phone.
 function recoverErrorText(e: unknown): string {
-  const d = (e as { details?: { code?: unknown; balanceMinor?: unknown; currencyCode?: unknown } } | null)?.details;
-  const code = d?.code;
-  if (code === 'BALANCE_NOT_ZERO') {
-    if (typeof d?.balanceMinor === 'number' && d.balanceMinor !== 0 && typeof d.currencyCode === 'string') {
-      const amount = formatMoney(Math.abs(d.balanceMinor), d.currencyCode);
-      return d.balanceMinor < 0
-        ? tr("You still owe {0} in a shared trip. Settle that balance first, then use the same code again.", [amount])
-        : tr("You are still owed {0} in a shared trip. Settle that balance first, then use the same code again.", [amount]);
-    }
-    return tr("A balance in a shared trip isn't settled yet. Settle it first, then use the same code again.");
-  }
+  const code = (e as { details?: { code?: unknown } } | null)?.details?.code;
+  if (code === 'IDENTITY_IN_USE') return tr("This phone's current account already has trips, so it can't switch accounts. Use \"Reset MoniSplit on this phone\" first, then enter the same code again.");
   return code === 'RECOVERY_CODE_INVALID' || code === 'RATE_LIMITED' ? errorMessage(cloudErrorMessage(code)) : tr("Couldn't recover. Check your connection and try again.");
 }
 
@@ -106,10 +96,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     if (!call) return;
     setBusy(true); setWebCode(null); setWebCodeError(null);
     try { setWebCode((await requestWebLinkCode(call)).code); }
-    catch (e) {
-      const blocked = (e as { details?: { code?: unknown } } | null)?.details?.code === 'BALANCE_NOT_ZERO';
-      setWebCodeError(blocked ? recoverErrorText(e) : tr("Couldn't get a code. Check your connection and try again."));
-    }
+    catch { setWebCodeError(tr("Couldn't get a code. Check your connection and try again.")); }
     finally { setBusy(false); }
   }
 
