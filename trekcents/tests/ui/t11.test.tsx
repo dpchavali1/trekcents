@@ -46,11 +46,11 @@ test('AT027 UTF8 BOM, RFC4180, exact amounts, ISO dates and partial metadata wit
   const csv = exportCsv(await snapshot(h));
   expect(csv.charCodeAt(0)).toBe(0xfeff);
   const rows = parseCsv(csv);
-  expect(rows[0][1]).toMatch(/^PARTIAL/); expect(rows[3]).toEqual(CSV_HEADERS);
-  expect(rows[4][4]).toBe('\'=SUM(1,2)\nతెలుగు "हिन्दी"');
-  expect(rows[4][10]).toBe('1234.56'); expect(rows[4][12]).toBe('1234.56');
-  expect(rows[4][3]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  expect(rows[4][14]).toBe('WAITING'); expect(rows[4][15]).toBe(new Date(h.app.deps.now()).toISOString());
+  expect(rows[0][1]).toMatch(/^PARTIAL/); expect(rows[5]).toEqual(CSV_HEADERS);
+  expect(rows[6][4]).toBe('\'=SUM(1,2)\nతెలుగు "हिन्दी"');
+  expect(rows[6][10]).toBe('1234.56'); expect(rows[6][12]).toBe('1234.56');
+  expect(rows[6][3]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(rows[6][14]).toBe('WAITING'); expect(rows[6][15]).toBe(new Date(h.app.deps.now()).toISOString());
   expect(await h.app.repo.listOperations('u1')).toEqual(before); h.db.kill();
 });
 

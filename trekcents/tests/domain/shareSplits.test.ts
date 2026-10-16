@@ -143,7 +143,7 @@ describe('CSV export', () => {
     const e = { ...split('PERCENT', 1000, [{ participantId: 'a', value: '30' }, { participantId: 'b', value: '70' }]),
       groupId: 'g', description: 'Hotel', categoryId: 'stay', originalCurrencyCode: 'INR', rateToGroupCurrency: '1', originalAmountMinor: 1000 };
     const csv = exportCsv({
-      detail: { group: { name: 'Goa', groupCurrencyCode: 'INR', accountingStartDate: START } as never, participants: people as never },
+      detail: { groupId: 'g', group: { name: 'Goa', groupCurrencyCode: 'INR', accountingStartDate: START } as never, participants: people as never },
       expenses: [{ expense: e, deleted: false, status: 'SYNCED', receipt: null }], categories: new Map(), operations: [], asOf: 0, sample: false,
     });
     expect(csv).toContain('"PERCENT","[""A: 3.00"",""B: 7.00""]"');

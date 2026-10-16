@@ -413,7 +413,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
           </label>
         </div>
         {viewing && <PhotoViewer key={viewing.receiptId} groupId={groupId} expense={viewing} onClose={() => setViewing(null)} />}
-        <ExportPanel snap={snap} refresh={sync} />
+        <ExportPanel groupId={groupId} snap={snap} refresh={sync} />
         {canWrite && isEnabled('splitwiseImport') && isEnabled('advancedSplits') ? (
           <SplitwiseImportPanel
             groupId={groupId}

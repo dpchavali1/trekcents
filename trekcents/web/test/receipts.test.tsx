@@ -57,10 +57,11 @@ describe('CSV export', () => {
     expect(canExport(snap('PARTIAL', []))).toBe(false);
     expect(canExport(snap('OFFLINE_STALE', []))).toBe(false);
     expect(canExport(snap('COMPLETE', []))).toBe(true);
-    expect(buildCsv(snap('COMPLETE', [exp('e1', 'x')]), 0)).toContain('"COMPLETE"');
+    expect(buildCsv('g1', snap('COMPLETE', [exp('e1', 'x')]), 0)).toContain('"COMPLETE"');
+    expect(buildCsv('g1', snap('COMPLETE', [exp('e1', 'x')]), 0)).toContain('"Group ID","g1"');
   });
   it('keeps Hindi/Telugu text and neutralizes formulas', () => {
-    const csv = buildCsv(snap('COMPLETE', [exp('e1', '=HYPERLINK("http://x")'), exp('e2', '  +1+1'), exp('e3', 'चाय'), exp('e4', 'రవి', { receiptId: 'r1' })]), 0);
+    const csv = buildCsv('g1', snap('COMPLETE', [exp('e1', '=HYPERLINK("http://x")'), exp('e2', '  +1+1'), exp('e3', 'चाय'), exp('e4', 'రవి', { receiptId: 'r1' })]), 0);
     expect(csv.startsWith('﻿')).toBe(true);
     expect(csv).toContain(`"'=HYPERLINK(""http://x"")"`);
     expect(csv).toContain(`"'  +1+1"`);
@@ -70,7 +71,7 @@ describe('CSV export', () => {
   it('builds a safe file name from any script', () => {
     expect(csvFileName('../गोवा / trip?', Date.UTC(2026, 1, 3))).toBe('गोवा-trip-2026-02-03.csv');
     expect(csvFileName('///', 0)).toBe('group-1970-01-01.csv');
-    expect(exportSnapshot(snap('COMPLETE', []), 1).complete).toBe(true);
+    expect(exportSnapshot('g1', snap('COMPLETE', []), 1).complete).toBe(true);
   });
 });
 
