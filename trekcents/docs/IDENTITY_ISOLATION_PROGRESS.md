@@ -8,7 +8,7 @@ Implement the design, phase by phase. Phase 4 (expense consent) is a separate pr
 
 ## Next step
 
-Phase 1 code is complete (items 1–15). Next: break phases 2 and 3 into a checklist like phase 1's (files and a proving test per item, with a size estimate), then start phase 2. Separately, phase 1 is not yet deployed: apply migrations 0012–0014 to staging, deploy the Worker and web together, and release the app update with them (see the "Old clients" notes below).
+Phase 1 code is complete (items 1–15). Next: break phases 2 and 3 into a checklist like phase 1's (files and a proving test per item, with a size estimate), then start phase 2. Phase 1 is on staging (2026-10-16): migrations 0012–0014 applied to `trekcents-staging`, Worker and web deployed together (version `75309aad-5bae-4731-a194-813b98af8fb4`, `/v1/config` reports `environment: staging`). Still to do: build the app against staging, walk through items 1–15 on devices, then production (migrations, Worker and web, app release together; see the "Old clients" notes below). The per-item "Not yet applied/deployed to staging" notes below predate this.
 
 ## Decisions already made (do not re-ask)
 
@@ -37,7 +37,7 @@ MEMBERSHIP_PROGRESS.md records "placeholders represented by owner" and "sole-own
 
 | Phase | Status |
 | --- | --- |
-| 1. Containment | Code done (items 1–15, with client UI); not deployed |
+| 1. Containment | Code done (items 1–15, with client UI); on staging, not production |
 | 2. Accounts and sessions | Not started |
 | 3. Binding and client cutover | Not started |
 | 4. Consent | Awaiting product decision |
