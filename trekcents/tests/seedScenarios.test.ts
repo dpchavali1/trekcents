@@ -117,7 +117,8 @@ describe('expected balances', () => {
     const noRepay = expectedBalances(main, new Set(['repay-1', 'repay-2']));
     const full = expectedBalances(main);
     expect(full.totalMinor).toBe(noRepay.totalMinor);
-    expect(full.rows.find((r) => r.key === 'asha')!.settledMinor).toBe(30000 - 15000);
+    expect(full.rows.find((r) => r.key === 'asha')!.settledMinor).toBe(30000);
+    expect(full.rows.find((r) => r.key === 'zoe')!.settledMinor).toBe(15000);
   });
 });
 
