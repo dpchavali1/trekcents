@@ -3,6 +3,7 @@ import { SessionUnavailable } from '../auth/Unavailable';
 import { Link, useNavigate, useParams } from 'react-router';
 import type { ParticipantDoc } from '../../../src/domain/schema';
 import type { ApiError } from '../auth/api';
+import { SIGN_IN_REQUIRED } from './EmailSignIn';
 import { useSession } from '../auth/session';
 import { INVITE_TOKEN, clearInvite, linkSelf, loadParticipants, previewInvite, redeemInvite, stashInvite, type InvitePreview } from '../groups/api';
 import { t, useLanguage } from '../i18n';
@@ -96,6 +97,7 @@ function JoinView({ token }: { token: string }) {
       if ((e as ApiError).status === 401) return; // the session provider shows the sign-in step
       if ((e as ApiError).status === 429) setError(t('Too many tries. Wait a while and try again.'));
       else if ((e as ApiError).code === 'ACCESS_REVOKED') setError(t('Your access to this group was removed.'));
+      else if ((e as ApiError).code === 'SIGN_IN_REQUIRED') setError(t(SIGN_IN_REQUIRED));
       else if ((e as ApiError).code === 'PARTICIPANT_CLAIMED') setError(t('That person was already taken. Ask the person who invited you for a new link.'));
       else if (!(e as ApiError).status || (e as ApiError).status >= 500) setError(t('Could not open this invite. Check your connection and try again.'));
       else { clearInvite(); setInvalid(true); }

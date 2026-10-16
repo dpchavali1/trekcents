@@ -143,5 +143,7 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return 'That email already signs in to a different account. Nothing was changed.';
     case 'EMAIL_ALREADY_ENROLLED':
       return 'This account already signs in with an email address.';
+    case 'SIGN_IN_REQUIRED':
+      return 'Creating or joining a group needs email sign-in. Add it in Settings, under Account and recovery. Your existing groups keep working.';
   }
 }

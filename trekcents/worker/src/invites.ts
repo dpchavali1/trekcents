@@ -12,6 +12,7 @@ import { assertFree } from './groups';
 import type { Env } from './env';
 import { memberTokens, sendPush } from './push';
 import { commandError } from './errors';
+import { requireSignInMethod } from './webauth/enroll';
 
 type Defer = (p: Promise<unknown>) => void;
 // `pendingParticipantId` is present only when a bound invite filed the joiner's claim on that person.
@@ -186,6 +187,7 @@ export async function redeemInvite(env: Env, uid: string, data: unknown, now: nu
     const groupId = inv.group_id;
     const [prev, issuer] = await Promise.all([accessOf(db, groupId, uid), accessOf(db, groupId, inv.created_by)]);
     if (prev && prev.revoked_at == null) return { groupId, role: prev.role as Role, alreadyMember: true };
+    await requireSignInMethod(env, uid);
 
     const usable = inv.revoked_at == null && inv.expires_at > now && inv.uses < inv.max_uses
       // A removed member's invites stop working with them.
@@ -243,6 +245,7 @@ export async function redeemLegacyCode(env: Env, uid: string, data: unknown, now
     if (!group) throw invalid();
     if (prev && prev.revoked_at == null) return { groupId, role: prev.role as Role, alreadyMember: true };
     if (prev) throw commandError('permission-denied', 'ACCESS_REVOKED', 'Access was removed.');
+    await requireSignInMethod(env, uid);
     await db.batch([
       grant(db, groupId, uid, 'editor', now, null, null),
       auditStmt(db, { groupId, type: 'LEGACY_REDEEMED', actorUid: uid, at: now, subjectId: uid, after: { role: 'editor' } }),

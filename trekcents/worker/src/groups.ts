@@ -15,10 +15,12 @@ import {
 import { accessDoc, groupDoc, participantDoc, type AccessRow, type GroupRow, type ParticipantRow } from './docs';
 import type { Env } from './env';
 import { commandError } from './errors';
+import { requireSignInMethod } from './webauth/enroll';
 
 export async function createGroup(env: Env, uid: string, data: unknown, now: number): Promise<Versioned<GroupDoc>> {
   const db = env.DB;
   const req = parse(parseCreateGroup, data);
+  await requireSignInMethod(env, uid);
   await consumeRate(db, RATES.createGroup, uid, now);
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'createGroup', request: req };
 

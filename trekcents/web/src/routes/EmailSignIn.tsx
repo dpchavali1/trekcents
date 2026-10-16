@@ -8,6 +8,9 @@ import { t } from '../i18n';
  * address then signs in to it on a phone (which has no Google sign-in) and here. Enrolling never merges accounts: an
  * address that already signs in to another account is refused (EMAIL_IN_USE) and nothing changes.
  */
+/** Shown when creating or joining a group is refused because this account has no sign-in method (2.6). */
+export const SIGN_IN_REQUIRED = 'Creating or joining a group needs email sign-in. Use "Also sign in with email" on your home page. Your existing groups keep working.';
+
 export function EmailSignIn({ methods }: { methods: SignInMethods }) {
   const { refresh } = useSession();
   const [open, setOpen] = useState(false);

@@ -66,6 +66,19 @@ describe('also sign in with email (web)', () => {
     expect(screen.queryByRole('button', { name: 'Also sign in with email' })).toBeNull();
   });
 
+  it('an account with no sign-in method is told to add email when creating a group is refused (2.6)', async () => {
+    mockApi((url) => {
+      if (url === '/api/v1/auth/session') return session({ email: null, providers: [] });
+      if (url === '/api/v1/call/v2CreateGroup') return json(400, { error: { details: { code: 'SIGN_IN_REQUIRED' } } });
+    });
+    app();
+    await userEvent.type(await screen.findByLabelText('Group name'), 'Trip');
+    await userEvent.type(screen.getByLabelText('Your name in this group'), 'Asha');
+    await userEvent.click(screen.getByRole('button', { name: 'Create group' }));
+    expect(await screen.findByText(/needs email sign-in\. Use "Also sign in with email"/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Also sign in with email' })).toBeInTheDocument();
+  });
+
   it('a Worker without sign-in methods shows nothing new', async () => {
     mockApi((url) => (url === '/api/v1/auth/session' ? session() : undefined));
     app();

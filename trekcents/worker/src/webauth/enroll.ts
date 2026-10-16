@@ -27,6 +27,14 @@ export async function getSignInMethods(env: Env, uid: string): Promise<{ email: 
   return { email: results.find((r) => r.provider === 'email')?.normalized_email ?? null, providers: results.map((r) => r.provider) };
 }
 
+/** Identity isolation 2.6: new cloud use (create a group, join one) needs a sign-in method while REQUIRE_SIGN_IN is on.
+ *  A device-only account keeps its existing groups with no deadline; callers check this only for a new membership. */
+export async function requireSignInMethod(env: Env, uid: string): Promise<void> {
+  if (env.REQUIRE_SIGN_IN?.trim() !== 'on') return;
+  if (await env.DB.prepare('SELECT 1 FROM web_identities WHERE uid = ? AND disabled_at IS NULL').bind(uid).first()) return;
+  throw commandError('failed-precondition', 'SIGN_IN_REQUIRED', 'Add email sign-in to this account before creating or joining a group.');
+}
+
 const alreadyEnrolled = () => commandError('failed-precondition', 'EMAIL_ALREADY_ENROLLED', 'This account already signs in with an email address.');
 
 /** v2StartEmailEnroll { email }. Same response whether or not the address is in use elsewhere; that is only told at verify. */

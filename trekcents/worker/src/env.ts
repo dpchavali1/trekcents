@@ -26,6 +26,9 @@ export interface Env {
   FEATURES_OFF?: string;
   // Comma list of features whose new data shapes this Worker stores (off unless listed; FEATURES_OFF still wins).
   FEATURES_ON?: string;
+  // "on": creating or joining a cloud group needs a sign-in method (identity isolation 2.6). Off until the app release
+  // that can add email sign-in (2.4) is out, or device-only accounts on older builds could not start anything.
+  REQUIRE_SIGN_IN?: string;
   // Deployment name ("production", "staging"), put in every access token and checked on every request. Unset (a bare
   // `wrangler dev` without the toml) is "development".
   ENVIRONMENT?: string;
