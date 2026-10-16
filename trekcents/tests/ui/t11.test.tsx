@@ -73,14 +73,6 @@ test('AT031 sample survives reseeding, has known balances and no real-user liste
   expect(exportCsv(s)).toContain('COMPLETE LOCAL SAMPLE'); h.db.kill();
 });
 
-test('sample entry works before sign-in and makes no cloud/auth calls', async () => {
-  const call = jest.fn(); const h = await makeApp({ call }); h.app.uid = null as unknown as string;
-  const user = userEvent.setup(); await render(<HomeScreen />, { wrapper: h.wrapper });
-  await user.press(screen.getByTestId('sample-trip'));
-  await waitFor(() => expect(router.push).toHaveBeenCalledWith({ pathname: '/group/[id]', params: { id: SAMPLE_GROUP } }));
-  expect(call).not.toHaveBeenCalled(); expect(h.app.uid).toBeNull(); h.db.kill();
-});
-
 test('AT028 language changes keep draft amount, description and chosen names verbatim', async () => {
   const h = await makeApp();
   await h.app.repo.updateParticipant('u1', 'g1', { participantId: 'a', displayName: 'Other' }, 'rename');

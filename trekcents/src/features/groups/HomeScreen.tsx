@@ -1,5 +1,6 @@
 import { tr } from '../../i18n/index';
-import { ensureSampleTrip, isSample, SAMPLE_GROUP, SAMPLE_UID } from '../../data/sample';
+// A sample trip from an older version still shows (reached from its card); new phones aren't offered one (sign-in first).
+import { isSample, SAMPLE_UID } from '../../data/sample';
 // Home (spec 2.2, 2.3): the first of the two top-level screens. Everything
 // else here opens as a sheet.
 import { router } from 'expo-router';
@@ -34,8 +35,6 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
     ]);
     return [...local, ...account.filter((card) => !local.some((sample) => sample.groupId === card.groupId))];
   }, []);
-  const [sampleBusy, setSampleBusy] = useState(false);
-  const [sampleError, setSampleError] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const today = todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone);
 
@@ -121,18 +120,6 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         ) : null}
 
         {!app.cloudConfigured ? <Notice tone="info">{tr("Groups are saved on this phone only. Sharing and joining groups needs a cloud account, which this build doesn’t have yet.")}</Notice> : null}
-
-        {/* Only offered to a fresh phone; once any group exists it is reached from its card. */}
-        {cards.value && !all.length ? (
-          <Button title={tr("Try a sample trip locally")} tone="quiet" testID="sample-trip" busy={sampleBusy} onPress={async () => {
-            if (sampleBusy) return;
-            setSampleBusy(true); setSampleError(false);
-            try { await ensureSampleTrip(app.repo, app.groups); app.changed(); openGroup(SAMPLE_GROUP); }
-            catch { setSampleError(true); }
-            finally { setSampleBusy(false); }
-          }} />
-        ) : null}
-        {sampleError ? <Notice tone="bad">{tr('Could not open the sample trip. Try again.')}</Notice> : null}
       </ScrollView>
 
       <CreateGroupSheet visible={open.kind === 'create'} onClose={close} onCreated={openGroup} />

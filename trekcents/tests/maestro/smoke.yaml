@@ -10,16 +10,17 @@ name: Release smoke
 - launchApp:
     clearState: true
 
-# Home and the read-only sample trip (offered only while Home has no groups)
+# Sign-in first: a fresh install opens on the email sign-in gate, not Home, and offers no sample trip.
+# The steps below need a signed-in staging account; Maestro can't read the emailed code, so sign in by hand
+# while this waits (up to 3 minutes).
 - assertVisible:
-    id: new-group
-- tapOn:
+    id: sign-in-gate
+- assertNotVisible:
     id: sample-trip
-- assertVisible: "Sample trip"
-- assertVisible: "₹8,500.00"
-- assertVisible: "Bala pays Divya"
-- tapOn:
-    id: back
+- extendedWaitUntil:
+    visible:
+      id: new-group
+    timeout: 180000
 
 # Invite links open the Join sheet, from a cold start and while running.
 # Made-up tokens shaped like real ones (22 base64url characters); the server answers that the invite is invalid.

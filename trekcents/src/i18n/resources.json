@@ -1195,6 +1195,34 @@
     "hi": "फिर कोशिश करें",
     "te": "మళ్లీ ప్రయత్నించండి"
   },
+  "Checking your account": {
+    "hi": "आपका खाता जाँचा जा रहा है",
+    "te": "మీ ఖాతాను తనిఖీ చేస్తున్నాం"
+  },
+  "Couldn't check your account. Connect to the internet and try again.": {
+    "hi": "आपका खाता जाँचा नहीं जा सका। इंटरनेट से जुड़ें और फिर कोशिश करें।",
+    "te": "మీ ఖాతాను తనిఖీ చేయలేకపోయాం. ఇంటర్నెట్‌కు కనెక్ట్ అయి మళ్లీ ప్రయత్నించండి."
+  },
+  "MoniSplit now uses your email to sign in. Add an email to this phone's account: your groups stay as they are, and the same email signs in on another phone or on the web.": {
+    "hi": "MoniSplit अब साइन इन के लिए आपके ईमेल का उपयोग करता है। इस फ़ोन के खाते में एक ईमेल जोड़ें: आपके समूह जैसे हैं वैसे ही रहेंगे, और वही ईमेल दूसरे फ़ोन या वेब पर साइन इन करता है।",
+    "te": "MoniSplit ఇప్పుడు సైన్ ఇన్ కోసం మీ ఇమెయిల్‌ను ఉపయోగిస్తుంది. ఈ ఫోన్ ఖాతాకు ఒక ఇమెయిల్ జోడించండి: మీ గ్రూప్‌లు అలాగే ఉంటాయి, అదే ఇమెయిల్‌తో మరో ఫోన్‌లో లేదా వెబ్‌లో సైన్ ఇన్ చేయవచ్చు."
+  },
+  "Sign in with the email you already use with MoniSplit.": {
+    "hi": "MoniSplit के साथ जिस ईमेल का आप पहले से उपयोग करते हैं, उससे साइन इन करें।",
+    "te": "MoniSplit తో మీరు ఇప్పటికే ఉపయోగిస్తున్న ఇమెయిల్‌తో సైన్ ఇన్ చేయండి."
+  },
+  "Enter your email and we'll send you a code. New to MoniSplit? This creates your account. Already use it on the web or another phone? This signs you in.": {
+    "hi": "अपना ईमेल दें, हम आपको एक कोड भेजेंगे। MoniSplit में नए हैं? इससे आपका खाता बन जाएगा। वेब या दूसरे फ़ोन पर पहले से उपयोग करते हैं? इससे आप साइन इन हो जाएँगे।",
+    "te": "మీ ఇమెయిల్ ఇవ్వండి, మేము ఒక కోడ్ పంపుతాము. MoniSplit కి కొత్తా? ఇది మీ ఖాతాను సృష్టిస్తుంది. ఇప్పటికే వెబ్‌లో లేదా మరో ఫోన్‌లో ఉపయోగిస్తున్నారా? ఇది మిమ్మల్ని సైన్ ఇన్ చేస్తుంది."
+  },
+  "I already use MoniSplit with an email": {
+    "hi": "मैं पहले से एक ईमेल के साथ MoniSplit का उपयोग करता हूँ",
+    "te": "నేను ఇప్పటికే ఒక ఇమెయిల్‌తో MoniSplit ఉపయోగిస్తున్నాను"
+  },
+  "Add an email to this phone's account instead": {
+    "hi": "इसके बजाय इस फ़ोन के खाते में ईमेल जोड़ें",
+    "te": "బదులుగా ఈ ఫోన్ ఖాతాకు ఇమెయిల్ జోడించండి"
+  },
   "Try the photo again": {
     "hi": "फ़ोटो फिर भेजें",
     "te": "ఫోటో మళ్లీ ప్రయత్నించండి"
