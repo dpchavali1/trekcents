@@ -10,6 +10,14 @@ Implement the design, phase by phase. Phase 4 (expense consent) is a separate pr
 
 Phase 1 code is complete (items 1–15). Next: break phases 2 and 3 into a checklist like phase 1's (files and a proving test per item, with a size estimate), then start phase 2. Phase 1 is on staging (2026-10-16): migrations 0012–0014 applied to `trekcents-staging`, Worker and web deployed together (version `75309aad-5bae-4731-a194-813b98af8fb4`, `/v1/config` reports `environment: staging`). Android staging APK built and installed. Device checks: joining a seeded group with a bound invite filed a claim, the seed script approved it, the phone linked and balances matched (items 2–4). Receipts (11) failed at first: Android's `<Image>` drops `source.headers`, so the photo GET arrived with no Authorization and got 401 (seen with `wrangler tail --env staging --format json`). Fixed in `ea60160`: `groupActions.receiptUrl` fetches the bytes with the bearer token and returns a `data:` URI; a real photo then showed on the phone. The seeded receipts are a 1×1 JPEG, so they look blank even when they load. Still to check on devices: push taps (10), stale web tab (14), last-owner deletion (6), export with duplicate names (15), reset (8–9); then then production (migrations, Worker and web, app release together; see the "Old clients" notes below). The per-item "Not yet applied/deployed to staging" notes below predate this.
 
+## Device test session (user asked Claude to run it, 2026-10-16)
+
+Drive the attached Android phone (`adb devices`: `R3GL70JYLRW`, staging APK from `ea60160` installed, joined and linked as "Me (phone)" in "QA Seed 2026-10-16 12:53") with adb (`uiautomator dump`, `input tap`, `screencap`), and staging web with the Chrome tools. Agreed with the user:
+- Second account on staging web: `trekcents.contact+staging1@gmail.com`, emailed-code sign-in (Google sign-in isn't set up on staging). The Gmail connector may be on a different inbox; if the code can't be read, ask the user for it. This account is a throwaway, so the last-owner deletion test (6) may delete it.
+- Reset (8–9) is approved, as the last step; it wipes the phone's staging data.
+- A web member's claim needs an owner's approval: in a group the web account creates it is the owner itself; in the QA Seed group only the QA Bot can approve, so rerun `npm run seed:test-group` for a fresh group if needed.
+- Order: export with a second "Asha" (15), push tap (10), stale web tab (14), last-owner deletion (6), reset (8–9). Record each result in the line under "Next step" and commit.
+
 ## Decisions already made (do not re-ask)
 
 - Verified sign-in (Google, Apple, or email code) is required to create or join a cloud group. Local drafts stay anonymous.
