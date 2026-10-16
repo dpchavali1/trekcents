@@ -1,8 +1,11 @@
 // Identity isolation phase 1 (docs/IDENTITY_ISOLATION_DESIGN.md, "Phase 1 checklist"): each describe proves one item.
-import { env, SELF } from 'cloudflare:test';
+import { createExecutionContext, env, SELF } from 'cloudflare:test';
 import { createRecoveryCode, recoverAccount } from '../src/webauth/recovery';
 import { createWebLinkCode, redeemWebLink } from '../src/webauth/link';
 import { CODE_REDEEM_BUDGET } from '../src/webauth/fresh';
+import { mockAuthEnabled } from '../src/webauth/mock';
+import { outbox } from '../src/webauth/email';
+import worker from '../src/index';
 import { environmentName, tokenKeys } from '../src/env';
 import { signToken } from '../src/jwt';
 import { b64url, fromB64url } from '../src/crypto';
@@ -529,10 +532,9 @@ describe('9. tokens name their environment and only that environment accepts the
     return { status: r.status, code: ((await r.json()) as any).error?.details?.code as string | undefined };
   };
 
-  it('a staging build\'s token is refused by production even when both share a signing secret', async () => {
+  it('a staging build\'s token is refused by another deployment even when both share a signing secret', async () => {
     const u = await user();
-    expect(environmentName(env)).toBe('production');
-    expect(claimsOf(u.token).env).toBe('production');
+    expect(claimsOf(u.token).env).toBe(environmentName(env));
     expect((await me(u.token)).status).toBe(200);
     // Same uid, same secret, same auth generation: only the environment differs.
     const staging = await signToken(u.uid, { ...tokenKeys(env), environment: 'staging' }, Date.now());
@@ -742,4 +744,49 @@ describe('12. legacy 8-digit codes have an endpoint-wide guess budget', () => {
     const code = await createWebLinkCode(env, phone.uid, {}, now);
     expect(await redeemWebLink(env, `web-${next()}`, { code: code.code }, '203.0.113.2', now)).toEqual({ uid: phone.uid });
   })));
+});
+
+describe('13. mock sign-in works only in an allowlisted test deployment', () => {
+  const start = (e: object, host: string) => worker.fetch(new Request(`https://${host}/api/v1/auth/google/start?mockEmail=victim@example.test`), { ...env, ...e } as any, createExecutionContext());
+  const emailStart = (e: object, ip: string) => worker.fetch(new Request('https://monisplit.com/api/v1/auth/email/start', {
+    method: 'POST', headers: { Origin: 'https://monisplit.com', 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify({ email: `x${next()}@example.test` }),
+  }), { ...env, APP_ORIGIN: 'https://monisplit.com', ...e } as any, createExecutionContext());
+  const hosts = ['monisplit.com', 'www.monisplit.com', 'trekcents-api.trekcents-contact.workers.dev', 'localhost', 'staging.monisplit.com'];
+
+  for (const [label, e] of [
+    ['production', { ENVIRONMENT: 'production' }],
+    ['staging', { ENVIRONMENT: 'staging' }],
+    ['an unset environment', { ENVIRONMENT: undefined }],
+    ['an unknown environment', { ENVIRONMENT: 'prod-eu' }],
+    ['a test environment holding live Google keys', { ENVIRONMENT: 'test', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'x' }],
+    ['a test environment holding a live email key', { ENVIRONMENT: 'test', RESEND_API_KEY: 're_live' }],
+  ] as const) {
+    it(`${label} with WEB_AUTH_MODE=mock issues no test session under any host`, async () => {
+      const mockOn = { WEB_AUTH_MODE: 'mock', ...e };
+      for (const host of hosts) {
+        const r = await start(mockOn, host);
+        const loc = r.headers.get('Location');
+        expect(loc ?? '').not.toContain('code=mock');
+        if (loc) expect(new URL(loc).origin).toBe('https://accounts.google.com');
+        else expect(r.status).toBe(412);
+      }
+      const before = outbox.length;
+      const realFetch = globalThis.fetch; // a live email key would call Resend
+      globalThis.fetch = (async () => new Response('{}', { status: 200 })) as any;
+      try { await emailStart(mockOn, `100.64.${next() & 255}.${n & 255}`); } finally { globalThis.fetch = realFetch; }
+      expect(outbox.length).toBe(before);
+      expect(mockAuthEnabled({ ...env, ...mockOn } as any)).toBe(false);
+    });
+  }
+
+  it('an allowlisted test deployment with no live keys still gets mock sign-in', async () => {
+    const r = await start({ WEB_AUTH_MODE: 'mock', ENVIRONMENT: 'test' }, 'localhost');
+    expect(r.headers.get('Location')).toContain('code=mock');
+  });
+
+  it('the suite itself does not run as production, and /v1/config names the deployment for tooling', async () => {
+    expect(environmentName(env)).toBe('test');
+    const r = await SELF.fetch('https://api.test/v1/config');
+    expect(((await r.json()) as any).data.environment).toBe('test');
+  });
 });

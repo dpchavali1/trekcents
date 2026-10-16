@@ -363,7 +363,7 @@ describe('Resend email sender', () => {
     const { senderFor, consoleSender } = await import('../src/webauth/email');
     expect(authMethods({ ...live, RESEND_API_KEY: undefined }).email).toBe(false);
     expect(authMethods(live).email).toBe(true);
-    expect(senderFor({ ...live, WEB_AUTH_MODE: 'mock' } as typeof env)).toBe(consoleSender);
+    expect(senderFor({ ...live, WEB_AUTH_MODE: 'mock' } as typeof env)).not.toBe(consoleSender); // live keys refuse mock
   });
   it('posts to Resend with bearer key, default from, code and validity', async () => {
     const { startEmail } = await import('../src/webauth/email');

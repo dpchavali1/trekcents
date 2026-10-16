@@ -8,7 +8,7 @@ Implement the design, phase by phase. Phase 4 (expense consent) is a separate pr
 
 ## Next step
 
-Next: phase 1 item 13. Checklist: the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
+Next: phase 1 item 14. Checklist: the "Phase 1 checklist" table at the top of the design doc (15 items, each with files and a proving test). Suggested order: 1–7 (worker authorization, smallest diffs, highest risk), then 8–9 (device wipe/switch and environment keys), then 10–15. Write the proving test first for each item.
 
 ## Decisions already made (do not re-ask)
 
@@ -37,7 +37,7 @@ MEMBERSHIP_PROGRESS.md records "placeholders represented by owner" and "sole-own
 
 | Phase | Status |
 | --- | --- |
-| 1. Containment | In progress (items 1–12 done, with client UI) |
+| 1. Containment | In progress (items 1–13 done, with client UI) |
 | 2. Accounts and sessions | Not started |
 | 3. Binding and client cutover | Not started |
 | 4. Consent | Awaiting product decision |
@@ -84,3 +84,7 @@ Proving tests live in `worker/test/identity-containment.test.ts`, one `describe`
 - 2026-10-15, item 12 (worker only): each 8-digit code redeem endpoint has one shared budget, `CODE_REDEEM_BUDGET` in `webauth/fresh.ts` (120 attempts an hour from all callers and IPs together; rate-limit keys `recoverRedeemAll` and `linkRedeemAll`). Every attempt counts, hit or miss, because a wrong guess names no account and there can be no per-code limit. It is charged after the per-caller and per-IP limits and the format check, so one caller that hits its own limit doesn't also spend the shared budget. When it runs out, everyone gets `RATE_LIMITED` (the same code and message as the other limits, so the response doesn't say which limit tripped), even with the right code, until the hour turns; the code stays unused. With one live code, an attacker who spends the whole budget has about a 1% chance a year of hitting it. Proving tests in `identity-containment.test.ts` "12." (they clear the two keys before and after, since test files share one database). No migration, no client change. Not yet deployed to staging.
   - Accepted cost: anyone can spend the budget and pause recovery and web linking for everyone for up to an hour. The numbers are a guess; the design asks for load tests before release. Phase 2 challenges replace these codes.
   - Not added: an issuance cap. An attacker can only create codes for their own accounts, so a cap wouldn't make other people's codes easier or harder to guess.
+- 2026-10-15, item 13: mock sign-in (fake Google flow and in-memory email outbox) now goes through `mockAuthEnabled` (`worker/src/webauth/mock.ts`). It needs `WEB_AUTH_MODE=mock` and `ENVIRONMENT` explicitly `development` or `test` (unset, unknown, `staging` and `production` are refused), and it is refused whenever live sign-in keys (`GOOGLE_CLIENT_ID`/`SECRET`, `RESEND_API_KEY`) exist. A refused mock falls back to live sign-in (allowlisted log event `mock-auth-refused`). The check doesn't use the Host header, so every hostname and `workers.dev` URL behaves the same. `/v1/config` now reports `environment`. The worker tests used to run under the production config with mock on; `vitest.config.ts` now sets `ENVIRONMENT: 'test'`, `wrangler.e2e.toml` sets `test`, and `.dev.vars.example` sets `development`. Seed script: the new `scripts/seedTarget.ts` allows only `https://staging.monisplit.com` (environment must be `staging`) and loopback (`development`/`test`), with bare origins only. Before creating anything it checks `/v1/config` with `redirect: 'error'`; every call refuses redirects, and receipt uploads must be same-origin. `--prod`/`--yes-i-know` are removed. Proving tests: `identity-containment.test.ts` "13." and `tests/seedTarget.test.ts`. `webauth.test.ts` now expects live keys to refuse mock. No migration.
+  - Deploy order: the deployed staging Worker doesn't report `environment` yet, so the seed script refuses staging until this Worker is deployed there.
+  - Local dev: `wrangler dev` reads `ENVIRONMENT = "production"` from the top of `wrangler.toml`, so mock sign-in now needs `ENVIRONMENT=development` in `.dev.vars` (added to the local file and the example).
+  - Not done: `workers_dev` stays on for production, because older app builds use `trekcents-api.trekcents-contact.workers.dev` as their API URL. There is no CI job that builds the production artifact; the worker tests cover the production config with the mock variable set.

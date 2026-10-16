@@ -2,6 +2,7 @@ import { sha256Hex, timingSafeEqual } from '../crypto';
 import type { Env } from '../env';
 import { commandError } from '../errors';
 import { rateLimit } from '../ratelimit';
+import { mockAuthEnabled } from './mock';
 import { upsertIdentity } from './identity';
 import { createSession, hmacWithSecret } from './session';
 
@@ -11,7 +12,7 @@ const HOUR = 3_600_000;
 
 export interface EmailSender { sendCode(to: string, code: string): Promise<void> }
 
-/** Dev/test sender: keeps codes in memory and prints nothing. Only reachable when WEB_AUTH_MODE=mock. */
+/** Dev/test sender: keeps codes in memory and prints nothing. Only reachable when mockAuthEnabled (mock.ts). */
 export const outbox: { to: string; code: string }[] = [];
 export const consoleSender: EmailSender = {
   async sendCode(to, code) { outbox.push({ to, code }); },
@@ -45,7 +46,7 @@ export function resendSender(env: Env): EmailSender {
 
 /** Mock mode -> in-memory outbox; otherwise Resend when RESEND_API_KEY is set; otherwise no email sign-in. */
 export function senderFor(env: Env): EmailSender | null {
-  if (env.WEB_AUTH_MODE === 'mock') return consoleSender;
+  if (mockAuthEnabled(env)) return consoleSender;
   return env.RESEND_API_KEY ? resendSender(env) : null;
 }
 

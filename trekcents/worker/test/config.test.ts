@@ -9,7 +9,7 @@ describe('GET /v1/config', () => {
       const r = await SELF.fetch(`https://api.test${path}`);
       expect(r.status).toBe(200);
       expect(r.headers.get('cache-control')).toBe(cache);
-      expect(await r.json()).toEqual({ data: { featuresOff: [] } });
+      expect(await r.json()).toEqual({ data: { featuresOff: [], environment: 'test' } });
     }
   });
 

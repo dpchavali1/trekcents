@@ -9,10 +9,7 @@ import { formatMoney } from '../src/domain/money';
 import {
   buildPlans, expectedBalances, personId, replay, type Feature, type Plan, type Step,
 } from './seedScenarios';
-
-const STAGING = 'https://staging.monisplit.com';
-const PRODUCTION = 'https://monisplit.com';
-const PRODUCTION_HOSTS = new Set(['monisplit.com', 'www.monisplit.com']);
+import { allowedTarget, STAGING, verifyTarget } from './seedTarget';
 
 // A 1x1 JPEG. The Worker checks size, the JPEG magic bytes and the sha256, nothing else.
 const TINY_JPEG = Buffer.from(
@@ -23,14 +20,13 @@ const TINY_JPEG = Buffer.from(
 class SeedError extends Error {}
 
 interface Args {
-  api: string; prod: boolean; yes: boolean; extra: ('jpy' | 'approval')[]; phoneName?: string; unbound: boolean;
+  api: string; extra: ('jpy' | 'approval')[]; phoneName?: string; unbound: boolean;
   inviteHours: number; waitMinutes: number; dryRun: boolean; delayMs: number; help: boolean;
 }
 
 const HELP = `Usage: npm run seed:test-group -- [options]
 
-  --api URL            API base (default ${STAGING})
-  --prod --yes-i-know  Target production (${PRODUCTION}). Both flags are required.
+  --api URL            API base: ${STAGING} (default) or a local Worker (http://localhost:8787). Nothing else, never production.
   --extra-groups LIST  Comma list of: jpy, approval, all. Each adds a separate group.
   --phone-name NAME    Name of the person your phone becomes (default "Me (phone)").
   --unbound-invite     Make a plain editor invite (you pick "This is me" in the app) instead of one bound to that person.
@@ -43,7 +39,7 @@ const HELP = `Usage: npm run seed:test-group -- [options]
 `;
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { api: STAGING, prod: false, yes: false, extra: [], unbound: false, inviteHours: 168, waitMinutes: 15, dryRun: false, delayMs: 150, help: false };
+  const a: Args = { api: STAGING, extra: [], unbound: false, inviteHours: 168, waitMinutes: 15, dryRun: false, delayMs: 150, help: false };
   const value = (i: number, flag: string) => {
     const v = argv[i + 1];
     if (v === undefined || v.startsWith('--')) throw new SeedError(`${flag} needs a value.`);
@@ -52,8 +48,7 @@ function parseArgs(argv: string[]): Args {
   for (let i = 0; i < argv.length; i++) {
     const f = argv[i];
     if (f === '--help' || f === '-h') a.help = true;
-    else if (f === '--prod') a.prod = true;
-    else if (f === '--yes-i-know') a.yes = true;
+    else if (f === '--prod' || f === '--yes-i-know') throw new SeedError(`${f} is gone: the script never seeds production.`);
     else if (f === '--dry-run') a.dryRun = true;
     else if (f === '--unbound-invite') a.unbound = true;
     else if (f === '--api') a.api = value(i++, f).replace(/\/+$/, '');
@@ -78,16 +73,8 @@ function parseArgs(argv: string[]): Args {
   return a;
 }
 
-function resolveTarget(a: Args): string {
-  if (a.prod) a.api = PRODUCTION;
-  let host: string;
-  try { host = new URL(a.api).host; } catch { throw new SeedError(`--api is not a URL: ${a.api}`); }
-  const isProd = a.prod || PRODUCTION_HOSTS.has(host);
-  if (isProd && !(a.prod && a.yes)) {
-    throw new SeedError(`Refusing to seed production (${host}). Pass both --prod and --yes-i-know if you really mean it.`);
-  }
-  return a.api;
-}
+// Allowlist only (seedTarget.ts); main() also checks the environment the Worker reports before sending anything.
+const resolveTarget = (a: Args): string => allowedTarget(a.api).origin;
 
 // ---- HTTP ---------------------------------------------------------------------------------------------------------
 
@@ -121,7 +108,7 @@ class Account {
       let res: Response | undefined;
       try {
         res = await fetch(this.base + path, {
-          method, body: JSON.stringify(body),
+          method, body: JSON.stringify(body), redirect: 'error',
           headers: { 'content-type': 'application/json', ...(auth && this.token ? { authorization: `Bearer ${this.token}` } : {}) },
         });
       } catch (e) {
@@ -144,7 +131,8 @@ class Account {
   }
 
   async putReceipt(url: string, headers: Record<string, string>) {
-    const res = await fetch(url, { method: 'PUT', headers, body: TINY_JPEG });
+    if (new URL(url).origin !== this.base) throw new ApiError(0, 'upload', undefined, `Receipt upload URL is not on ${this.base}.`);
+    const res = await fetch(url, { method: 'PUT', headers, body: TINY_JPEG, redirect: 'error' });
     if (!res.ok) throw new ApiError(res.status, 'upload', undefined, `Receipt upload failed (HTTP ${res.status}).`);
   }
 }
@@ -309,7 +297,7 @@ async function main() {
   const bad = plans.flatMap((p) => replay(p).problems.map((m) => `${p.key}/${m}`));
   if (bad.length) throw new SeedError(`The scenario plan is invalid (a bug in the script): ${bad.join('; ')}`);
 
-  console.log(`Target:  ${api}${api === PRODUCTION ? '  (PRODUCTION)' : ''}`);
+  console.log(`Target:  ${api}`);
   for (const p of plans) console.log(`Group:   ${p.name}  (${p.steps.length} steps)`);
   if (args.dryRun) {
     console.log('\nDry run: nothing sent.');
@@ -322,10 +310,9 @@ async function main() {
   const unavailable = new Map<Feature, string>();
   let seed: Account;
   try {
-    try {
-      const cfg = await fetch(`${api}/v1/config`).then((r) => r.json() as Promise<{ data?: { featuresOff?: string[] } }>);
-      for (const n of cfg.data?.featuresOff ?? []) off.add(n);
-    } catch (e) { throw new SeedError(`Cannot reach ${api}/v1/config: ${(e as Error).message}`); }
+    const target = await verifyTarget(api);
+    console.log(`Verified: ${api} reports environment "${target.environment}".`);
+    for (const n of target.featuresOff) off.add(n);
 
     seed = new Account(api, 'seed', args.delayMs);
     await seed.register();

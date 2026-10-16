@@ -8,6 +8,7 @@ routes = []
 
 [vars]
 WEB_AUTH_MODE = "mock"
+ENVIRONMENT = "test" # mock sign-in needs an allowlisted environment (src/webauth/mock.ts)
 APP_ORIGIN = "https://127.0.0.1:8787"
 JWT_SECRET = "local-e2e-jwt-secret-at-least-32-characters"
 SESSION_SECRET = "local-e2e-session-secret-at-least-32-characters"

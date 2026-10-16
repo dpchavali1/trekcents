@@ -10,7 +10,7 @@ export interface Env {
   // Previous secret kept during rotation (optional).
   JWT_SECRET_PREVIOUS?: string;
   // Web sign-in. SESSION_SECRET keys email-code hashes and CSRF tokens. WEB_AUTH_MODE='mock' enables the fake Google flow and the
-  // console email sender for local dev and tests only; anything else (including unset) is live.
+  // console email sender, only where ENVIRONMENT is development or test and no live keys exist (webauth/mock.ts); otherwise live.
   SESSION_SECRET?: string;
   // Canonical https origin of the web app (no trailing slash); the legacy join page links there once set (OWNER D4).
   APP_ORIGIN?: string;

@@ -2,3 +2,4 @@ SESSION_SECRET=dev-only-session-secret-dev-only-session
 WEB_AUTH_MODE=mock
 JWT_SECRET=dev-only-jwt-secret-dev-only-jwt-secret
 RECEIPT_SECRET=dev-only-receipt-secret-dev-only-receipt
+ENVIRONMENT=development

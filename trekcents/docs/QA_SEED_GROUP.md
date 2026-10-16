@@ -22,8 +22,7 @@ code the app uses.
 | `--unbound-invite` | Plain editor invite (up to 5 uses). You then pick "This is me" in the app, which tests the claim flow. |
 | `--invite-hours N` | Invite lifetime, 1-720 (default 168). |
 | `--delay-ms N` | Pause between calls (default 150). |
-| `--api URL` | Another API (for example `wrangler dev`). |
-| `--prod --yes-i-know` | Production. Without both flags the script refuses, also for `--api https://monisplit.com`. |
+| `--api URL` | A local Worker (`http://localhost:8787` from `wrangler dev`). Only staging and localhost are allowed; production, `workers.dev` and anything else are refused, with no override. |
 | `--dry-run` | Print the plan and expected balances, send nothing. |
 
 It prints the target and group names first, then each scenario as it is created (`ok` or `skip`), the expected balances,
@@ -88,7 +87,7 @@ the main group, so compare the small differences by turning on category filters 
 
 ## Safety and limits
 
-- Default target is staging; production needs `--prod --yes-i-know` and prints a `(PRODUCTION)` marker.
+- Default target is staging. The script never seeds production: it accepts only staging and localhost, refuses redirects, and before sending anything checks that the Worker's `/v1/config` reports the matching environment (`staging`, or `development`/`test` locally).
 - Unique ids carry a run suffix, so a rerun makes a new group and a replay of the same call cannot duplicate.
 - Rate limits: registration is 20 per hour per IP (a run uses 2), group creation 20 per day per account. The script
   pauses between calls and retries 429s and 5xx with backoff.
