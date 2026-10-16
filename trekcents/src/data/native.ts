@@ -1,12 +1,12 @@
 // Device wiring for the data layer: expo-sqlite + expo-crypto (ADR-001).
 import * as Crypto from 'expo-crypto';
 import * as SQLite from 'expo-sqlite';
+import { appStorage } from './cloud';
 import { migrate } from './db';
 import { serialized, type DataDeps, type SqlDb } from './sql';
 
-export const DB_NAME = 'trekcents-v2.db';
-
-export async function openAppDatabase(name = DB_NAME): Promise<SqlDb> {
+// Keyed by environment, so staging and production builds on one device keep separate data (./environment).
+export async function openAppDatabase(name = appStorage.database): Promise<SqlDb> {
   const native = await SQLite.openDatabaseAsync(name);
   // WAL survives process kill; FULL also flushes each commit so a power cut
   // right after "Saved on this phone" does not lose it.

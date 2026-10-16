@@ -59,7 +59,7 @@ export function ExpenseSheet({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [attentionOp, setAttentionOp] = useState<OutboxRow | null>(null);
-  const [photo, setPhoto] = useState<{ url: string; headers?: Record<string, string> } | null>(null);
+  const [photo, setPhoto] = useState<{ url: string } | null>(null);
   // One operation id per edit/delete started from this sheet (AT-033).
   const opId = useRef(app.deps.uuid());
   const form = useRef<ExpenseFormHandle>(null);
@@ -286,7 +286,7 @@ export function ExpenseSheet({
                 {view.receipt.status === 'READY' ? (
                   photo ? (
                     <Image
-                      source={{ uri: photo.url, headers: photo.headers }}
+                      source={{ uri: photo.url }}
                       accessibilityLabel={tr("Bill photo for {0}", [e.description])}
                       style={{ width: '100%', aspectRatio: 3 / 4, borderRadius: 12 }}
                       resizeMode="contain"

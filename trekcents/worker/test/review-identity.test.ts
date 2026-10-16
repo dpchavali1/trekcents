@@ -21,7 +21,6 @@ async function call(u: User, name: string, body: unknown): Promise<Res> {
 }
 const op = () => `op-${next()}`;
 const one = async (sql: string, ...b: unknown[]) => await env.DB.prepare(sql).bind(...b).first<any>();
-const all = async (sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).bind(...b).all<any>()).results;
 
 // Alice (owner, pA), Bob (pB) and Carol (pC) are signed in; Dora (pD) is a placeholder nobody holds.
 async function trip() {
@@ -37,6 +36,7 @@ async function trip() {
     const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
     expect((await call(u, 'v2RedeemInvite', { token: inv.data.token })).status).toBe(200);
     expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: u.uid, participantId: pid })).status).toBe(200);
+    expect((await call(u, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: pid })).status).toBe(200); // accepts the owner's proposal
     return u;
   };
   return { alice, g, bob: await member('pB'), carol: await member('pC') };
@@ -46,13 +46,6 @@ const exp = (id: string, more: object = {}) => ({
   originalCurrencyCode: 'INR', originalAmountMinor: 30000, originalCurrencyExponent: 2, rateToGroupCurrency: '1', rateSource: 'SAME_CURRENCY',
   rateEnteredAt: 1700000000000, convertedGroupAmountMinor: 30000, categoryId: 'food', categorySource: 'AUTO', ...more,
 });
-const spend = async (u: User, g: string, e: object) => {
-  const r = await call(u, 'v2CreateExpense', { operationId: op(), groupId: g, expense: e });
-  expect(r.status).toBe(200);
-  return r.data;
-};
-// Alice paid 30000 split three ways: Alice +20000, Bob -10000, Carol -10000.
-const owing = async () => { const t = await trip(); await spend(t.alice, t.g, exp('e1')); return t; };
 const preview = async (by: User, g: string, targetUid?: string) => (await call(by, 'v2PreviewMembership', { groupId: g, ...(targetUid && { targetUid }) })).data;
 const propose = (by: User, g: string, targetUid: string, version: number, more: object = {}) =>
   call(by, 'v2ProposeResolution', { operationId: op(), groupId: g, targetUid, method: 'SETTLE', version, ...more });
@@ -60,12 +53,10 @@ const respond = (by: User, requestId: string, approve: boolean) => call(by, 'v2R
 
 
 import { createRecoveryCode, recoverAccount } from '../src/webauth/recovery';
-import { createWebLinkCode, redeemWebLink } from '../src/webauth/link';
 import { createSession } from '../src/webauth/session';
 import { deleteAccount } from '../src/membership';
 
 const DAY = 86_400_000;
-const participantRev = async (g: string, pid: string) => (await one('SELECT revision FROM participants WHERE group_id = ? AND participant_id = ?', g, pid)).revision;
 const refresh = (uid: string, deviceSecret: string) => SELF.fetch('https://api.test/v1/auth/refresh', { method: 'POST', body: JSON.stringify({ uid, deviceSecret }) });
 async function registerFull() {
   const r = await SELF.fetch('https://api.test/v1/auth/register', { method: 'POST', headers: { 'CF-Connecting-IP': `10.9.${next() & 255}.${(n >> 8) & 255}` }, body: '{}' });
@@ -152,85 +143,5 @@ describe('finding 8: owner inactivity counts every kind of activity', () => {
     const done = await respond(carol, claimed.data.requestId, true);
     expect(done.data.status).toBe('stale');
     expect((await one('SELECT role FROM access WHERE group_id = ? AND uid = ?', g, bob.uid)).role).toBe('editor');
-  });
-});
-
-describe('finding 9: account merges reconcile pending requests', () => {
-  async function merged() {
-    const t = await owing();
-    // A pending ownership hand-over to bob: bob's vote row must follow him to the surviving account.
-    const req = await call(t.alice, 'v2TransferOwnership', { groupId: t.g, operationId: op(), successorUid: t.bob.uid });
-    const account = await user();
-    const revBefore = await participantRev(t.g, 'pB');
-    const seqBefore = (await one('SELECT next_seq FROM groups WHERE group_id = ?', t.g)).next_seq;
-    const code = await createRecoveryCode(env, account.uid, Date.now());
-    const rec = await recoverAccount(env, t.bob.uid, { code: code.code }, Date.now(), t.bob.ip);
-    return { ...t, req, account, rec, revBefore, seqBefore, me: { uid: rec.uid, token: rec.accessToken, ip: t.bob.ip } as User };
-  }
-  it('a recovered member can answer the votes of the retired identity', async () => {
-    const m = await merged();
-    expect(m.rec.uid).toBe(m.account.uid);
-    const done = await respond(m.me, m.req.data.requestId, true);
-    expect(done.code).toBeUndefined();
-    expect(done.data.status).toBe('approved');
-    expect(await one('SELECT 1 x FROM change_request_votes WHERE request_id = ? AND uid = ?', m.req.data.requestId, m.bob.uid)).toBeNull();
-    expect((await one('SELECT role FROM access WHERE group_id = ? AND uid = ?', m.g, m.account.uid)).role).toBe('owner');
-  });
-  it('an expense approval that the retired identity took part in is closed with a clear reason', async () => {
-    const t = await owing();
-    const req = await call(t.alice, 'v2RequestExpenseChange', { groupId: t.g, operationId: op(), kind: 'delete', expenseId: 'e1', expectedRevision: 1 });
-    const account = await user();
-    const code = await createRecoveryCode(env, account.uid, Date.now());
-    await recoverAccount(env, t.bob.uid, { code: code.code }, Date.now(), t.bob.ip);
-    expect((await one('SELECT status FROM change_requests WHERE request_id = ?', req.data.requestId)).status).toBe('stale');
-    const audit = await one('SELECT after_json FROM audit WHERE group_id = ? AND subject_id = ? AND type = ?', t.g, req.data.requestId, 'REQUEST_STALE');
-    expect(JSON.parse(audit.after_json).reason).toBe('ACCOUNT_MERGED');
-  });
-  it('claim changes bump the participant and appear in the feed', async () => {
-    const m = await merged();
-    expect(await participantRev(m.g, 'pB')).toBe(m.revBefore + 1);
-    expect((await one("SELECT claimed_by_uid FROM participants WHERE group_id = ? AND participant_id = 'pB'", m.g)).claimed_by_uid).toBe(m.account.uid);
-    const ch = await all("SELECT * FROM changes WHERE group_id = ? AND seq >= ? AND entity_type = 'participant' AND entity_id = 'pB'", m.g, m.seqBefore);
-    expect(ch).toHaveLength(1);
-    expect(ch[0].revision).toBe(m.revBefore + 1);
-    expect((await one('SELECT next_seq FROM groups WHERE group_id = ?', m.g)).next_seq).toBeGreaterThan(m.seqBefore);
-  });
-  it('requester, removal subject and ownership successor move to the surviving identity', async () => {
-    const { alice, bob, g } = await trip();
-    const tr = await call(alice, 'v2TransferOwnership', { groupId: g, operationId: op(), successorUid: bob.uid });
-    expect(tr.status).toBe(200);
-    const account = await user();
-    const code = await createRecoveryCode(env, account.uid, Date.now());
-    await recoverAccount(env, bob.uid, { code: code.code }, Date.now(), bob.ip);
-    const row = await one('SELECT subject_id, payload_json, status FROM change_requests WHERE request_id = ?', tr.data.requestId);
-    expect(row.status).toBe('pending');
-    expect(row.subject_id).toBe(account.uid);
-    expect(JSON.parse(row.payload_json).successorUid).toBe(account.uid);
-    expect((await one('SELECT vote FROM change_request_votes WHERE request_id = ? AND uid = ?', tr.data.requestId, account.uid)).vote).toBeNull();
-  });
-  it('requests that name the retired identity in a group the survivor already belongs to are closed', async () => {
-    const { alice, bob, carol, g } = await trip();
-    // carol's account is the survivor and is also in the group; bob (retired) asks to hand over ownership.
-    const tr = await call(alice, 'v2TransferOwnership', { groupId: g, operationId: op(), successorUid: bob.uid });
-    const code = await createRecoveryCode(env, carol.uid, Date.now());
-    await recoverAccount(env, bob.uid, { code: code.code }, Date.now(), bob.ip);
-    const row = await one('SELECT status FROM change_requests WHERE request_id = ?', tr.data.requestId);
-    expect(row.status).toBe('stale');
-    expect(await one('SELECT 1 x FROM audit WHERE group_id = ? AND subject_id = ? AND type = ?', g, tr.data.requestId, 'REQUEST_STALE')).not.toBeNull();
-  });
-  it('the web-to-phone link merge remaps pending votes and bumps claims', async () => {
-    const t = await owing();
-    const req = await call(t.alice, 'v2TransferOwnership', { groupId: t.g, operationId: op(), successorUid: t.bob.uid });
-    const phone = await user();
-    const seqBefore = (await one('SELECT next_seq FROM groups WHERE group_id = ?', t.g)).next_seq;
-    const revBefore = await participantRev(t.g, 'pB');
-    const code = await createWebLinkCode(env, phone.uid, {}, Date.now());
-    await redeemWebLink(env, t.bob.uid, { code: code.code }, t.bob.ip, Date.now());
-    expect((await one('SELECT vote FROM change_request_votes WHERE request_id = ? AND uid = ?', req.data.requestId, phone.uid)).vote).toBeNull();
-    expect(await one('SELECT 1 x FROM change_request_votes WHERE request_id = ? AND uid = ?', req.data.requestId, t.bob.uid)).toBeNull();
-    expect((await one('SELECT subject_id FROM change_requests WHERE request_id = ?', req.data.requestId)).subject_id).toBe(phone.uid);
-    expect(await participantRev(t.g, 'pB')).toBe(revBefore + 1);
-    expect(await all("SELECT 1 x FROM changes WHERE group_id = ? AND seq >= ? AND entity_id = 'pB'", t.g, seqBefore)).toHaveLength(1);
-    expect((await respond(phone, req.data.requestId, true)).code).toBeUndefined();
   });
 });

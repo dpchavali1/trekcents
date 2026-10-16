@@ -1,4 +1,4 @@
-import { makeApp } from './testApp';
+import { makeApp, mockCredentials } from './testApp';
 import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { recoverCloudAccount } from '../../src/data/cloud';
@@ -29,12 +29,12 @@ test('no longer promises recovery "later", and says how to be able to recover', 
   const { user } = await open();
   await user.press(screen.getByRole('button', { name: 'Account and recovery' }));
   expect(screen.queryByText(/until account recovery arrives/)).not.toBeOnTheScreen();
-  expect(screen.getByText(/link a web account/i)).toBeOnTheScreen();
+  expect(screen.getByText(/add email sign-in/i)).toBeOnTheScreen();
 });
 
 test('a good code signs in as the account, replaces the local trips and closes', async () => {
   const { h, user, adopt, onClose } = await open();
-  recover.mockResolvedValue('acct-uid');
+  recover.mockImplementation(async () => { mockCredentials.staged = 'acct-uid'; return 'acct-uid'; });
   expect(await h.app.repo.listExpenses('u1', 'g1')).toBeDefined();
   await writeMerchantGroup('u1', 'uber', 'g1');
   await enter(user, '12345678');
@@ -42,6 +42,17 @@ test('a good code signs in as the account, replaces the local trips and closes',
   await waitFor(() => expect(adopt).toHaveBeenCalledWith('acct-uid'));
   expect(await readMerchantGroup('u1', 'uber')).toBeNull(); // merchant memory is wiped with the rest
   expect(onClose).toHaveBeenCalled();
+  expect(await h.db.getAllAsync('SELECT group_id FROM groups', [])).toEqual([]);
+  // Committed only after the wipe; the database now records the new account and no switch is pending.
+  expect(mockCredentials).toMatchObject({ current: 'acct-uid', staged: null });
+  expect(await h.db.getAllAsync('SELECT key, value FROM profile', [])).toEqual([{ key: 'account', value: 'acct-uid' }]);
+});
+
+test('a lost answer after the new credential arrived still finishes the switch', async () => {
+  const { h, user, adopt } = await open();
+  recover.mockImplementation(async () => { mockCredentials.staged = 'acct-uid'; throw Object.assign(new Error('x'), { code: 'timeout' }); });
+  await enter(user, '12345678');
+  await waitFor(() => expect(adopt).toHaveBeenCalledWith('acct-uid'));
   expect(await h.db.getAllAsync('SELECT group_id FROM groups', [])).toEqual([]);
 });
 
@@ -75,18 +86,20 @@ test('asks for all eight digits before calling the server', async () => {
   expect(recover).not.toHaveBeenCalled();
 });
 
-test('a refused recovery over an unsettled balance says to settle first, with the amount, and keeps the trips', async () => {
+test('recovery refused because this phone\'s account already has trips says to reset first, and keeps the trips', async () => {
   const { h, user, adopt } = await open();
-  recover.mockRejectedValue(Object.assign(new Error('x'), { code: 'failed-precondition', details: { code: 'BALANCE_NOT_ZERO', balanceMinor: -10000, currencyCode: 'INR' } }));
+  recover.mockRejectedValue(Object.assign(new Error('x'), { code: 'failed-precondition', details: { code: 'IDENTITY_IN_USE' } }));
   await enter(user, '12345678');
-  expect(await screen.findByText(/You still owe ₹100\.00 in a shared trip\. Settle that balance first/)).toBeOnTheScreen();
+  expect(await screen.findByText(/already has trips, so it can't switch accounts\. Use "Reset MoniSplit on this phone" first/)).toBeOnTheScreen();
   expect(adopt).not.toHaveBeenCalled();
   expect((await h.db.getAllAsync('SELECT group_id FROM groups', [])).length).toBeGreaterThan(0);
 });
 
-test('an unsettled balance without a currency still says to settle first', async () => {
-  const { user } = await open();
-  recover.mockRejectedValue(Object.assign(new Error('x'), { code: 'failed-precondition', details: { code: 'BALANCE_NOT_ZERO', balanceMinor: 500 } }));
+test('2.7: a recovery code refused because the account signs in with email points to email sign-in, and keeps the trips', async () => {
+  const { h, user, adopt } = await open();
+  recover.mockRejectedValue(Object.assign(new Error('x'), { code: 'failed-precondition', details: { code: 'USE_EMAIL_SIGN_IN' } }));
   await enter(user, '12345678');
-  expect(await screen.findByText(/Settle it first, then use the same code again/)).toBeOnTheScreen();
+  expect(await screen.findByText(/This account signs in with email\. Use "Sign in with email" above instead of a code/)).toBeOnTheScreen();
+  expect(adopt).not.toHaveBeenCalled();
+  expect((await h.db.getAllAsync('SELECT group_id FROM groups', [])).length).toBeGreaterThan(0);
 });

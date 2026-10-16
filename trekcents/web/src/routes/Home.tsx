@@ -4,6 +4,8 @@ import { Link } from 'react-router';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
 import { useSession } from '../auth/session';
 import { DeleteAccount } from './DeleteAccount';
+import { EmailSignIn, SIGN_IN_REQUIRED } from './EmailSignIn';
+import type { ApiError } from '../auth/api';
 import { recalledVotes } from '../groups/membership';
 import { prepareCreateGroup, loadGroups, type GroupSummary } from '../groups/api';
 import { t, useLanguage } from '../i18n';
@@ -41,7 +43,9 @@ function CreateGroup({ onCreated }: { onCreated: () => void }) {
     const key = JSON.stringify(input);
     if (attempt.current?.key !== key) attempt.current = { key, send: prepareCreateGroup(input) };
     try { await attempt.current.send(); attempt.current = null; setName(''); onCreated(); }
-    catch { setError(t('Could not create the group. Check the details and try again.')); }
+    catch (e) {
+      setError((e as ApiError).code === 'SIGN_IN_REQUIRED' ? t(SIGN_IN_REQUIRED) : t('Could not create the group. Check the details and try again.'));
+    }
     finally { setBusy(false); }
   };
   return (
@@ -165,6 +169,7 @@ function HomeView() {
               setSigningOut(true); setSignOutError(false);
               void signOut().catch(() => setSignOutError(true)).finally(() => setSigningOut(false));
             }}>{t('Sign out')}</button></div>
+          {state.session.methods && <EmailSignIn methods={state.session.methods} />}
           <DeleteAccount />
           {signOutError && <p role="alert" className="error">{t('Could not sign out. Check your connection and try again.')}</p>}
         </section>

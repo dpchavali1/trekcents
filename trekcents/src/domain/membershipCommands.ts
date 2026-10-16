@@ -109,10 +109,13 @@ export function parseRequestParticipantChange(v: unknown): RequestParticipantCha
   return { operationId, groupId, kind, participant: participant as Record<string, unknown> };
 }
 
-export function parseDeleteAccount(v: unknown): { confirm: true } {
-  const r = record(v, ['confirm']);
+// `ownerlessGroupIds`: groups where this is the last owner and the user agreed they go on with no owner.
+export function parseDeleteAccount(v: unknown): { confirm: true; ownerlessGroupIds: string[] } {
+  const r = record(v, ['confirm', 'ownerlessGroupIds']);
   if (r.confirm !== true) throw new ValidationError('confirm');
-  return { confirm: true };
+  const a = r.ownerlessGroupIds ?? [];
+  if (!Array.isArray(a) || a.length > 500 || !a.every(isId)) throw new ValidationError('ownerlessGroupIds');
+  return { confirm: true, ownerlessGroupIds: a };
 }
 
 // Which entries bring `target`'s balance to exactly zero.

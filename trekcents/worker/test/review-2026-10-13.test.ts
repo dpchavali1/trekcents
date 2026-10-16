@@ -23,8 +23,8 @@ const op = () => `op-${next()}`;
 const one = async (sql: string, ...b: unknown[]) => await env.DB.prepare(sql).bind(...b).first<any>();
 const all = async (sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).bind(...b).all<any>()).results;
 
-// Alice (owner, pA), Bob (pB) and Carol (pC) are signed in; Dora (pD) is a placeholder nobody holds.
-async function trip() {
+// Alice (owner, pA), Bob (pB) and Carol (pC) are signed in; Dora (pD) is a placeholder nobody holds, unless `withDora`.
+async function trip(withDora = false) {
   const alice = await user(); const g = `mem-${next()}`;
   const r = await call(alice, 'v2CreateGroup', {
     operationId: op(), groupId: g, name: 'Goa', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-01-01',
@@ -37,9 +37,10 @@ async function trip() {
     const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
     expect((await call(u, 'v2RedeemInvite', { token: inv.data.token })).status).toBe(200);
     expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: u.uid, participantId: pid })).status).toBe(200);
+    expect((await call(u, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: pid })).status).toBe(200); // accepts the owner's proposal
     return u;
   };
-  return { alice, g, bob: await member('pB'), carol: await member('pC') };
+  return { alice, g, bob: await member('pB'), carol: await member('pC'), dora: withDora ? await member('pD') : null };
 }
 const exp = (id: string, more: object = {}) => ({
   expenseId: id, description: 'Lunch', expenseDate: '2026-02-01', payerParticipantId: 'pA', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['pA', 'pB', 'pC'],
@@ -52,7 +53,7 @@ const spend = async (u: User, g: string, e: object) => {
   return r.data;
 };
 // Alice paid 30000 split three ways: Alice +20000, Bob -10000, Carol -10000.
-const owing = async () => { const t = await trip(); await spend(t.alice, t.g, exp('e1')); return t; };
+const owing = async (withDora = false) => { const t = await trip(withDora); await spend(t.alice, t.g, exp('e1')); return t; };
 const preview = async (by: User, g: string, targetUid?: string) => (await call(by, 'v2PreviewMembership', { groupId: g, ...(targetUid && { targetUid }) })).data;
 const propose = (by: User, g: string, targetUid: string, version: number, more: object = {}) =>
   call(by, 'v2ProposeResolution', { operationId: op(), groupId: g, targetUid, method: 'SETTLE', version, ...more });
@@ -71,16 +72,13 @@ const auto = (id: string, date: string, more: object = {}) => exp(id, { splitMod
 const later = (days: number) => { let d = todayIn(TZ); for (let i = 0; i < days; i++) d = nextDay(d); return d; };
 const participantRev = async (g: string, pid: string) => (await one('SELECT revision FROM participants WHERE group_id = ? AND participant_id = ?', g, pid)).revision;
 
-import { createRecoveryCode, recoverAccount } from '../src/webauth/recovery';
 import { cancelRequest, finalizeIfReady, revokeAccess } from '../src/membership';
 import { setLink, resolveClaim } from '../src/groups';
-import { raceBeforeWrite } from './race';
 
 const claimedPayment = (amountMinor = 10000, more: object = {}) =>
   ({ expenseId: 'claimed-payment', ...repaymentFields({ from: 'pB', to: 'pA', amountMinor, currencyCode: 'INR', date: todayIn(TZ), note: 'Claimed paid', now: Date.now() }), ...more });
 
 
-import { createExpense } from '../src/expenses';
 
 describe('2026-10-13 review regressions', () => {
   it('R01: a confirmed payment cannot become an ordinary expense without the receiver', async () => {
@@ -125,42 +123,6 @@ describe('2026-10-13 review regressions', () => {
     expect(row.convertedGroupAmountMinor).toBe(60000);
     expect((await one('SELECT status FROM change_requests WHERE request_id=?', req.data.requestId)).status).toBe('stale');
   });
-  it('R03: a ledger write between merge balance validation and the final batch cannot abandon debt', async () => {
-    const {alice, bob, g} = await trip();
-    const other = await user();
-    const invite = await call(alice, 'v2CreateInvite', {groupId:g, role:'editor'});
-    await call(other, 'v2RedeemInvite', {token:invite.data.token});
-    let fired = false;
-    const racingDb = new Proxy(env.DB, {get(target, key) {
-      if (key !== 'prepare') { const v = Reflect.get(target, key); return typeof v === 'function' ? v.bind(target) : v; }
-      return (sql: string) => {
-        const stmt = target.prepare(sql);
-        if (!sql.startsWith('SELECT next_seq FROM groups')) return stmt;
-        return new Proxy(stmt, {get(s, k) {
-          if (k === 'bind') return (...args: unknown[]) => {
-            const bound = s.bind(...args);
-            return new Proxy(bound, {get(b, method) {
-              if (method === 'first') return async (...a: unknown[]) => {
-                const out = await (b.first as any)(...a);
-                if (!fired) { fired = true; await createExpense(env, alice.uid, {groupId:g, operationId:op(), expense:exp('race-expense')}, Date.now()); }
-                return out;
-              };
-              const v = Reflect.get(b, method); return typeof v === 'function' ? v.bind(b) : v;
-            }});
-          };
-          const v = Reflect.get(s, k); return typeof v === 'function' ? v.bind(s) : v;
-        }});
-      };
-    }});
-    const code = await createRecoveryCode(env, other.uid, Date.now());
-    // The write lands right after the group's sequence is first read; the merge must not commit on its stale zero-balance view.
-    let outcome: unknown; try { outcome = await recoverAccount({...env, DB:racingDb}, bob.uid, {code:code.code}, Date.now(), bob.ip); } catch (e) { outcome = e; }
-    expect(fired).toBe(true);
-    expect((await totals(g)).pB[1]).toBe(-10000);
-    expect((await one('SELECT claimed_by_uid FROM participants WHERE group_id=? AND participant_id=?',g,'pB')).claimed_by_uid).toBe(bob.uid);
-    expect(await one('SELECT * FROM access WHERE group_id=? AND uid=?',g,bob.uid)).not.toBeNull();
-    expect((outcome as any)?.uid).not.toBe(other.uid);
-  });
   it('R06: automatically filed payment requests name the parties and carry a review snapshot', async () => {
     const {alice, bob, g} = await owing();
     const pending = await call(bob, 'v2CreateExpense', {groupId:g, operationId:op(), expense:claimedPayment()});
@@ -187,20 +149,8 @@ describe('2026-10-13 review regressions', () => {
 
 import { getChanges } from '../src/feed';
 
-it('R03: a write after a zero-balance merge check aborts the guarded batch and preserves the recovery code', async () => {
-  const { alice, bob, g } = await trip(); const other = await user();
-  const invite = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
-  await call(other, 'v2RedeemInvite', { token: invite.data.token });
-  const code = await createRecoveryCode(env, other.uid, Date.now());
-  const racing = raceBeforeWrite(env, () => createExpense(env, alice.uid,
-    { groupId: g, operationId: op(), expense: exp('late-debt') }, Date.now()));
-  await expect(recoverAccount(racing, bob.uid, { code: code.code }, Date.now(), bob.ip)).rejects.toMatchObject({ code: 'BALANCE_NOT_ZERO' });
-  expect((await one('SELECT claimed_by_uid FROM participants WHERE group_id=? AND participant_id=?', g, 'pB')).claimed_by_uid).toBe(bob.uid);
-  expect((await one('SELECT used_at FROM recovery_codes WHERE uid=?', other.uid)).used_at).toBe(0);
-});
-
 it('R04: approved expense and participant outcomes identify the original operation and exact resulting revision', async () => {
-  const { alice, bob, carol, g } = await owing();
+  const { alice, bob, carol, dora, g } = await owing(true);
   const operationId = op();
   const req = await call(bob, 'v2RequestExpenseChange', { groupId: g, operationId, expenseId: 'e1', expectedRevision: 1, kind: 'update', expense: exp('e1', { description: 'Dinner' }) });
   await respond(alice, req.data.requestId, true); await respond(carol, req.data.requestId, true);
@@ -210,27 +160,28 @@ it('R04: approved expense and participant outcomes identify the original operati
   await call(alice, 'v2SetApprovalRequired', { groupId: g, enabled: true });
   await spend(alice, g, auto('automatic', '2026-02-02'));
   const personOp = op();
-  const person = await call(bob, 'v2RequestParticipantChange', { groupId: g, operationId: personOp, kind: 'add', participant: {
-    participantId: 'pE', displayName: 'Eva', joiningPolicy: 'RETROACTIVE', effectiveFromDate: '2026-01-01' } });
-  await respond(alice, person.data.requestId, true); await respond(carol, person.data.requestId, true);
+  const rev = await participantRev(g, 'pB');
+  const person = await call(bob, 'v2RequestParticipantChange', { groupId: g, operationId: personOp, kind: 'update', participant: {
+    participantId: 'pB', expectedRevision: rev, effectiveFromDate: '2026-03-01' } });
+  await respond(alice, person.data.requestId, true); await respond(carol, person.data.requestId, true); await respond(dora!, person.data.requestId, true);
   const feed = await getChanges(env.DB, bob.uid, g, null, null);
   expect(feed.items.find(i => i.entityType === 'request' && (i.doc as any).requestId === person.data.requestId)?.doc)
-    .toMatchObject({ kind: 'PARTICIPANT_CHANGE', expenseId: 'pE', status: 'approved', operationId: personOp, revision: 1 });
+    .toMatchObject({ kind: 'PARTICIPANT_CHANGE', expenseId: 'pB', status: 'approved', operationId: personOp, revision: rev + 1 });
   const seqs = (await all('SELECT seq FROM changes WHERE group_id=? ORDER BY seq', g)).map(r => r.seq);
   expect(seqs).toEqual(seqs.map((_, i) => i + 1));
   expect((await one('SELECT next_seq FROM groups WHERE group_id=?', g)).next_seq).toBe(seqs.length + 1);
 });
 
 it.each(['reject', 'cancel'] as const)('R04: %s of a participant request is published without applying it', async how => {
-  const { alice, bob, g } = await owing(); await spend(alice, g, auto('automatic', '2026-02-02'));
+  const { alice, bob, g } = await owing(true); await spend(alice, g, auto('automatic', '2026-02-02'));
   await call(alice, 'v2SetApprovalRequired', { groupId: g, enabled: true });
   const operationId = op();
-  const req = await call(bob, 'v2RequestParticipantChange', { groupId: g, operationId, kind: 'add', participant: {
-    participantId: 'pE', displayName: 'Eva', joiningPolicy: 'RETROACTIVE', effectiveFromDate: '2026-01-01' } });
+  const req = await call(bob, 'v2RequestParticipantChange', { groupId: g, operationId, kind: 'update', participant: {
+    participantId: 'pB', expectedRevision: await participantRev(g, 'pB'), effectiveFromDate: '2026-03-01' } });
   if (how === 'reject') await respond(alice, req.data.requestId, false);
   else await call(bob, 'v2CancelRequest', { operationId: op(), requestId: req.data.requestId });
   const feed = await getChanges(env.DB, bob.uid, g, null, null);
   expect(feed.items.find(i => i.entityType === 'request' && (i.doc as any).requestId === req.data.requestId)?.doc)
     .toMatchObject({ kind: 'PARTICIPANT_CHANGE', status: how === 'reject' ? 'rejected' : 'cancelled', operationId, revision: null });
-  expect(await one('SELECT * FROM participants WHERE group_id=? AND participant_id=?', g, 'pE')).toBeNull();
+  expect((await one('SELECT effective_from FROM participants WHERE group_id=? AND participant_id=?', g, 'pB')).effective_from).not.toBe('2026-03-01');
 });

@@ -36,10 +36,12 @@ async function webUser(): Promise<Web> {
   const code = outbox.filter((m) => m.to === email).at(-1)!.code;
   const res = await SELF.fetch(`${ORIGIN}/api/v1/auth/email/verify`, { method: 'POST', headers: { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, code }) });
   const d = ((await res.json()) as any).data;
+  // Codes are only for accounts without email sign-in (2.7); once linked, the phone holds this login, so make it Google-only.
+  await env.DB.prepare("UPDATE web_identities SET provider = 'google', provider_subject = 'g-' || identity_id WHERE uid = ?").bind(d.uid).run();
   return { cookie: pair(res.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!), csrf: d.csrfToken, uid: d.uid, ip };
 }
 function webApi(w: Web, method: string, path: string, body?: unknown, o: { csrf?: string | null } = {}) {
-  const h: Record<string, string> = { 'CF-Connecting-IP': w.ip, Cookie: w.cookie };
+  const h: Record<string, string> = { 'CF-Connecting-IP': w.ip, Cookie: w.cookie, 'X-Expected-Account': w.uid };
   if (method !== 'GET') { h.Origin = ORIGIN; h['Content-Type'] = 'application/json'; }
   if (o.csrf !== null) h['X-TrekCents-CSRF'] = o.csrf ?? w.csrf;
   return SELF.fetch(`${ORIGIN}${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -80,28 +82,30 @@ describe('POST /api/v1/auth/link', () => {
     const r = await link(w, await mintCode(p));
     expect(r.status).toBe(200);
     expect(r.data.uid).toBe(p.uid);
+    expect(await groupsOf(w)).toBe(undefined); // the tab still names the old account until it re-reads its session
+    w.uid = r.data.uid;
     expect(await groupsOf(w)).toContain(gid);
     const s = ((await (await webApi(w, 'GET', '/api/v1/auth/session')).json()) as any).data;
     expect(s.uid).toBe(p.uid);
   });
 
-  it('keeps groups the web-only uid already had (merge)', async () => {
+  it('refuses a web uid that already has a group of its own, and leaves the code usable (never merges)', async () => {
     const p = await phone(); const w = await webUser(); const webGid = `weblink-${next()}`;
     // The web uid creates a group through its own session before linking.
     const created = await webApi(w, 'POST', '/api/v1/call/v2CreateGroup', group(webGid));
     expect(created.status).toBe(200);
-    expect((await link(w, await mintCode(p))).status).toBe(200);
-    expect(await groupsOf(w)).toContain(webGid);
+    const code = await mintCode(p);
+    expect((await link(w, code)).code).toBe('IDENTITY_IN_USE');
+    expect(JSON.parse(await groupsOf(w)).map((x: any) => x.groupId)).toEqual([webGid]);
+    expect((await link(await webUser(), code)).status).toBe(200);
   });
 
-  it('copes with a group both identities already belong to', async () => {
+  it('refuses a web uid that joined one of the phone\'s groups', async () => {
     const p = await phone(); const w = await webUser(); const gid = `both-${next()}`;
     expect((await phoneCall(p, 'v2CreateGroup', group(gid))).status).toBe(200);
-    const inv = (await phoneCall(p, 'v2CreateInvite', { operationId: `op-${next()}`, groupId: gid, role: 'member', maxUses: 1, expiresInHours: 1 })).data;
-    const token = inv?.token ?? inv?.inviteToken;
-    if (token) await webApi(w, 'POST', '/api/v1/call/v2RedeemInvite', { operationId: `op-${next()}`, token, participantId: 'pB' });
-    expect((await link(w, await mintCode(p))).status).toBe(200);
-    expect(await groupsOf(w)).toContain(gid);
+    const inv = (await phoneCall(p, 'v2CreateInvite', { groupId: gid, role: 'editor' })).data;
+    expect((await webApi(w, 'POST', '/api/v1/call/v2RedeemInvite', { token: inv.token })).status).toBe(200);
+    expect((await link(w, await mintCode(p))).code).toBe('IDENTITY_IN_USE');
   });
 
   it('accepts a code only once', async () => {
@@ -157,6 +161,7 @@ describe('POST /api/v1/auth/link', () => {
   it('is a no-op success when the session is already the phone uid', async () => {
     const p = await phone(); const w = await webUser();
     expect((await link(w, await mintCode(p))).status).toBe(200);
+    w.uid = p.uid;
     expect((await link(w, await mintCode(p))).status).toBe(200);
   });
 
@@ -164,5 +169,35 @@ describe('POST /api/v1/auth/link', () => {
     const w = await webUser(); let last = 0;
     for (let i = 0; i < 12; i++) last = (await link(w, '00000000')).status;
     expect(last).toBe(429);
+  });
+});
+
+describe('2.7 codes only for accounts without email sign-in', () => {
+  const on = { ...env, REQUIRE_SIGN_IN: 'on' };
+  const addEmail = (uid: string) => env.DB.prepare(`INSERT INTO web_identities (identity_id, provider, provider_subject, uid, normalized_email, email_verified, created_at, last_login_at)
+    VALUES (?1, 'email', ?2, ?3, ?2, 1, 0, 0)`).bind(`id-${next()}`, `link27-${n}@example.test`, uid).run();
+  const errorCode = (p: Promise<unknown>) => p.then(() => 'OK', (e: any) => e?.details?.code ?? e?.code ?? String(e));
+
+  it('a phone with email sign-in gets no link code: it signs in on the web with that address', async () => {
+    const p = await phone();
+    await addEmail(p.uid);
+    const r = await phoneCall(p, 'v2CreateWebLinkCode', {});
+    expect(r.code).toBe('USE_EMAIL_SIGN_IN');
+  });
+
+  it('a code made before the phone added email is refused, unused, and the web account is unchanged', async () => {
+    const p = await phone(); const w = await webUser();
+    const code = await mintCode(p);
+    await addEmail(p.uid);
+    expect((await link(w, code)).code).toBe('USE_EMAIL_SIGN_IN');
+    expect((await env.DB.prepare('SELECT used_at FROM link_codes WHERE uid = ?').bind(p.uid).first<{ used_at: number }>())?.used_at).toBe(0);
+    expect((await env.DB.prepare('SELECT COUNT(*) AS c FROM web_identities WHERE uid = ?').bind(w.uid).first<{ c: number }>())?.c).toBe(1);
+  });
+
+  it('with REQUIRE_SIGN_IN on, link codes are retired for every account', async () => {
+    const p = await phone(); const w = await webUser();
+    const code = await mintCode(p);
+    expect(await errorCode(createWebLinkCode(on, p.uid, {}, Date.now()))).toBe('USE_EMAIL_SIGN_IN');
+    expect(await errorCode(redeemWebLink(on, w.uid, { code }, w.ip, Date.now()))).toBe('USE_EMAIL_SIGN_IN');
   });
 });

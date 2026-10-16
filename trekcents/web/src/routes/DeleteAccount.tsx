@@ -16,13 +16,16 @@ export function DeleteAccount() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ownerless, setOwnerless] = useState<{ groupId: string; name: string }[] | null>(null);
 
   async function confirm() {
     if (busy || text.trim() !== WORD) return;
     setBusy(true); setError(null);
-    try { await deleteAccount(); forget(); navigate('/'); }
+    try { await deleteAccount(ownerless?.map((g) => g.groupId)); forget(); navigate('/'); }
     catch (e) {
       const b = (e as ApiError & { balanceMinor?: number })?.code;
+      // The last owner of groups other people are in: nobody takes over automatically, so ask before going on.
+      if (b === 'OWNERLESS_CONFIRMATION_REQUIRED' && (e as ApiError).groups) { setOwnerless((e as ApiError).groups!); return; }
       setError(b === 'BALANCE_NOT_ZERO' ? t('You still have a balance in a group. Settle up or leave that group first.') : serverMessage(e));
     } finally { setBusy(false); }
   }
@@ -33,14 +36,15 @@ export function DeleteAccount() {
       <h3>{t('Delete my account')}</h3>
       <p>{t('Erased: your sign-in, your phone link and your access to every group.')}</p>
       <p>{t('Kept: expenses you added stay in each group so everyone\'s balances stay correct. Your name on them is replaced with "Former member".')}</p>
-      <p>{t('Groups you own need a new owner first, and balances must be zero.')}</p>
+      <p>{t('Balances must be zero. If you are the only owner of a group, make someone else owner first, or confirm it goes on with no owner.')}</p>
       <label className="field">{t('Type {0} to confirm', [WORD])}
         <input value={text} autoComplete="off" onChange={(e) => setText(e.target.value)} />
       </label>
+      {ownerless && <p role="alert">{t("You're the only owner of {0}. Nobody takes over automatically. To keep an owner, cancel and use Make owner on that group's Members page first. If you delete anyway, the members keep the group and can still view, export and record repayments, but nobody can change its settings or approve new people.", [ownerless.map((g) => g.name).join(', ')])}</p>}
       {error && <p role="alert" className="error">{error}</p>}
       <div className="account-actions">
-        <button type="button" className="btn" disabled={busy || text.trim() !== WORD} onClick={() => void confirm()}>{t('Delete account permanently')}</button>
-        <button type="button" className="btn secondary" disabled={busy} onClick={() => { setOpen(false); setText(''); setError(null); }}>{t('Cancel')}</button>
+        <button type="button" className="btn" disabled={busy || text.trim() !== WORD} onClick={() => void confirm()}>{ownerless ? t('Delete anyway') : t('Delete account permanently')}</button>
+        <button type="button" className="btn secondary" disabled={busy} onClick={() => { setOpen(false); setText(''); setError(null); setOwnerless(null); }}>{t('Cancel')}</button>
       </div>
     </div>
   );

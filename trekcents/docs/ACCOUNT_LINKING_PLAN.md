@@ -2,7 +2,9 @@
 
 Status: IMPLEMENTED and DEPLOYED to production 2026-10-10 (commits 1a8162b, 8efa98b). Written after the MoniSplit rebrand/deploy.
 
-Decisions: merge the web-only uid's groups onto the phone uid (the phone's own access row wins when both belong to a group; a revoked phone row stays revoked); one web account per phone (`ALREADY_LINKED`). Migration is `0004_link_codes.sql` (0002/0003 were taken). Not done: audit log event for linking (needs a logging-allowlist entry), Playwright path. Phone needs a build that includes Settings > "Use MoniSplit on the web".
+Superseded 2026-10-15 (IDENTITY_ISOLATION_DESIGN.md phase 1 item 7): linking and recovery no longer merge. A web uid (or recovering phone) with any membership or history is refused with `IDENTITY_IN_USE`; `webauth/merge.ts` is gone.
+
+Original decisions: merge the web-only uid's groups onto the phone uid (the phone's own access row wins when both belong to a group; a revoked phone row stays revoked); one web account per phone (`ALREADY_LINKED`). Migration is `0004_link_codes.sql` (0002/0003 were taken). Not done: audit log event for linking (needs a logging-allowlist entry), Playwright path. Phone needs a build that includes Settings > "Use MoniSplit on the web".
 
 ## Problem
 - Phone app signs in anonymously (`POST /v1/auth/register`) -> a device uid.

@@ -10,7 +10,8 @@ import { cloudErrorMessage, isNetworkError } from './session';
 import type { EntityType } from './repo';
 import type { OutboundOp, Send, SendResult, ServerVersion } from './sync';
 
-export type Call = (name: string, data: unknown) => Promise<unknown>;
+// `expectedAccount` is the account the request was made for; the server refuses it (ACCOUNT_CHANGED) under any other.
+export type Call = (name: string, data: unknown, expectedAccount?: string) => Promise<unknown>;
 
 export const EXPENSE_CALLABLES = {
   create: 'v2CreateExpense',
@@ -116,6 +117,9 @@ export function failureOf(e: unknown, entity: EntityType = 'expense'): { failure
     case 'LIMIT_REACHED':
       return { failure: { kind: 'over-quota', message } };
     case 'OFFLINE':
+    // The row was queued by an account this phone no longer sends as (mid-switch). Stop the pass and keep the change
+    // for that account's own profile; it is never rejected, rewritten or sent as the new account.
+    case 'ACCOUNT_CHANGED':
       return { failure: { kind: 'offline' } };
     case 'AUTH_REQUIRED':
     case 'NOT_CONFIGURED':
@@ -161,7 +165,7 @@ export function createOutboxSend(call: Call): Send {
     if (!req) return { kind: 'failed', failure: { kind: 'rejected', code: 'UNSUPPORTED', message: 'Not supported' } };
     let res: ServerVersion;
     try {
-      res = (await call(req.name, req.data)) as ServerVersion;
+      res = (await call(req.name, req.data, op.uid)) as ServerVersion;
     } catch (e) {
       const d = (e as { details?: { code?: unknown; requestId?: unknown } } | null)?.details;
       const required = d?.code === 'APPROVAL_REQUIRED';
@@ -172,7 +176,7 @@ export function createOutboxSend(call: Call): Send {
       const approval = required ? approvalRequest(op) : null;
       if (approval) {
         try {
-          const filed = await call(approval.name, approval.data) as { requestId?: string };
+          const filed = await call(approval.name, approval.data, op.uid) as { requestId?: string };
           if (!filed?.requestId) throw new Error('Approval response did not identify the request.');
           return { kind: 'failed', requestId: filed.requestId, failure: { kind: 'rejected', code: APPROVAL_SENT_CODE, message: APPROVAL_SENT_REASON } };
         } catch (e2) {

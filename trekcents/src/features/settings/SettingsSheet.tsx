@@ -5,16 +5,18 @@ import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { Body, Button, Chip, ChipRow, ErrorText, Field, Heading, Notice } from '../../components/ui';
 import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { clearShareState } from '../../share/state';
-import { cloudCall, recoverCloudAccount, resetCloudIdentity } from '../../data/cloud';
+import { cloudCall, recoverCloudAccount } from '../../data/cloud';
 import { cloudErrorMessage } from '../../data/session';
 import { formatLinkCode, requestWebLinkCode } from '../../data/webLink';
-import { wipeAllData } from '../../data/wipe';
+import { getSignInMethods, type SignInMethods } from '../../data/emailAuth';
+import { EmailSignIn } from './EmailSignIn';
+import { beginSwitch, finishSwitch, wipeAllData } from '../../data/wipe';
+import { nativeSwitchDeps } from '../app/switchDeps';
 import { nativeReceiptFiles } from '../../data/receiptFiles';
 import { sweepReceiptFiles } from '../../data/receipts';
 import { useAppLock } from '../../security/AppLockGate';
 import { useAppData, useLive } from '../app/AppData';
 import { plural } from '../format';
-import { formatMoney } from '../../i18n/money';
 import { FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice } from '../../theme';
 import { HelpList } from './HelpList';
 import { nativePush } from '../../data/pushNative';
@@ -26,21 +28,13 @@ const PRIVACY_URL = 'https://monisplit.com/privacy';
 
 type Section ='home' | 'account' | 'appearance' | 'expense' | 'notifications' | 'security' | 'data' | 'help';
 
-// Recovery and web linking merge this phone's identity into the account; a debt in a shared group blocks that, and the
-// code is not used up, so the same code works once the balance is settled.
+// Recovery never merges: if this phone's current account already has trips the server refuses, and the code is not used
+// up, so the same code works after resetting the phone.
 function recoverErrorText(e: unknown): string {
-  const d = (e as { details?: { code?: unknown; balanceMinor?: unknown; currencyCode?: unknown } } | null)?.details;
-  const code = d?.code;
-  if (code === 'BALANCE_NOT_ZERO') {
-    if (typeof d?.balanceMinor === 'number' && d.balanceMinor !== 0 && typeof d.currencyCode === 'string') {
-      const amount = formatMoney(Math.abs(d.balanceMinor), d.currencyCode);
-      return d.balanceMinor < 0
-        ? tr("You still owe {0} in a shared trip. Settle that balance first, then use the same code again.", [amount])
-        : tr("You are still owed {0} in a shared trip. Settle that balance first, then use the same code again.", [amount]);
-    }
-    return tr("A balance in a shared trip isn't settled yet. Settle it first, then use the same code again.");
-  }
-  return code === 'RECOVERY_CODE_INVALID' || code === 'RATE_LIMITED' ? errorMessage(cloudErrorMessage(code)) : tr("Couldn't recover. Check your connection and try again.");
+  const code = (e as { details?: { code?: unknown } } | null)?.details?.code;
+  if (code === 'IDENTITY_IN_USE') return tr("This phone's current account already has trips, so it can't switch accounts. Use \"Reset MoniSplit on this phone\" first, then enter the same code again.");
+  if (code === 'USE_EMAIL_SIGN_IN') return tr("This account signs in with email. Use \"Sign in with email\" above instead of a code; your other phone stays signed in.");
+  return code === 'RECOVERY_CODE_INVALID' || code === 'RATE_LIMITED' ?errorMessage(cloudErrorMessage(code)) : tr("Couldn't recover. Check your connection and try again.");
 }
 
 // Settings hub over Home, with focused sections for account and device controls.
@@ -71,8 +65,22 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteText, setDeleteText] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [ownerless, setOwnerless] = useState<{ groupId: string; name: string }[] | null>(null);
   const [appearanceError, setAppearanceError] = useState(false);
   const [section, setSection] = useState<Section>('home');
+  // Email sign-in (identity isolation 2.4): how this account signs in elsewhere, shown and used for the leave warning.
+  const [emailMode, setEmailMode] = useState<'signin' | 'enroll' | null>(null);
+  const [methods, setMethods] = useState<SignInMethods | null>(null);
+  const [methodsError, setMethodsError] = useState(false);
+  const [enrolled, setEnrolled] = useState<string | null>(null);
+  const hasGroups = useLive(async (a) => !!(await a.db.getFirstAsync('SELECT 1 FROM groups LIMIT 1', [])), []);
+  useEffect(() => {
+    const call = cloudCall();
+    if (section !== 'account' || !app.uid || !call) return;
+    let live = true;
+    void getSignInMethods(call).then((m) => { if (live) { setMethods(m); setMethodsError(false); } }).catch(() => { if (live) setMethodsError(true); });
+    return () => { live = false; };
+  }, [section, app.uid]);
   const [defaultCurrency, setDefaultCurrency] = useState('INR');
   const [currencyPicker, setCurrencyPicker] = useState(false);
   const [currencyError, setCurrencyError] = useState(false);
@@ -106,8 +114,9 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     setBusy(true); setWebCode(null); setWebCodeError(null);
     try { setWebCode((await requestWebLinkCode(call)).code); }
     catch (e) {
-      const blocked = (e as { details?: { code?: unknown } } | null)?.details?.code === 'BALANCE_NOT_ZERO';
-      setWebCodeError(blocked ? recoverErrorText(e) : tr("Couldn't get a code. Check your connection and try again."));
+      // 2.7: an account with email sign-in, or any account once sign-in is required, uses email on the web instead of a code.
+      const code = (e as { details?: { code?: unknown } } | null)?.details?.code;
+      setWebCodeError(code === 'USE_EMAIL_SIGN_IN' ? tr("Add email sign-in above, then sign in at monisplit.com with that address.") : tr("Couldn't get a code. Check your connection and try again."));
     }
     finally { setBusy(false); }
   }
@@ -122,10 +131,14 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       await app.withSyncPaused(async () => {
         const signingIn = recoverCloudAccount(digits);
         if (!signingIn) return;
-        recovered = await signingIn;
-        await wipeAllData(app.db);
-        await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
-        await clearShareState(); // a pending shared item must not outlive the data it was meant for
+        // Journaled: if the app dies after the server answers, the next launch finishes the wipe before showing anything.
+        await beginSwitch(app.db, 'recover', app.uid);
+        let failure: unknown = null;
+        try { await signingIn; } catch (e) { failure = e; }
+        // Wipes and commits the new credential if it arrived (even if the call failed after that); otherwise keeps everything.
+        const done = await finishSwitch(nativeSwitchDeps(app.db, app.deps.now));
+        if (!done.switched) throw failure ?? new Error('Recovery did not complete.');
+        recovered = done.uid;
       });
     } catch (e) {
       setRecoverError(recoverErrorText(e));
@@ -160,18 +173,25 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     } finally { setBusy(false); }
   }
 
+  // Data, credential and owner record go together; a crash part-way is finished on the next launch.
+  async function resetSwitch() {
+    await beginSwitch(app.db, 'reset', app.uid);
+    await finishSwitch(nativeSwitchDeps(app.db, app.deps.now));
+  }
+
   // 'data' keeps the cloud identity, so groups can sync back down. 'reset' also deletes the identity.
   async function wipe(mode: 'data' | 'reset') {
     setBusy(true); setError(null);
     try {
       await app.withSyncPaused(async () => {
+        if (mode === 'reset') {
+          await resetSwitch();
+          app.dropUid();
+          return;
+        }
         await wipeAllData(app.db);
         await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
         await clearShareState(); // a pending shared item must not outlive the data it was meant for
-        if (mode === 'reset') {
-          await resetCloudIdentity();
-          app.dropUid();
-        }
       });
       app.changed();
       setConfirmWipe(null);
@@ -185,7 +205,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   async function deleteAccount() {
     if (deleteText.trim().toUpperCase() !== 'DELETE') { setDeleteError(tr("Type DELETE to confirm.")); return; }
     setBusy(true); setDeleteError(null);
-    const r = await app.actions.deleteAccount();
+    const r = await app.actions.deleteAccount(ownerless?.map((g) => g.groupId));
     if (!r.ok) {
       setBusy(false);
       setDeleteError(r.code === 'BALANCE_NOT_ZERO' || r.code === 'OWNER_MUST_TRANSFER'
@@ -193,12 +213,11 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         : cloudErrorMessage(r.code));
       return;
     }
+    // The last owner of groups other people are in: nobody takes over automatically, so ask before going on.
+    if (r.value.ownerless) { setBusy(false); setOwnerless(r.value.ownerless); return; }
     try {
       await app.withSyncPaused(async () => {
-        await wipeAllData(app.db);
-        await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
-        await clearShareState(); // a pending shared item must not outlive the data it was meant for
-        await resetCloudIdentity();
+        await resetSwitch();
         app.dropUid();
       });
     } catch {
@@ -232,12 +251,32 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         <Body muted>
           {!app.cloudConfigured
             ? tr("No cloud account. Your trips are stored on this phone only; uninstalling the app deletes them. Export a CSV from a trip to keep a copy.")
-            : app.uid
-            ? tr("This phone is signed in without an account. To get your groups back after uninstalling or changing phones, link a web account first with “Use MoniSplit on the web”.")
-            : tr("You're not signed in yet. Creating or joining a group signs this phone in.")}
+            : !app.uid
+            ? tr("You're not signed in. Sign in with email to get the groups you use on the web or another phone. Creating or joining a group also signs this phone in.")
+            : methods?.email
+            ? tr("Signed in as {0}. Sign in with this email on another phone or on the web to reach your groups.", [methods.email])
+            : methods?.providers.length
+            ? tr("This account signs in on the web. Add email sign-in to use it on another phone too.")
+            : tr("This phone is signed in without an email. To get your groups back after uninstalling or changing phones, add email sign-in.")}
         </Body>
+        {methodsError ? <Body muted small>{tr("Couldn't check how this account signs in. Check your connection.")}</Body> : null}
+        {enrolled ? <Notice tone="good">{tr("{0} now signs in to this account on any phone and on the web.", [enrolled])}</Notice> : null}
         {pending.value && app.cloudConfigured ? (
           <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice>
+        ) : null}
+
+        {app.cloudConfigured && app.uid && methods && !methods.email ? (
+          <Button title={tr("Add email sign-in")} tone="secondary" onPress={() => setEmailMode((m) => (m === 'enroll' ? null : 'enroll'))} testID="email-enroll-open" />
+        ) : null}
+        {app.cloudConfigured ? (
+          <Button title={tr("Sign in with email")} tone="secondary" onPress={() => setEmailMode((m) => (m === 'signin' ? null : 'signin'))} testID="email-signin-open" />
+        ) : null}
+        {emailMode ? (
+          <EmailSignIn
+            key={emailMode} mode={emailMode} methods={methods} hasGroups={!!hasGroups.value} pending={pending.value ?? 0}
+            onEnrolled={(email) => { setEmailMode(null); setEnrolled(email); setMethods((m) => ({ email, providers: [...(m?.providers ?? []), 'email'] })); }}
+            onSignedIn={(uid) => { app.adoptUid(uid); app.changed(); onClose(); }}
+          />
         ) : null}
 
         {app.cloudConfigured ? (
@@ -245,7 +284,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             <Button title={tr("Recover my trips")} tone="secondary" onPress={() => { setRecovering((r) => !r); setRecoverError(null); }} testID="recover-open" />
             {recovering ? (
               <>
-                <Body muted>{tr("On the web, sign in and open monisplit.com/recover to get a code. Recovering replaces the trips now on this phone with your account's trips.")}</Body>
+                <Body muted>{tr("If your account has email sign-in, use \"Sign in with email\" above instead: no code is needed and your other phones stay signed in.")}</Body>
+                <Body muted>{tr("Otherwise, on the web, sign in and open monisplit.com/recover to get a code. Recovering replaces the trips now on this phone with your account's trips.")}</Body>
                 {pending.value ? <Notice tone="warn">{tr("Changes still waiting to upload will be lost.")}</Notice> : null}
                 <Field
                   label={tr("8-digit recovery code")} testID="recover-code" value={recoverCode} keyboardType="number-pad"
@@ -260,12 +300,14 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
 
         {app.cloudConfigured && app.uid ? (
           <>
-            <Button title={tr("Use MoniSplit on the web")} tone="secondary" busy={busy} onPress={() => void showWebCode()} testID="web-link" />
+            {methods?.email
+              ? <Body muted testID="web-email-hint">{tr("To use MoniSplit on the web, sign in at monisplit.com with {0}.", [methods.email])}</Body>
+              : <Button title={tr("Use MoniSplit on the web")} tone="secondary" busy={busy} onPress={() => void showWebCode()} testID="web-link" />}
             {webCode ? <Notice tone="good">{tr("Enter {0} at monisplit.com/link within 5 minutes.", [formatLinkCode(webCode)])}</Notice> : null}
             {webCodeError ? <Notice tone="warn">{webCodeError}</Notice> : null}
             <Heading level={3}>{tr("Delete account")}</Heading>
-            <Body muted>{tr("Deletes your MoniSplit account and removes you from every group. What you added stays in those groups' history under a generic name. You must settle your balances and hand over any group you own first. This can't be undone.")}</Body>
-            <Button title={tr("Delete my account")} tone="danger" onPress={() => { setDeleteText(''); setDeleteError(null); setDeleteOpen(true); }} testID="delete-account" />
+            <Body muted>{tr("Deletes your MoniSplit account and removes you from every group. What you added stays in those groups' history under a generic name. You must settle your balances first. If you're the only owner of a group, hand it over or confirm it goes on with no owner. This can't be undone.")}</Body>
+            <Button title={tr("Delete my account")} tone="danger" onPress={() => { setDeleteText(''); setDeleteError(null); setOwnerless(null); setDeleteOpen(true); }} testID="delete-account" />
           </>
         ) : null}
         </> : null}
@@ -359,12 +401,17 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         testID="confirm-delete-account"
         title={tr("Delete your account?")}
         message={pending.value ? tr("Your account and access to every group will be deleted for good, and {0} not yet uploaded will be lost. This can't be undone.", [plural(pending.value, 'change')]) : tr("Your account and access to every group will be deleted for good. This can't be undone.")}
-        confirmLabel={tr("Delete account")}
+        confirmLabel={ownerless ? tr("Delete anyway") : tr("Delete account")}
         cancelLabel={tr("Keep my account")}
         busy={busy}
         onConfirm={() => void deleteAccount()}
         onCancel={() => setDeleteOpen(false)}
       >
+        {ownerless ? (
+          <Notice tone="warn">
+            {tr("You're the only owner of {0}. Nobody takes over automatically. To keep an owner, cancel and use \"Make someone else owner\" in that group first. If you delete anyway, the members keep the group and can still view, export and record repayments, but nobody can change its settings or approve new people.", [ownerless.map((g) => g.name).join(', ')])}
+          </Notice>
+        ) : null}
         <Field label={tr("Type DELETE to confirm")} value={deleteText} onChangeText={(v) => { setDeleteText(v); setDeleteError(null); }} autoCapitalize="characters" autoCorrect={false} error={deleteError} testID="delete-account-text" />
       </ConfirmSheet>
       <ConfirmSheet

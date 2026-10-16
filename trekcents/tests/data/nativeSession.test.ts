@@ -1,0 +1,68 @@
+// Identity isolation 2.4: the phone's client holds either a device secret or a native session. A session's refresh
+// secret rotates on every refresh, so the new one must be saved; email sign-in stages the session, never commits it.
+import { createClient, type IdentityStore } from '../../src/data/cloud';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('expo-secure-store', () => ({}));
+
+const slot = (value: string | null = null) => {
+  const s = { value, get: async () => s.value, set: async (v: string) => void (s.value = v), clear: async () => void (s.value = null) };
+  return s satisfies IdentityStore;
+};
+const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => ({ data }) });
+const fail = (status: number, code: string) => ({ ok: false, status, json: async () => ({ error: { status: 'unauthenticated', message: code, details: { code } } }) });
+const fetchMock = jest.fn();
+beforeEach(() => { fetchMock.mockReset(); global.fetch = fetchMock as unknown as typeof fetch; });
+const sent = (i: number) => ({ url: fetchMock.mock.calls[i][0] as string, body: JSON.parse(fetchMock.mock.calls[i][1].body as string), auth: fetchMock.mock.calls[i][1].headers?.Authorization });
+const session = (refreshToken: string, token = `at-${refreshToken}`) => ({ uid: 'acct', sessionId: 's1', refreshToken, accessToken: token, expiresAt: Date.now() + 3600_000 });
+
+test('a session credential refreshes through the session route and saves the rotated secret before using the token', async () => {
+  const store = slot(JSON.stringify({ uid: 'acct', sessionId: 's1', refreshToken: 'r1' }));
+  const c = createClient('https://api.test', store, slot());
+  fetchMock.mockResolvedValueOnce(ok(session('r2'))).mockResolvedValueOnce(ok({ fine: true }));
+  expect(await c.call('v2ListMembers', {})).toEqual({ fine: true });
+  expect(sent(0)).toMatchObject({ url: 'https://api.test/v1/auth/session/refresh', body: { sessionId: 's1', refreshToken: 'r1' } });
+  expect(JSON.parse(store.value!)).toEqual({ uid: 'acct', sessionId: 's1', refreshToken: 'r2' });
+  expect(sent(1).auth).toBe('Bearer at-r2');
+});
+
+test('a device credential still refreshes the old way', async () => {
+  const store = slot(JSON.stringify({ uid: 'dev', deviceSecret: 'ds' }));
+  const c = createClient('https://api.test', store, slot());
+  fetchMock.mockResolvedValueOnce(ok({ accessToken: 't', expiresAt: Date.now() + 3600_000 })).mockResolvedValueOnce(ok({}));
+  await c.call('v2ListMembers', {});
+  expect(sent(0)).toMatchObject({ url: 'https://api.test/v1/auth/refresh', body: { uid: 'dev', deviceSecret: 'ds' } });
+  expect(JSON.parse(store.value!)).toEqual({ uid: 'dev', deviceSecret: 'ds' });
+});
+
+test('a revoked session surfaces as sign-in required and keeps nothing new', async () => {
+  const store = slot(JSON.stringify({ uid: 'acct', sessionId: 's1', refreshToken: 'old' }));
+  const c = createClient('https://api.test', store, slot());
+  fetchMock.mockResolvedValue(fail(401, 'AUTH_REQUIRED'));
+  await expect(c.call('v2ListMembers', {})).rejects.toMatchObject({ details: { code: 'AUTH_REQUIRED' } });
+  expect(JSON.parse(store.value!).refreshToken).toBe('old');
+});
+
+test('email verify stages the session; the live credential is untouched until the switch commits it', async () => {
+  const store = slot(JSON.stringify({ uid: 'dev', deviceSecret: 'ds' }));
+  const staged = slot(JSON.stringify({ uid: 'abandoned', deviceSecret: 'x' }));
+  const c = createClient('https://api.test', store, staged);
+  fetchMock.mockResolvedValueOnce(ok({ sent: true })).mockResolvedValueOnce(ok(session('r1')));
+  await c.emailSignIn.start('a@example.test');
+  expect(await c.emailSignIn.verify('a@example.test', '123456')).toBe('acct');
+  expect(sent(1)).toMatchObject({ url: 'https://api.test/v1/auth/email/verify', body: { email: 'a@example.test', code: '123456' } });
+  expect(JSON.parse(store.value!)).toEqual({ uid: 'dev', deviceSecret: 'ds' });
+  expect(JSON.parse(staged.value!)).toEqual({ uid: 'acct', sessionId: 's1', refreshToken: 'r1' });
+  await c.credentials.commitStaged();
+  expect(await c.credentials.currentUid()).toBe('acct');
+});
+
+test('a failed verify clears an abandoned staged credential so no later switch can commit it', async () => {
+  const staged = slot(JSON.stringify({ uid: 'abandoned', deviceSecret: 'x' }));
+  const c = createClient('https://api.test', slot(), staged);
+  fetchMock.mockResolvedValueOnce(fail(401, 'AUTH_REQUIRED'));
+  await expect(c.emailSignIn.verify('a@example.test', '000000')).rejects.toMatchObject({ details: { code: 'AUTH_REQUIRED' } });
+  expect(staged.value).toBeNull();
+});

@@ -4,6 +4,7 @@ import { makeApp } from './testApp';
 import { render, screen, userEvent, within } from '@testing-library/react-native';
 import React from 'react';
 import { expenseInput } from '../data/harness';
+import type { MemberLink } from '../../src/data/groupActions';
 import type { HistoryEntry } from '../../src/domain/history';
 import type { ExpenseDoc, ParticipantDoc } from '../../src/domain/schema';
 import { GroupScreen } from '../../src/features/groups/GroupScreen';
@@ -19,11 +20,13 @@ const person = (id: string, more: Partial<ParticipantDoc>): ParticipantDoc => ({
   addedAt: 0, addedByUid: 'u1', isActive: true, revision: 2, updatedAt: 0, updatedByUid: 'u1', ...more,
 });
 
-function fakeServer(history: HistoryEntry[] = [], restored?: ExpenseDoc, onCall?: (name: string, data: any) => Promise<void>) {
+function fakeServer(history: HistoryEntry[] = [], restored?: ExpenseDoc, onCall?: (name: string, data: any) => Promise<unknown>, members: MemberLink[] = []) {
   const calls: { name: string; data: any }[] = [];
   const call = async (name: string, data: unknown) => {
     calls.push({ name, data });
-    await onCall?.(name, data);
+    const answer = await onCall?.(name, data);
+    if (answer !== undefined) return answer;
+    if (name === 'v2ListMembers') return { claimApproval: true, members };
     if (name === 'v2GetHistory') return { entries: history, hasMore: false };
     if (name === 'v2RestoreExpense') return { revision: restored!.revision, doc: restored };
     return { revision: 2, doc: {} };
@@ -44,7 +47,7 @@ describe('Which one is you?', () => {
 
     expect(await screen.findByText('Which one is you?')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'I’m B' }));
-    expect(server.calls.filter((c) => c.name !== 'v2ListRequests')).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ groupId: 'g1', participantId: 'b' }) }]);
+    expect(server.calls.filter((c) => c.name !== 'v2ListRequests' && c.name !== 'v2ListMembers')).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ groupId: 'g1', participantId: 'b' }) }]);
     // B is now this account: the question goes away and People says "(you)".
     await user.press(screen.getByRole('button', { name: 'View people (2)' }));
     expect(await screen.findByText('B (you)')).toBeOnTheScreen();
@@ -58,6 +61,125 @@ describe('Which one is you?', () => {
     await user.press(await screen.findByRole('button', { name: 'Not in this list' }));
     expect(screen.queryByText('Which one is you?')).not.toBeOnTheScreen();
     expect(await h.app.groups.whoAskDismissed('u1', 'g1')).toBe(true);
+  });
+});
+
+describe('pending claims (owner approval)', () => {
+  const member = (uid: string, more: Partial<MemberLink> = {}): MemberLink =>
+    ({ uid, role: 'editor', joinedAt: Date.UTC(2026, 9, 3, 6), linkedParticipantId: null, pendingParticipantId: null, ...more });
+  const access = (more: object) => ({ revision: 2, doc: { uid: 'u1', role: 'editor', joinedAt: 0, revision: 2, updatedAt: 0, updatedByUid: 'u1', ...more } });
+  const relevant = (calls: { name: string; data: any }[]) => calls.filter((c) => !/^v2List/.test(c.name));
+
+  test('a member\'s pick waits for the owner, says so, and can be cancelled', async () => {
+    let pending: string | null = null;
+    const server = fakeServer([], undefined, async (name, data) => {
+      if (name === 'v2ListMembers') return { claimApproval: true, members: [member('u1', { pendingParticipantId: pending })] };
+      if (name === 'v2LinkSelf') {
+        pending = data.participantId;
+        return access(pending ? { pendingParticipantId: pending } : {});
+      }
+    });
+    const h = await makeApp({ call: server.call, role: 'editor' });
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+
+    await user.press(await screen.findByRole('button', { name: 'I’m B' }));
+    expect(await screen.findByText('Waiting for the owner to confirm you’re B.')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'View people (2)' }));
+    expect(await screen.findByText('Waiting for the owner to confirm this is you.')).toBeOnTheScreen();
+    expect(screen.queryByTestId('person-b-link')).not.toBeOnTheScreen();
+    await user.press(screen.getByTestId('person-b-cancel-claim'));
+    expect(relevant(server.calls).map((c) => c.data.participantId)).toEqual(['b', null]);
+    expect(screen.queryByText('Waiting for the owner to confirm this is you.')).not.toBeOnTheScreen();
+  });
+
+  test('a claim still waiting from an earlier visit is shown when the group opens', async () => {
+    const server = fakeServer([], undefined, undefined, [member('u1', { pendingParticipantId: 'b' })]);
+    const h = await makeApp({ call: server.call, role: 'editor' });
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    expect(await screen.findByText('Waiting for the owner to confirm you’re B.')).toBeOnTheScreen();
+    expect(screen.queryByText('Which one is you?')).not.toBeOnTheScreen();
+  });
+
+  test('the owner is told who is waiting and approves by the claimant\'s own person, never their login', async () => {
+    const server = fakeServer([], undefined, undefined, [member('u1', { role: 'owner' }), member('u2', { linkedParticipantId: 'a', pendingParticipantId: 'b' })]);
+    const h = await makeApp({ call: server.call });
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+
+    expect(await screen.findByText('1 person is waiting for you to confirm who they are')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('claims-review'));
+    expect(await screen.findByText('A says they are B.')).toBeOnTheScreen();
+    expect(screen.queryByText(/u2/)).not.toBeOnTheScreen();
+    await user.press(screen.getByTestId('person-b-approve-u2'));
+    expect(relevant(server.calls)).toEqual([{ name: 'v2ResolveClaim', data: expect.objectContaining({ groupId: 'g1', targetUid: 'u2', approve: true }) }]);
+  });
+
+  test('a claimant not yet linked to anyone is described by when they joined, and can be rejected', async () => {
+    const server = fakeServer([], undefined, undefined, [member('u2', { pendingParticipantId: 'b' })]);
+    const h = await makeApp({ call: server.call });
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    await user.press(await screen.findByTestId('claims-review'));
+    expect(await screen.findByText('A member who joined 3 Oct 2026 says they are B.')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('person-b-reject-u2'));
+    expect(relevant(server.calls)).toEqual([{ name: 'v2ResolveClaim', data: expect.objectContaining({ targetUid: 'u2', approve: false }) }]);
+  });
+
+  test('viewers are not asked who they are and get no "This is me"', async () => {
+    const h = await makeApp({ call: fakeServer().call, role: 'viewer' });
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    await user.press(await screen.findByRole('button', { name: 'View people (2)' }));
+    expect(await screen.findByTestId('people-sheet')).toBeOnTheScreen();
+    expect(screen.queryByTestId('person-b-link')).not.toBeOnTheScreen();
+    expect(screen.queryByText('Which one is you?')).not.toBeOnTheScreen();
+  });
+});
+
+describe('owner proposals (the member accepts)', () => {
+  const member = (uid: string, more: Partial<MemberLink> = {}): MemberLink =>
+    ({ uid, role: 'editor', joinedAt: Date.UTC(2026, 9, 3, 6), linkedParticipantId: null, pendingParticipantId: null, ...more });
+  const relevant = (calls: { name: string; data: any }[]) => calls.filter((c) => !/^v2List/.test(c.name));
+
+  test('a member is asked about the owner\'s proposal and accepts it by saying "this is me"', async () => {
+    const server = fakeServer([], undefined, undefined, [member('u1', { pendingParticipantId: 'b', pendingProposedBy: 'u0' })]);
+    const h = await makeApp({ call: server.call, role: 'editor' });
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    expect(await screen.findByText('The owner says you are B. Is that right?')).toBeOnTheScreen();
+    expect(screen.queryByText('Waiting for the owner to confirm you’re B.')).not.toBeOnTheScreen();
+    await user.press(screen.getByTestId('who-accept'));
+    expect(relevant(server.calls)).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ groupId: 'g1', participantId: 'b' }) }]);
+  });
+
+  test('a viewer can decline from People, which keeps their current link (none)', async () => {
+    const server = fakeServer([], undefined, undefined, [member('u1', { role: 'viewer', pendingParticipantId: 'b', pendingProposedBy: 'u0' })]);
+    const h = await makeApp({ call: server.call, role: 'viewer' });
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    expect(await screen.findByTestId('who-proposed')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'View people (2)' }));
+    await user.press(await screen.findByTestId('person-b-decline'));
+    expect(relevant(server.calls)).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ participantId: null }) }]);
+  });
+
+  test('a viewer whose person-specific invite filed a claim sees it waiting and can cancel it', async () => {
+    const server = fakeServer([], undefined, undefined, [member('u1', { role: 'viewer', pendingParticipantId: 'b' })]);
+    const h = await makeApp({ call: server.call, role: 'viewer' });
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    expect(await screen.findByText('Waiting for the owner to confirm you’re B.')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('who-cancel'));
+    expect(relevant(server.calls)).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ participantId: null }) }]);
+  });
+
+  test('the owner is not asked to approve their own proposal', async () => {
+    const server = fakeServer([], undefined, undefined, [member('u1', { role: 'owner' }), member('u2', { pendingParticipantId: 'b', pendingProposedBy: 'u1' })]);
+    const h = await makeApp({ call: server.call });
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    expect(await screen.findByRole('button', { name: /View people/ })).toBeOnTheScreen();
+    expect(screen.queryByTestId('claims-review')).not.toBeOnTheScreen();
   });
 });
 

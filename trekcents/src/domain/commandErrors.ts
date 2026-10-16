@@ -31,6 +31,17 @@ const CODES = [
   'REQUEST_STALE', // what an approval request affects changed since it was proposed; ask again
   'NOT_ELIGIBLE', // not allowed to answer or start this request
   'NO_RECIPIENT', // settlement request: that person is not using MoniSplit on their own phone, so there is nobody to notify
+  'PARTICIPANT_HAS_HISTORY', // an owner can only say "this is me" for a person with no expenses or repayments yet
+  'CLAIM_APPROVAL_REQUIRED', // claim approval can't be switched off: every "this is me" by a member needs an owner's approval
+  'UNLINKED_CONSENT_REQUIRED', // someone who must agree has no account in the group, and nobody (not even an owner) may agree for them; details.participantIds
+  'OWNERLESS_CONFIRMATION_REQUIRED', // account deletion: the last owner of these groups must hand them over or confirm they go on with no owner; details.groups
+  'GROUP_OWNERLESS', // the group has no owner (its last owner deleted their account), and nobody can take it over
+  'IDENTITY_IN_USE', // recovery or web linking: the account that would be replaced already has groups or history; accounts are never merged
+  'EMAIL_IN_USE', // adding email sign-in: that address already signs in to a different account; neither account changed
+  'EMAIL_ALREADY_ENROLLED', // adding email sign-in: this account already has one; changing it is a separate operation
+  'SIGN_IN_REQUIRED', // creating or joining a group: this account has no sign-in method (device-only); add one first. Existing groups keep working
+  'USE_EMAIL_SIGN_IN', // recovery or web-link code: the account signs in with email, so use that on the new phone or the web; codes are retired once sign-in is required
+  'ACCOUNT_CHANGED', // the request named a different account than its credential (a stale tab after a sign-in elsewhere, or a write queued before an account switch); never retried as the new account
 ] as const;
 
 export type CommandErrorCode = (typeof CODES)[number];
@@ -40,9 +51,9 @@ export interface CommandErrorDetails {
   server?: { revision: number; doc: unknown };
   date?: string;
   balanceMinor?: number; // BALANCE_NOT_ZERO: the person's balance (positive: owed to them)
-  currencyCode?: string; // BALANCE_NOT_ZERO on an account merge: the shared group's currency
-  groupName?: string; // BALANCE_NOT_ZERO on an account merge: the shared group
   requestId?: string; // PENDING_REQUESTS: the request in the way
+  participantIds?: string[]; // UNLINKED_CONSENT_REQUIRED: the people with no account to ask
+  groups?: { groupId: string; name: string }[]; // OWNERLESS_CONFIRMATION_REQUIRED: the groups that would be left with no owner
 }
 
 export function isCommandErrorCode(v: unknown): v is CommandErrorCode {

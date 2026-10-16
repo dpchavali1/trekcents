@@ -1,5 +1,5 @@
 import type { IssueReceiptUploadResult } from '../../../src/domain/receipts';
-import { call } from '../auth/api';
+import { accountHeaders, call } from '../auth/api';
 import type { Processed } from './process';
 
 /** Fired when the server has the bytes, so open groups re-read receipt status now instead of showing "unavailable" until the next poll. */
@@ -73,12 +73,12 @@ export const retryUpload = (receiptId: string) => {
 export const discardLocalReceipt = (receiptId: string) => { items.delete(receiptId); publish(); };
 
 /**
- * Fetch a short-lived read capability and the bytes, and hand back an object URL for an <img>.
- * The caller must revoke it. The capability URL itself never leaves this function.
+ * Fetch the bytes with this browser's own session and hand back an object URL for an <img>. The caller must revoke it.
+ * The URL is not a capability (identity isolation item 11): the server checks the session and live access on every read.
  */
 export async function viewReceipt(groupId: string, receiptId: string): Promise<string> {
-  const cap = await call<{ url: string }>('v2GetReceiptUrl', { groupId, receiptId });
-  const res = await fetch(cap.url, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(BYTES_TIMEOUT_MS) });
+  const target = await call<{ url: string }>('v2GetReceiptUrl', { groupId, receiptId });
+  const res = await fetch(target.url, { headers: accountHeaders(), credentials: 'same-origin', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(BYTES_TIMEOUT_MS) });
   if (!res.ok) throw { status: res.status, code: 'RECEIPT_UNAVAILABLE' };
   return URL.createObjectURL(await res.blob());
 }

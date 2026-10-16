@@ -41,6 +41,7 @@ import { MembershipSheet, type MembershipTarget } from './MembershipSheet';
 import { hasLeftGroup } from './membershipModel';
 import { RemoveFromPhone } from './RemoveFromPhone';
 import { RequestsSheet, useRequests } from './RequestsSheet';
+import { useClaims } from './useClaims';
 import { TransferOwnerSheet } from './TransferOwnerSheet';
 import { ShareEarlierSheet } from './ShareEarlierSheet';
 import { isEnabled } from '../../config/features';
@@ -139,6 +140,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const d = data.value;
   const sharedGroup = !sample && app.cloudConfigured && !!d && d.detail.group.createdByUid !== LOCAL_UID && !d.detail.revoked;
   const requests = useRequests(groupId, sharedGroup);
+  const claims = useClaims(groupId, sharedGroup);
   const today = d ? todayIn(d.detail.group.accountingTimeZone) : '';
   const ctx = useMemo<EntryContext | null>(
     () =>
@@ -194,8 +196,11 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   // Shared in the cloud (not the sample, not a phone-only trip): it has members to account to.
   const shared = !sample && app.cloudConfigured && g.createdByUid !== LOCAL_UID;
   const dueCount = d.recurring.reduce((n, v) => n + v.due.length, 0);
-  const askWho = shared && !detail.revoked && !!app.uid && !d.whoDismissed
-    && !detail.participants.some((p) => p.claimedByUid === app.uid);
+  // Viewers can't claim a person, so they aren't asked; anyone is asked about an owner's proposal, which they can decline.
+  // A viewer is never asked, but still sees an owner's proposal and the claim a person's invite filed for them.
+  const askWho = shared && !detail.revoked && !!app.uid && (!!claims.myProposal || !!claims.myPending || (detail.role !== 'viewer' && !d.whoDismissed
+    && !detail.participants.some((p) => p.claimedByUid === app.uid)));
+  const isOwner = detail.role === 'owner' && !detail.revoked;
 
   // Sends the request through the server; a retry of the same suggestion reuses its operation id, so it is one request.
   async function sendRequest(x: TransferRow) {
@@ -324,7 +329,14 @@ export function GroupScreen({ groupId }: { groupId: string }) {
           </Notice>
         ) : null}
 
-        {askWho ? <WhoAreYou groupId={groupId} people={detail.participants} canAddPerson={!readOnly} /> : null}
+        {askWho ? <WhoAreYou groupId={groupId} people={detail.participants} canAddPerson={!readOnly} claims={claims} /> : null}
+
+        {isOwner && claims.waiting.length ? (
+          <Notice tone="info">
+            <Body small>{plural(claims.waiting.length, 'person is waiting for you to confirm who they are', 'people are waiting for you to confirm who they are')}</Body>
+            <Button title={tr("Review")} tone="secondary" size="sm" onPress={() => setSheet('people')} testID="claims-review" />
+          </Notice>
+        ) : null}
 
         {detail.revoked ? (
           <Notice tone="bad">
@@ -532,8 +544,10 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         people={d.people}
         accountingStartDate={g.accountingStartDate}
         today={today}
+        timeZone={g.accountingTimeZone}
         readOnly={readOnly}
-        isOwner={detail.role === 'owner' && !detail.revoked}
+        isOwner={isOwner}
+        claims={claims}
         onRemove={(uid, name) => { setSheet('none'); setMembership({ uid, name }); }}
         canLink={shared && !detail.revoked}
         onShareEarlier={setShareEarlier}

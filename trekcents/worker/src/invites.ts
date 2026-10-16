@@ -5,19 +5,22 @@ import {
 } from '../../src/domain/groupCommands';
 import type { Role } from '../../src/domain/schema';
 import { WRITE, accessGuard, requireAccess } from './access';
-import { RATES, auditStmt, changeStmts, consumeRate, guardedBump, parse, withRetry } from './command';
+import { RATES, auditStmt, consumeRate, guardedBump, parse, withRetry } from './command';
 import { randomToken, sha256Hex } from './crypto';
 import type { AccessRow, ParticipantRow } from './docs';
 import { assertFree } from './groups';
 import type { Env } from './env';
 import { memberTokens, sendPush } from './push';
 import { commandError } from './errors';
+import { requireSignInMethod } from './webauth/enroll';
 
 type Defer = (p: Promise<unknown>) => void;
-// `participantId` is present only when a bound invite linked the joiner to that person.
-export interface JoinResult { groupId: string; role: Role; alreadyMember: boolean; participantId?: string }
+// `pendingParticipantId` is present only when a bound invite filed the joiner's claim on that person.
+export interface JoinResult { groupId: string; role: Role; alreadyMember: boolean; pendingParticipantId?: string }
 
 const invalid = () => commandError('not-found', 'INVITE_INVALID', 'Invite is not valid.');
+// Invites for one person (identity isolation design: pinned invites last 7 days).
+const BOUND_TTL_HOURS = 7 * 24;
 
 interface InviteRow {
   invite_id: string; group_id: string; role: 'editor' | 'viewer'; created_by: string; created_at: number;
@@ -41,7 +44,10 @@ export async function createInvite(env: Env, uid: string, data: unknown, now: nu
       bound = await db.prepare('SELECT * FROM participants WHERE group_id = ? AND participant_id = ? AND is_active = 1')
         .bind(req.groupId, req.participantId).first<ParticipantRow>();
       if (!bound) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown participant.');
-      await assertFree(db, req.groupId, bound, ''); // nobody is exempt: a held person can't be offered
+      assertFree(bound, ''); // nobody is exempt: a held person can't be offered
+    }
+    if (bound && req.ttlHours > BOUND_TTL_HOURS) {
+      throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'An invite for a specific person lasts at most 7 days.');
     }
     const maxUses = bound ? 1 : req.maxUses;
     // 128 bits from a CSPRNG; only its hash is stored.
@@ -121,7 +127,7 @@ const accessOf = (db: D1Database, groupId: string, uid: string) =>
 // Best effort and after the join committed. Generic text only: lock screens show it.
 async function notifyJoin(env: Env, groupId: string, uid: string, now: number) {
   await sendPush(env, await memberTokens(env, groupId, uid).catch(() => []),
-    { title: 'MoniSplit', body: 'Someone joined your group.', data: { groupId, kind: 'joined' } }, now);
+    { body: 'Someone joined your group.', kind: 'joined', groupId }, now);
 }
 
 // `defer` hands the push to the runtime (ctx.waitUntil) so it never delays the response; without one it is awaited.
@@ -161,7 +167,7 @@ export async function previewInvite(env: Env, uid: string, data: unknown, now: n
   const alreadyMember = prev != null && prev.revoked_at == null;
   const usable = inv.revoked_at == null && inv.expires_at > now && inv.uses < inv.max_uses && issuer != null && issuer.revoked_at == null;
   if (!alreadyMember && !usable) throw invalid();
-  if (!alreadyMember && inv.participant_id != null && !bound) throw invalid();
+  if (!alreadyMember && inv.participant_id != null && (!bound || issuer!.role !== 'owner')) throw invalid();
   return {
     groupName: group.name, peopleCount: people?.n ?? 0, invitedBy: inviter?.display_name ?? null,
     role: alreadyMember ? (prev.role as Role) : inv.role, expiresAt: inv.expires_at, alreadyMember,
@@ -181,6 +187,7 @@ export async function redeemInvite(env: Env, uid: string, data: unknown, now: nu
     const groupId = inv.group_id;
     const [prev, issuer] = await Promise.all([accessOf(db, groupId, uid), accessOf(db, groupId, inv.created_by)]);
     if (prev && prev.revoked_at == null) return { groupId, role: prev.role as Role, alreadyMember: true };
+    await requireSignInMethod(env, uid);
 
     const usable = inv.revoked_at == null && inv.expires_at > now && inv.uses < inv.max_uses
       // A removed member's invites stop working with them.
@@ -190,15 +197,16 @@ export async function redeemInvite(env: Env, uid: string, data: unknown, now: nu
     if (prev && !(issuer.role === 'owner' && inv.created_at > (prev.revoked_at ?? 0))) {
       throw commandError('permission-denied', 'ACCESS_REVOKED', 'Access was removed.');
     }
-    // A bound invite links the joiner to its person in the same batch; a person already taken fails the join
-    // without using up the invite.
+    // Holding a bound invite is no proof of being its person (it may have been forwarded), so redeeming one only files
+    // the joiner's claim in the same batch; the single use pins it to this account, and an owner approves that account
+    // before anything is linked (identity isolation item 4). A person already taken fails the join without using it up.
     const bound = inv.participant_id == null ? null
       : await db.prepare('SELECT * FROM participants WHERE group_id = ? AND participant_id = ? AND is_active = 1').bind(groupId, inv.participant_id).first<ParticipantRow>();
     if (inv.participant_id != null) {
-      if (!bound) throw invalid();
-      await assertFree(db, groupId, bound, uid);
+      // Only an owner may offer a person, so the invite ends when its inviter stops being one.
+      if (!bound || issuer.role !== 'owner') throw invalid();
+      assertFree(bound, uid);
     }
-    const seq = bound ? (await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(groupId).first<{ next_seq: number }>())!.next_seq : 0;
     await db.batch([
       // The inviter's removal ends their invites, even one being redeemed right now.
       accessGuard(db, groupId, inv.created_by, issuer.revision),
@@ -209,15 +217,11 @@ export async function redeemInvite(env: Env, uid: string, data: unknown, now: nu
         .bind(inv.uses, inv.uses + 1, inv.invite_id),
       auditStmt(db, { groupId, type: 'ACCESS_GRANTED', actorUid: uid, at: now, subjectId: uid, after: { role: inv.role, inviteId: inv.invite_id } }),
       ...(bound ? [
-        // The person's revision is checked so a claim that landed since the read aborts the batch (the retry reports it).
-        guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', bound.revision, bound.revision + 1,
-          [groupId, bound.participant_id], 'claimed_by_uid = ?, updated_at = ?, updated_by = ?', [uid, now, uid]),
-        db.prepare('UPDATE access SET linked_participant_id = ?, pending_participant_id = NULL WHERE group_id = ? AND uid = ?').bind(bound.participant_id, groupId, uid),
-        ...changeStmts(db, groupId, seq, [{ entityType: 'participant', entityId: bound.participant_id, revision: bound.revision + 1 }]),
-        auditStmt(db, { groupId, type: 'ACCESS_LINKED', actorUid: uid, at: now, subjectId: uid, after: { participantId: bound.participant_id, inviteId: inv.invite_id } }, seq),
+        db.prepare('UPDATE access SET pending_participant_id = ?, pending_proposed_by = NULL WHERE group_id = ? AND uid = ?').bind(bound.participant_id, groupId, uid),
+        auditStmt(db, { groupId, type: 'CLAIM_REQUESTED', actorUid: uid, at: now, subjectId: uid, after: { participantId: bound.participant_id, inviteId: inv.invite_id } }),
       ] : []),
     ]);
-    return { groupId, role: inv.role, alreadyMember: false, ...(bound && { participantId: bound.participant_id }) };
+    return { groupId, role: inv.role, alreadyMember: false, ...(bound && { pendingParticipantId: bound.participant_id }) };
   });
   await pushJoin(res, env, uid, now, defer);
   return res;
@@ -241,6 +245,7 @@ export async function redeemLegacyCode(env: Env, uid: string, data: unknown, now
     if (!group) throw invalid();
     if (prev && prev.revoked_at == null) return { groupId, role: prev.role as Role, alreadyMember: true };
     if (prev) throw commandError('permission-denied', 'ACCESS_REVOKED', 'Access was removed.');
+    await requireSignInMethod(env, uid);
     await db.batch([
       grant(db, groupId, uid, 'editor', now, null, null),
       auditStmt(db, { groupId, type: 'LEGACY_REDEEMED', actorUid: uid, at: now, subjectId: uid, after: { role: 'editor' } }),

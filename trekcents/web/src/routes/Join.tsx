@@ -3,6 +3,7 @@ import { SessionUnavailable } from '../auth/Unavailable';
 import { Link, useNavigate, useParams } from 'react-router';
 import type { ParticipantDoc } from '../../../src/domain/schema';
 import type { ApiError } from '../auth/api';
+import { SIGN_IN_REQUIRED } from './EmailSignIn';
 import { useSession } from '../auth/session';
 import { INVITE_TOKEN, clearInvite, linkSelf, loadParticipants, previewInvite, redeemInvite, stashInvite, type InvitePreview } from '../groups/api';
 import { t, useLanguage } from '../i18n';
@@ -85,14 +86,18 @@ function JoinView({ token }: { token: string }) {
     try {
       const res = await redeemInvite(token);
       clearInvite();
-      // A link made for one person already linked us to them: nothing left to choose.
-      if (res.participantId) { finish(); return; }
+      // A link made for one person already asked to be them; the owner confirms. Nothing left to choose.
+      if (res.pendingParticipantId) {
+        setStep({ name: 'pending', personName: step.name === 'ready' ? step.preview.participantName ?? '' : '' });
+        return;
+      }
       setStep({ name: 'people', groupId: res.groupId });
       await choosePeople(res.groupId);
     } catch (e) {
       if ((e as ApiError).status === 401) return; // the session provider shows the sign-in step
       if ((e as ApiError).status === 429) setError(t('Too many tries. Wait a while and try again.'));
       else if ((e as ApiError).code === 'ACCESS_REVOKED') setError(t('Your access to this group was removed.'));
+      else if ((e as ApiError).code === 'SIGN_IN_REQUIRED') setError(t(SIGN_IN_REQUIRED));
       else if ((e as ApiError).code === 'PARTICIPANT_CLAIMED') setError(t('That person was already taken. Ask the person who invited you for a new link.'));
       else if (!(e as ApiError).status || (e as ApiError).status >= 500) setError(t('Could not open this invite. Check your connection and try again.'));
       else { clearInvite(); setInvalid(true); }
@@ -137,7 +142,7 @@ function JoinView({ token }: { token: string }) {
         {err}
         <p><strong>{p.groupName}</strong></p>
         <p>{p.invitedBy && `${t('{0} invited you.', [p.invitedBy])} `}{t('{0} people so far.', [p.peopleCount])}</p>
-        {!p.alreadyMember && p.participantName && <p>{t("You're joining as {0}.", [p.participantName])}</p>}
+        {!p.alreadyMember && p.participantName && <p>{t('This link is for {0}. After you join, the group owner confirms it’s you.', [p.participantName])}</p>}
         {p.alreadyMember
           ? <><p>{t('You are already in this group.')}</p><button type="button" className="btn" onClick={finish}>{t('Go home')}</button></>
           : <><button type="button" className="btn" disabled={busy} onClick={() => void join()}>{t('Join group')}</button><LinkHint onLink={() => { stashInvite(token); navigate('/link'); }} /></>}

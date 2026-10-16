@@ -38,6 +38,7 @@ async function trip() {
     const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
     expect((await call(u, 'v2RedeemInvite', { token: inv.data.token })).status).toBe(200);
     expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: u.uid, participantId: pid })).status).toBe(200);
+    expect((await call(u, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: pid })).status).toBe(200); // accepts the owner's proposal
     return u;
   };
   return { alice, g, bob: await member('pB'), carol: await member('pC') };
@@ -165,11 +166,11 @@ describe('removal with a balance', () => {
     expect((await balances(g)).pB).toBe(0);
   });
 
-  it('a placeholder on the other side is represented by the owner', async () => {
+  it('a placeholder on the other side is not represented by anyone: the owner cannot agree for them', async () => {
     const { g, alice, bob } = await trip();
     await spend(alice, g, exp('e3', { payerParticipantId: 'pD', explicitParticipantIds: ['pD', 'pB'], originalAmountMinor: 4000, convertedGroupAmountMinor: 4000 }));
     const p = await propose(bob, g, bob.uid, (await preview(bob, g)).version);
-    expect(p.data.votes.map((x: any) => x.uid).sort()).toEqual([alice.uid, bob.uid].sort());
+    expect(p.code).toBe('UNLINKED_CONSENT_REQUIRED');
   });
 
   it('refuses a stale preview, and an approved request goes stale if the balance moved', async () => {
@@ -342,10 +343,12 @@ describe('account deletion', () => {
     expect((await call(bob, 'v2PreviewMembership', { groupId: g2 })).code).toBe('AUTH_REQUIRED'); // device row gone: the bearer is revoked
   });
 
-  it('the only owner of a shared group hands it to the longest-standing member', async () => {
+  // Identity design item 6: no automatic promotion (identity-containment.test.ts proves the rest).
+  it('the only owner of a shared group confirms it goes on with no owner; nobody is promoted', async () => {
     const { g, alice, bob } = await trip();
-    expect((await call(alice, 'v2DeleteAccount', { confirm: true })).data.deleted).toBe(true);
-    expect((await one('SELECT role FROM access WHERE group_id = ? AND uid = ?', g, bob.uid)).role).toBe('owner');
+    expect((await call(alice, 'v2DeleteAccount', { confirm: true })).code).toBe('OWNERLESS_CONFIRMATION_REQUIRED');
+    expect((await call(alice, 'v2DeleteAccount', { confirm: true, ownerlessGroupIds: [g] })).data.deleted).toBe(true);
+    expect((await one('SELECT role FROM access WHERE group_id = ? AND uid = ?', g, bob.uid)).role).toBe('editor');
   });
 });
 

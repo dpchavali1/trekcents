@@ -15,7 +15,8 @@ async function command<T = any>(page: Page, name: string, body: object): Promise
     const s = await (await fetch('/api/v1/auth/session', { credentials: 'same-origin' })).json();
     const res = await fetch(`/api/v1/call/${n}`, {
       method: 'POST', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-TrekCents-CSRF': s.data.csrfToken }, body: JSON.stringify(b),
+      // The web names the account every call is for (identity phase 1); without it the Worker answers ACCOUNT_CHANGED.
+      headers: { 'Content-Type': 'application/json', 'X-TrekCents-CSRF': s.data.csrfToken, 'X-Expected-Account': s.data.uid }, body: JSON.stringify(b),
     });
     return { status: res.status, json: await res.json() };
   }, [name, body] as const);
@@ -100,7 +101,7 @@ test('two people, one group: join, edit, conflict, revoke', async ({ browser }) 
   await b.reload();
   await expect(b.getByText('Your access to this group was removed.')).toBeVisible();
   await expect(b.getByRole('button', { name: 'Add expense' })).toHaveCount(0);
-  const read = await b.evaluate(async (g) => { const r = await fetch(`/api/v1/groups/${g}/changes?since=0`, { credentials: 'same-origin' }); return { status: r.status, body: await r.text() }; }, groupId);
+  const read = await b.evaluate(async ([g, uid]) => { const r = await fetch(`/api/v1/groups/${g}/changes?since=0`, { credentials: 'same-origin', headers: { 'X-Expected-Account': uid } }); return { status: r.status, body: await r.text() }; }, [groupId, bUid] as const);
   expect(read.status).toBeGreaterThanOrEqual(400);
   expect(read.body).toContain('ACCESS_REVOKED');
   // A write needs a valid body to get past validation, so the denial of a write is covered by the worker suite (revoked write rejected).
@@ -118,7 +119,7 @@ test('sign out, then Back does not restore the private page', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
 });
 
-test('payment confirmation and retroactive person approval arrive on the other browser without a reload', async ({ browser }) => {
+test('payment confirmation arrives on the other browser without a reload; adding a person nobody can agree for is refused', async ({ browser }) => {
   const ctxA = await browser.newContext(); const ctxB = await browser.newContext();
   const a = await ctxA.newPage(); const b = await ctxB.newPage();
   await signIn(a, `approval-a-${stamp}@e2e.test`);
@@ -131,7 +132,8 @@ test('payment confirmation and retroactive person approval arrive on the other b
   await expect(a.getByText('Bala was added.')).toBeVisible();
   const groupId = new URL(a.url()).pathname.split('/').pop()!;
   const bobId = await a.evaluate(async g => {
-    const f = await (await fetch(`/api/v1/groups/${g}/changes?since=0`)).json();
+    const s = await (await fetch('/api/v1/auth/session')).json();
+    const f = await (await fetch(`/api/v1/groups/${g}/changes?since=0`, { headers: { 'X-Expected-Account': s.data.uid } })).json();
     return f.data.items.find((i: any) => i.entityType === 'participant' && i.doc.displayName === 'Bala').doc.participantId as string;
   }, groupId);
   const invite = await command(a, 'v2CreateInvite', { groupId, role: 'editor', participantId: bobId });
@@ -152,10 +154,9 @@ test('payment confirmation and retroactive person approval arrive on the other b
   await a.getByRole('checkbox', { name: 'Ask everyone affected before expenses are changed or deleted' }).check();
   await a.getByLabel('Name', { exact: true }).fill('Carol');
   await a.getByRole('button', { name: 'Add person' }).click();
-  await expect(a.getByText('Sent for approval. Everyone affected will be asked.')).toBeVisible();
-  const personApproval = b.getByRole('button', { name: 'Approve: Change when Carol shares costs.' });
-  await expect(personApproval).toBeVisible({ timeout: 15000 });
-  await personApproval.click();
-  await expect(a.getByRole('rowheader', { name: 'Carol' })).toBeVisible({ timeout: 15000 });
+  // Identity phase 1 item 5: nobody stands in for a person being added, so in an approval-required group the add is
+  // refused (UNLINKED_CONSENT_REQUIRED) instead of going for approval, and Carol is not added.
+  await expect(a.getByText("Someone this affects hasn't joined the group, and nobody can agree for them. Invite them to join first.")).toBeVisible();
+  await expect(a.getByRole('rowheader', { name: 'Carol' })).toHaveCount(0);
   await ctxA.close(); await ctxB.close();
 });

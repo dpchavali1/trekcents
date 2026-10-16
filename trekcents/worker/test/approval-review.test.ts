@@ -26,6 +26,7 @@ async function trip() {
     const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
     await call(u, 'v2RedeemInvite', { token: inv.data.token });
     await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: u.uid, participantId: pid });
+    await call(u, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: pid }); // accepts the owner's proposal
     return u;
   };
   return { alice, g, bob: await member('pB'), carol: await member('pC') };

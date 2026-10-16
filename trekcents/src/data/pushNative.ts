@@ -30,20 +30,26 @@ export const nativePush: PushPlatform = {
   },
 };
 
-// Tapping a notification opens its group.
+// Tapping a notification hands over its opaque reference; the caller asks the server which group (if any) it opens
+// for the signed-in account. Pushes carry no group ID (identity isolation item 10), so a notification meant for a
+// previous account on this phone opens nothing.
 // Also handles the tap that launched the app from a killed state (once per process).
 let coldStartHandled = false;
-export function onNotificationOpen(open: (groupId: string) => void): () => void {
+export function onNotificationOpen(open: (ref: string) => void): () => void {
+  const refOf = (r: Notifications.NotificationResponse | null | undefined) => r?.notification.request.content.data?.ref;
   if (!coldStartHandled) {
     coldStartHandled = true;
     void Promise.resolve(Notifications.getLastNotificationResponse()).then((r) => {
-      const g = r?.notification.request.content.data?.groupId;
-      if (typeof g === 'string') open(g);
+      const ref = refOf(r);
+      if (typeof ref === 'string') open(ref);
     }).catch(() => undefined);
   }
   const sub = Notifications.addNotificationResponseReceivedListener((r) => {
-    const g = r.notification.request.content.data?.groupId;
-    if (typeof g === 'string') open(g);
+    const ref = refOf(r);
+    if (typeof ref === 'string') open(ref);
   });
   return () => sub.remove();
 }
+
+// Identity change: notifications already in the tray belonged to the previous account.
+export const dismissNotifications = (): Promise<void> => Notifications.dismissAllNotificationsAsync();

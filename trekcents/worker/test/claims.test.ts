@@ -1,4 +1,4 @@
-// Claim trust: owner assign/unlink (v2SetLink), bound invites, and per-group claim approval.
+// Claim trust: owner proposals/unlink (v2SetLink), bound invites, and per-group claim approval.
 import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 
@@ -45,33 +45,43 @@ const row = async (sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).b
 const claimedBy = async (g: string, p: string) => (await row('SELECT claimed_by_uid c FROM participants WHERE group_id = ? AND participant_id = ?', g, p)).c;
 const linked = async (g: string, u: User) => (await row('SELECT linked_participant_id l, pending_participant_id p FROM access WHERE group_id = ? AND uid = ?', g, u.uid));
 
-describe('v2SetLink (owner assigns / unlinks)', () => {
-  it('assigns a member to a person, then unlinks them; both are audited', async () => {
+// The owner proposes and the member accepts (identity isolation item 3).
+async function assign(alice: User, g: string, u: User, pid: string) {
+  await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: u.uid, participantId: pid });
+  return call(u, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: pid });
+}
+
+describe('v2SetLink (owner proposes / unlinks)', () => {
+  it('proposes a person, the member accepts, then the owner unlinks them; each step is audited', async () => {
     const { alice, g } = await trip(); const bob = await join(alice, g);
     expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: bob.uid, participantId: 'pB' })).status).toBe(200);
+    expect(await claimedBy(g, 'pB')).toBeNull();
+    expect(await linked(g, bob)).toEqual({ l: null, p: 'pB' });
+    expect((await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' })).status).toBe(200);
     expect(await claimedBy(g, 'pB')).toBe(bob.uid);
-    expect((await linked(g, bob)).l).toBe('pB');
     expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: bob.uid, participantId: null })).status).toBe(200);
     expect(await claimedBy(g, 'pB')).toBeNull();
     expect((await linked(g, bob)).l).toBeNull();
-    const audits = (await env.DB.prepare("SELECT actor_uid FROM audit WHERE group_id = ? AND type = 'ACCESS_LINKED' AND subject_id = ?").bind(g, bob.uid).all<any>()).results;
-    expect(audits.map((a) => a.actor_uid)).toEqual([alice.uid, alice.uid]);
+    const audits = (await env.DB.prepare("SELECT type, actor_uid FROM audit WHERE group_id = ? AND subject_id = ? AND type IN ('LINK_PROPOSED', 'LINK_ACCEPTED', 'ACCESS_LINKED') ORDER BY rowid").bind(g, bob.uid).all<any>()).results;
+    expect(audits).toEqual([{ type: 'LINK_PROPOSED', actor_uid: alice.uid }, { type: 'LINK_ACCEPTED', actor_uid: bob.uid }, { type: 'ACCESS_LINKED', actor_uid: alice.uid }]);
   });
 
   it('refuses a person another live member holds; unlink first, then it works', async () => {
     const { alice, g } = await trip(); const bob = await join(alice, g); const carol = await join(alice, g);
-    await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: bob.uid, participantId: 'pB' });
+    await assign(alice, g, bob, 'pB');
     const r = await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: carol.uid, participantId: 'pB' });
     expect(r.code).toBe('PARTICIPANT_CLAIMED');
     await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: bob.uid, participantId: null });
-    expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: carol.uid, participantId: 'pB' })).status).toBe(200);
+    expect((await assign(alice, g, carol, 'pB')).status).toBe(200);
     expect(await claimedBy(g, 'pB')).toBe(carol.uid);
   });
 
   it('moving a member to another person frees the old one', async () => {
     const { alice, g } = await trip(); const bob = await join(alice, g);
-    await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: bob.uid, participantId: 'pB' });
+    await assign(alice, g, bob, 'pB');
     await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: bob.uid, participantId: 'pC' });
+    expect(await claimedBy(g, 'pB')).toBe(bob.uid); // only proposed so far
+    await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pC' });
     expect(await claimedBy(g, 'pB')).toBeNull();
     expect(await claimedBy(g, 'pC')).toBe(bob.uid);
   });
@@ -91,35 +101,28 @@ describe('v2SetLink (owner assigns / unlinks)', () => {
     const body = { operationId: op(), groupId: g, targetUid: bob.uid, participantId: 'pB' };
     const a = await call(alice, 'v2SetLink', body); const b = await call(alice, 'v2SetLink', body);
     expect(b.data).toEqual(a.data);
-    expect((await row("SELECT COUNT(*) c FROM audit WHERE group_id = ? AND type = 'ACCESS_LINKED' AND subject_id = ?", g, bob.uid)).c).toBe(1);
+    expect((await row("SELECT COUNT(*) c FROM audit WHERE group_id = ? AND type = 'LINK_PROPOSED' AND subject_id = ?", g, bob.uid)).c).toBe(1);
   });
 });
 
 describe('bound invites', () => {
-  it('links the joiner to the person atomically, forces one use, and previews the name', async () => {
+  it('files the joiner\'s claim on the person atomically, forces one use, and previews the name; the owner\'s approval links', async () => {
     const { alice, g } = await trip();
     const inv = await invite(alice, g, { participantId: 'pB', maxUses: 5 });
     expect((await row('SELECT max_uses m FROM invites WHERE invite_id = ?', inv.inviteId)).m).toBe(1);
     const bob = await user();
     expect((await call(bob, 'v2PreviewInvite', { token: inv.token })).data.participantName).toBe('Bala');
     const r = await call(bob, 'v2RedeemInvite', { token: inv.token });
-    expect(r.data).toEqual({ groupId: g, role: 'editor', alreadyMember: false, participantId: 'pB' });
+    expect(r.data).toEqual({ groupId: g, role: 'editor', alreadyMember: false, pendingParticipantId: 'pB' });
+    expect(await linked(g, bob)).toEqual({ l: null, p: 'pB' });
+    expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: bob.uid, approve: true })).status).toBe(200);
     expect(await claimedBy(g, 'pB')).toBe(bob.uid);
-    expect((await linked(g, bob)).l).toBe('pB');
     // The change feed carries the new claim.
     const feed = await SELF.fetch(`https://api.test/v1/groups/${g}/changes?since=0`, { headers: { Authorization: `Bearer ${alice.token}`, 'CF-Connecting-IP': alice.ip } });
     const items = ((await feed.json()) as any).data.items as any[];
     expect(items.find((i) => i.entityType === 'participant' && i.doc.participantId === 'pB').doc.claimedByUid).toBe(bob.uid);
     // The single use is gone.
     expect((await call(await user(), 'v2RedeemInvite', { token: inv.token })).code).toBe('INVITE_INVALID');
-  });
-
-  it('applies even when approval is on (trusted claim)', async () => {
-    const { alice, g } = await trip();
-    await call(alice, 'v2SetClaimApproval', { groupId: g, enabled: true });
-    const bob = await user();
-    await call(bob, 'v2RedeemInvite', { token: (await invite(alice, g, { participantId: 'pB' })).token });
-    expect(await linked(g, bob)).toEqual({ l: 'pB', p: null });
   });
 
   it('only owners may bind; unknown, inactive or taken people are refused at creation', async () => {
@@ -133,7 +136,7 @@ describe('bound invites', () => {
     const { alice, g } = await trip();
     const inv = await invite(alice, g, { participantId: 'pB' });
     const carol = await join(alice, g);
-    await call(carol, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' });
+    await assign(alice, g, carol, 'pB');
     const bob = await user();
     expect((await call(bob, 'v2RedeemInvite', { token: inv.token })).code).toBe('PARTICIPANT_CLAIMED');
     expect((await row('SELECT uses u FROM invites WHERE invite_id = ?', inv.inviteId)).u).toBe(0);
@@ -159,17 +162,12 @@ describe('bound invites', () => {
     const unbound = await user();
     const t = await invite(alice, g);
     expect((await call(unbound, 'v2RedeemInvite', { token: t.token })).data).toEqual({ groupId: g, role: 'editor', alreadyMember: false });
+    expect(await linked(g, unbound)).toEqual({ l: null, p: null });
     expect((await call(unbound, 'v2PreviewInvite', { token: t.token })).data.participantName).toBeUndefined();
   });
 });
 
 describe('claim approval', () => {
-  it('off by default: self-claims link immediately', async () => {
-    const { alice, g } = await trip(); const bob = await join(alice, g);
-    await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' });
-    expect(await linked(g, bob)).toEqual({ l: 'pB', p: null });
-  });
-
   it('on: a member claim waits as pending, the owner approves it', async () => {
     const { alice, g } = await trip(); const bob = await join(alice, g);
     expect((await call(alice, 'v2SetClaimApproval', { groupId: g, enabled: true })).data).toEqual({ claimApproval: true });
@@ -198,7 +196,7 @@ describe('claim approval', () => {
     const { alice, g } = await trip(); const bob = await join(alice, g); const carol = await join(alice, g);
     await call(alice, 'v2SetClaimApproval', { groupId: g, enabled: true });
     await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' });
-    await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: carol.uid, participantId: 'pB' });
+    await assign(alice, g, carol, 'pB');
     expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: bob.uid, approve: true })).code).toBe('PARTICIPANT_CLAIMED');
     expect((await linked(g, bob)).p).toBe('pB');
   });
@@ -217,7 +215,7 @@ describe('claim approval', () => {
   it('owner-only commands refuse members, and replays do not repeat', async () => {
     const { alice, g } = await trip(); const bob = await join(alice, g);
     expect((await call(bob, 'v2SetClaimApproval', { groupId: g, enabled: true })).code).toBe('ROLE_FORBIDDEN');
-    expect((await call(bob, 'v2ListMembers', { groupId: g })).code).toBe('ROLE_FORBIDDEN');
+    expect((await call(bob, 'v2ListMembers', { groupId: g })).data.members.map((m: { uid: string }) => m.uid)).toEqual([bob.uid]);
     expect((await call(bob, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: bob.uid, approve: true })).code).toBe('ROLE_FORBIDDEN');
     await call(alice, 'v2SetClaimApproval', { groupId: g, enabled: true });
     await call(bob, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: 'pB' });

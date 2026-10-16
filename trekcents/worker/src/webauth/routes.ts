@@ -2,10 +2,11 @@ import type { Env } from '../env';
 import { commandError } from '../errors';
 import { FLOW_COOKIE, SESSION_COOKIE, clearCookie, readCookie, setCookie } from './cookies';
 import { senderFor, startEmail, verifyEmail } from './email';
+import { getSignInMethods } from './enroll';
 import { finishGoogle, googleConfigured, startGoogle } from './google';
 import { redeemWebLink } from './link';
 import { createRecoveryCode } from './recovery';
-import { requireMutationGuards } from './principal';
+import { requireExpectedAccount, requireMutationGuards } from './principal';
 import { ABSOLUTE_MS, csrfToken, revokeSession, sessionFromRequest } from './session';
 
 const redirect = (location: string, ...cookies: string[]) => {
@@ -49,17 +50,20 @@ export async function webAuthRoute(env: Env, request: Request, url: URL, ip: str
     const s = await sessionFromRequest(env, request, now);
     if (!s) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
     const email = await env.DB.prepare('SELECT normalized_email AS email FROM web_identities WHERE uid = ? ORDER BY last_login_at DESC LIMIT 1').bind(s.uid).first<{ email: string | null }>();
-    return Response.json({ data: { uid: s.uid, email: email?.email ?? null, csrfToken: await csrfToken(env, s.sessionId) } });
+    // methods: what this account can sign in with, so the web can offer "Also sign in with email" (identity 2.5).
+    return Response.json({ data: { uid: s.uid, email: email?.email ?? null, methods: await getSignInMethods(env, s.uid), csrfToken: await csrfToken(env, s.sessionId) } });
   }
   if (request.method === 'POST' && p === '/v1/auth/link') {
     const s = await sessionFromRequest(env, request, now);
     if (!s) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
+    requireExpectedAccount(request, s.uid, true);
     await requireMutationGuards(env, request, s.sessionId);
     return Response.json({ data: await redeemWebLink(env, s.uid, await readJson(), ip, now) });
   }
   if (request.method === 'POST' && p === '/v1/auth/recovery-code') {
     const s = await sessionFromRequest(env, request, now);
     if (!s) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
+    requireExpectedAccount(request, s.uid, true);
     await requireMutationGuards(env, request, s.sessionId);
     return Response.json({ data: await createRecoveryCode(env, s.uid, now) });
   }

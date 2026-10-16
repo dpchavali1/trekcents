@@ -1,3 +1,4 @@
+import type { TokenKeys } from './jwt';
 export interface Env {
   DB: D1Database;
   RECEIPTS: R2Bucket;
@@ -9,7 +10,7 @@ export interface Env {
   // Previous secret kept during rotation (optional).
   JWT_SECRET_PREVIOUS?: string;
   // Web sign-in. SESSION_SECRET keys email-code hashes and CSRF tokens. WEB_AUTH_MODE='mock' enables the fake Google flow and the
-  // console email sender for local dev and tests only; anything else (including unset) is live.
+  // console email sender, only where ENVIRONMENT is development or test and no live keys exist (webauth/mock.ts); otherwise live.
   SESSION_SECRET?: string;
   // Canonical https origin of the web app (no trailing slash); the legacy join page links there once set (OWNER D4).
   APP_ORIGIN?: string;
@@ -25,5 +26,13 @@ export interface Env {
   FEATURES_OFF?: string;
   // Comma list of features whose new data shapes this Worker stores (off unless listed; FEATURES_OFF still wins).
   FEATURES_ON?: string;
+  // "on": creating or joining a cloud group needs a sign-in method (identity isolation 2.6). Off until the app release
+  // that can add email sign-in (2.4) is out, or device-only accounts on older builds could not start anything.
+  REQUIRE_SIGN_IN?: string;
+  // Deployment name ("production", "staging"), put in every access token and checked on every request. Unset (a bare
+  // `wrangler dev` without the toml) is "development".
+  ENVIRONMENT?: string;
 }
 export const jwtSecrets = (env: Env) => [env.JWT_SECRET, ...(env.JWT_SECRET_PREVIOUS ? [env.JWT_SECRET_PREVIOUS] : [])];
+export const environmentName = (env: Env) => env.ENVIRONMENT?.trim() || 'development';
+export const tokenKeys = (env: Env): TokenKeys => ({ secrets: jwtSecrets(env), environment: environmentName(env) });

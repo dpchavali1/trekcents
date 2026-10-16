@@ -9,10 +9,7 @@ import { formatMoney } from '../src/domain/money';
 import {
   buildPlans, expectedBalances, personId, replay, type Feature, type Plan, type Step,
 } from './seedScenarios';
-
-const STAGING = 'https://staging.monisplit.com';
-const PRODUCTION = 'https://monisplit.com';
-const PRODUCTION_HOSTS = new Set(['monisplit.com', 'www.monisplit.com']);
+import { allowedTarget, STAGING, verifyTarget } from './seedTarget';
 
 // A 1x1 JPEG. The Worker checks size, the JPEG magic bytes and the sha256, nothing else.
 const TINY_JPEG = Buffer.from(
@@ -23,25 +20,26 @@ const TINY_JPEG = Buffer.from(
 class SeedError extends Error {}
 
 interface Args {
-  api: string; prod: boolean; yes: boolean; extra: ('jpy' | 'approval')[]; phoneName?: string; unbound: boolean;
-  inviteHours: number; dryRun: boolean; delayMs: number; help: boolean;
+  api: string; extra: ('jpy' | 'approval')[]; phoneName?: string; unbound: boolean;
+  inviteHours: number; waitMinutes: number; dryRun: boolean; delayMs: number; help: boolean;
 }
 
 const HELP = `Usage: npm run seed:test-group -- [options]
 
-  --api URL            API base (default ${STAGING})
-  --prod --yes-i-know  Target production (${PRODUCTION}). Both flags are required.
+  --api URL            API base: ${STAGING} (default) or a local Worker (http://localhost:8787). Nothing else, never production.
   --extra-groups LIST  Comma list of: jpy, approval, all. Each adds a separate group.
   --phone-name NAME    Name of the person your phone becomes (default "Me (phone)").
   --unbound-invite     Make a plain editor invite (you pick "This is me" in the app) instead of one bound to that person.
-  --invite-hours N     Invite lifetime, 1-720 (default 168).
+  --invite-hours N     Invite lifetime, 1-168 (1-720 with --unbound-invite; default 168).
+  --wait-minutes N     Stay running this long to approve your phone's claim as the group owner (default 15; 0 = don't wait).
+                       Joining only asks to be that person; nobody else can approve it once the script exits.
   --delay-ms N         Pause between calls (default 150).
   --dry-run            Print the plan and expected balances; no network.
   --help
 `;
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { api: STAGING, prod: false, yes: false, extra: [], unbound: false, inviteHours: 168, dryRun: false, delayMs: 150, help: false };
+  const a: Args = { api: STAGING, extra: [], unbound: false, inviteHours: 168, waitMinutes: 15, dryRun: false, delayMs: 150, help: false };
   const value = (i: number, flag: string) => {
     const v = argv[i + 1];
     if (v === undefined || v.startsWith('--')) throw new SeedError(`${flag} needs a value.`);
@@ -50,13 +48,13 @@ function parseArgs(argv: string[]): Args {
   for (let i = 0; i < argv.length; i++) {
     const f = argv[i];
     if (f === '--help' || f === '-h') a.help = true;
-    else if (f === '--prod') a.prod = true;
-    else if (f === '--yes-i-know') a.yes = true;
+    else if (f === '--prod' || f === '--yes-i-know') throw new SeedError(`${f} is gone: the script never seeds production.`);
     else if (f === '--dry-run') a.dryRun = true;
     else if (f === '--unbound-invite') a.unbound = true;
     else if (f === '--api') a.api = value(i++, f).replace(/\/+$/, '');
     else if (f === '--phone-name') a.phoneName = value(i++, f);
     else if (f === '--invite-hours') a.inviteHours = Number(value(i++, f));
+    else if (f === '--wait-minutes') a.waitMinutes = Number(value(i++, f));
     else if (f === '--delay-ms') a.delayMs = Number(value(i++, f));
     else if (f === '--extra-groups') {
       for (const g of value(i++, f).split(',').map((s) => s.trim()).filter(Boolean)) {
@@ -67,21 +65,16 @@ function parseArgs(argv: string[]): Args {
     } else throw new SeedError(`Unknown option ${f}. Try --help.`);
   }
   a.extra = [...new Set(a.extra)];
-  if (!Number.isInteger(a.inviteHours) || a.inviteHours < 1 || a.inviteHours > 720) throw new SeedError('--invite-hours must be 1-720.');
+  // The server caps an invite for one person at 7 days.
+  const maxHours = a.unbound ? 720 : 168;
+  if (!Number.isInteger(a.inviteHours) || a.inviteHours < 1 || a.inviteHours > maxHours) throw new SeedError(`--invite-hours must be 1-${maxHours}.`);
+  if (!Number.isInteger(a.waitMinutes) || a.waitMinutes < 0) throw new SeedError('--wait-minutes must be 0 or more.');
   if (!Number.isInteger(a.delayMs) || a.delayMs < 0) throw new SeedError('--delay-ms must be 0 or more.');
   return a;
 }
 
-function resolveTarget(a: Args): string {
-  if (a.prod) a.api = PRODUCTION;
-  let host: string;
-  try { host = new URL(a.api).host; } catch { throw new SeedError(`--api is not a URL: ${a.api}`); }
-  const isProd = a.prod || PRODUCTION_HOSTS.has(host);
-  if (isProd && !(a.prod && a.yes)) {
-    throw new SeedError(`Refusing to seed production (${host}). Pass both --prod and --yes-i-know if you really mean it.`);
-  }
-  return a.api;
-}
+// Allowlist only (seedTarget.ts); main() also checks the environment the Worker reports before sending anything.
+const resolveTarget = (a: Args): string => allowedTarget(a.api).origin;
 
 // ---- HTTP ---------------------------------------------------------------------------------------------------------
 
@@ -98,6 +91,7 @@ class Account {
   private uid = '';
   private secret = '';
   constructor(private readonly base: string, readonly label: string, private readonly delayMs: number) {}
+  get accountId() { return this.uid; }
 
   async register() {
     const d = await this.raw<{ uid: string; deviceSecret: string; accessToken: string }>('POST', '/v1/auth/register', {}, false);
@@ -114,7 +108,7 @@ class Account {
       let res: Response | undefined;
       try {
         res = await fetch(this.base + path, {
-          method, body: JSON.stringify(body),
+          method, body: JSON.stringify(body), redirect: 'error',
           headers: { 'content-type': 'application/json', ...(auth && this.token ? { authorization: `Bearer ${this.token}` } : {}) },
         });
       } catch (e) {
@@ -137,14 +131,15 @@ class Account {
   }
 
   async putReceipt(url: string, headers: Record<string, string>) {
-    const res = await fetch(url, { method: 'PUT', headers, body: TINY_JPEG });
+    if (new URL(url).origin !== this.base) throw new ApiError(0, 'upload', undefined, `Receipt upload URL is not on ${this.base}.`);
+    const res = await fetch(url, { method: 'PUT', headers, body: TINY_JPEG, redirect: 'error' });
     if (!res.ok) throw new ApiError(res.status, 'upload', undefined, `Receipt upload failed (HTTP ${res.status}).`);
   }
 }
 
 // ---- run ----------------------------------------------------------------------------------------------------------
 
-interface Report { created: string[]; skipped: { scenario: string; reason: string }[]; invites: { group: string; token: string; link: string }[] }
+interface Report { created: string[]; skipped: { scenario: string; reason: string }[]; invites: { group: string; groupId: string; token: string; link: string }[] }
 
 const describe = (e: unknown) => (e instanceof ApiError ? `${e.status}${e.code ? `/${e.code}` : ''}: ${e.message}` : (e as Error).message);
 const opId = (plan: Plan, step: Step, n = '') => `${plan.runId}-${plan.key}-${step.id}${n}`;
@@ -173,6 +168,8 @@ async function runPlan(plan: Plan, api: string, seed: Account, args: Args, repor
       await second.register();
       const inv = await seed.call<{ token: string }>('v2CreateInvite', { groupId: gid, role: 'editor', maxUses: 1, ttlHours: 24, participantId: P(plan.secondKey) });
       await second.call('v2RedeemInvite', { token: inv.token });
+      // Redeeming only asks to be that person; the owner approves the account.
+      await seed.call('v2ResolveClaim', { operationId: `${plan.runId}-${plan.key}-second`, groupId: gid, targetUid: second.accountId, approve: true });
       secondOk = true;
       created(`second account linked to ${plan.people.find((p) => p.key === plan.secondKey)!.name}`);
     } catch (e) {
@@ -267,7 +264,7 @@ async function runPlan(plan: Plan, api: string, seed: Account, args: Args, repor
     groupId: gid, role: 'editor', ttlHours: args.inviteHours,
     ...(args.unbound ? { maxUses: 5 } : { maxUses: 1, participantId: P(plan.phoneKey) }),
   });
-  report.invites.push({ group: plan.name, token: inv.token, link: `${api}/join/${inv.token}` });
+  report.invites.push({ group: plan.name, groupId: gid, token: inv.token, link: `${api}/join/${inv.token}` });
   printBalances(plan, skippedIds);
 }
 
@@ -300,7 +297,7 @@ async function main() {
   const bad = plans.flatMap((p) => replay(p).problems.map((m) => `${p.key}/${m}`));
   if (bad.length) throw new SeedError(`The scenario plan is invalid (a bug in the script): ${bad.join('; ')}`);
 
-  console.log(`Target:  ${api}${api === PRODUCTION ? '  (PRODUCTION)' : ''}`);
+  console.log(`Target:  ${api}`);
   for (const p of plans) console.log(`Group:   ${p.name}  (${p.steps.length} steps)`);
   if (args.dryRun) {
     console.log('\nDry run: nothing sent.');
@@ -311,13 +308,13 @@ async function main() {
   const report: Report = { created: [], skipped: [], invites: [] };
   const off = new Set<string>();
   const unavailable = new Map<Feature, string>();
+  let seed: Account;
   try {
-    try {
-      const cfg = await fetch(`${api}/v1/config`).then((r) => r.json() as Promise<{ data?: { featuresOff?: string[] } }>);
-      for (const n of cfg.data?.featuresOff ?? []) off.add(n);
-    } catch (e) { throw new SeedError(`Cannot reach ${api}/v1/config: ${(e as Error).message}`); }
+    const target = await verifyTarget(api);
+    console.log(`Verified: ${api} reports environment "${target.environment}".`);
+    for (const n of target.featuresOff) off.add(n);
 
-    const seed = new Account(api, 'seed', args.delayMs);
+    seed = new Account(api, 'seed', args.delayMs);
     await seed.register();
     console.log('\nRegistered throwaway QA Bot account.');
     for (const plan of plans) {
@@ -331,6 +328,30 @@ async function main() {
     return;
   }
   printReport(report);
+  if (args.waitMinutes > 0 && report.invites.length) await approveJoiners(seed, report, args.waitMinutes);
+}
+
+// The QA Bot is each group's only owner, so it must approve the phone's claim before the script exits.
+async function approveJoiners(seed: Account, report: Report, minutes: number) {
+  console.log(`\nWaiting up to ${minutes} min to approve your claim in each group (Ctrl+C to stop)...`);
+  const left = new Map(report.invites.map((i) => [i.groupId, i.group]));
+  const until = Date.now() + minutes * 60_000;
+  while (left.size && Date.now() < until) {
+    for (const [gid, name] of left) {
+      try {
+        const { members } = await seed.call<{ members: { uid: string; pendingParticipantId: string | null; pendingProposedBy: string | null }[] }>('v2ListMembers', { groupId: gid });
+        const claim = members.find((m) => m.uid !== seed.accountId && m.pendingParticipantId && !m.pendingProposedBy);
+        if (!claim) continue;
+        await seed.call('v2ResolveClaim', { operationId: `approve-${gid}-${claim.uid}`, groupId: gid, targetUid: claim.uid, approve: true });
+        console.log(`  approved your claim in ${name}`);
+        left.delete(gid);
+      } catch (e) {
+        console.log(`  ${name}: ${describe(e)} (will retry)`);
+      }
+    }
+    if (left.size) await sleep(5000);
+  }
+  for (const name of left.values()) console.log(`  gave up on ${name}: no claim arrived. Rerun the script for a new group.`);
 }
 
 function printReport(r: Report) {

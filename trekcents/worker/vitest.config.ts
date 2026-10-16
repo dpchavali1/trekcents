@@ -8,7 +8,7 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         wrangler: { configPath: './wrangler.toml' },
-        miniflare: { bindings: { TEST_MIGRATIONS: migrations, JWT_SECRET: 'test-secret-test-secret-test-secret!', RECEIPT_SECRET: 'receipt-secret-receipt-secret-receipt!', SESSION_SECRET: 'session-secret-session-secret-session!', WEB_AUTH_MODE: 'mock', FEATURES_ON: '' } }, // tests assert the reader-safe default, whatever production has switched on
+        miniflare: { bindings: { TEST_MIGRATIONS: migrations, JWT_SECRET: 'test-secret-test-secret-test-secret!', RECEIPT_SECRET: 'receipt-secret-receipt-secret-receipt!', SESSION_SECRET: 'session-secret-session-secret-session!', WEB_AUTH_MODE: 'mock', ENVIRONMENT: 'test', FEATURES_ON: '' } }, // tests assert the reader-safe default, whatever production has switched on
       }),
     ],
     test: {

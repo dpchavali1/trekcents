@@ -4,6 +4,7 @@ import type { Env } from '../env';
 import { AppError, commandError } from '../errors';
 import { upsertIdentity } from './identity';
 import { createSession } from './session';
+import { mockAuthEnabled } from './mock';
 
 export const FLOW_TTL_MS = 10 * 60_000;
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -52,7 +53,7 @@ export async function verifyGoogleIdToken(idToken: string, jwks: Jwk[], expect: 
 
 const publicOrigin = (url: URL) => url.origin;
 const redirectUri = (url: URL) => `${publicOrigin(url)}/api/v1/auth/google/callback`;
-const mock = (env: Env) => env.WEB_AUTH_MODE === 'mock';
+const mock = mockAuthEnabled;
 
 export const googleConfigured = (env: Env) => mock(env) || !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 

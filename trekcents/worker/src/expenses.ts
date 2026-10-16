@@ -101,7 +101,7 @@ async function notifyExpense(env: Env, groupId: string, actorUid: string, doc: E
     .bind(groupId, doc.payerParticipantId).first<{ claimed_by_uid: string | null }>();
   const uids = [...new Set([doc.createdByUid, payer?.claimed_by_uid ?? null])].filter((u): u is string => !!u && u !== actorUid);
   await sendPush(env, await uidTokens(env, groupId, uids).catch(() => []),
-    { title: 'MoniSplit', body: PUSH_BODY[kind], data: { groupId, expenseId: doc.expenseId, kind: 'expense' } }, now);
+    { body: PUSH_BODY[kind], kind: 'expense', groupId }, now);
 }
 
 function pushAfter(env: Env, groupId: string, uid: string, doc: ExpenseDoc, kind: keyof typeof PUSH_BODY, now: number, defer?: Defer) {

@@ -75,9 +75,9 @@ Applied as one transaction: a visible ledger adjustment entry, `access.revoked_a
 | 7 | Member deletes expenses to zero out | Blocked by section 5; others must approve |
 | 8 | Participant rejects a deletion | Request closes, expense unchanged; requester may open a dispute note |
 | 9 | Owner wants to leave | Must name a successor who accepts; sole owner blocked until then |
-| 10 | Owner unresponsive / deleted | Longest-standing active member may be promoted after 14 days of owner inactivity, with majority approval |
-| 11 | Owner's account deleted | Auto-promote longest-standing member; if none, group is archived read-only |
-| 12 | Placeholder member with no account | Owner can archive them; balance rules still apply |
+| 10 | Owner unresponsive | Longest-standing active member may be promoted after 14 days of owner inactivity, with majority approval. Not in an ownerless group (`GROUP_OWNERLESS`; identity design item 6) |
+| 11 | Owner's account deleted | No automatic promotion (identity design item 6). The last owner hands over first, or confirms the group goes on with no owner (`ownerlessGroupIds`; else `OWNERLESS_CONFIRMATION_REQUIRED`). An ownerless group keeps viewing, export and repayments; owner-only actions freeze. With nobody else in it, the group is archived |
+| 12 | Placeholder member with no account | Owner can archive them; balance rules still apply. Nobody, the owner included, can agree on their behalf: a change that needs their agreement (approval-required edits, a repayment to them, a hand-over to them) is refused with `UNLINKED_CONSENT_REQUIRED` until they join (IDENTITY_ISOLATION_DESIGN.md, phase 1 item 5) |
 | 13 | Removed member offline-edits | Server rejects with `ACCESS_REVOKED`; local edits kept in a "not synced" list for export |
 | 14 | State changed between preview and confirm | Preview carries a group version; mismatch forces re-preview |
 | 15 | Removed member rejoins | New owner invite; prior participant row is relinked only if the balance is zero |

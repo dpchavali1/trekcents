@@ -5,18 +5,18 @@ import type { GroupSnapshot } from './store';
 /** Full export is only offered for a group the change feed has fully loaded (hasMore=false), never a partial one. */
 export const canExport = (s: GroupSnapshot) => s.status === 'COMPLETE' && !!s.group;
 
-export function exportSnapshot(s: GroupSnapshot, now: number): ExportSnapshot {
+export function exportSnapshot(groupId: string, s: GroupSnapshot, now: number): ExportSnapshot {
   const categories = new Map<string, string>(BUILT_IN_CATEGORIES.map((c) => [c.id, c.label]));
   for (const c of s.categories) categories.set(c.categoryId, c.label);
   return {
-    detail: { group: s.group!, participants: s.participants },
+    detail: { groupId, group: s.group!, participants: s.participants },
     expenses: s.expenses.map((e) => ({ expense: e as never, deleted: !!e.deletedAt, status: 'SYNCED', receipt: s.receipts.find((r) => r.receiptId === e.receiptId) ?? null })),
     categories, operations: [], asOf: now, sample: false, complete: true,
   };
 }
 
-export const buildCsv = (s: GroupSnapshot, now: number) => exportCsv(exportSnapshot(s, now));
-export const buildSummary = (s: GroupSnapshot, now: number, labels: Parameters<typeof exportSummary>[1]) => exportSummary(exportSnapshot(s, now), labels);
+export const buildCsv = (groupId: string, s: GroupSnapshot, now: number) => exportCsv(exportSnapshot(groupId, s, now));
+export const buildSummary = (groupId: string, s: GroupSnapshot, now: number, labels: Parameters<typeof exportSummary>[1]) => exportSummary(exportSnapshot(groupId, s, now), labels);
 
 export const csvFileName = (groupName: string, now: number) =>
   `${groupName.replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'group'}-${new Date(now).toISOString().slice(0, 10)}.csv`;

@@ -1,4 +1,6 @@
-import { startPushRegistration, type PushPlatform } from '../../src/data/push';
+import { rememberPushBinding, releaseStalePushBinding, startPushRegistration, type PushBinding, type PushPlatform } from '../../src/data/push';
+import { wipeAllData } from '../../src/data/wipe';
+import { openTestDb } from './harness';
 
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 function setup(over: Partial<PushPlatform> = {}) {
@@ -74,4 +76,56 @@ test('reports failures instead of throwing, retries on the next token, and stop 
   expect(s.calls).toEqual([['v2RegisterPushToken', { token: 'token-1' }]]);
   stop();
   expect(s.unsubscribed()).toBe(true);
+});
+
+// Identity isolation item 10: a phone reset (possibly offline) releases the binding it left for its previous account.
+describe('10. push binding release', () => {
+  test('remembers the token for this account before registering it', async () => {
+    const s = setup();
+    const order: string[] = [];
+    const call = async (n: string) => { order.push(n); };
+    startPushRegistration(call, s.platform, (e) => s.errors.push(e), async (t) => { order.push(`remember ${t}`); });
+    await flush();
+    expect(order).toEqual(['remember token-1', 'v2RegisterPushToken']);
+  });
+
+  test('releases a binding left by another account, once, and keeps the current account\'s', async () => {
+    const db = await openTestDb();
+    const released: PushBinding[] = [];
+    const release = async (b: PushBinding) => { released.push(b); };
+    await rememberPushBinding(db, { token: 'token-1', uid: 'alice' });
+    await releaseStalePushBinding(db, 'alice', release);
+    expect(released).toEqual([]);
+    // Reset offline: nobody is signed in now, and the server still sends Alice's pushes to this phone.
+    await releaseStalePushBinding(db, null, release);
+    await releaseStalePushBinding(db, null, release);
+    expect(released).toEqual([{ token: 'token-1', uid: 'alice' }]);
+  });
+
+  test('a failed release is kept for the next attempt', async () => {
+    const db = await openTestDb();
+    await rememberPushBinding(db, { token: 'token-1', uid: 'alice' });
+    await expect(releaseStalePushBinding(db, 'dave', async () => { throw new Error('offline'); })).rejects.toThrow('offline');
+    const released: PushBinding[] = [];
+    await releaseStalePushBinding(db, 'dave', async (b) => { released.push(b); });
+    expect(released).toEqual([{ token: 'token-1', uid: 'alice' }]);
+  });
+
+  test('a new account registering meanwhile keeps its own record', async () => {
+    const db = await openTestDb();
+    await rememberPushBinding(db, { token: 'token-1', uid: 'alice' });
+    await releaseStalePushBinding(db, 'dave', async () => { await rememberPushBinding(db, { token: 'token-1', uid: 'dave' }); });
+    const released: PushBinding[] = [];
+    await releaseStalePushBinding(db, null, async (b) => { released.push(b); });
+    expect(released).toEqual([{ token: 'token-1', uid: 'dave' }]);
+  });
+
+  test('the record survives a wipe', async () => {
+    const db = await openTestDb();
+    await rememberPushBinding(db, { token: 'token-1', uid: 'alice' });
+    await wipeAllData(db);
+    const released: PushBinding[] = [];
+    await releaseStalePushBinding(db, null, async (b) => { released.push(b); });
+    expect(released).toHaveLength(1);
+  });
 });

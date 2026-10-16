@@ -59,4 +59,12 @@ describe('link my phone', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Link my phone' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('This phone is already linked to a web account.');
   });
+
+  it('2.7: a code refused because codes are retired points to email sign-in', async () => {
+    mockApi((url) => (url === '/api/v1/auth/session' ? session('web-uid') : json(400, { error: { details: { code: 'USE_EMAIL_SIGN_IN' } } })));
+    app('/link');
+    await userEvent.type(await screen.findByLabelText('8-digit code from your phone'), '11111111');
+    await userEvent.click(screen.getByRole('button', { name: 'Link my phone' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Codes are no longer used to link a phone.');
+  });
 });

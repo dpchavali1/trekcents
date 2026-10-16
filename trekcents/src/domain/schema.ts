@@ -46,8 +46,10 @@ export interface AccessDoc extends Revisioned {
   invitedByUid?: string;
   revokedAt?: Ts;
   linkedParticipantId?: string;
-  /** A claim waiting for the owner's approval (groups with claim approval on). */
+  /** A claim waiting for the owner's approval, or (with pendingProposedBy) an owner's proposal waiting for this member. */
   pendingParticipantId?: string;
+  /** The owner who proposed pendingParticipantId; absent when it is the member's own claim. */
+  pendingProposedBy?: string;
 }
 
 export type RateSource = 'SAME_CURRENCY' | 'MANUAL';

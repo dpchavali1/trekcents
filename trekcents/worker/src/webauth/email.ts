@@ -2,6 +2,7 @@ import { sha256Hex, timingSafeEqual } from '../crypto';
 import type { Env } from '../env';
 import { commandError } from '../errors';
 import { rateLimit } from '../ratelimit';
+import { mockAuthEnabled } from './mock';
 import { upsertIdentity } from './identity';
 import { createSession, hmacWithSecret } from './session';
 
@@ -11,7 +12,7 @@ const HOUR = 3_600_000;
 
 export interface EmailSender { sendCode(to: string, code: string): Promise<void> }
 
-/** Dev/test sender: keeps codes in memory and prints nothing. Only reachable when WEB_AUTH_MODE=mock. */
+/** Dev/test sender: keeps codes in memory and prints nothing. Only reachable when mockAuthEnabled (mock.ts). */
 export const outbox: { to: string; code: string }[] = [];
 export const consoleSender: EmailSender = {
   async sendCode(to, code) { outbox.push({ to, code }); },
@@ -45,7 +46,7 @@ export function resendSender(env: Env): EmailSender {
 
 /** Mock mode -> in-memory outbox; otherwise Resend when RESEND_API_KEY is set; otherwise no email sign-in. */
 export function senderFor(env: Env): EmailSender | null {
-  if (env.WEB_AUTH_MODE === 'mock') return consoleSender;
+  if (mockAuthEnabled(env)) return consoleSender;
   return env.RESEND_API_KEY ? resendSender(env) : null;
 }
 
@@ -55,7 +56,7 @@ export function normalizeEmail(raw: unknown): string {
   return e;
 }
 
-function sixDigits(): string {
+export function sixDigits(): string {
   const buf = new Uint32Array(1);
   do crypto.getRandomValues(buf); while (buf[0] >= 4_294_000_000); // 4,294,000,000 = 1,000,000 × 4,294: no modulo bias
   return String(buf[0] % 1_000_000).padStart(6, '0');
@@ -86,6 +87,15 @@ export async function startEmail(env: Env, body: unknown, ip: string, now: numbe
 const invalid = () => commandError('unauthenticated', 'AUTH_REQUIRED', 'That code is not valid. Request a new one.');
 
 export async function verifyEmail(env: Env, body: unknown, ip: string, now: number): Promise<{ uid: string; sessionId: string }> {
+  const uid = await verifyEmailCode(env, body, ip, now);
+  return { uid, sessionId: await createSession(env, uid, now) };
+}
+
+/**
+ * Consumes a sign-in code and returns the account that address signs in to (minted on first use). The web turns it into a
+ * cookie session, a phone into a native session: one address, one account, on both (identity isolation 2.2).
+ */
+export async function verifyEmailCode(env: Env, body: unknown, ip: string, now: number): Promise<string> {
   const b = body as { email?: unknown; code?: unknown } | null;
   const email = normalizeEmail(b?.email);
   if (typeof b?.code !== 'string' || !/^\d{6}$/.test(b.code)) throw invalid();
@@ -99,6 +109,5 @@ export async function verifyEmail(env: Env, body: unknown, ip: string, now: numb
   if (!timingSafeEqual(row.code_hash, await hmacWithSecret(env, 'email-code', `${emailHash}:${b.code}`))) throw invalid();
   const used = await env.DB.prepare('UPDATE email_codes SET used_at = ? WHERE email_hash = ? AND used_at IS NULL').bind(now, emailHash).run();
   if (!used.meta.changes) throw invalid();
-  const uid = await upsertIdentity(env, 'email', email, email, true, now);
-  return { uid, sessionId: await createSession(env, uid, now) };
+  return upsertIdentity(env, 'email', email, email, true, now);
 }

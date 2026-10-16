@@ -202,7 +202,8 @@ function mainPlan(o: SeedOptions): Plan {
   steps.push({ t: 'update', id: 'edited-upd', scenario: 'Edited expense (revision 2)', fields: mk(c, { id: 'edited', desc: '[QA] Edited expense - now Rs 450 (revision 2)', date: d(-13), payer: 'ravi', amount: rs(450), cat: 'gifts' }) });
 
   steps.push({ t: 'expense', id: 'repay-1', scenario: 'Repayment recorded', fields: repayment(c, 'repay-1', '[QA] Repayment - Asha paid QA Bot Rs 300', d(-4), 'asha', 'bot', rs(300)) });
-  steps.push({ t: 'expense', id: 'repay-2', scenario: 'Repayment recorded', fields: repayment(c, 'repay-2', '[QA] Repayment - Zoë paid Asha Rs 150', d(-2), 'zoe', 'asha', rs(150)) });
+  // The QA Bot receives both: since identity item 5 a repayment between two people who haven't joined needs their consent.
+  steps.push({ t: 'expense', id: 'repay-2', scenario: 'Repayment recorded', fields: repayment(c, 'repay-2', '[QA] Repayment - Zoë paid QA Bot Rs 150', d(-2), 'zoe', 'bot', rs(150)) });
 
   steps.push({ t: 'settlementRequest', id: 'request', scenario: 'Open settlement request (Ravi to QA Bot)', feature: 'settlementRequests', requestId: `${o.runId}-req`, fromKey: 'ravi', toKey: 'bot', amountMinor: rs(250) });
 

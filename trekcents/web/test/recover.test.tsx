@@ -44,6 +44,22 @@ describe('recover on a new phone', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many tries');
   });
 
+  it('2.7: an account with email sign-in is told to sign in with it on the new phone, and offered no code', async () => {
+    mockApi((url) => (url === '/api/v1/auth/session'
+      ? json(200, { data: { uid: 'web-uid', email: 'a@b.co', csrfToken: 'tok', methods: { email: 'a@b.co', providers: ['email'] } } })
+      : json(404, {})));
+    app('/recover');
+    expect(await screen.findByText(/This account signs in with a@b\.co\. On the new phone, open Settings, choose "Sign in with email"/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Get a recovery code' })).not.toBeInTheDocument();
+  });
+
+  it('2.7: a refused code (codes retired) points to adding email sign-in', async () => {
+    mockApi((url) => (url === '/api/v1/auth/session' ? session() : json(400, { error: { details: { code: 'USE_EMAIL_SIGN_IN' } } })));
+    app('/recover');
+    await userEvent.click(await screen.findByRole('button', { name: 'Get a recovery code' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Recovery codes are no longer used');
+  });
+
   it('sends signed-out visitors to sign in', async () => {
     mockApi(() => json(401, { error: { details: { code: 'AUTH_REQUIRED' } } }));
     app('/recover');

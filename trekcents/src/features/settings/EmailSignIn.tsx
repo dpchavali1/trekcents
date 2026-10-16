@@ -1,0 +1,123 @@
+import { errorMessage, tr, useLanguage } from '../../i18n/index';
+import React, { useState } from 'react';
+import { Body, Button, Field, Notice } from '../../components/ui';
+import { cloudCall, cloudEmailSignIn } from '../../data/cloud';
+import {
+  leavesAccountUnreachable, looksLikeEmail, normalizeEmail, signInWithEmail, startEmailEnroll, verifyEmailEnroll, type SignInMethods,
+} from '../../data/emailAuth';
+import { cloudErrorMessage, toCommandErrorCode } from '../../data/session';
+import type { CommandErrorCode } from '../../domain/commandErrors';
+import { nativeSwitchDeps } from '../app/switchDeps';
+import { useAppData } from '../app/AppData';
+
+function codeOf(e: unknown): CommandErrorCode | null {
+  try { return toCommandErrorCode(e); } catch { return null; }
+}
+
+function sendErrorText(e: unknown): string {
+  const code = codeOf(e);
+  if (code === 'RATE_LIMITED' || code === 'EMAIL_ALREADY_ENROLLED') return errorMessage(cloudErrorMessage(code));
+  if (code === 'INVALID_ARGUMENT') return tr("Enter a valid email address.");
+  if (code === 'NOT_CONFIGURED') return tr("Email sign-in isn't available right now. Try again later.");
+  return tr("Couldn't send the code. Check your connection and try again.");
+}
+
+function verifyErrorText(e: unknown): string {
+  const code = codeOf(e);
+  if (code === 'AUTH_REQUIRED') return tr("That code isn't valid or has expired. Request a new one.");
+  if (code === 'RATE_LIMITED' || code === 'EMAIL_IN_USE' || code === 'EMAIL_ALREADY_ENROLLED') return errorMessage(cloudErrorMessage(code));
+  return tr("Couldn't check the code. Check your connection and try again.");
+}
+
+// Email code in two steps. 'signin' signs this phone in to the account behind the address (identity isolation 2.4),
+// replacing local trips only if they belong to a different account; 'enroll' adds the address to this phone's account.
+export function EmailSignIn({ mode, methods, hasGroups, pending, onSignedIn, onEnrolled }: {
+  mode: 'signin' | 'enroll';
+  methods: SignInMethods | null;
+  hasGroups: boolean;
+  pending: number;
+  onSignedIn(uid: string): void;
+  onEnrolled(email: string): void;
+}) {
+  useLanguage();
+  const app = useAppData();
+  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const sameAccount = !!methods?.email && methods.email === normalizeEmail(email);
+  const replacing = mode === 'signin' && !!app.uid && !sameAccount;
+  const unreachable = mode === 'signin' && leavesAccountUnreachable(app.uid, hasGroups, methods, email);
+
+  async function send() {
+    if (!looksLikeEmail(email)) { setError(tr("Enter a valid email address.")); return; }
+    setBusy(true); setError(null);
+    try {
+      if (mode === 'enroll') {
+        const call = cloudCall();
+        if (call) await startEmailEnroll(call, email);
+      } else {
+        await cloudEmailSignIn()?.start(normalizeEmail(email));
+      }
+      setCode('');
+      setStep('code');
+    } catch (e) {
+      setError(sendErrorText(e));
+    } finally { setBusy(false); }
+  }
+
+  async function confirm() {
+    const digits = code.replace(/\D/g, '');
+    if (digits.length !== 6) { setError(tr("Enter the 6-digit code.")); return; }
+    setBusy(true); setError(null);
+    if (mode === 'enroll') {
+      let added: string | null = null;
+      try {
+        const call = cloudCall();
+        if (call) added = await verifyEmailEnroll(call, email, digits);
+      } catch (e) { setError(verifyErrorText(e)); }
+      setBusy(false);
+      if (added) onEnrolled(added);
+      return;
+    }
+    let uid: string | null = null;
+    try {
+      await app.withSyncPaused(async () => {
+        const client = cloudEmailSignIn();
+        if (client) uid = await signInWithEmail(nativeSwitchDeps(app.db, app.deps.now), client, email, digits, app.uid);
+      });
+    } catch (e) { setError(verifyErrorText(e)); }
+    setBusy(false);
+    if (uid) onSignedIn(uid);
+  }
+
+  if (step === 'code') {
+    return (
+      <>
+        <Body muted>{tr("Enter the 6-digit code we sent to {0}.", [normalizeEmail(email)])}</Body>
+        <Field
+          label={tr("6-digit code")} testID="email-code" value={code} keyboardType="number-pad" maxLength={6}
+          autoComplete="one-time-code" error={error} onChangeText={(v) => { setCode(v.replace(/\D/g, '')); setError(null); }}
+        />
+        <Button title={mode === 'enroll' ? tr("Add this email") : tr("Sign in")} busy={busy} onPress={() => void confirm()} testID="email-confirm" />
+        <Button title={tr("Use a different email")} tone="quiet" onPress={() => { setStep('email'); setError(null); }} testID="email-back" />
+      </>
+    );
+  }
+  return (
+    <>
+      <Field
+        label={tr("Email address")} testID="email-address" value={email} keyboardType="email-address" autoCapitalize="none"
+        autoCorrect={false} autoComplete="email" error={error} onChangeText={(v) => { setEmail(v); setError(null); }}
+      />
+      {unreachable ? (
+        <Notice tone="warn">{tr("This phone's account has groups and no other way to sign in. If this email belongs to a different account, this phone can't reach those groups again, and its trips are replaced with that account's trips.")}</Notice>
+      ) : replacing ? (
+        <Notice tone="info">{tr("If this email belongs to a different account, the trips on this phone are replaced with that account's trips.")}</Notice>
+      ) : null}
+      {replacing && pending ? <Notice tone="warn">{tr("Changes still waiting to upload will be lost.")}</Notice> : null}
+      <Button title={tr("Send code")} busy={busy} onPress={() => void send()} testID="email-send" />
+    </>
+  );
+}

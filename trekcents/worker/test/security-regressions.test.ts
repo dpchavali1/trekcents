@@ -24,8 +24,8 @@ const op = () => `op-${next()}`;
 const one = async (sql: string, ...b: unknown[]) => await env.DB.prepare(sql).bind(...b).first<any>();
 const all = async (sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).bind(...b).all<any>()).results;
 
-// Alice (owner, pA), Bob (pB) and Carol (pC) are signed in; Dora (pD) is a placeholder nobody holds.
-async function trip() {
+// Alice (owner, pA), Bob (pB) and Carol (pC) are signed in; Dora (pD) is a placeholder nobody holds, unless `withDora`.
+async function trip(withDora = false) {
   const alice = await user(); const g = `mem-${next()}`;
   const r = await call(alice, 'v2CreateGroup', {
     operationId: op(), groupId: g, name: 'Goa', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-01-01',
@@ -38,9 +38,10 @@ async function trip() {
     const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
     expect((await call(u, 'v2RedeemInvite', { token: inv.data.token })).status).toBe(200);
     expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: u.uid, participantId: pid })).status).toBe(200);
+    expect((await call(u, 'v2LinkSelf', { operationId: op(), groupId: g, participantId: pid })).status).toBe(200); // accepts the owner's proposal
     return u;
   };
-  return { alice, g, bob: await member('pB'), carol: await member('pC') };
+  return { alice, g, bob: await member('pB'), carol: await member('pC'), dora: withDora ? await member('pD') : null };
 }
 const exp = (id: string, more: object = {}) => ({
   expenseId: id, description: 'Lunch', expenseDate: '2026-02-01', payerParticipantId: 'pA', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['pA', 'pB', 'pC'],
@@ -72,7 +73,6 @@ const auto = (id: string, date: string, more: object = {}) => exp(id, { splitMod
 const later = (days: number) => { let d = todayIn(TZ); for (let i = 0; i < days; i++) d = nextDay(d); return d; };
 const participantRev = async (g: string, pid: string) => (await one('SELECT revision FROM participants WHERE group_id = ? AND participant_id = ?', g, pid)).revision;
 
-import { createRecoveryCode } from '../src/webauth/recovery';
 import { cancelRequest, finalizeIfReady, revokeAccess } from '../src/membership';
 import { setLink, resolveClaim } from '../src/groups';
 import { raceBeforeWrite } from './race';
@@ -162,41 +162,9 @@ describe('S08: creator grace ends once someone has settled against the entry', (
   });
 });
 
-describe('S03: account merges cannot abandon debt or the last owner', () => {
-  it('recovery into an identity in the same group is refused while the discarded claim owes money', async () => {
-    const { alice, bob, g } = await owing();
-    const target = await user();
-    const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
-    await call(target, 'v2RedeemInvite', { token: inv.data.token });
-    await call(alice, 'v2SetLink', { groupId: g, operationId: op(), targetUid: target.uid, participantId: 'pD' });
-    const code = await createRecoveryCode(env, target.uid, Date.now());
-    const rec = await call(bob, 'v2RecoverAccount', { code: code.code });
-    expect(rec.status).toBe(412);
-    expect(rec.code).toBe('BALANCE_NOT_ZERO');
-    expect(rec.details.balanceMinor).toBe(-10000);
-    expect(rec.details.currencyCode).toBe((await one('SELECT currency_code FROM groups WHERE group_id = ?', g)).currency_code);
-    expect(rec.details.currencyCode).toMatch(/^[A-Z]{3}$/);
-    expect((await one("SELECT claimed_by_uid FROM participants WHERE group_id = ? AND participant_id = 'pB'", g)).claimed_by_uid).toBe(bob.uid);
-    expect((await one('SELECT COUNT(*) AS n FROM access WHERE group_id = ? AND uid = ? AND revoked_at IS NULL', g, bob.uid)).n).toBe(1);
-    // The recovery code was not spent by the refused attempt.
-    expect((await one('SELECT COUNT(*) AS n FROM recovery_codes WHERE uid = ?', target.uid)).n).toBe(1);
-  });
-
-  it('at a zero balance the merge goes through, and an owner folded into a non-owner leaves the group owned', async () => {
-    const { alice, g } = await trip();
-    const other = await user();
-    const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
-    await call(other, 'v2RedeemInvite', { token: inv.data.token });
-    const code = await createRecoveryCode(env, other.uid, Date.now());
-    expect((await call(alice, 'v2RecoverAccount', { code: code.code })).status).toBe(200);
-    expect((await one("SELECT COUNT(*) AS n FROM access WHERE group_id = ? AND role = 'owner' AND revoked_at IS NULL", g)).n).toBe(1);
-    expect((await one('SELECT role FROM access WHERE group_id = ? AND uid = ?', g, other.uid)).role).toBe('owner');
-  });
-});
-
 describe('S04: participant-change consent is bound to the monetary effect', () => {
   it('an expense change after the participant request was reviewed makes that request stale instead of applying it', async () => {
-    const { alice, bob, carol, g } = await trip();
+    const { alice, bob, carol, dora, g } = await trip(true);
     await spend(alice, g, auto('auto', '2026-02-01'));
     await call(alice, 'v2SetApprovalRequired', { groupId: g, enabled: true });
     const participantReq = await call(bob, 'v2RequestParticipantChange', { groupId: g, operationId: op(), kind: 'update', participant: { participantId: 'pB', expectedRevision: await participantRev(g, 'pB'), effectiveFromDate: '2026-03-01' } });
@@ -204,8 +172,10 @@ describe('S04: participant-change consent is bound to the monetary effect', () =
     await respond(alice, participantReq.data.requestId, true);
     const expenseReq = await call(alice, 'v2RequestExpenseChange', { groupId: g, operationId: op(), expenseId: 'auto', expectedRevision: 1, kind: 'update', expense: auto('auto', '2026-02-01', { originalAmountMinor: 3000000, convertedGroupAmountMinor: 3000000 }) });
     await respond(bob, expenseReq.data.requestId, true);
-    expect((await respond(carol, expenseReq.data.requestId, true)).data.status).toBe('approved');
+    await respond(carol, expenseReq.data.requestId, true);
+    expect((await respond(dora!, expenseReq.data.requestId, true)).data.status).toBe('approved');
     expect((await totals(g)).pB[1]).toBe(-750000);
+    await respond(dora!, participantReq.data.requestId, true);
     const last = await respond(carol, participantReq.data.requestId, true);
     expect(last.data.status).toBe('stale');
     expect((await totals(g)).pB[1]).toBe(-750000);
@@ -337,15 +307,5 @@ describe('review follow-ups', () => {
     expect(restored.code).toBe('APPROVAL_REQUIRED');
     expect(restored.details.requestId).not.toBe(upd.data.requestId);
     expect((await one('SELECT kind FROM change_requests WHERE request_id = ?', restored.details.requestId)).kind).toBe('EXPENSE_RESTORE');
-  });
-
-  it('a merge that promotes the kept identity to owner leaves an audit row', async () => {
-    const { alice, g } = await trip();
-    const other = await user();
-    const inv = await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' });
-    await call(other, 'v2RedeemInvite', { token: inv.data.token });
-    const code = await createRecoveryCode(env, other.uid, Date.now());
-    expect((await call(alice, 'v2RecoverAccount', { code: code.code })).status).toBe(200);
-    expect((await one("SELECT COUNT(*) AS n FROM audit WHERE group_id = ? AND type = 'OWNER_TRANSFERRED' AND subject_id = ?", g, other.uid)).n).toBe(1);
   });
 });

@@ -125,5 +125,27 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return "You can't do that right now.";
     case 'NO_RECIPIENT':
       return "That person isn't using MoniSplit on their own phone, so there is nobody to notify. Use Remind to share a message instead.";
+    case 'PARTICIPANT_HAS_HISTORY':
+      return 'This person already has expenses or repayments. Add yourself as a new person instead.';
+    case 'CLAIM_APPROVAL_REQUIRED':
+      return 'An owner always approves who people say they are.';
+    case 'UNLINKED_CONSENT_REQUIRED':
+      return "Someone this affects hasn't joined the group, and nobody can agree for them. Invite them to join first.";
+    case 'OWNERLESS_CONFIRMATION_REQUIRED':
+      return "You're the only owner of a group. Hand it to someone else first, or confirm it can go on with no owner.";
+    case 'GROUP_OWNERLESS':
+      return "This group has no owner, and nobody can take it over.";
+    case 'IDENTITY_IN_USE':
+      return "This account already has its own trips, so it can't be combined with another. Nothing was changed.";
+    case 'ACCOUNT_CHANGED':
+      return 'This phone is signed in to a different account now. Nothing was changed.';
+    case 'EMAIL_IN_USE':
+      return 'That email already signs in to a different account. Nothing was changed.';
+    case 'EMAIL_ALREADY_ENROLLED':
+      return 'This account already signs in with an email address.';
+    case 'SIGN_IN_REQUIRED':
+      return 'Creating or joining a group needs email sign-in. Add it in Settings, under Account and recovery. Your existing groups keep working.';
+    case 'USE_EMAIL_SIGN_IN':
+      return 'Codes are no longer used for this account. Sign in with email instead; if you have not added email sign-in yet, add it first in Settings, under Account and recovery.';
   }
 }

@@ -37,7 +37,11 @@ const SERVER_MESSAGES: Record<string, string> = {
   BALANCE_NOT_ZERO: 'The balance must be zero first. Settle up, transfer or write it off.',
   PENDING_REQUESTS: 'A request is already open for this person.',
   APPROVAL_REQUIRED: 'This group needs everyone affected to agree first.',
+  UNLINKED_CONSENT_REQUIRED: "Someone this affects hasn't joined the group, and nobody can agree for them. Invite them to join first.",
   OWNER_MUST_TRANSFER: 'Transfer ownership to someone else first.',
+  OWNERLESS_CONFIRMATION_REQUIRED: "You're the only owner of a group. Hand it to someone else first, or confirm it can go on with no owner.",
+  GROUP_OWNERLESS: 'This group has no owner, and nobody can take it over.',
+  ACCOUNT_CHANGED: 'You signed in to a different account in another tab. Nothing was changed.',
   REQUEST_CLOSED: 'That request is no longer active.',
   NOT_ELIGIBLE: 'You cannot do this right now.',
 };

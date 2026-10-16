@@ -5,7 +5,10 @@ import { useSession } from '../auth/session';
 import { SessionUnavailable } from '../auth/Unavailable';
 import { t, useLanguage } from '../i18n';
 
+const RETIRED = 'Recovery codes are no longer used. Use "Also sign in with email" on your home page, then sign in with that address on the new phone.';
+
 // Signed-in side of account recovery: makes the short-lived code a reinstalled phone types into Settings > Recover my trips.
+// Only for accounts without email sign-in (identity 2.7).
 export function RecoverPhone() {
   useLanguage();
   const { state } = useSession();
@@ -21,9 +24,19 @@ export function RecoverPhone() {
     setBusy(true); setError(null);
     try { setCode((await createRecoveryCode()).code); } catch (e) {
       setCode(null);
-      setError((e as ApiError).status === 429 ? t('Too many tries. Wait a while and try again.') : t('Could not get a code. Check your connection and try again.'));
+      setError((e as ApiError).code === 'USE_EMAIL_SIGN_IN' ? t(RETIRED)
+        : (e as ApiError).status === 429 ? t('Too many tries. Wait a while and try again.') : t('Could not get a code. Check your connection and try again.'));
     } finally { setBusy(false); }
   };
+
+  // 2.7: an account with email sign-in recovers by signing in with it on the new phone; no code, and other phones stay signed in.
+  const email = state.session.methods?.email;
+  if (email) return (
+    <section className="card stack full">
+      <h1>{t('Recover your trips on a new phone')}</h1>
+      <p>{t('This account signs in with {0}. On the new phone, open Settings, choose "Sign in with email" and use that address. Your groups appear there, and your other phones stay signed in.', [email])}</p>
+    </section>
+  );
 
   return (
     <section className="card stack full">

@@ -1,12 +1,13 @@
 import { readJson } from './body';
 import { refresh, register } from './auth';
+import { nativeAuthRoute } from './nativeAuthRoutes';
 import { createCategory, setCategoryOverride, updateCategory } from './categories';
 import { createRecurring, updateRecurring } from './recurring';
 import { createSettlementRequest, dismissSettlementRequest, listSettlementRequests } from './settlementRequests';
 import { cleanupExpiredAuth } from './cleanup';
 import { cleanupReceipts, getReceiptUrl, issueReceiptUpload, readReceipt, uploadReceipt } from './receipts';
 import { getChanges, myGroups } from './feed';
-import { registerPushToken, unregisterPushToken } from './push';
+import { openPushRef, registerPushToken, releasePushToken, unregisterPushToken } from './push';
 import type { Env } from './env';
 import { commandError, errorResponse } from './errors';
 import { createExpense, deleteExpense, restoreExpense, updateExpense } from './expenses';
@@ -22,6 +23,7 @@ import { resolvePrincipal } from './webauth/principal';
 import { webAuthRoute } from './webauth/routes';
 import { createWebLinkCode } from './webauth/link';
 import { recoverAccount } from './webauth/recovery';
+import { getSignInMethods, startEmailEnroll, verifyEmailEnroll } from './webauth/enroll';
 import { withApiHeaders } from './webauth/headers';
 import { configResponse } from './config';
 import { createInvite, listInvites, previewInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
@@ -36,8 +38,8 @@ export const CALLS: Record<string, Handler> = {
   v2CreateCategory: createCategory, v2UpdateCategory: updateCategory, v2SetCategoryOverride: setCategoryOverride,
   v2CreateRecurring: createRecurring, v2UpdateRecurring: updateRecurring,
   v2CreateSettlementRequest: createSettlementRequest, v2DismissSettlementRequest: dismissSettlementRequest, v2ListSettlementRequests: listSettlementRequests,
-  v2CreateWebLinkCode: createWebLinkCode, v2RecoverAccount: recoverAccount,
-  v2RegisterPushToken: registerPushToken, v2UnregisterPushToken: unregisterPushToken,
+  v2CreateWebLinkCode: createWebLinkCode, v2RecoverAccount: recoverAccount, v2StartEmailEnroll: startEmailEnroll, v2VerifyEmailEnroll: verifyEmailEnroll, v2GetSignInMethods: getSignInMethods,
+  v2RegisterPushToken: registerPushToken, v2UnregisterPushToken: unregisterPushToken, v2OpenPushRef: openPushRef,
   v2PreviewMembership: previewMembership, v2LeaveGroup: leaveGroup, v2RemoveMember: revokeAccess, v2ProposeResolution: proposeResolution,
   v2RespondToRequest: respondToRequest, v2CancelRequest: cancelRequest, v2ListRequests: listRequests, v2TransferOwnership: transferOwnership,
   v2ClaimOwnership: claimOwnership, v2SetApprovalRequired: setApprovalRequired, v2RequestExpenseChange: requestExpenseChange, v2RequestParticipantChange: requestParticipantChange, v2DeleteAccount: deleteAccount,
@@ -75,6 +77,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, url: URL
       if (request.method === 'GET' && url.pathname === '/v1/config') return configResponse(env);
       if (request.method === 'POST' && url.pathname === '/v1/auth/register') return Response.json({ data: await register(env, ip, now) });
       if (request.method === 'POST' && url.pathname === '/v1/auth/refresh') return Response.json({ data: await refresh(env, await readJson(request), ip, now) });
+      if (!viaApi) {
+        const native = await nativeAuthRoute(env, request, url.pathname, ip, now);
+        if (native) return native;
+      }
+      if (request.method === 'POST' && url.pathname === '/v1/push/release') return Response.json({ data: await releasePushToken(env, await readJson(request)) });
       const call = /^\/v1\/call\/([A-Za-z0-9]{1,64})$/.exec(url.pathname);
       if (request.method === 'POST' && call) {
         const { uid } = await resolvePrincipal(env, request, now, viaApi);
@@ -84,8 +91,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, url: URL
       }
       const up = /^\/v1\/receipts\/upload\/([A-Za-z0-9_.-]{1,2048})$/.exec(url.pathname);
       if (request.method === 'PUT' && up) return Response.json({ data: await uploadReceipt(env, request, up[1], now) });
-      const rd = /^\/v1\/receipts\/read\/([A-Za-z0-9_.-]{1,2048})$/.exec(url.pathname);
-      if (request.method === 'GET' && rd) return await readReceipt(env, rd[1], now);
+      const rd = /^\/v1\/groups\/([A-Za-z0-9_-]{1,64})\/receipts\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname);
+      if (request.method === 'GET' && rd) return await readReceipt(env, (await resolvePrincipal(env, request, now, viaApi)).uid, rd[1], rd[2]);
       const feed = /^\/v1\/groups\/([A-Za-z0-9_-]{1,64})\/changes$/.exec(url.pathname);
       if (request.method === 'GET' && feed) {
         const { uid } = await resolvePrincipal(env, request, now, viaApi);

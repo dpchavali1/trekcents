@@ -7,7 +7,7 @@ import { currencyExponent } from '../domain/currencies';
 import type { CreateGroupRequest } from '../domain/groupCommands';
 import { todayIn } from '../domain/dates';
 import type { HistoryPage } from '../domain/history';
-import type { ExpenseDoc, GroupDoc, ParticipantDoc, Role } from '../domain/schema';
+import type { AccessDoc, ExpenseDoc, GroupDoc, ParticipantDoc, Role } from '../domain/schema';
 import type { Call } from './expenseTransport';
 import type { GroupStore } from './groups';
 import { createMembershipActions } from './membershipActions';
@@ -25,6 +25,8 @@ export const GROUP_CALLABLES = {
   redeemLegacy: 'v2RedeemLegacyCode',
   history: 'v2GetHistory',
   linkSelf: 'v2LinkSelf',
+  listMembers: 'v2ListMembers',
+  resolveClaim: 'v2ResolveClaim',
   restore: 'v2RestoreExpense',
 } as const;
 
@@ -36,6 +38,18 @@ export interface InvitePreview {
   role: Role;
   expiresAt: number;
   alreadyMember: boolean;
+}
+
+// A member's link and anything pending (v2ListMembers): their own claim waiting for an owner, or (pendingProposedBy set)
+// an owner's proposal waiting for them. Owners get every member, others only themselves.
+export interface MemberLink {
+  uid: string;
+  role: Role;
+  joinedAt: number;
+  linkedParticipantId: string | null;
+  pendingParticipantId: string | null;
+  // Absent from servers before identity isolation item 3.
+  pendingProposedBy?: string | null;
 }
 
 export interface CreateGroupDraft {
@@ -78,6 +92,9 @@ export function createGroupRequest(draft: CreateGroupDraft, input: CreateGroupIn
 export interface GroupActionDeps {
   session: SessionDeps | null;
   call: Call | null;
+  // This phone's own Authorization header, for reads that aren't callables (receipt bytes).
+  authHeaders?: (() => Promise<Record<string, string>>) | null;
+  fetch?: typeof fetch;
   repo: Repo;
   groups: GroupStore;
   now: () => number;
@@ -179,14 +196,25 @@ export function createGroupActions(d: GroupActionDeps) {
       });
     },
 
-    // Short-lived read URL for a READY photo (ADR-003); headers are only set in the emulator.
-    async receiptUrl(groupId: string, receiptId: string): Promise<CloudResult<{ url: string; headers?: Record<string, string> }>> {
+    // A READY photo as a data: URI (ADR-003). The URL is not a capability: the server reads it only for this phone's
+    // own session with live group access (identity isolation item 11). We fetch the bytes ourselves because Android's
+    // <Image> drops source.headers, so it would ask without our bearer token and get 401.
+    async receiptUrl(groupId: string, receiptId: string): Promise<CloudResult<{ url: string }>> {
       if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
       const call = d.call;
-      if (!call) return notConfigured;
+      const authHeaders = d.authHeaders;
+      const fetchBytes = d.fetch ?? globalThis.fetch;
+      if (!call || !authHeaders) return notConfigured;
       return runCloudCommand(d.session, async () => {
-        const res = (await call(RECEIPT_CALLABLES.read, { groupId, receiptId })) as { url: string; headers?: Record<string, string> };
-        return { url: res.url, headers: res.headers };
+        const target = (await call(RECEIPT_CALLABLES.read, { groupId, receiptId })) as { url: string; headers?: Record<string, string> };
+        let res: Response;
+        try { res = await fetchBytes(target.url, { headers: { ...target.headers, ...(await authHeaders()) } }); }
+        catch { throw { details: { code: 'OFFLINE' } }; }
+        if (!res.ok) throw { details: { code: res.status === 401 || res.status === 403 ? 'ACCESS_DENIED' : 'RECEIPT_UNAVAILABLE' } };
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return { url: `data:${res.headers.get('Content-Type') ?? 'image/jpeg'};base64,${btoa(binary)}` };
       });
     },
 
@@ -198,13 +226,32 @@ export function createGroupActions(d: GroupActionDeps) {
       return runCloudCommand(d.session, async () => (await call(GROUP_CALLABLES.history, { groupId, ...opts })) as HistoryPage);
     },
 
-    // "This is me" (null: "I'm not in this list"). The person's new claimedByUid arrives through the feed.
-    async linkSelf(groupId: string, participantId: string | null): Promise<CloudResult<void>> {
+    // "This is me" (null: "I'm not in this list"). The person's new claimedByUid arrives through the feed; a member's
+    // claim only waits for the owner (pendingParticipantId in the returned access doc), which the feed never carries.
+    async linkSelf(groupId: string, participantId: string | null): Promise<CloudResult<AccessDoc>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () =>
+        ((await call(GROUP_CALLABLES.linkSelf, { operationId: d.uuid(), groupId, participantId })) as { doc: AccessDoc }).doc);
+    },
+
+    // Read live: pending claims are not in the change feed.
+    async listMembers(groupId: string): Promise<CloudResult<MemberLink[]>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () =>
+        ((await call(GROUP_CALLABLES.listMembers, { groupId })) as { members?: MemberLink[] }).members ?? []);
+    },
+
+    // Owner answers a member's "this is me". Approving links them; the person's claimedByUid arrives through the feed.
+    async resolveClaim(groupId: string, targetUid: string, approve: boolean): Promise<CloudResult<void>> {
       if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
       const call = d.call;
       if (!call) return notConfigured;
       return runCloudCommand(d.session, async () => {
-        await call(GROUP_CALLABLES.linkSelf, { operationId: d.uuid(), groupId, participantId });
+        await call(GROUP_CALLABLES.resolveClaim, { operationId: d.uuid(), groupId, targetUid, approve });
       });
     },
 

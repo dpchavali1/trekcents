@@ -11,9 +11,12 @@ let n = Math.floor(Math.random() * 1e7);
 const fresh = () => { ++n; return { ip: `172.${(n >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`, email: `User${n}@Example.Test` }; };
 
 interface Opts { cookie?: string; csrf?: string; bearer?: string; origin?: string | null; ip?: string; json?: boolean; body?: string }
+// The web names the account it believes it is signed in to; by default a request names the cookie's own account.
+const accountOf = new Map<string, string>();
 function api(method: string, path: string, body?: unknown, o: Opts = {}) {
   const h: Record<string, string> = { 'CF-Connecting-IP': o.ip ?? '9.9.9.9' };
   if (o.cookie) h.Cookie = o.cookie;
+  if (o.cookie && accountOf.has(o.cookie)) h['X-Expected-Account'] = accountOf.get(o.cookie)!;
   if (o.csrf) h['X-TrekCents-CSRF'] = o.csrf;
   if (o.bearer) h.Authorization = `Bearer ${o.bearer}`;
   if (o.origin !== null && method !== 'GET') h.Origin = o.origin ?? ORIGIN;
@@ -30,7 +33,9 @@ async function signIn(): Promise<{ cookie: string; csrf: string; uid: string; em
   const res = await api('POST', '/api/v1/auth/email/verify', { email, code }, { ip });
   expect(res.status).toBe(200);
   const d = ((await res.json()) as any).data;
-  return { cookie: pair(cookieOf(res, '__Host-trekcents_session')!), csrf: d.csrfToken, uid: d.uid, email: email.toLowerCase(), ip };
+  const cookie = pair(cookieOf(res, '__Host-trekcents_session')!);
+  accountOf.set(cookie, d.uid);
+  return { cookie, csrf: d.csrfToken, uid: d.uid, email: email.toLowerCase(), ip };
 }
 
 describe('email code sign-in', () => {
@@ -150,9 +155,12 @@ describe('principal: cookie sessions, CSRF and credentials', () => {
     expect((await api('GET', '/api/v1/me')).status).toBe(401);
   });
 
+  // Email sign-in is on both surfaces since identity isolation 2.2 (phones get a native session, no cookie; see
+  // shared-login.test.ts). The cookie-session routes stay web-only.
   it('web-only auth routes do not exist on the bare /v1 surface', async () => {
     expect((await SELF.fetch(`${ORIGIN}/v1/auth/session`)).status).toBe(404);
-    expect((await SELF.fetch(`${ORIGIN}/v1/auth/email/start`, { method: 'POST', body: '{}' })).status).toBe(404);
+    expect((await SELF.fetch(`${ORIGIN}/v1/auth/logout`, { method: 'POST', body: '{}' })).status).toBe(404);
+    expect((await SELF.fetch(`${ORIGIN}/v1/auth/recovery-code`, { method: 'POST', body: '{}' })).status).toBe(404);
   });
 
   it('idle, absolute and revoked sessions are refused', async () => {
@@ -363,7 +371,7 @@ describe('Resend email sender', () => {
     const { senderFor, consoleSender } = await import('../src/webauth/email');
     expect(authMethods({ ...live, RESEND_API_KEY: undefined }).email).toBe(false);
     expect(authMethods(live).email).toBe(true);
-    expect(senderFor({ ...live, WEB_AUTH_MODE: 'mock' } as typeof env)).toBe(consoleSender);
+    expect(senderFor({ ...live, WEB_AUTH_MODE: 'mock' } as typeof env)).not.toBe(consoleSender); // live keys refuse mock
   });
   it('posts to Resend with bearer key, default from, code and validity', async () => {
     const { startEmail } = await import('../src/webauth/email');

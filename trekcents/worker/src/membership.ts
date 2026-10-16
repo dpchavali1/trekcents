@@ -14,7 +14,7 @@ import { repaymentFields } from '../../src/domain/repayment';
 import type { AccessDoc, ExpenseDoc } from '../../src/domain/schema';
 import { summarize, type PersonTotals } from '../../src/domain/settle';
 import { OWNER, READ, accessGuard, requireAccess } from './access';
-import { createRequestStmts, expenseBinding, expenseReview, expenseVoters, participantImpact, votersForParticipants, type FiledKind, type NewRequest } from './approvals';
+import { consentFor, createRequestStmts, expenseBinding, expenseReview, expenseVoters, participantImpact, votersForParticipants, type FiledKind, type NewRequest } from './approvals';
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type ChangeRef, type Finalize, type Versioned,
 } from './command';
@@ -25,7 +25,7 @@ import { commandError } from './errors';
 import { addParticipant, previewParticipantChange, updateParticipant } from './groups';
 import { assertShapeAccepted, buildDoc, createExpense, deleteExpense, insertExpenseStmt, restoreExpense, snapshot, updateExpense } from './expenses';
 import { errorName, log } from './log';
-import { sendPush, uidTokens } from './push';
+import { sendPush, uidTokens, type Recipient } from './push';
 
 type Defer = (p: Promise<unknown>) => void;
 
@@ -87,12 +87,13 @@ const COPY: Record<string, string> = {
   rejected: 'A change you were part of was declined.',
   expired: 'A change request expired without enough approvals.',
   reminder: 'A change in your group is still waiting for your approval.',
-  removed: 'You were removed from a group.',
+  // Says nothing about whose access ended: a phone reset since may now belong to someone else.
+  removed: 'Open MoniSplit to check for updates.',
   owner: 'Group ownership changed.',
 };
 async function notify(env: Env, groupId: string, uids: string[], kind: keyof typeof COPY, now: number, defer?: Defer) {
   const task = (async () => {
-    await sendPush(env, await uidTokens(env, groupId, uids), { title: 'MoniSplit', body: COPY[kind], data: { groupId, kind: 'request' } }, now);
+    await sendPush(env, await uidTokens(env, groupId, uids), { body: COPY[kind], kind: 'request', groupId }, now);
   })().catch((e) => log('request-push-failed', { name: errorName(e) }));
   if (defer) defer(task); else await task;
 }
@@ -154,7 +155,7 @@ async function departure(env: Env, ctx: Ctx, member: AccessRow, how: { by: strin
   for (const c of closing) refs.push({ entityType: 'request', entityId: c.request_id, revision: 1 });
   stmts.push(
     guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', member.revision, member.revision + 1, [group.group_id, member.uid],
-      'revoked_at = ?, left_at = ?, removed_by = ?, linked_participant_id = NULL, pending_participant_id = NULL, updated_at = ?, updated_by = ?',
+      'revoked_at = ?, left_at = ?, removed_by = ?, linked_participant_id = NULL, pending_participant_id = NULL, pending_proposed_by = NULL, updated_at = ?, updated_by = ?',
       [how.now, how.mode === 'remove' ? null : how.now, how.mode === 'remove' ? how.by : null, how.now, how.by]),
     // A request that member started, or was still to answer, can't be completed any more (status quo wins).
     db.prepare(`UPDATE change_requests SET status = 'cancelled', resolved_at = ? WHERE group_id = ? AND status = 'pending'
@@ -245,7 +246,7 @@ export async function revokeAccess(env: Env, uid: string, data: unknown, now: nu
   const req = parse(parseRevokeAccess, data);
   await requireAccess(db, uid, req.groupId, OWNER);
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'revokeAccess', request: req };
-  let tokens: string[] = [];
+  let tokens: Recipient[] = [];
   const result = await withRetry(async () => {
     const me = await requireAccess(db, uid, req.groupId, OWNER);
     const begun = await beginOperation<Versioned<AccessDoc>>(db, op);
@@ -267,7 +268,8 @@ export async function revokeAccess(env: Env, uid: string, data: unknown, now: nu
       recordOperation(db, op, begun.requestHash, next, now)]);
     return next;
   });
-  const task = sendPush(env, tokens, { title: 'MoniSplit', body: COPY.removed, data: { groupId: req.groupId, kind: 'removed' } }, now).catch(() => {});
+  // No reference: the recipient no longer has access, so there is nothing to open.
+  const task = sendPush(env, tokens, { body: COPY.removed, kind: 'removed' }, now).catch(() => {});
   if (defer) defer(task);
   return result;
 }
@@ -375,6 +377,9 @@ export async function finalizeIfReady(env: Env, requestId: string, now: number, 
         const entries = payload.entries as AdjustmentEntry[];
         const live = new Set(ctx.participants.filter((p) => p.left_date == null).map((p) => p.participant_id));
         if (entries.some((e) => !live.has(e.from) || !live.has(e.to))) return stale('PARTICIPANT_CHANGED');
+        // A request filed while the owner still stood in for placeholders must not settle anything on their behalf.
+        const parties = payload.method === 'WRITE_OFF' ? entries.map((e) => e.to) : entries.flatMap((e) => [e.from, e.to]);
+        if ((await consentFor(db, row.group_id, parties, null)).unlinked.length) return stale('UNLINKED_CONSENT_REQUIRED');
         const dep = await departure(env, ctx, member, { by: row.requested_by, mode: payload.mode as 'leave' | 'remove', now },
           { list: entries, method: payload.method as ResolutionMethod, tagSource: requestId, actor: row.requested_by });
         // The cancel-others statement inside `departure` must not hit this very request, which is marked first.
@@ -389,9 +394,13 @@ export async function finalizeIfReady(env: Env, requestId: string, now: number, 
       const target = ctx.access.find((a) => a.uid === payload.successorUid);
       const from = payload.fromUid ? ctx.access.find((a) => a.uid === payload.fromUid) : undefined;
       if (!target) return stale('MEMBER_CHANGED');
+      const owners = ctx.access.filter((a) => a.role === 'owner');
+      if (row.kind === 'OWNER_TAKEOVER' && !owners.length) return stale('GROUP_OWNERLESS');
       if (row.kind === 'OWNER_TAKEOVER' && now - await ownersLastActive(db, ctx) < OWNER_INACTIVE_MS) return stale('OWNER_ACTIVE');
       if (row.kind === 'OWNER_TRANSFER' && (!from || from.role !== 'owner')) return stale('OWNER_CHANGED');
       const stmts: D1PreparedStatement[] = [
+        // A takeover only adds an owner; if the last one deleted their account meanwhile, the batch fails and this re-runs as stale.
+        ...(row.kind === 'OWNER_TAKEOVER' ? owners.map((o) => accessGuard(db, ctx.group.group_id, o.uid, o.revision)) : []),
         guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', target.revision, target.revision + 1, [row.group_id, target.uid],
           "role = 'owner', updated_at = ?, updated_by = ?", [now, row.requested_by]),
         ...(row.kind === 'OWNER_TRANSFER' && from ? [guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', from.revision, from.revision + 1,
@@ -616,7 +625,8 @@ export async function claimOwnership(env: Env, uid: string, data: unknown, now: 
     const begun = await beginOperation<Versioned<string>>(db, op);
     if ('replay' in begun) return begun.replay;
     const ctx = await loadCtx(db, req.groupId);
-    const owners = ctx.access.filter((a) => a.role === 'owner');
+    // A group whose last owner deleted their account stays ownerless: the design leaves takeover rules for later.
+    if (!ctx.access.some((a) => a.role === 'owner')) throw commandError('failed-precondition', 'GROUP_OWNERLESS', 'This group has no owner.');
     await assertOwnersAbsent(db, ctx, now);
     const senior = ctx.access.filter((a) => a.role === 'editor')[0];
     if (senior?.uid !== uid) throw commandError('permission-denied', 'NOT_ELIGIBLE', 'The longest-standing member goes first.');
@@ -747,31 +757,43 @@ export async function sweepRequests(env: Env, now: number): Promise<Record<strin
 
 // ---------------------------------------------------------------- account deletion
 
+// Deleting `uid` would leave other members in a group with no owner.
+function strandsOthers(ctx: Ctx, uid: string): boolean {
+  const self = ctx.access.find((a) => a.uid === uid);
+  return self?.role === 'owner' && !ctx.access.some((a) => a.role === 'owner' && a.uid !== uid) && ctx.access.some((a) => a.uid !== uid);
+}
+const ownerlessUnconfirmed = (groups: { groupId: string; name: string }[]) => commandError('failed-precondition', 'OWNERLESS_CONFIRMATION_REQUIRED',
+  'Hand these groups to someone else first, or confirm they go on with no owner.', { groups });
+
 // Store requirement: the user can erase their account. Groups keep their history, with this person shown as a former
 // member; identity, sessions, devices, push tokens and recovery codes are purged. Balances must be zero everywhere.
 export async function deleteAccount(env: Env, uid: string, data: unknown, now: number) {
   const db = env.DB;
-  parse(parseDeleteAccount, data);
+  const req = parse(parseDeleteAccount, data);
+  const confirmed = new Set(req.ownerlessGroupIds);
   const mine = (await db.prepare('SELECT * FROM access WHERE uid = ? AND revoked_at IS NULL').bind(uid).all<AccessRow>()).results;
+  const unconfirmed: { groupId: string; name: string }[] = [];
   for (const m of mine) {
-    const balanceMinor = balanceOf(await loadCtx(db, m.group_id), m.linked_participant_id);
+    const ctx = await loadCtx(db, m.group_id);
+    const balanceMinor = balanceOf(ctx, m.linked_participant_id);
     if (balanceMinor !== 0) throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle your balance in every group first.', { balanceMinor });
+    if (strandsOthers(ctx, uid) && !confirmed.has(m.group_id)) unconfirmed.push({ groupId: m.group_id, name: ctx.group.name });
   }
+  if (unconfirmed.length) throw ownerlessUnconfirmed(unconfirmed);
   for (const member of mine) {
     await withRetry(async () => {
       const fresh = await loadCtx(db, member.group_id);
       const self = fresh.access.find((a) => a.uid === uid);
       if (!self) return;
       if (balanceOf(fresh, self.linked_participant_id) !== 0) throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle your balance first.');
+      // Nobody is promoted (identity design, ownership succession): the group goes on with no owner, as the user confirmed.
+      // Guard the other owners' rows so an owner leaving at the same moment can't make this an unconfirmed ownerless group.
       const extra: D1PreparedStatement[] = [];
-      if (self.role === 'owner' && !fresh.access.some((a) => a.role === 'owner' && a.uid !== uid)) {
-        // The only owner: the longest-standing editor (or anyone) takes over; with nobody left the group is just archived.
-        const heir = fresh.access.find((a) => a.uid !== uid && a.role === 'editor') ?? fresh.access.find((a) => a.uid !== uid);
-        if (heir) {
-          extra.push(guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', heir.revision, heir.revision + 1, [member.group_id, heir.uid],
-            "role = 'owner', updated_at = ?, updated_by = ?", [now, uid]),
-          auditStmt(db, { groupId: member.group_id, type: 'OWNER_TRANSFERRED', actorUid: uid, at: now, subjectId: heir.uid, before: { owner: uid }, after: { owner: heir.uid, kind: 'ACCOUNT_DELETED' } }));
-        }
+      if (strandsOthers(fresh, uid)) {
+        if (!confirmed.has(member.group_id)) throw ownerlessUnconfirmed([{ groupId: member.group_id, name: fresh.group.name }]);
+        extra.push(auditStmt(db, { groupId: member.group_id, type: 'GROUP_OWNERLESS', actorUid: uid, at: now, before: { owner: uid } }));
+      } else if (self.role === 'owner') {
+        for (const o of fresh.access.filter((a) => a.role === 'owner' && a.uid !== uid)) extra.push(accessGuard(db, member.group_id, o.uid, o.revision));
       }
       const dep = await departure(env, fresh, self, { by: uid, mode: 'delete', now }, null);
       await db.batch([...extra, ...dep.stmts, ...finish(db, fresh.group, dep.refs)]);
@@ -781,6 +803,7 @@ export async function deleteAccount(env: Env, uid: string, data: unknown, now: n
     db.prepare('DELETE FROM push_tokens WHERE uid = ?').bind(uid),
     db.prepare('DELETE FROM settlement_requests WHERE requester_uid = ? OR recipient_uid = ?').bind(uid, uid),
     db.prepare('DELETE FROM web_sessions WHERE uid = ?').bind(uid),
+    db.prepare('DELETE FROM native_sessions WHERE uid = ?').bind(uid),
     db.prepare('DELETE FROM web_identities WHERE uid = ?').bind(uid),
     db.prepare('DELETE FROM link_codes WHERE uid = ?').bind(uid),
     db.prepare('DELETE FROM recovery_codes WHERE uid = ?').bind(uid),

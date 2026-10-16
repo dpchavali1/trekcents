@@ -11,12 +11,12 @@ export interface GroupRow {
 export interface ParticipantRow {
   group_id: string; participant_id: string; display_name: string; effective_from: string; joining_policy: string;
   is_active: number; claimed_by_uid: string | null; added_at: number; added_by: string; revision: number;
-  updated_at: number; updated_by: string; left_date?: string | null;
+  updated_at: number; updated_by: string; left_date?: string | null; last_claimed_by_uid?: string | null;
 }
 export interface AccessRow {
   group_id: string; uid: string; role: string; linked_participant_id: string | null; joined_at: number;
   invited_by: string | null; revoked_at: number | null; revision: number; updated_at: number; updated_by: string;
-  pending_participant_id: string | null; left_at?: number | null; removed_by?: string | null;
+  pending_participant_id: string | null; pending_proposed_by?: string | null; left_at?: number | null; removed_by?: string | null;
 }
 
 export const groupDoc = (r: GroupRow): GroupDoc => ({
@@ -39,5 +39,6 @@ export const accessDoc = (r: AccessRow): AccessDoc => ({
   ...(r.revoked_at != null && { revokedAt: r.revoked_at }),
   ...(r.linked_participant_id != null && { linkedParticipantId: r.linked_participant_id }),
   ...(r.pending_participant_id != null && { pendingParticipantId: r.pending_participant_id }),
+  ...(r.pending_proposed_by != null && { pendingProposedBy: r.pending_proposed_by }),
   revision: r.revision, updatedAt: r.updated_at, updatedByUid: r.updated_by,
 });
