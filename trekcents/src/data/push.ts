@@ -1,6 +1,7 @@
 // Registers this phone's FCM token with the Worker so it can send "someone joined" pushes.
 // Platform pieces are injected (./pushNative) so the flow is unit-testable.
 import type { Call } from './expenseTransport';
+import type { SqlDb } from './sql';
 
 export interface PushPlatform {
   ensureChannel(): Promise<void>;
@@ -14,7 +15,8 @@ export type PushRegistration = (() => void) & { retry(): void };
 
 // Returns a stop function (with retry(), for re-checking permission the user may have enabled in settings).
 // Failures are reported, never thrown: push is a bonus, not a requirement.
-export function startPushRegistration(call: Call, platform: PushPlatform, report: (e: unknown) => void): PushRegistration {
+// `remember` runs before each registration is sent, so a crash right after the server accepts it still leaves a record.
+export function startPushRegistration(call: Call, platform: PushPlatform, report: (e: unknown) => void, remember?: (token: string) => Promise<void>): PushRegistration {
   let stopped = false;
   let last: string | null = null;
   let pending: string | null = null;
@@ -24,6 +26,7 @@ export function startPushRegistration(call: Call, platform: PushPlatform, report
     if (stopped || token === last || token === pending) return;
     pending = token;
     try {
+      await remember?.(token);
       await call('v2RegisterPushToken', { token });
       last = token;
     } finally {
@@ -54,4 +57,26 @@ export function startPushRegistration(call: Call, platform: PushPlatform, report
     // Release this phone from the current identity; a newer registration for another uid is untouched (the delete is uid-scoped).
     if (last) void call('v2UnregisterPushToken', { token: last }).catch(() => undefined);
   }, { retry: run });
+}
+
+// The token this phone last registered and for which account (identity isolation item 10), kept in the never-wiped
+// `profile` table. A reset or switch can't unregister through the old account once its credential is gone, and the
+// phone may be offline then; so whenever the signed-in account (or nobody) differs, the old binding is released with
+// the unauthenticated POST /v1/push/release, which only deletes it if that account still holds the token.
+export interface PushBinding { token: string; uid: string }
+const KEY = 'push';
+
+export async function rememberPushBinding(db: SqlDb, b: PushBinding): Promise<void> {
+  await db.runAsync('INSERT INTO profile (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [KEY, JSON.stringify(b)]);
+}
+
+// Throws when the release fails; the record stays for the next try.
+export async function releaseStalePushBinding(db: SqlDb, currentUid: string | null, release: (b: PushBinding) => Promise<void>): Promise<void> {
+  const raw = (await db.getFirstAsync<{ value: string }>('SELECT value FROM profile WHERE key = ?', [KEY]))?.value;
+  if (!raw) return;
+  const b = JSON.parse(raw) as PushBinding;
+  if (b.uid === currentUid) return;
+  await release(b);
+  // Only this record: a registration for the new account may have replaced it meanwhile.
+  await db.runAsync('DELETE FROM profile WHERE key = ? AND value = ?', [KEY, raw]);
 }

@@ -71,7 +71,7 @@ export async function createSettlementRequest(env: Env, uid: string, data: unkno
 
   if (result.fresh) {
     const task = uidTokens(env, req.groupId, [result.recipient])
-      .then((tokens) => sendPush(env, tokens, { title: 'MoniSplit', body: 'A settlement was requested.', data: { groupId: req.groupId, kind: 'settlement' } }, now))
+      .then((tokens) => sendPush(env, tokens, { body: 'A settlement was requested.', kind: 'settlement', groupId: req.groupId }, now))
       .catch((e) => log('request-push-failed', { name: errorName(e) }));
     if (defer) defer(task); else await task;
   }

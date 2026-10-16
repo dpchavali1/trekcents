@@ -154,7 +154,8 @@ describe('expense push', () => {
     await updateExpense(e, carol.uid, { operationId: op(), groupId: g, expectedRevision: 1, expense: exp('e1', { payerParticipantId: 'pB', description: 'Taxi' }) }, Date.now());
     expect(sent.map((m) => m.token).sort()).toEqual([ta, tb].sort());
     expect(sent[0].notification.body).toBe('An expense you added or paid was changed.');
-    expect(sent[0].data).toEqual({ groupId: g, expenseId: 'e1', kind: 'expense' });
+    expect(sent[0].data).toEqual({ kind: 'expense', ref: expect.any(String) });
+    expect(JSON.stringify(sent)).not.toContain(g);
     // Bob deletes: only Alice; Alice restores: only Bob.
     sent.length = 0;
     await deleteExpense(e, bob.uid, { operationId: op(), groupId: g, expenseId: 'e1', expectedRevision: 2 }, Date.now());

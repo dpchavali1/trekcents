@@ -2,6 +2,7 @@
 import { env, SELF } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { redeemInvite, redeemLegacyCode } from '../src/invites';
+import { serviceAccount } from './fcm';
 
 let n = Math.floor(Math.random() * 1e7);
 interface User { uid: string; token: string; ip: string }
@@ -17,13 +18,6 @@ async function call(u: User, name: string, body: unknown) {
 }
 const tok = (s: string) => `${s}-`.padEnd(40, 'x');
 const rows = async (sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).bind(...b).all<any>()).results;
-
-async function serviceAccount() {
-  const k = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
-  const der = new Uint8Array(await crypto.subtle.exportKey('pkcs8', (k as CryptoKeyPair).privateKey));
-  const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----\n`;
-  return JSON.stringify({ project_id: 'demo', client_email: 'svc@demo.iam.gserviceaccount.com', private_key: pem });
-}
 
 async function trip() {
   const alice = await user(); const g = `push-${++n}`;
@@ -73,7 +67,8 @@ describe('join push', () => {
     expect(res).toMatchObject({ groupId: g, alreadyMember: false });
     expect(sent.map((m) => m.token).sort()).toEqual([live, dead].sort());
     expect(sent[0].notification.body).toBe('Someone joined your group.');
-    expect(sent[0].data).toEqual({ groupId: g, kind: 'joined' });
+    expect(sent[0].data).toEqual({ kind: 'joined', ref: expect.any(String) });
+    expect(JSON.stringify(sent)).not.toContain(g);
     expect(JSON.stringify(sent)).not.toContain(bob.uid);
     expect(await rows('SELECT token FROM push_tokens WHERE token IN (?, ?)', live, dead)).toEqual([{ token: live }]);
   });

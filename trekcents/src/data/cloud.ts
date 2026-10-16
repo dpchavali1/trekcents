@@ -6,6 +6,7 @@ import * as SecureStore from 'expo-secure-store';
 import type { KillSwitchDeps } from '../config/killSwitch';
 import type { Call } from './expenseTransport';
 import type { PollApi } from './poller';
+import type { PushBinding } from './push';
 import type { SessionDeps } from './session';
 import type { Credentials } from './wipe';
 import { environmentOf, storageNames } from './environment';
@@ -235,6 +236,14 @@ export const cloudSessionDeps = (): SessionDeps | null => getClient()?.session ?
 // Transport for the sync worker (./expenseTransport): never registers, only runs for a stored identity.
 export const cloudCall = (): Call | null => getClient()?.call ?? null;
 export const cloudPollApi = (): PollApi | null => getClient()?.poll ?? null;
+// No credential (./push releaseStalePushBinding): frees the push binding a previous account left on this phone.
+export function cloudReleasePush(): ((b: PushBinding) => Promise<void>) | null {
+  const c = getCloud();
+  if (!c) return null;
+  return async (b) => {
+    await send(c.baseUrl, '/v1/push/release', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  };
+}
 
 // Remote kill switch (GET /v1/config, no account needed). Cached in AsyncStorage, not SQLite, so signing out or
 // deleting local data does not drop a switch-off before the next fetch.

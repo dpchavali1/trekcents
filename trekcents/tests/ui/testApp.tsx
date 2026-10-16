@@ -27,7 +27,7 @@ jest.mock('../../src/data/cloud', () => ({
   nativeKillSwitch: { read: async () => null, write: async () => undefined, fetchConfig: async () => { throw new Error('offline'); } },
 }));
 jest.mock('../../src/data/native', () => ({}));
-jest.mock('../../src/data/pushNative', () => ({ nativePush: {}, onNotificationOpen: () => () => undefined }));
+jest.mock('../../src/data/pushNative', () => ({ nativePush: {}, onNotificationOpen: () => () => undefined, dismissNotifications: async () => undefined }));
 // Covered in tests/data/poller.test.ts.
 jest.mock('../../src/data/poller', () => ({ startPoller: jest.fn() }));
 jest.mock('../../src/data/receiptFiles', () => ({

@@ -1,6 +1,6 @@
 // FCM push (HTTP v1) from the Worker. Best effort: a failed push never fails the request that caused it.
-import { b64url } from './crypto';
-import type { Env } from './env';
+import { b64url, fromB64url } from './crypto';
+import { environmentName, jwtSecrets, type Env } from './env';
 import { commandError } from './errors';
 import { errorName, log } from './log';
 
@@ -39,18 +39,71 @@ async function accessToken(sa: ServiceAccount, now: number): Promise<string> {
   return cached.token;
 }
 
-export interface PushMessage { title: string; body: string; data?: Record<string, string> }
+// What a lock screen shows. Always generic (identity isolation, "Push and notification privacy"): no names, amounts,
+// group titles or IDs, because a phone reset offline can still receive pushes meant for its previous account.
+// `groupId` never leaves the server; each recipient gets it sealed in an opaque `ref` (see openPushRef).
+export interface PushMessage { body: string; kind: string; groupId?: string }
+export interface Recipient { token: string; uid: string }
+
+const REF_TTL_MS = 30 * 24 * 3600 * 1000;
+// Queued deliveries outliving this are dropped by FCM rather than shown long after the fact.
+const DELIVERY_TTL = '86400s';
+
+// AES-GCM key for push references, derived from a JWT secret so no new secret is needed. The environment is bound
+// in as associated data, so a staging reference opens nothing in production.
+async function refKey(secret: string, usage: KeyUsage): Promise<CryptoKey> {
+  const base = await crypto.subtle.importKey('raw', enc.encode(secret), 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: enc.encode('monisplit push ref v1') },
+    base, { name: 'AES-GCM', length: 256 }, false, [usage]);
+}
+
+interface Ref { u: string; g: string; x: number }
+
+export async function sealRef(env: Env, uid: string, groupId: string, now: number): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(environmentName(env)) },
+    await refKey(env.JWT_SECRET, 'encrypt'), enc.encode(JSON.stringify({ u: uid, g: groupId, x: now + REF_TTL_MS } satisfies Ref)));
+  const out = new Uint8Array(iv.length + ct.byteLength);
+  out.set(iv); out.set(new Uint8Array(ct), iv.length);
+  return b64url(out);
+}
+
+async function unsealRef(env: Env, ref: string): Promise<Ref | null> {
+  let raw: Uint8Array;
+  try { raw = fromB64url(ref); } catch { return null; }
+  if (raw.length < 12 + 16) return null;
+  for (const secret of jwtSecrets(env)) {
+    try {
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: enc.encode(environmentName(env)) },
+        await refKey(secret, 'decrypt'), raw.slice(12));
+      return JSON.parse(new TextDecoder().decode(pt)) as Ref;
+    } catch { /* next secret */ }
+  }
+  return null;
+}
+
+// Tapping a notification: which group to open, if any. A reference is a routing hint, never authority: it opens
+// only for the account it was sealed for, while that account still has access. Anything else is quietly nothing,
+// so a stale push for a previous account on this phone just opens the app.
+export async function openPushRef(env: Env, uid: string, data: unknown, now: number) {
+  const ref = (data as { ref?: unknown } | null)?.ref;
+  if (typeof ref !== 'string' || ref.length === 0 || ref.length > 1024) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'ref is required.');
+  const r = await unsealRef(env, ref);
+  if (!r || r.u !== uid || !(r.x > now)) return { groupId: null };
+  const live = await env.DB.prepare('SELECT 1 FROM access WHERE group_id = ? AND uid = ? AND revoked_at IS NULL').bind(r.g, uid).first();
+  return { groupId: live ? r.g : null };
+}
 
 const BATCH = 20;
 const MAX_TOKENS_PER_UID = 10;
 const STALE_MS = 90 * 24 * 3600 * 1000;
 
 // Posts one message. Returns 'auth' when FCM rejected our bearer, so the caller can refresh it; dead tokens are deleted here.
-async function sendOne(env: Env, sa: ServiceAccount, bearer: string, token: string, msg: PushMessage): Promise<'ok' | 'auth' | 'failed'> {
+async function sendOne(env: Env, sa: ServiceAccount, bearer: string, token: string, msg: PushMessage, ref: string | null): Promise<'ok' | 'auth' | 'failed'> {
   const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
     method: 'POST', headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: { token, notification: { title: msg.title, body: msg.body }, data: msg.data ?? {},
-      android: { priority: 'HIGH', notification: { channel_id: 'default' } } } }),
+    body: JSON.stringify({ message: { token, notification: { title: 'MoniSplit', body: msg.body }, data: { kind: msg.kind, ...(ref ? { ref } : {}) },
+      android: { priority: 'HIGH', ttl: DELIVERY_TTL, notification: { channel_id: 'default' } } } }),
   });
   if (res.ok) return 'ok';
   if (res.status === 401 || res.status === 403) return 'auth';
@@ -67,11 +120,11 @@ async function sendOne(env: Env, sa: ServiceAccount, bearer: string, token: stri
 }
 
 // Sends in bounded batches; returns the tokens whose send hit an auth error. One bad send never affects the others.
-async function sendAll(env: Env, sa: ServiceAccount, bearer: string, tokens: string[], msg: PushMessage): Promise<string[]> {
-  const authFailed: string[] = [];
-  for (let i = 0; i < tokens.length; i += BATCH) {
-    const chunk = tokens.slice(i, i + BATCH);
-    const out = await Promise.allSettled(chunk.map((t) => sendOne(env, sa, bearer, t, msg)));
+async function sendAll(env: Env, sa: ServiceAccount, bearer: string, to: Recipient[], msg: PushMessage, refs: Map<string, string>): Promise<Recipient[]> {
+  const authFailed: Recipient[] = [];
+  for (let i = 0; i < to.length; i += BATCH) {
+    const chunk = to.slice(i, i + BATCH);
+    const out = await Promise.allSettled(chunk.map((r) => sendOne(env, sa, bearer, r.token, msg, refs.get(r.uid) ?? null)));
     out.forEach((r, j) => {
       if (r.status === 'fulfilled' && r.value === 'auth') authFailed.push(chunk[j]);
       else if (r.status === 'rejected') log('push-send-error', { name: errorName(r.reason) });
@@ -81,14 +134,17 @@ async function sendAll(env: Env, sa: ServiceAccount, bearer: string, tokens: str
 }
 
 // Sends to every token; tokens FCM says are dead are deleted. An auth rejection drops the cached bearer and retries once. Never throws.
-export async function sendPush(env: Env, tokens: string[], msg: PushMessage, now: number): Promise<void> {
+export async function sendPush(env: Env, to: Recipient[], msg: PushMessage, now: number): Promise<void> {
   const sa = account(env);
-  if (!sa || tokens.length === 0) return;
+  if (!sa || to.length === 0) return;
   try {
-    const retry = await sendAll(env, sa, await accessToken(sa, now), tokens, msg);
+    // One reference per recipient account: it opens only for that account.
+    const refs = new Map<string, string>();
+    if (msg.groupId) for (const uid of new Set(to.map((r) => r.uid))) refs.set(uid, await sealRef(env, uid, msg.groupId, now));
+    const retry = await sendAll(env, sa, await accessToken(sa, now), to, msg, refs);
     if (retry.length > 0) {
       cached = null;
-      await sendAll(env, sa, await accessToken(sa, now), retry, msg);
+      await sendAll(env, sa, await accessToken(sa, now), retry, msg, refs);
     }
   } catch (e) {
     cached = null;
@@ -97,21 +153,21 @@ export async function sendPush(env: Env, tokens: string[], msg: PushMessage, now
 }
 
 // Tokens of the group's other live members.
-export async function memberTokens(env: Env, groupId: string, exceptUid: string): Promise<string[]> {
+export async function memberTokens(env: Env, groupId: string, exceptUid: string): Promise<Recipient[]> {
   const { results } = await env.DB.prepare(
-    `SELECT t.token FROM push_tokens t JOIN access a ON a.uid = t.uid
-     WHERE a.group_id = ? AND a.revoked_at IS NULL AND a.uid != ?`).bind(groupId, exceptUid).all<{ token: string }>();
-  return results.map((r) => r.token);
+    `SELECT t.token, t.uid FROM push_tokens t JOIN access a ON a.uid = t.uid
+     WHERE a.group_id = ? AND a.revoked_at IS NULL AND a.uid != ?`).bind(groupId, exceptUid).all<Recipient>();
+  return results;
 }
 
 // Tokens of these accounts, if they are still live members of the group.
-export async function uidTokens(env: Env, groupId: string, uids: string[]): Promise<string[]> {
+export async function uidTokens(env: Env, groupId: string, uids: string[]): Promise<Recipient[]> {
   if (uids.length === 0) return [];
   const { results } = await env.DB.prepare(
-    `SELECT t.token FROM push_tokens t JOIN access a ON a.uid = t.uid
+    `SELECT t.token, t.uid FROM push_tokens t JOIN access a ON a.uid = t.uid
      WHERE a.group_id = ? AND a.revoked_at IS NULL AND a.uid IN (SELECT value FROM json_each(?))`)
-    .bind(groupId, JSON.stringify(uids)).all<{ token: string }>();
-  return results.map((r) => r.token);
+    .bind(groupId, JSON.stringify(uids)).all<Recipient>();
+  return results;
 }
 
 const str = (v: unknown) => (typeof v === 'string' && v.length >= 20 && v.length <= 4096 ? v : null);
@@ -135,6 +191,18 @@ export async function registerPushToken(env: Env, uid: string, data: unknown, no
 export async function unregisterPushToken(env: Env, uid: string, data: unknown) {
   const token = str((data as { token?: unknown } | null)?.token);
   if (!token) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'token is required.');
+  await env.DB.prepare('DELETE FROM push_tokens WHERE token = ? AND uid = ?').bind(token, uid).run();
+  return { ok: true };
+}
+
+// POST /v1/push/release, no credential: a phone that reset or switched accounts (possibly offline at the time) frees
+// the binding it recorded for its previous account. Naming both the token and that account is required, and a token
+// another account has registered since is left alone, so a late release never steals a newer binding.
+export async function releasePushToken(env: Env, data: unknown) {
+  const d = data as { token?: unknown; uid?: unknown } | null;
+  const token = str(d?.token);
+  const uid = typeof d?.uid === 'string' && d.uid.length > 0 && d.uid.length <= 128 ? d.uid : null;
+  if (!token || !uid) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'token and uid are required.');
   await env.DB.prepare('DELETE FROM push_tokens WHERE token = ? AND uid = ?').bind(token, uid).run();
   return { ok: true };
 }

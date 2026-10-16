@@ -6,7 +6,7 @@ import { createSettlementRequest, dismissSettlementRequest, listSettlementReques
 import { cleanupExpiredAuth } from './cleanup';
 import { cleanupReceipts, getReceiptUrl, issueReceiptUpload, readReceipt, uploadReceipt } from './receipts';
 import { getChanges, myGroups } from './feed';
-import { registerPushToken, unregisterPushToken } from './push';
+import { openPushRef, registerPushToken, releasePushToken, unregisterPushToken } from './push';
 import type { Env } from './env';
 import { commandError, errorResponse } from './errors';
 import { createExpense, deleteExpense, restoreExpense, updateExpense } from './expenses';
@@ -37,7 +37,7 @@ export const CALLS: Record<string, Handler> = {
   v2CreateRecurring: createRecurring, v2UpdateRecurring: updateRecurring,
   v2CreateSettlementRequest: createSettlementRequest, v2DismissSettlementRequest: dismissSettlementRequest, v2ListSettlementRequests: listSettlementRequests,
   v2CreateWebLinkCode: createWebLinkCode, v2RecoverAccount: recoverAccount,
-  v2RegisterPushToken: registerPushToken, v2UnregisterPushToken: unregisterPushToken,
+  v2RegisterPushToken: registerPushToken, v2UnregisterPushToken: unregisterPushToken, v2OpenPushRef: openPushRef,
   v2PreviewMembership: previewMembership, v2LeaveGroup: leaveGroup, v2RemoveMember: revokeAccess, v2ProposeResolution: proposeResolution,
   v2RespondToRequest: respondToRequest, v2CancelRequest: cancelRequest, v2ListRequests: listRequests, v2TransferOwnership: transferOwnership,
   v2ClaimOwnership: claimOwnership, v2SetApprovalRequired: setApprovalRequired, v2RequestExpenseChange: requestExpenseChange, v2RequestParticipantChange: requestParticipantChange, v2DeleteAccount: deleteAccount,
@@ -75,6 +75,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, url: URL
       if (request.method === 'GET' && url.pathname === '/v1/config') return configResponse(env);
       if (request.method === 'POST' && url.pathname === '/v1/auth/register') return Response.json({ data: await register(env, ip, now) });
       if (request.method === 'POST' && url.pathname === '/v1/auth/refresh') return Response.json({ data: await refresh(env, await readJson(request), ip, now) });
+      if (request.method === 'POST' && url.pathname === '/v1/push/release') return Response.json({ data: await releasePushToken(env, await readJson(request)) });
       const call = /^\/v1\/call\/([A-Za-z0-9]{1,64})$/.exec(url.pathname);
       if (request.method === 'POST' && call) {
         const { uid } = await resolvePrincipal(env, request, now, viaApi);

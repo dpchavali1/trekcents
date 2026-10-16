@@ -5,8 +5,10 @@ import { createWebLinkCode, redeemWebLink } from '../src/webauth/link';
 import { environmentName, tokenKeys } from '../src/env';
 import { signToken } from '../src/jwt';
 import { b64url, fromB64url } from '../src/crypto';
+import { redeemInvite } from '../src/invites';
 import { raceBeforeWrite } from './race';
-import { describe, expect, it } from 'vitest';
+import { captureFcm, serviceAccount } from './fcm';
+import { describe, expect, it, vi } from 'vitest';
 
 let n = Math.floor(Math.random() * 1e7);
 const next = () => ++n;
@@ -545,5 +547,74 @@ describe('9. tokens name their environment and only that environment accepts the
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.JWT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     const legacy = `${body}.${b64url(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body)))}`;
     expect(await me(legacy)).toEqual({ status: 401, code: 'AUTH_REQUIRED' });
+  });
+});
+
+describe('10. push payloads are account-neutral and a reset phone can release its binding', () => {
+  const tok = (s: string) => `${s}-${next()}`.padEnd(40, 'x');
+  const release = async (body: unknown) => (await SELF.fetch('https://api.test/v1/push/release', { method: 'POST', body: JSON.stringify(body) })).status;
+  const holder = async (t: string) => (await one('SELECT uid FROM push_tokens WHERE token = ?', t))?.uid ?? null;
+
+  it('identity reset offline, then another account signs in: the queued push names nothing and its reference opens nothing', async () => {
+    const { alice, g, bob } = await trip();
+    const phone = tok('phone');
+    await call(alice, 'v2RegisterPushToken', { token: phone });
+    const sent = captureFcm();
+    const carol = await user();
+    const inv = await call(alice, 'v2CreateInvite', { groupId: g });
+    await redeemInvite({ ...env, FCM_SERVICE_ACCOUNT: await serviceAccount() }, carol.uid, { token: inv.data.token }, Date.now(), carol.ip);
+    vi.restoreAllMocks();
+    const msg = sent.find((m) => m.token === phone);
+    expect(msg.notification).toEqual({ title: 'MoniSplit', body: 'Someone joined your group.' });
+    expect(Object.keys(msg.data).sort()).toEqual(['kind', 'ref']);
+    expect(msg.android.ttl).toBe('86400s');
+    const text = JSON.stringify(msg);
+    for (const secret of [g, 'Goa', 'Asha', alice.uid, bob.uid, carol.uid]) expect(text).not.toContain(secret);
+
+    // The phone is reset while offline (Alice's binding stays on the server), then Dave signs in on it.
+    const dave = await user();
+    await call(dave, 'v2RegisterPushToken', { token: phone });
+    expect(await holder(phone)).toBe(dave.uid);
+    expect((await call(dave, 'v2OpenPushRef', { ref: msg.data.ref })).data).toEqual({ groupId: null });
+    expect((await call(alice, 'v2OpenPushRef', { ref: msg.data.ref })).data).toEqual({ groupId: g });
+    // A reference is a routing hint only: live access is checked each time.
+    const bobRef = sent.find((m) => m.token !== phone)?.data.ref;
+    if (bobRef) {
+      await call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: bob.uid });
+      expect((await call(bob, 'v2OpenPushRef', { ref: bobRef })).data).toEqual({ groupId: null });
+    }
+    expect((await call(dave, 'v2OpenPushRef', { ref: 'not-a-ref' })).data).toEqual({ groupId: null });
+    expect((await call(dave, 'v2OpenPushRef', {})).status).toBe(400);
+  });
+
+  it('a reference sealed for one environment opens nothing in another', async () => {
+    const { alice, g } = await trip();
+    const phone = tok('env');
+    await call(alice, 'v2RegisterPushToken', { token: phone });
+    const sent = captureFcm();
+    const carol = await user();
+    const inv = await call(alice, 'v2CreateInvite', { groupId: g });
+    await redeemInvite({ ...env, ENVIRONMENT: 'staging', FCM_SERVICE_ACCOUNT: await serviceAccount() }, carol.uid, { token: inv.data.token }, Date.now(), carol.ip);
+    vi.restoreAllMocks();
+    const ref = sent.find((m) => m.token === phone).data.ref;
+    expect(environmentName(env)).not.toBe('staging');
+    expect((await call(alice, 'v2OpenPushRef', { ref })).data).toEqual({ groupId: null });
+  });
+
+  it('a reset phone releases its old binding without a credential, but never a newer account\'s', async () => {
+    const alice = await user(); const dave = await user();
+    const t1 = tok('rel'); const t2 = tok('rel');
+    await call(alice, 'v2RegisterPushToken', { token: t1 });
+    await call(alice, 'v2RegisterPushToken', { token: t2 });
+    expect(await release({ token: t1, uid: dave.uid })).toBe(200);
+    expect(await holder(t1)).toBe(alice.uid);
+    expect(await release({ token: t1, uid: alice.uid })).toBe(200);
+    expect(await holder(t1)).toBeNull();
+    // Dave took the token before the old account's release arrived: the late release changes nothing.
+    await call(dave, 'v2RegisterPushToken', { token: t2 });
+    expect(await release({ token: t2, uid: alice.uid })).toBe(200);
+    expect(await holder(t2)).toBe(dave.uid);
+    expect(await release({ token: 'short', uid: alice.uid })).toBe(400);
+    expect(await release({ token: t2 })).toBe(400);
   });
 });

@@ -5,7 +5,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { router } from 'expo-router';
 import { AppState } from 'react-native';
 import { JoinBanner } from './JoinBanner';
-import { cloudCall, cloudPollApi, cloudSessionDeps, getCloud, nativeKillSwitch } from '../../data/cloud';
+import { cloudCall, cloudPollApi, cloudReleasePush, cloudSessionDeps, getCloud, nativeKillSwitch } from '../../data/cloud';
 import { applyCachedKillList, refreshKillList } from '../../config/killSwitch';
 import { LOCAL_UID } from '../../data/sample';
 import { reportDiagnostic } from '../../data/diagnostics';
@@ -15,7 +15,7 @@ import { createGroupStore, type GroupStore } from '../../data/groups';
 import { startPoller, type Poller } from '../../data/poller';
 import { createCursorStore, createMemberWatch } from '../../data/syncCursor';
 import { nativeDeps, openAppDatabase } from '../../data/native';
-import { startPushRegistration } from '../../data/push';
+import { rememberPushBinding, releaseStalePushBinding, startPushRegistration } from '../../data/push';
 import { nativePush, onNotificationOpen } from '../../data/pushNative';
 import { createReceiptTransport, createReceiptWorker, sweepReceiptFiles } from '../../data/receipts';
 import { nativeReceiptFiles, uploadReceiptFile } from '../../data/receiptFiles';
@@ -119,6 +119,17 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     return { db: boot.db, repo, groups, actions };
   }, [boot]);
 
+  // Identity isolation item 10: a push binding a previous account left on this phone (reset or switched, maybe
+  // offline at the time) is released once the server answers; retried on each foreground until it goes through.
+  useEffect(() => {
+    const release = cloudReleasePush();
+    if (!core || !release) return;
+    const run = () => void releaseStalePushBinding(core.db, uid, release).catch(() => undefined);
+    run();
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') run(); });
+    return () => sub.remove();
+  }, [core, uid]);
+
   // Workers and listeners run per signed-in account.
   const [joined, setJoined] = useState<{ groupId: string; name: string } | null>(null);
   useEffect(() => {
@@ -192,9 +203,17 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     }
     const poller = listenersRef.current;
     poller?.setActive(foreground);
-    const push = call ? startPushRegistration(call, nativePush, (e) => reportDiagnostic('push_register_failed', e)) : null;
+    const push = call
+      ? startPushRegistration(call, nativePush, (e) => reportDiagnostic('push_register_failed', e), (token) => rememberPushBinding(core.db, { token, uid }))
+      : null;
     const stopPush = () => push?.();
-    const stopOpen = call ? onNotificationOpen((g) => router.push({ pathname: '/group/[id]', params: { id: g } })) : () => {};
+    // The server opens a reference only for this account while it still has access; anything else just opens the app.
+    const stopOpen = call ? onNotificationOpen((ref) => {
+      call('v2OpenPushRef', { ref }).then((r) => {
+        const g = (r as { groupId?: unknown } | null)?.groupId;
+        if (!stopped && typeof g === 'string') router.push({ pathname: '/group/[id]', params: { id: g } });
+      }).catch(() => undefined);
+    }) : () => {};
     run();
     const timer = setInterval(run, SYNC_INTERVAL_MS);
     const sub = AppState.addEventListener('change', (s) => {

@@ -25,7 +25,7 @@ import { commandError } from './errors';
 import { addParticipant, previewParticipantChange, updateParticipant } from './groups';
 import { assertShapeAccepted, buildDoc, createExpense, deleteExpense, insertExpenseStmt, restoreExpense, snapshot, updateExpense } from './expenses';
 import { errorName, log } from './log';
-import { sendPush, uidTokens } from './push';
+import { sendPush, uidTokens, type Recipient } from './push';
 
 type Defer = (p: Promise<unknown>) => void;
 
@@ -87,12 +87,13 @@ const COPY: Record<string, string> = {
   rejected: 'A change you were part of was declined.',
   expired: 'A change request expired without enough approvals.',
   reminder: 'A change in your group is still waiting for your approval.',
-  removed: 'You were removed from a group.',
+  // Says nothing about whose access ended: a phone reset since may now belong to someone else.
+  removed: 'Open MoniSplit to check for updates.',
   owner: 'Group ownership changed.',
 };
 async function notify(env: Env, groupId: string, uids: string[], kind: keyof typeof COPY, now: number, defer?: Defer) {
   const task = (async () => {
-    await sendPush(env, await uidTokens(env, groupId, uids), { title: 'MoniSplit', body: COPY[kind], data: { groupId, kind: 'request' } }, now);
+    await sendPush(env, await uidTokens(env, groupId, uids), { body: COPY[kind], kind: 'request', groupId }, now);
   })().catch((e) => log('request-push-failed', { name: errorName(e) }));
   if (defer) defer(task); else await task;
 }
@@ -245,7 +246,7 @@ export async function revokeAccess(env: Env, uid: string, data: unknown, now: nu
   const req = parse(parseRevokeAccess, data);
   await requireAccess(db, uid, req.groupId, OWNER);
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'revokeAccess', request: req };
-  let tokens: string[] = [];
+  let tokens: Recipient[] = [];
   const result = await withRetry(async () => {
     const me = await requireAccess(db, uid, req.groupId, OWNER);
     const begun = await beginOperation<Versioned<AccessDoc>>(db, op);
@@ -267,7 +268,8 @@ export async function revokeAccess(env: Env, uid: string, data: unknown, now: nu
       recordOperation(db, op, begun.requestHash, next, now)]);
     return next;
   });
-  const task = sendPush(env, tokens, { title: 'MoniSplit', body: COPY.removed, data: { groupId: req.groupId, kind: 'removed' } }, now).catch(() => {});
+  // No reference: the recipient no longer has access, so there is nothing to open.
+  const task = sendPush(env, tokens, { body: COPY.removed, kind: 'removed' }, now).catch(() => {});
   if (defer) defer(task);
   return result;
 }

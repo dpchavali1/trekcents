@@ -14,7 +14,8 @@ export async function wipeAllData(db: SqlDb): Promise<void> {
 }
 
 // One account per installation (identity isolation I9). The `profile` table records which account the local data
-// belongs to ('account'; '' = nobody yet, anonymous drafts) and an identity change in progress ('switch'). Secure
+// belongs to ('account'; '' = nobody yet, anonymous drafts), an identity change in progress ('switch') and the
+// push binding left to release ('push', see ./push). Secure
 // storage, SQLite and the server can't commit together, so every change is journaled here first and finished or
 // dropped on the next launch before anything renders. A mismatch is never resolved by showing the data.
 
