@@ -6,7 +6,9 @@ Status key: `todo` · `doing` · `done` · `owner` (needs a decision or a physic
 
 ## Findings and fixes
 
-### F1 — `main` CI is red (P1) · doing: fixes pushed; waiting for a green CI run
+### F1 — `main` CI is red (P1) · doing: Linux WebKit still fails; diagnostics pushed
+
+Update: CI run `38995879972` (after the select fix below) still fails at the same line, so the select was at most one contributor. The Verdana run on macOS does not reproduce Linux WebKit faithfully. The side-scroll assertion now fails with the page width and every element whose box or content passes the right edge. Next: read that list from the next CI run and fix the named element.
 
 CI run `38994540527` (after `cc1e6fa`): app + Worker + web jobs, e2e chromium and firefox pass; **e2e webkit still fails** in the largest-text test, now at the `expect(await noSideScroll(page)).toBe(true)` line (column 38): on CI's Linux WebKit the page scrolls sideways at 320px / 24px text. This is a second defect, separate from the macOS WebKit race fixed below, and was likely the original CI failure (`:113:38` earlier).
 

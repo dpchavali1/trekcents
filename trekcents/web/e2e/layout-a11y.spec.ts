@@ -12,7 +12,21 @@ async function serious(page: Page) {
     return res.violations.filter((v: any) => v.impact === 'serious' || v.impact === 'critical').map((v: any) => `${v.id}: ${v.nodes[0]?.html?.slice(0, 120)}`);
   });
 }
-const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+// Empty when the page cannot scroll sideways; otherwise the page width and every element (outside a scroll
+// container) whose box or own content passes the right edge, so a CI-only failure names the culprit.
+const sideOverflow = (page: Page) => page.evaluate(() => {
+  const root = document.documentElement;
+  const w = root.clientWidth;
+  if (root.scrollWidth <= w) return [];
+  const found = [`page ${root.scrollWidth}px wide, viewport ${w}px`];
+  for (const el of Array.from(document.querySelectorAll('body *'))) {
+    if (el.parentElement?.closest('.scroll-x')) continue;
+    const r = el.getBoundingClientRect();
+    const right = Math.max(r.right, r.left + el.scrollWidth);
+    if (r.width > 0 && right > w + 0.5) found.push(`${el.tagName.toLowerCase()}.${el.className} right=${Math.round(r.right)} content=${Math.round(r.left + el.scrollWidth)} "${(el.textContent ?? '').trim().slice(0, 40)}"`);
+  }
+  return found;
+});
 
 for (const mode of ['light', 'dark'] as const) {
   test(`320px, ${mode}: no horizontal scroll and no serious axe violations on every main screen`, async ({ browser }) => {
@@ -20,7 +34,7 @@ for (const mode of ['light', 'dark'] as const) {
     const page = await ctx.newPage();
     await page.goto('/sign-in');
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-    expect(await noSideScroll(page)).toBe(true);
+    expect(await sideOverflow(page)).toEqual([]);
     expect(await serious(page)).toEqual([]);
 
     await page.goto(`/api/v1/auth/google/start?mockEmail=l-${mode}-${stamp}@e2e.test&returnTo=/`);
@@ -30,7 +44,7 @@ for (const mode of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Create group' }).click();
     await page.getByRole('link', { name: /Layout trip/ }).click();
     await expect(page.getByRole('button', { name: 'Add expense' })).toBeVisible();
-    expect(await noSideScroll(page)).toBe(true);
+    expect(await sideOverflow(page)).toEqual([]);
     expect(await serious(page)).toEqual([]);
 
     await page.getByRole('button', { name: 'Add expense' }).click();
@@ -45,7 +59,7 @@ for (const mode of ['light', 'dark'] as const) {
     await expect(page.getByText('Photo ready: receipt.png')).toBeVisible();
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
-    expect(await noSideScroll(page)).toBe(true);
+    expect(await sideOverflow(page)).toEqual([]);
     expect(await serious(page)).toEqual([]);
 
     const photo = page.getByRole('button', { name: /^View photo for/ });
@@ -59,7 +73,7 @@ for (const mode of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: /^Edit / }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    expect(await noSideScroll(page)).toBe(true);
+    expect(await sideOverflow(page)).toEqual([]);
     expect(await serious(page)).toEqual([]);
     await ctx.close();
   });
@@ -113,7 +127,7 @@ test('320px with the largest text step: an expense row still shows its title, da
     await inside('amount', row.locator('> span:last-child'));
     // The identity block must be a usable width, not squeezed to nothing beside the amount.
     expect((await row.locator('> span:first-child').boundingBox())!.width).toBeGreaterThan((await row.boundingBox())!.width / 2);
-    expect(await noSideScroll(page)).toBe(true);
+    expect(await sideOverflow(page)).toEqual([]);
   }
   await ctx.close();
 });
