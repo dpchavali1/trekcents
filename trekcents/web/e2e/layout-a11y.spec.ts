@@ -92,16 +92,19 @@ test('320px with the largest text step: an expense row still shows its title, da
       await expect(photo).toBeVisible();
     }
     const row = page.locator('li.vrow').first();
-    const rowBox = (await row.boundingBox())!;
+    // The element and its row are measured in the same frame: after a text-size change the page scrolls and the
+    // list moves for a moment, so a row box taken earlier is stale (WebKit settles later than Chromium).
     const inside = async (name: string, loc: ReturnType<Page['locator']>) => {
-      const b = await loc.boundingBox();
-      expect(b, `${name} is rendered`).not.toBeNull();
-      expect(b!.width, `${name} has width`).toBeGreaterThan(20);
-      expect(b!.height, `${name} has height`).toBeGreaterThan(8);
-      expect(b!.x, `${name} left`).toBeGreaterThanOrEqual(rowBox.x - 1);
-      expect(b!.x + b!.width, `${name} right`).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
-      expect(b!.y, `${name} top`).toBeGreaterThanOrEqual(rowBox.y - 1);
-      expect(b!.y + b!.height, `${name} bottom`).toBeLessThanOrEqual(rowBox.y + rowBox.height + 1);
+      const [b, rowBox] = await loc.evaluate((el) => {
+        const box = (e: Element) => { const { x, y, width, height } = e.getBoundingClientRect(); return { x, y, width, height }; };
+        return [box(el), box(el.closest('li.vrow')!)];
+      });
+      expect(b.width, `${name} has width`).toBeGreaterThan(20);
+      expect(b.height, `${name} has height`).toBeGreaterThan(8);
+      expect(b.x, `${name} left`).toBeGreaterThanOrEqual(rowBox.x - 1);
+      expect(b.x + b.width, `${name} right`).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
+      expect(b.y, `${name} top`).toBeGreaterThanOrEqual(rowBox.y - 1);
+      expect(b.y + b.height, `${name} bottom`).toBeLessThanOrEqual(rowBox.y + rowBox.height + 1);
     };
     await inside('title', row.locator('strong').first());
     await inside('date and payer', row.locator('small').first());
@@ -109,7 +112,7 @@ test('320px with the largest text step: an expense row still shows its title, da
     await inside('Edit button', row.getByRole('button', { name: /^Edit / }));
     await inside('amount', row.locator('> span:last-child'));
     // The identity block must be a usable width, not squeezed to nothing beside the amount.
-    expect((await row.locator('> span:first-child').boundingBox())!.width).toBeGreaterThan(rowBox.width / 2);
+    expect((await row.locator('> span:first-child').boundingBox())!.width).toBeGreaterThan((await row.boundingBox())!.width / 2);
     expect(await noSideScroll(page)).toBe(true);
   }
   await ctx.close();

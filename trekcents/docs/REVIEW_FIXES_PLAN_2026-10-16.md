@@ -6,7 +6,14 @@ Status key: `todo` · `doing` · `done` · `owner` (needs a decision or a physic
 
 ## Findings and fixes
 
-### F1 — `main` CI is red (P1) · todo
+### F1 — `main` CI is red (P1) · done locally, awaiting a green CI run
+
+Root causes (2026-10-16):
+- History timeout: not a hang. Cold-cache runs put several whole-screen UI tests at 40–75% of Jest's default 5 s even on a 10-core Mac (worst `screens.test.tsx` 3.7 s, `history` 2.1 s); one-time module transformation is charged to each file's first rendering test, so on a slower CI runner a random one crosses 5 s. Fix: `testTimeout: 20000` in the Jest config.
+- WebKit "largest text": not a layout defect. After the third "A+" click the page scrolls and the list moves ~36 px for ~100 ms; the test captured the row box once, before that, and measured children later against the stale box. Once settled, every element is inside its row in both browsers. Fix: measure each element and its row in the same frame. Checked that the test still fails when rows are genuinely too short (6 rem). At 24 px text a narrow row needs ~228 px of 336 px.
+- Verified: mobile 1021 Jest + 8 Node, typecheck, lint; web typecheck; web e2e WebKit + Chromium 12/12, the fixed test 10/10 repeated. Firefox not installed locally (F19).
+
+Original finding:
 
 Verified: worse than the review says. The last 5 pushes to `main` all failed:
 
@@ -102,7 +109,7 @@ Local review of the same checkout (no source changes). Its validation: mobile 1,
 
 Duplicates folded into the first list:
 - **Store copy contradicts sign-in → F4.** Adds `PUBLISHING.md:137` (App Review notes say "No sign-in is needed" and point to the removed sample trip) and `:218` (anonymous phone accounts). F4 now also covers a reviewer sign-in/demo path, a fresh invite before submission, and rebuilding the AAB/iOS archive from current code.
-- **WebKit clips Edit at max text → F1.** At 320px / 24px root text the Edit button overflows its virtualized row by 8px: `web/src/routes/Group.tsx:40` fixes narrow rows at `NARROW_ROW_REM = 14` while `styles.css` stacks variable-height content. Likely the cause of the red `e2e (webkit)` runs; fix by measuring rows (or raising the narrow height with a test at max text), not by loosening the assertion.
+- **WebKit clips Edit at max text → F1.** Reported as the Edit button overflowing its row by 8px. Investigation showed a test race, not clipping (see F1); no CSS change needed.
 
 ### F13 — iOS Release build fails on Xcode 27.1 (P0) · todo
 
@@ -111,7 +118,7 @@ Verified: Xcode 27.1 installed, project on `expo ~57.0.27`. Reported: Expo SQLit
 `scripts/build-ios.sh:27` skips `pod install` whenever `Pods/` exists, and `:30` pipes xcodebuild through `tail -n 5`, hiding the diagnostic.
 
 Fix:
-1. Owner decides: install Xcode 26.4 alongside (`xcode-select`) for the SDK 57 release, or migrate to SDK 58 (bigger change, re-run full device QA).
+1. Owner decides: install Xcode 26.4 alongside (`xcode-select`) for the SDK 57 release, or migrate to SDK 58 (bigger change, re-run full device QA). Caution: `AGENTS.md` says `ios/` is hand-maintained with a UIScene `SceneDelegate` "required by the iOS 27 SDK", so check whether that code builds under Xcode 26.4 before choosing that route.
 2. Script: run `pod install` when `Podfile.lock` and `Pods/Manifest.lock` differ; tee the full log to `ios/build/xcodebuild.log` and print it (or the `error:` lines) on failure; propagate xcodebuild's exit status (`set -o pipefail`).
 
 ### F14 — Hard-deleted server groups stay on phones (P1) · todo
