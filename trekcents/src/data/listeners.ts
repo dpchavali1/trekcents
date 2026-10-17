@@ -12,6 +12,8 @@ export interface ListenerSink {
   members?(groupId: string, count: number): Promise<void>;
   // Groups to follow after the memberships above were stored.
   activeGroupIds(): Promise<string[]>;
+  // A followed group missing from the server's complete list (hard-deleted there, not revoked): stop following it.
+  goneFromServer?(groupId: string): Promise<void>;
   group(groupId: string, doc: GroupDoc): Promise<void>;
   participant(groupId: string, doc: ParticipantDoc): Promise<void>;
   category(groupId: string, doc: CategoryDoc): Promise<void>;

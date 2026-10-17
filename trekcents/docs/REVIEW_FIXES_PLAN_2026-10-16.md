@@ -121,7 +121,11 @@ Fix:
 1. Owner decides: install Xcode 26.4 alongside (`xcode-select`) for the SDK 57 release, or migrate to SDK 58 (bigger change, re-run full device QA). Caution: `AGENTS.md` says `ios/` is hand-maintained with a UIScene `SceneDelegate` "required by the iOS 27 SDK", so check whether that code builds under Xcode 26.4 before choosing that route.
 2. Script: run `pod install` when `Podfile.lock` and `Pods/Manifest.lock` differ; tee the full log to `ios/build/xcodebuild.log` and print it (or the `error:` lines) on failure; propagate xcodebuild's exit status (`set -o pipefail`).
 
-### F14 — Hard-deleted server groups stay on phones (P1) · todo
+### F14 — Hard-deleted server groups stay on phones (P1) · done (app; ships with the next app build)
+
+Done 2026-10-16. Server: no Worker code deletes `access` or `groups` rows, so every in-app removal already leaves a revoked row; only manual SQL (the 44-group cleanup) can hard-delete. Ops rule: to remove a group by hand, revoke its access rows (`revoked_at`), don't delete them. App: the poller snapshots the phone's active groups before `GET /v1/me/groups`; a snapshot group missing from a successful reply goes to the new `goneFromServer` sink, which marks it REVOKED (same "access removed" / "Remove from phone" flow; nothing deleted). The pre-request snapshot means a create/join racing the poll is never treated as gone; sample (`SAMPLE_UID`) and local (`LOCAL_UID`) groups are never under the cloud uid. Web needed nothing: it renders the reply directly. Tests: `tests/data/poller.test.ts` (gone, join race, failed list), `tests/data/groups.test.ts`.
+
+Original finding:
 
 Verified: `src/data/poller.ts:88-93` applies each row from `/v1/me/groups` but never reconciles local active groups missing from the response. Happened in production when all groups were deleted (`docs/IDENTITY_ISOLATION_PROGRESS.md`); fixed then by hand-restoring revoked access rows as tombstones.
 

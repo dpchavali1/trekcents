@@ -43,6 +43,17 @@ test('a revoked group stays visible, marked, and is no longer followed', async (
   expect(await groups.activeGroupIds('u1')).toEqual([]);
 });
 
+test('a group gone from the server shows as removed, keeps its data, and a removed one stays removed', async () => {
+  const { groups } = await setup();
+  await groups.upsertMembership('u1', GROUP, 'editor', false);
+  await groups.goneFromServer('u1', GROUP);
+  expect(await groups.membershipState('u1', GROUP)).toBe('REVOKED');
+  expect((await groups.homeCards('u1'))[0]).toMatchObject({ groupId: GROUP, revoked: true });
+  expect(await groups.activeGroupIds('u1')).toEqual([]);
+  await groups.goneFromServer('u2', GROUP); // another account's row is untouched (none here)
+  expect(await groups.membershipState('u2', GROUP)).toBeNull();
+});
+
 test('Remove from this phone refuses while changes are unsent, then purges on explicit discard', async () => {
   const { groups, repo, db } = await setup();
   await groups.upsertMembership('u1', GROUP, 'editor', false);

@@ -60,6 +60,16 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
       );
     },
 
+    // The server no longer lists this group at all (deleted there): treated like a revoke, so the screen says
+    // access was removed and the person chooses "Remove from phone". Nothing is deleted here.
+    async goneFromServer(uid: string, groupId: string) {
+      await db.runAsync(`UPDATE memberships SET state = 'REVOKED', updated_at = ? WHERE uid = ? AND group_id = ? AND state = 'ACTIVE'`, [
+        deps.now(),
+        uid,
+        groupId,
+      ]);
+    },
+
     // An explicit create/join on this phone: shows the group again even if
     // it was removed earlier.
     async joinedOnThisPhone(uid: string, groupId: string, role: Role) {

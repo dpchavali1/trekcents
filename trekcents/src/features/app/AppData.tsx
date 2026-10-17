@@ -185,6 +185,7 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
           if (!stopped && name) setJoined({ groupId: g, name });
         },
         activeGroupIds: () => core.groups.activeGroupIds(uid),
+        goneFromServer: (g) => core.groups.goneFromServer(uid, g),
         group: (g, doc) => core.repo.upsertServerGroup(g, doc),
         participant: (g, doc) => core.repo.upsertServerParticipant(g, doc),
         expense: (doc) => core.repo.upsertServerExpense(doc),

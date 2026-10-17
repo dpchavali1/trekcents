@@ -22,7 +22,7 @@ function setup(routes: Record<string, (path: string) => unknown>, active: string
   const log: string[] = [];
   const sink: ListenerSink = {
     membership: async (g, role, revoked) => { log.push(`membership ${g} ${role} ${revoked}`); },
-    activeGroupIds: async () => active,
+    activeGroupIds: async () => [...active],
     group: async (g) => { log.push(`group ${g}`); },
     participant: async (g, d) => { log.push(`participant ${g} ${d.participantId}`); },
     category: async (g, d) => { log.push(`category ${g} ${d.categoryId}`); },
@@ -107,6 +107,42 @@ describe('startPoller', () => {
     expect(s.calls.filter((c) => c.includes('changes'))).toEqual(['/v1/groups/g1/changes?since=0', '/v1/groups/g1/changes?since=1']);
     expect(s.log.filter((l) => l.startsWith('expense'))).toEqual(['expense e1', 'expense e2']);
     p.stop();
+  });
+
+  test('a group the server no longer lists at all is reported gone, once, and not polled', async () => {
+    const active = ['g1', 'g2'];
+    const s = setup({ '/v1/me/groups': () => mine, '/v1/groups/g1/changes': empty }, active);
+    const gone: string[] = [];
+    const p = startPoller(s.api, { ...s.sink, goneFromServer: async (g) => { gone.push(g); active.splice(active.indexOf(g), 1); } }, s.cursors, T);
+    p.setFocus('g1');
+    await flush(); await tick(5_000);
+    p.stop();
+    expect(gone).toEqual(['g2']);
+    expect(s.calls.some((c) => c.startsWith('/v1/groups/g2/'))).toBe(false);
+    expect(s.log.filter((l) => l === 'changed')).toHaveLength(1);
+  });
+
+  test('a group joined while the list was being fetched is not reported gone', async () => {
+    const active = ['g1'];
+    const s = setup({
+      // The join commits on the server after it built this list, and lands on the phone before the reply.
+      '/v1/me/groups': () => { active.push('g2'); return mine; },
+      '/v1/groups/g1/changes': empty, '/v1/groups/g2/changes': empty,
+    }, active);
+    const gone: string[] = [];
+    const p = startPoller(s.api, { ...s.sink, goneFromServer: async (g) => { gone.push(g); } }, s.cursors, T);
+    await flush();
+    p.stop();
+    expect(gone).toEqual([]);
+  });
+
+  test('a failed group list reports nothing gone', async () => {
+    const s = setup({ '/v1/me/groups': () => err('unavailable') }, ['g1']);
+    const gone: string[] = [];
+    const p = startPoller(s.api, { ...s.sink, goneFromServer: async (g) => { gone.push(g); } }, s.cursors, T);
+    await flush();
+    p.stop();
+    expect(gone).toEqual([]);
   });
 
   test('an unchanged poll does not call changed again; a new revoke does', async () => {

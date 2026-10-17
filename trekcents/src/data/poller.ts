@@ -85,13 +85,24 @@ export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorSto
     if (full) lastFull = Date.now();
     let touched = false;
     try {
+      // Taken before the request: a group stored on the phone by then was already committed on the server, so a
+      // reply without it means the server no longer has this account in it (not a join racing this poll).
+      const before = sink.goneFromServer ? await sink.activeGroupIds() : [];
+      if (!live(current)) return;
+      const listed = new Set<string>();
       for (const m of (await api.get('/v1/me/groups')) as MineRow[]) {
         if (!live(current)) return;
+        listed.add(m.groupId);
         await sink.membership(m.groupId, m.role, m.revoked);
         if (!live(current)) return;
         if (!m.revoked && typeof m.members === 'number') await sink.members?.(m.groupId, m.members);
         const key = `${m.role}:${m.revoked}`;
         if (seen.get(m.groupId) !== key) { seen.set(m.groupId, key); touched = true; }
+      }
+      for (const id of before.filter((x) => !listed.has(x))) {
+        if (!live(current)) return;
+        await sink.goneFromServer!(id);
+        if (seen.get(id) !== 'gone') { seen.set(id, 'gone'); touched = true; }
       }
       if (!live(current)) return;
       const ids = await sink.activeGroupIds();
