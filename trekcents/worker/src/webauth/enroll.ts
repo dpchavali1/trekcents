@@ -119,14 +119,19 @@ export async function enrollGoogle(env: Env, uid: string, claims: GoogleClaims, 
     if (!added.meta.changes) throw commandError('failed-precondition', 'IDENTITY_IN_USE', 'That Google sign-in cannot be added to this account.');
     return;
   }
-  const moved = await env.DB.prepare(
-    `UPDATE web_identities SET uid = ?1, normalized_email = ?4, email_verified = 1, last_login_at = ?5
+  // One batch: the identity moves and the old account's sessions are revoked together, or (move refused) neither happens.
+  const [moved] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE web_identities SET uid = ?1, normalized_email = ?4, email_verified = 1, last_login_at = ?5
      WHERE provider = 'google' AND provider_subject = ?2 AND uid = ?3 AND disabled_at IS NULL
        AND NOT ${hasHistory('?3')}
        AND NOT EXISTS (SELECT 1 FROM web_identities WHERE uid = ?3 AND provider_subject <> ?2)
        AND NOT EXISTS (SELECT 1 FROM devices WHERE uid = ?3) AND NOT EXISTS (SELECT 1 FROM native_sessions WHERE uid = ?3)
        AND NOT EXISTS (SELECT 1 FROM web_identities WHERE uid = ?1 AND provider = 'google')`,
-  ).bind(uid, claims.sub, owner.uid, claims.email, now).run();
+    ).bind(uid, claims.sub, owner.uid, claims.email, now),
+    env.DB.prepare(`UPDATE web_sessions SET revoked_at = ?1 WHERE uid = ?2 AND revoked_at IS NULL
+       AND EXISTS (SELECT 1 FROM web_identities WHERE provider = 'google' AND provider_subject = ?3 AND uid = ?4)`)
+      .bind(now, owner.uid, claims.sub, uid),
+  ]);
   if (!moved.meta.changes) throw commandError('failed-precondition', 'IDENTITY_IN_USE', 'That Google sign-in already belongs to an account with data. Nothing was changed.');
-  await env.DB.prepare('UPDATE web_sessions SET revoked_at = ? WHERE uid = ? AND revoked_at IS NULL').bind(now, owner.uid).run();
 }
