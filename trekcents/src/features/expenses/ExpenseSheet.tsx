@@ -4,7 +4,7 @@ import { isSettlement } from '../../domain/settle';
 // choices after a refusal (spec 6.2–6.3: Try again / Keep mine / Use
 // latest) and the bill photo's own status (spec 9.1).
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Body, Button, Notice } from '../../components/ui';
@@ -23,6 +23,7 @@ import { phoneItemStore } from './itemStore';
 import { effectiveFrom, isSupportedShape } from '../../domain/allocate';
 import { compareDates } from '../../domain/dates';
 import { PhotoSheet } from './PhotoSheet';
+import { PhotoZoomModal } from './PhotoZoomModal';
 import { SplitSheet } from './SplitSheet';
 import { PayerSheet } from './PayerSheet';
 import { isEdited } from '../../domain/history';
@@ -60,6 +61,7 @@ export function ExpenseSheet({
   const [problem, setProblem] = useState<string | null>(null);
   const [attentionOp, setAttentionOp] = useState<OutboxRow | null>(null);
   const [photo, setPhoto] = useState<{ url: string } | null>(null);
+  const [zooming, setZooming] = useState(false);
   // One operation id per edit/delete started from this sheet (AT-033).
   const opId = useRef(app.deps.uuid());
   const form = useRef<ExpenseFormHandle>(null);
@@ -285,12 +287,18 @@ export function ExpenseSheet({
               <View style={{ gap: 8 }}>
                 {view.receipt.status === 'READY' ? (
                   photo ? (
-                    <Image
-                      source={{ uri: photo.url }}
-                      accessibilityLabel={tr("Bill photo for {0}", [e.description])}
-                      style={{ width: '100%', aspectRatio: 3 / 4, borderRadius: 12 }}
-                      resizeMode="contain"
-                    />
+                    <>
+                      <Pressable
+                        accessibilityRole="imagebutton"
+                        accessibilityLabel={tr("Bill photo for {0}", [e.description])}
+                        accessibilityHint={tr("Opens the photo full screen so you can zoom in")}
+                        onPress={() => setZooming(true)}
+                        testID="photo-open"
+                      >
+                        <Image source={{ uri: photo.url }} style={{ width: '100%', aspectRatio: 3 / 4, borderRadius: 12 }} resizeMode="contain" />
+                      </Pressable>
+                      {zooming && <PhotoZoomModal visible uri={photo.url} label={tr("Bill photo for {0}", [e.description])} onClose={() => setZooming(false)} />}
+                    </>
                   ) : (
                     <Button title={tr("View bill photo")} tone="secondary" onPress={viewPhoto} testID="photo-view" />
                   )

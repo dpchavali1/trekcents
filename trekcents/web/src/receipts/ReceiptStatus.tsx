@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ExpenseDoc, ReceiptDoc } from '../../../src/domain/schema';
 import { useDialog } from '../components/useDialog';
 import { t } from '../i18n';
+import { ZoomableImage } from './ZoomableImage';
 import { localReceipts, retryUpload, subscribeReceipts, viewReceipt } from './upload';
 
 /**
@@ -49,7 +50,7 @@ export function PhotoViewer({ groupId, expense, onClose }: { groupId: string; ex
       <h3 id="photo-title" tabIndex={-1} ref={heading}>{t('Receipt for {0}', [expense.description])}</h3>
       {!url && !error && <p role="status">{t('Loading…')}</p>}
       {error && <p role="alert" className="error">{t('This photo is unavailable right now.')}</p>}
-      {url && <img src={url} alt={t('Receipt for {0}', [expense.description])} style={{ maxWidth: '100%' }} />}
+      {url && <ZoomableImage src={url} alt={t('Receipt for {0}', [expense.description])} />}
       <button type="button" className="btn secondary" onClick={onClose}>{t('Close photo')}</button>
     </section>
   );

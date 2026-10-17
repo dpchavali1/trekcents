@@ -130,6 +130,27 @@ describe('receipt UI', () => {
     expect(screen.queryByRole('img', { name: 'Receipt for Ready' })).toBeNull();
   });
 
+  it('zooms with buttons and keys, and Fit resets', async () => {
+    mock(() => new Response(new Uint8Array([1])));
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'View photo for Ready' }));
+    const img = await screen.findByRole('img', { name: 'Receipt for Ready' });
+    expect(screen.getByRole('button', { name: 'Zoom out' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(img.style.transform).toContain('scale(1.25)');
+    await userEvent.dblClick(img);
+    expect(img.style.transform).toContain('scale(1)');
+    await userEvent.dblClick(img);
+    expect(img.style.transform).toContain('scale(2.5)');
+    await userEvent.click(screen.getByRole('button', { name: 'Fit' }));
+    expect(img.style.transform).toContain('scale(1)');
+    img.parentElement!.focus();
+    await userEvent.keyboard('{+}{+}');
+    expect(img.style.transform).toContain('scale(1.5625)');
+    await userEvent.keyboard('0');
+    expect(img.style.transform).toContain('scale(1)');
+  });
+
   it('says so when the capability is refused (expired or unauthorized)', async () => {
     mock(() => json(403, { error: { details: { code: 'ACCESS_DENIED' } } }));
     open();
