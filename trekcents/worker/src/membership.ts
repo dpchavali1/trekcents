@@ -784,7 +784,9 @@ export async function deleteAccount(env: Env, uid: string, data: unknown, now: n
   // and the whole thing is retried against fresh state.
   await withRetry(async () => {
     const stmts: D1PreparedStatement[] = [];
-    for (const member of mine) {
+    // Re-read memberships on every attempt: a group joined or created since the pre-check above must be left too.
+    const current = (await db.prepare('SELECT * FROM access WHERE uid = ? AND revoked_at IS NULL').bind(uid).all<AccessRow>()).results;
+    for (const member of current) {
       const fresh = await loadCtx(db, member.group_id);
       const self = fresh.access.find((a) => a.uid === uid);
       if (!self || self.revoked_at != null) continue;
@@ -803,6 +805,9 @@ export async function deleteAccount(env: Env, uid: string, data: unknown, now: n
     }
     await db.batch([
       ...stmts,
+      // Commit guard: any membership still active after the departures above (one that appeared after the read) trips the
+      // NOT NULL on revision, aborting the whole batch so withRetry sees it and starts over with fresh state.
+      db.prepare('UPDATE access SET revision = NULL WHERE uid = ? AND revoked_at IS NULL').bind(uid),
       db.prepare('DELETE FROM push_tokens WHERE uid = ?').bind(uid),
       db.prepare('DELETE FROM settlement_requests WHERE requester_uid = ? OR recipient_uid = ?').bind(uid, uid),
       db.prepare('DELETE FROM web_sessions WHERE uid = ?').bind(uid),
