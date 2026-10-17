@@ -3,7 +3,7 @@ import { message, rememberMessage, errorMessage, tr } from '../../i18n/index';
 // is saved on this phone with the change queued for upload. Adding someone
 // never gives anyone app access; that is what Invite is for (spec 3.2).
 import React, { useRef, useState } from 'react';
-import { Text, View, type TextInput } from 'react-native';
+import { Text, View, type TextInputInstance } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { Body, Button, Chip, ChipRow, Field, Notice } from '../../components/ui';
 import type { Expense, JoiningPolicy } from '../../domain/allocate';
@@ -47,7 +47,7 @@ export function AddPersonSheet({
   const [nameError, setNameError] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const nameRef = useRef<TextInput>(null);
+  const nameRef = useRef<TextInputInstance>(null);
   // Same ids for every tap and retry from this sheet (AT-033).
   const [draft, setDraft] = useState(() => ({ participantId: app.deps.uuid(), clientOperationId: app.deps.uuid() }));
 

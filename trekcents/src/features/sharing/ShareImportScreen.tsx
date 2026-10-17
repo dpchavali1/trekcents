@@ -255,7 +255,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
           }
           const handle = shared.open();
           try {
-            head = handle.readBytes(12);
+            head = handle.readBytesSync(12);
           } finally {
             handle.close();
           }

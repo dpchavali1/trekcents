@@ -3,7 +3,7 @@ import { errorMessage, tr } from '../../i18n/index';
 // the server created it. The draft ids live as long as the sheet, so a
 // retry after a timeout replays the same request (no duplicate group).
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, View, type TextInput } from 'react-native';
+import { Text, View, type TextInputInstance } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { Button, Chip, ChipRow, ErrorText, Field, Notice } from '../../components/ui';
 import { createGroupRequest, newCreateGroupDraft, type CreateGroupDraft } from '../../data/groupActions';
@@ -40,8 +40,8 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
   const draft = useRef<CreateGroupDraft | null>(null);
-  const nameRef = useRef<TextInput>(null);
-  const firstPersonRef = useRef<TextInput>(null);
+  const nameRef = useRef<TextInputInstance>(null);
+  const firstPersonRef = useRef<TextInputInstance>(null);
 
   function reset() {
     setName('');

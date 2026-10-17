@@ -2,7 +2,7 @@ import { tr } from '../../i18n/index';
 // Fields shared by the "Add an expense" card and the edit sheet (spec 2.4).
 // State and validation live in ./entryForm; this only renders them.
 import React, { forwardRef, useImperativeHandle, useRef } from 'react';
-import { AccessibilityInfo, Pressable, Text, View, type TextInput } from 'react-native';
+import { AccessibilityInfo, Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native';
 import { Icon, type IconName } from '../../components/Icon';
 import { Chip, ChipRow, ErrorText, Field } from '../../components/ui';
 import { isEnabled } from '../../config/features';
@@ -91,12 +91,12 @@ export const ExpenseForm = forwardRef<
   }
 >(function ExpenseForm({ state, onChange, errors, ctx, payers, today, quickPicks, onChangeCategory, onPickCurrency, onChangeSplit, onSeveralPayers, photo, equalOnly = false, testID = 'entry' }, ref) {
   const t = useTheme();
-  const amountRef = useRef<TextInput>(null);
-  const descriptionRef = useRef<TextInput>(null);
-  const payerRef = useRef<View>(null);
-  const dateRef = useRef<View>(null);
-  const splitRef = useRef<View>(null);
-  const rateRef = useRef<TextInput>(null);
+  const amountRef = useRef<TextInputInstance>(null);
+  const descriptionRef = useRef<TextInputInstance>(null);
+  const payerRef = useRef<HostInstance>(null);
+  const dateRef = useRef<HostInstance>(null);
+  const splitRef = useRef<HostInstance>(null);
+  const rateRef = useRef<TextInputInstance>(null);
 
   useImperativeHandle(ref, () => ({
     focus(field) {

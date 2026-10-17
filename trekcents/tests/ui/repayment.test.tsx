@@ -85,7 +85,7 @@ test('a declined payment deletion offers recovery and Use latest restores the co
 });
 
 test('Remind opens the share sheet with who owes whom, and records nothing', async () => {
-  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction });
+  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
   const { h, user } = await open('viewer'); // a reminder changes nothing, so viewers can send one too
   await user.press(await screen.findByRole('button', { name: 'Send a reminder to B' }));
   expect(share).toHaveBeenCalledWith({ message: expect.stringMatching(/^Hi B, MoniSplit shows you owe A ₹5\.00 for “.+”\./) });

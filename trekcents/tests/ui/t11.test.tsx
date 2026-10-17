@@ -109,7 +109,7 @@ test('language selection persists across restoration and resources preserve plac
 
 test('preview precedes copy/share, excludes secrets and CSV never claims complete for cached groups', async () => {
   const h = await makeApp(); await h.app.repo.addExpense('u1', expenseInput('e1', 12500), 'op1');
-  const user = userEvent.setup(); const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction });
+  const user = userEvent.setup(); const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
   await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper }); await screen.findByTestId('group');
   await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('export-open'));
   const preview = screen.getByTestId('summary-preview').props.children;

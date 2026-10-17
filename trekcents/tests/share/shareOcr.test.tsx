@@ -16,7 +16,7 @@ jest.mock('expo-file-system', () => ({
     exists = true;
     size = 1000;
     open() {
-      return { readBytes: () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]), close() {} };
+      return { readBytesSync: () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]), close() {} };
     }
   },
   Paths: { cache: { uri: 'file:///cache/' }, document: { uri: 'file:///doc/' } },

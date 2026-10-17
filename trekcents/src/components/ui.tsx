@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
   type StyleProp,
+  type TextInputInstance,
   type TextInputProps,
   type TextStyle,
   type ViewStyle,
@@ -235,7 +236,7 @@ export function Body({
 
 // Label + input + the specific inline error under it (spec 2.5 validation).
 export const Field = forwardRef<
-  TextInput,
+  TextInputInstance,
   TextInputProps & { label: string; error?: string | null; prefix?: string; testID?: string }
 >(function Field({ label, error, prefix, style, ...input }, ref) {
   const t = useTheme();
