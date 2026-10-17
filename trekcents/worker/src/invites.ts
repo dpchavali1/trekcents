@@ -56,6 +56,9 @@ export async function createInvite(env: Env, uid: string, data: unknown, now: nu
     const expiresAt = now + req.ttlHours * 3600_000;
     await db.batch([
       accessGuard(db, req.groupId, uid, access.revision),
+      // Only the newest personal link works: a bound link that is still unused must not outlive its replacement.
+      ...(bound ? [db.prepare(`UPDATE invites SET revoked_at = ? WHERE group_id = ? AND participant_id = ? AND revoked_at IS NULL AND uses = 0 AND expires_at > ?`)
+        .bind(now, req.groupId, bound.participant_id, now)] : []),
       db.prepare(`INSERT INTO invites (invite_id, group_id, token_hash, role, created_by, created_at, expires_at, max_uses, uses, participant_id)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`).bind(inviteId, req.groupId, await sha256Hex(token), req.role, uid, now, expiresAt, maxUses, bound?.participant_id ?? null),
       auditStmt(db, { groupId: req.groupId, type: 'INVITE_CREATED', actorUid: uid, at: now, subjectId: inviteId,

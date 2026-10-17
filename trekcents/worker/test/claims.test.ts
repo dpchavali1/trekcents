@@ -124,6 +124,16 @@ describe('bound invites', () => {
     expect((await call(await user(), 'v2RedeemInvite', { token: inv.token })).code).toBe('INVITE_INVALID');
   });
 
+  it('a newer personal link for the same person revokes the older unused one', async () => {
+    const { alice, g } = await trip();
+    const oldInv = await invite(alice, g, { participantId: 'pB' });
+    const other = await invite(alice, g, { participantId: 'pC' });
+    const newInv = await invite(alice, g, { participantId: 'pB' });
+    expect((await call(await user(), 'v2RedeemInvite', { token: oldInv.token })).code).toBe('INVITE_INVALID');
+    expect((await call(await user(), 'v2RedeemInvite', { token: newInv.token })).status).toBe(200);
+    expect((await call(await user(), 'v2RedeemInvite', { token: other.token })).status).toBe(200);
+  });
+
   it('only owners may bind; unknown, inactive or taken people are refused at creation', async () => {
     const { alice, g } = await trip(); const bob = await join(alice, g);
     expect((await call(bob, 'v2CreateInvite', { groupId: g, participantId: 'pC' })).code).toBe('ROLE_FORBIDDEN');
