@@ -6,7 +6,9 @@ Status key: `todo` · `doing` · `done` · `owner` (needs a decision or a physic
 
 ## Findings and fixes
 
-### F1 — `main` CI is red (P1) · doing: WebKit fixed; Linux Firefox now hangs
+### F1 — `main` CI is red (P1) · doing: select fix v3 pushed; waiting for a green CI run
+
+Fix v3 (22:50): selects use `appearance: none` with their own arrow (an SVG background; native look kept under `forced-colors`). This replaces `contain: paint`, which caused the Firefox hang below. Locally WebKit 6/6, Firefox 6/6 and Chromium pass, run per browser: a single all-browser run on one local server hits the sign-in rate limit in the last browser, while CI runs each browser on its own.
 
 **Resume here (2026-10-16, 22:30).** Run `38997790700` at `9ba98ec` (incl. re-run): app, Chromium and **WebKit pass**. **Firefox fails**: in `two-browser.spec.ts` › "two people, one group", `b.reload()` hangs to the 1-min timeout (line 82, retry at line 101). Firefox passed at `7cfa04c`. Since then: F16 (Worker, not used by this test), F6 (comments) and `select { contain: paint; }`. The test passes 5/5 on macOS Firefox (now installed locally), so this only happens on CI.
 - **Probe result (PR #7, reverted rule): Firefox passes, WebKit fails → `contain: paint` causes the Firefox hang.** Next: swap it for `.field { overflow-x: clip; }` or `select { appearance: none; }` (both gave 320 px on Linux WebKit in PR #6), then confirm WebKit + Firefox on CI. Still red → look at page B in the Firefox trace (`gh run download <id> -n playwright-firefox`).

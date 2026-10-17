@@ -36,9 +36,12 @@ button:disabled { opacity: .52; cursor: not-allowed; }
 .banner { background: var(--warn-bg); color: var(--warn); padding: 9px 16px; font-weight: 700; text-align: center; }
 .field { display: flex; flex-direction: column; gap: 7px; width: 100%; color: var(--ink2); font-size: .85rem; font-weight: 700; }
 input, select { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); color: var(--ink); font-size: .96rem; }
-/* Linux WebKit counts a select's untruncated option text as page overflow at the largest text step; overflow: hidden
-   does not stop it there, paint containment does (checked on CI). The select keeps its native look and focus ring. */
-select { contain: paint; }
+/* Linux WebKit counts a native select's untruncated option text as page overflow at the largest text step, and
+   overflow: hidden does not stop it; paint containment does but hangs Linux Firefox reloads (both checked on CI).
+   So selects draw their own arrow. The mid grey reads on both themes. */
+select { appearance: none; padding-right: 38px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%237a7f87' stroke-width='2'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 12px 8px; }
+.prefs select { background-position: right 6px center; background-size: 9px 6px; }
+@media (forced-colors: active) { select { appearance: auto; background-image: none; } }
 input:hover, select:hover { border-color: var(--ink3); }
 input:focus, select:focus { border-color: var(--accent); }
 input[type="checkbox"] { width: 22px; min-height: 22px; margin: 0 8px 0 0; accent-color: var(--accent); vertical-align: middle; }
@@ -123,7 +126,7 @@ th { color: var(--ink2); font-weight: 750; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .section-heading h2 { margin-top: 3px; }
 .filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 12px; padding: 15px; border-radius: 15px; background: var(--surface2); }
-.filters input, .filters select { background: var(--surface); }
+.filters input, .filters select { background-color: var(--surface); }
 .vlist { overflow-y: auto; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); }
 .vlist ul { margin: 0; padding: 0; list-style: none; }
 .vrow { position: absolute; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0 14px; border-bottom: 1px solid var(--line); overflow: hidden; }
