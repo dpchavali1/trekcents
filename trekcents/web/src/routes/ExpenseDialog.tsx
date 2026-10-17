@@ -339,10 +339,10 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
       {expense && canDelete && (confirmDelete ? (
         <div className="stack">
           <p>{t('Delete this expense? You can restore it afterwards.')}</p>
-          <button className="btn" type="button" disabled={busy} onClick={() => { pendingChange.current = () => requestExpenseChange(groupId, 'delete', expense.expenseId, revision); void run((operationId) => deleteExpense(operationId, groupId, expense.expenseId, revision), t('Deleted'), () => { void forgetItems(browserItemStore, expense.expenseId); }); }}>{t('Delete')}</button>
+          <button className="btn danger" type="button" disabled={busy} onClick={() => { pendingChange.current = () => requestExpenseChange(groupId, 'delete', expense.expenseId, revision); void run((operationId) => deleteExpense(operationId, groupId, expense.expenseId, revision), t('Deleted'), () => { void forgetItems(browserItemStore, expense.expenseId); }); }}>{t('Delete')}</button>
           <button className="btn secondary" type="button" disabled={busy} onClick={() => setConfirmDelete(false)}>{t('Keep it')}</button>
         </div>
-      ) : <button className="btn secondary" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>{t('Delete expense')}</button>)}
+      ) : <button className="btn secondary danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>{t('Delete expense')}</button>)}
     </section>
   );
 }

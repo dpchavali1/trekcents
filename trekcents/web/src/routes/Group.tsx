@@ -21,7 +21,7 @@ import { ExpenseDialog, awaitingMessage, serverMessage } from './ExpenseDialog';
 import { Members } from './Members';
 import { ExportPanel } from './ExportPanel';
 import { PhotoViewer, ReceiptStatus } from '../receipts/ReceiptStatus';
-import { t, useLanguage } from '../i18n';
+import { roleLabel, t, useLanguage } from '../i18n';
 import { isEnabled } from '../../../src/config/features';
 import { useFeatures } from '../useFeatures';
 import { RecurringPanel } from './RecurringPanel';
@@ -269,6 +269,9 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         <Link className="back-link" to="/">← {t('Back to groups')}</Link>
         <span className="eyebrow">{t('Group overview')}</span>
         <h1>{g.name}</h1>
+        {role && <p><span className="chip">{t('Your role: {0}', [roleLabel(role)])}</span></p>}
+        {role === 'viewer' && <p>{t('View only: you can see this group but not change it.')}</p>}
+        {role === null && <span className="skeleton group-primary-action" role="status" aria-label={t('Checking your access…')} />}
         {canWrite && <button type="button" className="btn group-primary-action" onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')} <span aria-hidden="true">＋</span></button>}
         {snap.status === 'PARTIAL' && <p role="status">{t('Loading all expenses… totals appear when everything has loaded.')}</p>}
         {snap.status === 'REFRESHING' && <p role="status">{t('Refreshing…')}</p>}
@@ -444,7 +447,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 <li key={e.expenseId} className="vrow" style={{ top: (range.start + i) * rowHeight, height: rowHeight }}>
                   <span><strong>{title}</strong><br /><small>{e.expenseDate} · {payerIds(e).map((id) => names.get(id) ?? '').join(', ')} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span>
                   <span>{canWrite && (payment
-                    ? <button type="button" className="btn secondary" aria-label={t('Delete payment: {0}', [title])} onClick={() => { setNotice(null); setRepayError(null); setDeletingPayment(e); }}>{t('Delete')}</button>
+                    ? <button type="button" className="btn secondary danger" aria-label={t('Delete payment: {0}', [title])} onClick={() => { setNotice(null); setRepayError(null); setDeletingPayment(e); }}>{t('Delete')}</button>
                     : !isSupportedShape(e) ? <small>{t('Saved by a newer MoniSplit')}</small> // editing here would drop the split it chose
                     : <button type="button" className="btn secondary" aria-label={t('Edit {0}', [e.description])} onClick={() => { setNotice(null); setEditing(e); }}>{t('Edit')}</button>)} {money(e.convertedGroupAmountMinor)}{e.originalCurrencyCode !== g.groupCurrencyCode && <><br /><small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small></>}</span>
                 </li>
@@ -458,7 +461,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             <p>{t('Delete this payment? The amount is owed again.')}</p>
             {repayError && <p role="alert" className="error">{repayError}</p>}
             <div className="account-actions">
-              <button type="button" className="btn" autoFocus disabled={repayBusy} onClick={() => void removePayment()}>{t('Delete payment')}</button>
+              <button type="button" className="btn danger" autoFocus disabled={repayBusy} onClick={() => void removePayment()}>{t('Delete payment')}</button>
               <button type="button" className="btn secondary" disabled={repayBusy} onClick={() => { setDeletingPayment(null); setRepayError(null); }}>{t('Cancel')}</button>
             </div>
           </div>

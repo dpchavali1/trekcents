@@ -185,7 +185,7 @@ describe('session lifecycle', () => {
     let offline = true;
     mockApi((url) => { if (url === '/api/v1/auth/session') { if (offline) throw new TypeError('offline'); return json(200, sessionBody); } return json(200, { data: [] }); });
     app('/');
-    expect(await screen.findByText(/Could not reach TrekCents/)).toBeInTheDocument();
+    expect(await screen.findByText(/Could not reach MoniSplit/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /sign in/i })).toBeNull();
     offline = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));

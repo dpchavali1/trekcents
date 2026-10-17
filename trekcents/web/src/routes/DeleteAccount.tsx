@@ -43,7 +43,7 @@ export function DeleteAccount() {
       {ownerless && <p role="alert">{t("You're the only owner of {0}. Nobody takes over automatically. To keep an owner, cancel and use Make owner on that group's Members page first. If you delete anyway, the members keep the group and can still view, export and record repayments, but nobody can change its settings or approve new people.", [ownerless.map((g) => g.name).join(', ')])}</p>}
       {error && <p role="alert" className="error">{error}</p>}
       <div className="account-actions">
-        <button type="button" className="btn" disabled={busy || text.trim() !== WORD} onClick={() => void confirm()}>{ownerless ? t('Delete anyway') : t('Delete account permanently')}</button>
+        <button type="button" className="btn danger" disabled={busy || text.trim() !== WORD} onClick={() => void confirm()}>{ownerless ? t('Delete anyway') : t('Delete account permanently')}</button>
         <button type="button" className="btn secondary" disabled={busy} onClick={() => { setOpen(false); setText(''); setError(null); setOwnerless(null); }}>{t('Cancel')}</button>
       </div>
     </div>

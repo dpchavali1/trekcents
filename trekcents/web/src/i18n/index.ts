@@ -20,6 +20,9 @@ export function t(key: string, params: readonly unknown[] = []): string {
   return template.replace(/\{(\d+)\}/g, (_, i) => String(params[Number(i)] ?? ''));
 }
 
+/** Group roles print translated everywhere; an unknown role from a newer server prints as it came. */
+export const roleLabel = (role: string): string => (role === 'owner' || role === 'editor' || role === 'viewer' ? t(role) : role);
+
 export function setLanguage(lang: Language) {
   applyLanguage(lang);
   document.documentElement.lang = lang;

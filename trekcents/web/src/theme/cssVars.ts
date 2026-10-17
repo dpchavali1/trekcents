@@ -14,10 +14,13 @@ export function paletteVars(p: Palette): string {
 const scale = (name: string, values: Record<string, number>) =>
   Object.entries(values).map(([k, v]) => `--${name}-${k}:${v}px;`).join('');
 
+/** Web-only: control borders (inputs, secondary buttons) need 3:1 against bg, surface and surface2 (WCAG 1.4.11); --line stays for decorative rules. */
+export const LINE_STRONG = { light: '#8A7F70', dark: '#857B6E' } as const;
+
 export function tokensCss(): string {
   return [
-    `:root{${paletteVars(light)}${scale('space', space)}${scale('radius', radius)}}`,
-    `@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${paletteVars(dark)}}}`,
-    `:root[data-theme="dark"]{${paletteVars(dark)}}`,
+    `:root{${paletteVars(light)}--line-strong:${LINE_STRONG.light};${scale('space', space)}${scale('radius', radius)}}`,
+    `@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${paletteVars(dark)}--line-strong:${LINE_STRONG.dark};}}`,
+    `:root[data-theme="dark"]{${paletteVars(dark)}--line-strong:${LINE_STRONG.dark};}`,
   ].join('\n');
 }

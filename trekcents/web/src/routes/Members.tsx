@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ParticipantDoc } from '../../../src/domain/schema';
 import { call } from '../auth/api';
 import { linkSelf, newId } from '../groups/api';
-import { t } from '../i18n';
+import { roleLabel, t } from '../i18n';
 import { formatMoney } from '../../../src/domain/money';
 import { setApprovalRequired, transferOwnership, type RequestList } from '../groups/membership';
 import { Requests } from './Requests';
@@ -283,7 +283,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
             const options = people.filter((p) => p.isActive && !isLeft(p) && !p.claimedByUid);
             return (
               <div key={m.uid} className="stack">
-                <label className="field">{t('Member who joined {0} ({1})', [joined, m.role])}
+                <label className="field">{t('Member who joined {0} ({1})', [joined, roleLabel(m.role)])}
                   <select value={assign[m.uid] ?? ''} onChange={(e) => setAssign({ ...assign, [m.uid]: e.target.value })}>
                     <option value="">{t('Choose a person')}</option>
                     {options.map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}</option>)}

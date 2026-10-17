@@ -6,7 +6,7 @@ export function SessionUnavailable() {
   const { refresh } = useSession();
   return (
     <div className="stack" role="alert">
-      <p>{t('Could not reach TrekCents. Check your connection and try again.')}</p>
+      <p>{t('Could not reach MoniSplit. Check your connection and try again.')}</p>
       <button type="button" className="btn" onClick={() => void refresh()}>{t('Try again')}</button>
     </div>
   );

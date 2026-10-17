@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 import { getAuthMethods, googleStartUrl, startEmail, verifyEmail, type ApiError } from '../auth/api';
+import { lastUsedMethod, rememberMethod } from '../auth/lastUsed';
 import { useSession } from '../auth/session';
 import { pendingInvite } from '../groups/api';
 import { t, useLanguage } from '../i18n';
@@ -14,6 +15,7 @@ export function SignIn() {
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [error, setError] = useState<string | null>(params.get('error') ? t('Google sign-in did not complete. Try again.') : null);
   const [busy, setBusy] = useState(false);
+  const [lastUsed] = useState(lastUsedMethod);
   const [emailAvailable, setEmailAvailable] = useState(true); // shown unless the server says otherwise
   useEffect(() => { getAuthMethods().then((m) => setEmailAvailable(m.email), () => {}); }, []);
 
@@ -31,7 +33,7 @@ export function SignIn() {
     } finally { setBusy(false); }
   };
   const sendCode = (ev: FormEvent) => { ev.preventDefault(); void run(async () => { await startEmail(email); setStep('code'); }); };
-  const submitCode = (ev: FormEvent) => { ev.preventDefault(); void run(async () => { await verifyEmail(email, code); await refresh(); }); };
+  const submitCode = (ev: FormEvent) => { ev.preventDefault(); void run(async () => { await verifyEmail(email, code); rememberMethod('email'); await refresh(); }); };
 
   return (
     <div className="auth-layout">
@@ -44,24 +46,32 @@ export function SignIn() {
         <span className="eyebrow">{t('Welcome back')}</span>
         <h2>{t('Sign in')}</h2>
         {error && <p role="alert" className="error">{error}</p>}
-        <a className="btn full" href={googleStartUrl('/sign-in')}>{t('Continue with Google')} <span aria-hidden="true">→</span></a>
-        {emailAvailable && <div className="auth-divider"><span>{t('or')}</span></div>}
-        {!emailAvailable ? null : step === 'email' ? (
-          <form className="stack full" onSubmit={sendCode}>
-            <label className="field">{t('Email')}
-              <input type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-            </label>
-            <button className="btn secondary full" type="submit" disabled={busy}>{t('Email me a code')}</button>
-          </form>
-        ) : (
-          <form className="stack full" onSubmit={submitCode}>
-            <p>{t('We sent a 6-digit code to {0}. It works for 10 minutes.', [email])}</p>
-            <label className="field">{t('6-digit code')}
-              <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
-            </label>
-            <button className="btn secondary full" type="submit" disabled={busy || code.length !== 6}>{t('Sign in')}</button>
-            <button className="link" type="button" onClick={() => { setStep('email'); setCode(''); setError(null); }}>{t('Use a different email')}</button>
-          </form>
+        {emailAvailable && <p>{t('Google and an emailed code are separate sign-ins. Each opens its own account. Use the same method you used before to see your groups.')}</p>}
+        <section className="sign-option stack" aria-labelledby="signin-google">
+          <h3 id="signin-google">{t('Sign in with Google')}{lastUsed === 'google' && <span className="chip">{t('Last used')}</span>}</h3>
+          <a className="btn secondary full" href={googleStartUrl('/sign-in')} onClick={() => rememberMethod('google')}>{t('Continue with Google')} <span aria-hidden="true">→</span></a>
+        </section>
+        {emailAvailable && (
+          <section className="sign-option stack" aria-labelledby="signin-email">
+            <h3 id="signin-email">{t('Sign in with an emailed code')}{lastUsed === 'email' && <span className="chip">{t('Last used')}</span>}</h3>
+            {step === 'email' ? (
+              <form className="stack full" onSubmit={sendCode}>
+                <label className="field">{t('Email')}
+                  <input type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+                </label>
+                <button className="btn secondary full" type="submit" disabled={busy}>{t('Email me a code')}</button>
+              </form>
+            ) : (
+              <form className="stack full" onSubmit={submitCode}>
+                <p>{t('We sent a 6-digit code to {0}. It works for 10 minutes.', [email])}</p>
+                <label className="field">{t('6-digit code')}
+                  <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+                </label>
+                <button className="btn secondary full" type="submit" disabled={busy || code.length !== 6}>{t('Sign in')}</button>
+                <button className="link" type="button" onClick={() => { setStep('email'); setCode(''); setError(null); }}>{t('Use a different email')}</button>
+              </form>
+            )}
+          </section>
         )}
         <a className="link" href="/privacy">{t('Privacy policy')}</a>
       </section>

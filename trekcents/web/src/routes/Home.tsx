@@ -5,10 +5,10 @@ import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currenc
 import { useSession } from '../auth/session';
 import { DeleteAccount } from './DeleteAccount';
 import { EmailSignIn, SIGN_IN_REQUIRED } from './EmailSignIn';
-import type { ApiError } from '../auth/api';
+import type { ApiError, SessionInfo } from '../auth/api';
 import { recalledVotes } from '../groups/membership';
 import { prepareCreateGroup, loadGroups, type GroupSummary } from '../groups/api';
-import { t, useLanguage } from '../i18n';
+import { roleLabel, t, useLanguage } from '../i18n';
 import { Highlights } from './Highlights';
 import { WhatsNew } from '../components/WhatsNew';
 import { call } from '../auth/api';
@@ -16,12 +16,21 @@ import { call } from '../auth/api';
 const POLL_MS = 30_000;
 const CURRENCIES = [...PINNED_CURRENCIES, ...allCurrencyCodes().filter((c) => !(PINNED_CURRENCIES as readonly string[]).includes(c))];
 
+/** "Signed in with Google as a@b.co" when the account has exactly one sign-in method; otherwise the neutral wording. */
+function signedInAs(s: SessionInfo): string {
+  const who = s.email ?? s.uid;
+  const p = s.methods?.providers ?? [];
+  if (p.length === 1 && p[0] === 'google') return t('Signed in with Google as {0}', [who]);
+  if (p.length === 1 && p[0] === 'email') return t('Signed in with an email code as {0}', [who]);
+  return t('Signed in as {0}', [who]);
+}
+
 function GroupRow({ g }: { g: GroupSummary }) {
   return (
     <li className="group-row">
       <Link className="group-link" to={`/groups/${encodeURIComponent(g.groupId)}`}>
         <span className="group-avatar" aria-hidden="true">{g.group.name.trim().slice(0, 1).toLocaleUpperCase()}</span>
-        <span className="group-row-copy"><strong>{g.group.name}</strong><small>{t('{0} people', [g.members])} · {g.role}</small></span>
+        <span className="group-row-copy"><strong>{g.group.name}</strong><small>{t('{0} people', [g.members])} · {roleLabel(g.role)}</small></span>
         {recalledVotes(g.groupId) > 0 && <span className="badge" aria-label={t('{0} waiting for your vote', [recalledVotes(g.groupId)])}>{recalledVotes(g.groupId)}</span>}
         <span className="group-arrow" aria-hidden="true">→</span>
       </Link>
@@ -118,6 +127,7 @@ function HomeView() {
   const [signOutError, setSignOutError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const signedIn = state.status === 'in';
+  const elsewhere = state.status === 'in' && state.session.emailAccountElsewhere === true;
 
   // Only the latest read may update state: a slow earlier read must not overwrite it, or outlive this page.
   const latest = useRef(0);
@@ -173,6 +183,17 @@ function HomeView() {
   return (
     <div className={`home-layout full${groups?.length === 0 ? ' is-empty' : ''}`}>
       <div className="home-main stack full">
+        {elsewhere && (
+          <div className="notice" role="note">
+            <p>{t('This address also has a separate account that signs in with an email code. If your groups are missing, they are on that account.')}</p>
+            <button type="button" className="btn secondary" onClick={() => void signOut().catch(() => setSignOutError(true))}>{t('Sign out to use the email code')}</button>
+          </div>
+        )}
+        {!elsewhere && groups?.length === 0 && (
+          <div className="notice" role="note">
+            <p>{t('Expecting groups you already have? You may have signed in with a different method last time (Google or an email code). Sign out and try the other one.')}</p>
+          </div>
+        )}
         <WhatsNew />
         <div className="page-heading stack">
           <span className="eyebrow">{t('Your space')}</span>
@@ -182,7 +203,7 @@ function HomeView() {
         <section className="card stack full groups-card">
           {failed && <p role="alert" className="error">{t('Could not load your groups. Showing what was last loaded.')}</p>}
           {groups === null && !failed && <p aria-live="polite">{t('Loading…')}</p>}
-          {groups !== null && groups.length === 0 && <div className="empty-state"><span aria-hidden="true">✦</span><h2>{t('Your first group starts here')}</h2><p>{t('Create a group for a trip, home, or any expense you share.')}</p><p><small>{t('Expecting groups you already have? You may have signed in with a different method last time (Google or an email code). Sign out and try the other one.')}</small></p></div>}
+          {groups !== null && groups.length === 0 && <div className="empty-state"><span aria-hidden="true">✦</span><h2>{t('Your first group starts here')}</h2><p>{t('Create a group for a trip, home, or any expense you share.')}</p></div>}
           {[...byCurrency].map(([code, list]) => (
             <section key={code} className="stack full" aria-label={code}>
               <h2>{code}</h2>
@@ -197,7 +218,7 @@ function HomeView() {
           )}
         </section>
         <section className="account-bar full">
-          <span>{t('Signed in as {0}', [state.session.email ?? state.session.uid])}</span>
+          <span>{signedInAs(state.session)}</span>
           <div className="account-actions"><Link className="link" to="/link">{t('Link my phone')}</Link>
             <Link className="link" to="/recover">{t('Recover on a new phone')}</Link>
             <button type="button" className="link" disabled={signingOut} onClick={() => {

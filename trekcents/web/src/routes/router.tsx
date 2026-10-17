@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ComponentType, type ReactElement } from 'react';
+import { t } from '../i18n';
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router';
 import { Layout } from '../components/Layout';
 import { Home } from './Home';
@@ -15,7 +16,7 @@ const LinkPhone = named(() => import('./LinkPhone'), 'LinkPhone');
 const RecoverPhone = named(() => import('./RecoverPhone'), 'RecoverPhone');
 const SignIn = named(() => import('./SignIn'), 'SignIn');
 
-const Fallback = () => <p role="status" aria-live="polite">Loading…</p>;
+const Fallback = () => <p role="status" aria-live="polite">{t('Loading…')}</p>;
 const split = (page: ReactElement) => <Suspense fallback={<Fallback />}>{page}</Suspense>;
 
 export const routes: RouteObject[] = [
