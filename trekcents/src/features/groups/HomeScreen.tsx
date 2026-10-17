@@ -20,6 +20,7 @@ import { JoinSheet } from './JoinSheet';
 import { SettingsSheet } from '../settings/SettingsSheet';
 import { RemoveFromPhone } from './RemoveFromPhone';
 import { WhatsNewCard } from '../app/WhatsNewCard';
+import { CoachHint } from '../app/CoachHint';
 
 type Open = { kind: 'none' } | { kind: 'create' } | { kind: 'join'; text?: string } | { kind: 'options'; card: HomeGroupCard } | { kind: 'remove'; card: HomeGroupCard } | { kind: 'settings' };
 
@@ -85,6 +86,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           {list.length ? <Body muted small>{plural(list.length, 'group')}</Body> : null}
         </View>
 
+        <CoachHint id="firstGroup" text="Tap your group to add expenses and invite friends." when={!cards.error && list.some((c) => !c.revoked && !isSample(c.groupId))} />
         {cards.error ? <Notice tone="bad">{tr("Couldn't read your groups: {0}", [cards.error.message])}</Notice> : null}
         {cards.value && !all.length ? (
           <View style={{ gap: 6, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line }}>

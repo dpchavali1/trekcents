@@ -3998,5 +3998,21 @@
   "Add the first expense": {
     "hi": "पहला खर्च जोड़ें",
     "te": "మొదటి ఖర్చును జోడించండి"
+  },
+  "Tap your group to add expenses and invite friends.": {
+    "hi": "अपने समूह को खोलकर खर्च जोड़ें और दोस्तों को बुलाएँ।",
+    "te": "మీ గ్రూప్‌ను తెరిచి ఖర్చులు జోడించండి, స్నేహితులను ఆహ్వానించండి."
+  },
+  "Add what you paid for and MoniSplit works out who owes whom.": {
+    "hi": "जो खर्च किया वह जोड़ें, MoniSplit बताएगा कि किसे कितना देना है।",
+    "te": "మీరు చెల్లించినది జోడించండి, ఎవరు ఎవరికి ఇవ్వాలో MoniSplit చెబుతుంది."
+  },
+  "Tip: share a payment screenshot to MoniSplit to add the next one faster.": {
+    "hi": "सुझाव: अगला खर्च जल्दी जोड़ने के लिए भुगतान का स्क्रीनशॉट MoniSplit में साझा करें।",
+    "te": "చిట్కా: తర్వాతి ఖర్చును త్వరగా జోడించడానికి చెల్లింపు స్క్రీన్‌షాట్‌ను MoniSplitకు షేర్ చేయండి."
+  },
+  "Dismiss tip": {
+    "hi": "सुझाव बंद करें",
+    "te": "చిట్కాను మూసివేయండి"
   }
 }

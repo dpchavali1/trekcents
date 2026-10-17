@@ -23,6 +23,7 @@ import { buildDashboard, reminderMessage } from '../dashboard/dashboardModel';
 import { AllocationFailure } from '../../domain/allocate';
 import { Dashboard } from '../dashboard/Dashboard';
 import { EntryCard } from '../expenses/EntryCard';
+import { CoachHint } from '../app/CoachHint';
 import { ExpenseList } from '../expenses/ExpenseList';
 import { ExpenseSheet } from '../expenses/ExpenseSheet';
 import { RepaymentSheet } from '../expenses/RepaymentSheet';
@@ -78,6 +79,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const [optionBusy, setOptionBusy] = useState(false);
   const [openExpense, setOpenExpense] = useState<string | null>(null);
   const [entryOpen, setEntryOpen] = useState(false);
+  const [addedManually, setAddedManually] = useState(false);
   const [shareEarlier, setShareEarlier] = useState<ParticipantDoc | null>(null);
   // "Changed membership" (spec 10.3): what changed, above the updated overview.
   const [notice, setNotice] = useState<string | null>(null);
@@ -204,6 +206,8 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const askWho = shared && !detail.revoked && !!app.uid && (!!claims.myProposal || !!claims.myPending || (detail.role !== 'viewer' && !d.whoDismissed
     && !detail.participants.some((p) => p.claimedByUid === app.uid)));
   const isOwner = detail.role === 'owner' && !detail.revoked;
+  // Coach hints wait for anything that needs action or confirms something just done.
+  const coachClear = !notice && !dueCount && !askWho && !(isOwner && claims.waiting.length) && !incoming.length;
 
   // Sends the request through the server; a retry of the same suggestion reuses its operation id, so it is one request.
   async function sendRequest(x: TransferRow) {
@@ -374,6 +378,17 @@ export function GroupScreen({ groupId }: { groupId: string }) {
           );
         }) : null}
 
+        <CoachHint
+          id="firstExpense"
+          text="Add what you paid for and MoniSplit works out who owes whom."
+          when={coachClear && !readOnly && !entryOpen && !liveExpenses.length}
+        />
+        <CoachHint
+          id="afterManual"
+          text="Tip: share a payment screenshot to MoniSplit to add the next one faster."
+          when={coachClear && !readOnly && !entryOpen && addedManually}
+        />
+
         {dashboard ? (
           <Dashboard
             model={buildDashboard(dashboard.summary, detail.participants, g.accountingStartDate, new Map(d.categoryContext.categories.map((c) => [c.categoryId, c.label])), d.expenses.filter((v) => !v.deleted).map((v) => v.expense))}
@@ -419,6 +434,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         initialPayerId={initialPayer}
         visible={entryOpen}
         onClose={() => setEntryOpen(false)}
+        onSaved={() => setAddedManually(true)}
       /> : null}
 
       <ConfirmSheet
