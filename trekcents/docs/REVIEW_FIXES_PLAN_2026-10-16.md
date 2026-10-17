@@ -6,7 +6,11 @@ Status key: `todo` · `doing` · `done` · `owner` (needs a decision or a physic
 
 ## Findings and fixes
 
-### F1 — `main` CI is red (P1) · doing: final fix pushed; waiting for a green CI run
+### F1 — `main` CI is red (P1) · doing: WebKit fixed; Linux Firefox now hangs
+
+**Resume here (2026-10-16, 22:30).** Run `38997790700` at `9ba98ec` (incl. re-run): app, Chromium and **WebKit pass**. **Firefox fails**: in `two-browser.spec.ts` › "two people, one group", `b.reload()` hangs to the 1-min timeout (line 82, retry at line 101). Firefox passed at `7cfa04c`. Since then: F16 (Worker, not used by this test), F6 (comments) and `select { contain: paint; }`. The test passes 5/5 on macOS Firefox (now installed locally), so this only happens on CI.
+- Probe: draft PR #7 (branch `probe/f1-firefox-reload`) is `main` with the rule reverted to `overflow: hidden`. Check it with `gh pr checks 7`. Firefox green there → the rule is the cause: swap it for `.field { overflow-x: clip; }` or `select { appearance: none; }` (both gave 320 px on Linux WebKit in PR #6), then confirm WebKit + Firefox on CI. Still red → look at page B in the Firefox trace (`gh run download <id> -n playwright-firefox`).
+- Afterwards: close PR #7 with `--delete-branch`, mark F1 done, and move the macOS-Firefox note in F19 (Firefox is now installed).
 
 Update: CI run `38995879972` (after the select fix below) still fails at the same line, so the select was at most one contributor. The Verdana run on macOS does not reproduce Linux WebKit faithfully. The side-scroll assertion now fails with the page width and every element whose box or content passes the right edge. Run `38996491091` named the invite form's `label.field` (page 353 px). A CI probe (draft PR #6, closed) compared fixes on Linux WebKit: `contain: paint` on the select, `appearance: none` and `.field { overflow-x: clip }` each give 320 px; `overflow: hidden`, `contain: inline-size` and `min-width: 0` do not. Fix: `select { contain: paint; }`. It keeps the native look and the focus ring.
 
