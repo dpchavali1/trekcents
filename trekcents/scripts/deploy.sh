@@ -4,6 +4,7 @@
 # Usage:  scripts/deploy.sh staging|production [--skip-checks] [--yes]
 #
 # Steps: checks -> build web -> D1 migrations -> wrangler deploy -> smoke test.
+# Production refuses a commit without a successful GitHub Actions run (ALLOW_UNVERIFIED_CI=1 overrides).
 # Stops on the first failure. Requires: `npx wrangler login` once (or CLOUDFLARE_API_TOKEN set).
 set -euo pipefail
 
@@ -42,6 +43,15 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
 fi
 if [ "$ENV_NAME" = production ] && [ "$BRANCH" != main ]; then
   echo "Production deploys must be from 'main' (you are on '$BRANCH')." >&2; exit 1
+fi
+# main has no branch protection on this plan, so this is the substitute: production only ships a commit whose CI run passed.
+if [ "$ENV_NAME" = production ] && [ "${ALLOW_UNVERIFIED_CI:-0}" != 1 ]; then
+  command -v gh >/dev/null || { echo "gh CLI is required to verify CI (or set ALLOW_UNVERIFIED_CI=1)." >&2; exit 1; }
+  SHA="$(git rev-parse HEAD)"
+  CI_RESULT="$(gh run list --workflow ci.yml --commit "$SHA" --limit 1 --json status,conclusion --jq '.[0] | "\(.status)/\(.conclusion)"' 2>/dev/null || true)"
+  if [ "$CI_RESULT" != "completed/success" ]; then
+    echo "CI for $(git rev-parse --short HEAD) is '${CI_RESULT:-not found (push the commit?)}', not completed/success. Fix CI first (override: ALLOW_UNVERIFIED_CI=1)." >&2; exit 1
+  fi
 fi
 if grep -q 'REPLACE_WITH_STAGING_D1_ID' worker/wrangler.toml && [ "$ENV_NAME" = staging ]; then
   echo "Staging D1 id not set in worker/wrangler.toml. Run: (cd worker && npx wrangler d1 create trekcents-staging)" >&2; exit 1
