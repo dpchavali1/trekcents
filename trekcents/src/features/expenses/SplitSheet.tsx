@@ -7,6 +7,7 @@ import { View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { Body, Button, Chip, ChipRow, Field, Notice } from '../../components/ui';
 import { isEnabled } from '../../config/features';
+import { useFeatures } from '../../config/useFeatures';
 import { effectiveFrom, type ShareMode } from '../../domain/allocate';
 import { compareDates } from '../../domain/dates';
 import { parseAmountToMinor } from '../../domain/money';
@@ -57,6 +58,7 @@ export function SplitSheet({
   }
 
   // Splitting by amounts, percentages or shares is behind advancedSplits; an expense already saved that way stays editable.
+  useFeatures();
   const advanced = !equalOnly && (isEnabled('advancedSplits') || state.shareMode !== null);
   const code = paidCurrencyOf(state, ctx);
   const everyone = people

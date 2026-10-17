@@ -6,7 +6,9 @@ Status key: `todo` · `doing` · `done` · `owner` (needs a decision or a physic
 
 ## Findings and fixes
 
-### F1 — `main` CI is red (P1) · done locally, awaiting a green CI run
+### F1 — `main` CI is red (P1) · doing: Jest fixed; Linux WebKit still fails
+
+CI run `38994540527` (after `cc1e6fa`): app + Worker + web jobs, e2e chromium and firefox pass; **e2e webkit still fails** in the largest-text test, now at the `expect(await noSideScroll(page)).toBe(true)` line (column 38): on CI's Linux WebKit the page scrolls sideways at 320px / 24px text. This is a second defect, separate from the macOS WebKit race fixed below, and was likely the original CI failure (`:113:38` earlier). Not reproducible on macOS WebKit. Next: in that test, on failure log every element whose right edge exceeds `clientWidth` (tag, class, text, width); run on CI (or Playwright's Linux Docker image `mcr.microsoft.com/playwright`), then fix the overflowing element's CSS.
 
 Root causes (2026-10-16):
 - History timeout: not a hang. Cold-cache runs put several whole-screen UI tests at 40–75% of Jest's default 5 s even on a 10-core Mac (worst `screens.test.tsx` 3.7 s, `history` 2.1 s); one-time module transformation is charged to each file's first rendering test, so on a slower CI runner a random one crosses 5 s. Fix: `testTimeout: 20000` in the Jest config.
@@ -131,7 +133,11 @@ Verified: `src/data/poller.ts:88-93` applies each row from `/v1/me/groups` but n
 
 Fix: preferred — make server deletion leave a revoked access row (tombstone) for every member, so the existing `revoked` path handles it; add a Worker test. Optionally also reconcile on the client: a cloud-backed local group absent from a successful full response is marked revoked, never deleted while it has pending outbox items or is local-only.
 
-### F15 — Remote kill switch doesn't re-render (P1) · todo
+### F15 — Remote kill switch doesn't re-render (P1) · done (app + web; ships with next builds/deploy)
+
+Done 2026-10-16. `features.ts` gains `subscribeFeatures`/`featuresVersion`; `setRemoteOff` notifies only when the list changes. `useFeatures()` (`src/config/useFeatures.ts` for the phone, `web/src/useFeatures.ts` for the web, each importing its own React) is called in the six components that read flags during render (GroupScreen, ExpenseForm, SplitSheet, ShareSession, web Group, ExpenseDialog). Web applies the cached list before the first render. Open forms: entry points disappear; a draft already using the feature stays editable (existing `|| draft` checks). Tests: `tests/domain/features.test.ts`, `tests/ui/killSwitch.test.tsx`. Effects/memos that read a flag pick up a change at their next run.
+
+Original finding:
 
 Verified: `src/config/features.ts:39-48` keeps `remoteOff` as a module global with no subscribers. Mobile awaits the cached list before boot (`AppData.tsx:94`), but `refreshKillList` changes the flag without bumping `version`, so a fresh switch-off applies only on some later re-render. Web (`web/src/main.tsx:22`) doesn't await the cache; in practice the localStorage read resolves before React's first commit, but the comment's guarantee isn't enforced, and fresh changes never re-render.
 

@@ -40,6 +40,7 @@ import {
 import { segmentTransactions } from '../../share/segment';
 import { mergeLayoutRows } from '../../share/rows';
 import { isEnabled } from '../../config/features';
+import { useFeatures } from '../../config/useFeatures';
 import { MultiShareList } from './MultiShareList';
 import { ShareGroupPicker } from './ShareGroupPicker';
 import { useInboxShare } from './useInboxShare';
@@ -110,6 +111,7 @@ export function ShareImportScreen() {
 }
 
 function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }: { payloads: Sharing.SharePayload[]; initialGroupId: string | null; groupUnavailable: boolean; remaining: number }) {
+  useFeatures();
   const app = useAppData();
   const t = useTheme();
   const insets = useSafeAreaInsets();

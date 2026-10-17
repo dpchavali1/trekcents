@@ -29,3 +29,21 @@ describe('feature flags', () => {
     });
   });
 });
+
+describe('remote switch-offs reach screens already showing', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- the real module, not a test's mock
+  const f = require('../../src/config/features') as typeof import('../../src/config/features');
+  afterEach(() => f.setRemoteOff([]));
+
+  test('subscribers hear a changed list once, and not a repeat of the same list', () => {
+    const heard: number[] = [];
+    const stop = f.subscribeFeatures(() => heard.push(f.featuresVersion()));
+    f.setRemoteOff(['recurringExpenses']);
+    f.setRemoteOff(['recurringExpenses']);
+    f.setRemoteOff([]);
+    stop();
+    f.setRemoteOff(['groupInsights']);
+    expect(heard).toHaveLength(2);
+    expect(heard[1]).toBeGreaterThan(heard[0]);
+  });
+});

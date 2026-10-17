@@ -6,6 +6,7 @@ import type { ExpenseDoc } from '../../../src/domain/schema';
 import { conversionPreview, emptyEntry, entryErrorMessage, entryFromExpense, lateInSplit, listNames, paidCurrencyOf, payerRemainderText, preJoinKey, shareRemainderText, validateEntry, type EntryContext, type EntryState } from '../../../src/features/expenses/entryForm';
 import { summarizeShares } from '../../../src/features/expenses/shareSplit';
 import { isEnabled } from '../../../src/config/features';
+import { useFeatures } from '../useFeatures';
 import { parseAmountToMinor } from '../../../src/domain/money';
 import { effectiveFrom, isShareMode, type ShareMode } from '../../../src/domain/allocate';
 import { computeDraft, emptyItemDraft, itemizeErrorText, newItemRow, type ItemDraft } from '../../../src/features/expenses/itemizeForm';
@@ -100,6 +101,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const key = preJoinKey(form, ctx);
   const sharing = snap.participants.filter((p) => p.isActive && !p.leftDate);
   // Amounts, percentages and shares are behind advancedSplits; an expense already saved that way stays editable.
+  useFeatures();
   const advanced = isEnabled('advancedSplits') || (!!expense && isShareMode(expense.splitMode));
   const choice = form.itemDraft ? 'ITEMS' : form.shareMode ?? (form.splitIds ? 'SOME' : 'EVERYONE');
   // "By item" makes an EXACT split from item rows (offered with advancedSplits + receiptItemization; item rows already open stay editable). "Everyone" on a row means people who had joined by the date.

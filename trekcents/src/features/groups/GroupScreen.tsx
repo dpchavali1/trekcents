@@ -45,6 +45,7 @@ import { useClaims } from './useClaims';
 import { TransferOwnerSheet } from './TransferOwnerSheet';
 import { ShareEarlierSheet } from './ShareEarlierSheet';
 import { isEnabled } from '../../config/features';
+import { useFeatures } from '../../config/useFeatures';
 import { occurrenceExpenseId } from '../../domain/recurrence';
 import type { SettlementRequestView } from '../../domain/settlementRequestCommands';
 import { RecurringSheet } from '../recurring/RecurringSheet';
@@ -65,6 +66,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
     return () => focusGroup(null);
   }, [focusGroup, groupId]);
   const sample = isSample(groupId);
+  useFeatures();
   const recurringOn = isEnabled('recurringExpenses');
   const settlementOn = isEnabled('settlementRequests') && !isSample(groupId);
   const insets = useSafeAreaInsets();

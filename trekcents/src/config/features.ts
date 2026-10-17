@@ -42,8 +42,23 @@ export function parseKillList(raw: unknown): Feature[] {
   return raw.filter((n): n is Feature => typeof n === 'string' && Object.prototype.hasOwnProperty.call(FEATURE_DEFAULTS, n));
 }
 
+// Screens already showing re-render when the list changes (see ./useFeatures); a repeat of the same list is quiet.
+let version = 0;
+const listeners = new Set<() => void>();
+
+export function subscribeFeatures(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export const featuresVersion = () => version;
+
 export function setRemoteOff(features: readonly Feature[]): void {
-  remoteOff = new Set(features);
+  const next = new Set(features);
+  if (next.size === remoteOff.size && [...next].every((f) => remoteOff.has(f))) return;
+  remoteOff = next;
+  version += 1;
+  for (const l of [...listeners]) l();
 }
 
 export function isEnabled(feature: Feature): boolean {

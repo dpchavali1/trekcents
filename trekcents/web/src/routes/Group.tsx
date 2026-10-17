@@ -23,6 +23,7 @@ import { ExportPanel } from './ExportPanel';
 import { PhotoViewer, ReceiptStatus } from '../receipts/ReceiptStatus';
 import { t, useLanguage } from '../i18n';
 import { isEnabled } from '../../../src/config/features';
+import { useFeatures } from '../useFeatures';
 import { RecurringPanel } from './RecurringPanel';
 import { entryFromTemplate } from '../../../src/features/recurring/recurringModel';
 import { occurrenceExpenseId } from '../../../src/domain/recurrence';
@@ -122,6 +123,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const [repayBusy, setRepayBusy] = useState(false);
   const [repayError, setRepayError] = useState<string | null>(null);
   // Settlement requests (behind settlementRequests): reminders only; acting opens the repayment confirmation below.
+  useFeatures();
   const settlementOn = isEnabled('settlementRequests');
   const reqs = useSettlementRequests(groupId, settlementOn);
   const requestOps = useRef(new Map<string, string>());

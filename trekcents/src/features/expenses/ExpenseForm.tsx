@@ -6,6 +6,7 @@ import { AccessibilityInfo, Pressable, Text, View, type TextInput } from 'react-
 import { Icon, type IconName } from '../../components/Icon';
 import { Chip, ChipRow, ErrorText, Field } from '../../components/ui';
 import { isEnabled } from '../../config/features';
+import { useFeatures } from '../../config/useFeatures';
 import { isShareMode, type PayerContribution, type SplitShare } from '../../domain/allocate';
 import type { Category } from '../../domain/categories';
 import { BUILT_IN_CATEGORIES } from '../../domain/categories';
@@ -120,6 +121,7 @@ export const ExpenseForm = forwardRef<
   const preview = conversionPreview(state, ctx);
   const payerErr = errorOf('payer');
   // Several payers requires both the advanced-split reader/writer and its own rollout flag; an existing multi-payer expense stays editable.
+  useFeatures();
   const several = !equalOnly && ((isEnabled('advancedSplits') && isEnabled('multiplePayers')) || state.payerTexts !== null);
   const payments = state.payerTexts
     ? summarizeShares('EXACT', state.payerTexts, null, paid).shares.map((x) => ({ participantId: x.participantId, amountMinor: Number(x.value) }))
