@@ -57,6 +57,21 @@ it('warns when the bill total differs from the typed amount, and Keep mine dismi
   expect(screen.queryByText(/The bill looks like/)).toBeNull();
 });
 
+it('says when the photo is already on another expense, not when it is a different photo', async () => {
+  mockApi('editor', () => ok({ status: 'READY' }));
+  const extra = [
+    { seq: 90, entityType: 'expense', doc: { ...exp1, expenseId: 'e3', description: 'Dinner', receiptId: 'r9', revision: 1 } },
+    { seq: 91, entityType: 'receipt', doc: { receiptId: 'r9', expenseId: 'e3', status: 'READY', sha256: 'a'.repeat(64), revision: 1 } },
+  ];
+  feed.items.push(...(extra as never[]));
+  try {
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Lunch' }));
+    await userEvent.upload(screen.getByLabelText('Add or replace photo'), new File(['x'], 'new.jpg', { type: 'image/jpeg' }));
+    expect(await screen.findByText('This photo is already on “Dinner”.')).toBeInTheDocument();
+  } finally { feed.items.splice(-2, 2); }
+});
+
 // Finding 10: a photo sent with an approval request is kept until the approved expense names it, then uploaded.
 async function sendForApproval() {
   clearLocalReceipts();

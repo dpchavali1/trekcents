@@ -68,4 +68,4 @@ Because the user is already looking at the bill, show the detected total as a ta
 ## Open questions
 - Does `ocrNative.ts` expose a recognizer usable outside the share flow on iOS, or does in-app capture need a new Vision call?
 - Is Tesseract.js's roughly 10 MB language data acceptable for a lazy download, or should web only offer the check on mobile?
-- Should the duplicate-receipt warning be in this scope?
+- Duplicate-receipt warning: decided in scope and built (2026-10-17). Same stored photo bytes (sha256) on another live expense, using only what the client already holds; warn only. A different photo of the same bill does not match.

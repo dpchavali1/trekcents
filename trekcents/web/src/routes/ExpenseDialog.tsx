@@ -20,6 +20,7 @@ import type { GroupSnapshot } from '../groups/store';
 import { t } from '../i18n';
 import { ReceiptError, processReceipt, receiptProblemMessage, type Processed } from '../receipts/process';
 import { readReceiptLines } from '../receipts/ocr';
+import { findDuplicateReceipt } from '../../../src/domain/receiptDuplicate';
 import { findReceiptTotal } from '../../../src/domain/receiptTotal';
 import { ReceiptTotalCheck } from './ReceiptTotalCheck';
 import { holdForApproval, uploadReceipt } from '../receipts/upload';
@@ -147,6 +148,9 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
     const named = form.splitIds ?? sharing.map((p) => p.participantId);
     patch({ shareMode: c as ShareMode, shareTexts: c === 'WEIGHTED' ? Object.fromEntries(named.map((id) => [id, '1'])) : {}, itemDraft: null });
   };
+
+  // Same photo bytes already on another live expense in this group (this browser's snapshot only).
+  const dupOf = (sha256: string) => findDuplicateReceipt(sha256, snap.receipts, snap.expenses, expense?.expenseId);
 
   async function pick(file: File | undefined) {
     if (!file || busyRef.current) return;
@@ -320,6 +324,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
         </label>
         <fieldset className="stack">
           <legend>{t('Receipt photo')}</legend>
+          {photo && dupOf(photo.processed.sha256) && <p role="status">{t('This photo is already on “{0}”.', [dupOf(photo.processed.sha256)!.description])}</p>}
           {photo ? <p>{t('Photo ready: {0}', [photo.name])}</p> : form.receiptId && <p>{t('This expense has a photo.')}</p>}
           <label className="field">{t('Add or replace photo')}
             <input type="file" accept="image/*" capture="environment" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />

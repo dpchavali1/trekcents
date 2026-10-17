@@ -11,6 +11,7 @@ import { participationBoundary, type Expense, type Participant } from '../domain
 import { todayIn, type LocalDate } from '../domain/dates';
 import { LIMITS, nextEffectiveFrom, type AddParticipantRequest, type UpdateParticipantRequest } from '../domain/groupCommands';
 import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc, RecurringDoc } from '../domain/schema';
+import { findDuplicateReceipt } from '../domain/receiptDuplicate';
 import { summarize, type GroupSummary } from '../domain/settle';
 import { newOpStatus, transition, userStatus, type OpState, type OpStatus, type UserSyncStatus } from './outbox';
 import type { RequestResolvedDoc } from '../domain/apiContract';
@@ -587,6 +588,18 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
 
     async removeServerReceipt(groupId: string, receiptId: string) {
       await db.runAsync('DELETE FROM receipts WHERE group_id = ? AND receipt_id = ?', [groupId, receiptId]);
+    },
+
+    // Is this photo (same stored bytes) already on another live expense in the group? Uses only what this phone holds.
+    async duplicateReceipt(groupId: string, sha256: string, views: readonly ExpenseView[], exceptExpenseId?: string) {
+      const server = await db.getAllAsync<{ server_json: string }>('SELECT server_json FROM receipts WHERE group_id = ? AND server_json LIKE ?', [groupId, `%${sha256}%`]);
+      const local = await db.getAllAsync<{ receipt_id: string; sha256: string }>('SELECT receipt_id, sha256 FROM receipt_local WHERE group_id = ? AND sha256 = ?', [groupId, sha256]);
+      const hashed = [
+        ...server.map((r) => JSON.parse(r.server_json) as ReceiptDoc),
+        ...local.map((r) => ({ receiptId: r.receipt_id, sha256: r.sha256 })),
+      ];
+      if (!hashed.some((r) => r.sha256 === sha256)) return null;
+      return findDuplicateReceipt(sha256, hashed, views.filter((v) => !v.deleted).map((v) => v.expense), exceptExpenseId);
     },
 
     async listExpenses(uid: string, groupId: string): Promise<ExpenseView[]> {

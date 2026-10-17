@@ -6,7 +6,7 @@ import type { BillCheck } from './useBillTotal';
 import React, { forwardRef, useImperativeHandle, useRef } from 'react';
 import { AccessibilityInfo, Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native';
 import { Icon, type IconName } from '../../components/Icon';
-import { Chip, ChipRow, ErrorText, Field } from '../../components/ui';
+import { Chip, ChipRow, ErrorText, Field, Notice } from '../../components/ui';
 import { isEnabled } from '../../config/features';
 import { useFeatures } from '../../config/useFeatures';
 import { isShareMode, type PayerContribution, type SplitShare } from '../../domain/allocate';
@@ -86,7 +86,7 @@ export const ExpenseForm = forwardRef<
     onPickCurrency: () => void;
     onChangeSplit: () => void;
     onSeveralPayers: () => void;
-    photo?: { attached: boolean; onAdd: () => void; onRemove: () => void; bill?: BillCheck };
+    photo?: { attached: boolean; onAdd: () => void; onRemove: () => void; bill?: BillCheck; duplicate?: { description: string } | null };
     // Recurring template editor: one payer, an equal split, the group currency, no photo; the date is the first one.
     equalOnly?: boolean;
     testID?: string;
@@ -267,7 +267,10 @@ export const ExpenseForm = forwardRef<
       </View>
 
       {!photo ? null : photo.attached ? (
-        <Row label={tr("Bill photo")} value={tr("Attached")} action={tr("Remove")} onPress={photo.onRemove} testID={`${testID}-photo-remove`} />
+        <>
+          <Row label={tr("Bill photo")} value={tr("Attached")} action={tr("Remove")} onPress={photo.onRemove} testID={`${testID}-photo-remove`} />
+          {photo.duplicate ? <Notice tone="warn">{tr("This photo is already on “{0}”.", [photo.duplicate.description])}</Notice> : null}
+        </>
       ) : (
         <Chip label={tr("📷 Add a bill photo")} onPress={photo.onAdd} testID={`${testID}-photo`} />
       )}

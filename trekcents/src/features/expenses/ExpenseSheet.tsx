@@ -17,6 +17,7 @@ import type { ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
 import { CurrencySheet } from './CurrencySheet';
 import { useBillTotal } from './useBillTotal';
+import { useDuplicateReceipt } from './useDuplicateReceipt';
 import { entryFromExpense, paidCurrencyOf, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
 import { categoryLabel, ExpenseForm, payerLabelOf, splitLabelOf, type ExpenseFormHandle } from './ExpenseForm';
 import { forgetItems, recallItems, rememberItems } from './itemMemory';
@@ -58,6 +59,7 @@ export function ExpenseSheet({
   const [errors, setErrors] = useState<EntryError[]>([]);
   const [itemsMismatch, setItemsMismatch] = useState(false);
   const [newReceipt, setNewReceipt] = useState<LocalReceipt | null>(null);
+  const duplicate = useDuplicateReceipt(e.groupId, newReceipt?.sha256, e.expenseId);
   const bill = useBillTotal(newReceipt?.localUri, paidCurrencyOf(state, ctx));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -239,6 +241,7 @@ export function ExpenseSheet({
             onSeveralPayers={() => setMode('payers')}
             photo={{
               bill,
+              duplicate,
               attached: !!(newReceipt || state.receiptId),
               onAdd: () => setMode('photo'),
               onRemove: () => {
