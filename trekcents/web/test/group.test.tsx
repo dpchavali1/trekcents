@@ -154,10 +154,11 @@ describe('Group page', () => {
   beforeEach(() => setLanguage('en'));
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  function mount(count: number, uid = 'u1') {
+  function mount(count: number, uid = 'u1', role?: string) {
     const f = feedOf(count);
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/v1/auth/session') return ok({ uid, email: 'a@b.co', csrfToken: 'tok' });
+      if (role && url === '/api/v1/me/groups') return ok([{ groupId: 'g-' + uid + count, role, revoked: false, members: 2 }]);
       const m = /changes\?since=(\d+)&limit=(\d+)/.exec(url);
       if (m) return ok(await f('g-' + uid + count, Number(m[1]), Number(m[2])));
       return json(404, {});
@@ -178,6 +179,35 @@ describe('Group page', () => {
     await waitFor(() => expect(screen.getByText('1000 expenses')).toBeInTheDocument());
     fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'receipt' } });
     await waitFor(() => expect(screen.getByText('0 expenses')).toBeInTheDocument());
+  });
+
+  it('quick filter chips toggle, and the filters come back after a remount in the same session', async () => {
+    sessionStorage.clear();
+    const first = mount(3, 'u-chip');
+    const chip = await screen.findByRole('button', { name: 'With receipt' });
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(chip);
+    await waitFor(() => expect(screen.getByText('0 expenses')).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'With receipt' })).toHaveAttribute('aria-pressed', 'true');
+    first.unmount();
+    mount(3, 'u-chip');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'With receipt' })).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(screen.getByRole('button', { name: 'With receipt' }));
+    await waitFor(() => expect(screen.getByText('3 expenses')).toBeInTheDocument());
+    expect(sessionStorage.getItem('monisplit:filters:g-u-chip3')).toBeNull();
+  });
+
+  it('/ jumps to search and N opens the new-expense form, but not while typing', async () => {
+    sessionStorage.clear();
+    mount(2, 'u-keys', 'owner');
+    const search = await screen.findByLabelText('Search by name or amount');
+    fireEvent.keyDown(document.body, { key: '/' });
+    await waitFor(() => expect(document.activeElement).toBe(search));
+    fireEvent.keyDown(search, { key: 'n' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    (search as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: 'n' });
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
   it('an unlinked account sees no balance on the page', async () => {

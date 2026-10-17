@@ -37,6 +37,7 @@ import { useDocumentTitle } from '../components/useDocumentTitle';
 import { OfflineReason, offlineProps } from '../components/OfflineHint';
 import { HelpLink } from '../components/HelpLink';
 import { Icon } from '../components/Icon';
+import { useShortcuts } from '../components/useShortcuts';
 
 export const TABS = ['overview', 'expenses', 'people', 'insights'] as const;
 /** Help answer each tab's "?" link opens. */
@@ -55,6 +56,24 @@ const MAX_BACKOFF_MS = 60_000;
 const NOTICE_MS = 7_000;
 /** Rows render in normal page flow, so a row is as tall as its content needs; long lists page in with "Show more". */
 export const PAGE_SIZE = 25;
+
+const filtersKey = (groupId: string) => `monisplit:filters:${groupId}`;
+/** Filters last used in this group during this browser session (a convenience: any storage failure means no filters). */
+function loadFilters(groupId: string): Filters {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(filtersKey(groupId)) ?? 'null') as Record<string, unknown> | null;
+    if (!raw || typeof raw !== 'object') return NO_FILTERS;
+    const out: Record<string, string> = { ...NO_FILTERS };
+    for (const k of Object.keys(NO_FILTERS)) if (typeof raw[k] === 'string') out[k] = raw[k] as string;
+    return out as unknown as Filters;
+  } catch { return NO_FILTERS; }
+}
+function saveFilters(groupId: string, f: Filters) {
+  try {
+    if (Object.values(f).some(Boolean)) sessionStorage.setItem(filtersKey(groupId), JSON.stringify(f));
+    else sessionStorage.removeItem(filtersKey(groupId));
+  } catch { /* storage unavailable */ }
+}
 
 /** One timer per page: 5 s while visible, paused while hidden, immediate on focus/online, jittered backoff on failure. */
 function usePolling(sync: () => Promise<void>, enabled: boolean) {
@@ -106,7 +125,8 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const sync = useCallback(() => store.sync(), [store]);
   usePolling(sync, snap.status !== 'REVOKED');
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [filters, setFilters] = useState<Filters>(() => loadFilters(groupId));
+  useEffect(() => saveFilters(groupId, filters), [groupId, filters]);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [toolsOpen, setToolsOpen] = useState<'filters' | 'export' | null>(null);
   const [role, setRole] = useState<Role | null>(null);
@@ -160,6 +180,10 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   useEffect(() => { if (snap.status === 'COMPLETE') setUpdatedAt(new Date()); }, [snap]);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const canWrite = role === 'owner' || role === 'editor';
+  useShortcuts({
+    '/': () => jumpTo('expenses', 'panel-expenses', 'input[type="search"]'),
+    n: () => { if (canWrite) { setNotice(null); setEditing('new'); } },
+  });
   // "Mark as paid": the suggested payment awaiting confirmation. One operation id per attempt, so a retry is not a second payment.
   const [repaying, setRepaying] = useState<{ transfer: Transfer; operationId: string; expenseId: string; at: number; date: string } | null>(null);
   const [repayBusy, setRepayBusy] = useState(false);
@@ -360,7 +384,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         </div>
         {role === 'viewer' && <p>{t('View only: you can see this group but not change it.')}</p>}
         {role === null && <span className="skeleton group-primary-action" role="status" aria-label={t('Checking your access…')} />}
-        {canWrite && <button type="button" className="btn group-primary-action" onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')} <Icon name="plus" size={16} /></button>}
+        {canWrite && <button type="button" className="btn group-primary-action" aria-keyshortcuts="N" title={t('Shortcut: N')} onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')} <Icon name="plus" size={16} /></button>}
         {/* One region under the header: save/remind results, sync state and the pending-votes banner. */}
         <div className="status-region full">
           {notice && (
@@ -498,7 +522,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
           <div className="toolbar">
             <label className="toolbar-search">
               <span className="sr-only">{t('Search by name or amount')}</span>
-              <input type="search" placeholder={t('Search by name or amount')} value={filters.text} onChange={(e) => { setFilters({ ...filters, text: e.target.value }); setLimit(PAGE_SIZE); }} />
+              <input type="search" aria-keyshortcuts="/" placeholder={t('Search by name or amount')} value={filters.text} onChange={(e) => { setFilters({ ...filters, text: e.target.value }); setLimit(PAGE_SIZE); }} />
             </label>
             <button type="button" className="btn secondary toolbar-btn" aria-expanded={toolsOpen === 'filters'} aria-controls="expense-filters" onClick={() => setToolsOpen(toolsOpen === 'filters' ? null : 'filters')}>
               <Icon name="filter" size={16} />{extraFilters > 0 ? t('Filters ({0})', [extraFilters]) : t('Filters')}
@@ -506,6 +530,12 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             <button type="button" className="btn secondary toolbar-btn" aria-expanded={toolsOpen === 'export'} aria-controls="expense-export" onClick={() => setToolsOpen(toolsOpen === 'export' ? null : 'export')}>
               <Icon name="share" size={16} />{t('Share and export')}
             </button>
+          </div>
+          <div className="help-chips quick-filters" role="group" aria-label={t('Quick filters')}>
+            {([['thisMonth', 'period', t('This month')], ['last7', 'period', t('Last 7 days')], ['receipt', 'flag', t('With receipt')]] as const).map(([value, key, label]) => (
+              <button key={value} type="button" className="help-chip" aria-pressed={filters[key] === value}
+                onClick={() => { setFilters({ ...filters, [key]: filters[key] === value ? '' : value }); setLimit(PAGE_SIZE); }}>{label}</button>
+            ))}
           </div>
           <div id="expense-filters" className="tool-panel" hidden={toolsOpen !== 'filters'}>
             <div className="filter-fields">

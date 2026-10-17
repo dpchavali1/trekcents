@@ -39,7 +39,7 @@ describe('Expenses tab', () => {
     expect(await screen.findByRole('heading', { name: '1 expense' })).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Search by name or amount'), 'zzz');
     expect(await screen.findByRole('heading', { name: '0 expenses' })).toBeInTheDocument();
-    cleanup(); setLanguage('hi'); mockApi();
+    cleanup(); sessionStorage.clear(); setLanguage('hi'); mockApi(); // a new session: the "zzz" search is not remembered
     mount('/groups/g1');
     expect(await screen.findByRole('heading', { name: '1 खर्च' })).toBeInTheDocument();
   });
