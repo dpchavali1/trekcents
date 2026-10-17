@@ -135,25 +135,31 @@ Source: [Google Play testing requirements for new personal accounts](https://sup
 4. Wait for the build to finish processing, then use TestFlight to try it on your own iPhone.
 5. Fill in the version page: description, keywords, support URL, privacy policy URL, screenshots (App Store Connect shows the exact sizes it needs), category, age rating questionnaire, and App Privacy answers (below).
 6. In **App Review Information** add notes for the reviewer, for example:
-   > No sign-in is needed on the phone. To see the app with data, choose "Try a sample trip locally" on Home. To try a shared group, open this invite link on the device and choose Join: https://monisplit.com/join/XXXX. Add an expense with "Add expense". To try sharing, share any text containing an amount (for example "Paid Rs 450 to Cafe Coffee") from Notes to MoniSplit. The camera and photo library are used only when attaching a bill photo.
+   > The app requires signing in with an email address. Sign in with the demo account below: enter the email, and the one-time 6-digit code is sent to that inbox (login details for the inbox: DEMO_INBOX_LOGIN). To see a group with data, open this invite link on the device and choose Join: https://monisplit.com/join/XXXX. Add an expense with "Add expense". To try sharing, share any text containing an amount (for example "Paid Rs 450 to Cafe Coffee") from Notes to MoniSplit. The camera and photo library are used only when attaching a bill photo.
+   >
+   > Demo account: DEMO_EMAIL
 
-   Create a demo group first and put a real invite link in. Invite links expire, so make one shortly before submitting and send a new one if the review is delayed.
+   Before submitting:
+   - The app has no built-in reviewer login, and sign-in codes go to the email inbox. Create a dedicated demo inbox, put its address and the way to read it in the notes (Apple's review team needs to receive the code), and check that a code arrives and works on a fresh install.
+   - Create a demo group with a few expenses and put a real invite link in. Invite links expire, so make one shortly before submitting and send a new one if the review is delayed.
+   - The old "Try a sample trip locally" button is gone; new installs are not offered a sample trip, so do not mention one.
+   - Rebuild the Android AAB and the iOS archive from the current `main`, so the reviewed binary has email sign-in and iOS text recognition.
 7. Add the build to the version and **Submit for Review**. Reviews usually take a day or two.
 
 ## Store listing copy
 
 - **Name:** MoniSplit
 - **iOS subtitle (30 characters):** Split group costs, settle up
-- **Play short description (80 characters):** Split trip and household costs, see who owes whom, and settle up fairly.
+- **Play short description (80 characters):** Stop entering expenses. Just share them. See who owes whom and settle up.
 - **iOS keywords (100 characters):** expense,split,trip,group,bill,travel,settle,friends,upi,roommates,household,receipt
 - **Category:** Finance (secondary: Travel)
 - **Long description:**
 
-> MoniSplit keeps track of shared costs for trips, shared homes and any group. Everyone adds what they paid, and MoniSplit shows who owes whom.
+> Stop entering expenses. Just share them. MoniSplit keeps track of shared costs for trips, shared homes and any group: share a bank or UPI message or screenshot and the expense fills itself in, and MoniSplit shows who owes whom.
 >
 > - Invite people with a link. They see the group name and who invited them before joining. You can also add people by name who have no account; they can claim their name later.
-> - Add an expense in seconds: amount, what it was for, who paid, and who shared it (everyone or only some people, split equally). Categories are suggested from what you type.
-> - Share a bank or UPI message, or a screenshot of one, to MoniSplit. It fills in the amount, description and date for you, on your phone. Nothing is uploaded for this.
+> - Add an expense in seconds: amount, what it was for, who paid, and who shared it (everyone or only some people, always split equally). Categories are suggested from what you type.
+> - Share a bank or UPI message, or a screenshot of one, to MoniSplit on Android or iPhone. It fills in the amount, description and date for you, with text recognition on your phone. Nothing is uploaded for this.
 > - Attach a bill photo from your camera or gallery.
 > - See each person's balance and the fewest payments that settle everyone. Record repayments when you pay each other.
 > - Charts show total spending, spending by day, by category and by person.
@@ -164,9 +170,9 @@ Source: [Google Play testing requirements for new personal accounts](https://sup
 > - English, Hindi and Telugu, light and dark themes, adjustable text size. Indian rupee amounts use lakh and crore grouping.
 > - Also on the web at monisplit.com.
 >
-> No sign-up needed on your phone. MoniSplit never moves money; it only keeps the record.
+> Sign in with your email address and a one-time code. MoniSplit never moves money; it only keeps the record.
 
-Check every line against the build you submit, since store reviewers test what the description claims.
+This copy describes the 1.0 production build, where `advancedSplits`, `multiplePayers`, `receiptItemization`, `recurringExpenses`, `settlementRequests` and `splitwiseImport` are all off (decision F5: held, not in 1.0). Do not add unequal splits, several payers, itemized receipts, recurring expenses, settlement requests or Splitwise import to the listing, screenshots or review notes until a build turns them on. Check every line against the build you submit, since store reviewers test what the description claims.
 
 ## Privacy policy
 
@@ -211,11 +217,11 @@ These answers describe the phone apps. They follow `PRIVACY_POLICY.md`, so re-ch
 
 ## Known limits (worth knowing before launch)
 
-- Costs are split equally among the people chosen for each expense. There are no shares, percentages or exact amounts.
+- Costs are split equally among the people chosen for each expense, with one payer. There are no shares, percentages or exact amounts. These and the other 1.0-held features (several payers, itemized receipts, recurring expenses, settlement requests, Splitwise import) are off in production.
 - There is no in-app way to delete a whole group for everyone. Owners can ask by email, and you delete the group data from D1/R2 by hand.
 - Push notifications are Android only.
-- Text recognition in shared screenshots works on Android only. On iPhone, shared text and links work, but amounts are not read from shared images.
-- A phone account is anonymous until it is linked to a web sign-in. If the phone is lost before linking, its groups can only be recovered by being invited again.
+- Text recognition in shared screenshots runs on the phone on both platforms (Apple Vision on iPhone, ML Kit on Android).
+- The mobile app requires email sign-in. Accounts from older versions that had no email are asked to add one and keep their groups. Until an old account has an email, it can only be recovered with a single-use code from a phone that is still signed in; if that phone is lost first, its groups can only be recovered by being invited again.
 - Changes that have not uploaded yet are lost if the app is reset or recovered onto another account.
 - Hindi and Telugu translations are awaiting review by a native speaker.
 - Open items in `BUILD_STATUS.md`: the Google sign-in start cap (600 per hour overall) can be exhausted and block everyone's sign-ins, there are no per-account limits on changes, and the `NativeDatabase.prepareAsync` error after an APK upgrade is still unexplained.
