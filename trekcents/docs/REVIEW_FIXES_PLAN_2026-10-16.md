@@ -91,9 +91,11 @@ Verified: `src/data/native.ts:10` opens with plain `openDatabaseAsync(name)`; `P
 
 TalkBack, VoiceOver, maximum OS font size, keyboard-only web, zoom, Hindi/Telugu at large text; native-speaker review of first-draft Telugu/Hindi strings. Track in `DEVICE_QA_CHECKLIST.md`.
 
-### F10 — Settings copy from the device-account era · todo
+### F10 — Settings copy from the device-account era · done (app; ships with the next app build)
 
 Recovery/reset strings still describe the old anonymous-device model. Audit Settings copy (en/hi/te) against sign-in-first.
+
+Audit result: only the Reset strings were stale. They said sign-out was "for good" and cloud trips were lost; with email sign-in, signing in again restores them. Reworded the three Reset strings (en/hi/te). The recovery-code flow, "Account and recovery" and the email prompts still match the current model.
 
 ### F11 — Firebase API key restrictions · owner
 

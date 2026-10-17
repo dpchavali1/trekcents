@@ -370,7 +370,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         {app.cloudConfigured ? <Button title={tr("Try uploading now")} tone="secondary" onPress={() => app.sync()} testID="settings-sync" /> : <Body muted>{tr("This build saves trips on this phone only.")}</Body>}
         <Body muted>{tr("Trips on this phone can be exported from each trip's share menu. Removing trip data clears every trip from this phone, but this phone stays signed in, so trips you belong to in the cloud can download again.")}</Body>
         <Button title={tr("Remove downloaded trip data")} tone="danger" onPress={() => setConfirmWipe('data')} testID="wipe-data" />
-        <Body muted>{tr("Resetting also signs this phone out of MoniSplit for good. Cloud trips can't be reached again from this phone unless someone invites you back.")}</Body>
+        <Body muted>{tr("Resetting signs this phone out of MoniSplit. Sign in with email afterwards to get your cloud trips back. Without email sign-in they can't be reached again from this phone unless someone invites you back.")}</Body>
         <Button title={tr("Reset MoniSplit on this phone")} tone="danger" onPress={() => setConfirmWipe('reset')} testID="reset-app" />
         </> : null}
         {section === 'help' ? <>
@@ -420,8 +420,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         title={confirmWipe === 'reset' ? tr("Reset MoniSplit on this phone?") : tr("Remove trip data from this phone?")}
         message={confirmWipe === 'reset'
           ? (pending.value
-            ? tr("This deletes every trip and {0} not yet uploaded, and signs this phone out for good. You will lose access to your cloud trips from this phone. It can't be undone.", [plural(pending.value, 'change')])
-            : tr("This deletes every trip stored on this phone and signs it out for good. You will lose access to your cloud trips from this phone. It can't be undone."))
+            ? tr("This deletes every trip and {0} not yet uploaded, and signs this phone out. Your cloud trips come back only if you sign in again with email. It can't be undone.", [plural(pending.value, 'change')])
+            : tr("This deletes every trip stored on this phone and signs it out. Your cloud trips come back only if you sign in again with email. It can't be undone."))
           : (pending.value
             ? tr("This removes every trip and {0} not yet uploaded from this phone. Cloud trips can download again. It can't be undone.", [plural(pending.value, 'change')])
             : tr("This removes every trip stored on this phone. Cloud trips are not deleted and can download again."))}
