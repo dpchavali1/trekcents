@@ -55,9 +55,9 @@ fi
 
 # --- install + checks ------------------------------------------------------
 step "Install dependencies"
-npm ci --silent
-npm ci --silent --prefix worker
-npm ci --silent --prefix web
+npm ci --no-audit --no-fund
+npm ci --no-audit --no-fund --prefix worker
+npm ci --no-audit --no-fund --prefix web
 
 if [ "$SKIP_CHECKS" -ne 1 ]; then
   step "Typecheck + tests"
