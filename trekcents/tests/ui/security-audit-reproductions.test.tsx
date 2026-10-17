@@ -65,7 +65,7 @@ test('sheet form state survives a transient shield/unshield cycle and is hidden 
   const h = await makeApp();
   await render(<h.wrapper><AppLockGate><Sheet visible title="Private expense" onClose={() => undefined}><Form /></Sheet></AppLockGate></h.wrapper>);
   await waitFor(() => expect(screen.queryByTestId('lock-screen')).toBeNull());
-  fireEvent.changeText(screen.getByTestId('amt'), '42.50');
+  await fireEvent.changeText(screen.getByTestId('amt'), '42.50');
   await act(async () => { handler?.('inactive'); });
   expect(screen.getByTestId('lock-screen')).toBeTruthy();
   expect(screen.getByTestId('sheet-shield', { includeHiddenElements: true })).toBeTruthy();

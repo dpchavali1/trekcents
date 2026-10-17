@@ -47,7 +47,7 @@ test('default currency initializes a new group without changing existing group d
   await user.press(screen.getByTestId('default-currency'));
   await user.press(screen.getByRole('button', { name: 'USD, US Dollar' }));
   await waitFor(() => expect(screen.getByText('Default currency for new groups: USD')).toBeOnTheScreen());
-  settings.unmount();
+  await settings.unmount();
   await render(<CreateGroupSheet visible onClose={jest.fn()} onCreated={jest.fn()} />, { wrapper: h.wrapper });
   await waitFor(() => expect(screen.getByTestId('currency-USD')).toBeSelected());
   expect((await h.app.groups.groupDetail('u1', 'g1'))?.group.groupCurrencyCode).toBe('INR');
