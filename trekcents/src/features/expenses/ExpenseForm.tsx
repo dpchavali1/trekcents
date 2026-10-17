@@ -1,4 +1,6 @@
 import { tr } from '../../i18n/index';
+import { BillTotalNote } from './BillTotalNote';
+import type { BillCheck } from './useBillTotal';
 // Fields shared by the "Add an expense" card and the edit sheet (spec 2.4).
 // State and validation live in ./entryForm; this only renders them.
 import React, { forwardRef, useImperativeHandle, useRef } from 'react';
@@ -84,7 +86,7 @@ export const ExpenseForm = forwardRef<
     onPickCurrency: () => void;
     onChangeSplit: () => void;
     onSeveralPayers: () => void;
-    photo?: { attached: boolean; onAdd: () => void; onRemove: () => void };
+    photo?: { attached: boolean; onAdd: () => void; onRemove: () => void; bill?: BillCheck };
     // Recurring template editor: one payer, an equal split, the group currency, no photo; the date is the first one.
     equalOnly?: boolean;
     testID?: string;
@@ -143,6 +145,7 @@ export const ExpenseForm = forwardRef<
         testID={`${testID}-amount`}
         style={{ fontSize: fontSize.heading, fontWeight: '700' }}
       />
+      {photo?.bill ? <BillTotalNote check={photo.bill} amountText={state.amountText} currency={paid} canUse={!state.itemDraft} onUse={(amountText) => onChange({ amountText })} /> : null}
       {paid === ctx.currencyCode ? equalOnly ? null : (
         <Pressable
           accessibilityRole="button"

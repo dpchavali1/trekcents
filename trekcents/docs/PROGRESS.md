@@ -299,5 +299,6 @@ Design: `docs/RECEIPT_CHECK_DESIGN.md`. Build order steps 1-4 done locally, not 
 - Step 2 web zoom viewer: `web/src/receipts/ZoomableImage.tsx`, shared maths in `src/domain/zoom.ts`.
 - Step 3 web total check: `web/src/receipts/ocr.ts` (Tesseract.js, lazy, self-hosted under `/ocr` by `web/scripts/copy-ocr.mjs`, git-ignored, run by predev/prebuild/e2e), banner `web/src/routes/ReceiptTotalCheck.tsx`. CSP `script-src` now has `'wasm-unsafe-eval'` (owner approved). Real engine not yet run in a browser.
 - Step 4 mobile `src/features/expenses/PhotoZoomModal.tsx` (PanResponder, no new dependency). Gestures not yet run on a device.
-- Owed: step 5 (mobile banner via the existing recognizer; check `ocrNative.ts` covers in-app photos on iOS), step 6 (`TEST_GUIDE.md`), device/browser checks above.
+- Step 5 mobile banner: `useBillTotal` + `BillTotalNote`, wired into `ExpenseForm` (new expense and edit). Reuses `nativeTextRecognizer` on the app-owned photo copy (iOS uses the `MoniSplitShare` module, so an iOS build without it simply shows no banner). Itemized amounts: not compared on mobile yet (Use hidden when an item draft exists). Not run on a device.
+- Owed: step 6 (`TEST_GUIDE.md`), device/browser checks above.
 - Web tests: `expo/tsconfig.base` is not exported by expo 58, so vitest cannot load the root tsconfig. Workaround used: temporarily point `extends` at `./node_modules/expo/tsconfig.base.json`. Not fixed permanently.

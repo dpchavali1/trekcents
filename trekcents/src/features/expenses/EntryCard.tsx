@@ -18,7 +18,8 @@ import { useAppData } from '../app/AppData';
 import { CurrencySheet } from './CurrencySheet';
 import { rememberItems } from './itemMemory';
 import { phoneItemStore } from './itemStore';
-import { emptyEntry, fieldsTouchedBy, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
+import { useBillTotal } from './useBillTotal';
+import { emptyEntry, fieldsTouchedBy, paidCurrencyOf, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
 import { ExpenseForm, type ExpenseFormHandle } from './ExpenseForm';
 import { SplitSheet } from './SplitSheet';
 import { PayerSheet } from './PayerSheet';
@@ -79,6 +80,7 @@ export function EntryCard({
   // One id pair per draft: a double tap or retry can't mint a second expense (AT-033).
   const draft = useRef(expenseId ? { ...newExpenseDraftIds(app.deps), expenseId } : newExpenseDraftIds(app.deps));
   const form = useRef<ExpenseFormHandle>(null);
+  const bill = useBillTotal(receipt?.localUri, paidCurrencyOf(state, ctx));
   const [clean, setClean] = useState<EntryState>(initial);
   const dirty = !!receipt || JSON.stringify(state) !== JSON.stringify(clean);
   const close = () => {
@@ -186,7 +188,7 @@ export function EntryCard({
         onPickCurrency={() => setSheet('currency')}
         onChangeSplit={() => setSheet('split')}
         onSeveralPayers={() => setSheet('payers')}
-        photo={{ attached: !!receipt, onAdd: () => setSheet('photo'), onRemove: () => {
+        photo={{ bill, attached: !!receipt, onAdd: () => setSheet('photo'), onRemove: () => {
           if (receipt) onReceiptDiscarded?.(receipt);
           setReceipt(null);
         } }}

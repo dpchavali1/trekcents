@@ -16,7 +16,8 @@ import { conversionText, formatMoney } from '../../i18n/money';
 import type { ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
 import { CurrencySheet } from './CurrencySheet';
-import { entryFromExpense, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
+import { useBillTotal } from './useBillTotal';
+import { entryFromExpense, paidCurrencyOf, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
 import { categoryLabel, ExpenseForm, payerLabelOf, splitLabelOf, type ExpenseFormHandle } from './ExpenseForm';
 import { forgetItems, recallItems, rememberItems } from './itemMemory';
 import { phoneItemStore } from './itemStore';
@@ -57,6 +58,7 @@ export function ExpenseSheet({
   const [errors, setErrors] = useState<EntryError[]>([]);
   const [itemsMismatch, setItemsMismatch] = useState(false);
   const [newReceipt, setNewReceipt] = useState<LocalReceipt | null>(null);
+  const bill = useBillTotal(newReceipt?.localUri, paidCurrencyOf(state, ctx));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [attentionOp, setAttentionOp] = useState<OutboxRow | null>(null);
@@ -236,6 +238,7 @@ export function ExpenseSheet({
             onChangeSplit={() => setMode('split')}
             onSeveralPayers={() => setMode('payers')}
             photo={{
+              bill,
               attached: !!(newReceipt || state.receiptId),
               onAdd: () => setMode('photo'),
               onRemove: () => {
