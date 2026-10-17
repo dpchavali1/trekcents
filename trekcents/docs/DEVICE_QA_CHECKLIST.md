@@ -30,6 +30,21 @@ Setup: one iPhone and one Android phone (A, B), plus the web app in a browser (W
 - [ ] Voice Control (iOS): "tap A plus" style commands activate the text-size buttons.
 - [ ] Hindi and Telugu: spot-check new approval/review strings with a native speaker.
 
+### 4a. UX 9+ Gate P1 pass (docs/UX_9PLUS_PHASE0_AUDIT.md, slice 1h)
+Devices: one low-end Android (smallest screen you have, 360x640 if possible) and one iPhone. Run each row at default text, then at max OS text. Screenshot only failures. Fixes go in as small patches.
+- [ ] Home, empty: "Create your first group" button is inside the empty card and reachable without clipping at max text.
+- [ ] Home, with a group: first-group coach line wraps, close button (44pt target) works, and it never pushes New group / Join below the fold on 360x640.
+- [ ] Group, empty: first-expense coach sits below any notice and above the summary; "Add the first expense" still visible; bottom "Add expense" bar not covered.
+- [ ] Group: balance hero is above the Invite / People / Requests / Activity strip; still readable at max text.
+- [ ] Add one manual expense, close the card: the screenshot-tip coach appears once, dismiss it, reopen the group: gone. Same for the other two coaches after a force-quit.
+- [ ] A coach never shows with a save notice, a recurring-due notice, the "which one is you" prompt, or an incoming request on screen.
+- [ ] Settings, Data and sync: "Copy support diagnostics" copies; paste shows no names, amounts or emails.
+- [ ] TalkBack / VoiceOver: each coach is announced once as a live region, "Dismiss tip" is reachable; balance hero reads as one label.
+- [ ] Hindi and Telugu: coach lines, empty-state CTA and diagnostics row do not truncate or overlap. Native-speaker read of the four coach strings ("Tap your group...", "Add what you paid for...", "Tip: share a payment screenshot...", "Dismiss tip").
+- [ ] Landscape: Home and group screens scroll; bottom Add expense bar and the entry sheet stay usable.
+- [ ] Android predictive back: closes sheets first, then leaves the group; never exits the app from a sheet.
+- [ ] Share a payment screenshot from another app: still reaches the one-tap card in 2 taps or fewer (also covered by `scripts/maestro-smoke.sh`).
+
 ## 5. Push notifications
 - [ ] Join push: owner gets notified when someone joins.
 - [ ] Expense edit/delete/restore push goes to the author and linked payer, not the actor.
