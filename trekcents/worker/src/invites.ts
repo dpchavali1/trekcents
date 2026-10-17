@@ -8,19 +8,19 @@ import { WRITE, accessGuard, requireAccess } from './access';
 import { RATES, auditStmt, consumeRate, guardedBump, parse, withRetry } from './command';
 import { randomToken, sha256Hex } from './crypto';
 import type { AccessRow, ParticipantRow } from './docs';
-import { assertFree } from './groups';
+import { assertFree, linkOnJoinStmts } from './groups';
 import type { Env } from './env';
 import { memberTokens, sendPush } from './push';
 import { commandError } from './errors';
 import { requireSignInMethod } from './webauth/enroll';
 
 type Defer = (p: Promise<unknown>) => void;
-// `pendingParticipantId` is present only when a bound invite filed the joiner's claim on that person.
-export interface JoinResult { groupId: string; role: Role; alreadyMember: boolean; pendingParticipantId?: string }
+// `linkedParticipantId` is present only when a bound invite linked the joiner to that person.
+export interface JoinResult { groupId: string; role: Role; alreadyMember: boolean; linkedParticipantId?: string }
 
 const invalid = () => commandError('not-found', 'INVITE_INVALID', 'Invite is not valid.');
-// Invites for one person (identity isolation design: pinned invites last 7 days).
-const BOUND_TTL_HOURS = 7 * 24;
+// Invites for one person link on join without approval, so the window that bounds forwarding is short (per-person invites design).
+const BOUND_TTL_HOURS = 72;
 
 interface InviteRow {
   invite_id: string; group_id: string; role: 'editor' | 'viewer'; created_by: string; created_at: number;
@@ -47,7 +47,7 @@ export async function createInvite(env: Env, uid: string, data: unknown, now: nu
       assertFree(bound, ''); // nobody is exempt: a held person can't be offered
     }
     if (bound && req.ttlHours > BOUND_TTL_HOURS) {
-      throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'An invite for a specific person lasts at most 7 days.');
+      throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'An invite for a specific person lasts at most 72 hours.');
     }
     const maxUses = bound ? 1 : req.maxUses;
     // 128 bits from a CSPRNG; only its hash is stored.
@@ -197,9 +197,8 @@ export async function redeemInvite(env: Env, uid: string, data: unknown, now: nu
     if (prev && !(issuer.role === 'owner' && inv.created_at > (prev.revoked_at ?? 0))) {
       throw commandError('permission-denied', 'ACCESS_REVOKED', 'Access was removed.');
     }
-    // Holding a bound invite is no proof of being its person (it may have been forwarded), so redeeming one only files
-    // the joiner's claim in the same batch; the single use pins it to this account, and an owner approves that account
-    // before anything is linked (identity isolation item 4). A person already taken fails the join without using it up.
+    // A bound invite links the joiner to its person in the same batch, with no owner approval (per-person invites design).
+    // The single use pins it to this account, and a person already taken fails the join without using the invite up.
     const bound = inv.participant_id == null ? null
       : await db.prepare('SELECT * FROM participants WHERE group_id = ? AND participant_id = ? AND is_active = 1').bind(groupId, inv.participant_id).first<ParticipantRow>();
     if (inv.participant_id != null) {
@@ -217,11 +216,10 @@ export async function redeemInvite(env: Env, uid: string, data: unknown, now: nu
         .bind(inv.uses, inv.uses + 1, inv.invite_id),
       auditStmt(db, { groupId, type: 'ACCESS_GRANTED', actorUid: uid, at: now, subjectId: uid, after: { role: inv.role, inviteId: inv.invite_id } }),
       ...(bound ? [
-        db.prepare('UPDATE access SET pending_participant_id = ?, pending_proposed_by = NULL WHERE group_id = ? AND uid = ?').bind(bound.participant_id, groupId, uid),
-        auditStmt(db, { groupId, type: 'CLAIM_REQUESTED', actorUid: uid, at: now, subjectId: uid, after: { participantId: bound.participant_id, inviteId: inv.invite_id } }),
+        ...await linkOnJoinStmts(db, groupId, uid, bound, prev ? prev.revision + 1 : 1, inv.invite_id, now),
       ] : []),
     ]);
-    return { groupId, role: inv.role, alreadyMember: false, ...(bound && { pendingParticipantId: bound.participant_id }) };
+    return { groupId, role: inv.role, alreadyMember: false, ...(bound && { linkedParticipantId: bound.participant_id }) };
   });
   await pushJoin(res, env, uid, now, defer);
   return res;

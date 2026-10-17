@@ -10,7 +10,7 @@ Date: 2026-10-15. Revision 4: revision 3 (enforceable invariants, failure states
 | 1 | Block claims on occupied or previously bound participants | `worker/src/groups.ts` (`assertFree`) | Member leaves; another member claims their participant |
 | 2 | Owner approval required for every generic claim; no viewer self-claims; owner self-binding only for unused placeholders | `worker/src/groups.ts`, `worker/migrations/` (claim approval default) | Generic invite recipient selects someone else’s placeholder |
 | 3 | Owner assignment becomes a proposal the recipient accepts | `worker/src/groups.ts` | Owner targets the wrong account |
-| 4 | Participant-bound invites pinned to a recipient; POST-only acceptance | `worker/src/invites.ts` | Participant-bound invite opened by a different account; email scanner fetch |
+| 4 | Participant-bound invites pinned to a recipient; POST-only acceptance. **Exception (PER_PERSON_INVITES_DESIGN.md):** redeeming a person-bound invite now links the joiner at once with no owner approval; the guard is single use, a 24h default / 72h max lifetime, and owner revoke/unlink | `worker/src/invites.ts` | Participant-bound invite opened by a different account; email scanner fetch |
 | 5 | Remove owner stand-in consent; return `UNLINKED_CONSENT_REQUIRED` | `worker/src/approvals.ts` | Approval for an unlinked participant |
 | 6 | Stop automatic owner promotion; require handover or ownerless confirmation | `worker/src/membership.ts` | Sole owner deletes account |
 | 7 | Server refuses recovery/link that would merge an identity with any memberships or history | `worker/src/webauth/{recovery,link,merge}.ts` | Recovery on a phone holding another person’s identity |

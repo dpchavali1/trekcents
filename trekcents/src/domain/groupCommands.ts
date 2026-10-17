@@ -20,6 +20,8 @@ export const INVITE_LIMITS = {
   editor: { maxUses: 10, maxTtlHours: 7 * 24 },
   defaultUses: 10,
   defaultTtlHours: 7 * 24,
+  /** An invite for one person links on join with no approval, so it is short-lived (max 72 hours, enforced by the Worker). */
+  boundDefaultTtlHours: 24,
 } as const;
 
 export class ValidationError extends Error {
@@ -281,7 +283,8 @@ export function parseCreateInvite(v: unknown): CreateInviteRequest {
     // Spec 3.4: editor unless the issuer picks viewer. Never owner.
     role: r.role === undefined ? 'editor' : oneOf(r, 'role', ['editor', 'viewer'] as const),
     maxUses: r.maxUses === undefined ? INVITE_LIMITS.defaultUses : int(r, 'maxUses', 1, o.maxUses),
-    ttlHours: r.ttlHours === undefined ? INVITE_LIMITS.defaultTtlHours : int(r, 'ttlHours', 1, o.maxTtlHours),
+    ttlHours: r.ttlHours === undefined ? (r.participantId !== undefined ? INVITE_LIMITS.boundDefaultTtlHours : INVITE_LIMITS.defaultTtlHours)
+      : int(r, 'ttlHours', 1, o.maxTtlHours),
   };
 }
 

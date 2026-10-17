@@ -543,6 +543,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
       <PeopleSheet
         visible={sheet === 'people' && !shareEarlier}
         groupId={groupId}
+        groupName={g.name}
         people={d.people}
         accountingStartDate={g.accountingStartDate}
         today={today}

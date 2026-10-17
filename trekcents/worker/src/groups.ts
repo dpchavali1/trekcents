@@ -300,6 +300,21 @@ async function applyLink(db: D1Database, op: Op, requestHash: string, me: Access
   return result;
 }
 
+// The statements that link a just-granted access row (at `revision`) to `target` when a person-bound invite is redeemed:
+// the same effect as an owner approving a claim (claimed_by_uid, change feed, audit), but in the redeem's own batch.
+export async function linkOnJoinStmts(db: D1Database, groupId: string, uid: string, target: ParticipantRow, revision: number, inviteId: string, now: number) {
+  const group = await loadGroup(db, groupId);
+  return [
+    guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', revision, revision + 1, [groupId, uid],
+      'linked_participant_id = ?, pending_participant_id = NULL, pending_proposed_by = NULL, updated_at = ?, updated_by = ?', [target.participant_id, now, uid]),
+    guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', target.revision, target.revision + 1,
+      [groupId, target.participant_id], 'claimed_by_uid = ?, updated_at = ?, updated_by = ?', [uid, now, uid]),
+    ...changeStmts(db, groupId, group.next_seq, [{ entityType: 'participant', entityId: target.participant_id, revision: target.revision + 1 }]),
+    auditStmt(db, { groupId, type: 'INVITE_LINKED', actorUid: uid, at: now, subjectId: uid,
+      before: { participantId: null }, after: { participantId: target.participant_id, inviteId } }, group.next_seq),
+  ];
+}
+
 // "This is me": links the caller's account to one person so history and the cards can name who changed what, never
 // someone else. A non-owner's pick only becomes a pending request until an owner approves it, whatever the group's old
 // claim-approval setting; viewers can't claim at all. The owner links at once, but only to a person with no history.

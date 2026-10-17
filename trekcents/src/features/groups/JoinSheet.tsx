@@ -142,6 +142,7 @@ export function JoinSheet({
       >
         <Body>{tr("People in the group: {0}", [info.peopleCount])}</Body>
         {info.invitedBy ? <Body>{tr("Invited by {0}.", [info.invitedBy])}</Body> : null}
+        {info.participantName && !info.alreadyMember ? <Body testID="join-as">{tr("You are joining as {0}.", [info.participantName])}</Body> : null}
         {info.alreadyMember ? (
           <Body muted>{tr("You’re already in this group.")}</Body>
         ) : (

@@ -106,16 +106,15 @@ describe('v2SetLink (owner proposes / unlinks)', () => {
 });
 
 describe('bound invites', () => {
-  it('files the joiner\'s claim on the person atomically, forces one use, and previews the name; the owner\'s approval links', async () => {
+  it('links the joiner to the person atomically, forces one use, and previews the name; no approval needed', async () => {
     const { alice, g } = await trip();
     const inv = await invite(alice, g, { participantId: 'pB', maxUses: 5 });
     expect((await row('SELECT max_uses m FROM invites WHERE invite_id = ?', inv.inviteId)).m).toBe(1);
     const bob = await user();
     expect((await call(bob, 'v2PreviewInvite', { token: inv.token })).data.participantName).toBe('Bala');
     const r = await call(bob, 'v2RedeemInvite', { token: inv.token });
-    expect(r.data).toEqual({ groupId: g, role: 'editor', alreadyMember: false, pendingParticipantId: 'pB' });
-    expect(await linked(g, bob)).toEqual({ l: null, p: 'pB' });
-    expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: bob.uid, approve: true })).status).toBe(200);
+    expect(r.data).toEqual({ groupId: g, role: 'editor', alreadyMember: false, linkedParticipantId: 'pB' });
+    expect(await linked(g, bob)).toEqual({ l: 'pB', p: null });
     expect(await claimedBy(g, 'pB')).toBe(bob.uid);
     // The change feed carries the new claim.
     const feed = await SELF.fetch(`https://api.test/v1/groups/${g}/changes?since=0`, { headers: { Authorization: `Bearer ${alice.token}`, 'CF-Connecting-IP': alice.ip } });

@@ -244,38 +244,36 @@ describe('4. participant-bound invites are pinned to one recipient and accepted 
   const pending = async (g: string, u: User) =>
     (await one('SELECT linked_participant_id l, pending_participant_id p, pending_proposed_by b FROM access WHERE group_id = ? AND uid = ?', g, u.uid));
 
-  it('a bound invite opened by a different account binds no one: that account waits for the owner, and nobody else can use it', async () => {
+  it('a bound invite links whoever opens it first, at once; nobody else can use it and the owner is told', async () => {
     const { alice, g } = await trip();
     const inv = await bound(alice, g);
     const mallory = await user(); // the link was forwarded
-    expect((await call(mallory, 'v2RedeemInvite', { token: inv.token })).data).toEqual({ groupId: g, role: 'editor', alreadyMember: false, pendingParticipantId: 'pC' });
-    expect(await claimedBy(g, 'pC')).toBeNull();
-    expect(await pending(g, mallory)).toEqual({ l: null, p: 'pC', b: null });
+    expect((await call(mallory, 'v2RedeemInvite', { token: inv.token })).data).toEqual({ groupId: g, role: 'editor', alreadyMember: false, linkedParticipantId: 'pC' });
+    expect(await claimedBy(g, 'pC')).toBe(mallory.uid);
+    expect(await pending(g, mallory)).toEqual({ l: 'pC', p: null, b: null });
+    expect((await one("SELECT COUNT(*) n FROM audit WHERE group_id = ? AND type = 'INVITE_LINKED'", g)).n).toBe(1);
     // Pinned to Mallory now: the real Chitra can't use it either.
     expect((await call(await user(), 'v2RedeemInvite', { token: inv.token })).code).toBe('INVITE_INVALID');
-    // The owner sees which account asked and rejects it; the person stays unbound.
-    expect((await call(alice, 'v2ListMembers', { groupId: g })).data.members).toContainEqual(expect.objectContaining({ uid: mallory.uid, pendingParticipantId: 'pC', pendingProposedBy: null }));
-    expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: mallory.uid, approve: false })).status).toBe(200);
+    // The owner sees who joined as whom, and can still fix it (the person has no balance).
+    expect((await call(alice, 'v2ListMembers', { groupId: g })).data.members).toContainEqual(expect.objectContaining({ uid: mallory.uid, linkedParticipantId: 'pC' }));
+    expect((await call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: mallory.uid, participantId: null })).status).toBe(200);
     expect(await claimedBy(g, 'pC')).toBeNull();
-    expect(await pending(g, mallory)).toEqual({ l: null, p: null, b: null });
   });
 
-  it('the owner approving that specific account binds it', async () => {
+  it('records who joined as whom in the audit trail', async () => {
     const { alice, g } = await trip();
     const chitra = await user();
     await call(chitra, 'v2RedeemInvite', { token: (await bound(alice, g)).token });
-    expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: chitra.uid, approve: true })).status).toBe(200);
     expect(await claimedBy(g, 'pC')).toBe(chitra.uid);
-    const audits = (await env.DB.prepare("SELECT type, actor_uid a FROM audit WHERE group_id = ? AND subject_id = ? AND type IN ('ACCESS_GRANTED', 'CLAIM_REQUESTED', 'CLAIM_APPROVED') ORDER BY rowid").bind(g, chitra.uid).all<any>()).results;
-    expect(audits).toEqual([{ type: 'ACCESS_GRANTED', a: chitra.uid }, { type: 'CLAIM_REQUESTED', a: chitra.uid }, { type: 'CLAIM_APPROVED', a: alice.uid }]);
+    const audits = (await env.DB.prepare("SELECT type, actor_uid a FROM audit WHERE group_id = ? AND subject_id = ? AND type IN ('ACCESS_GRANTED', 'INVITE_LINKED', 'CLAIM_REQUESTED') ORDER BY rowid").bind(g, chitra.uid).all<any>()).results;
+    expect(audits).toEqual([{ type: 'ACCESS_GRANTED', a: chitra.uid }, { type: 'INVITE_LINKED', a: chitra.uid }]);
   });
 
-  it('a viewer invited for a person also waits, and the owner can approve them', async () => {
+  it('a viewer invited for a person is linked too', async () => {
     const { alice, g } = await trip();
     const vic = await user();
     await call(vic, 'v2RedeemInvite', { token: (await bound(alice, g, { role: 'viewer' })).token });
-    expect(await pending(g, vic)).toEqual({ l: null, p: 'pC', b: null });
-    expect((await call(alice, 'v2ResolveClaim', { operationId: op(), groupId: g, targetUid: vic.uid, approve: true })).status).toBe(200);
+    expect(await pending(g, vic)).toEqual({ l: 'pC', p: null, b: null });
     expect(await claimedBy(g, 'pC')).toBe(vic.uid);
   });
 
@@ -293,11 +291,12 @@ describe('4. participant-bound invites are pinned to one recipient and accepted 
     expect((await one('SELECT COUNT(*) c FROM access WHERE group_id = ?', g)).c).toBe(2);
   });
 
-  it('lasts at most 7 days', async () => {
+  it('lasts 24 hours by default and at most 72', async () => {
     const { alice, g } = await trip();
-    expect((await call(alice, 'v2CreateInvite', { groupId: g, participantId: 'pC', ttlHours: 7 * 24 + 1 })).code).toBe('INVALID_ARGUMENT');
+    expect((await call(alice, 'v2CreateInvite', { groupId: g, participantId: 'pC', ttlHours: 73 })).code).toBe('INVALID_ARGUMENT');
+    expect((await call(alice, 'v2CreateInvite', { groupId: g, participantId: 'pC', ttlHours: 72 })).status).toBe(200);
     const inv = await call(alice, 'v2CreateInvite', { groupId: g, participantId: 'pC' });
-    expect(inv.data.expiresAt - Date.now()).toBeLessThanOrEqual(7 * 24 * 3600_000);
+    expect(inv.data.expiresAt - Date.now()).toBeLessThanOrEqual(24 * 3600_000);
   });
 
   it('dies when its inviter is no longer an owner', async () => {

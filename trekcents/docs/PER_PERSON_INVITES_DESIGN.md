@@ -1,6 +1,6 @@
 # Per-person invites without owner approval (design, 2026-10-17)
 
-Status: design agreed with the owner in conversation; not implemented. Implement from a fresh session.
+Status: implemented 2026-10-17 (Worker `redeemInvite` + `linkOnJoinStmts`, PeopleSheet "Invite {name}", JoinSheet "You are joining as"). Not yet deployed or device-tested. The join push stays generic ("Someone joined your group.") and the audit trail records `INVITE_LINKED`; no separate in-app feed entry was added. Optional email matching and unbound-invite changes are not built.
 
 ## Goal
 

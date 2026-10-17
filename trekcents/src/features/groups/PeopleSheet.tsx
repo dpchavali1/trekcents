@@ -3,16 +3,18 @@ import { rememberMessage, errorMessage, tr, useLanguage } from '../../i18n/index
 // the server), "Share earlier costs too" for late joiners, and each
 // person's own upload state with Try again / Discard after a refusal.
 import React, { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Share, View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Body, Button, Field, Notice } from '../../components/ui';
 import type { ParticipantView } from '../../data/repo';
+import { apiBaseUrl } from '../../data/cloud';
 import { cloudErrorMessage } from '../../data/session';
 import { hasLeftGroup } from './membershipModel';
 import { effectiveFrom } from '../../domain/allocate';
 import { compareDates, todayIn, type LocalDate } from '../../domain/dates';
 import { LIMITS } from '../../domain/groupCommands';
+import { inviteLink } from '../../domain/joinInput';
 import type { ParticipantDoc } from '../../domain/schema';
 import { useTheme } from '../../theme';
 import { useAppData } from '../app/AppData';
@@ -22,6 +24,7 @@ import { claimantName, type Claims } from './useClaims';
 export function PeopleSheet({
   visible,
   groupId,
+  groupName,
   people,
   accountingStartDate,
   today,
@@ -37,6 +40,7 @@ export function PeopleSheet({
 }: {
   visible: boolean;
   groupId: string;
+  groupName: string;
   people: readonly ParticipantView[];
   accountingStartDate: LocalDate;
   today: LocalDate;
@@ -71,6 +75,7 @@ export function PeopleSheet({
           key={v.participant.participantId}
           view={v}
           groupId={groupId}
+          groupName={groupName}
           accountingStartDate={accountingStartDate}
           today={today}
           timeZone={timeZone}
@@ -91,6 +96,7 @@ export function PeopleSheet({
 function PersonRow({
   view,
   groupId,
+  groupName,
   accountingStartDate,
   today,
   timeZone,
@@ -105,6 +111,7 @@ function PersonRow({
 }: {
   view: ParticipantView;
   groupId: string;
+  groupName: string;
   accountingStartDate: LocalDate;
   today: LocalDate;
   timeZone: string;
@@ -157,6 +164,23 @@ function PersonRow({
     if (!r.ok) return setError(cloudErrorMessage(r.code));
     claims.adopt(r.value);
     app.changed();
+  }
+
+  // One link for this person; a new one revokes the last (kept only while this sheet is open). Opening it links them
+  // at once, so the share text says who it is for.
+  const lastInvite = useRef<string | null>(null);
+  async function invitePerson() {
+    setBusy(true);
+    setError(null);
+    const r = await app.actions.createInvite(groupId, { participantId: p.participantId, ttlHours: 24 });
+    if (!r.ok) {
+      setBusy(false);
+      return setError(cloudErrorMessage(r.code));
+    }
+    if (lastInvite.current) await app.actions.revokeInvite(groupId, lastInvite.current);
+    lastInvite.current = r.value.inviteId;
+    setBusy(false);
+    Share.share({ message: tr("Hi {0}, join “{1}” on MoniSplit as yourself (works for 24 hours): {2}", [p.displayName, groupName, inviteLink(r.value.token, apiBaseUrl())]) });
   }
 
   async function resolve(targetUid: string, approve: boolean) {
@@ -249,6 +273,9 @@ function PersonRow({
       ) : null}
       {isOwner && p.claimedByUid && !isMe && !hasLeftGroup(p) ? (
         <Button title={tr("Remove from group")} tone="quiet" size="sm" onPress={() => onRemove(p.claimedByUid!, p.displayName)} testID={`person-${p.participantId}-remove`} />
+      ) : null}
+      {isOwner && !readOnly && p.isActive && !p.claimedByUid && !hasLeftGroup(p) && view.status === 'SYNCED' ? (
+        <Button title={lastInvite.current ? tr("Send {0} a new link", [p.displayName]) : tr("Invite {0}", [p.displayName])} tone="secondary" size="sm" busy={busy} onPress={invitePerson} testID={`person-${p.participantId}-invite`} />
       ) : null}
       {isOwner && !readOnly && p.isActive && !p.claimedByUid && !hasLeftGroup(p) ? (
         confirmRemove ? (

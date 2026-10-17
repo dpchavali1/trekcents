@@ -46,3 +46,8 @@ Setup: one iPhone and one Android phone (A, B), plus the web app in a browser (W
 - Staging Google OAuth client not set up (staging shows "Google sign-in is not set up").
 - Expo SDK 58 upgrade pending (clears last bundled advisory, decode-uri-component via expo-router).
 - An expense dated on or before a leaver's boundary, added later, still includes them (documented limitation of finding 1 fix).
+
+## Per-person invites (docs/PER_PERSON_INVITES_DESIGN.md)
+- Owner: People sheet, tap "Invite {name}" on an unclaimed person; the share sheet opens with a link. Tap again ("Send {name} a new link"): the old link no longer works.
+- Second phone: open the link, see "You are joining as {name}", tap Join; it is linked at once with no approval, and the owner gets a generic "Someone joined your group." push.
+- A third phone opening the used link gets "invalid"; an owner can unlink a mistaken join while the person's balance is zero.

@@ -20,6 +20,7 @@ import type { DataDeps } from './sql';
 export const GROUP_CALLABLES = {
   create: 'v2CreateGroup',
   invite: 'v2CreateInvite',
+  revokeInvite: 'v2RevokeInvite',
   preview: 'v2PreviewInvite',
   redeem: 'v2RedeemInvite',
   redeemLegacy: 'v2RedeemLegacyCode',
@@ -38,6 +39,8 @@ export interface InvitePreview {
   role: Role;
   expiresAt: number;
   alreadyMember: boolean;
+  /** Set when the link is for one person: joining links you to them. */
+  participantName?: string;
 }
 
 // A member's link and anything pending (v2ListMembers): their own claim waiting for an owner, or (pendingProposedBy set)
@@ -186,13 +189,24 @@ export function createGroupActions(d: GroupActionDeps) {
 
     // Not deduplicated (the plain token is never stored server side), so the
     // sheet keeps the result and only calls again on an explicit "New link".
-    async createInvite(groupId: string): Promise<CloudResult<{ token: string; expiresAt: number }>> {
+    async createInvite(groupId: string, opts: { participantId?: string; ttlHours?: number } = {}): Promise<CloudResult<{ inviteId: string; token: string; expiresAt: number }>> {
       if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
       const call = d.call;
       if (!call) return notConfigured;
       return runCloudCommand(d.session, async () => {
-        const res = (await call(GROUP_CALLABLES.invite, { groupId })) as { token: string; expiresAt: number };
-        return { token: res.token, expiresAt: res.expiresAt };
+        const res = (await call(GROUP_CALLABLES.invite, { groupId, ...opts })) as { inviteId: string; token: string; expiresAt: number };
+        return { inviteId: res.inviteId, token: res.token, expiresAt: res.expiresAt };
+      });
+    },
+
+    // "Send again" on a person's invite: the old link stops working.
+    async revokeInvite(groupId: string, inviteId: string): Promise<CloudResult<null>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => {
+        await call(GROUP_CALLABLES.revokeInvite, { groupId, inviteId });
+        return null;
       });
     },
 
