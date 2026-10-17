@@ -1,0 +1,150 @@
+# Review fixes plan — 2026-10-16
+
+Plan for the external review of `main` at `a2ceb33` (rated 8.4/10 technically, ~7/10 launch-ready). Each finding below was checked against the repo and GitHub before being planned; corrections to the review are noted. A second, local review of the same checkout is merged under "Second review" (F13–F19), so this file is the single list.
+
+Status key: `todo` · `doing` · `done` · `owner` (needs a decision or a physical device, not code).
+
+## Findings and fixes
+
+### F1 — `main` CI is red (P1) · todo
+
+Verified: worse than the review says. The last 5 pushes to `main` all failed:
+
+- `38972224592` (latest): app job — `tests/ui/history.test.tsx` › "Which one is you? › a member who has not linked picks their name, which is sent to the server" timed out (1 failed, 1020 passed). Worker, web and e2e jobs did not run.
+- `38970223786`, `38968783257`, `38964883619`, `38669518677`: `e2e (webkit)` failed (`toBe` / `toHaveCSS` assertions). Not re-run since, so assume still failing.
+
+Fix:
+1. Reproduce the history test locally (`npx jest tests/ui/history.test.tsx`); find the missing await / fake-timer interaction rather than raising the timeout.
+2. Pull the WebKit traces from run `38970223786`, reproduce with Playwright WebKit, fix the selector/CSS assumption.
+3. Done when one full CI run on `main` is green: app, Worker, web, Chromium, Firefox, WebKit.
+
+### F2 — `main` is unprotected (P1) · owner
+
+Verified with a correction: protection is not disabled, it is unavailable — GitHub returns 403 "Upgrade to GitHub Pro or make this repository public" for a private repo on the free plan.
+
+Options (owner decides):
+- A. GitHub Pro (~$4/month), then require PRs + the CI checks from F1.
+- B. Stay on free; treat `scripts/deploy.sh` (which runs app, Worker and web tests) as the gate and never deploy with `--skip-checks`. Optionally make the script refuse to deploy a commit whose CI run is not green (`gh run list --commit`).
+
+### F3 — Privacy policy contradicts the app (P1) · todo
+
+Verified:
+- `PRIVACY_POLICY.md:22` — "On the mobile app you do not sign up…" (false since `SignInGate`, `e7898d3`).
+- `PRIVACY_POLICY.md:39` — "On iPhone, text recognition inside shared images is not available yet." (false: `src/share/ocrNative.ts` uses Apple Vision).
+
+Fix: rewrite for mandatory email sign-in on mobile (what is stored: email, hashed codes, sessions/refresh tokens), migration of existing device-only accounts, iOS + Android on-device OCR, current recovery/deletion model, and only the features actually enabled in production (see F5). Re-check any web copy that renders the policy.
+
+### F4 — `PUBLISHING.md` / store copy is stale (P1/P2) · todo
+
+Verified:
+- `:155`, `:167` (store listing text) — "split equally", "No sign-up needed on your phone."
+- `:214` — "Costs are split equally… no shares, percentages or exact amounts."
+- `:217` — screenshot OCR Android only.
+
+Fix: rewrite listing copy and "Known limitations" to match the production build exactly (depends on F5). Lead with "Stop entering expenses. Just share them."; do not advertise flagged-off features.
+
+### F5 — Feature launch decision for 1.0 · owner
+
+Verified: `src/config/features.ts:8-17` defaults OFF for `advancedSplits`, `multiplePayers`, `receiptItemization`, `recurringExpenses`, `settlementRequests`, `splitwiseImport`. `scripts/deploy.sh:24` sets `EXPO_PUBLIC_FEATURES` for staging only, so production web and mobile ship them off. Production Worker (`worker/wrangler.toml:23`) already accepts `advancedSplits,recurringExpenses,settlementRequests`.
+
+Owner decides, per feature: ship in 1.0 (enable in production build + device/mixed-version QA from `HIGH_VALUE_RELEASE_READINESS.md`) or hold (keep off, keep out of store copy). Note `multiplePayers` and `receiptItemization` are not in production `FEATURES_ON` — enabling them client-side also needs the Worker flag.
+
+Recommendation: keep the default expense path simple; progressive disclosure for advanced splits.
+
+### F6 — Stale `wrangler.toml` comment · todo
+
+Verified: `worker/wrangler.toml:61-62` says "Production stays reader-safe with FEATURES_ON empty" while `:23` enables three writers. Fix the comment, and any doc that describes production `FEATURES_ON` as empty (grep `docs/`).
+
+### F7 — `workers_dev = true` in production · todo
+
+Verified at `worker/wrangler.toml:5` (and `:55` for staging). Set `false` for production once `monisplit.com` is confirmed stable; check nothing (smoke scripts, docs, app config) still targets the `workers.dev` hostname first. Requires a Worker deploy.
+
+### F8 — Android SQLite `prepareAsync` NPE · owner
+
+Verified: `src/data/native.ts:10` opens with plain `openDatabaseAsync(name)`; `PUBLISHING.md:221` lists the NPE as unexplained. Needs logcat from a real upgrade. Test matrix on Samsung + Pixel: APK upgrade over existing data, force-stop, background/foreground, process death, account switch, large history. Decide on `useNewConnection` only with evidence.
+
+### F9 — Device accessibility and localization QA · owner
+
+TalkBack, VoiceOver, maximum OS font size, keyboard-only web, zoom, Hindi/Telugu at large text; native-speaker review of first-draft Telugu/Hindi strings. Track in `DEVICE_QA_CHECKLIST.md`.
+
+### F10 — Settings copy from the device-account era · todo
+
+Recovery/reset strings still describe the old anonymous-device model. Audit Settings copy (en/hi/te) against sign-in-first.
+
+### F11 — Firebase API key restrictions · owner
+
+`google-services.json` is committed (normal). Confirm in Google Cloud the key is restricted to Android app `com.trekcents.app`, the release + upload SHA fingerprints, and only required APIs.
+
+### F12 — Store-preflight audit · todo (last)
+
+After F3–F5: compare the exact release binary against Play Data Safety, Apple App Privacy, the privacy policy, screenshots and listing copy, line by line.
+
+## Not acted on
+
+- Web polling (5 s group / 30 s home): fine at current scale; revisit with usage.
+- Sign-in-first onboarding friction: a product tradeoff already decided (`51e1acd`); measure abandonment after launch rather than reverse it now.
+
+## Order
+
+1. F1 (green CI, incl. the WebKit row-height fix) — everything else is unverifiable while `main` is red.
+2. Owner decisions: F2, F5, F13 (Xcode 26.4 vs SDK 58), F17. They unblock F3/F4/F13.
+3. F13 — iOS must build before any store archive.
+4. F14, F15, F16 — correctness fixes, one commit each with tests; Worker parts need a deploy.
+5. F3, F4, F6, F10 — documentation and copy.
+6. F7 — config + deploy.
+7. F18, F19 — cleanup.
+8. F8, F9, F11 — device/console work (profile F18 here too).
+9. F12 — final preflight, on freshly built AAB + iOS archive.
+
+## Second review
+
+Local review of the same checkout (no source changes). Its validation: mobile 1,021 Jest + 8 Node tests, Worker 391, web 219, Android Kotlin compile and JS exports pass; Chromium e2e 6/6, WebKit 5/6, Firefox 0/6 (binary missing). Every finding below was checked against the code.
+
+Duplicates folded into the first list:
+- **Store copy contradicts sign-in → F4.** Adds `PUBLISHING.md:137` (App Review notes say "No sign-in is needed" and point to the removed sample trip) and `:218` (anonymous phone accounts). F4 now also covers a reviewer sign-in/demo path, a fresh invite before submission, and rebuilding the AAB/iOS archive from current code.
+- **WebKit clips Edit at max text → F1.** At 320px / 24px root text the Edit button overflows its virtualized row by 8px: `web/src/routes/Group.tsx:40` fixes narrow rows at `NARROW_ROW_REM = 14` while `styles.css` stacks variable-height content. Likely the cause of the red `e2e (webkit)` runs; fix by measuring rows (or raising the narrow height with a test at max text), not by loosening the assertion.
+
+### F13 — iOS Release build fails on Xcode 27.1 (P0) · todo
+
+Verified: Xcode 27.1 installed, project on `expo ~57.0.27`. Reported: Expo SQLite fails with every `exsqlite3_*` symbol unavailable to Swift; `pod install` doesn't help. SDK 57 targets Xcode 26.4; SDK 58 is the Xcode 27 release.
+
+`scripts/build-ios.sh:27` skips `pod install` whenever `Pods/` exists, and `:30` pipes xcodebuild through `tail -n 5`, hiding the diagnostic.
+
+Fix:
+1. Owner decides: install Xcode 26.4 alongside (`xcode-select`) for the SDK 57 release, or migrate to SDK 58 (bigger change, re-run full device QA).
+2. Script: run `pod install` when `Podfile.lock` and `Pods/Manifest.lock` differ; tee the full log to `ios/build/xcodebuild.log` and print it (or the `error:` lines) on failure; propagate xcodebuild's exit status (`set -o pipefail`).
+
+### F14 — Hard-deleted server groups stay on phones (P1) · todo
+
+Verified: `src/data/poller.ts:88-93` applies each row from `/v1/me/groups` but never reconciles local active groups missing from the response. Happened in production when all groups were deleted (`docs/IDENTITY_ISOLATION_PROGRESS.md`); fixed then by hand-restoring revoked access rows as tombstones.
+
+Fix: preferred — make server deletion leave a revoked access row (tombstone) for every member, so the existing `revoked` path handles it; add a Worker test. Optionally also reconcile on the client: a cloud-backed local group absent from a successful full response is marked revoked, never deleted while it has pending outbox items or is local-only.
+
+### F15 — Remote kill switch doesn't re-render (P1) · todo
+
+Verified: `src/config/features.ts:39-48` keeps `remoteOff` as a module global with no subscribers. Mobile awaits the cached list before boot (`AppData.tsx:94`), but `refreshKillList` changes the flag without bumping `version`, so a fresh switch-off applies only on some later re-render. Web (`web/src/main.tsx:22`) doesn't await the cache; in practice the localStorage read resolves before React's first commit, but the comment's guarantee isn't enforced, and fresh changes never re-render.
+
+Fix: a small observable store (`subscribe` + `useSyncExternalStore` hook `useFeature`); `setRemoteOff` notifies. Web awaits the cached list before `createRoot().render`. Define the open-workflow rule: a feature switched off mid-form hides its entry point but lets an already-open form finish or cancel (no data loss). Tests for both.
+
+### F16 — Settlement-request invariants not commit-guarded (P2) · todo
+
+Verified in `worker/src/settlementRequests.ts`:
+- `:46-50` reads the debtor's uid binding and `:52` the group's open count before the batch; the batch (`:60`) guards only the requester's access revision. A concurrent unlink/relink can address a request to a stale account; concurrent creates can exceed `MAX_OPEN_REQUESTS_PER_GROUP`.
+- Dismiss (`:89-93`) records `DISMISSED` from the pre-read even if the conditional `UPDATE … AND status = 'OPEN'` matched nothing (row superseded in between).
+
+Fix: guard the debtor's access revision in the batch (as `accessGuard` does for the requester); make the INSERT conditional on the open count (`INSERT … SELECT … WHERE (SELECT COUNT(*) …) < ?`) and fail the batch when it inserts nothing; for dismiss, re-read the row after the batch (or check `meta.changes`) and record what actually happened. Race tests for each.
+
+### F17 — Auth and mutation budgets (P2) · owner
+
+Verified: `worker/src/webauth/google.ts:61` — 20 starts/IP/hour, 600/hour deployment-wide; a distributed attempt or real spike blocks Google sign-in for everyone. No per-account budget on ordinary expense writes. Already listed in `PUBLISHING.md:221`. Decide whether to fix before 1.0 (e.g. Cloudflare rate-limiting rules or Turnstile in front of `/start`; per-uid write budget via the existing `consumeRate`) or accept as known risk at launch scale.
+
+### F18 — Mobile expense list isn't virtualized (P3) · todo
+
+Verified: `src/features/expenses/ExpenseList.tsx:62` recomputes `visibleExpenses(views)` every render (new `all` identity defeats memoization); `:167` maps every row; `GroupScreen.tsx:277` wraps it in one `ScrollView`. Fix: `useMemo` the derived lists now (cheap); move the group screen to a `FlatList` with header components when doing F8/F9 device profiling. Supersedes the "large-history profiling" entry under "Not acted on".
+
+### F19 — Toolchain and test hygiene (P3) · todo
+
+- Install the Playwright Firefox binary so the full browser matrix runs locally.
+- Update the eight Expo packages behind the SDK 57 patch versions (`npx expo install --check`) — fold into F13 if migrating to SDK 58.
+- Mobile `npm audit`: 56 transitive (51 high) in Expo/Metro/Jest tooling; check none ship in the app bundle, record the result.
+- Clean up overlapping/unawaited `act()` warnings (probably related to the F1 history timeout), web canvas warnings, and the deprecated Worker test plugin.
