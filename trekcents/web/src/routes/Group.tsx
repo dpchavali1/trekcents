@@ -317,15 +317,17 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         <Link className="back-link" to="/">← {t('Back to groups')}</Link>
         <span className="eyebrow">{t('Group overview')}</span>
         <h1>{g.name}</h1>
-        {role && <p><span className="chip">{t('Your role: {0}', [roleLabel(role)])}</span></p>}
+        <div className="group-meta">
+          {role && <span className="chip">{t('Your role: {0}', [roleLabel(role)])}</span>}
+          {(updatedAt || !online || snap.status === 'OFFLINE_STALE') && (
+            <span className="sync-line">
+              {(!online || snap.status === 'OFFLINE_STALE') && <><span className="chip warn"><span aria-hidden="true">!</span> {t('Offline')}</span>{' '}</>}
+              {updatedAt && <small>{t('Updated {0}', [updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])}</small>}
+            </span>
+          )}
+        </div>
         {role === 'viewer' && <p>{t('View only: you can see this group but not change it.')}</p>}
         {role === null && <span className="skeleton group-primary-action" role="status" aria-label={t('Checking your access…')} />}
-        {(updatedAt || !online || snap.status === 'OFFLINE_STALE') && (
-          <p className="sync-line">
-            {(!online || snap.status === 'OFFLINE_STALE') && <><span className="chip warn"><span aria-hidden="true">!</span> {t('Offline')}</span>{' '}</>}
-            {updatedAt && <small>{t('Updated {0}', [updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])}</small>}
-          </p>
-        )}
         {canWrite && <button type="button" className="btn group-primary-action" onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')} <span aria-hidden="true">＋</span></button>}
         {/* One region under the header: save/remind results, sync state and the pending-votes banner. */}
         <div className="status-region full">

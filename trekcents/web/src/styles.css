@@ -291,3 +291,14 @@ h2.section { font-size: 1.15rem; margin-top: var(--space-lg); }
 @media (max-width: 520px) {
   .vrow .vrow-side { justify-content: space-between; }
 }
+
+/* Phase 2c: layout fixes from the first real screenshot. */
+.group-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-lg); margin-top: calc(-1 * var(--space-sm)); }
+.group-overview .settle-list { width: 100%; padding-left: 0; list-style: none; }
+.group-overview .settle-list > .settle-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-xl); padding: var(--space-md) var(--space-lg); }
+.settle-row > :not(.settle-main):not(.settle-actions) { grid-column: 1 / -1; }
+.settle-main { justify-content: flex-start; gap: var(--space-lg); }
+.settle-main .amount { margin-left: auto; }
+@media (max-width: 600px) {
+  .group-overview .settle-list > .settle-row { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-sm); }
+}

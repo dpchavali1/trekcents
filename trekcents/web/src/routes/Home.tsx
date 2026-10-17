@@ -219,8 +219,9 @@ function HomeView() {
         </section>
         <section className="account-bar full">
           <span>{signedInAs(state.session)}</span>
-          <div className="account-actions"><Link className="link" to="/link">{t('Link my phone')}</Link>
-            <Link className="link" to="/recover">{t('Recover on a new phone')}</Link>
+          {/* The server refuses link/recovery codes for an account with email sign-in; it signs in with that address instead. */}
+          <div className="account-actions">{!state.session.methods?.providers.includes('email') && <><Link className="link" to="/link">{t('Link my phone')}</Link>
+            <Link className="link" to="/recover">{t('Recover on a new phone')}</Link></>}
             <button type="button" className="link" disabled={signingOut} onClick={() => {
               setSigningOut(true); setSignOutError(false);
               void signOut().catch(() => setSignOutError(true)).finally(() => setSigningOut(false));

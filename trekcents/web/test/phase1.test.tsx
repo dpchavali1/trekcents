@@ -84,6 +84,19 @@ describe('sign-in page', () => {
 });
 
 describe('home recovery cues and account line', () => {
+  it('hides the retired link and recovery routes for an account with email sign-in, keeps them for Google-only', async () => {
+    home({ session: { methods: { email: 'a@b.co', providers: ['email'] } } });
+    app('/');
+    await screen.findByRole('button', { name: 'Sign out' });
+    expect(screen.queryByRole('link', { name: 'Link my phone' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Recover on a new phone' })).toBeNull();
+  });
+  it('still offers them to a Google-only account', async () => {
+    home({ session: { methods: { email: null, providers: ['google'] } } });
+    app('/');
+    expect(await screen.findByRole('link', { name: 'Link my phone' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Recover on a new phone' })).toBeInTheDocument();
+  });
   it('shows the other-account notice as a note at the top of Home, with the sign-out action', async () => {
     home({ session: { emailAccountElsewhere: true, methods: { email: null, providers: ['google'] } } });
     app('/');
