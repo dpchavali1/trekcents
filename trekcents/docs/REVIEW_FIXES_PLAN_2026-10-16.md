@@ -6,7 +6,12 @@ Status key: `todo` · `doing` · `done` · `owner` (needs a decision or a physic
 
 ## Findings and fixes
 
-### F1 — `main` CI is red (P1) · doing: select fix v3 pushed; waiting for a green CI run
+### F1 — `main` CI is red (P1) · doing: two open CI-only failures (Linux WebKit width, Linux Firefox reload hang)
+
+**Resume here (2026-10-17).** Run `39000046625` at fix v3: app + Chromium pass; WebKit and Firefox fail. Corrected conclusions:
+- **WebKit:** `appearance: none` did NOT fix it: still `label.field … content=348`, page 348 px. The PR #6 probe added each candidate stylesheet to an already-rendered page, which does not match a fresh load, so none of its "320 px" results can be trusted. Next probe: one test per candidate, each injecting its CSS with `page.addInitScript` / `addStyleTag` **before** navigation, then the full largest-text flow. Candidates: `.field { overflow-x: clip }` (clips the focus ring sides; Safari has no `overflow-clip-margin`), a `.field` wrapper with `overflow: hidden` plus padding for the ring, `max-width`/`width` in `ch` on the select, shorter option copy. Also try reproducing locally first: Playwright's WebKit on Linux needs Docker, which this Mac lacks; a GitHub Codespace or `workflow_dispatch` job is an option.
+- **Firefox:** the `page.reload` hang is intermittent and not caused by the CSS. It failed at `9ba98ec` (contain: paint) and at fix v3 (no contain), now at line 77 (`a.reload()`); it passed at `7cfa04c`, at PR #6 and at PR #7. Investigate on its own: download `playwright-firefox` from run `39000046625` and check in the trace what the reload waits on (the `load` event: a pending request or service worker?). Consider `reload({ waitUntil: 'domcontentloaded' })` only if the trace shows a test-only cause.
+- Fix v3 (`appearance: none` + own arrow) stays: it is harmless and screenshot-checked, but does not fix WebKit on its own.
 
 Fix v3 (22:50): selects use `appearance: none` with their own arrow (an SVG background; native look kept under `forced-colors`). This replaces `contain: paint`, which caused the Firefox hang below. Locally WebKit 6/6, Firefox 6/6 and Chromium pass, run per browser: a single all-browser run on one local server hits the sign-in rate limit in the last browser, while CI runs each browser on its own.
 
