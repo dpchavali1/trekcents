@@ -12,6 +12,7 @@ import type { HomeGroupCard } from '../../data/groups';
 import { formatMoney } from '../../i18n/money';
 import { type as fontSize, leading, space, tabularNums, surfaceStyle, useTheme, weight } from '../../theme';
 import { dayLabel, plural } from '../format';
+import { positionLines } from './homePosition';
 
 export function GroupCard({
   card,
@@ -26,12 +27,13 @@ export function GroupCard({
 }) {
   const t = useTheme();
   const s = groupStatus(card.pendingCount, card.attentionCount);
+  const pos = positionLines(card);
   const latest = card.latest ? tr("Latest: {0} · {1}", [card.latest.description, dayLabel(card.latest.expenseDate, today)]) : tr("No expenses yet");
   return (
     <View style={[surfaceStyle(t), { flexDirection: 'row' }]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={tr("{0}, {1}, total {2}", [card.name, plural(card.peopleCount, 'person', 'people'), formatMoney(card.totalMinor, card.currencyCode)])}
+        accessibilityLabel={tr("{0}, {1}, total {2}", [card.name, plural(card.peopleCount, 'person', 'people'), formatMoney(card.totalMinor, card.currencyCode)]) + (pos ? `, ${pos.headline}${pos.status ? `, ${pos.status}` : ''}` : '')}
         accessibilityHint={card.revoked ? tr("Your access was removed") : tr("Opens the group")}
         onPress={onOpen}
         testID={`group-card-${card.groupId}`}
@@ -41,6 +43,12 @@ export function GroupCard({
         <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small }}>
           {`${plural(card.peopleCount, 'person', 'people')} · ${card.currencyCode}`}
         </Text>
+        {pos ? (
+          <View style={{ paddingTop: space.xs }} testID={`group-position-${card.groupId}`}>
+            <Text style={[{ color: pos.tone === 'good' ? t.good : pos.tone === 'bad' ? t.bad : t.ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.bold }, tabularNums]}>{pos.headline}</Text>
+            {pos.status ? <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small }}>{pos.status}</Text> : null}
+          </View>
+        ) : null}
         <View style={{ paddingTop: space.sm, gap: 2 }}>
           <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.medium }}>{tr("Total")}</Text>
           <Text

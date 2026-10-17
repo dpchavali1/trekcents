@@ -115,3 +115,33 @@ test('group detail lists people by name and the last payer is remembered per gro
   expect(await groups.lastPayer('u1', GROUP)).toBe('b');
   expect(await groups.lastPayer('u2', GROUP)).toBeNull();
 });
+
+const link = (repo: ReturnType<typeof createRepo>, id: string, uid: string) =>
+  repo.upsertServerParticipant(GROUP, {
+    participantId: id, displayName: id.toUpperCase(), effectiveFromDate: '2026-10-01', joiningPolicy: 'RETROACTIVE', claimedByUid: uid,
+    addedAt: 0, addedByUid: 'u1', isActive: true, revision: 2, updatedAt: 0, updatedByUid: 'u1',
+  });
+
+test('a card shows this account\'s net position and the payments it is part of, matching the Dashboard', async () => {
+  const { groups, repo } = await setup();
+  await groups.upsertMembership('u1', GROUP, 'editor', false);
+  expect((await groups.homeCards('u1'))[0]).toMatchObject({ myBalanceMinor: null, settlement: null }); // not linked to a person yet
+  await link(repo, 'a', 'u1');
+  expect((await groups.homeCards('u1'))[0]).toMatchObject({ myBalanceMinor: 0, settlement: { toPay: 0, toReceive: 0 } }); // nothing spent: all settled
+  await repo.addExpense('u1', expenseInput('e1', 1000), 'op1'); // a pays 1000, split a/b
+  const [card] = await groups.homeCards('u1');
+  expect(card.myBalanceMinor).toBe(500);
+  expect(card.settlement).toEqual({ toPay: 0, toReceive: 1 });
+  const dash = await repo.groupDashboard('u1', GROUP);
+  expect(card.myBalanceMinor).toBe(dash.summary.people.get('a')!.balanceMinor);
+});
+
+test('the other side of the same group owes, and a recorded repayment settles the card', async () => {
+  const { groups, repo } = await setup();
+  await groups.upsertMembership('u2', GROUP, 'editor', false);
+  await link(repo, 'b', 'u2');
+  await repo.addExpense('u2', expenseInput('e1', 1000), 'op1');
+  expect((await groups.homeCards('u2'))[0]).toMatchObject({ myBalanceMinor: -500, settlement: { toPay: 1, toReceive: 0 } });
+  await repo.addExpense('u2', expenseInput('e2', 500, { payerParticipantId: 'b', categoryId: 'settlement', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['a'], description: 'Paid A' }), 'op2');
+  expect((await groups.homeCards('u2'))[0]).toMatchObject({ myBalanceMinor: 0, settlement: { toPay: 0, toReceive: 0 } });
+});

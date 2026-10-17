@@ -3,6 +3,7 @@
 import type { Participant } from '../domain/allocate';
 import type { LocalDate } from '../domain/dates';
 import type { GroupDoc, ParticipantDoc, Role } from '../domain/schema';
+import { summarize, suggestTransfers } from '../domain/settle';
 import { readParticipants, type Repo } from './repo';
 import type { DataDeps, SqlDb } from './sql';
 
@@ -20,6 +21,11 @@ export interface HomeGroupCard {
   // Includes changes saved on this phone but not yet confirmed (spec 2.2).
   totalMinor: number;
   latest: { description: string; expenseDate: LocalDate } | null;
+  // This account's position, from the same summarize/suggestTransfers as the group's Dashboard. Null when the
+  // account is not linked to a person in the group (or the group's numbers cannot be computed).
+  myBalanceMinor: number | null;
+  // Suggested payments that involve this account: `toPay` it sends, `toReceive` it gets.
+  settlement: { toPay: number; toReceive: number } | null;
   pendingCount: number;
   attentionCount: number;
 }
@@ -128,11 +134,26 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
       const cards: HomeGroupCard[] = [];
       for (const r of rows) {
         const group = JSON.parse(r.server_json) as GroupDoc;
-        const people = (await participantsOf(r.group_id, uid)).filter((p) => p.isActive);
+        const everyone = await participantsOf(r.group_id, uid);
+        const people = everyone.filter((p) => p.isActive);
         const views = await repo.listExpenses(uid, r.group_id);
         const live = views.filter((v) => !v.deleted);
         const last = live[live.length - 1]; // listExpenses is date-ascending
         const pending = await repo.pendingGroupChanges(uid, r.group_id);
+        let myBalanceMinor: number | null = null;
+        let settlement: HomeGroupCard['settlement'] = null;
+        const me = everyone.find((p) => p.claimedByUid === uid);
+        if (me && r.state !== 'REVOKED') {
+          try {
+            const { people: totals } = summarize(live.map((v) => v.expense), everyone, group.accountingStartDate);
+            const transfers = suggestTransfers(totals);
+            myBalanceMinor = totals.get(me.participantId)?.balanceMinor ?? 0;
+            settlement = {
+              toPay: transfers.filter((x) => x.fromParticipantId === me.participantId).length,
+              toReceive: transfers.filter((x) => x.toParticipantId === me.participantId).length,
+            };
+          } catch { /* an expense the summary cannot read: show the card without a position */ }
+        }
         cards.push({
           groupId: r.group_id,
           name: group.name,
@@ -144,6 +165,8 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
           peopleCount: people.length,
           totalMinor: live.reduce((s, v) => s + v.expense.convertedGroupAmountMinor, 0),
           latest: last ? { description: last.expense.description, expenseDate: last.expense.expenseDate } : null,
+          myBalanceMinor,
+          settlement,
           pendingCount: pending.pendingCount,
           attentionCount: pending.attentionCount,
         });
