@@ -12,6 +12,7 @@ import {
   entryFromExpense,
   fieldsTouchedBy,
   preJoinKey,
+  suggestedTags,
   validateEntry,
   type EntryContext,
 } from '../../src/features/expenses/entryForm';
@@ -210,4 +211,14 @@ test('including someone before they joined needs a one-time confirmation for tha
 test('fixing a field clears only its own messages', () => {
   expect(fieldsTouchedBy({ rateText: '1' })).toEqual(['rate']);
   expect(fieldsTouchedBy({ expenseDate: '2026-10-09' }).sort()).toEqual(['date', 'payer', 'split']);
+});
+
+test('the Suggested tag shows only while the field still holds the remembered value', () => {
+  const base = { ...emptyEntry('2026-10-02', 'a'), chosenCategoryId: 'food', splitIds: ['a', 'b'], suggested: { categoryId: 'food', splitIds: ['b', 'a'] } };
+  expect(suggestedTags(base)).toEqual({ category: true, split: true });
+  expect(suggestedTags({ ...base, chosenCategoryId: 'transport' })).toEqual({ category: false, split: true });
+  expect(suggestedTags({ ...base, splitIds: ['a'] })).toEqual({ category: true, split: false });
+  expect(suggestedTags({ ...base, splitIds: null })).toEqual({ category: true, split: false });
+  expect(suggestedTags({ ...base, shareMode: 'EXACT' })).toMatchObject({ split: false });
+  expect(suggestedTags(emptyEntry('2026-10-02', 'a'))).toEqual({ category: false, split: false });
 });

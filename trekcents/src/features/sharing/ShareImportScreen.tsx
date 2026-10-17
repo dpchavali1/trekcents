@@ -30,15 +30,19 @@ import {
   clearShareState,
   MERCHANT_CATEGORY_PRESELECT_AT,
   MERCHANT_PRESELECT_AT,
+  MERCHANT_SPLIT_PRESELECT_AT,
   readMerchantCategory,
   readMerchantGroup,
+  readMerchantSplit,
   readRecentGroup,
   writeMerchantCategory,
   writeMerchantGroup,
+  writeMerchantSplit,
   writeRecentGroup,
 } from '../../share/state';
 import { segmentTransactions } from '../../share/segment';
 import { mergeLayoutRows } from '../../share/rows';
+import type { ExpenseInput } from '../../data/repo';
 import { isEnabled } from '../../config/features';
 import { useFeatures } from '../../config/useFeatures';
 import { BatchItemCard } from './BatchItemCard';
@@ -51,6 +55,9 @@ type SharedInput =
   | { kind: 'text'; candidate: SharedExpenseCandidate; list: SharedExpenseCandidate[] | null }
   | { kind: 'image'; candidate: SharedExpenseCandidate; uri: string }
   | { kind: 'unsupported'; failure: ShareFailure };
+
+// The people of an equal split among specific people, or null for "everyone" and for amount/percent/share splits.
+const splitOf = (e: Pick<ExpenseInput, 'splitMode' | 'explicitParticipantIds'>) => (e.splitMode === 'EXPLICIT_EQUAL' ? e.explicitParticipantIds ?? null : null);
 
 const failureCopy = (failure: ShareFailure) =>
   failure === 'NONE' ? tr("No shared item was found.")
@@ -132,6 +139,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const [altChoice, setAltChoice] = useState<AmountChoice | null>(null);
   const [merchantGroup, setMerchantGroup] = useState<{ groupId: string; count: number } | null>(null);
   const [merchantCategory, setMerchantCategory] = useState<{ categoryId: string; count: number } | null>(null);
+  const [merchantSplit, setMerchantSplit] = useState<{ groupId: string; splitIds: string[]; count: number } | null>(null);
   const [attach, setAttach] = useState(true);
   const [receipt, setReceipt] = useState<Awaited<ReturnType<typeof prepareReceipt>> | null>(null);
   const [receiptBusy, setReceiptBusy] = useState(false);
@@ -199,10 +207,12 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     if (!app.uid || !merchantName) return;
     let live = true;
     const key = merchantKey(merchantName);
-    void Promise.all([readMerchantGroup(app.uid, key), readMerchantCategory(app.uid, key)]).then(([g, category]) => {
+    void Promise.all([readMerchantGroup(app.uid, key), readMerchantCategory(app.uid, key)]).then(async ([g, category]) => {
+      const split = g && isEnabled('merchantMemory') ? await readMerchantSplit(app.uid!, key, g.groupId) : null;
       if (live) {
         setMerchantGroup(g);
         setMerchantCategory(category);
+        setMerchantSplit(split && g ? { groupId: g.groupId, ...split } : null);
       }
     });
     return () => {
@@ -390,6 +400,16 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
       ? merchantCategory.categoryId
       : null;
 
+  // An equal split among specific people, remembered for this merchant in this group: only while all of them are still in the group.
+  const rememberedSplitIds =
+    isEnabled('merchantMemory') &&
+    merchantSplit &&
+    merchantSplit.groupId === effectiveGroupId &&
+    merchantSplit.count >= MERCHANT_SPLIT_PRESELECT_AT &&
+    merchantSplit.splitIds.every((id) => active.some((p) => p.participantId === id))
+      ? merchantSplit.splitIds
+      : null;
+
   const stateFor = (c: SharedExpenseCandidate): Partial<EntryState> | undefined =>
     ctx
       ? {
@@ -398,6 +418,10 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
           ...(c.descriptionSuggestion ? { description: c.descriptionSuggestion } : {}),
           ...(c.transactionDate && isLocalDate(c.transactionDate) ? { expenseDate: c.transactionDate } : {}),
           ...(c.merchant && rememberedCategoryId ? { chosenCategoryId: rememberedCategoryId } : {}),
+          ...(c.merchant && rememberedSplitIds ? { splitIds: [...rememberedSplitIds] } : {}),
+          ...(c.merchant && (rememberedCategoryId || rememberedSplitIds)
+            ? { suggested: { ...(rememberedCategoryId && { categoryId: rememberedCategoryId }), ...(rememberedSplitIds && { splitIds: [...rememberedSplitIds] }) } }
+            : {}),
         }
       : undefined;
   const initialState = stateFor(cand);
@@ -406,14 +430,16 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const duplicate = found?.match ?? null;
   const dupLevel: DuplicateLevel | null = found?.level ?? null;
 
-  const finishSaved = (expense: { categoryId: string }) => {
+  const finishSaved = (expense: ExpenseInput) => {
     saved.current = true;
     reportShareEvent('share_added_expense', { sourceKind: cand.sourceKind, parserVersion: cand.parserVersion });
     if (app.uid && effectiveGroupId) {
       void writeRecentGroup(app.uid, effectiveGroupId);
       if (cand.merchant && isEnabled('merchantMemory')) {
         const key = merchantKey(cand.merchant);
-        void writeMerchantGroup(app.uid, key, effectiveGroupId).then(() => writeMerchantCategory(app.uid!, key, expense.categoryId));
+        void writeMerchantGroup(app.uid, key, effectiveGroupId)
+          .then(() => writeMerchantCategory(app.uid!, key, expense.categoryId))
+          .then(() => writeMerchantSplit(app.uid!, key, effectiveGroupId, splitOf(expense)));
       }
     }
     clearIncomingShare();
@@ -496,7 +522,9 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
                 void writeRecentGroup(app.uid, effectiveGroupId);
                 if (item.merchant && isEnabled('merchantMemory')) {
                   const key = merchantKey(item.merchant);
-                  void writeMerchantGroup(app.uid, key, effectiveGroupId).then(() => writeMerchantCategory(app.uid!, key, expense.categoryId));
+                  void writeMerchantGroup(app.uid, key, effectiveGroupId)
+                    .then(() => writeMerchantCategory(app.uid!, key, expense.categoryId))
+                    .then(() => writeMerchantSplit(app.uid!, key, effectiveGroupId, splitOf(expense)));
                 }
               }
               const next = new Set(added).add(index);

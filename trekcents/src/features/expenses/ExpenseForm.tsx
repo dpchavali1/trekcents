@@ -19,6 +19,7 @@ import { formatMoney } from '../../i18n/money';
 import { dateLabel, dayLabel, shiftDate } from '../format';
 import {
   categoryFor,
+  suggestedTags,
   conversionPreview,
   entryErrorMessage,
   paidCurrencyOf,
@@ -119,6 +120,7 @@ export const ExpenseForm = forwardRef<
     return e ? entryErrorMessage(e, ctx) : null;
   };
   const category = categoryFor(state, ctx);
+  const tags = suggestedTags(state);
   const paid = paidCurrencyOf(state, ctx);
   const preview = conversionPreview(state, ctx);
   const payerErr = errorOf('payer');
@@ -242,7 +244,7 @@ export const ExpenseForm = forwardRef<
         ) : null}
       </View>
 
-      <Row label={tr("Category")} value={categoryLabel(category.categoryId, ctx.categories)} action={tr("Change")} onPress={onChangeCategory} testID={`${testID}-category`} />
+      <Row label={tr("Category")} value={categoryLabel(category.categoryId, ctx.categories) + (tags.category ? ` · ${tr("Suggested")}` : '')} action={tr("Change")} onPress={onChangeCategory} testID={`${testID}-category`} />
 
       <View style={{ gap: 6 }}>
         <View ref={dateRef} accessible accessibilityLabel={tr("Date, {0}", [dayLabel(state.expenseDate, today)])} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
@@ -257,9 +259,9 @@ export const ExpenseForm = forwardRef<
       </View>
 
       <View ref={splitRef} style={{ gap: 6 }} accessible={false}>
-        <Row label={tr("Split")} value={state.shareMode
+        <Row label={tr("Split")} value={(state.shareMode
           ? splitLabelOf({ splitMode: state.shareMode, splitShares: summarizeShares(state.shareMode, state.shareTexts, null, paidCurrencyOf(state, ctx)).shares, originalCurrencyCode: paidCurrencyOf(state, ctx) }, ctx.participants)
-          : splitLabel(state.splitIds, ctx.participants)} action={tr("Change")} onPress={onChangeSplit} testID={`${testID}-split`} />
+          : splitLabel(state.splitIds, ctx.participants)) + (tags.split ? ` · ${tr("Suggested")}` : '')} action={tr("Change")} onPress={onChangeSplit} testID={`${testID}-split`} />
         {splitErr ? <ErrorText>{err('split')}</ErrorText> : null}
         {splitErr?.code === 'BEFORE_JOIN' ? (
           <Chip label={tr("Include them anyway")} onPress={() => onChange({ preJoinOk: splitErr.key })} testID={`${testID}-split-confirm`} />

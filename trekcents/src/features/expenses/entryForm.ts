@@ -42,6 +42,9 @@ export interface EntryState {
   // had not joined by the date (spec 3.3); see preJoinKey.
   preJoinOk: string | null;
   receiptId: string | null;
+  // What was pre-filled from the user's own history (merchant memory), not typed. The "Suggested" tag shows only
+  // while the field still holds that value; changing it removes the tag. Never saved.
+  suggested?: { categoryId?: string; splitIds?: string[] };
 }
 
 export interface EntryContext {
@@ -133,6 +136,16 @@ export function categoryFor(
     categories: ctx.categories,
     overrides: ctx.overrides,
   });
+}
+
+/** Which fields still hold a value that came from memory rather than from the user. */
+export function suggestedTags(state: Pick<EntryState, 'suggested' | 'chosenCategoryId' | 'splitIds' | 'shareMode'>) {
+  const s = state.suggested;
+  return {
+    category: !!s?.categoryId && state.chosenCategoryId === s.categoryId,
+    split: !!s?.splitIds && !state.shareMode && !!state.splitIds
+      && state.splitIds.length === s.splitIds.length && s.splitIds.every((id) => state.splitIds!.includes(id)),
+  };
 }
 
 export const paidCurrencyOf = (state: Pick<EntryState, 'paidCurrency'>, ctx: Pick<EntryContext, 'currencyCode'>) =>

@@ -1,7 +1,7 @@
 import '../ui/testApp'; // installs the AsyncStorage mock
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { merchantKey, normalizeMerchant } from '../../src/share/merchants';
-import { clearShareState, memoryConfidence, MERCHANT_CATEGORY_PRESELECT_AT, MERCHANT_PRESELECT_AT, readMerchantCategory, readMerchantGroup, writeMerchantCategory, writeMerchantGroup } from '../../src/share/state';
+import { clearShareState, memoryConfidence, MERCHANT_CATEGORY_PRESELECT_AT, MERCHANT_PRESELECT_AT, readMerchantCategory, readMerchantGroup, readMerchantSplit, writeMerchantCategory, writeMerchantGroup, writeMerchantSplit } from '../../src/share/state';
 
 beforeEach(() => AsyncStorage.clear());
 
@@ -27,6 +27,29 @@ describe('merchant -> group memory', () => {
     expect(await readMerchantCategory('u1', key)).toEqual({ categoryId: 'food', count: 1 });
     expect(MERCHANT_CATEGORY_PRESELECT_AT).toBeGreaterThan(1);
     expect(await readMerchantGroup('u1', key)).toEqual({ groupId: 'g1', count: 1 });
+  });
+
+  test('remembers an equal split among some people for the same group, counts repeats, and forgets it on "everyone"', async () => {
+    const key = 'pizza';
+    await writeMerchantSplit('u1', key, 'g1', ['a', 'b'], 1);
+    expect(await readMerchantSplit('u1', key, 'g1')).toBeNull(); // group memory comes first
+    await writeMerchantGroup('u1', key, 'g1', 2);
+    await writeMerchantSplit('u1', key, 'g1', ['a', 'b'], 3);
+    await writeMerchantSplit('u1', key, 'g1', ['b', 'a'], 4); // same people, any order
+    expect(await readMerchantSplit('u1', key, 'g1')).toEqual({ splitIds: ['b', 'a'], count: 2 });
+    expect(await readMerchantSplit('u1', key, 'g2')).toBeNull(); // another group never gets this split
+    await writeMerchantSplit('u1', key, 'g1', ['a', 'c'], 5);
+    expect(await readMerchantSplit('u1', key, 'g1')).toEqual({ splitIds: ['a', 'c'], count: 1 });
+    await writeMerchantSplit('u1', key, 'g1', null, 6);
+    expect(await readMerchantSplit('u1', key, 'g1')).toBeNull();
+    expect(await readMerchantGroup('u1', key)).toEqual({ groupId: 'g1', count: 1 }); // the rest of the entry survives
+  });
+  test('a new group for the merchant drops the old split', async () => {
+    await writeMerchantGroup('u1', 'taxi', 'g1', 1);
+    await writeMerchantSplit('u1', 'taxi', 'g1', ['a'], 2);
+    await writeMerchantGroup('u1', 'taxi', 'g2', 3);
+    expect(await readMerchantSplit('u1', 'taxi', 'g1')).toBeNull();
+    expect(await readMerchantSplit('u1', 'taxi', 'g2')).toBeNull();
   });
 
   test('is per account and cleared with the share state', async () => {
