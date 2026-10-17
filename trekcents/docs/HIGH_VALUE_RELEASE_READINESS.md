@@ -4,7 +4,7 @@ Branch: `hardening/high-value-release-readiness`
 
 ## Production safety
 
-Production remains reader-safe:
+Update 2026-10-16: the production Worker now accepts all three writers (`FEATURES_ON = "advancedSplits,recurringExpenses,settlementRequests"`, commits `fcc3232` and `2bacbb0`). The app still keeps them OFF by default in `src/config/features.ts`. Whether they ship on in 1.0 is decision F5 in `REVIEW_FIXES_PLAN_2026-10-16.md`. The rest of this section is the state when this branch was written:
 
 - `worker/wrangler.toml` top-level `FEATURES_ON = ""`
 - schema-changing writers are still OFF by default in `src/config/features.ts`

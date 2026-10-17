@@ -64,7 +64,7 @@ Owner decides, per feature: ship in 1.0 (enable in production build + device/mix
 
 Recommendation: keep the default expense path simple; progressive disclosure for advanced splits.
 
-### F6 — Stale `wrangler.toml` comment · todo
+### F6 — Stale `wrangler.toml` comment · done (comment and readiness doc corrected; values unchanged)
 
 Verified: `worker/wrangler.toml:61-62` says "Production stays reader-safe with FEATURES_ON empty" while `:23` enables three writers. Fix the comment, and any doc that describes production `FEATURES_ON` as empty (grep `docs/`).
 

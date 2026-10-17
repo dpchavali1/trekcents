@@ -58,8 +58,8 @@ routes = [{ pattern = "staging.monisplit.com", custom_domain = true }]
 [env.staging.vars]
 APP_ORIGIN = "https://staging.monisplit.com"
 ENVIRONMENT = "staging"
-# Staging is the compatibility proving ground for the high-value writers. Production stays reader-safe with
-# FEATURES_ON empty until physical-device and mixed-version QA are complete.
+# Staging is the compatibility proving ground for the high-value writers; it accepts the same set as production
+# (enabled there in fcc3232 and 2bacbb0). The app still keeps them off by default (src/config/features.ts).
 FEATURES_ON = "advancedSplits,recurringExpenses,settlementRequests"
 FEATURES_OFF = ""
 
