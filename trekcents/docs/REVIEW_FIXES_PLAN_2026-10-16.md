@@ -50,13 +50,15 @@ Options (owner decides):
 - A. GitHub Pro (~$4/month), then require PRs + the CI checks from F1.
 - B. Stay on free; treat `scripts/deploy.sh` (which runs app, Worker and web tests) as the gate and never deploy with `--skip-checks`. Optionally make the script refuse to deploy a commit whose CI run is not green (`gh run list --commit`).
 
-### F3 — Privacy policy contradicts the app (P1) · todo
+### F3 — Privacy policy contradicts the app (P1) · done against the current production build (flags off); re-check if F5 enables features
 
 Verified:
 - `PRIVACY_POLICY.md:22` — "On the mobile app you do not sign up…" (false since `SignInGate`, `e7898d3`).
 - `PRIVACY_POLICY.md:39` — "On iPhone, text recognition inside shared images is not available yet." (false: `src/share/ocrNative.ts` uses Apple Vision).
 
-Fix: rewrite for mandatory email sign-in on mobile (what is stored: email, hashed codes, sessions/refresh tokens), migration of existing device-only accounts, iOS + Android on-device OCR, current recovery/deletion model, and only the features actually enabled in production (see F5). Re-check any web copy that renders the policy.
+Done 2026-10-17: policy now describes mandatory email sign-in on mobile, migration of device-only accounts, code-based recovery only for accounts without email, and iOS (Vision) + Android (ML Kit) on-device OCR. The web `/privacy` page is built from the same file (`privacyPage.test.ts` passes). Nothing about flagged-off features was added.
+
+Original fix: rewrite for mandatory email sign-in on mobile (what is stored: email, hashed codes, sessions/refresh tokens), migration of existing device-only accounts, iOS + Android on-device OCR, current recovery/deletion model, and only the features actually enabled in production (see F5). Re-check any web copy that renders the policy.
 
 ### F4 — `PUBLISHING.md` / store copy is stale (P1/P2) · todo
 
