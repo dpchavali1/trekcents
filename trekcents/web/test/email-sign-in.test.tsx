@@ -52,6 +52,19 @@ describe('also sign in with email (web)', () => {
     expect(screen.getByRole('button', { name: 'Sign out to use the email code' })).toBeInTheDocument();
   });
 
+  it('an email-only account can add Google, and a refused add explains itself', async () => {
+    window.history.pushState({}, '', '/?google=in-use');
+    mockApi((url) => {
+      if (url === '/api/v1/auth/session') return session({ email: 'gina@b.co', providers: ['email'] });
+      if (url === '/api/v1/auth/methods') return json(200, { data: { email: true, google: true } });
+    });
+    app();
+    const link = await screen.findByRole('link', { name: 'Also sign in with Google' });
+    expect(link).toHaveAttribute('href', '/api/v1/auth/google/enroll?returnTo=%2F');
+    expect(screen.getByRole('alert')).toHaveTextContent(/already belongs to an account with groups/);
+    window.history.pushState({}, '', '/');
+  });
+
   it('an address that signs in to another account is refused and nothing changes', async () => {
     mockApi((url) => {
       if (url === '/api/v1/auth/session') return session(google);

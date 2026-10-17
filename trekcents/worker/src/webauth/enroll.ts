@@ -3,6 +3,8 @@ import type { Env } from '../env';
 import { commandError } from '../errors';
 import { rateLimit } from '../ratelimit';
 import { CODE_TTL_MS, MAX_ATTEMPTS, normalizeEmail, senderFor, sixDigits } from './email';
+import { hasHistory } from './fresh';
+import type { GoogleClaims } from './google';
 import { hmacWithSecret } from './session';
 
 const HOUR = 3_600_000;
@@ -93,4 +95,38 @@ export async function verifyEmailEnroll(env: Env, uid: string, data: unknown, no
   if (owner?.uid === uid) return { email };
   if (owner) throw commandError('already-exists', 'EMAIL_IN_USE', 'That email already signs in to a different account. Nothing was changed.');
   throw alreadyEnrolled();
+}
+
+/**
+ * Adds a verified Google identity to `uid` (the reverse of email enrollment). Matching email text proves nothing here: the
+ * caller is signed in to `uid` and has just authenticated with Google. A Google identity that already belongs to another
+ * account moves over only when that account is a throwaway (no membership, claim, request, operation, other sign-in method
+ * or phone), which is what signing in with Google by mistake leaves behind. Anything else is refused and both accounts
+ * stay as they were (I6): consolidation is a separate operation.
+ */
+export async function enrollGoogle(env: Env, uid: string, claims: GoogleClaims, now: number): Promise<void> {
+  if (!claims.emailVerified) throw commandError('failed-precondition', 'IDENTITY_IN_USE', 'Google did not verify that address.');
+  const has = await env.DB.prepare("SELECT 1 FROM web_identities WHERE uid = ? AND provider = 'google' AND disabled_at IS NULL").bind(uid).first();
+  const owner = await env.DB.prepare("SELECT uid, disabled_at FROM web_identities WHERE provider = 'google' AND provider_subject = ?").bind(claims.sub)
+    .first<{ uid: string; disabled_at: number | null }>();
+  if (owner?.uid === uid && owner.disabled_at === null) return;
+  if (has || owner?.disabled_at != null) throw commandError('failed-precondition', 'IDENTITY_IN_USE', 'That Google sign-in cannot be added to this account.');
+  if (!owner) {
+    const added = await env.DB.prepare(
+      `INSERT OR IGNORE INTO web_identities (identity_id, provider, provider_subject, uid, normalized_email, email_verified, created_at, last_login_at)
+       SELECT ?1, 'google', ?2, ?3, ?4, 1, ?5, ?5 WHERE NOT EXISTS (SELECT 1 FROM web_identities WHERE uid = ?3 AND provider = 'google')`,
+    ).bind(crypto.randomUUID(), claims.sub, uid, claims.email, now).run();
+    if (!added.meta.changes) throw commandError('failed-precondition', 'IDENTITY_IN_USE', 'That Google sign-in cannot be added to this account.');
+    return;
+  }
+  const moved = await env.DB.prepare(
+    `UPDATE web_identities SET uid = ?1, normalized_email = ?4, email_verified = 1, last_login_at = ?5
+     WHERE provider = 'google' AND provider_subject = ?2 AND uid = ?3 AND disabled_at IS NULL
+       AND NOT ${hasHistory('?3')}
+       AND NOT EXISTS (SELECT 1 FROM web_identities WHERE uid = ?3 AND provider_subject <> ?2)
+       AND NOT EXISTS (SELECT 1 FROM devices WHERE uid = ?3) AND NOT EXISTS (SELECT 1 FROM native_sessions WHERE uid = ?3)
+       AND NOT EXISTS (SELECT 1 FROM web_identities WHERE uid = ?1 AND provider = 'google')`,
+  ).bind(uid, claims.sub, owner.uid, claims.email, now).run();
+  if (!moved.meta.changes) throw commandError('failed-precondition', 'IDENTITY_IN_USE', 'That Google sign-in already belongs to an account with data. Nothing was changed.');
+  await env.DB.prepare('UPDATE web_sessions SET revoked_at = ? WHERE uid = ? AND revoked_at IS NULL').bind(now, owner.uid).run();
 }

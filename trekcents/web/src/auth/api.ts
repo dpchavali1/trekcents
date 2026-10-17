@@ -39,6 +39,7 @@ export const verifyEmail = (email: string, code: string) => request<{ uid: strin
 export const linkPhone = (code: string) => request<{ uid: string }>('POST', '/v1/auth/link', { code });
 export const createRecoveryCode = () => request<{ code: string; expiresAt: number }>('POST', '/v1/auth/recovery-code', {});
 export const logoutRequest = () => request<{ ok: true }>('POST', '/v1/auth/logout', {});
+export const googleEnrollUrl = (returnTo: string) => `/api/v1/auth/google/enroll?returnTo=${encodeURIComponent(returnTo)}`;
 export const googleStartUrl = (returnTo: string) => `/api/v1/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`;
 
 // Same names and bodies as the mobile callables (`POST /v1/call/:name`).

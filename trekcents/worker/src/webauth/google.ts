@@ -60,14 +60,14 @@ export const googleConfigured = (env: Env) => mock(env) || !!(env.GOOGLE_CLIENT_
 /** Public starts write a row each, so bound them per client IP and across the whole deployment (same D1 counter as email codes). */
 export const GOOGLE_START_IP_LIMIT = 20, GOOGLE_START_GLOBAL_LIMIT = 600, GOOGLE_START_WINDOW_MS = 60 * 60_000;
 
-export async function startGoogle(env: Env, url: URL, now: number, ip: string): Promise<{ location: string; flowId: string }> {
+export async function startGoogle(env: Env, url: URL, now: number, ip: string, enrollUid: string | null = null): Promise<{ location: string; flowId: string }> {
   if (!googleConfigured(env)) throw commandError('failed-precondition', 'NOT_CONFIGURED', 'Google sign-in is not set up.');
   await rateLimit(env.DB, `google-start-ip:${ip}`, GOOGLE_START_IP_LIMIT, GOOGLE_START_WINDOW_MS, now); // per-IP first so one client can't burn the shared budget
   await rateLimit(env.DB, 'google-start-all', GOOGLE_START_GLOBAL_LIMIT, GOOGLE_START_WINDOW_MS, now);
   const flowId = randomToken(32), state = randomToken(24), nonce = randomToken(24), verifier = randomToken(48);
   const mockEmail = mock(env) ? (url.searchParams.get('mockEmail') ?? 'dev@example.test').toLowerCase().slice(0, 254) : null;
-  await env.DB.prepare('INSERT INTO auth_flows (flow_id_hash, kind, state, nonce, pkce_verifier, return_to, mock_email, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(await sha256Hex(flowId), 'google', state, nonce, verifier, safeReturnTo(url.searchParams.get('returnTo')), mockEmail, now + FLOW_TTL_MS).run();
+  await env.DB.prepare('INSERT INTO auth_flows (flow_id_hash, kind, state, nonce, pkce_verifier, return_to, mock_email, expires_at, uid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(await sha256Hex(flowId), enrollUid ? 'google-enroll' : 'google', state, nonce, verifier, safeReturnTo(url.searchParams.get('returnTo')), mockEmail, now + FLOW_TTL_MS, enrollUid).run();
   if (mock(env)) return { location: `${redirectUri(url)}?code=mock&state=${state}`, flowId }; // stands in for Google's consent screen
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID!, redirect_uri: redirectUri(url), response_type: 'code', scope: 'openid email', state, nonce, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account' });
@@ -75,10 +75,11 @@ export async function startGoogle(env: Env, url: URL, now: number, ip: string): 
 }
 
 /** Consumes the flow (single use, even on failure) and returns a new session id plus where to send the browser. */
-export async function finishGoogle(env: Env, url: URL, flowId: string | null, now: number, fetcher: Fetch = fetch): Promise<{ sessionId: string; returnTo: string }> {
+async function consumeGoogleFlow(env: Env, url: URL, flowId: string | null, now: number, fetcher: Fetch): Promise<{ claims: GoogleClaims; returnTo: string; enrollUid: string | null }> {
   if (!flowId || flowId.length > 128) throw denied();
-  const flow = await env.DB.prepare('DELETE FROM auth_flows WHERE flow_id_hash = ? AND kind = ? RETURNING state, nonce, pkce_verifier, return_to, mock_email, expires_at')
-    .bind(await sha256Hex(flowId), 'google').first<{ state: string; nonce: string; pkce_verifier: string; return_to: string; mock_email: string | null; expires_at: number }>();
+  const flow = await env.DB.prepare('DELETE FROM auth_flows WHERE flow_id_hash = ? AND kind IN (?, ?) RETURNING kind, state, nonce, pkce_verifier, return_to, mock_email, expires_at, uid')
+    
+    .bind(await sha256Hex(flowId), 'google', 'google-enroll').first<{ kind: string; state: string; nonce: string; pkce_verifier: string; return_to: string; mock_email: string | null; expires_at: number; uid: string | null }>();
   const state = url.searchParams.get('state'), code = url.searchParams.get('code');
   if (!flow || flow.expires_at <= now || !state || !timingSafeEqual(flow.state, state) || !code || code.length > 2048) throw denied();
   let claims: GoogleClaims;
@@ -95,6 +96,16 @@ export async function finishGoogle(env: Env, url: URL, flowId: string | null, no
     const jwks = ((await (await fetcher(JWKS_URL)).json()) as { keys?: Jwk[] }).keys ?? [];
     claims = await verifyGoogleIdToken(idToken, jwks, { aud: env.GOOGLE_CLIENT_ID!, nonce: flow.nonce, now }); // Google's tokens are dropped here
   }
+  return { claims, returnTo: flow.return_to, enrollUid: flow.kind === 'google-enroll' ? flow.uid : null };
+}
+
+export type GoogleOutcome = { kind: 'signin'; sessionId: string; returnTo: string } | { kind: 'enroll'; uid: string; claims: GoogleClaims; returnTo: string };
+
+/** The one registered callback serves both flows. A sign-in gets a new session; "add Google" returns the verified identity and
+ *  the account that started it, and the caller must still hold that account's session before anything is linked. */
+export async function finishGoogle(env: Env, url: URL, flowId: string | null, now: number, fetcher: Fetch = fetch): Promise<GoogleOutcome> {
+  const { claims, returnTo, enrollUid } = await consumeGoogleFlow(env, url, flowId, now, fetcher);
+  if (enrollUid) return { kind: 'enroll', uid: enrollUid, claims, returnTo };
   const uid = await upsertIdentity(env, 'google', claims.sub, claims.email, claims.emailVerified, now);
-  return { sessionId: await createSession(env, uid, now), returnTo: flow.return_to };
+  return { kind: 'signin', sessionId: await createSession(env, uid, now), returnTo };
 }

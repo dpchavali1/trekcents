@@ -2,7 +2,7 @@ import type { Env } from '../env';
 import { commandError } from '../errors';
 import { FLOW_COOKIE, SESSION_COOKIE, clearCookie, readCookie, setCookie } from './cookies';
 import { senderFor, startEmail, verifyEmail } from './email';
-import { getSignInMethods } from './enroll';
+import { enrollGoogle, getSignInMethods } from './enroll';
 import { finishGoogle, googleConfigured, startGoogle } from './google';
 import { redeemWebLink } from './link';
 import { createRecoveryCode } from './recovery';
@@ -27,13 +27,27 @@ export async function webAuthRoute(env: Env, request: Request, url: URL, ip: str
     return redirect(location, setCookie(FLOW_COOKIE, flowId, 600));
   }
   if (request.method === 'GET' && p === '/v1/auth/google/callback') {
+    let enrolling = false;
     try {
-      const { sessionId, returnTo } = await finishGoogle(env, url, readCookie(request, FLOW_COOKIE), now);
-      return redirect(returnTo, sessionCookie(sessionId), clearCookie(FLOW_COOKIE));
-    } catch {
-      // A browser navigation: send people to a page, never a JSON blob. No detail about why.
-      return redirect('/sign-in?error=1', clearCookie(FLOW_COOKIE));
+      const r = await finishGoogle(env, url, readCookie(request, FLOW_COOKIE), now);
+      if (r.kind === 'signin') return redirect(r.returnTo, sessionCookie(r.sessionId), clearCookie(FLOW_COOKIE));
+      enrolling = true;
+      const s = await sessionFromRequest(env, request, now);
+      if (!s || s.uid !== r.uid) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
+      await enrollGoogle(env, s.uid, r.claims, now);
+      return redirect(r.returnTo, clearCookie(FLOW_COOKIE));
+    } catch (e) {
+      // A browser navigation: send people to a page, never a JSON blob. No detail about why (sign-in); "add Google" says only whether the identity was taken.
+      if (!enrolling) return redirect('/sign-in?error=1', clearCookie(FLOW_COOKIE));
+      return redirect((e as { code?: string })?.code === 'IDENTITY_IN_USE' ? '/?google=in-use' : '/?google=error', clearCookie(FLOW_COOKIE));
     }
+  }
+  // "Also sign in with Google" for a signed-in account. A navigation, so it needs the cookie; the flow is bound to that account.
+  if (request.method === 'GET' && p === '/v1/auth/google/enroll') {
+    const s = await sessionFromRequest(env, request, now);
+    if (!s) return redirect('/sign-in', clearCookie(FLOW_COOKIE));
+    const { location, flowId } = await startGoogle(env, url, now, ip, s.uid);
+    return redirect(location, setCookie(FLOW_COOKIE, flowId, 600));
   }
   if (request.method === 'POST' && p === '/v1/auth/email/start') {
     await requireAnonymousPost(request);
