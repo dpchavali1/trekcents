@@ -24,10 +24,16 @@ SDK=iphonesimulator; DEST='generic/platform=iOS Simulator'
 [ "$TARGET" = device ] && { SDK=iphoneos; DEST='generic/platform=iOS'; }
 OUT="$PWD/build"
 
-[ -d Pods ] || pod install
-EXPO_PUBLIC_API_URL="$API_URL" xcodebuild -workspace MoniSplit.xcworkspace -scheme MoniSplit \
-  -configuration Release -sdk "$SDK" -destination "$DEST" -derivedDataPath "$OUT" build \
-  | tail -n 5
+# Re-run pod install when Pods/ is missing or out of step with Podfile.lock.
+if [ ! -d Pods ] || ! diff -q Podfile.lock Pods/Manifest.lock >/dev/null 2>&1; then pod install; fi
+LOG="$OUT/xcodebuild.log"; mkdir -p "$OUT"
+if ! EXPO_PUBLIC_API_URL="$API_URL" xcodebuild -workspace MoniSplit.xcworkspace -scheme MoniSplit \
+  -configuration Release -sdk "$SDK" -destination "$DEST" -derivedDataPath "$OUT" build >"$LOG" 2>&1; then
+  grep -E 'error:' "$LOG" | sort -u | head -n 30 >&2 || true
+  echo "iOS build failed; full log: $LOG" >&2
+  exit 1
+fi
+tail -n 5 "$LOG"
 
 APP="$OUT/Build/Products/Release-$SDK/MoniSplit.app"
 echo "Built: $APP"

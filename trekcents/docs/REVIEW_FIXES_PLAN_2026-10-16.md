@@ -146,7 +146,7 @@ Verified: Xcode 27.1 installed, project on `expo ~57.0.27`. Reported: Expo SQLit
 
 Fix:
 1. Owner decides: install Xcode 26.4 alongside (`xcode-select`) for the SDK 57 release, or migrate to SDK 58 (bigger change, re-run full device QA). Caution: `AGENTS.md` says `ios/` is hand-maintained with a UIScene `SceneDelegate` "required by the iOS 27 SDK", so check whether that code builds under Xcode 26.4 before choosing that route.
-2. Script: run `pod install` when `Podfile.lock` and `Pods/Manifest.lock` differ; tee the full log to `ios/build/xcodebuild.log` and print it (or the `error:` lines) on failure; propagate xcodebuild's exit status (`set -o pipefail`).
+2. (done 2026-10-17, untested on a real Xcode 27 build) Script: run `pod install` when `Podfile.lock` and `Pods/Manifest.lock` differ; tee the full log to `ios/build/xcodebuild.log` and print it (or the `error:` lines) on failure; propagate xcodebuild's exit status (`set -o pipefail`).
 
 ### F14 — Hard-deleted server groups stay on phones (P1) · done (app; ships with the next app build)
 
