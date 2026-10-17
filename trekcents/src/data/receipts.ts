@@ -193,13 +193,14 @@ export const SWEEP_MIN_AGE_MS = 24 * 3600_000;
 // photo that was uploaded (READY), removed, replaced or discarded. Run at
 // launch, after the receipt pass. Rows of every account count, so another
 // signed-in account's pending photos are never touched.
-export async function sweepReceiptFiles(db: SqlDb, files: ReceiptFiles, now: number): Promise<number> {
+// `minAgeMs` 0 is for explicit wipes, where nothing is still being added.
+export async function sweepReceiptFiles(db: SqlDb, files: ReceiptFiles, now: number, minAgeMs = SWEEP_MIN_AGE_MS): Promise<number> {
   const keep = new Set(
     (await db.getAllAsync<{ local_uri: string }>('SELECT local_uri FROM receipt_local', [])).map((r) => r.local_uri),
   );
   let removed = 0;
   for (const f of await files.list()) {
-    if (keep.has(f.uri) || (f.modifiedAt !== null && now - f.modifiedAt < SWEEP_MIN_AGE_MS)) continue;
+    if (keep.has(f.uri) || (f.modifiedAt !== null && now - f.modifiedAt < minAgeMs)) continue;
     await files.remove(f.uri);
     removed++;
   }

@@ -5,6 +5,7 @@ import { LIMITS } from '../../domain/groupCommands';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { Body, Button, Chip, ChipRow, ErrorText, Field, Heading, Notice } from '../../components/ui';
 import { LanguagePicker } from '../../i18n/LanguagePicker';
+import { clearAllItems } from '../expenses/itemStore';
 import { clearShareState } from '../../share/state';
 import { cloudCall, recoverCloudAccount } from '../../data/cloud';
 import { cloudErrorMessage } from '../../data/session';
@@ -207,7 +208,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           return;
         }
         await wipeAllData(app.db);
-        await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now());
+        await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now(), 0); // explicit removal: no grace period for recent photos
+        await clearAllItems().catch(() => undefined);
         await clearShareState(); // a pending shared item must not outlive the data it was meant for
       });
       app.changed();

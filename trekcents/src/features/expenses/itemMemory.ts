@@ -16,7 +16,8 @@ export interface ItemStore {
   remove(key: string): Promise<void>;
 }
 
-const key = (expenseId: string) => `monisplit.items.v1.${expenseId}`;
+export const ITEM_KEY_PREFIX = 'monisplit.items.v1.';
+const key = (expenseId: string) => `${ITEM_KEY_PREFIX}${expenseId}`;
 
 // Row keys are regenerated on load; they only identify rows inside one open form.
 type Stored = { v: 1; items: Omit<ItemRow, 'key'>[]; extras: ItemDraft['extras']; printedTotalMinor: number | null };

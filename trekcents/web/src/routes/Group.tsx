@@ -139,7 +139,14 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
     } catch (e) { setNotice(t("Couldn't send the request to {0}. {1}", [who, serverMessage(e)])); }
   };
   const [deletingPayment, setDeletingPayment] = useState<ExpenseDoc | null>(null);
-  useEffect(() => { void myRole(groupId).then(setRole, () => undefined); }, [groupId]);
+  // Another client may promote or demote this account, which sync does not report: re-read the role on a timer and when the tab returns.
+  useEffect(() => {
+    const load = () => { if (!document.hidden) void myRole(groupId).then(setRole, () => undefined); };
+    load();
+    const timer = setInterval(load, 20_000);
+    document.addEventListener('visibilitychange', load);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', load); };
+  }, [groupId]);
   // Requests the server filed instead of saving (a payment the receiver has to confirm). Nothing is recorded until they resolve.
   const [awaiting, setAwaiting] = useState<string[]>([]);
   // Settle-up reminder (decision 8): the browser's share sheet, or the clipboard where there is none. Nothing is sent by MoniSplit.

@@ -86,11 +86,8 @@ function JoinView({ token }: { token: string }) {
     try {
       const res = await redeemInvite(token);
       clearInvite();
-      // A link made for one person already asked to be them; the owner confirms. Nothing left to choose.
-      if (res.pendingParticipantId) {
-        setStep({ name: 'pending', personName: step.name === 'ready' ? step.preview.participantName ?? '' : '' });
-        return;
-      }
+      // A link made for one person links the joiner to them straight away. Nothing left to choose.
+      if (res.linkedParticipantId) { finish(); return; }
       setStep({ name: 'people', groupId: res.groupId });
       await choosePeople(res.groupId);
     } catch (e) {
@@ -142,7 +139,7 @@ function JoinView({ token }: { token: string }) {
         {err}
         <p><strong>{p.groupName}</strong></p>
         <p>{p.invitedBy && `${t('{0} invited you.', [p.invitedBy])} `}{t('{0} people so far.', [p.peopleCount])}</p>
-        {!p.alreadyMember && p.participantName && <p>{t('This link is for {0}. After you join, the group owner confirms it’s you.', [p.participantName])}</p>}
+        {!p.alreadyMember && p.participantName && <p>{t('This link is for {0}. After you join, you are linked to them.', [p.participantName])}</p>}
         {p.alreadyMember
           ? <><p>{t('You are already in this group.')}</p><button type="button" className="btn" onClick={finish}>{t('Go home')}</button></>
           : <><button type="button" className="btn" disabled={busy} onClick={() => void join()}>{t('Join group')}</button><LinkHint onLink={() => { stashInvite(token); navigate('/link'); }} /></>}

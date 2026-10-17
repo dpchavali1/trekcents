@@ -85,7 +85,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const [photo, setPhoto] = useState<{ receiptId: string; processed: Processed; name: string } | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   // On-device read of the bill; re-evaluated against the typed amount, never re-run. Not persisted.
-  const [bill, setBill] = useState<{ receiptId: string; checking: boolean; minor: number | null; dismissed: boolean } | null>(null);
+  const [bill, setBill] = useState<{ receiptId: string; checking: boolean; lines: string[] | null; dismissed: boolean } | null>(null);
   const billFor = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const box = useRef<HTMLElement>(null);
@@ -162,10 +162,10 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
       const receiptId = newId();
       setPhoto({ receiptId, processed, name: file.name }); op.current = null;
       billFor.current = receiptId;
-      setBill({ receiptId, checking: true, minor: null, dismissed: false });
+      setBill({ receiptId, checking: true, lines: null, dismissed: false });
       void readReceiptLines(processed.blob).then((lines) => {
         if (billFor.current !== receiptId) return; // replaced or removed meanwhile
-        setBill({ receiptId, checking: false, minor: lines ? findReceiptTotal(lines, code)?.amountMinor ?? null : null, dismissed: false });
+        setBill({ receiptId, checking: false, lines, dismissed: false });
       });
     } catch (e) { setPhotoError(t(receiptProblemMessage[e instanceof ReceiptError ? e.problem : 'UNREADABLE'])); }
     finally { busyRef.current = false; setBusy(false); }
@@ -242,7 +242,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
           {form.itemDraft && <small>{t('The amount is the total of the items.')}</small>}
           {photo && bill && bill.receiptId === photo.receiptId && !bill.dismissed && (() => {
             const shown = parseAmountToMinor(itemized?.ok ? itemized.patch.amountText : form.amountText, code);
-            return <ReceiptTotalCheck checking={bill.checking} billMinor={bill.minor} typedMinor={shown.ok ? shown.value : null} code={code} canUse={!form.itemDraft}
+            return <ReceiptTotalCheck checking={bill.checking} billMinor={bill.lines ? findReceiptTotal(bill.lines, code)?.amountMinor ?? null : null} typedMinor={shown.ok ? shown.value : null} code={code} canUse={!form.itemDraft}
               onUse={(amountText) => { patch({ amountText }); setBill({ ...bill, dismissed: true }); }} onKeep={() => setBill({ ...bill, dismissed: true })} />;
           })()}
         </label>

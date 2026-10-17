@@ -52,8 +52,8 @@ export function prepareCreateGroup({ name, currency, yourName }: NewGroup) {
 export const createGroup = (input: NewGroup) => prepareCreateGroup(input)();
 
 export const previewInvite = (token: string) => call<InvitePreview>('v2PreviewInvite', { token });
-export const redeemInvite = (token: string) => call<{ groupId: string; role: Role; alreadyMember: boolean; pendingParticipantId?: string }>('v2RedeemInvite', { token });
-/** `pendingParticipantId` comes back instead of a link when the group's owner must approve claims. */
+export const redeemInvite = (token: string) => call<{ groupId: string; role: Role; alreadyMember: boolean; linkedParticipantId?: string }>('v2RedeemInvite', { token });
+/** `pendingParticipantId` comes back instead of a link when the group's owner must approve claims (picking a person, not a bound invite). */
 export const linkSelf = (groupId: string, participantId: string) => call<{ revision: number; doc: { linkedParticipantId?: string; pendingParticipantId?: string } }>('v2LinkSelf', { operationId: newId(), groupId, participantId });
 
 // The invite token survives a sign-in redirect in this tab's sessionStorage only: never in a URL, a log or Google's redirect.

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clearStores } from '../groups/store';
 import { clearLocalReceipts } from '../receipts/upload';
+import { clearAllItems } from '../routes/itemStore';
 import { getSession, logoutRequest, setAccount, setCsrf, type SessionInfo } from './api';
 
 type State = { status: 'loading' } | { status: 'out' } | { status: 'unavailable' } | { status: 'in'; session: SessionInfo };
@@ -16,7 +17,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const clearLocal = useCallback(() => {
     generation.current++;
     uid.current = null;
-    setCsrf(null); setAccount(null); clearStores(); clearLocalReceipts(); setState({ status: 'out' });
+    setCsrf(null); setAccount(null); clearStores(); clearLocalReceipts(); clearAllItems(); setState({ status: 'out' });
   }, []);
 
   const refresh = useCallback(async () => {
@@ -24,7 +25,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const session = await getSession();
       if (current !== generation.current) return;
-      if (uid.current && uid.current !== session.uid) { clearStores(); clearLocalReceipts(); }
+      if (uid.current && uid.current !== session.uid) { clearStores(); clearLocalReceipts(); clearAllItems(); }
       uid.current = session.uid;
       setAccount(session.uid);
       setCsrf(session.csrfToken);

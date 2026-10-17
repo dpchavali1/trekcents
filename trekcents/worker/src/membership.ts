@@ -780,11 +780,14 @@ export async function deleteAccount(env: Env, uid: string, data: unknown, now: n
     if (strandsOthers(ctx, uid) && !confirmed.has(m.group_id)) unconfirmed.push({ groupId: m.group_id, name: ctx.group.name });
   }
   if (unconfirmed.length) throw ownerlessUnconfirmed(unconfirmed);
-  for (const member of mine) {
-    await withRetry(async () => {
+  // One atomic batch for every group plus the purge: a failure or a lost race leaves the user in every group and signed in,
+  // and the whole thing is retried against fresh state.
+  await withRetry(async () => {
+    const stmts: D1PreparedStatement[] = [];
+    for (const member of mine) {
       const fresh = await loadCtx(db, member.group_id);
       const self = fresh.access.find((a) => a.uid === uid);
-      if (!self) return;
+      if (!self || self.revoked_at != null) continue;
       if (balanceOf(fresh, self.linked_participant_id) !== 0) throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle your balance first.');
       // Nobody is promoted (identity design, ownership succession): the group goes on with no owner, as the user confirmed.
       // Guard the other owners' rows so an owner leaving at the same moment can't make this an unconfirmed ownerless group.
@@ -796,20 +799,21 @@ export async function deleteAccount(env: Env, uid: string, data: unknown, now: n
         for (const o of fresh.access.filter((a) => a.role === 'owner' && a.uid !== uid)) extra.push(accessGuard(db, member.group_id, o.uid, o.revision));
       }
       const dep = await departure(env, fresh, self, { by: uid, mode: 'delete', now }, null);
-      await db.batch([...extra, ...dep.stmts, ...finish(db, fresh.group, dep.refs)]);
-    });
-  }
-  await db.batch([
-    db.prepare('DELETE FROM push_tokens WHERE uid = ?').bind(uid),
-    db.prepare('DELETE FROM settlement_requests WHERE requester_uid = ? OR recipient_uid = ?').bind(uid, uid),
-    db.prepare('DELETE FROM web_sessions WHERE uid = ?').bind(uid),
-    db.prepare('DELETE FROM native_sessions WHERE uid = ?').bind(uid),
-    db.prepare('DELETE FROM web_identities WHERE uid = ?').bind(uid),
-    db.prepare('DELETE FROM link_codes WHERE uid = ?').bind(uid),
-    db.prepare('DELETE FROM recovery_codes WHERE uid = ?').bind(uid),
-    db.prepare('DELETE FROM change_request_votes WHERE uid = ? AND vote IS NULL').bind(uid),
-    db.prepare('DELETE FROM profiles WHERE uid = ?').bind(uid),
-    db.prepare('DELETE FROM devices WHERE uid = ?').bind(uid),
-  ]);
+      stmts.push(...extra, ...dep.stmts, ...finish(db, fresh.group, dep.refs));
+    }
+    await db.batch([
+      ...stmts,
+      db.prepare('DELETE FROM push_tokens WHERE uid = ?').bind(uid),
+      db.prepare('DELETE FROM settlement_requests WHERE requester_uid = ? OR recipient_uid = ?').bind(uid, uid),
+      db.prepare('DELETE FROM web_sessions WHERE uid = ?').bind(uid),
+      db.prepare('DELETE FROM native_sessions WHERE uid = ?').bind(uid),
+      db.prepare('DELETE FROM web_identities WHERE uid = ?').bind(uid),
+      db.prepare('DELETE FROM link_codes WHERE uid = ?').bind(uid),
+      db.prepare('DELETE FROM recovery_codes WHERE uid = ?').bind(uid),
+      db.prepare('DELETE FROM change_request_votes WHERE uid = ? AND vote IS NULL').bind(uid),
+      db.prepare('DELETE FROM profiles WHERE uid = ?').bind(uid),
+      db.prepare('DELETE FROM devices WHERE uid = ?').bind(uid),
+    ]);
+  });
   return { deleted: true };
 }
