@@ -34,7 +34,8 @@ function mockApi(role: string) {
     return json(404, {});
   }));
 }
-const open = async () => {
+const open = async (tab = 'expenses') => {
+  window.location.hash = `#${tab}`;
   render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>);
   return screen.findByText('Goa');
 };
@@ -44,7 +45,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('status region', () => {
   it('shows results at the top of the page as a status and can be dismissed', async () => {
     mockApi('editor');
-    await open();
+    await open('overview');
     await userEvent.click(await screen.findByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
     await userEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     const status = await screen.findByRole('status');
@@ -52,6 +53,7 @@ describe('status region', () => {
     expect(status).toHaveClass('notice', 'good');
     expect(status.closest('.status-region')).not.toBeNull();
     // Above the Expenses card, not inside it.
+    await userEvent.click(screen.getByRole('tab', { name: 'Expenses' }));
     const card = screen.getByRole('region', { name: 'Expenses' });
     expect(status.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(card.contains(status)).toBe(false);
@@ -87,7 +89,7 @@ describe('balance hero', () => {
     await open();
     const hero = (await screen.findByText('You get back ₹5.00')).closest('.balance-hero')!;
     expect(hero).toHaveClass('owed');
-    expect(hero.querySelector('[aria-hidden="true"]')).toHaveTextContent('↑');
+    expect(hero.querySelector('svg.icon-arrow-up[aria-hidden="true"]')).not.toBeNull();
   });
   it('says "owe" with a down glyph when owing', async () => {
     feed = feedOf('b', lunch);
@@ -95,7 +97,7 @@ describe('balance hero', () => {
     await open();
     const hero = (await screen.findByText('You owe ₹5.00')).closest('.balance-hero')!;
     expect(hero).toHaveClass('owes');
-    expect(hero.querySelector('[aria-hidden="true"]')).toHaveTextContent('↓');
+    expect(hero.querySelector('svg.icon-arrow-down[aria-hidden="true"]')).not.toBeNull();
   });
   it('says settled up at zero', async () => {
     feed = feedOf('a', lunch, repaid);
@@ -105,20 +107,24 @@ describe('balance hero', () => {
     expect(hero).toHaveClass('even');
     expect(screen.getByText('Everyone is settled up.')).toBeInTheDocument();
   });
-  it('shows balances in the people table as word plus amount, Balance second', async () => {
+  it('shows balances in the People list as word plus amount, with role, you and linked cues', async () => {
     mockApi('editor');
-    await open();
-    const table = await screen.findByRole('table');
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Person', 'Balance', 'Paid', 'Share']);
-    expect(within(table).getByText('is owed ₹5.00')).toBeInTheDocument();
-    expect(within(table).getByText('owes ₹5.00')).toBeInTheDocument();
+    await open('people');
+    const rows = (await screen.findAllByRole('listitem')).filter((li) => li.classList.contains('person'));
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText('is owed ₹5.00')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('You')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('Linked')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('owes ₹5.00')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Not linked')).toBeInTheDocument();
+    expect(within(rows[1]).getByText(/Paid ₹0\.00 · Share ₹5\.00/)).toBeInTheDocument();
   });
 });
 
 describe('settle rows', () => {
   it('has one primary action per row, extras under More, the note, and an inline confirm', async () => {
     mockApi('editor');
-    await open();
+    await open('overview');
     const row = (await screen.findByText('B pays A ₹5.00')).closest('li')!;
     expect(row).toHaveClass('settle-row', 'mine');
     expect(within(row).getByText('You')).toBeInTheDocument();
@@ -134,7 +140,7 @@ describe('settle rows', () => {
   });
   it('gives a viewer only the reminder, with no More', async () => {
     mockApi('viewer');
-    await open();
+    await open('overview');
     const row = (await screen.findByText('B pays A ₹5.00')).closest('li')!;
     expect(within(row).getAllByRole('button').map((b) => b.textContent)).toEqual(['Remind']);
     expect(row.querySelector('details')).toBeNull();

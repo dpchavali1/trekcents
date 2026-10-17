@@ -9,7 +9,7 @@ import { t } from '../i18n';
  * address that already signs in to another account is refused (EMAIL_IN_USE) and nothing changes.
  */
 /** Shown when creating or joining a group is refused because this account has no sign-in method (2.6). */
-export const SIGN_IN_REQUIRED = 'Creating or joining a group needs email sign-in. Use "Also sign in with email" on your home page. Your existing groups keep working.';
+export const SIGN_IN_REQUIRED = 'Creating or joining a group needs email sign-in. Use "Also sign in with email" on your Account page. Your existing groups keep working.';
 
 export function EmailSignIn({ methods }: { methods: SignInMethods }) {
   const { refresh } = useSession();
@@ -58,7 +58,7 @@ export function EmailSignIn({ methods }: { methods: SignInMethods }) {
       )}
       {googleResult === 'in-use' && <p role="alert" className="error">{t('That Google sign-in already belongs to an account with groups or other data, so it was not added. Nothing was changed.')}</p>}
       {googleResult === 'error' && <p role="alert" className="error">{t("Couldn't add Google sign-in. Try again.")}</p>}
-      {googleOn && !methods.providers.includes('google') && <a className="link" href={googleEnrollUrl('/')}>{t('Also sign in with Google')}</a>}
+      {googleOn && !methods.providers.includes('google') && <a className="link" href={googleEnrollUrl('/account')}>{t('Also sign in with Google')}</a>}
       {!methods.email && !open && <button type="button" className="link" onClick={() => setOpen(true)}>{t('Also sign in with email')}</button>}
       {open && (
         <div className="card stack" role="group" aria-label={t('Also sign in with email')}>

@@ -1,8 +1,8 @@
 import type { ExpenseDoc, Role } from '../../../src/domain/schema';
 import { SessionUnavailable } from '../auth/Unavailable';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Link, useParams } from 'react-router';
-import { isSupportedShape, payerIds } from '../../../src/domain/allocate';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
+import { Link, useLocation, useParams } from 'react-router';
+import { allocate, isSupportedShape, payerIds } from '../../../src/domain/allocate';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from '../../../src/domain/categories';
 import { todayIn } from '../../../src/domain/dates';
 import { involvedIds, type DatePeriod, type RowFlag } from '../../../src/domain/expenseFilter';
@@ -20,6 +20,7 @@ import { RECEIPT_UPLOADED } from '../receipts/upload';
 import { ExpenseDialog, awaitingMessage, serverMessage } from './ExpenseDialog';
 import { Members } from './Members';
 import { ExportPanel } from './ExportPanel';
+import { ExpenseDetail } from './ExpenseDetail';
 import { PhotoViewer, ReceiptStatus } from '../receipts/ReceiptStatus';
 import { roleLabel, t, useLanguage } from '../i18n';
 import { isEnabled } from '../../../src/config/features';
@@ -32,6 +33,22 @@ import type { RecurringDoc } from '../../../src/domain/schema';
 import { SplitwiseImportPanel } from './SplitwiseImportPanel';
 import { SettlementRequests, useSettlementRequests } from './SettlementRequests';
 import { sendSettlementRequest } from '../groups/settlementRequests';
+import { useDocumentTitle } from '../components/useDocumentTitle';
+import { OfflineReason, offlineProps } from '../components/OfflineHint';
+import { HelpLink } from '../components/HelpLink';
+import { Icon } from '../components/Icon';
+
+export const TABS = ['overview', 'expenses', 'people', 'insights'] as const;
+/** Help answer each tab's "?" link opens. */
+const TAB_HELP: Record<(typeof TABS)[number], string> = { overview: 'balances', expenses: 'add-expense', people: 'this-is-me', insights: 'balances' };
+export type Tab = (typeof TABS)[number];
+/** Old in-page anchors now live inside the People tab. */
+const PEOPLE_ANCHORS = ['requests', 'add-person', 'invite-someone', 'choose-who'];
+const tabFromHash = (): Tab => {
+  const h = window.location.hash.slice(1);
+  if ((TABS as readonly string[]).includes(h)) return h as Tab;
+  return PEOPLE_ANCHORS.includes(h) ? 'people' : 'overview';
+};
 
 const POLL_MS = 5_000;
 const MAX_BACKOFF_MS = 60_000;
@@ -124,6 +141,40 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const noticeRef = useRef<HTMLDivElement>(null);
   const [votesWaiting, setVotesWaiting] = useState(0);
   const [hasInvite, setHasInvite] = useState(false);
+  // In-page tabs, kept in the URL hash (no route change). Every panel stays mounted (hidden when inactive) so filters,
+  // forms and open dialogs survive a tab switch.
+  const [tab, setTab] = useState<Tab>(tabFromHash);
+  const pendingJump = useRef<{ id: string; sel?: string } | null>(null);
+  const selectTab = useCallback((next: Tab) => {
+    setTab(next);
+    try { window.history.replaceState(window.history.state, '', `#${next}`); } catch { /* the hash is a convenience */ }
+  }, []);
+  useEffect(() => {
+    const onHash = () => setTab(tabFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const runJump = () => {
+    const j = pendingJump.current; pendingJump.current = null;
+    if (!j) return;
+    const el = document.getElementById(j.id);
+    el?.scrollIntoView?.({ block: 'start' });
+    (j.sel ? el?.querySelector<HTMLElement>(j.sel) ?? el : el)?.focus({ preventScroll: true });
+  };
+  useLayoutEffect(runJump, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Switch to the tab that holds `id`, then scroll to it and focus it (or the first control matching `sel` inside it). */
+  const jumpTo = (target: Tab, id: string, sel?: string) => {
+    pendingJump.current = { id, sel };
+    if (tab === target) runJump(); else selectTab(target);
+  };
+  const tabKey = (e: KeyboardEvent) => {
+    const i = TABS.indexOf(tab);
+    const next = e.key === 'ArrowRight' ? (i + 1) % TABS.length : e.key === 'ArrowLeft' ? (i + TABS.length - 1) % TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault(); selectTab(TABS[next]); document.getElementById(`tab-${TABS[next]}`)?.focus();
+  };
+  const [detail, setDetail] = useState<ExpenseDoc | null>(null);
+  const [deleteFirst, setDeleteFirst] = useState(false);
   const online = useOnline();
   // Time of the last complete load, shown instead of a flashing "Refreshing…".
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
@@ -250,7 +301,6 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const dash = useMemo(() => buildDashboard(snap, uid), [snap, uid]);
   const names = useMemo(() => new Map(snap.participants.map((p) => [p.participantId, p.displayName])), [snap.participants]);
   const rowHeight = useRowHeight();
-  const left = useMemo(() => new Set(snap.participants.filter((p) => p.leftDate).map((p) => p.participantId)), [snap.participants]);
   const rows = useMemo(() => {
     const today = snap.group ? todayIn(snap.group.accountingTimeZone) : undefined; // null while loading
     return filterExpenses(liveExpenses(snap), filters, (e) => ({
@@ -269,6 +319,9 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
     return m;
   }, [snap.categories]);
 
+  useDocumentTitle(snap.group?.name ?? t('Group'));
+  const fromCreate = (useLocation().state as { created?: boolean } | null)?.created === true;
+  useEffect(() => { if (fromCreate) setNotice(t('Group created.')); }, [fromCreate]);
   if (snap.status === 'REVOKED') {
     return <section className="card stack"><p role="alert">{t('Your access to this group was removed.')}</p><Link className="btn" to="/">{t('Back to groups')}</Link></section>;
   }
@@ -280,6 +333,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   </section>;
   if (!g) return <p aria-live="polite">{t('Loading…')}</p>;
   const money = (n: number) => formatMoney(n, g.groupCurrencyCode);
+  const tabLabels: Record<Tab, string> = { overview: t('Overview'), expenses: t('Expenses'), people: t('People'), insights: t('Insights') };
   // The search box is always visible, so only the other filters count toward "Filters (n)".
   const extraFilters = (Object.keys(filters) as (keyof Filters)[]).filter((k) => k !== 'text' && filters[k]).length;
   const anyFilter = extraFilters > 0 || !!filters.text;
@@ -313,38 +367,38 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
 
   return (
     <div className="stack full">
-      <section className="card stack full group-overview">
-        <Link className="back-link" to="/">← {t('Back to groups')}</Link>
+      <section className="card stack full group-overview group-head">
+        <Link className="back-link" to="/"><Icon name="arrow-left" size={16} /> {t('Back to groups')}</Link>
         <span className="eyebrow">{t('Group overview')}</span>
         <h1>{g.name}</h1>
         <div className="group-meta">
           {role && <span className="chip">{t('Your role: {0}', [roleLabel(role)])}</span>}
           {(updatedAt || !online || snap.status === 'OFFLINE_STALE') && (
             <span className="sync-line">
-              {(!online || snap.status === 'OFFLINE_STALE') && <><span className="chip warn"><span aria-hidden="true">!</span> {t('Offline')}</span>{' '}</>}
+              {(!online || snap.status === 'OFFLINE_STALE') && <><span className="chip warn"><Icon name="cloud-off" size={14} /> {t('Offline')}</span>{' '}</>}
               {updatedAt && <small>{t('Updated {0}', [updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])}</small>}
             </span>
           )}
         </div>
         {role === 'viewer' && <p>{t('View only: you can see this group but not change it.')}</p>}
         {role === null && <span className="skeleton group-primary-action" role="status" aria-label={t('Checking your access…')} />}
-        {canWrite && <button type="button" className="btn group-primary-action" onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')} <span aria-hidden="true">＋</span></button>}
+        {canWrite && <button type="button" className="btn group-primary-action" onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')} <Icon name="plus" size={16} /></button>}
         {/* One region under the header: save/remind results, sync state and the pending-votes banner. */}
         <div className="status-region full">
           {notice && (
             <div ref={noticeRef} className={`notice row ${noticeWarn ? 'warn' : 'good'}`} role="status">
-              <span aria-hidden="true">{noticeWarn ? '!' : '✓'}</span>
+              <Icon name={noticeWarn ? 'alert' : 'check'} />
               <p>{notice}</p>
-              <button type="button" className="notice-close" aria-label={t('Dismiss message')} onClick={() => setNotice(null)}><span aria-hidden="true">×</span></button>
+              <button type="button" className="notice-close" aria-label={t('Dismiss message')} onClick={() => setNotice(null)}><Icon name="x" /></button>
             </div>
           )}
-          {snap.status === 'PARTIAL' && <div className="notice row" role="status"><span aria-hidden="true">i</span><p>{t('Loading all expenses… totals appear when everything has loaded.')}</p></div>}
-          {snap.status === 'OFFLINE_STALE' && <div className="notice row warn" role="status"><span aria-hidden="true">!</span><p>{t('Could not refresh. Showing what was last loaded.')}</p></div>}
+          {snap.status === 'PARTIAL' && <div className="notice row" role="status"><Icon name="info" /><p>{t('Loading all expenses… totals appear when everything has loaded.')}</p></div>}
+          {snap.status === 'OFFLINE_STALE' && <div className="notice row warn" role="status"><Icon name="alert" size={16} /><p>{t('Could not refresh. Showing what was last loaded.')}</p></div>}
           {dash === 'ERROR' && (() => {
             const newer = liveExpenses(snap).some((e) => !isSupportedShape(e));
             return (
               <div className="notice row bad" role="alert">
-                <span aria-hidden="true">✕</span>
+                <Icon name="alert" />
                 <p>{newer ? t('This group has an expense from a newer version of MoniSplit. Reload the page to see its balances.') : t('Could not work out the totals for this group.')}</p>
                 {newer && <button type="button" className="btn secondary" onClick={() => window.location.reload()}>{t('Reload page')}</button>}
               </div>
@@ -352,12 +406,24 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
           })()}
           {dash && dash !== 'ERROR' && votesWaiting > 0 && (
             <div className="notice row warn" role="note">
-              <span aria-hidden="true">!</span>
+              <Icon name="alert" size={16} />
               <p>{votesWaiting === 1 ? t('1 request waiting for your vote') : t('{0} requests waiting for your vote', [votesWaiting])}</p>
-              <button type="button" className="btn secondary" onClick={() => { const el = document.getElementById('requests'); el?.scrollIntoView?.({ block: 'start' }); el?.focus({ preventScroll: true }); }}>{t('Review requests')}</button>
+              <button type="button" className="btn secondary" onClick={() => jumpTo('people', 'requests')}>{t('Review requests')}</button>
             </div>
           )}
         </div>
+      </section>
+      <div className="tabs-row">
+      <div className="tabs full" role="tablist" aria-label={t('Group sections')} onKeyDown={tabKey}>
+        {TABS.map((k) => (
+          <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} tabIndex={tab === k ? 0 : -1} className="tab" onClick={() => selectTab(k)}>{tabLabels[k]}</button>
+        ))}
+      </div>
+      <HelpLink to={TAB_HELP[tab]} label={t('Help with {0}', [tabLabels[tab]])} />
+      </div>
+
+      <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" className="stack full" hidden={tab !== 'overview'}>
+      <section className="card stack full group-overview">
         {dash && dash !== 'ERROR' && (
           <>
             <div className="balance-wrap full">
@@ -367,10 +433,10 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 return (
                   <div className={`balance-hero ${tone}`}>
                     <span className="hero-label">{t('Your position')}</span>
-                    <strong className="hero-amount"><span aria-hidden="true">{bal > 0 ? '↑' : bal < 0 ? '↓' : '✓'}</span> {bal > 0 ? t('You get back {0}', [money(bal)]) : bal < 0 ? t('You owe {0}', [money(-bal)]) : t('You are settled up')}</strong>
+                    <strong className="hero-amount"><Icon name={bal > 0 ? 'arrow-up' : bal < 0 ? 'arrow-down' : 'check'} size={20} /> {bal > 0 ? t('You get back {0}', [money(bal)]) : bal < 0 ? t('You owe {0}', [money(-bal)]) : t('You are settled up')}</strong>
                   </div>
                 );
-              })() : <div className="notice" role="note"><span className="hero-label">{t('Your position')}</span><p>{t('Your account is not linked to a person in this group, so no balance is shown.')}</p></div>}
+              })() : <div className="notice" role="note"><span className="hero-label">{t('Your position')}</span><p>{t('Your account is not linked to a person in this group, so no balance is shown.')}</p>{snap.participants.some((p) => !p.claimedByUid && !p.leftDate) && <button type="button" className="btn secondary" onClick={() => jumpTo('people', 'choose-who')}>{t('Choose who you are')}</button>}</div>}
               <div className="summary-tile"><span>{t('Group total')}</span><strong>{money(dash.totalMinor)}</strong></div>
             </div>
             {settlementOn && (
@@ -379,6 +445,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             )}
             <h2>{t('Settle up')}</h2>
             <p className="hint">{t('MoniSplit does not move money. Pay outside the app, then record it here.')}</p>
+            {canWrite && dash.transfers.length > 0 && <OfflineReason id="settle-offline" />}
             {dash.transfers.length === 0 ? <p>{t('Everyone is settled up.')}</p> : (
               <ul className="list settle-list">{[...dash.transfers].sort((a, b) => Number(involvesYou(b)) - Number(involvesYou(a))).map((x) => {
                 const from = names.get(x.fromParticipantId) ?? '', to = names.get(x.toParticipantId) ?? '';
@@ -392,7 +459,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 );
                 // One primary action per row; the rest sit under "More".
                 const primary = canWrite
-                  ? <button type="button" className="btn secondary" aria-label={t('Mark as paid: {0}', [label])} onClick={() => startRepay(x, g.accountingTimeZone)}>{t('Mark as paid')}</button>
+                  ? <button type="button" className="btn secondary" aria-label={t('Mark as paid: {0}', [label])} {...offlineProps(online, 'settle-offline')} onClick={() => { if (online) startRepay(x, g.accountingTimeZone); }}>{t('Mark as paid')}</button>
                   : reminder;
                 const extras = canWrite ? [request, reminder].filter(Boolean) : [];
                 return (
@@ -419,7 +486,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
               <section className="stack" aria-labelledby="first-steps">
                 <h2 id="first-steps">{t('Get started')}</h2>
                 {(() => {
-                  const go = (id: string) => { const el = document.getElementById(id); el?.scrollIntoView?.({ block: 'start' }); el?.querySelector<HTMLElement>('input,select,button')?.focus({ preventScroll: true }); };
+                  const go = (id: string) => jumpTo('people', id, 'input,select,button');
                   const steps = [
                     { done: snap.participants.length > 1, label: t('Add the people on this trip (below).'), action: t('Add person'), run: () => go('add-person') },
                     { done: hasInvite || snap.participants.some((p) => p.claimedByUid && p.claimedByUid !== uid), label: t('Create an invite link so they can see and add expenses (below).'), action: t('Create invite link'), run: () => go('invite-someone') },
@@ -428,7 +495,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                   return (
                     <ol className="list checklist">{steps.map((st) => (
                       <li key={st.action}>
-                        <span>{st.done ? <><span aria-hidden="true">✓</span><span className="sr-only">{t('Done')}: </span></> : null}{st.label}</span>
+                        <span>{st.done ? <><Icon name="check" size={16} /><span className="sr-only">{t('Done')}: </span></> : null}{st.label}</span>
                         {!st.done && <button type="button" className="btn secondary" aria-label={`${st.action}: ${st.label}`} onClick={st.run}>{st.action}</button>}
                       </li>
                     ))}</ol>
@@ -444,20 +511,13 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         <RecurringPanel groupId={groupId} snap={snap} canWrite={canWrite} onAdd={(doc, date) => { setEditing(null); setOccurrence({ doc, date }); }}
           onNotice={(m) => { setNotice(m); void store.sync().catch(() => undefined); }} />
       )}
+      </div>
+
+      <div role="tabpanel" id="panel-expenses" aria-labelledby="tab-expenses" className="stack full" hidden={tab !== 'expenses'}>
       <section className="card stack full expenses-card" aria-label={t('Expenses')}>
         <div className="section-heading full">
           <div><span className="eyebrow">{t('Your activity')}</span><h2>{t('Expenses')}</h2></div>
         </div>
-        {occurrence && dash !== 'ERROR' && (
-          <ExpenseDialog key={`${occurrence.doc.recurringId}-${occurrence.date}`} groupId={groupId} snap={snap} uid={uid} expense={null}
-            initial={entryFromTemplate(occurrence.doc, occurrence.date, g.groupCurrencyCode)} newExpenseId={occurrenceExpenseId(occurrence.doc.recurringId, occurrence.date)}
-            title={t('Add {0} for {1}', [occurrence.doc.description, occurrence.date])}
-            canDelete={false} onDone={(m, r) => { setOccurrence(null); finish(m, r); }} onCancel={() => setOccurrence(null)} />
-        )}
-        {editing !== null && dash !== 'ERROR' && (
-          <ExpenseDialog key={editing === 'new' ? 'new' : editing.expenseId + editing.revision} groupId={groupId} snap={snap} uid={uid} expense={editing === 'new' ? null : editing}
-            canDelete={canWrite} onDone={finish} onCancel={() => setEditing(null)} />
-        )}
         <div className="filters full">
           <label className="field">{t('Search by name or amount')}
             <input type="search" value={filters.text} onChange={(e) => { setFilters({ ...filters, text: e.target.value }); setScrollTop(0); }} />
@@ -519,12 +579,11 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
           </details>
           {anyFilter && (
             <ul className="list chip-row" aria-label={t('Active filters')}>
-              {activeChips.map((c) => <li key={c.key}><span className="chip">{c.label} <button type="button" className="chip-x" aria-label={t('Remove filter: {0}', [c.label])} onClick={() => { setFilters({ ...filters, [c.key]: '' }); setScrollTop(0); }}><span aria-hidden="true">×</span></button></span></li>)}
+              {activeChips.map((c) => <li key={c.key}><span className="chip">{c.label} <button type="button" className="chip-x" aria-label={t('Remove filter: {0}', [c.label])} onClick={() => { setFilters({ ...filters, [c.key]: '' }); setScrollTop(0); }}><Icon name="x" /></button></span></li>)}
             </ul>
           )}
           {anyFilter && rows.length > 0 && <button type="button" className="btn secondary clear-filters" aria-label={t('Clear filters')} onClick={clearFilters}>{t('Clear all')}</button>}
         </div>
-        {viewing && <PhotoViewer key={viewing.receiptId} groupId={groupId} expense={viewing} onClose={() => setViewing(null)} />}
         <ExportPanel groupId={groupId} snap={snap} refresh={sync} />
         {canWrite && isEnabled('splitwiseImport') && isEnabled('advancedSplits') ? (
           <SplitwiseImportPanel
@@ -549,11 +608,11 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 const title = payment ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : e.description;
                 return (
                 <li key={e.expenseId} className="vrow" style={{ top: (range.start + i) * rowHeight, height: rowHeight }}>
-                  <span className="vrow-main"><strong>{title}</strong><br /><small>{e.expenseDate} · {payerIds(e).map((id) => names.get(id) ?? '').join(', ')} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span>
+                  <span className="vrow-main"><button type="button" className="row-title" aria-haspopup="dialog" onClick={() => { setDeleteFirst(false); setDetail(e); }}><strong>{title}</strong></button><br /><small>{e.expenseDate} · {payerIds(e).map((id) => names.get(id) ?? '').join(', ')} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span>
                   <span className="vrow-side"><span className="vrow-amount">{money(e.convertedGroupAmountMinor)}{e.originalCurrencyCode !== g.groupCurrencyCode && <><br /><small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small></>}</span>{canWrite && (payment
-                    ? <button type="button" className="btn secondary danger icon-btn" aria-label={t('Delete payment: {0}', [title])} onClick={() => { setNotice(null); setRepayError(null); setDeletingPayment(e); }}><span aria-hidden="true">🗑</span><span className="sr-only">{t('Delete')}</span></button>
+                    ? <button type="button" className="btn secondary danger icon-btn" aria-label={t('Delete payment: {0}', [title])} onClick={() => { setNotice(null); setRepayError(null); setDeletingPayment(e); }}><Icon name="trash" /><span className="sr-only">{t('Delete')}</span></button>
                     : !isSupportedShape(e) ? <small>{t('Saved by a newer MoniSplit')}</small> // editing here would drop the split it chose
-                    : <button type="button" className="btn secondary icon-btn" aria-label={t('Edit {0}', [e.description])} onClick={() => { setNotice(null); setEditing(e); }}><span aria-hidden="true">✎</span><span className="sr-only">{t('Edit')}</span></button>)}</span>
+                    : <button type="button" className="btn secondary icon-btn" aria-label={t('Edit {0}', [e.description])} onClick={() => { setNotice(null); setEditing(e); }}><Icon name="pencil" /><span className="sr-only">{t('Edit')}</span></button>)}</span>
                 </li>
                 );
               })}
@@ -580,25 +639,31 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
           </details>
         )}
       </section>
-      {dash && dash !== 'ERROR' && (
-        <section className="card stack full lower-area">
-        <h2 className="section">{t('People')}</h2>
-        <div className="scroll-x full" tabIndex={0} role="region" aria-label={t('People')}>
-          <table>
-            <thead><tr><th scope="col">{t('Person')}</th><th scope="col" className="num">{t('Balance')}</th><th scope="col" className="num">{t('Paid')}</th><th scope="col" className="num">{t('Share')}</th></tr></thead>
-            <tbody>{dash.people.map((p) => {
-              const b = p.totals.balanceMinor;
-              return <tr key={p.participantId}><th scope="row">{p.name}{left.has(p.participantId) && <> <small>({t('Former member')})</small></>}</th>
-                <td className={`num bal ${b > 0 ? 'owed' : b < 0 ? 'owes' : 'even'}`}><span aria-hidden="true">{b > 0 ? '↑' : b < 0 ? '↓' : '✓'}</span> {b > 0 ? t('is owed {0}', [money(b)]) : b < 0 ? t('owes {0}', [money(-b)]) : t('settled')}</td>
-                <td className="num">{money(p.totals.paidMinor)}</td><td className="num">{money(p.totals.shareMinor)}</td></tr>;
-            })}</tbody>
-          </table>
-        </div>
-        <Members groupId={groupId} startDate={g.accountingStartDate} people={snap.participants} uid={uid} canWrite={canWrite} isOwner={role === 'owner'} currency={g.groupCurrencyCode} balances={new Map(dash.people.map((p) => [p.participantId, p.totals.balanceMinor]))} onChanged={() => { void store.sync().catch(() => undefined); void myRole(groupId).then(setRole, () => undefined); }} onVotes={setVotesWaiting} onInvites={setHasInvite} />
+      </div>
+
+      <div role="tabpanel" id="panel-people" aria-labelledby="tab-people" className="stack full" hidden={tab !== 'people'}>
+        {dash && dash !== 'ERROR' ? (
+          <section className="card stack full lower-area" aria-label={t('People')}>
+        <Members groupId={groupId} startDate={g.accountingStartDate} people={snap.participants} uid={uid} canWrite={canWrite} isOwner={role === 'owner'} currency={g.groupCurrencyCode} balances={new Map(dash.people.map((p) => [p.participantId, p.totals.balanceMinor]))} totals={new Map(dash.people.map((p) => [p.participantId, { paid: p.totals.paidMinor, share: p.totals.shareMinor }]))} onChanged={() => { void store.sync().catch(() => undefined); void myRole(groupId).then(setRole, () => undefined); }} onVotes={setVotesWaiting} onInvites={setHasInvite} />
+          </section>
+        ) : <div className="card full"><p>{t('People appear here once the group has loaded.')}</p></div>}
+      </div>
+
+      <div role="tabpanel" id="panel-insights" aria-labelledby="tab-insights" className="stack full" hidden={tab !== 'insights'}>
+        {dash && dash !== 'ERROR' ? (
+          <section className="card stack full lower-area" aria-label={t('Insights')}>
         <h2 className="section">{t('By category')}</h2>
-        <ul className="list">{dash.categories.map((c) => <li key={c.categoryId}>{c.label}: {money(c.minor)}</li>)}</ul>
+        {dash.categories.length === 0 ? <p>{t('No spending yet.')}</p> : (
+          <ul className="list cat-bars full">{dash.categories.map((c) => (
+            <li key={c.categoryId}>
+              <span className="cat-name">{c.label}</span>
+              <span className="cat-amount">{money(c.minor)}</span>
+              <span className="cat-track" aria-hidden="true"><span className="cat-fill" style={{ width: `${Math.max(2, Math.round((Math.max(0, c.minor) / Math.max(1, ...dash.categories.map((x) => x.minor))) * 100))}%` }} /></span>
+            </li>
+          ))}</ul>
+        )}
         {dash.insights.largest.length > 0 && <>
-          <h2 className="section">{t('Insights')}</h2>
+          <h2 className="section">{t('Highlights')}</h2>
           <p>{t('{0} a day over {1}', [money(dash.insights.perDayMinor), t(dash.insights.dayCount === 1 ? '{0} day' : '{0} days', [dash.insights.dayCount])])}{dash.peopleCount > 1 && <><br />{t('{0} per person', [money(dash.insights.perPersonMinor)])}</>}</p>
           {dash.insights.topMerchants.length > 0 && <>
             <h3>{t('Most spent at')}</h3>
@@ -607,8 +672,35 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
           <h3>{t('Biggest expenses')}</h3>
           <ul className="list">{dash.insights.largest.map((e) => <li key={e.expenseId}>{e.label || t('No description')} ({e.date}): {money(e.minor)}</li>)}</ul>
         </>}
-        </section>
+          </section>
+        ) : <div className="card full"><p>{t('Insights appear here once the group has loaded.')}</p></div>}
+      </div>
+
+      {occurrence && dash !== 'ERROR' && (
+        <ExpenseDialog key={`${occurrence.doc.recurringId}-${occurrence.date}`} groupId={groupId} snap={snap} uid={uid} expense={null}
+          initial={entryFromTemplate(occurrence.doc, occurrence.date, g.groupCurrencyCode)} newExpenseId={occurrenceExpenseId(occurrence.doc.recurringId, occurrence.date)}
+          title={t('Add {0} for {1}', [occurrence.doc.description, occurrence.date])}
+          canDelete={false} onDone={(m, r) => { setOccurrence(null); finish(m, r); }} onCancel={() => setOccurrence(null)} />
       )}
+      {editing !== null && dash !== 'ERROR' && (
+        <ExpenseDialog key={editing === 'new' ? 'new' : editing.expenseId + editing.revision} groupId={groupId} snap={snap} uid={uid} expense={editing === 'new' ? null : editing}
+          canDelete={canWrite} startDelete={deleteFirst} onDone={finish} onCancel={() => setEditing(null)} />
+      )}
+      {viewing && <PhotoViewer key={viewing.receiptId} groupId={groupId} expense={viewing} onClose={() => setViewing(null)} />}
+      {detail && (() => {
+        const payment = detail.categoryId === SETTLEMENT_CATEGORY;
+        const title = payment ? t('{0} paid {1}', [names.get(detail.payerParticipantId) ?? '', names.get(detail.explicitParticipantIds?.[0] ?? '') ?? '']) : detail.description;
+        let split: { id: string; name: string; minor: number }[] | null = null;
+        try { split = [...allocate(detail as never, snap.participants as never, g.accountingStartDate)].map(([id, minor]) => ({ id, name: names.get(id) ?? '', minor })).filter((x) => x.minor !== 0); } catch { split = null; }
+        return (
+          <ExpenseDetail expense={detail} title={title} category={catLabels.get(detail.categoryId ?? 'other') ?? ''} payers={payerIds(detail).map((id) => names.get(id) ?? '')}
+            money={money} split={split} receipts={snap.receipts} canWrite={canWrite} editable={isSupportedShape(detail)} payment={payment}
+            onClose={() => setDetail(null)}
+            onViewPhoto={(e) => { setDetail(null); setViewing(e); }}
+            onEdit={() => { const d = detail; setDetail(null); setNotice(null); setDeleteFirst(false); setEditing(d); }}
+            onDelete={() => { const d = detail; setDetail(null); setNotice(null); setRepayError(null); if (payment) setDeletingPayment(d); else { setDeleteFirst(true); setEditing(d); } }} />
+        );
+      })()}
     </div>
   );
 }

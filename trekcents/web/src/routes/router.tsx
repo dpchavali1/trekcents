@@ -9,6 +9,7 @@ import { NotFound } from './pages';
 const named = <K extends string>(load: () => Promise<Record<K, ComponentType>>, key: K) =>
   lazy(async () => ({ default: (await load())[key] }));
 
+const Account = named(() => import('./Account'), 'Account');
 const Group = named(() => import('./Group'), 'Group');
 const Help = named(() => import('./Help'), 'Help');
 const Join = named(() => import('./Join'), 'Join');
@@ -24,6 +25,7 @@ export const routes: RouteObject[] = [
     element: <Layout />,
     children: [
       { path: '/', element: <Home /> },
+      { path: '/account', element: split(<Account />) },
       { path: '/groups/:groupId', element: split(<Group />) },
       { path: '/sign-in', element: split(<SignIn />) },
       { path: '/link', element: split(<LinkPhone />) },

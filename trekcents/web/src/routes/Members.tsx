@@ -8,6 +8,9 @@ import { setApprovalRequired, transferOwnership, type RequestList } from '../gro
 import { Requests } from './Requests';
 import { Resolution } from './Resolution';
 import { serverMessage } from './ExpenseDialog';
+import { Icon } from '../components/Icon';
+import { OfflineReason, offlineProps } from '../components/OfflineHint';
+import { useOnline } from '../components/useOnline';
 
 interface InviteInfo { inviteId: string; role: 'editor' | 'viewer'; mine: boolean; createdAt: number; expiresAt: number; maxUses: number; uses: number; revokedAt: number | null; participantName?: string | null }
 interface MemberInfo { uid: string; role: string; joinedAt: number; linkedParticipantId: string | null; pendingParticipantId: string | null; pendingProposedBy?: string | null }
@@ -17,13 +20,14 @@ interface MemberList { claimApproval: boolean; members: MemberInfo[]; ownerParti
  * Guided "add people, then invite" controls. Adding a person here only names them for splitting; an invite is what
  * lets a real account see and edit the group. Tokens are shown once and never stored.
  */
-export function Members({ groupId, startDate, people, uid, canWrite, isOwner, currency = 'USD', balances = new Map(), onChanged, onVotes, onInvites }: {
-  groupId: string; startDate: string; people: readonly ParticipantDoc[]; uid: string; canWrite: boolean; isOwner: boolean; currency?: string; balances?: ReadonlyMap<string, number>; onChanged: () => void; onVotes?: (waiting: number) => void; onInvites?: (hasActive: boolean) => void;
+export function Members({ groupId, startDate, people, uid, canWrite, isOwner, currency = 'USD', balances = new Map(), totals = new Map(), onChanged, onVotes, onInvites }: {
+  groupId: string; startDate: string; people: readonly ParticipantDoc[]; uid: string; canWrite: boolean; isOwner: boolean; currency?: string; balances?: ReadonlyMap<string, number>; totals?: ReadonlyMap<string, { paid: number; share: number }>; onChanged: () => void; onVotes?: (waiting: number) => void; onInvites?: (hasActive: boolean) => void;
 }) {
   const [name, setName] = useState('');
   const [shareEarlier, setShareEarlier] = useState(true);
   const [joiningDay, setJoiningDay] = useState(startDate);
   const [busy, setBusy] = useState(false);
+  const online = useOnline();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [role, setRole] = useState<'editor' | 'viewer'>('editor');
@@ -167,7 +171,6 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
   }
 
   const ownerNames = people.filter((p) => roster?.ownerParticipantIds?.includes(p.participantId)).map((p) => p.displayName);
-  const ownerTag = (id: string) => roster?.ownerParticipantIds?.includes(id) ? <> ({t('owner')})</> : null;
   return (
     <div className="stack full members">
       {ownerNames.length > 0 && <p>{t('Owner: {0}', [ownerNames.join(', ')])}</p>}
@@ -182,13 +185,79 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
         </div>
       )}
       {!linked && !proposedToMe && people.some((p) => !p.claimedByUid && !isLeft(p)) && (
-        <div className="stack">
+        <div className="stack" id="choose-who" tabIndex={-1}>
           <h3>{t('Which person are you?')}</h3>
           <ul className="list">{people.filter((p) => !p.claimedByUid && !isLeft(p)).map((p) => (
             <li key={p.participantId}>{p.displayName} <button type="button" className="btn secondary" disabled={busy} aria-label={t('I am {0}', [p.displayName])} onClick={() => void me(p.participantId)}>{t('This is me')}</button></li>
           ))}</ul>
         </div>
       )}
+      <div className="stack full">
+        <h2 className="section">{t('People')}</h2>
+        <p className="hint">{t('Linked people are matched to a signed-in account. Not linked people were added by name only.')}</p>
+        <ul className="people-list full">{people.map((p) => {
+          const mineRow = p.claimedByUid === uid;
+          const theirs = !!p.claimedByUid && !mineRow && !isLeft(p);
+          const personRole = !p.claimedByUid ? null : roster?.ownerParticipantIds?.includes(p.participantId) ? 'owner' : mineRow ? (isOwner ? 'owner' : canWrite ? 'editor' : 'viewer') : roster?.members.find((m) => m.uid === p.claimedByUid)?.role ?? null;
+          const b = balances.get(p.participantId);
+          const tone = b === undefined ? '' : b > 0 ? 'owed' : b < 0 ? 'owes' : 'even';
+          const tot = totals.get(p.participantId);
+          const canMakeOwner = isOwner && theirs;
+          return (
+            <li key={p.participantId} className="person">
+              {renaming?.id === p.participantId ? (
+                <form className="stack full" onSubmit={(e) => void rename(e)}>
+                  <label className="field">{t('Name')}
+                    <input value={renaming.name} maxLength={60} onChange={(e) => setRenaming({ ...renaming, name: e.target.value })} />
+                  </label>
+                  <div className="account-actions">
+                    <button type="submit" className="btn" disabled={busy || !renaming.name.trim()}>{t('Save')}</button>
+                    <button type="button" className="btn secondary" onClick={() => setRenaming(null)}>{t('Cancel')}</button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <div className="person-main">
+                    <strong>{p.displayName}</strong>
+                    <span className="person-tags">
+                      {mineRow && <span className="chip">{t('You')}</span>}
+                      {personRole && <span className="chip">{roleLabel(personRole)}</span>}
+                      {isLeft(p) && <span className="chip">{t('Former member')}</span>}
+                      {p.claimedByUid
+                        ? <span className="chip good"><Icon name="check" size={16} /> {t('Linked')}</span>
+                        : <span className="chip"><span aria-hidden="true">○</span> {t('Not linked')}</span>}
+                    </span>
+                  </div>
+                  <div className="person-money">
+                    {b !== undefined && <span className={`person-bal ${tone}`}><Icon name={b > 0 ? 'arrow-up' : b < 0 ? 'arrow-down' : 'check'} size={14} /> {balanceCue(p.participantId)}</span>}
+                    {tot && <small>{t('Paid')} {formatMoney(tot.paid, currency)} · {t('Share')} {formatMoney(tot.share, currency)}</small>}
+                  </div>
+                  {(canWrite || canMakeOwner) && (
+                    <details className="more person-menu">
+                      <summary aria-label={t('Actions for {0}', [p.displayName])}>{t('Actions')}</summary>
+                      <div className="settle-more">
+                        {canWrite && <button type="button" className="btn secondary" aria-label={t('Rename {0}', [p.displayName])} onClick={() => setRenaming({ id: p.participantId, name: p.displayName, operationId: newId() })}>{t('Rename')}</button>}
+                        {canMakeOwner && <button type="button" className="btn secondary" disabled={busy} aria-label={t('Make {0} the owner', [p.displayName])} onClick={() => setMakeOwner(p.claimedByUid!)}>{t('Make owner')}</button>}
+                        {canMakeOwner && <button type="button" className="btn secondary" disabled={busy} aria-label={t('Disconnect account from {0}', [p.displayName])} onClick={() => void setLinkFor(p.claimedByUid!, null)}>{t('Disconnect account from person')}</button>}
+                        {canMakeOwner && <button type="button" className="btn secondary danger" disabled={busy} aria-label={t('Remove access for {0}', [p.displayName])} onClick={() => { setNotice(null); setLeaving(p.claimedByUid!); }}>{t('Remove access')}</button>}
+                      </div>
+                    </details>
+                  )}
+                  {canMakeOwner && makeOwner === p.claimedByUid && (
+                    <div className="person-confirm">
+                      <span>{t('Make {0} the owner? You will become an editor.', [p.displayName])}</span>
+                      <div className="account-actions">
+                        <button type="button" className="btn" disabled={busy} aria-label={t('Confirm making {0} the owner', [p.displayName])} onClick={() => void makeOwnerNow(p.claimedByUid!)}>{t('Make owner')}</button>
+                        <button type="button" className="btn secondary" onClick={() => setMakeOwner(null)}>{t('Cancel')}</button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </li>
+          );
+        })}</ul>
+      </div>
       {canWrite && (
         <>
           <form id="add-person" className="stack" onSubmit={(e) => void add(e)}>
@@ -218,35 +287,16 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
                 </select>
               </label>
             )}
-            <button type="button" className="btn secondary" disabled={busy} onClick={() => void invite()}>{t('Create invite link')}</button>
+            <button type="button" className="btn secondary" disabled={busy} {...offlineProps(online, 'invite-offline')} onClick={() => { if (online) void invite(); }}>{t('Create invite link')}</button>
+            <OfflineReason id="invite-offline" />
             {link && (
               <div className="stack">
                 <p>{inviteFor ? t('Share this link. It works once, for {0}, and expires in 7 days.', [nameOf(inviteFor)]) : t('Share this link. It works for 10 people and expires in 7 days.')}</p>
                 <input readOnly value={link.url} aria-label={t('Invite link')} onFocus={(e) => e.currentTarget.select()} />
                 <button type="button" className="btn secondary" onClick={() => void copy()}>{t('Copy link')}</button>
-                <button type="button" className="btn secondary" disabled={busy} onClick={() => void turnOff()}>{t('Turn off this link')}</button>
+                <button type="button" className="btn secondary danger" disabled={busy} onClick={() => void turnOff()}>{t('Turn off this link')}</button>
               </div>
             )}
-          </div>
-          <div className="stack">
-            <h3>{t('People')}</h3>
-            <ul className="list">{people.map((p) => (
-              <li key={p.participantId}>
-                {renaming?.id === p.participantId ? (
-                  <form className="stack" onSubmit={(e) => void rename(e)}>
-                    <label className="field">{t('Name')}
-                      <input value={renaming.name} maxLength={60} onChange={(e) => setRenaming({ ...renaming, name: e.target.value })} />
-                    </label>
-                    <button type="submit" className="btn" disabled={busy || !renaming.name.trim()}>{t('Save')}</button>{' '}
-                    <button type="button" className="btn secondary" onClick={() => setRenaming(null)}>{t('Cancel')}</button>
-                  </form>
-                ) : (
-                  <>{p.displayName}{ownerTag(p.participantId)}{isLeft(p) && <> ({t('left')})</>}{balanceCue(p.participantId) && <> · <small>{balanceCue(p.participantId)}</small></>}{' '}
-                    <button type="button" className="btn secondary" aria-label={t('Rename {0}', [p.displayName])} onClick={() => setRenaming({ id: p.participantId, name: p.displayName, operationId: newId() })}>{t('Rename')}</button>
-                  </>
-                )}
-              </li>
-            ))}</ul>
           </div>
           {invites && invites.some((i) => !i.revokedAt && i.expiresAt > Date.now() && i.uses < i.maxUses) && (
             <div className="stack">
@@ -254,7 +304,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
               <ul className="list">{invites.filter((i) => !i.revokedAt && i.expiresAt > Date.now() && i.uses < i.maxUses).map((i) => (
                 <li key={i.inviteId}>
                   {i.role === 'editor' ? t('Add and edit expenses') : t('Only view')} · {i.participantName ? `${t('for {0}', [i.participantName])} · ` : ''}{t('{0} of {1} used', [String(i.uses), String(i.maxUses)])} · {t('expires {0}', [new Date(i.expiresAt).toISOString().slice(0, 10)])}{' '}
-                  <button type="button" className="btn secondary" disabled={busy} aria-label={t('Turn off link created {0}', [new Date(i.createdAt).toISOString().slice(0, 10)])} onClick={() => void turnOffOld(i.inviteId)}>{t('Turn off this link')}</button>
+                  <button type="button" className="btn secondary danger" disabled={busy} aria-label={t('Turn off link created {0}', [new Date(i.createdAt).toISOString().slice(0, 10)])} onClick={() => void turnOffOld(i.inviteId)}>{t('Turn off this link')}</button>
                 </li>
               ))}</ul>
             </div>
@@ -263,9 +313,10 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
       )}
       {isOwner && roster && (
         <div className="stack">
-          <h3>{t('Who is who')}</h3>
+          <h3>{t('Matching people to accounts')}</h3>
+          <p>{t('A person is a name you split costs with. An account is someone who signed in. Match them so each account sees its own balance.')}</p>
           <label>
-            <input type="checkbox" checked={roster.claimApproval} disabled={busy} onChange={(e) => void setApproval(e.target.checked)} /> {t('Owner approves who is who')}
+            <input type="checkbox" checked={roster.claimApproval} disabled={busy} onChange={(e) => void setApproval(e.target.checked)} /> {t('Owner approves account matches')}
           </label>
           <p>{t('When on, someone who picks a person waits for an owner to approve it. Links made for one person are trusted.')}</p>
           {roster.members.filter((m) => m.pendingParticipantId && m.pendingProposedBy).map((m) => (
@@ -296,24 +347,6 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
           })}
         </div>
       )}
-      {isOwner && people.some((p) => p.claimedByUid && p.claimedByUid !== uid && !isLeft(p)) && (
-        <div className="stack">
-          <h3>{t('Remove access')}</h3>
-          <ul className="list">{people.filter((p) => p.claimedByUid && p.claimedByUid !== uid && !isLeft(p)).map((p) => (
-            <li key={p.participantId}>{p.displayName}{ownerTag(p.participantId)}{balanceCue(p.participantId) && <> · <small>{balanceCue(p.participantId)}</small></>}{' '}
-              <button type="button" className="btn secondary" disabled={busy} aria-label={t('Unlink {0}', [p.displayName])} onClick={() => void setLinkFor(p.claimedByUid!, null)}>{t('Unlink')}</button>{' '}
-              <button type="button" className="btn secondary" disabled={busy} aria-label={t('Remove access for {0}', [p.displayName])} onClick={() => { setNotice(null); setLeaving(p.claimedByUid!); }}>{t('Remove access')}</button>{' '}
-              {makeOwner === p.claimedByUid ? (
-                <>
-                  <span>{t('Make {0} the owner? You will become an editor.', [p.displayName])}</span>{' '}
-                  <button type="button" className="btn" disabled={busy} aria-label={t('Confirm making {0} the owner', [p.displayName])} onClick={() => void makeOwnerNow(p.claimedByUid!)}>{t('Make owner')}</button>{' '}
-                  <button type="button" className="btn secondary" onClick={() => setMakeOwner(null)}>{t('Cancel')}</button>
-                </>
-              ) : <button type="button" className="btn secondary" disabled={busy} aria-label={t('Make {0} the owner', [p.displayName])} onClick={() => setMakeOwner(p.claimedByUid!)}>{t('Make owner')}</button>}
-            </li>
-          ))}</ul>
-        </div>
-      )}
       {isOwner && (
         <label>
           <input type="checkbox" checked={approvalRequired} disabled={busy} onChange={(e) => void toggleApproval(e.target.checked)} /> {t('Ask everyone affected before expenses are changed or deleted')}
@@ -322,7 +355,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
       {leaving && <Resolution key={leaving} groupId={groupId} targetUid={leaving} self={leaving === uid} onClose={() => setLeaving(null)} onDone={resolved} />}
       <Requests groupId={groupId} uid={uid} currency={currency} nameOf={nameOfUid} isOwner={isOwner} refreshKey={reqKey} onChanged={onChanged} onVotes={onVotes}
         onLoaded={(l: RequestList) => { if (!approvalChanging.current) setApprovalOn(l.approvalRequired); }} />
-      {linked && !leaving && <button type="button" className="btn secondary" disabled={busy} onClick={() => { setNotice(null); setLeaving(uid); }}>{t('Leave this group')}</button>}
+      {linked && !leaving && <button type="button" className="btn secondary danger" disabled={busy} onClick={() => { setNotice(null); setLeaving(uid); }}>{t('Leave this group')}</button>}
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
     </div>

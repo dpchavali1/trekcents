@@ -33,6 +33,7 @@ function mockApi(role: string, onCall: (c: Call, n: number) => Response | Promis
   return calls;
 }
 const open = async () => {
+  window.location.hash = '#expenses';
   render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>);
   return screen.findByText('Goa');
 };

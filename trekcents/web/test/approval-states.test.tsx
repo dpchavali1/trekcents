@@ -32,14 +32,14 @@ function mockApi(onCall: (name: string) => Response) {
     return json(404, {});
   }));
 }
-const openGroup = async () => { render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>); await screen.findByText('Goa'); };
+const openGroup = async (tab = 'expenses') => { window.location.hash = `#${tab}`; render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>); await screen.findByText('Goa'); };
 beforeEach(() => { setLanguage('en'); clearStores(); feed = feedOf(lunch); requests = () => json(403, { error: { details: {} } }); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('payment awaiting the receiver', () => {
   it('create: not saved, names the receiver, sends once, and does not offer a retry', async () => {
     mockApi(() => wait());
-    await openGroup();
+    await openGroup('overview');
     await userEvent.click(await screen.findByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
     await userEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     expect(await screen.findByText('Waiting for A to confirm. It is not recorded yet.')).toBeInTheDocument();
@@ -51,7 +51,7 @@ describe('payment awaiting the receiver', () => {
   it('refreshes and says so when the request resolves', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     mockApi(() => wait());
-    await openGroup();
+    await openGroup('overview');
     await userEvent.click(await screen.findByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
     await userEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     await screen.findByText(/Waiting for A to confirm/);

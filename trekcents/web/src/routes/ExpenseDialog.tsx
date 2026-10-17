@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useDialog } from '../components/useDialog';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY, type Category } from '../../../src/domain/categories';
 import type { ExpenseDoc } from '../../../src/domain/schema';
-import { conversionPreview, emptyEntry, entryErrorMessage, entryFromExpense, lateInSplit, listNames, paidCurrencyOf, payerRemainderText, preJoinKey, shareRemainderText, validateEntry, type EntryContext, type EntryState } from '../../../src/features/expenses/entryForm';
+import { conversionPreview, emptyEntry, entryErrorMessage, type EntryError, entryFromExpense, lateInSplit, listNames, paidCurrencyOf, payerRemainderText, preJoinKey, shareRemainderText, validateEntry, type EntryContext, type EntryState } from '../../../src/features/expenses/entryForm';
 import { summarizeShares } from '../../../src/features/expenses/shareSplit';
 import { isEnabled } from '../../../src/config/features';
 import { useFeatures } from '../useFeatures';
@@ -27,6 +27,10 @@ import { holdForApproval, uploadReceipt } from '../receipts/upload';
 import { forgetItems, recallItems, rememberItems } from '../../../src/features/expenses/itemMemory';
 import { browserItemStore } from './itemStore';
 import { ItemizeFields } from './ItemizeFields';
+import { HelpLink } from '../components/HelpLink';
+import { Icon } from '../components/Icon';
+import { OfflineReason, offlineProps } from '../components/OfflineHint';
+import { useOnline } from '../components/useOnline';
 
 const CURRENCIES = [...PINNED_CURRENCIES, ...allCurrencyCodes().filter((c) => !(PINNED_CURRENCIES as readonly string[]).includes(c))];
 
@@ -55,14 +59,42 @@ export const awaitingMessage = (receiver?: string) => receiver ? t('Waiting for 
 export const serverMessage = (e: unknown) => t(SERVER_MESSAGES[(e as ApiError | null)?.code ?? ''] ?? 'Could not save. Check your connection and try again.');
 
 type Conflict = { revision: number; doc: ExpenseDoc };
+type FieldError = { field: EntryError['field']; message: string };
+/** Which errors an edit to a form key clears: the field itself, plus whatever is computed from it. */
+const TOUCHES: Record<string, EntryError['field'][]> = {
+  amountText: ['amount', 'payer', 'split', 'rate'], paidCurrency: ['amount', 'rate', 'payer', 'split'], rateText: ['rate'], description: ['description'],
+  payerId: ['payer'], payerTexts: ['payer'], expenseDate: ['date', 'payer', 'split'], splitIds: ['split'], shareMode: ['split'], shareTexts: ['split'], itemDraft: ['split', 'amount'], preJoinOk: ['split'],
+};
+const bytesText = (n: number) => n >= 1024 * 1024 ? t('{0} MB', [(n / 1024 / 1024).toFixed(1)]) : t('{0} KB', [Math.max(1, Math.round(n / 1024))]);
+
+/** A form row: label (the control's accessible name), required marker, hint and inline error wired up with aria-*. */
+function Field({ id, label, required = false, hint, error, className = '', children }: {
+  id: string; label: string; required?: boolean; hint?: ReactNode; error?: string | null; className?: string;
+  children: (p: { id: string; 'aria-invalid'?: true; 'aria-required'?: true; 'aria-describedby'?: string }) => ReactNode;
+}) {
+  const hintId = `${id}-hint`, errId = `${id}-err`;
+  const describedby = [hint ? hintId : null, error ? errId : null].filter(Boolean).join(' ') || undefined;
+  return (
+    <div className={`field${error ? ' invalid' : ''} ${className}`.trim()}>
+      <span className="field-head">
+        <label htmlFor={id}>{label}</label>
+        {required && <><span className="req" aria-hidden="true">*</span><span className="hint">{t('(required)')}</span></>}
+      </span>
+      {children({ id, ...(error && { 'aria-invalid': true as const }), ...(required && { 'aria-required': true as const }), 'aria-describedby': describedby })}
+      {hint && <small id={hintId} className="hint">{hint}</small>}
+      {error && <small id={errId} className="field-error"><Icon name="alert" size={16} />{' '}{error}</small>}
+    </div>
+  );
+}
 
 /** Add (expense === null) or edit. "Saved" is only claimed after the server acknowledges. */
-export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, onCancel, initial, newExpenseId, title }: {
-  groupId: string; snap: GroupSnapshot; uid: string; expense: ExpenseDoc | null; canDelete: boolean; onDone: (msg: string, requestId?: string) => void; onCancel: () => void;
+export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDelete = false, onDone, onCancel, initial, newExpenseId, title }: {
+  groupId: string; snap: GroupSnapshot; uid: string; expense: ExpenseDoc | null; canDelete: boolean; startDelete?: boolean; onDone: (msg: string, requestId?: string) => void; onCancel: () => void;
   /** A recurring occurrence: the form starts from the template, saves under its deterministic id (two people adding it collide), and the heading says which. */
   initial?: EntryState; newExpenseId?: string; title?: string;
 }) {
   const g = snap.group!;
+  const online = useOnline();
   const categories: Category[] = useMemo(() => [
     ...BUILT_IN_CATEGORIES.map((c) => ({ categoryId: c.id, label: c.label, isBuiltIn: true })),
     ...snap.categories.filter((c) => !c.isBuiltIn).map((c) => ({ categoryId: c.categoryId, label: c.label, isBuiltIn: false, archived: !!c.archivedAt })),
@@ -74,11 +106,18 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   const receiverName = isPayment ? snap.participants.find((p) => p.participantId === expense?.explicitParticipantIds?.[0])?.displayName : undefined;
   const [form, setForm] = useState<EntryState>(() => expense ? entryFromExpense(expense as never, ctx) : initial ?? emptyEntry(todayIn(g.accountingTimeZone), mine));
   const [revision, setRevision] = useState(expense?.revision ?? 0);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [errors, setErrors] = useState<FieldError[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [more, setMore] = useState(() => !!form.receiptId || !!form.chosenCategoryId);
+  const [thumb, setThumb] = useState<string | null>(null);
+  const summary = useRef<HTMLDivElement>(null);
+  const uid0 = useId();
+  const fid = (name: string) => `${uid0}-${name}`;
   const [itemsMismatch, setItemsMismatch] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [conflict, setConflict] = useState<Conflict | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(startDelete);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   busyRef.current = busy;
@@ -100,7 +139,25 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   // The request-for-approval twin of the save/delete in flight; used only if the server answers APPROVAL_REQUIRED.
   const pendingChange = useRef<(() => Promise<unknown>) | null>(null);
   useEffect(() => heading.current?.focus(), []);
-  const patch = (p: Partial<EntryState>) => { if (busyRef.current) return; op.current = null; setForm((f) => ({ ...f, ...p })); };
+  // A picked photo (or a date problem) lives in the folded part, so keep that part open for it.
+  const dateFailed = errors.some((x) => x.field === 'date');
+  useEffect(() => { if (photo || dateFailed) setMore(true); }, [photo, dateFailed]);
+  // Thumbnail of the processed photo; the object URL is revoked when the photo goes away.
+  useEffect(() => {
+    if (!photo || typeof URL.createObjectURL !== 'function') { setThumb(null); return; }
+    const url = URL.createObjectURL(photo.processed.blob);
+    setThumb(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
+  const confirmRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (startDelete) confirmRef.current?.scrollIntoView?.({ block: 'center' }); }, [startDelete]);
+  const patch = (p: Partial<EntryState>) => {
+    if (busyRef.current) return;
+    op.current = null; setForm((f) => ({ ...f, ...p }));
+    // An error goes away as soon as the field it names is edited; the amount also feeds the payer and split sums.
+    const touched = new Set(Object.keys(p).flatMap((k) => TOUCHES[k] ?? []));
+    if (touched.size) setErrors((e) => (e.some((x) => touched.has(x.field)) ? e.filter((x) => !touched.has(x.field)) : e));
+  };
 
   const code = paidCurrencyOf(form, ctx);
   const preview = conversionPreview(form, ctx);
@@ -154,7 +211,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
 
   async function pick(file: File | undefined) {
     if (!file || busyRef.current) return;
-    busyRef.current = true; setBusy(true);
+    busyRef.current = true; setBusy(true); setPicking(true);
     setPhotoError(null);
     try {
       const processed = await processReceipt(file);
@@ -168,13 +225,13 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
         setBill({ receiptId, checking: false, lines, dismissed: false });
       });
     } catch (e) { setPhotoError(t(receiptProblemMessage[e instanceof ReceiptError ? e.problem : 'UNREADABLE'])); }
-    finally { busyRef.current = false; setBusy(false); }
+    finally { busyRef.current = false; setBusy(false); setPicking(false); }
   }
 
   async function run(fn: (operationId: string) => Promise<unknown>, done: string, after?: () => void) {
     if (busyRef.current) return;
     busyRef.current = true;
-    setBusy(true); setFailure(null);
+    setBusy(true); setSaving(true); setFailure(null);
     op.current ??= newId();
     try { await fn(op.current); op.current = null; after?.(); onDone(done); }
     catch (e) {
@@ -191,22 +248,29 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
           if (photo && sent?.requestId) holdForApproval({ groupId, expenseId: expense.expenseId, receiptId: photo.receiptId, requestId: sent.requestId, processed: photo.processed });
           op.current = null; onDone(isPayment ? awaitingMessage(receiverName) : t('Sent for approval. Everyone affected will be asked.'), sent?.requestId); }
         catch (e2) { setFailure(serverMessage(e2)); }
-        finally { setBusy(false); }
+        finally { setBusy(false); setSaving(false); }
         return;
       }
       if (err?.code === 'CONFLICT' && err.server) { if (!expense) createLanded.current = true; setConflict(err.server as Conflict); op.current = null; }
       else setFailure(err?.code === 'PAYER_BEFORE_JOIN' && err.date ? t('The payer had not joined by {0}.', [err.date]) : serverMessage(e));
-    } finally { busyRef.current = false; setBusy(false); }
+    } finally { busyRef.current = false; setBusy(false); setSaving(false); }
+  }
+
+  /** A failed submit lists everything wrong, opens the folded part if the problem is in it, and moves focus to that list. */
+  function failSubmit(list: FieldError[]) {
+    setErrors(list);
+    if (list.some((x) => x.field === 'date')) setMore(true);
+    setTimeout(() => summary.current?.focus(), 0);
   }
 
   function submit(ev: FormEvent, expectedRevision = revision) {
     ev.preventDefault();
-    if (busyRef.current) return;
+    if (busyRef.current || !online) return;
     if (!op.current) submittedAt.current = Date.now();
-    if (itemized && !itemized.ok) { setErrors([itemizeErrorText(itemized, form.itemDraft!)!]); return; }
+    if (itemized && !itemized.ok) { failSubmit([{ field: 'split', message: itemizeErrorText(itemized, form.itemDraft!)! }]); return; }
     const entry = itemized?.ok ? { ...form, ...itemized.patch } : form;
     const r = validateEntry(photo ? { ...entry, receiptId: photo.receiptId } : entry, ctx, submittedAt.current);
-    if (!r.ok) { setErrors(r.errors.map((x) => entryErrorMessage(x, ctx))); return; }
+    if (!r.ok) { failSubmit(r.errors.map((x) => ({ field: x.field, message: entryErrorMessage(x, ctx) }))); return; }
     setErrors([]);
     const expenseId = expense?.expenseId ?? newExpenseId ?? (createdExpenseId.current ??= newId());
     // The upload starts only after the server has the expense naming this receipt; a failed upload never undoes the save.
@@ -222,9 +286,28 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
 
   const yours = (ev: FormEvent) => { if (conflict) { setRevision(conflict.revision); const c = conflict; setConflict(null); submit(ev, c.revision); } };
 
+  const errOf = (f: EntryError['field']) => errors.find((x) => x.field === f)?.message ?? null;
+  // Rate hint for a foreign currency: always "we do not look it up"; the latest rate used for it in this group when there is one.
+  const lastRate = code === g.groupCurrencyCode ? null : snap.expenses
+    .filter((e) => !e.deletedAt && e.originalCurrencyCode === code && e.rateSource === 'MANUAL' && e.expenseId !== expense?.expenseId)
+    .sort((x, y) => (x.expenseDate < y.expenseDate ? 1 : x.expenseDate > y.expenseDate ? -1 : 0))[0]?.rateToGroupCurrency;
+  const focusField = (f: EntryError['field']) => {
+    if (f === 'date') setMore(true);
+    const target = { amount: 'amount', description: 'description', payer: 'payer', date: 'date', rate: 'rate', split: 'split' }[f];
+    setTimeout(() => document.getElementById(fid(target))?.focus(), 0);
+  };
+  const splitHint = form.itemDraft ? null
+    : form.shareMode === 'EXACT' ? t('Type what each person owes. The amounts must add up to the total.')
+    : form.shareMode === 'PERCENT' ? t("Type each person's percentage. They must add up to 100.")
+    : form.shareMode === 'WEIGHTED' ? t('Shares: 2 shares costs twice as much as 1.')
+    : form.splitIds ? t('Only the people you tick share this equally.')
+    : t('Everyone who has joined by the date shares this equally.');
+  const remaining = shares && !form.itemDraft && form.shareMode !== 'WEIGHTED' && shares.remaining !== null ? shares.remaining : null;
+  const typedAmount = itemized?.ok ? itemized.patch.amountText : form.amountText;
+
   return (
-    <section ref={box} className="card stack full" role="dialog" aria-modal="true" aria-labelledby="expense-title" aria-busy={busy}>
-      <h2 id="expense-title" tabIndex={-1} ref={heading}>{title ?? (expense ? t('Edit expense') : t('Add expense'))}</h2>
+    <section ref={box} className="card stack full expense-sheet" role="dialog" aria-modal="true" aria-labelledby="expense-title" aria-busy={busy}>
+      <div className="sheet-head"><h2 id="expense-title" tabIndex={-1} ref={heading}>{title ?? (expense ? t('Edit expense') : t('Add expense'))}</h2><HelpLink to="add-expense" label={t('Help with {0}', [t('Add expense')])} newTab /></div>
       {conflict && (
         <div role="alertdialog" aria-labelledby="conflict-title" className="stack">
           <h3 id="conflict-title">{t('Someone else changed this expense')}</h3>
@@ -233,40 +316,49 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
           <button type="button" className="btn" disabled={busy} onClick={yours}>{t('Keep mine')}</button>
         </div>
       )}
-      {errors.length > 0 && <div role="alert" className="error"><ul className="list">{errors.map((m) => <li key={m}>{m}</li>)}</ul></div>}
+      {errors.length > 0 && (
+        <div role="alert" className="notice bad" tabIndex={-1} ref={summary}>
+          <p><strong><Icon name="alert" size={16} />{' '}{t('Please fix the following before saving:')}</strong></p>
+          <ul className="err-list">{errors.map((x) => <li key={x.message}><button type="button" className="link" onClick={() => focusField(x.field)}>{x.message}</button></li>)}</ul>
+        </div>
+      )}
       {failure && <p role="alert" className="error">{failure}</p>}
       <form className="stack full" onSubmit={submit} noValidate>
         <fieldset className="stack full form-fields" disabled={busy}>
-        <label className="field">{t('Amount')}
-          <input inputMode="decimal" value={itemized?.ok ? itemized.patch.amountText : form.amountText} readOnly={!!form.itemDraft} onChange={(e) => patch({ amountText: e.target.value })} />
-          {form.itemDraft && <small>{t('The amount is the total of the items.')}</small>}
-          {photo && bill && bill.receiptId === photo.receiptId && !bill.dismissed && (() => {
-            const shown = parseAmountToMinor(itemized?.ok ? itemized.patch.amountText : form.amountText, code);
-            return <ReceiptTotalCheck checking={bill.checking} billMinor={bill.lines ? findReceiptTotal(bill.lines, code)?.amountMinor ?? null : null} typedMinor={shown.ok ? shown.value : null} code={code} canUse={!form.itemDraft}
-              onUse={(amountText) => { patch({ amountText }); setBill({ ...bill, dismissed: true }); }} onKeep={() => setBill({ ...bill, dismissed: true })} />;
-          })()}
-        </label>
-        <label className="field">{t('Currency')}
-          <select value={code} onChange={(e) => patch({ paidCurrency: e.target.value === g.groupCurrencyCode ? null : e.target.value })}>
-            {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </label>
-        {code !== g.groupCurrencyCode && (
-          <label className="field">{t('1 {0} equals how many {1}?', [code, g.groupCurrencyCode])}
-            <input inputMode="decimal" value={form.rateText} onChange={(e) => patch({ rateText: e.target.value })} />
-            {preview && <small>{preview}</small>}
-          </label>
+        <Field id={fid('description')} label={t('Description')} required error={errOf('description')}>
+          {(a) => <input {...a} maxLength={100} value={form.description} onChange={(e) => patch({ description: e.target.value })} />}
+        </Field>
+        <div className="amount-row">
+          <Field id={fid('amount')} label={t('Amount')} required error={errOf('amount')} hint={form.itemDraft ? t('The amount is the total of the items.') : undefined}>
+            {(a) => <input {...a} inputMode="decimal" value={typedAmount} readOnly={!!form.itemDraft} onChange={(e) => patch({ amountText: e.target.value })} />}
+          </Field>
+          <Field id={fid('currency')} label={t('Currency')}>
+            {(a) => (
+              <select {...a} value={code} onChange={(e) => patch({ paidCurrency: e.target.value === g.groupCurrencyCode ? null : e.target.value })}>
+                {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            )}
+          </Field>
+        </div>
+        {photo && bill && bill.receiptId === photo.receiptId && !bill.dismissed && (
+          <ReceiptTotalCheck explain checking={bill.checking} billMinor={bill.lines ? findReceiptTotal(bill.lines, code)?.amountMinor ?? null : null} typedMinor={(() => { const shown = parseAmountToMinor(typedAmount, code); return shown.ok ? shown.value : null; })()} code={code} canUse={!form.itemDraft}
+            onUse={(amountText) => { patch({ amountText }); setBill({ ...bill, dismissed: true }); }} onKeep={() => setBill({ ...bill, dismissed: true })} />
         )}
-        <label className="field">{t('Description')}
-          <input maxLength={100} value={form.description} onChange={(e) => patch({ description: e.target.value })} />
-        </label>
-        <label className="field">{t('Paid by')}
-          <select value={form.payerTexts ? 'SEVERAL' : form.payerId ?? ''} onChange={(e) => choosePayer(e.target.value)}>
-            <option value="">{t('Choose…')}</option>
-            {sharing.map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}</option>)}
-            {severalPayers && <option value="SEVERAL">{t('Several people')}</option>}
-          </select>
-        </label>
+        {code !== g.groupCurrencyCode && (
+          <Field id={fid('rate')} label={t('1 {0} equals how many {1}?', [code, g.groupCurrencyCode])} required error={errOf('rate')}
+            hint={<>{t('Enter the rate you used. We do not look it up.')}{lastRate && ` ${t('Last rate used in this group: 1 {0} = {1} {2}.', [code, lastRate, g.groupCurrencyCode])}`}{preview && <><br />{preview}</>}</>}>
+            {(a) => <input {...a} inputMode="decimal" value={form.rateText} onChange={(e) => patch({ rateText: e.target.value })} />}
+          </Field>
+        )}
+        <Field id={fid('payer')} label={t('Paid by')} required error={errOf('payer')}>
+          {(a) => (
+            <select {...a} value={form.payerTexts ? 'SEVERAL' : form.payerId ?? ''} onChange={(e) => choosePayer(e.target.value)}>
+              <option value="">{t('Choose…')}</option>
+              {sharing.map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}</option>)}
+              {severalPayers && <option value="SEVERAL">{t('Several people')}</option>}
+            </select>
+          )}
+        </Field>
         {form.payerTexts && (
           <fieldset className="stack">
             <legend>{t('Type what each person paid, in {0}. Leave anyone out with 0.', [code])}</legend>
@@ -276,17 +368,14 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
                   onChange={(e) => patch({ payerTexts: { ...form.payerTexts, [p.participantId]: e.target.value } })} />
               </label>
             ))}
-            {payments && payments.remaining !== null && <p aria-live="polite">{payerRemainderText(payments.remaining, code)}</p>}
+            {payments && payments.remaining !== null && <p className={`chip ${payments.remaining === 0n ? 'good' : 'warn'}`} aria-live="polite"><Icon name={payments.remaining === 0n ? 'check' : 'alert'} size={16} /> {payerRemainderText(payments.remaining, code)}</p>}
             {payments && payments.bad.length > 0 && <p aria-live="polite">{t('Check the amount {0} paid.', [listNames(payments.bad.map((id) => sharing.find((p) => p.participantId === id)?.displayName ?? ''))])}</p>}
           </fieldset>
         )}
-        <label className="field">{t('Date')}
-          <input type="date" value={form.expenseDate} onChange={(e) => patch({ expenseDate: e.target.value })} />
-        </label>
-        <fieldset className="stack">
+        <fieldset className={`stack split-fieldset${errOf('split') ? ' invalid' : ''}`} id={fid('split')} tabIndex={-1} aria-describedby={`${fid('split')}-hint${errOf('split') ? ` ${fid('split')}-err` : ''}`}>
           <legend>{t('Split between')}</legend>
           {advanced ? (
-            <select aria-label={t('Split between')} value={choice} onChange={(e) => chooseSplit(e.target.value)}>
+            <select aria-label={t('Split between')} value={choice} onChange={(e) => chooseSplit(e.target.value)} aria-invalid={errOf('split') ? true : undefined}>
               <option value="EVERYONE">{t('Everyone sharing on this date')}</option>
               <option value="SOME">{t('Only some people')}</option>
               <option value="EXACT">{t('By amount')}</option>
@@ -297,6 +386,8 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
           ) : (
             <label><input type="checkbox" checked={form.splitIds === null} onChange={(e) => chooseSplit(e.target.checked ? 'EVERYONE' : 'SOME')} /> {t('Everyone sharing on this date')}</label>
           )}
+          <small id={`${fid('split')}-hint`} className="hint">{splitHint}</small>
+          {errOf('split') && <small id={`${fid('split')}-err`} className="field-error"><Icon name="alert" size={16} />{' '}{errOf('split')}</small>}
           {itemsMismatch && !form.itemDraft && <p role="status"><small>{t('The saved item details no longer match how this expense is split, so the saved split is shown.')}</small></p>}
           {form.itemDraft && itemized && <ItemizeFields draft={form.itemDraft} onChange={setItems} result={itemized} people={sharing} code={code} />}
           {form.shareMode && !form.itemDraft && sharing.map((p) => (
@@ -305,8 +396,8 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
                 onChange={(e) => patch({ shareTexts: { ...form.shareTexts, [p.participantId]: e.target.value } })} />
             </label>
           ))}
-          {shares && !form.itemDraft && form.shareMode !== 'WEIGHTED' && shares.remaining !== null && (
-            <p aria-live="polite">{shareRemainderText(form.shareMode as 'EXACT' | 'PERCENT', shares.remaining, code)}</p>
+          {remaining !== null && (
+            <p className={`chip ${remaining === 0n ? 'good' : 'warn'}`} aria-live="polite"><Icon name={remaining === 0n ? 'check' : 'alert'} size={16} /> {shareRemainderText(form.shareMode as 'EXACT' | 'PERCENT', remaining, code)}</p>
           )}
           {!form.shareMode && form.splitIds && sharing.map((p) => (
             <label key={p.participantId}><input type="checkbox" checked={form.splitIds!.includes(p.participantId)}
@@ -316,33 +407,57 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
             <label><input type="checkbox" checked={form.preJoinOk === key} onChange={(e) => patch({ preJoinOk: e.target.checked ? key : null })} /> {t('Include people who had not joined by this date anyway')}</label>
           )}
         </fieldset>
-        <label className="field">{t('Category')}
-          <select value={form.chosenCategoryId ?? ''} onChange={(e) => patch({ chosenCategoryId: e.target.value || null })}>
-            <option value="">{t('Automatic')}</option>
-            {categories.filter((c) => !c.archived).map((c) => <option key={c.categoryId} value={c.categoryId}>{c.label}</option>)}
-          </select>
-        </label>
-        <fieldset className="stack">
-          <legend>{t('Receipt photo')}</legend>
-          {photo && dupOf(photo.processed.sha256) && <p role="status">{t('This photo is already on “{0}”.', [dupOf(photo.processed.sha256)!.description])}</p>}
-          {photo ? <p>{t('Photo ready: {0}', [photo.name])}</p> : form.receiptId && <p>{t('This expense has a photo.')}</p>}
-          <label className="field">{t('Add or replace photo')}
-            <input type="file" accept="image/*" capture="environment" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
-          </label>
-          {photoError && <p role="alert" className="error">{photoError}</p>}
-          {(photo || form.receiptId) && <button type="button" className="btn secondary" onClick={() => { billFor.current = null; setBill(null); setPhoto(null); patch({ receiptId: null }); }}>{t('Remove photo')}</button>}
+        <details className="more-options" open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
+          <summary>{t('More options')}</summary>
+          <div className="stack full">
+            <Field id={fid('date')} label={t('Date')} error={errOf('date')}>
+              {(a) => <input {...a} type="date" value={form.expenseDate} onChange={(e) => patch({ expenseDate: e.target.value })} />}
+            </Field>
+            <Field id={fid('category')} label={t('Category')}>
+              {(a) => (
+                <select {...a} value={form.chosenCategoryId ?? ''} onChange={(e) => patch({ chosenCategoryId: e.target.value || null })}>
+                  <option value="">{t('Automatic')}</option>
+                  {categories.filter((c) => !c.archived).map((c) => <option key={c.categoryId} value={c.categoryId}>{c.label}</option>)}
+                </select>
+              )}
+            </Field>
+            <fieldset className="stack">
+              <legend>{t('Receipt photo')}</legend>
+              {photo && dupOf(photo.processed.sha256) && <p role="status" className="notice warn"><span aria-hidden="true">! </span>{t('This photo is already on “{0}”.', [dupOf(photo.processed.sha256)!.description])}</p>}
+              <label className="file-drop">
+                <input type="file" accept="image/*" capture="environment" aria-describedby={`${fid('photo')}-hint`} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+                <span className="file-drop-text">{t('Add or replace photo')}</span>
+              </label>
+              <small id={`${fid('photo')}-hint`} className="hint">{t('The photo uploads after you save.')}</small>
+              {picking && <p className="chip" role="status">{t('Processing…')}</p>}
+              {photo ? (
+                <div className="photo-chosen">
+                  {thumb && <img src={thumb} alt="" width={72} height={72} />}
+                  <div className="photo-meta">
+                    <span className="chip good"><Icon name="check" size={16} /> {t('Photo ready: {0}', [photo.name])}</span>
+                    <small>{bytesText(photo.processed.byteSize)}</small>
+                  </div>
+                </div>
+              ) : form.receiptId && <p className="chip">{t('This expense has a photo.')}</p>}
+              {photoError && <p role="alert" className="notice bad"><Icon name="alert" size={16} />{' '}{photoError}</p>}
+              {(photo || form.receiptId) && <button type="button" className="btn secondary" onClick={() => { billFor.current = null; setBill(null); setPhoto(null); patch({ receiptId: null }); }}>{t('Remove photo')}</button>}
+            </fieldset>
+          </div>
+        </details>
         </fieldset>
-        <button className="btn" type="submit" disabled={busy || !!conflict}>{t('Save')}</button>
-        <button className="btn secondary" type="button" disabled={busy} onClick={onCancel}>{t('Cancel')}</button>
-        </fieldset>
-      </form>
-      {expense && canDelete && (confirmDelete ? (
-        <div className="stack">
-          <p>{t('Delete this expense? You can restore it afterwards.')}</p>
-          <button className="btn danger" type="button" disabled={busy} onClick={() => { pendingChange.current = () => requestExpenseChange(groupId, 'delete', expense.expenseId, revision); void run((operationId) => deleteExpense(operationId, groupId, expense.expenseId, revision), t('Deleted'), () => { void forgetItems(browserItemStore, expense.expenseId); }); }}>{t('Delete')}</button>
-          <button className="btn secondary" type="button" disabled={busy} onClick={() => setConfirmDelete(false)}>{t('Keep it')}</button>
+        {expense && canDelete && (confirmDelete ? (
+          <div className="stack danger-zone" ref={confirmRef}>
+            <p>{t('Delete this expense? You can restore it afterwards.')}</p>
+            <button className="btn danger" type="button" disabled={busy} onClick={() => { pendingChange.current = () => requestExpenseChange(groupId, 'delete', expense.expenseId, revision); void run((operationId) => deleteExpense(operationId, groupId, expense.expenseId, revision), t('Deleted'), () => { void forgetItems(browserItemStore, expense.expenseId); }); }}>{t('Delete')}</button>
+            <button className="btn secondary" type="button" disabled={busy} onClick={() => setConfirmDelete(false)}>{t('Keep it')}</button>
+          </div>
+        ) : <div className="danger-zone"><button className="btn secondary danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>{t('Delete expense')}</button></div>)}
+        <OfflineReason id="save-offline" />
+        <div className="sticky-actions">
+          <button className="btn" type="submit" disabled={busy || !!conflict} {...offlineProps(online, 'save-offline')} onClick={(e) => { if (!online) e.preventDefault(); }}>{saving ? t('Saving…') : t('Save')}</button>
+          <button className="btn secondary" type="button" disabled={busy} onClick={onCancel}>{t('Cancel')}</button>
         </div>
-      ) : <button className="btn secondary danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>{t('Delete expense')}</button>)}
+      </form>
     </section>
   );
 }

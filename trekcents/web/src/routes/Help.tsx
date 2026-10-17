@@ -1,10 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router';
 import { currentLanguage } from '@shared/i18n/core';
 import { HELP_VIDEOS, answerBlocks, helpFor, searchHelp, type AnswerBlock, type HelpEntry } from '@shared/help/content';
 import { t, useLanguage } from '../i18n';
 
 const TOPIC_ICONS: Record<string, string> = {
   start: '🚀', people: '👥', expenses: '🧾', adding: '📤', splits: '✂️', tools: '🔎', balances: '⚖️', phone: '📱', account: '🔐', display: '🎨',
+};
+
+// The videos have no caption track yet; each links to the written answer that covers it.
+const VIDEO_STEPS: Record<string, string> = {
+  '1-open-group-who-pays-whom': 'balances', '2-view-people': 'add-person', '3-add-expense': 'add-expense',
+  '4-mark-payment-paid': 'repay', '5-group-activity': 'edit', '6-text-size-and-help': 'look',
 };
 
 // Help in three layers: search everything, or pick a topic tile to see only its
@@ -19,6 +26,31 @@ export function Help() {
   const topic = groups.find((g) => g.id === topicId);
   const hits = query.trim() ? searchHelp(groups, lang, query) : null;
   const video = HELP_VIDEOS.find((v) => v.id === videoId);
+  const { hash } = useLocation();
+  const target = hash.replace(/^#/, '').replace(/^help-/, '');
+
+  // Deep links: #help-<answer id> opens that topic and answer; #topic-<id> (or a bare topic id) opens a topic.
+  const wanted = (() => {
+    if (!target) return null;
+    const byTopic = groups.find((g) => `topic-${g.id}` === target || g.id === target);
+    const group = byTopic ?? groups.find((g) => g.entries.some((x) => x.id === target));
+    return group ? { groupId: group.id, elementId: byTopic ? 'help-topic' : `help-${target}` } : null;
+  })();
+  const wantedGroup = wanted?.groupId, wantedEl = wanted?.elementId;
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (wantedGroup && handled.current !== target) { setQuery(''); setTopicId(wantedGroup); }
+  }, [target, wantedGroup]);
+  // After the topic has rendered: open the answer, scroll to it and move focus there (once per link).
+  useEffect(() => {
+    if (!wantedEl || topicId !== wantedGroup || query.trim() || handled.current === target) return;
+    const el = document.getElementById(wantedEl);
+    if (!el) return;
+    handled.current = target;
+    if (el instanceof HTMLDetailsElement) el.open = true;
+    el.scrollIntoView?.({ block: 'start' });
+    ((el instanceof HTMLDetailsElement ? el.querySelector('summary') : el) as HTMLElement | null)?.focus({ preventScroll: true });
+  }, [wantedEl, wantedGroup, topicId, query, target]);
 
   return (
     <div className="stack">
@@ -38,7 +70,7 @@ export function Help() {
       ) : topic ? (
         <section className="card stack" aria-labelledby="help-topic">
           <button type="button" className="btn secondary help-back" onClick={() => setTopicId(null)}>‹ {t('All topics')}</button>
-          <h2 id="help-topic">{topic.title[lang]}</h2>
+          <h2 id="help-topic" tabIndex={-1}>{topic.title[lang]}</h2>
           {topic.entries.map((entry) => <Item key={entry.id} entry={entry} lang={lang} />)}
         </section>
       ) : (
@@ -51,6 +83,9 @@ export function Help() {
               ))}
             </div>
             {video && <video key={video.id} controls preload="metadata" playsInline src={`/tutorials/${video.id}.mp4`} aria-label={video.title[lang]} style={{ width: '100%', maxWidth: 320, borderRadius: 12 }} />}
+            {video && VIDEO_STEPS[video.id] && (
+              <p><Link to={`/help#help-${VIDEO_STEPS[video.id]}`}>{t('Read the written steps for this video')}</Link></p>
+            )}
           </section>
           <section className="card stack" aria-labelledby="help-topics">
             <h2 id="help-topics">{t('Browse by topic')}</h2>

@@ -81,7 +81,7 @@ export function Resolution({ groupId, targetUid, self, onClose, onDone }: {
       )}
       {error && <p role="alert" className="error">{error}</p>}
       <div className="account-actions">
-        {p.canLeaveNow && <button type="button" className="btn" disabled={busy} onClick={() => void leaveNow()}>{self ? t('Leave group') : t('Remove')}</button>}
+        {p.canLeaveNow && <button type="button" className="btn danger" disabled={busy} onClick={() => void leaveNow()}>{self ? t('Leave group') : t('Remove')}</button>}
         {owing && <button type="button" className="btn" disabled={busy || needRecipients} onClick={() => void propose()}>{self ? t('Ask to leave') : t('Ask to remove')}</button>}
         <button type="button" className="btn secondary" onClick={onClose}>{t('Cancel')}</button>
       </div>

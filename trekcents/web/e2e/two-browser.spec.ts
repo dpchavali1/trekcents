@@ -22,6 +22,8 @@ async function command<T = any>(page: Page, name: string, body: object): Promise
   }, [name, body] as const);
 }
 
+const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true }).click();
+
 const addExpense = async (page: Page, amount: string, description: string) => {
   await page.getByRole('button', { name: 'Add expense', exact: true }).click();
   await page.getByRole('textbox', { name: 'Amount', exact: true }).fill(amount);
@@ -45,7 +47,6 @@ test('two people, one group: join, edit, conflict, revoke', async ({ browser, br
   await a.getByLabel('Group name').fill('E2E Goa');
   await a.getByLabel('Your name in this group').fill('Asha');
   await a.getByRole('button', { name: 'Create group' }).click();
-  await a.getByRole('link', { name: 'E2E Goa' }).click();
   await expect(a.getByRole('heading', { name: 'E2E Goa' })).toBeVisible();
   const groupId = decodeURIComponent(new URL(a.url()).pathname.split('/').pop()!);
 
@@ -70,6 +71,7 @@ test('two people, one group: join, edit, conflict, revoke', async ({ browser, br
   // 4-5. A adds an expense; B sees it.
   await addExpense(a, '250', 'Dinner');
   await b.goto(`/groups/${encodeURIComponent(groupId)}`);
+  await tab(b, 'Expenses');
   await expect(b.getByText('Dinner', { exact: true })).toBeVisible();
 
   // 6-7. B edits it; A sees the update.
@@ -78,6 +80,7 @@ test('two people, one group: join, edit, conflict, revoke', async ({ browser, br
   await b.getByRole('button', { name: 'Save' }).click();
   await expect(b.getByText('Saved', { exact: true })).toBeVisible();
   await a.reload();
+  await tab(a, 'Expenses');
   await expect(a.getByText('Dinner at the beach', { exact: true })).toBeVisible();
 
   // 8-9. Both open the same expense; A saves first, so B's save is a conflict.
@@ -116,6 +119,7 @@ test('two people, one group: join, edit, conflict, revoke', async ({ browser, br
 test('sign out, then Back does not restore the private page', async ({ page }) => {
   await signIn(page, `c-${stamp}@e2e.test`);
   await expect(page.getByRole('heading', { name: 'Your groups' })).toBeVisible();
+  await page.getByLabel('Account menu').click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Spend together. Settle clearly.' })).toBeVisible();
   await page.goBack().catch(() => undefined);
@@ -129,7 +133,7 @@ test('payment confirmation arrives on the other browser without a reload; adding
   await a.getByLabel('Group name').fill('Approval trip');
   await a.getByLabel('Your name in this group').fill('Asha');
   await a.getByRole('button', { name: 'Create group' }).click();
-  await a.getByRole('link', { name: 'Approval trip' }).click();
+  await tab(a, 'People');
   await a.getByLabel('Name', { exact: true }).fill('Bala');
   await a.getByRole('button', { name: 'Add person', exact: true }).click();
   await expect(a.getByText('Bala was added.')).toBeVisible();
@@ -152,14 +156,16 @@ test('payment confirmation arrives on the other browser without a reload; adding
   const approve = a.getByRole('button', { name: /^Approve: Confirm payment: Bala paid Asha ₹5\.00 on/ });
   await expect(approve).toBeVisible({ timeout: 15000 });
   await approve.click();
+  await tab(a, 'Overview');
   await expect(a.getByText('Everyone is settled up.')).toBeVisible();
   await expect(b.getByText('Confirmed. Balances are updated.')).toBeVisible({ timeout: 15000 });
+  await tab(a, 'People');
   await a.getByRole('checkbox', { name: 'Ask everyone affected before expenses are changed or deleted' }).check();
   await a.getByLabel('Name', { exact: true }).fill('Carol');
   await a.getByRole('button', { name: 'Add person', exact: true }).click();
   // Identity phase 1 item 5: nobody stands in for a person being added, so in an approval-required group the add is
   // refused (UNLINKED_CONSENT_REQUIRED) instead of going for approval, and Carol is not added.
   await expect(a.getByText("Someone this affects hasn't joined the group, and nobody can agree for them. Invite them to join first.")).toBeVisible();
-  await expect(a.getByRole('rowheader', { name: 'Carol' })).toHaveCount(0);
+  await expect(a.getByRole('listitem').filter({ hasText: 'Carol' })).toHaveCount(0);
   await ctxA.close(); await ctxB.close();
 });

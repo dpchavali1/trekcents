@@ -14,7 +14,7 @@ function mockApi(handler: (url: string, init?: RequestInit) => Response | undefi
   vi.stubGlobal('fetch', fn);
   return fn;
 }
-const app = () => render(<SessionProvider><RouterProvider router={createTestRouter('/')} /></SessionProvider>);
+const app = (path = '/account') => render(<SessionProvider><RouterProvider router={createTestRouter(path)} /></SessionProvider>);
 const google = { email: null, providers: ['google'] };
 beforeEach(() => { setLanguage('en'); });
 
@@ -47,7 +47,7 @@ describe('also sign in with email (web)', () => {
     mockApi((url) => {
       if (url === '/api/v1/auth/session') return session(google, { emailAccountElsewhere: true });
     });
-    app();
+    app('/');
     expect(await screen.findByText(/also has a separate account that signs in with an email code/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out to use the email code' })).toBeInTheDocument();
   });
@@ -60,7 +60,7 @@ describe('also sign in with email (web)', () => {
     });
     app();
     const link = await screen.findByRole('link', { name: 'Also sign in with Google' });
-    expect(link).toHaveAttribute('href', '/api/v1/auth/google/enroll?returnTo=%2F');
+    expect(link).toHaveAttribute('href', '/api/v1/auth/google/enroll?returnTo=%2Faccount');
     expect(screen.getByRole('alert')).toHaveTextContent(/already belongs to an account with groups/);
     window.history.pushState({}, '', '/');
   });
@@ -93,18 +93,18 @@ describe('also sign in with email (web)', () => {
       if (url === '/api/v1/auth/session') return session({ email: null, providers: [] });
       if (url === '/api/v1/call/v2CreateGroup') return json(400, { error: { details: { code: 'SIGN_IN_REQUIRED' } } });
     });
-    app();
+    app('/');
     await userEvent.type(await screen.findByLabelText('Group name'), 'Trip');
     await userEvent.type(screen.getByLabelText('Your name in this group'), 'Asha');
     await userEvent.click(screen.getByRole('button', { name: 'Create group' }));
     expect(await screen.findByText(/needs email sign-in\. Use "Also sign in with email"/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Also sign in with email' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open your account' })).toHaveAttribute('href', '/account');
   });
 
   it('a Worker without sign-in methods shows nothing new', async () => {
     mockApi((url) => (url === '/api/v1/auth/session' ? session() : undefined));
     app();
-    expect(await screen.findByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument();
     expect(screen.queryByText(/Signs in with/)).toBeNull();
   });
 });

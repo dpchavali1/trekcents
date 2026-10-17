@@ -26,6 +26,7 @@ function serve(exp: object = lunch) {
     if (m?.[1] === 'v2UpdateExpense') { calls.push({ name: m[1], body: JSON.parse(init!.body as string) }); return ok({ revision: 4 }); }
     return new Response(JSON.stringify({ error: { details: {} } }), { status: 403 });
   }));
+  window.location.hash = '#expenses';
   render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>);
   return calls;
 }

@@ -25,7 +25,7 @@ function mock(del: () => Response) {
   }));
   return calls;
 }
-const open = () => render(<SessionProvider><RouterProvider router={createTestRouter('/')} /></SessionProvider>);
+const open = () => render(<SessionProvider><RouterProvider router={createTestRouter('/account')} /></SessionProvider>);
 
 describe('delete account', () => {
   it('needs the typed word, then clears the session', async () => {

@@ -4,6 +4,7 @@ import type { ParticipantDoc } from '../../../src/domain/schema';
 import { formatMoney } from '../../../src/domain/money';
 import { EXTRA_KINDS, EXTRA_LABEL, itemizeErrorText, newItemRow, type DraftResult, type ItemDraft, type ItemRow } from '../../../src/features/expenses/itemizeForm';
 import { t } from '../i18n';
+import { Icon } from '../components/Icon';
 
 export function ItemizeFields({ draft, onChange, result, people, code }: {
   draft: ItemDraft; onChange: (d: ItemDraft) => void; result: DraftResult; people: readonly ParticipantDoc[]; code: string;
@@ -25,9 +26,9 @@ export function ItemizeFields({ draft, onChange, result, people, code }: {
             <input maxLength={100} placeholder={t('e.g. Pizza')} value={row.name} onChange={(e) => setRow(row.key, { name: e.target.value })} />
           </label>
           <label className="field">{t('Price')} ({code})
-            <input inputMode="decimal" placeholder="0" value={row.amountText} aria-invalid={!!fieldError(row)} onChange={(e) => setRow(row.key, { amountText: e.target.value })} />
+            <input inputMode="decimal" placeholder="0" value={row.amountText} aria-invalid={!!fieldError(row)} aria-describedby={fieldError(row) ? `${row.key}-err` : undefined} onChange={(e) => setRow(row.key, { amountText: e.target.value })} />
           </label>
-          {fieldError(row) && <small className="error">{fieldError(row)}</small>}
+          {fieldError(row) && <small id={`${row.key}-err`} className="field-error"><Icon name="alert" size={16} />{' '}{fieldError(row)}</small>}
           <label><input type="checkbox" checked={row.ids === null} onChange={(e) => setRow(row.key, { ids: e.target.checked ? null : [] })} /> {t('Everyone')}</label>
           {row.ids !== null && people.map((p) => (
             <label key={p.participantId}><input type="checkbox" checked={row.ids!.includes(p.participantId)} onChange={(e) => toggle(row, p.participantId, e.target.checked)} /> {p.displayName}</label>
@@ -43,9 +44,9 @@ export function ItemizeFields({ draft, onChange, result, people, code }: {
         return (
           <div key={kind} className="stack">
             <label className="field">{EXTRA_LABEL[kind]()} ({code})
-              <input inputMode="decimal" placeholder="0" value={x.amountText} aria-invalid={!!err} onChange={(e) => set({ amountText: e.target.value })} />
+              <input inputMode="decimal" placeholder="0" value={x.amountText} aria-invalid={!!err} aria-describedby={err ? `extra-${kind}-err` : undefined} onChange={(e) => set({ amountText: e.target.value })} />
             </label>
-            {err && <small className="error">{err}</small>}
+            {err && <small id={`extra-${kind}-err`} className="field-error"><Icon name="alert" size={16} />{' '}{err}</small>}
             {/[1-9]/.test(x.amountText) && (
               <select aria-label={t('How to share {0}', [EXTRA_LABEL[kind]()])} value={x.custom ? 'CUSTOM' : x.equal ? 'EQUAL' : 'PROP'} onChange={(e) => set({ equal: e.target.value === 'EQUAL', custom: e.target.value === 'CUSTOM' })}>
                 <option value="PROP">{t('By what each had')}</option>

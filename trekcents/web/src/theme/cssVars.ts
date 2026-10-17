@@ -19,7 +19,7 @@ export const LINE_STRONG = { light: '#8A7F70', dark: '#857B6E' } as const;
 
 export function tokensCss(): string {
   return [
-    `:root{${paletteVars(light)}--line-strong:${LINE_STRONG.light};${scale('space', space)}${scale('radius', radius)}}`,
+    `:root{${paletteVars(light)}--line-strong:${LINE_STRONG.light};${scale('space', space)}${scale('radius', radius)}--text-xs:.8rem;--text-sm:.875rem;}`,
     `@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${paletteVars(dark)}--line-strong:${LINE_STRONG.dark};}}`,
     `:root[data-theme="dark"]{${paletteVars(dark)}--line-strong:${LINE_STRONG.dark};}`,
   ].join('\n');

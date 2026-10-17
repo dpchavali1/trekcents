@@ -39,8 +39,10 @@ describe('Home', () => {
     });
     app('/');
     expect(await screen.findByText('Goa trip')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'INR' })).getByText('Goa trip')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'EUR' })).getByText('Flat')).toBeInTheDocument();
+    // One list, not one section per currency; the currency is a label on the row.
+    expect(screen.queryByRole('region', { name: 'INR' })).toBeNull();
+    expect(screen.getByText('Goa trip').closest('a')).toHaveTextContent('INR');
+    expect(screen.getByText('Flat').closest('a')).toHaveTextContent('EUR');
     expect(screen.queryByText('Gone')).toBeNull();
     const archived = screen.getByText('Archived groups (1)').closest('details')!;
     expect(archived).not.toHaveAttribute('open');

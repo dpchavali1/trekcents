@@ -162,12 +162,13 @@ describe('Group page', () => {
       if (m) return ok(await f('g-' + uid + count, Number(m[1]), Number(m[2])));
       return json(404, {});
     }));
+    window.location.hash = '#expenses';
     return render(<SessionProvider><RouterProvider router={createTestRouter(`/groups/g-${uid}${count}`)} /></SessionProvider>);
   }
 
   it('mounts only the visible rows of 1,000 expenses and shows the dashboard', async () => {
     mount(1000, 'u-big');
-    expect(await screen.findByText('₹10,000.00', {}, { timeout: 5000 })).toBeInTheDocument(); // group total, only once COMPLETE
+    expect((await screen.findAllByText('₹10,000.00', {}, { timeout: 5000 })).length).toBeGreaterThan(0); // group total, only once COMPLETE
     const list = screen.getByRole('region', { name: 'Expense list' });
     expect(within(list).getAllByRole('listitem').length).toBeLessThan(30);
     expect(screen.getByText('1000 expenses')).toBeInTheDocument();

@@ -34,6 +34,7 @@ function mockApi(role: string, onCall: (c: Call, n: number) => Response | Promis
   return calls;
 }
 const open = async () => {
+  window.location.hash = '#people';
   render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>);
   return screen.findByText('Goa');
 };
@@ -245,7 +246,7 @@ describe('members panel', () => {
       membersResponse = roster();
       const calls = mockApi('owner', () => ok({}));
       await open();
-      await userEvent.click(await screen.findByLabelText('Owner approves who is who'));
+      await userEvent.click(await screen.findByLabelText('Owner approves account matches'));
       await screen.findByText('Claims now need your approval.');
       expect(calls[0]).toMatchObject({ name: 'v2SetClaimApproval', body: { groupId: 'g1', enabled: true } });
     });
@@ -254,7 +255,7 @@ describe('members panel', () => {
       membersResponse = roster();
       const calls = mockApi('owner', () => ok({}), { ...feed, items: feed.items.map((i) => (i.entityType === 'participant' && (i.doc as { participantId: string }).participantId === 'b' ? { ...i, doc: person('b', 'u2') } : i)) });
       await open();
-      await userEvent.click(await screen.findByRole('button', { name: 'Unlink B' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Disconnect account from B' }));
       await screen.findByText('Unlinked.');
       expect(calls[0]).toMatchObject({ name: 'v2SetLink', body: { targetUid: 'u2', participantId: null } });
     });
@@ -272,7 +273,7 @@ describe('members panel', () => {
       membersResponse = roster();
       mockApi('editor', () => ok({}));
       await open(); await screen.findByText('Lunch');
-      expect(screen.queryByText('Who is who')).toBeNull();
+      expect(screen.queryByText('Matching people to accounts')).toBeNull();
       expect(screen.queryByLabelText('Invite for')).toBeNull();
     });
 
@@ -345,6 +346,7 @@ describe('membership resolution', () => {
   it('sends an expense edit as a request when approval is required', async () => {
     const calls = mockApi('editor', (c) => c.name === 'v2UpdateExpense' ? json(409, { error: { details: { code: 'APPROVAL_REQUIRED' } } }) : ok({}));
     await open();
+    await userEvent.click(await screen.findByRole('tab', { name: 'Expenses' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Edit Lunch' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Sent for approval. Everyone affected will be asked.')).toBeInTheDocument();
@@ -354,6 +356,7 @@ describe('membership resolution', () => {
   it('sends an expense delete as a request when approval is required', async () => {
     const calls = mockApi('editor', (c) => c.name === 'v2DeleteExpense' ? json(409, { error: { details: { code: 'APPROVAL_REQUIRED' } } }) : ok({}));
     await open();
+    await userEvent.click(await screen.findByRole('tab', { name: 'Expenses' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Edit Lunch' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Delete expense' }));
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
@@ -365,7 +368,7 @@ describe('membership resolution', () => {
     const left = { ...feed, items: feed.items.map((i) => (i.entityType === 'participant' && (i.doc as { participantId: string }).participantId === 'b' ? { ...i, doc: { ...person('b'), leftDate: '2026-03-01' } } : i)) };
     mockApi('editor', () => ok({}), left);
     await open();
-    expect(await screen.findByText('(Former member)')).toBeInTheDocument();
+    expect(await screen.findByText('Former member')).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: 'Add expense' }));
     const payer = within(await screen.findByRole('dialog')).getByLabelText('Paid by');
     expect(Array.from((payer as HTMLSelectElement).options).map((o) => o.text)).not.toContain('B');

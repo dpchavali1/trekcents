@@ -108,7 +108,7 @@ describe('receipt UI', () => {
     }));
     return reads;
   };
-  const open = () => render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>);
+  const open = () => { window.location.hash = '#expenses'; return render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>); };
 
   it('shows ready, unavailable and failed states; a viewer can view but not retry', async () => {
     mock(() => new Response(new Uint8Array([1])));

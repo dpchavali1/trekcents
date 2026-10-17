@@ -5,6 +5,7 @@ import { lastUsedMethod, rememberMethod } from '../auth/lastUsed';
 import { useSession } from '../auth/session';
 import { pendingInvite } from '../groups/api';
 import { t, useLanguage } from '../i18n';
+import { Icon } from '../components/Icon';
 
 export function SignIn() {
   useLanguage();
@@ -49,7 +50,7 @@ export function SignIn() {
         {emailAvailable && <p>{t('Google and an emailed code are separate sign-ins. Each opens its own account. Use the same method you used before to see your groups.')}</p>}
         <section className="sign-option stack" aria-labelledby="signin-google">
           <h3 id="signin-google">{t('Sign in with Google')}{lastUsed === 'google' && <span className="chip">{t('Last used')}</span>}</h3>
-          <a className="btn secondary full" href={googleStartUrl('/sign-in')} onClick={() => rememberMethod('google')}>{t('Continue with Google')} <span aria-hidden="true">→</span></a>
+          <a className="btn secondary full" href={googleStartUrl('/sign-in')} onClick={() => rememberMethod('google')}>{t('Continue with Google')} <Icon name="arrow-right" size={16} /></a>
         </section>
         {emailAvailable && (
           <section className="sign-option stack" aria-labelledby="signin-email">

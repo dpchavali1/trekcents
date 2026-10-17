@@ -30,7 +30,8 @@ function mockApi(role: string, onCall: (c: Call) => Response = () => ok({ revisi
   }));
   return calls;
 }
-const open = async () => {
+const open = async (tab = 'expenses') => {
+  window.location.hash = `#${tab}`;
   render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>);
   return screen.findByText('Goa');
 };
@@ -40,7 +41,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('mark as paid', () => {
   it('asks first, then sends a repayment expense and says so', async () => {
     const calls = mockApi('editor', () => ok({ revision: 1, doc: { ...repaid } }));
-    await open();
+    await open('overview');
     expect(await screen.findByText('B pays A ₹5.00')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
     expect(calls).toHaveLength(0);
@@ -56,7 +57,7 @@ describe('mark as paid', () => {
 
   it('cancel sends nothing', async () => {
     const calls = mockApi('editor');
-    await open();
+    await open('overview');
     await userEvent.click(await screen.findByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(calls).toHaveLength(0);
@@ -66,7 +67,7 @@ describe('mark as paid', () => {
   it('a failure says so and can be retried with the same operation', async () => {
     let n = 0;
     const calls = mockApi('editor', () => (++n === 1 ? json(503, { error: { details: {} } }) : ok({ revision: 1 })));
-    await open();
+    await open('overview');
     await userEvent.click(await screen.findByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
     await userEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Could not save/);
@@ -77,7 +78,7 @@ describe('mark as paid', () => {
 
   it('viewers see the suggestion but no button', async () => {
     mockApi('viewer');
-    await open();
+    await open('overview');
     await screen.findByText('B pays A ₹5.00');
     expect(screen.queryByRole('button', { name: /Mark as paid/ })).toBeNull();
   });

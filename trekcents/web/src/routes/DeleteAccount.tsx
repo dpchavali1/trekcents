@@ -30,9 +30,9 @@ export function DeleteAccount() {
     } finally { setBusy(false); }
   }
 
-  if (!open) return <button type="button" className="link" onClick={() => setOpen(true)}>{t('Delete my account')}</button>;
+  if (!open) return <button type="button" className="btn secondary danger" onClick={() => setOpen(true)}>{t('Delete my account')}</button>;
   return (
-    <div className="card stack" role="group" aria-label={t('Delete my account')}>
+    <div className="stack full" role="group" aria-label={t('Delete my account')}>
       <h3>{t('Delete my account')}</h3>
       <p>{t('Erased: your sign-in, your phone link and your access to every group.')}</p>
       <p>{t('Kept: expenses you added stay in each group so everyone\'s balances stay correct. Your name on them is replaced with "Former member".')}</p>

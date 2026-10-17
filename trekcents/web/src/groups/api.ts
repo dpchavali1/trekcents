@@ -47,7 +47,7 @@ export function prepareCreateGroup({ name, currency, yourName }: NewGroup) {
     operationId: newId(), groupId: newId(), name, groupCurrencyCode: currency, accountingTimeZone: tz, accountingStartDate: todayIn(tz),
     participants: [{ participantId: me, displayName: yourName }], creatorParticipantId: me,
   };
-  return () => call('v2CreateGroup', body);
+  return Object.assign(() => call('v2CreateGroup', body), { groupId: body.groupId });
 }
 export const createGroup = (input: NewGroup) => prepareCreateGroup(input)();
 

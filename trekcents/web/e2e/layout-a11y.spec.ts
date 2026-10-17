@@ -42,7 +42,6 @@ for (const mode of ['light', 'dark'] as const) {
     await page.getByLabel('Group name').fill('Layout trip with a rather long group name to force wrapping');
     await page.getByLabel('Your name in this group').fill('Asha');
     await page.getByRole('button', { name: 'Create group' }).click();
-    await page.getByRole('link', { name: /Layout trip/ }).click();
     await expect(page.getByRole('button', { name: 'Add expense', exact: true })).toBeVisible();
     expect(await sideOverflow(page)).toEqual([]);
     expect(await serious(page)).toEqual([]);
@@ -59,8 +58,13 @@ for (const mode of ['light', 'dark'] as const) {
     await expect(page.getByText('Photo ready: receipt.png')).toBeVisible();
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
-    expect(await sideOverflow(page)).toEqual([]);
-    expect(await serious(page)).toEqual([]);
+    // Every group tab: no sideways scroll and no serious axe violations.
+    for (const name of ['Overview', 'People', 'Insights', 'Expenses']) {
+      await page.getByRole('tab', { name, exact: true }).click();
+      await expect(page.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true');
+      expect(await sideOverflow(page), name).toEqual([]);
+      expect(await serious(page), name).toEqual([]);
+    }
 
     const photo = page.getByRole('button', { name: /^View photo for/ });
     await expect(photo).toBeVisible({ timeout: 10000 });
@@ -86,7 +90,6 @@ test('320px with the largest text step: an expense row still shows its title, da
   await page.getByLabel('Group name').fill('Row layout');
   await page.getByLabel('Your name in this group').fill('Alexandra');
   await page.getByRole('button', { name: 'Create group' }).click();
-  await page.getByRole('link', { name: /Row layout/ }).click();
   await page.getByRole('button', { name: 'Add expense', exact: true }).click();
   await page.getByRole('textbox', { name: 'Amount', exact: true }).fill('123456.78');
   await page.getByRole('textbox', { name: 'Description', exact: true }).fill('Groceries and household supplies for the weekend');
@@ -97,6 +100,7 @@ test('320px with the largest text step: an expense row still shows its title, da
   await page.getByLabel('Add or replace photo').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await expect(page.getByText('Photo ready: receipt.png')).toBeVisible();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('tab', { name: 'Expenses', exact: true }).click();
   const photo = page.getByRole('button', { name: /^View photo for/ });
   await expect(photo).toBeVisible({ timeout: 10000 });
   for (const larger of [false, true]) {

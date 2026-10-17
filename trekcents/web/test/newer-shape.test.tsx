@@ -20,6 +20,7 @@ const serve = (hotel: object) => {
     if (url.includes('/changes')) return ok(feed);
     return new Response(JSON.stringify({ error: { details: {} } }), { status: 403 });
   }));
+  window.location.hash = '#expenses';
   render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>);
 };
 

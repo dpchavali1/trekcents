@@ -5,7 +5,7 @@ import { useSession } from '../auth/session';
 import { SessionUnavailable } from '../auth/Unavailable';
 import { t, useLanguage } from '../i18n';
 
-const RETIRED = 'Recovery codes are no longer used. Use "Also sign in with email" on your home page, then sign in with that address on the new phone.';
+const RETIRED = 'Recovery codes are no longer used. Use "Also sign in with email" on your Account page, then sign in with that address on the new phone.';
 
 // Signed-in side of account recovery: makes the short-lived code a reinstalled phone types into Settings > Recover my trips.
 // Only for accounts without email sign-in (identity 2.7).

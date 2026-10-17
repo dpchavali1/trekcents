@@ -26,7 +26,7 @@ function mockApi(role = 'owner') {
     return ok({ revision: 1 });
   }));
 }
-const open = async () => { render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>); return screen.findByText('Goa'); };
+const open = async (tab = 'expenses') => { window.location.hash = `#${tab}`; render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>); return screen.findByText('Goa'); };
 beforeEach(() => { setLanguage('en'); clearStores(); feed = feedOf([person('a', 'u1'), person('b')], lunch); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -46,15 +46,18 @@ describe('filter chips', () => {
 });
 
 describe('page order', () => {
-  it('puts expenses above People, with small section headings and an Insights heading', async () => {
+  it('lists the tabs in order, with Expenses above People and small section headings', async () => {
     mockApi();
     await open(); await screen.findByText('Lunch');
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Overview', 'Expenses', 'People', 'Insights']);
     const expenses = screen.getByRole('region', { name: 'Expenses' });
+    await userEvent.click(screen.getByRole('tab', { name: 'People' }));
     const people = screen.getByRole('heading', { name: 'People', level: 2 });
     expect(expenses.compareDocumentPosition(people) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(people).toHaveClass('section');
-    expect(screen.queryByRole('heading', { name: 'Highlights' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Insights' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Insights' }));
+    expect(screen.getByRole('heading', { name: 'By category' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Highlights' })).toBeInTheDocument();
   });
 });
 
@@ -62,7 +65,7 @@ describe('get started checklist', () => {
   it('offers an action per open step and ticks the finished ones', async () => {
     feed = feedOf([person('a', 'u1')]);
     mockApi();
-    await open();
+    await open('overview');
     await screen.findByText('Get started');
     expect(screen.getByRole('button', { name: /^Add person:/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Create invite link:/ })).toBeInTheDocument();
@@ -72,7 +75,7 @@ describe('get started checklist', () => {
   it('ticks a step with a Done word once it is complete', async () => {
     feed = feedOf([person('a', 'u1'), person('b')]);
     mockApi();
-    await open(); await screen.findByText('Get started');
+    await open('overview'); await screen.findByText('Get started');
     expect(screen.queryByRole('button', { name: /^Add person:/ })).toBeNull();
     expect(screen.getByText('Done:')).toBeInTheDocument();
   });
