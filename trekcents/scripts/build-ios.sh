@@ -24,8 +24,9 @@ SDK=iphonesimulator; DEST='generic/platform=iOS Simulator'
 [ "$TARGET" = device ] && { SDK=iphoneos; DEST='generic/platform=iOS'; }
 OUT="$PWD/build"
 
-# Re-run pod install when Pods/ is missing or out of step with Podfile.lock.
-if [ ! -d Pods ] || ! diff -q Podfile.lock Pods/Manifest.lock >/dev/null 2>&1; then pod install; fi
+# Re-run pod install when Pods/ is missing, out of step with Podfile.lock, or older than the JS dependencies
+# (an npm upgrade changes node_modules/*/ios podspecs without touching either lockfile).
+if [ ! -d Pods ] || ! diff -q Podfile.lock Pods/Manifest.lock >/dev/null 2>&1 || [ ../package-lock.json -nt Pods/Manifest.lock ]; then pod install; fi
 LOG="$OUT/xcodebuild.log"; mkdir -p "$OUT"
 if ! EXPO_PUBLIC_API_URL="$API_URL" xcodebuild -workspace MoniSplit.xcworkspace -scheme MoniSplit \
   -configuration Release -sdk "$SDK" -destination "$DEST" -derivedDataPath "$OUT" build >"$LOG" 2>&1; then

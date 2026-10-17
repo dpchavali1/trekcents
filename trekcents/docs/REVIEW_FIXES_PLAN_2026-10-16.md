@@ -138,7 +138,7 @@ Duplicates folded into the first list:
 - **Store copy contradicts sign-in → F4.** Adds `PUBLISHING.md:137` (App Review notes say "No sign-in is needed" and point to the removed sample trip) and `:218` (anonymous phone accounts). F4 now also covers a reviewer sign-in/demo path, a fresh invite before submission, and rebuilding the AAB/iOS archive from current code.
 - **WebKit clips Edit at max text → F1.** Reported as the Edit button overflowing its row by 8px. Investigation showed a test race, not clipping (see F1); no CSS change needed.
 
-### F13 — iOS Release build fails on Xcode 27.1 (P0) · todo
+### F13 — iOS Release build fails on Xcode 27.1 (P0) · SDK 58 migration on branch `f13-sdk58` (not merged): iOS Release simulator build SUCCEEDS on Xcode 27.1; runtime and type errors still open (see "Branch status")
 
 Verified: Xcode 27.1 installed, project on `expo ~57.0.27`. Reported: Expo SQLite fails with every `exsqlite3_*` symbol unavailable to Swift; `pod install` doesn't help. SDK 57 targets Xcode 26.4; SDK 58 is the Xcode 27 release.
 
@@ -147,6 +147,9 @@ Verified: Xcode 27.1 installed, project on `expo ~57.0.27`. Reported: Expo SQLit
 Fix:
 1. Owner decides: install Xcode 26.4 alongside (`xcode-select`) for the SDK 57 release, or migrate to SDK 58 (bigger change, re-run full device QA). Caution: `AGENTS.md` says `ios/` is hand-maintained with a UIScene `SceneDelegate` "required by the iOS 27 SDK", so check whether that code builds under Xcode 26.4 before choosing that route.
 2. (done 2026-10-17, untested on a real Xcode 27 build) Script: run `pod install` when `Podfile.lock` and `Pods/Manifest.lock` differ; tee the full log to `ios/build/xcodebuild.log` and print it (or the `error:` lines) on failure; propagate xcodebuild's exit status (`set -o pipefail`).
+
+Branch status (2026-10-17, `f13-sdk58`): `expo ~58.0.14` / RN 0.88.0 / React 19.3. Xcode 27.1 is the only Xcode installed. Cause confirmed: SDK 57's `expo-sqlite` Swift uses `exsqlite3_*` symbols Xcode 27 can't see; SDK 58's expo-sqlite is rewritten and builds. Needed beyond the version bump: `@react-native/jest-preset` and `expo-modules-core@58.0.22` as devDependencies (jest-expo 58 peer / un-hoisted), `rm -rf ios/Pods ios/Podfile.lock && pod install`, the two plugin tests moved to a plain-node jest project, and the `shareExtensionPlugin` test now expects SDK 58's template `SceneDelegate.swift`. Mobile jest: 108 suites / 1027 tests pass. `ios/` needed no hand edits.
+Still open on the branch: (1) 14 `tsc` errors from RN 0.88 types (`TextInput` refs `.focus`, ref types in `ExpenseForm`/`ui.tsx`, `ShareImportScreen.tsx:258` Uint8Array promise, `sharedAction` test mocks); (2) fresh simulator install launches but the sign-in gate shows "Couldn't check your account": the device-identity calls to monisplit.com return 401 (three in a row). Not yet known whether that is SDK 58 (secure-store/crypto) or how a fresh install behaves against production; needs JS logs. (3) Android on SDK 58 untested; (4) full device QA.
 
 ### F14 — Hard-deleted server groups stay on phones (P1) · done (app; ships with the next app build)
 

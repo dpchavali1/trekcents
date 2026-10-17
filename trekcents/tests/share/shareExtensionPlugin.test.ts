@@ -93,7 +93,7 @@ test('only the extension compiles the Swift sources, and the app target does not
   const sources = Object.values(proj.hash.project.objects.PBXSourcesBuildPhase).filter((v: any) => typeof v === 'object') as any[];
   const names = sources.map((p) => p.files.map((f: any) => String(f.comment).replace(/"/g, '').replace(/ in Sources$/, '')).sort());
   expect(names).toContainEqual(['ShareStore.swift', 'ShareView.swift', 'ShareViewController.swift']);
-  expect(names).toContainEqual(['AppDelegate.swift']);
+  expect(names).toContainEqual(['AppDelegate.swift', 'SceneDelegate.swift']);
   for (const f of ['ShareStore.swift', 'ShareView.swift', 'ShareViewController.swift']) expect(existsSync(join(dir, 'ios', TARGET, f))).toBe(true);
 });
 
