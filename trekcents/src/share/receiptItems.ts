@@ -6,7 +6,6 @@
 // keeps table numbers, dates, phone numbers and IDs out. Lines after the total (payment, change) are ignored.
 import { currencyExponent } from '../domain/currencies';
 import { parseAmountToMinor } from '../domain/money';
-import { mergeLayoutRows } from './rows';
 import { receiptMerchantLine, totalLine } from './receipt';
 
 export const MAX_RECEIPT_ITEMS = 100;

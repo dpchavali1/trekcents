@@ -1,5 +1,6 @@
 // expo-notifications wiring for ./push (Android FCM).
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import type { PushPlatform } from './push';
 
 // The in-app banner covers join events in the foreground, so don't also show a system notification for those; show anything else.
@@ -12,7 +13,7 @@ Notifications.setNotificationHandler({
 
 export const nativePush: PushPlatform = {
   ensureChannel: async () => {
-    await Notifications.setNotificationChannelAsync('default', { name: 'Group activity', importance: Notifications.AndroidImportance.DEFAULT });
+    await Notifications.setNotificationChannelAsync('default', { name: 'Group activity', importance: AndroidImportance.DEFAULT });
   },
   permitted: async (ask) => {
     const cur = await Notifications.getPermissionsAsync();
