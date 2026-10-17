@@ -6,9 +6,11 @@ Status key: `todo` · `doing` · `done` · `owner` (needs a decision or a physic
 
 ## Findings and fixes
 
-### F1 — `main` CI is red (P1) · doing: Jest fixed; Linux WebKit still fails
+### F1 — `main` CI is red (P1) · doing: fixes pushed; waiting for a green CI run
 
-CI run `38994540527` (after `cc1e6fa`): app + Worker + web jobs, e2e chromium and firefox pass; **e2e webkit still fails** in the largest-text test, now at the `expect(await noSideScroll(page)).toBe(true)` line (column 38): on CI's Linux WebKit the page scrolls sideways at 320px / 24px text. This is a second defect, separate from the macOS WebKit race fixed below, and was likely the original CI failure (`:113:38` earlier). Not reproducible on macOS WebKit. Next: in that test, on failure log every element whose right edge exceeds `clientWidth` (tag, class, text, width); run on CI (or Playwright's Linux Docker image `mcr.microsoft.com/playwright`), then fix the overflowing element's CSS.
+CI run `38994540527` (after `cc1e6fa`): app + Worker + web jobs, e2e chromium and firefox pass; **e2e webkit still fails** in the largest-text test, now at the `expect(await noSideScroll(page)).toBe(true)` line (column 38): on CI's Linux WebKit the page scrolls sideways at 320px / 24px text. This is a second defect, separate from the macOS WebKit race fixed below, and was likely the original CI failure (`:113:38` earlier).
+
+Cause: the Invite form's "They can" `<select>` ("Add and edit expenses"). Its box fits (246 px), but WebKit counts the untruncated option text as layout overflow. That overflow propagates up to `<html>` (scrollWidth 339 vs 320). It only shows with wide fonts: Linux falls back from `system-ui` to a wide sans. Reproduced on macOS WebKit by forcing Verdana. Fix: `select { overflow: hidden; }`. With Verdana the scrollWidth goes back to 320. Body's `overflow-x: hidden` meant users could not actually scroll, but the text was clipped at the screen edge.
 
 Root causes (2026-10-16):
 - History timeout: not a hang. Cold-cache runs put several whole-screen UI tests at 40–75% of Jest's default 5 s even on a 10-core Mac (worst `screens.test.tsx` 3.7 s, `history` 2.1 s); one-time module transformation is charged to each file's first rendering test, so on a slower CI runner a random one crosses 5 s. Fix: `testTimeout: 20000` in the Jest config.
