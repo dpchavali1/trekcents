@@ -2,7 +2,7 @@ name = "trekcents-api"
 main = "src/index.ts"
 compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
-workers_dev = true
+workers_dev = false
 
 # Custom domains (zone monisplit.com lives in this Cloudflare account, so DNS + certs are created on deploy).
 # The Worker serves the web app, /v1/*, /api/* and /join/* all from this one origin.

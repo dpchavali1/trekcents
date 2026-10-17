@@ -60,20 +60,24 @@ Done 2026-10-17: policy now describes mandatory email sign-in on mobile, migrati
 
 Original fix: rewrite for mandatory email sign-in on mobile (what is stored: email, hashed codes, sessions/refresh tokens), migration of existing device-only accounts, iOS + Android on-device OCR, current recovery/deletion model, and only the features actually enabled in production (see F5). Re-check any web copy that renders the policy.
 
-### F4 — `PUBLISHING.md` / store copy is stale (P1/P2) · todo
+### F4 — `PUBLISHING.md` / store copy is stale (P1/P2) · copy done against the flags-off build; owner still has to supply a demo inbox, a fresh invite and rebuilt binaries before submission
 
 Verified:
 - `:155`, `:167` (store listing text) — "split equally", "No sign-up needed on your phone."
 - `:214` — "Costs are split equally… no shares, percentages or exact amounts."
 - `:217` — screenshot OCR Android only.
 
-Fix: rewrite listing copy and "Known limitations" to match the production build exactly (depends on F5). Lead with "Stop entering expenses. Just share them."; do not advertise flagged-off features.
+Done 2026-10-17: listing leads with "Stop entering expenses. Just share them."; sign-in line, OCR on both platforms, equal-split-only and the known limits match the build; flagged-off features are named only as held. Review notes now use email sign-in with `DEMO_EMAIL` / `DEMO_INBOX_LOGIN` placeholders (the app has no built-in reviewer login, so the owner must set up a demo inbox) and a pre-submission checklist (fresh invite, rebuild AAB/iOS archive from `main`).
 
-### F5 — Feature launch decision for 1.0 · owner
+Original fix: rewrite listing copy and "Known limitations" to match the production build exactly (depends on F5). Lead with "Stop entering expenses. Just share them."; do not advertise flagged-off features.
+
+### F5 — Feature launch decision for 1.0 · decided 2026-10-17: hold all six flagged features in 1.0 (keep off, keep out of store copy)
 
 Verified: `src/config/features.ts:8-17` defaults OFF for `advancedSplits`, `multiplePayers`, `receiptItemization`, `recurringExpenses`, `settlementRequests`, `splitwiseImport`. `scripts/deploy.sh:24` sets `EXPO_PUBLIC_FEATURES` for staging only, so production web and mobile ship them off. Production Worker (`worker/wrangler.toml:23`) already accepts `advancedSplits,recurringExpenses,settlementRequests`.
 
 Owner decides, per feature: ship in 1.0 (enable in production build + device/mixed-version QA from `HIGH_VALUE_RELEASE_READINESS.md`) or hold (keep off, keep out of store copy). Note `multiplePayers` and `receiptItemization` are not in production `FEATURES_ON` — enabling them client-side also needs the Worker flag.
+
+Decision: hold all. No code change needed (defaults are already off; production Worker still accepts three writers, which is harmless while clients keep them off). F3 and F4 were written for this state; re-check both if a later build enables anything.
 
 Recommendation: keep the default expense path simple; progressive disclosure for advanced splits.
 
@@ -81,9 +85,11 @@ Recommendation: keep the default expense path simple; progressive disclosure for
 
 Verified: `worker/wrangler.toml:61-62` says "Production stays reader-safe with FEATURES_ON empty" while `:23` enables three writers. Fix the comment, and any doc that describes production `FEATURES_ON` as empty (grep `docs/`).
 
-### F7 — `workers_dev = true` in production · todo
+### F7 — `workers_dev = true` in production · config changed (production only); needs a Worker deploy
 
 Verified at `worker/wrangler.toml:5` (and `:55` for staging). Set `false` for production once `monisplit.com` is confirmed stable; check nothing (smoke scripts, docs, app config) still targets the `workers.dev` hostname first. Requires a Worker deploy.
+
+Done 2026-10-17 (not deployed): production `workers_dev = false`; staging stays `true`. Checked: current scripts, `eas.json`/`app.json`, source and tests target `monisplit.com` (the workers.dev strings in tests/`QA_SEED_GROUP.md` are refusal lists). Only `BUILD_STATUS.md` history mentions it: early internal APKs baked `trekcents-api.trekcents-contact.workers.dev` and invites were once shared on that host, so those old APKs and old invite links stop working after the deploy. Owner: confirm no tester still uses those builds, then `scripts/deploy.sh production`.
 
 ### F8 — Android SQLite `prepareAsync` NPE · owner
 
