@@ -8,7 +8,7 @@ import { setLanguage } from '../src/i18n';
 import { createTestRouter } from '../src/routes/router';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
-const session = (methods?: { email: string | null; providers: string[] }) => json(200, { data: { uid: 'web-uid', email: 'gina@b.co', methods, csrfToken: 'tok' } });
+const session = (methods?: { email: string | null; providers: string[] }, extra: object = {}) => json(200, { data: { uid: 'web-uid', email: 'gina@b.co', methods, csrfToken: 'tok', ...extra } });
 function mockApi(handler: (url: string, init?: RequestInit) => Response | undefined) {
   const fn = vi.fn(async (url: string, init?: RequestInit) => handler(url, init) ?? (url === '/api/v1/me/groups' ? json(200, { data: [] }) : json(404, {})));
   vi.stubGlobal('fetch', fn);
@@ -41,6 +41,15 @@ describe('also sign in with email (web)', () => {
     const verify = fetchMock.mock.calls.find((c) => c[0] === '/api/v1/call/v2VerifyEmailEnroll')!;
     expect(JSON.parse(verify[1]!.body as string)).toEqual({ email: 'gina@b.co', code: '123456' });
     expect((verify[1]!.headers as Record<string, string>)['X-TrekCents-CSRF']).toBe('tok');
+  });
+
+  it('a Google account with a separate email-code account for its address says where the groups are, and offers sign out', async () => {
+    mockApi((url) => {
+      if (url === '/api/v1/auth/session') return session(google, { emailAccountElsewhere: true });
+    });
+    app();
+    expect(await screen.findByText(/also has a separate account that signs in with an email code/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign out to use the email code' })).toBeInTheDocument();
   });
 
   it('an address that signs in to another account is refused and nothing changes', async () => {

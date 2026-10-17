@@ -237,6 +237,25 @@ describe('2.3 adding email sign-in to an existing account', () => {
     expect((await webSignIn(gmail)).uid).toBe(before.uid);
   });
 
+  it('a Google account whose address also signs in to an email-code account is told so, with no merge', async () => {
+    next(); const ip = ipOf();
+    const addr = `dual${n}@example.test`;
+    const emailUid = (await webSignIn(addr)).uid;
+    const start = await SELF.fetch(`${ORIGIN}/api/v1/auth/google/start?mockEmail=${addr}`, { headers: { 'CF-Connecting-IP': ip }, redirect: 'manual' });
+    const flow = start.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_flow='))!.split(';')[0];
+    const cb = await SELF.fetch(`${ORIGIN}/api/v1/auth/google/callback?${new URL(start.headers.get('Location')!).searchParams}`, { headers: { Cookie: flow }, redirect: 'manual' });
+    const cookie = cb.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!.split(';')[0];
+    const s = (await body(await SELF.fetch(`${ORIGIN}/api/v1/auth/session`, { headers: { Cookie: cookie } }))).data;
+    expect(s.uid).not.toBe(emailUid);
+    expect(s.emailAccountElsewhere).toBe(true);
+    const lone = `lone${next()}@example.test`;
+    const start2 = await SELF.fetch(`${ORIGIN}/api/v1/auth/google/start?mockEmail=${lone}`, { headers: { 'CF-Connecting-IP': ipOf() }, redirect: 'manual' });
+    const flow2 = start2.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_flow='))!.split(';')[0];
+    const cb2 = await SELF.fetch(`${ORIGIN}/api/v1/auth/google/callback?${new URL(start2.headers.get('Location')!).searchParams}`, { headers: { Cookie: flow2 }, redirect: 'manual' });
+    const cookie2 = cb2.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!.split(';')[0];
+    expect((await body(await SELF.fetch(`${ORIGIN}/api/v1/auth/session`, { headers: { Cookie: cookie2 } }))).data.emailAccountElsewhere).toBe(false);
+  });
+
   it('one email sign-in per account: a second address is refused, including from the web', async () => {
     const phone = await register();
     expect((await enroll(phone, `first${n}@example.test`)).status).toBe(200);

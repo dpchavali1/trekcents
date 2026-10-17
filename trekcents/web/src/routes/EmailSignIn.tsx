@@ -12,7 +12,8 @@ import { t } from '../i18n';
 export const SIGN_IN_REQUIRED = 'Creating or joining a group needs email sign-in. Use "Also sign in with email" on your home page. Your existing groups keep working.';
 
 export function EmailSignIn({ methods }: { methods: SignInMethods }) {
-  const { refresh } = useSession();
+  const { state, refresh, signOut } = useSession();
+  const elsewhere = state.status === 'in' && state.session.emailAccountElsewhere === true;
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -48,6 +49,12 @@ export function EmailSignIn({ methods }: { methods: SignInMethods }) {
   return (
     <div className="stack full">
       {names.length > 0 && <span>{t('Signs in with: {0}', [names.join(', ')])}</span>}
+      {elsewhere && (
+        <div className="card stack" role="note">
+          <p>{t('This address also has a separate account that signs in with an email code. If your groups are missing, they are on that account.')}</p>
+          <button type="button" className="btn secondary" onClick={() => void signOut().catch(() => undefined)}>{t('Sign out to use the email code')}</button>
+        </div>
+      )}
       {added && <p role="status">{t('{0} now signs in to this account on any phone and on the web.', [added])}</p>}
       {!methods.email && methods.providers.length === 1 && !open && (
         <p>{t('This account signs in only with Google. Add email sign-in to use the same account in the phone app, and to get in without Google.')}</p>

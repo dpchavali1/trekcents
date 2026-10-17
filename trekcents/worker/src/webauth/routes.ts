@@ -51,7 +51,12 @@ export async function webAuthRoute(env: Env, request: Request, url: URL, ip: str
     if (!s) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
     const email = await env.DB.prepare('SELECT normalized_email AS email FROM web_identities WHERE uid = ? ORDER BY last_login_at DESC LIMIT 1').bind(s.uid).first<{ email: string | null }>();
     // methods: what this account can sign in with, so the web can offer "Also sign in with email" (identity 2.5).
-    return Response.json({ data: { uid: s.uid, email: email?.email ?? null, methods: await getSignInMethods(env, s.uid), csrfToken: await csrfToken(env, s.sessionId) } });
+    // A Google account whose verified address also signs in to a different email-code account: the person proved the address,
+    // so telling them (a flag only, nothing about that account) is safe, and it explains an empty group list (no merge, I6).
+    const elsewhere = await env.DB.prepare(`SELECT 1 FROM web_identities g JOIN web_identities e
+        ON e.normalized_email = g.normalized_email AND e.provider = 'email' AND e.uid <> g.uid AND e.disabled_at IS NULL
+      WHERE g.uid = ? AND g.provider = 'google' AND g.email_verified = 1 AND g.disabled_at IS NULL LIMIT 1`).bind(s.uid).first();
+    return Response.json({ data: { uid: s.uid, email: email?.email ?? null, methods: await getSignInMethods(env, s.uid), emailAccountElsewhere: elsewhere != null, csrfToken: await csrfToken(env, s.sessionId) } });
   }
   if (request.method === 'POST' && p === '/v1/auth/link') {
     const s = await sessionFromRequest(env, request, now);

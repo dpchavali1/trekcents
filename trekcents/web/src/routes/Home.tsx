@@ -182,7 +182,7 @@ function HomeView() {
         <section className="card stack full groups-card">
           {failed && <p role="alert" className="error">{t('Could not load your groups. Showing what was last loaded.')}</p>}
           {groups === null && !failed && <p aria-live="polite">{t('Loading…')}</p>}
-          {groups !== null && groups.length === 0 && <div className="empty-state"><span aria-hidden="true">✦</span><h2>{t('Your first group starts here')}</h2><p>{t('Create a group for a trip, home, or any expense you share.')}</p></div>}
+          {groups !== null && groups.length === 0 && <div className="empty-state"><span aria-hidden="true">✦</span><h2>{t('Your first group starts here')}</h2><p>{t('Create a group for a trip, home, or any expense you share.')}</p><p><small>{t('Expecting groups you already have? You may have signed in with a different method last time (Google or an email code). Sign out and try the other one.')}</small></p></div>}
           {[...byCurrency].map(([code, list]) => (
             <section key={code} className="stack full" aria-label={code}>
               <h2>{code}</h2>
