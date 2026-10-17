@@ -7,7 +7,7 @@ import { Body, Button, Chip, ChipRow, ErrorText, Field, Heading, Notice } from '
 import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { clearAllItems } from '../expenses/itemStore';
 import { clearShareState } from '../../share/state';
-import { cloudCall, recoverCloudAccount } from '../../data/cloud';
+import { apiBaseUrl, cloudCall, recoverCloudAccount } from '../../data/cloud';
 import { cloudErrorMessage } from '../../data/session';
 import { formatLinkCode, requestWebLinkCode } from '../../data/webLink';
 import { getSignInMethods, type SignInMethods } from '../../data/emailAuth';
@@ -24,6 +24,12 @@ import { HelpList } from './HelpList';
 import { nativePush } from '../../data/pushNative';
 import { CurrencySheet } from '../expenses/CurrencySheet';
 import { readDefaultCurrency, writeDefaultCurrency } from './defaultCurrency';
+import * as Clipboard from 'expo-clipboard';
+import Constants from 'expo-constants';
+import { environmentOf } from '../../data/environment';
+import { lastSync } from '../../data/syncStatus';
+import { FEATURE_DEFAULTS, isEnabled, type Feature } from '../../config/features';
+import { buildSupportInfo, featureConfigHash } from './supportInfo';
 
 // Published from PRIVACY_POLICY.md by the web build; the same page the store listings link to.
 const PRIVACY_URL = 'https://monisplit.com/privacy';
@@ -55,6 +61,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   };
   const pending = useLive((a) => (a.uid ? a.repo.pendingOperationCount(a.uid) : Promise.resolve(0)), []);
   const [busy, setBusy] = useState(false);
+  const [supportCopy, setSupportCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [lockMessage, setLockMessage] = useState<string | null>(null);
   const [confirmWipe, setConfirmWipe] = useState<'data' | 'reset' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +100,35 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     void app.actions.getProfileName().then((r) => { if (live && r.ok) { setProfileName(r.value); setNameDraft(r.value ?? ''); } });
     return () => { live = false; };
   }, [section, app.uid, app.actions]);
+  async function copySupportInfo() {
+    try {
+      const count = await app.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM groups', []);
+      const version = await app.db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []);
+      const raw = (await app.db.getFirstAsync<{ value: string }>('SELECT value FROM profile WHERE key = ?', ['push']))?.value;
+      let pushRegistered = false;
+      try { pushRegistered = !!raw && (JSON.parse(raw) as { uid?: unknown }).uid === app.uid; } catch { /* unreadable binding counts as not registered */ }
+      const sync = lastSync();
+      const flags = Object.fromEntries((Object.keys(FEATURE_DEFAULTS) as Feature[]).map((f) => [f, isEnabled(f)]));
+      const text = buildSupportInfo({
+        appVersion: Constants.expoConfig?.version ?? '',
+        buildNumber: String(Platform.OS === 'ios' ? Constants.expoConfig?.ios?.buildNumber ?? '' : Constants.expoConfig?.android?.versionCode ?? ''),
+        platform: Platform.OS,
+        apiEnv: environmentOf(apiBaseUrl()),
+        schemaVersion: version?.user_version ?? -1,
+        groupCount: count?.n ?? -1,
+        pendingOps: pending.value ?? -1,
+        lastSyncAt: sync?.at ?? null,
+        lastSyncResult: sync?.result ?? null,
+        pushRegistered,
+        featureHash: featureConfigHash(flags),
+        uid: app.uid,
+      });
+      if (!await Clipboard.setStringAsync(text)) throw new Error('clipboard');
+      setSupportCopy('copied');
+    } catch {
+      setSupportCopy('failed');
+    }
+  }
   async function saveName() {
     setNameState('saving');
     const r = await app.actions.setProfileName(nameDraft.trim());
@@ -395,6 +431,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         <Heading level={3}>{tr("Data and sync")}</Heading>
         {pending.error ? <Notice tone="warn">{tr("Couldn't read changes waiting to upload. Close and reopen Settings to try again.")}</Notice> : pending.value === undefined ? <Body muted>{tr("Checking changes waiting to upload…")}</Body> : pending.value > 0 ? <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice> : <Notice tone="good">{tr("No changes waiting to upload from this phone.")}</Notice>}
         {app.cloudConfigured ? <Button title={tr("Try uploading now")} tone="secondary" onPress={() => app.sync()} testID="settings-sync" /> : <Body muted>{tr("This build saves trips on this phone only.")}</Body>}
+        <Button title={tr("Copy support diagnostics")} tone="secondary" onPress={() => void copySupportInfo()} testID="copy-support-info" />
+        <Body muted small>{supportCopy === 'copied' ? tr("Copied. It has no names, amounts, email or receipts.") : supportCopy === 'failed' ? tr("Couldn't copy. Try again.") : tr("Copies app version, sync state and counts to paste into a bug report. No names, amounts, email or receipts.")}</Body>
         <Body muted>{tr("Trips on this phone can be exported from each trip's share menu. Removing trip data clears every trip from this phone, but this phone stays signed in, so trips you belong to in the cloud can download again.")}</Body>
         <Button title={tr("Remove downloaded trip data")} tone="danger" onPress={() => setConfirmWipe('data')} testID="wipe-data" />
         <Body muted>{tr("Resetting signs this phone out of MoniSplit. Sign in with email afterwards to get your cloud trips back. Without email sign-in they can't be reached again from this phone unless someone invites you back.")}</Body>

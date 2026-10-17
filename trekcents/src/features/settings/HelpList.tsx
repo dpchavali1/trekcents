@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Collapsible } from '../../components/Collapsible';
 import { Icon, type IconName } from '../../components/Icon';
-import { Body, Chip, ChipRow, Field, Heading } from '../../components/ui';
+import { Body, Button, Chip, ChipRow, Field, Heading } from '../../components/ui';
 import { currentLanguage, tr, useLanguage } from '../../i18n/index';
 import { HELP_VIDEOS, answerBlocks, helpFor, searchHelp } from '../../help/content';
 import { TOUCH, radius, space, surfaceStyle, type as fontSize, leading, useTheme, weight } from '../../theme';
@@ -35,7 +35,12 @@ export function HelpList() {
           <Collapsible key={entry.id} title={entry.q[lang]} summary={group.title[lang]} testID={`help-${entry.id}`}>
             <Answer text={entry.a[lang]} />
           </Collapsible>
-        )) : <Body muted>{tr("No answers match. Try a shorter word, or pick a topic.")}</Body>
+        )) : (
+          <>
+            <Body muted>{tr("No answers match. Try a shorter word, or pick a topic.")}</Body>
+            <Button title={tr("Clear search")} tone="secondary" onPress={() => setQuery('')} testID="help-search-clear" />
+          </>
+        )
       ) : topic ? (
         <>
           <Pressable accessibilityRole="button" onPress={() => setTopicId(null)} testID="help-back"

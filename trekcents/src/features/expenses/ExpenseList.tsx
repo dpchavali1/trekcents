@@ -46,6 +46,7 @@ export function ExpenseList({
   me,
   categories,
   onOpen,
+  onAdd,
 }: {
   views: readonly ExpenseView[];
   participants: readonly ParticipantDoc[];
@@ -55,6 +56,8 @@ export function ExpenseList({
   me: string | null;
   categories?: readonly Category[];
   onOpen: (v: ExpenseView) => void;
+  // Editors only: the empty state's one next action.
+  onAdd?: () => void;
 }) {
   const t = useTheme();
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -84,7 +87,14 @@ export function ExpenseList({
   const usedCategories = useMemo(() => [...new Set(all.map((v) => v.expense.categoryId))], [all]);
   const usedCurrencies = useMemo(() => [...new Set(all.map((v) => v.expense.originalCurrencyCode).filter(Boolean))].sort(), [all]);
   const usedPayers = useMemo(() => [...new Set(all.flatMap((v) => payerIds(v.expense)))], [all]);
-  if (!all.length) return <Body muted>{tr("No expenses yet. Use Add expense to record the first one.")}</Body>;
+  if (!all.length) {
+    return (
+      <View style={{ gap: 8 }}>
+        <Body muted>{onAdd ? tr("No expenses yet. Add the first one, or share a payment confirmation to MoniSplit.") : tr("No expenses yet.")}</Body>
+        {onAdd ? <Button title={tr("Add the first expense")} icon="plus" tone="secondary" onPress={onAdd} testID="empty-add-expense" /> : null}
+      </View>
+    );
+  }
   const active = filtersActive(filters);
   return (
     <View style={{ gap: 8 }}>

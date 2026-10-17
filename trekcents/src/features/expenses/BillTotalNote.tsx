@@ -10,7 +10,9 @@ import type { BillCheck } from './useBillTotal';
 export function BillTotalNote({ check, amountText, currency, canUse, onUse }: { check: BillCheck; amountText: string; currency: string; canUse: boolean; onUse: (amountText: string) => void }) {
   if (check.checking) return <Body small muted>{tr("Checking the bill…")}</Body>;
   const typed = parseAmountToMinor(amountText, currency);
-  if (check.minor === null || !typed.ok || typed.value === check.minor) return null;
+  if (check.minor === null || !typed.ok) return null;
+  // One quiet line on a match, not a banner: the check found the bill's total and it agrees.
+  if (typed.value === check.minor) return <Body small muted testID="bill-total-match">{tr("Receipt total matches ✓")}</Body>;
   const bill = formatMoney(check.minor, currency);
   return (
     <Notice tone="warn">

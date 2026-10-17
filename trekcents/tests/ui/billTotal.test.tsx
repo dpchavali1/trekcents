@@ -33,6 +33,7 @@ test('warns, notes swapped digits, and Use fills the bill total', async () => {
   await userEvent.setup().press(screen.getByTestId('bill-total-use'));
   expect(screen.getByTestId('amount').props.children).toBe('84.20');
   expect(screen.queryByText(/The bill looks like/)).toBeNull();
+  expect(screen.getByTestId('bill-total-match')).toBeTruthy();
 });
 
 test('Keep mine dismisses the note for that photo', async () => {
@@ -41,10 +42,11 @@ test('Keep mine dismisses the note for that photo', async () => {
   expect(screen.queryByText(/The bill looks like/)).toBeNull();
 });
 
-test('nothing shows when the amounts match or the bill has no readable total', async () => {
+test('a match shows one quiet line, and a bill with no readable total shows nothing', async () => {
   await render(<Harness start="84.20" />);
-  await screen.findByTestId('amount');
+  expect(await screen.findByTestId('bill-total-match')).toBeTruthy();
   expect(screen.queryByText(/The bill looks like/)).toBeNull();
+  expect(screen.queryByTestId('bill-total-keep')).toBeNull();
   mockText = 'Thank you!';
   await render(<Harness uri="file:///other.jpg" />);
   expect(screen.queryByText(/The bill looks like/)).toBeNull();

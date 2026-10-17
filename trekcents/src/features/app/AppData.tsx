@@ -9,6 +9,7 @@ import { cloudAuthHeaders, cloudCall, cloudPollApi, cloudReleasePush, cloudSessi
 import { applyCachedKillList, refreshKillList } from '../../config/killSwitch';
 import { LOCAL_UID } from '../../data/sample';
 import { reportDiagnostic } from '../../data/diagnostics';
+import { recordSync } from '../../data/syncStatus';
 import { createOutboxSend } from '../../data/expenseTransport';
 import { createGroupActions, type GroupActions } from '../../data/groupActions';
 import { createGroupStore, type GroupStore } from '../../data/groups';
@@ -165,7 +166,8 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
           // Photos only upload once their expense is on the server.
           return active() ? photoWorker?.trigger() : undefined;
         })
-        .catch((e: unknown) => reportDiagnostic('sync_failed', e))
+        .then(() => recordSync('ok', nativeDeps.now()))
+        .catch((e: unknown) => { recordSync('failed', nativeDeps.now()); reportDiagnostic('sync_failed', e); })
         .finally(() => {
           if (stopped) return;
           changed();

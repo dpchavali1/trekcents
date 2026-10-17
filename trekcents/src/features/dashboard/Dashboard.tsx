@@ -16,6 +16,7 @@ export function Dashboard({
   today,
   pendingCount,
   expenses,
+  actions,
   onShareEarlier,
   onMarkPaid,
   onRemind,
@@ -27,6 +28,8 @@ export function Dashboard({
   today: string;
   pendingCount: number;
   expenses: ReactNode;
+  // Group shortcuts (invite, people, requests, activity), shown right under the balance.
+  actions?: ReactNode;
   // Editors only (spec 3.5): offered on the "People who joined later" card.
   onShareEarlier?: (participantId: string) => void;
   // Editors only: records that a suggested payment was made.
@@ -67,6 +70,8 @@ export function Dashboard({
           </Body>
         ) : null}
       </Card>
+
+      {actions}
 
       <Collapsible title={tr("Who pays whom")} summary={model.transfers.length ? plural(model.transfers.length, 'payment') : tr("Everyone is even")} initiallyOpen testID="section-settle">
         {model.transfers.length ? (

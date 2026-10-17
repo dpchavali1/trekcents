@@ -178,6 +178,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const { detail, expenses, dashboard } = d;
   const g = detail.group;
   const active = detail.participants.filter((p) => p.isActive && !hasLeftGroup(p));
+  const readOnly = detail.revoked || detail.role === 'viewer' || sample;
   const expenseList = (
     <ExpenseList
       views={expenses}
@@ -188,10 +189,10 @@ export function GroupScreen({ groupId }: { groupId: string }) {
       me={sample ? SAMPLE_UID : app.uid}
       categories={d.categoryContext.categories}
       onOpen={(v) => setOpenExpense(v.expense.expenseId)}
+      onAdd={readOnly ? undefined : () => setEntryOpen(true)}
     />
   );
   const status = dashboard ? groupStatus(d.pendingChanges.pendingCount, d.pendingChanges.attentionCount) : null;
-  const readOnly = detail.revoked || detail.role === 'viewer' || sample;
   const selected: ExpenseView | undefined = expenses.find((v) => v.expense.expenseId === openExpense);
   const initialPayer = d.lastPayer && active.some((p) => p.participantId === d.lastPayer) ? d.lastPayer : null;
   const liveExpenses = expenses.filter((v) => !v.deleted).map((v) => v.expense);
@@ -274,6 +275,22 @@ export function GroupScreen({ groupId }: { groupId: string }) {
     app.changed();
   }
 
+  // Balance first, then who-pays-whom; these shortcuts follow the balance, not precede it (UX 9+ audit, group header).
+  const actionStrip = (
+  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 0 }}>
+    {!readOnly ? (
+      <Button title={tr("Invite")} icon="userPlus" tone="secondary" size="sm" onPress={() => setSheet('invite')} style={{ flexGrow: 1, flexBasis: 120 }} testID="invite" />
+    ) : null}
+    <Button title={tr("View people ({0})", [active.length])} icon="users" tone="secondary" size="sm" onPress={() => setSheet('people')} style={{ flexGrow: 1, flexBasis: 120 }} testID="view-people" />
+    {shared && !detail.revoked && requests.pending > 0 ? (
+      <Button title={tr("Requests ({0})", [requests.pending])} tone={requests.needsVote ? 'primary' : 'secondary'} size="sm" onPress={() => setSheet('requests')} style={{ flexGrow: 1, flexBasis: 120 }} testID="group-requests" />
+    ) : null}
+    {shared ? (
+      <Button title={tr('Activity')} icon="clock" tone="secondary" size="sm" onPress={() => setSheet('activity')} style={{ flexGrow: 1, flexBasis: 120 }} testID="group-activity" />
+    ) : null}
+  </View>
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <ScrollView
@@ -301,18 +318,6 @@ export function GroupScreen({ groupId }: { groupId: string }) {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
             <Body muted>{`${plural(active.length, 'person', 'people')} · ${g.groupCurrencyCode}`}</Body>
             {status && status.status !== 'SYNCED' ? <StatusBadge status={status.status} count={status.count} testID="group-status" /> : null}
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: space.xs }}>
-            {!readOnly ? (
-              <Button title={tr("Invite")} icon="userPlus" tone="secondary" size="sm" onPress={() => setSheet('invite')} style={{ flexGrow: 1, flexBasis: 120 }} testID="invite" />
-            ) : null}
-            <Button title={tr("View people ({0})", [active.length])} icon="users" tone="secondary" size="sm" onPress={() => setSheet('people')} style={{ flexGrow: 1, flexBasis: 120 }} testID="view-people" />
-            {shared && !detail.revoked && requests.pending > 0 ? (
-              <Button title={tr("Requests ({0})", [requests.pending])} tone={requests.needsVote ? 'primary' : 'secondary'} size="sm" onPress={() => setSheet('requests')} style={{ flexGrow: 1, flexBasis: 120 }} testID="group-requests" />
-            ) : null}
-            {shared ? (
-              <Button title={tr('Activity')} icon="clock" tone="secondary" size="sm" onPress={() => setSheet('activity')} style={{ flexGrow: 1, flexBasis: 120 }} testID="group-activity" />
-            ) : null}
           </View>
         </View>
 
@@ -385,14 +390,19 @@ export function GroupScreen({ groupId }: { groupId: string }) {
                 : (id) => setShareEarlier(detail.participants.find((p) => p.participantId === id) ?? null)
             }
             expenses={expenseList}
+            actions={actionStrip}
           />
         ) : d.needsUpdate ? (
           <View style={{ gap: 12 }}>
+            {actionStrip}
             <Notice tone="warn">{tr("This group has an expense from a newer version of MoniSplit. Update MoniSplit to see this group's balances.")}</Notice>
             {expenseList}
           </View>
         ) : (
-          <Notice tone="info">{tr("Getting the latest people for this group… The overview appears once they arrive.")}</Notice>
+          <>
+            {actionStrip}
+            <Notice tone="info">{tr("Getting the latest people for this group… The overview appears once they arrive.")}</Notice>
+          </>
         )}
       </ScrollView>
       {!readOnly && !entryOpen ? (
