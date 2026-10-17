@@ -22,7 +22,7 @@ An owner adds people to a group by name, then sends each person their own invite
 
 ## Safeguards (needed because approval is removed)
 
-- Single use, pinned to the first account that redeems it; expires in at most 7 days; owner can revoke before use (existing revoke).
+- Single use, pinned to the first account that redeems it; owner can revoke before use (existing revoke). Expiry: default 24 hours, owner may choose 1 hour, 24 hours or 72 hours (maximum 72). `BOUND_TTL_HOURS` in `worker/src/invites.ts` drops from 7 days to 72 hours; "Send again" issues a new link and revokes the old one. Rationale: the token is 128-bit random, so the real risk is forwarding, and the window bounds it; real joins happen within hours. (Owner suggested 7 days was too long, 2026-10-17; 24 hours proposed, awaiting confirmation.)
 - After the fact, the owner can see who joined as whom and can remove access. Decide: can the owner unlink/relink a mistaken join? Note the existing rule: unlinking a person who has a balance is restricted ("stays tied to it").
 - Forwarding risk is accepted by the owner: whoever opens the link first becomes that person. Mitigations to consider: show the joiner "You are joining as {name}, added by {owner}" with a Confirm step before linking (client side confirm, server links on the confirm call); optionally require the joiner's verified email to match an email the owner typed for that person (adds an optional email field on a participant).
 - Rate limits for join (`limitJoins`) stay.
