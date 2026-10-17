@@ -168,7 +168,7 @@ function PersonRow({
 
   // One link for this person; a new one revokes the last (kept only while this sheet is open). Opening it links them
   // at once, so the share text says who it is for.
-  const lastInvite = useRef<string | null>(null);
+  const [lastInvite, setLastInvite] = useState<string | null>(null);
   async function invitePerson() {
     setBusy(true);
     setError(null);
@@ -177,8 +177,8 @@ function PersonRow({
       setBusy(false);
       return setError(cloudErrorMessage(r.code));
     }
-    if (lastInvite.current) await app.actions.revokeInvite(groupId, lastInvite.current);
-    lastInvite.current = r.value.inviteId;
+    if (lastInvite) await app.actions.revokeInvite(groupId, lastInvite);
+    setLastInvite(r.value.inviteId);
     setBusy(false);
     Share.share({ message: tr("Hi {0}, join “{1}” on MoniSplit as yourself (works for 24 hours): {2}", [p.displayName, groupName, inviteLink(r.value.token, apiBaseUrl())]) });
   }
@@ -275,7 +275,7 @@ function PersonRow({
         <Button title={tr("Remove from group")} tone="quiet" size="sm" onPress={() => onRemove(p.claimedByUid!, p.displayName)} testID={`person-${p.participantId}-remove`} />
       ) : null}
       {isOwner && !readOnly && p.isActive && !p.claimedByUid && !hasLeftGroup(p) && view.status === 'SYNCED' ? (
-        <Button title={lastInvite.current ? tr("Send {0} a new link", [p.displayName]) : tr("Invite {0}", [p.displayName])} tone="secondary" size="sm" busy={busy} onPress={invitePerson} testID={`person-${p.participantId}-invite`} />
+        <Button title={lastInvite ? tr("Send {0} a new link", [p.displayName]) : tr("Invite {0}", [p.displayName])} tone="secondary" size="sm" busy={busy} onPress={invitePerson} testID={`person-${p.participantId}-invite`} />
       ) : null}
       {isOwner && !readOnly && p.isActive && !p.claimedByUid && !hasLeftGroup(p) ? (
         confirmRemove ? (

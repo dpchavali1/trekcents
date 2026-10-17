@@ -49,20 +49,20 @@
 		13B07F961A680F5B00A75B9A /* MoniSplit.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MoniSplit.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = MoniSplit/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = MoniSplit/Info.plist; sourceTree = "<group>"; };
-		1A2EEED6638B47BA81E09D64 /* ShareViewController.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = ShareViewController.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		1A2EEED6638B47BA81E09D64 /* ShareViewController.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		2329F8DAD7F2365762382229 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-MoniSplit/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		31E31E3C424F692C4350FF32 /* libPods-MoniSplit.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-MoniSplit.a"; sourceTree = BUILT_PRODUCTS_DIR; };
-		3D97FE4855464142974D089C /* MoniSplitShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = undefined; name = MoniSplitShareExtension.appex; path = MoniSplitShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		3D97FE4855464142974D089C /* MoniSplitShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; fileEncoding = 531170446489; includeInIndex = 0; path = MoniSplitShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		53364CE59AD8F08EAE02965A /* Pods-MoniSplit.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-MoniSplit.debug.xcconfig"; path = "Target Support Files/Pods-MoniSplit/Pods-MoniSplit.debug.xcconfig"; sourceTree = "<group>"; };
-		557D2A2F76FC582851A75423 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = MoniSplit/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		7B961B2C6519452187FA0C7A /* Info.plist */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = text.plist.xml; name = Info.plist; path = Info.plist; sourceTree = "<group>"; };
+		557D2A2F76FC582851A75423 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; name = PrivacyInfo.xcprivacy; path = MoniSplit/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		7B961B2C6519452187FA0C7A /* Info.plist */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		94A55B5FF33C43869E065450 /* hi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hi; path = hi.lproj/Localizable.strings; sourceTree = "<group>"; };
 		A67D1787AEF15DDA2D0FA854 /* Pods-MoniSplit.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-MoniSplit.release.xcconfig"; path = "Target Support Files/Pods-MoniSplit/Pods-MoniSplit.release.xcconfig"; sourceTree = "<group>"; };
-		A96B98F04A6A415680EEF5BB /* ShareView.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = ShareView.swift; path = ShareView.swift; sourceTree = "<group>"; };
+		A96B98F04A6A415680EEF5BB /* ShareView.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; path = ShareView.swift; sourceTree = "<group>"; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = MoniSplit/SplashScreen.storyboard; sourceTree = "<group>"; };
-		B4E317A8F17B43AF8E642724 /* ShareStore.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = ShareStore.swift; path = ShareStore.swift; sourceTree = "<group>"; };
+		B4E317A8F17B43AF8E642724 /* ShareStore.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; path = ShareStore.swift; sourceTree = "<group>"; };
 		BB2F792C24A3F905000567C9 /* Expo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Expo.plist; sourceTree = "<group>"; };
-		C9611733883240B2A55E3AC4 /* MoniSplitShareExtension.entitlements */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = MoniSplitShareExtension.entitlements; path = MoniSplitShareExtension.entitlements; sourceTree = "<group>"; };
+		C9611733883240B2A55E3AC4 /* MoniSplitShareExtension.entitlements */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 531170446489; includeInIndex = 0; lastKnownFileType = unknown; path = MoniSplitShareExtension.entitlements; sourceTree = "<group>"; };
 		DB5AD6300E05480F8766742C /* te */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = te; path = te.lproj/Localizable.strings; sourceTree = "<group>"; };
 		EA5676868ED54B0B947145F4 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
@@ -167,7 +167,6 @@
 				53364CE59AD8F08EAE02965A /* Pods-MoniSplit.debug.xcconfig */,
 				A67D1787AEF15DDA2D0FA854 /* Pods-MoniSplit.release.xcconfig */,
 			);
-			name = Pods;
 			path = Pods;
 			sourceTree = "<group>";
 		};
@@ -189,7 +188,6 @@
 				B4E317A8F17B43AF8E642724 /* ShareStore.swift */,
 				C262D59AA29E4EF0ACD20EBD /* Localizable.strings */,
 			);
-			name = MoniSplitShareExtension;
 			path = MoniSplitShareExtension;
 			sourceTree = "<group>";
 		};
@@ -484,7 +482,10 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = MoniSplit/MoniSplit.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = LKBC2Y856Z;
 				ENABLE_BITCODE = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
@@ -506,6 +507,7 @@
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_DEBUG";
 				PRODUCT_BUNDLE_IDENTIFIER = com.trekcents.app;
 				PRODUCT_NAME = MoniSplit;
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "MoniSplit/MoniSplit-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -521,7 +523,10 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = MoniSplit/MoniSplit.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = LKBC2Y856Z;
 				INFOPLIST_FILE = MoniSplit/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -538,6 +543,7 @@
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
 				PRODUCT_BUNDLE_IDENTIFIER = com.trekcents.app;
 				PRODUCT_NAME = MoniSplit;
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "MoniSplit/MoniSplit-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -553,6 +559,7 @@
 				CODE_SIGN_ENTITLEMENTS = MoniSplitShareExtension/MoniSplitShareExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = LKBC2Y856Z;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = MoniSplitShareExtension/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
@@ -717,6 +724,7 @@
 				CODE_SIGN_ENTITLEMENTS = MoniSplitShareExtension/MoniSplitShareExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = LKBC2Y856Z;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"DEBUG=1",
 					"$(inherited)",
