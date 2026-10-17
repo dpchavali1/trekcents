@@ -24,6 +24,7 @@ import { PhotoViewer, ReceiptStatus } from '../receipts/ReceiptStatus';
 import { roleLabel, t, useLanguage } from '../i18n';
 import { isEnabled } from '../../../src/config/features';
 import { useFeatures } from '../useFeatures';
+import { useOnline } from '../components/useOnline';
 import { RecurringPanel } from './RecurringPanel';
 import { entryFromTemplate } from '../../../src/features/recurring/recurringModel';
 import { occurrenceExpenseId } from '../../../src/domain/recurrence';
@@ -122,6 +123,11 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const setNotice = useCallback((m: string | null, warn = false) => { setNoticeRaw(m); setNoticeWarn(warn); }, []);
   const noticeRef = useRef<HTMLDivElement>(null);
   const [votesWaiting, setVotesWaiting] = useState(0);
+  const [hasInvite, setHasInvite] = useState(false);
+  const online = useOnline();
+  // Time of the last complete load, shown instead of a flashing "Refreshing…".
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  useEffect(() => { if (snap.status === 'COMPLETE') setUpdatedAt(new Date()); }, [snap]);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const canWrite = role === 'owner' || role === 'editor';
   // "Mark as paid": the suggested payment awaiting confirmation. One operation id per attempt, so a retry is not a second payment.
@@ -278,6 +284,15 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const extraFilters = (Object.keys(filters) as (keyof Filters)[]).filter((k) => k !== 'text' && filters[k]).length;
   const anyFilter = extraFilters > 0 || !!filters.text;
   const clearFilters = () => { setFilters(NO_FILTERS); setScrollTop(0); };
+  const personName = (id: string) => names.get(id) ?? '';
+  const periodLabels: Record<string, string> = { last7: t('Last 7 days'), thisMonth: t('This month'), lastMonth: t('Last month') };
+  const chipLabel: Record<keyof Filters, (v: string) => string> = {
+    text: (v) => t('Search: {0}', [v]), categoryId: (v) => `${t('Category')}: ${catLabels.get(v) ?? v}`, payerId: (v) => `${t('Paid by')}: ${personName(v)}`,
+    involvesId: (v) => `${t('With')}: ${personName(v)}`, period: (v) => `${t('When')}: ${periodLabels[v] ?? v}`, flag: () => `${t('Show')}: ${t('With receipt')}`,
+    dateFrom: (v) => `${t('From date')}: ${v}`, dateTo: (v) => `${t('To date')}: ${v}`, minAmount: (v) => `${t('Minimum amount')}: ${v}`,
+    maxAmount: (v) => `${t('Maximum amount')}: ${v}`, currency: (v) => `${t('Currency')}: ${v}`,
+  };
+  const activeChips = (Object.keys(filters) as (keyof Filters)[]).filter((k) => filters[k]).map((k) => ({ key: k, label: chipLabel[k]?.(String(filters[k])) ?? String(filters[k]) }));
   const hasExpenses = liveExpenses(snap).length > 0;
   const range = visibleRange(rows.length, scrollTop, VIEWPORT, rowHeight);
   const youId = dash && dash !== 'ERROR' ? dash.you?.participantId : undefined;
@@ -305,6 +320,12 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         {role && <p><span className="chip">{t('Your role: {0}', [roleLabel(role)])}</span></p>}
         {role === 'viewer' && <p>{t('View only: you can see this group but not change it.')}</p>}
         {role === null && <span className="skeleton group-primary-action" role="status" aria-label={t('Checking your access…')} />}
+        {(updatedAt || !online || snap.status === 'OFFLINE_STALE') && (
+          <p className="sync-line">
+            {(!online || snap.status === 'OFFLINE_STALE') && <><span className="chip warn"><span aria-hidden="true">!</span> {t('Offline')}</span>{' '}</>}
+            {updatedAt && <small>{t('Updated {0}', [updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])}</small>}
+          </p>
+        )}
         {canWrite && <button type="button" className="btn group-primary-action" onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')} <span aria-hidden="true">＋</span></button>}
         {/* One region under the header: save/remind results, sync state and the pending-votes banner. */}
         <div className="status-region full">
@@ -316,7 +337,6 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             </div>
           )}
           {snap.status === 'PARTIAL' && <div className="notice row" role="status"><span aria-hidden="true">i</span><p>{t('Loading all expenses… totals appear when everything has loaded.')}</p></div>}
-          {snap.status === 'REFRESHING' && <div className="notice row" role="status"><span aria-hidden="true">i</span><p>{t('Refreshing…')}</p></div>}
           {snap.status === 'OFFLINE_STALE' && <div className="notice row warn" role="status"><span aria-hidden="true">!</span><p>{t('Could not refresh. Showing what was last loaded.')}</p></div>}
           {dash === 'ERROR' && (() => {
             const newer = liveExpenses(snap).some((e) => !isSupportedShape(e));
@@ -396,38 +416,24 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             {canWrite && !snap.expenses.some((e) => !e.deletedAt) && (
               <section className="stack" aria-labelledby="first-steps">
                 <h2 id="first-steps">{t('Get started')}</h2>
-                <ol className="list">
-                  <li>{snap.participants.length > 1 ? '✓ ' : ''}{t('Add the people on this trip (below).')}</li>
-                  <li>{t('Create an invite link so they can see and add expenses (below).')}</li>
-                  <li>{t('Add the first expense.')}</li>
-                </ol>
+                {(() => {
+                  const go = (id: string) => { const el = document.getElementById(id); el?.scrollIntoView?.({ block: 'start' }); el?.querySelector<HTMLElement>('input,select,button')?.focus({ preventScroll: true }); };
+                  const steps = [
+                    { done: snap.participants.length > 1, label: t('Add the people on this trip (below).'), action: t('Add person'), run: () => go('add-person') },
+                    { done: hasInvite || snap.participants.some((p) => p.claimedByUid && p.claimedByUid !== uid), label: t('Create an invite link so they can see and add expenses (below).'), action: t('Create invite link'), run: () => go('invite-someone') },
+                    { done: liveExpenses(snap).length > 0, label: t('Add the first expense.'), action: t('Add first expense'), run: () => { setNotice(null); setEditing('new'); } },
+                  ];
+                  return (
+                    <ol className="list checklist">{steps.map((st) => (
+                      <li key={st.action}>
+                        <span>{st.done ? <><span aria-hidden="true">✓</span><span className="sr-only">{t('Done')}: </span></> : null}{st.label}</span>
+                        {!st.done && <button type="button" className="btn secondary" aria-label={`${st.action}: ${st.label}`} onClick={st.run}>{st.action}</button>}
+                      </li>
+                    ))}</ol>
+                  );
+                })()}
               </section>
             )}
-            <h2>{t('People')}</h2>
-            <div className="scroll-x full" tabIndex={0} role="region" aria-label={t('People')}>
-              <table>
-                <thead><tr><th scope="col">{t('Person')}</th><th scope="col" className="num">{t('Balance')}</th><th scope="col" className="num">{t('Paid')}</th><th scope="col" className="num">{t('Share')}</th></tr></thead>
-                <tbody>{dash.people.map((p) => {
-                  const b = p.totals.balanceMinor;
-                  return <tr key={p.participantId}><th scope="row">{p.name}{left.has(p.participantId) && <> <small>({t('Former member')})</small></>}</th>
-                    <td className={`num bal ${b > 0 ? 'owed' : b < 0 ? 'owes' : 'even'}`}><span aria-hidden="true">{b > 0 ? '↑' : b < 0 ? '↓' : '✓'}</span> {b > 0 ? t('is owed {0}', [money(b)]) : b < 0 ? t('owes {0}', [money(-b)]) : t('settled')}</td>
-                    <td className="num">{money(p.totals.paidMinor)}</td><td className="num">{money(p.totals.shareMinor)}</td></tr>;
-                })}</tbody>
-              </table>
-            </div>
-            <Members groupId={groupId} startDate={g.accountingStartDate} people={snap.participants} uid={uid} canWrite={canWrite} isOwner={role === 'owner'} currency={g.groupCurrencyCode} balances={new Map(dash.people.map((p) => [p.participantId, p.totals.balanceMinor]))} onChanged={() => { void store.sync().catch(() => undefined); void myRole(groupId).then(setRole, () => undefined); }} onVotes={setVotesWaiting} />
-            <h2>{t('By category')}</h2>
-            <ul className="list">{dash.categories.map((c) => <li key={c.categoryId}>{c.label}: {money(c.minor)}</li>)}</ul>
-            {dash.insights.largest.length > 0 && <>
-              <h2>{t('Highlights')}</h2>
-              <p>{t('{0} a day over {1}', [money(dash.insights.perDayMinor), t(dash.insights.dayCount === 1 ? '{0} day' : '{0} days', [dash.insights.dayCount])])}{dash.peopleCount > 1 && <><br />{t('{0} per person', [money(dash.insights.perPersonMinor)])}</>}</p>
-              {dash.insights.topMerchants.length > 0 && <>
-                <h3>{t('Most spent at')}</h3>
-                <ul className="list">{dash.insights.topMerchants.map((m) => <li key={m.key}>{m.label} ({t(m.count === 1 ? '{0} time' : '{0} times', [m.count])}): {money(m.minor)}</li>)}</ul>
-              </>}
-              <h3>{t('Biggest expenses')}</h3>
-              <ul className="list">{dash.insights.largest.map((e) => <li key={e.expenseId}>{e.label || t('No description')} ({e.date}): {money(e.minor)}</li>)}</ul>
-            </>}
           </>
         )}
       </section>
@@ -509,7 +515,12 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
           </label>
             </div>
           </details>
-          {anyFilter && rows.length > 0 && <button type="button" className="btn secondary clear-filters" onClick={clearFilters}>{t('Clear filters')}</button>}
+          {anyFilter && (
+            <ul className="list chip-row" aria-label={t('Active filters')}>
+              {activeChips.map((c) => <li key={c.key}><span className="chip">{c.label} <button type="button" className="chip-x" aria-label={t('Remove filter: {0}', [c.label])} onClick={() => { setFilters({ ...filters, [c.key]: '' }); setScrollTop(0); }}><span aria-hidden="true">×</span></button></span></li>)}
+            </ul>
+          )}
+          {anyFilter && rows.length > 0 && <button type="button" className="btn secondary clear-filters" aria-label={t('Clear filters')} onClick={clearFilters}>{t('Clear all')}</button>}
         </div>
         {viewing && <PhotoViewer key={viewing.receiptId} groupId={groupId} expense={viewing} onClose={() => setViewing(null)} />}
         <ExportPanel groupId={groupId} snap={snap} refresh={sync} />
@@ -536,11 +547,11 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 const title = payment ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : e.description;
                 return (
                 <li key={e.expenseId} className="vrow" style={{ top: (range.start + i) * rowHeight, height: rowHeight }}>
-                  <span><strong>{title}</strong><br /><small>{e.expenseDate} · {payerIds(e).map((id) => names.get(id) ?? '').join(', ')} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span>
-                  <span>{canWrite && (payment
-                    ? <button type="button" className="btn secondary danger" aria-label={t('Delete payment: {0}', [title])} onClick={() => { setNotice(null); setRepayError(null); setDeletingPayment(e); }}>{t('Delete')}</button>
+                  <span className="vrow-main"><strong>{title}</strong><br /><small>{e.expenseDate} · {payerIds(e).map((id) => names.get(id) ?? '').join(', ')} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span>
+                  <span className="vrow-side"><span className="vrow-amount">{money(e.convertedGroupAmountMinor)}{e.originalCurrencyCode !== g.groupCurrencyCode && <><br /><small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small></>}</span>{canWrite && (payment
+                    ? <button type="button" className="btn secondary danger icon-btn" aria-label={t('Delete payment: {0}', [title])} onClick={() => { setNotice(null); setRepayError(null); setDeletingPayment(e); }}><span aria-hidden="true">🗑</span><span className="sr-only">{t('Delete')}</span></button>
                     : !isSupportedShape(e) ? <small>{t('Saved by a newer MoniSplit')}</small> // editing here would drop the split it chose
-                    : <button type="button" className="btn secondary" aria-label={t('Edit {0}', [e.description])} onClick={() => { setNotice(null); setEditing(e); }}>{t('Edit')}</button>)} {money(e.convertedGroupAmountMinor)}{e.originalCurrencyCode !== g.groupCurrencyCode && <><br /><small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small></>}</span>
+                    : <button type="button" className="btn secondary icon-btn" aria-label={t('Edit {0}', [e.description])} onClick={() => { setNotice(null); setEditing(e); }}><span aria-hidden="true">✎</span><span className="sr-only">{t('Edit')}</span></button>)}</span>
                 </li>
                 );
               })}
@@ -567,6 +578,35 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
           </details>
         )}
       </section>
+      {dash && dash !== 'ERROR' && (
+        <section className="card stack full lower-area">
+        <h2 className="section">{t('People')}</h2>
+        <div className="scroll-x full" tabIndex={0} role="region" aria-label={t('People')}>
+          <table>
+            <thead><tr><th scope="col">{t('Person')}</th><th scope="col" className="num">{t('Balance')}</th><th scope="col" className="num">{t('Paid')}</th><th scope="col" className="num">{t('Share')}</th></tr></thead>
+            <tbody>{dash.people.map((p) => {
+              const b = p.totals.balanceMinor;
+              return <tr key={p.participantId}><th scope="row">{p.name}{left.has(p.participantId) && <> <small>({t('Former member')})</small></>}</th>
+                <td className={`num bal ${b > 0 ? 'owed' : b < 0 ? 'owes' : 'even'}`}><span aria-hidden="true">{b > 0 ? '↑' : b < 0 ? '↓' : '✓'}</span> {b > 0 ? t('is owed {0}', [money(b)]) : b < 0 ? t('owes {0}', [money(-b)]) : t('settled')}</td>
+                <td className="num">{money(p.totals.paidMinor)}</td><td className="num">{money(p.totals.shareMinor)}</td></tr>;
+            })}</tbody>
+          </table>
+        </div>
+        <Members groupId={groupId} startDate={g.accountingStartDate} people={snap.participants} uid={uid} canWrite={canWrite} isOwner={role === 'owner'} currency={g.groupCurrencyCode} balances={new Map(dash.people.map((p) => [p.participantId, p.totals.balanceMinor]))} onChanged={() => { void store.sync().catch(() => undefined); void myRole(groupId).then(setRole, () => undefined); }} onVotes={setVotesWaiting} onInvites={setHasInvite} />
+        <h2 className="section">{t('By category')}</h2>
+        <ul className="list">{dash.categories.map((c) => <li key={c.categoryId}>{c.label}: {money(c.minor)}</li>)}</ul>
+        {dash.insights.largest.length > 0 && <>
+          <h2 className="section">{t('Insights')}</h2>
+          <p>{t('{0} a day over {1}', [money(dash.insights.perDayMinor), t(dash.insights.dayCount === 1 ? '{0} day' : '{0} days', [dash.insights.dayCount])])}{dash.peopleCount > 1 && <><br />{t('{0} per person', [money(dash.insights.perPersonMinor)])}</>}</p>
+          {dash.insights.topMerchants.length > 0 && <>
+            <h3>{t('Most spent at')}</h3>
+            <ul className="list">{dash.insights.topMerchants.map((m) => <li key={m.key}>{m.label} ({t(m.count === 1 ? '{0} time' : '{0} times', [m.count])}): {money(m.minor)}</li>)}</ul>
+          </>}
+          <h3>{t('Biggest expenses')}</h3>
+          <ul className="list">{dash.insights.largest.map((e) => <li key={e.expenseId}>{e.label || t('No description')} ({e.date}): {money(e.minor)}</li>)}</ul>
+        </>}
+        </section>
+      )}
     </div>
   );
 }

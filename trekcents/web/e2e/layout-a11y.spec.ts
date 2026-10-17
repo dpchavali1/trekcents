@@ -33,7 +33,7 @@ for (const mode of ['light', 'dark'] as const) {
     const ctx = await browser.newContext({ viewport: { width: 320, height: 640 }, colorScheme: mode, bypassCSP: true });
     const page = await ctx.newPage();
     await page.goto('/sign-in');
-    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
     expect(await sideOverflow(page)).toEqual([]);
     expect(await serious(page)).toEqual([]);
 
@@ -43,11 +43,11 @@ for (const mode of ['light', 'dark'] as const) {
     await page.getByLabel('Your name in this group').fill('Asha');
     await page.getByRole('button', { name: 'Create group' }).click();
     await page.getByRole('link', { name: /Layout trip/ }).click();
-    await expect(page.getByRole('button', { name: 'Add expense' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add expense', exact: true })).toBeVisible();
     expect(await sideOverflow(page)).toEqual([]);
     expect(await serious(page)).toEqual([]);
 
-    await page.getByRole('button', { name: 'Add expense' }).click();
+    await page.getByRole('button', { name: 'Add expense', exact: true }).click();
     await page.getByRole('textbox', { name: 'Amount', exact: true }).fill('1234.5');
     await page.getByRole('textbox', { name: 'Description', exact: true }).fill('A very long description that must wrap rather than push the page sideways');
     const png = await page.evaluate(() => {
@@ -87,7 +87,7 @@ test('320px with the largest text step: an expense row still shows its title, da
   await page.getByLabel('Your name in this group').fill('Alexandra');
   await page.getByRole('button', { name: 'Create group' }).click();
   await page.getByRole('link', { name: /Row layout/ }).click();
-  await page.getByRole('button', { name: 'Add expense' }).click();
+  await page.getByRole('button', { name: 'Add expense', exact: true }).click();
   await page.getByRole('textbox', { name: 'Amount', exact: true }).fill('123456.78');
   await page.getByRole('textbox', { name: 'Description', exact: true }).fill('Groceries and household supplies for the weekend');
   const png = await page.evaluate(() => {

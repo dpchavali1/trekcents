@@ -23,7 +23,7 @@ async function command<T = any>(page: Page, name: string, body: object): Promise
 }
 
 const addExpense = async (page: Page, amount: string, description: string) => {
-  await page.getByRole('button', { name: 'Add expense' }).click();
+  await page.getByRole('button', { name: 'Add expense', exact: true }).click();
   await page.getByRole('textbox', { name: 'Amount', exact: true }).fill(amount);
   await page.getByRole('textbox', { name: 'Description', exact: true }).fill(description);
   await page.getByRole('button', { name: 'Save' }).click();
@@ -95,7 +95,7 @@ test('two people, one group: join, edit, conflict, revoke', async ({ browser, br
   await expect(b.getByText('Beach dinner (A)', { exact: true })).toBeVisible();
 
   // 10-11. B has a half-filled add form; A revokes B. B can no longer read or write: the server says so and the page offers no controls.
-  await b.getByRole('button', { name: 'Add expense' }).click();
+  await b.getByRole('button', { name: 'Add expense', exact: true }).click();
   await b.getByRole('textbox', { name: 'Amount', exact: true }).fill('99');
   await b.getByRole('textbox', { name: 'Description', exact: true }).fill('After revoke');
   const bUid: string = (await b.evaluate(async () => (await (await fetch('/api/v1/auth/session', { credentials: 'same-origin' })).json()).data.uid));
@@ -103,7 +103,7 @@ test('two people, one group: join, edit, conflict, revoke', async ({ browser, br
   expect(revoke.status).toBe(200);
   await b.reload();
   await expect(b.getByText('Your access to this group was removed.')).toBeVisible();
-  await expect(b.getByRole('button', { name: 'Add expense' })).toHaveCount(0);
+  await expect(b.getByRole('button', { name: 'Add expense', exact: true })).toHaveCount(0);
   const read = await b.evaluate(async ([g, uid]) => { const r = await fetch(`/api/v1/groups/${g}/changes?since=0`, { credentials: 'same-origin', headers: { 'X-Expected-Account': uid } }); return { status: r.status, body: await r.text() }; }, [groupId, bUid] as const);
   expect(read.status).toBeGreaterThanOrEqual(400);
   expect(read.body).toContain('ACCESS_REVOKED');
@@ -131,7 +131,7 @@ test('payment confirmation arrives on the other browser without a reload; adding
   await a.getByRole('button', { name: 'Create group' }).click();
   await a.getByRole('link', { name: 'Approval trip' }).click();
   await a.getByLabel('Name', { exact: true }).fill('Bala');
-  await a.getByRole('button', { name: 'Add person' }).click();
+  await a.getByRole('button', { name: 'Add person', exact: true }).click();
   await expect(a.getByText('Bala was added.')).toBeVisible();
   const groupId = new URL(a.url()).pathname.split('/').pop()!;
   const bobId = await a.evaluate(async g => {
@@ -156,7 +156,7 @@ test('payment confirmation arrives on the other browser without a reload; adding
   await expect(b.getByText('Confirmed. Balances are updated.')).toBeVisible({ timeout: 15000 });
   await a.getByRole('checkbox', { name: 'Ask everyone affected before expenses are changed or deleted' }).check();
   await a.getByLabel('Name', { exact: true }).fill('Carol');
-  await a.getByRole('button', { name: 'Add person' }).click();
+  await a.getByRole('button', { name: 'Add person', exact: true }).click();
   // Identity phase 1 item 5: nobody stands in for a person being added, so in an approval-required group the add is
   // refused (UNLINKED_CONSENT_REQUIRED) instead of going for approval, and Carol is not added.
   await expect(a.getByText("Someone this affects hasn't joined the group, and nobody can agree for them. Invite them to join first.")).toBeVisible();

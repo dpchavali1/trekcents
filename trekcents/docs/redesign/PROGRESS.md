@@ -30,3 +30,20 @@ Deferred / notes:
 - Auto-dismiss timing is not covered by a test (polling timers make fake timers fragile).
 - The votes banner only appears once the dashboard (and so Members/Requests) has loaded.
 - hi/te strings for the 15 new keys are machine-written and need native review: Dismiss message, 1 request / {0} requests waiting for your vote, Review requests, Reload page, You are settled up, You, More, the money note, Filters, Filters ({0}), Clear filters, the three empty-state lines, Add the first expense. phase2.test.tsx now checks hi/te presence and placeholder parity for every webResources key.
+
+## Phase 2b done (Group page leftovers)
+
+Part A (browser check) was blocked: the web dev server starts, but sign-in and data need the API on localhost:8787 (proxy target; the e2e mock sign-in `?mockEmail=` also goes through it), which is not running here, and the repo has no front-end-only fixture mode. Layout is covered by jsdom tests only; a real-browser pass at desktop and 390px is still owed (`npm run e2e` has layout-a11y.spec.ts).
+
+Shipped (web/src/routes/Group.tsx, Members.tsx, receipts/ReceiptStatus.tsx, styles.css, webResources.json; tests in web/test/phase3.test.tsx; tsc clean, vitest 32 files / 263 tests passing, no existing test changed):
+- Active-filter chips (one per filter, each removable with a 44px x) under the search/Filters row; the button there reads "Clear all" (aria-label still "Clear filters").
+- Page order: overview card (header, status, balance, settle, get started), recurring, Expenses card, then a lower card with People / Members / By category / Insights using `h2.section` (1.15rem). "Highlights" heading on the group page is now "Insights".
+- Get started: each open step has a button (Add person / Create invite link scroll to and focus the Members forms via `#add-person` and `#invite-someone`; "Add first expense" opens the dialog). Done steps show a check glyph and "Done:" for screen readers. Members reports active invites through a new optional `onInvites` prop.
+- Expense row: title over meta, amount right, Edit/Delete as 44px icon buttons (glyph + sr-only word, same aria-labels), receipt "uploading/unavailable" states as `.chip`.
+- Sync: "Updated HH:MM" (last complete load) plus an "Offline" chip when the browser is offline or the load is stale; the "Refreshing…" notice is gone.
+
+Deferred / notes:
+- The checklist still disappears once the first expense exists (existing test and behaviour), so the third tick is never seen.
+- 480 px virtual-list region unchanged.
+- hi/te for 9 new keys (Offline, Updated {0}, Insights, Done, Active filters, Remove filter: {0}, Search: {0}, Clear all, Add first expense) are machine-written and need native review.
+- Icon glyphs (pencil, wastebasket) are emoji/unicode text; swap for SVGs if they render inconsistently.

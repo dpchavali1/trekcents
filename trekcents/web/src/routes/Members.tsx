@@ -17,8 +17,8 @@ interface MemberList { claimApproval: boolean; members: MemberInfo[]; ownerParti
  * Guided "add people, then invite" controls. Adding a person here only names them for splitting; an invite is what
  * lets a real account see and edit the group. Tokens are shown once and never stored.
  */
-export function Members({ groupId, startDate, people, uid, canWrite, isOwner, currency = 'USD', balances = new Map(), onChanged, onVotes }: {
-  groupId: string; startDate: string; people: readonly ParticipantDoc[]; uid: string; canWrite: boolean; isOwner: boolean; currency?: string; balances?: ReadonlyMap<string, number>; onChanged: () => void; onVotes?: (waiting: number) => void;
+export function Members({ groupId, startDate, people, uid, canWrite, isOwner, currency = 'USD', balances = new Map(), onChanged, onVotes, onInvites }: {
+  groupId: string; startDate: string; people: readonly ParticipantDoc[]; uid: string; canWrite: boolean; isOwner: boolean; currency?: string; balances?: ReadonlyMap<string, number>; onChanged: () => void; onVotes?: (waiting: number) => void; onInvites?: (hasActive: boolean) => void;
 }) {
   const [name, setName] = useState('');
   const [shareEarlier, setShareEarlier] = useState(true);
@@ -76,6 +76,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
   async function loadInvites() {
     try { const r = await call<InviteInfo[]>('v2ListInvites', { groupId }); setInvites(Array.isArray(r) ? r : null); } catch { setInvites(null); }
   }
+  useEffect(() => { onInvites?.(!!invites?.some((i) => !i.revokedAt && i.expiresAt > Date.now() && i.uses < i.maxUses)); }, [invites]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (canWrite) void loadInvites(); }, [groupId, canWrite]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function turnOffOld(inviteId: string) {
@@ -190,7 +191,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
       )}
       {canWrite && (
         <>
-          <form className="stack" onSubmit={(e) => void add(e)}>
+          <form id="add-person" className="stack" onSubmit={(e) => void add(e)}>
             <h3>{t('Add a person')}</h3>
             <label className="field">{t('Name')}
               <input value={name} disabled={busy} maxLength={60} onChange={(e) => { setName(e.target.value); setNotice(null); }} />
@@ -201,7 +202,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
             </label>}
             <button type="submit" className="btn secondary" disabled={busy || !name.trim()}>{t('Add person')}</button>
           </form>
-          <div className="stack">
+          <div id="invite-someone" className="stack">
             <h3>{t('Invite someone')}</h3>
             <label className="field">{t('They can')}
               <select value={role} onChange={(e) => { setRole(e.target.value as 'editor' | 'viewer'); setLink(null); }}>
