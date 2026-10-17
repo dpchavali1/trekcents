@@ -138,7 +138,7 @@ Duplicates folded into the first list:
 - **Store copy contradicts sign-in → F4.** Adds `PUBLISHING.md:137` (App Review notes say "No sign-in is needed" and point to the removed sample trip) and `:218` (anonymous phone accounts). F4 now also covers a reviewer sign-in/demo path, a fresh invite before submission, and rebuilding the AAB/iOS archive from current code.
 - **WebKit clips Edit at max text → F1.** Reported as the Edit button overflowing its row by 8px. Investigation showed a test race, not clipping (see F1); no CSS change needed.
 
-### F13 — iOS Release build fails on Xcode 27.1 (P0) · SDK 58 migration on branch `f13-sdk58` (not merged): iOS Release simulator build SUCCEEDS on Xcode 27.1; runtime and type errors still open (see "Branch status")
+### F13 — iOS Release build fails on Xcode 27.1 (P0) · SDK 58 migration (merged to `main`): iOS Release simulator build SUCCEEDS on Xcode 27.1; runtime and type errors still open (see "Branch status")
 
 Verified: Xcode 27.1 installed, project on `expo ~57.0.27`. Reported: Expo SQLite fails with every `exsqlite3_*` symbol unavailable to Swift; `pod install` doesn't help. SDK 57 targets Xcode 26.4; SDK 58 is the Xcode 27 release.
 

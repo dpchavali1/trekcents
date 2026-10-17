@@ -23,7 +23,7 @@ On the mobile app you sign in with an email address before you can use it. MoniS
 
 Earlier versions of the app did not ask you to sign in and gave each phone an anonymous identifier with no name or email. If you used one of those versions, the app asks you to add an email address to that same account, so your groups and history are kept. You can also sign in to an email account you already use; the app does not merge two accounts by matching an email or a name.
 
-On the web you can sign in with an email address (the same one-time code) or with Google. With Google you sign in on Google's page; MoniSplit receives only your Google account identifier and email address, and does not receive your name or profile picture.
+On the web you can sign in with an email address (the same one-time code) or with Google. With Google you sign in on Google's page; MoniSplit receives only your Google account identifier and email address, and does not receive your name or profile picture. You can optionally save a display name on your account; it is used only as a default name when you join groups and is deleted with your account.
 
 If an account has no email sign-in yet (an older anonymous phone account), you can link your phone to a web account, or recover the account on a new phone, with a single-use code that expires after 5 minutes; only a hash of that code is stored. Accounts with email sign-in do not need a code. A web sign-in uses secure, HttpOnly cookies that last up to 30 days (or 7 days of inactivity), and your browser stores your language and theme choices. The app does not use cookies for advertising or tracking.
 
@@ -31,7 +31,7 @@ MoniSplit's server also uses your network address (IP address) briefly to limit 
 
 ## Camera and photos
 
-The app asks for camera access only when you tap "Take bill photo", and for your photo library only when you tap "From gallery". A photo is used only if you attach it to an expense. It is reduced in size and stored with that expense.
+The app asks for camera access only when you tap "Take bill photo", and for your photo library only when you tap "From gallery". A photo is used only if you attach it to an expense. It is reduced in size and stored with that expense. When you attach a bill, MoniSplit may also read it on your device (text recognition built into your phone or browser) to check its printed total against the amount you typed. The recognized text is not uploaded, stored or logged for that check.
 
 ## Shared content (Share to MoniSplit)
 
@@ -49,7 +49,7 @@ The app has no advertising, no analytics, no crash-reporting service and no trac
 
 Group data stays until it is deleted. To remove a group's data, email us at trekcents.contact@gmail.com with the group code and we will delete it. You can also delete individual expenses, and their bill photos, inside the app. A deleted expense stays in the group's history, so it can be restored and everyone can see who deleted it; it is removed from the history only when the whole group's data is deleted. A bill photo is kept for 30 days after its expense is deleted; photos that were replaced or never attached are removed within about a day, and unfinished uploads within 7 days.
 
-**Deleting your account.** In the app (Settings) and on the web you can delete your account. This is only possible once all your balances in your groups are settled, and a group's only owner must first hand the group to someone else. Deleting your account removes your notification token, sessions, sign-in email, link and recovery codes, and your account identifier from MoniSplit's server, and revokes your access to your groups. In each group, your name is replaced with "Former member". The expenses you added, and the group's history of them, stay in the group so that the group's totals remain correct. On your phone, the app also erases its local data and any pending shared items.
+**Deleting your account.** In the app (Settings) and on the web you can delete your account. This is only possible once all your balances in your groups are settled, and if you are the only owner of a group that has other members, MoniSplit asks you either to hand the group to someone else or to confirm that it may continue without an owner. Deleting your account removes your notification token, sessions, sign-in email, link and recovery codes, and your account identifier from MoniSplit's server, and revokes your access to your groups. In each group, your name is replaced with "Former member". The expenses you added, and the group's history of them, stay in the group so that the group's totals remain correct. On your phone, the app also erases its local data and any pending shared items.
 
 **Exporting.** You can export a group's expenses as a CSV file from the app or the web. There is no single "download all my data" feature; email us if you need a copy of data tied to your account.
 

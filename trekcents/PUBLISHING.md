@@ -1,6 +1,6 @@
 # MoniSplit: run it, then publish it
 
-MoniSplit is a React Native app (Android and iOS) with a web app, for sharing the costs of a trip, a home or any group. People create a group, invite others with a link, add expenses (typed, or shared from a bank/UPI message or screenshot), and see balances and the fewest payments that settle everyone.
+MoniSplit is a React Native app (Android and iOS) with a web app, for sharing the costs of a trip, a home or any group. People create a group, invite others with a link, add expenses (typed, or shared from a bank/UPI message or screenshot), and see balances and a simple set of suggested payments that settles everyone.
 
 **Where things stand:** the backend and web app are live at `https://monisplit.com`, and internal Android APKs are being tested. The app has not been submitted to either store. Before you publish, work through `docs/DEVICE_QA_CHECKLIST.md` on two phones. `BUILD_STATUS.md` records every build and deploy and lists open items.
 
@@ -161,7 +161,7 @@ Source: [Google Play testing requirements for new personal accounts](https://sup
 > - Add an expense in seconds: amount, what it was for, who paid, and who shared it (everyone or only some people, always split equally). Categories are suggested from what you type.
 > - Share a bank or UPI message, or a screenshot of one, to MoniSplit on Android or iPhone. It fills in the amount, description and date for you, with text recognition on your phone. Nothing is uploaded for this.
 > - Attach a bill photo from your camera or gallery.
-> - See each person's balance and the fewest payments that settle everyone. Record repayments when you pay each other.
+> - See each person's balance and clear suggested payments to settle up. Record repayments when you pay each other.
 > - Charts show total spending, spending by day, by category and by person.
 > - Every change is kept in the history, and deleted expenses can be restored. Group owners can require approval before an expense is edited or deleted.
 > - Works offline: changes are saved on your phone and upload when you are back online.
@@ -191,6 +191,7 @@ These answers describe the phone apps. They follow `PRIVACY_POLICY.md`, so re-ch
 | Data type | Collected | Why | Optional? |
 |---|---|---|---|
 | Financial info > Other financial info (expense amounts, balances, repayments) | Yes | App functionality | No |
+| Personal info > Email address (sign-in and account) | Yes | App functionality, Account management | No |
 | Personal info > Name (names of people in a group, as typed by users) | Yes | App functionality | No |
 | Photos and videos > Photos (bill photos) | Yes | App functionality | Yes |
 | App activity > Other user-generated content (descriptions, categories, history) | Yes | App functionality | No |
@@ -206,6 +207,7 @@ These answers describe the phone apps. They follow `PRIVACY_POLICY.md`, so re-ch
 | Data type | Linked to the user | Purpose |
 |---|---|---|
 | Financial Info > Other Financial Info | Yes | App Functionality |
+| Contact Info > Email Address (sign-in and account) | Yes | App Functionality, Account Management |
 | Contact Info > Name (names typed for group members) | Yes | App Functionality |
 | User Content > Photos or Videos (bill photos) | Yes | App Functionality |
 | User Content > Other User Content | Yes | App Functionality |

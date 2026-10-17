@@ -1,3 +1,5 @@
+> **Status note (2026-10-17):** every binary below predates Expo SDK 58, which is now on `main`. No Android or iOS binary has been built or device-tested from the current code; rebuild and run the upgrade matrix before submission.
+
 # MoniSplit Android: first Play bundle (AAB) and tester APK — October 13, 2026
 
 Both built from `e563c71` (`main`), version 1.0.0, versionCode 1, `EXPO_PUBLIC_API_URL=https://monisplit.com` (in the bundle; no staging string).
