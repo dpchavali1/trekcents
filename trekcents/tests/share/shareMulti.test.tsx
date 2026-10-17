@@ -36,14 +36,21 @@ test('a pasted list shows N expenses, none ticked, and reviews only the ticked o
   await waitFor(() => expect(screen.getByTestId('share-multi-add').props.accessibilityState.disabled).toBe(false));
   await fireEvent.press(screen.getByTestId('share-multi-add'));
 
+  // A clear transaction gets the compact card: Add & next saves it and moves on without opening the form.
   expect(await screen.findByText('Review expense 1 of 2')).toBeTruthy();
-  expect(await screen.findByDisplayValue('Starbucks')).toBeTruthy();
-  await fireEvent.press(screen.getByTestId('entry-save'));
+  expect(await screen.findByTestId('share-batch-card')).toBeTruthy();
+  expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(0); // nothing is added until Add & next
+  await fireEvent.press(screen.getByTestId('share-batch-add'));
   await waitFor(async () => expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(1));
 
+  // The last one: Edit opens the full form.
   expect(await screen.findByText('Review expense 2 of 2')).toBeTruthy();
+  expect(screen.getByText('Add & finish')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('share-batch-edit'));
   expect(await screen.findByDisplayValue('Target')).toBeTruthy();
   expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(1);
+  await fireEvent.press(screen.getByTestId('entry-save'));
+  await waitFor(async () => expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(2));
 });
 
 test('closing a review offers skip or stop; stopping with nothing added returns to the list', async () => {
@@ -54,6 +61,7 @@ test('closing a review offers skip or stop; stopping with nothing added returns 
   await waitFor(() => expect(screen.getByTestId('share-multi-add').props.accessibilityState.disabled).toBe(false));
   await fireEvent.press(screen.getByTestId('share-multi-add'));
   await screen.findByText('Review expense 1 of 3');
+  expect(screen.queryByTestId('share-batch-card')).toBeNull(); // payer not known: the full form, as before
   await fireEvent.press(await screen.findByTestId('entry-sheet-close'));
   await fireEvent.press(await screen.findByTestId('share-multi-stop'));
   expect(await screen.findByText('3 expenses found')).toBeTruthy();
@@ -75,4 +83,19 @@ test('a pasted receipt is one expense with the receipt-total notice and no one-t
   expect(await screen.findByText('Using the receipt total. Line items are not split.')).toBeTruthy();
   expect(screen.queryByTestId('share-multi-list')).toBeNull();
   expect(screen.queryByTestId('share-quick')).toBeNull();
+});
+
+test('Skip on the compact card moves to the next item without adding anything', async () => {
+  const h = await makeApp();
+  await h.app.groups.setLastPayer('u1', 'g1', 'a');
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  await screen.findByText('3 expenses found');
+  await fireEvent.press(screen.getByTestId('share-multi-item-0'));
+  await fireEvent.press(screen.getByTestId('share-multi-item-1'));
+  await waitFor(() => expect(screen.getByTestId('share-multi-add').props.accessibilityState.disabled).toBe(false));
+  await fireEvent.press(screen.getByTestId('share-multi-add'));
+  await screen.findByText('Review expense 1 of 2');
+  await fireEvent.press(screen.getByTestId('share-batch-skip'));
+  expect(await screen.findByText('Review expense 2 of 2')).toBeTruthy();
+  expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(0);
 });

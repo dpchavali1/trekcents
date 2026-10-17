@@ -41,7 +41,9 @@ import { segmentTransactions } from '../../share/segment';
 import { mergeLayoutRows } from '../../share/rows';
 import { isEnabled } from '../../config/features';
 import { useFeatures } from '../../config/useFeatures';
+import { BatchItemCard } from './BatchItemCard';
 import { MultiShareList } from './MultiShareList';
+import { compactCardEligible } from '../../share/batchCard';
 import { ShareGroupPicker } from './ShareGroupPicker';
 import { useInboxShare } from './useInboxShare';
 
@@ -125,6 +127,8 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const [queue, setQueue] = useState<number[] | null>(null);
   const [qpos, setQpos] = useState(0);
   const [skipPrompt, setSkipPrompt] = useState(false);
+  // In the one-at-a-time review: the compact card first (when the item is clear), then the full form on Edit or after Add & next.
+  const [cardMode, setCardMode] = useState<'card' | 'edit' | 'adding'>('card');
   const [altChoice, setAltChoice] = useState<AmountChoice | null>(null);
   const [merchantGroup, setMerchantGroup] = useState<{ groupId: string; count: number } | null>(null);
   const [merchantCategory, setMerchantCategory] = useState<{ categoryId: string; count: number } | null>(null);
@@ -435,6 +439,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     };
     const advance = (nextAdded: ReadonlySet<number>) => {
       setSkipPrompt(false);
+      setCardMode('card');
       if (queue && qpos + 1 < queue.length) setQpos(qpos + 1);
       else endQueue(nextAdded);
     };
@@ -454,9 +459,28 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
           </View>
         );
       }
+      if (cardMode === 'card' && isEnabled('smartParserV2') && compactCardEligible(item, ctx.currencyCode, !!initialPayer, dup)) {
+        const cat = item.descriptionSuggestion ? categoryFor({ description: item.descriptionSuggestion, chosenCategoryId: null }, ctx) : null;
+        const catLabel = cat ? (ctx.categories ?? builtInCategories()).find((c) => c.categoryId === cat.categoryId)?.label : undefined;
+        const payerName = active.find((p) => p.participantId === initialPayer)?.displayName;
+        return (
+          <ScrollView style={shell} contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32 }}>
+            <BatchItemCard
+              title={title}
+              summary={`${formatMoney(item.amountMinor ?? 0, ctx.currencyCode)} · ${item.descriptionSuggestion}`}
+              detail={[catLabel, group?.name, payerName ? tr("Paid by {0}", [payerName]) : null].filter(Boolean).join(' · ')}
+              last={qpos + 1 === queue.length}
+              onAdd={() => setCardMode('adding')}
+              onEdit={() => setCardMode('edit')}
+              onSkip={() => advance(added)}
+            />
+          </ScrollView>
+        );
+      }
       return (
         <View style={shell}>
           <EntryCard
+            autoSubmit={cardMode === 'adding'}
             key={`${effectiveGroupId ?? 'share'}-${index}`}
             ctx={ctx}
             payers={active}
