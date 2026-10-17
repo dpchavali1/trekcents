@@ -1,0 +1,50 @@
+import { findReceiptTotal, looksTransposed } from '../../src/domain/receiptTotal';
+
+const total = (lines: string[], cur = 'USD') => findReceiptTotal(lines, cur);
+
+test('restaurant bill: grand total beats subtotal, tax and tip', () => {
+  expect(total(['Burger 12.00', 'Fries 6.50', 'Subtotal 18.50', 'Tax 1.64', 'Tip 3.00', 'Grand Total $23.14', 'Cash 30.00', 'Change 6.86'])).toEqual({
+    amountMinor: 2314,
+    confidence: 'HIGH',
+  });
+});
+
+test('grocery bill: plain TOTAL is medium confidence; item count line is ignored', () => {
+  expect(total(['Milk 3.49', 'Eggs 4.20', 'Total items: 2', 'TOTAL 7.69', 'VISA 7.69'])).toEqual({ amountMinor: 769, confidence: 'MEDIUM' });
+});
+
+test('INR: rupee sign, lakh grouping and a misread R', () => {
+  expect(total(['Paneer 1,250.00', 'Total Amount ₹1,31,250.50'], 'INR')?.amountMinor).toBe(13125050);
+  expect(total(['UPI payment', 'Amount Due R1,850.00'], 'INR')?.amountMinor).toBe(185000);
+});
+
+test('zero-decimal currency', () => {
+  expect(total(['Ramen 900', 'Total 1,800'], 'JPY')?.amountMinor).toBe(1800);
+});
+
+test('label alone on a line takes the figure from the next line', () => {
+  expect(total(['Subtotal', '40.00', 'Total', '43.20'])?.amountMinor).toBe(4320);
+});
+
+test('a total with no label (or only part-of-bill labels) returns null', () => {
+  expect(total(['Burger 12.00', 'Fries 6.50', '18.50'])).toBeNull();
+  expect(total(['Subtotal 18.50', 'Tax 1.64', 'Tip 3.00'])).toBeNull();
+});
+
+test('garbage and empty input return null', () => {
+  expect(total([])).toBeNull();
+  expect(total(['', '***', 'Thank you!', 'Total'])).toBeNull();
+  expect(total(['Total 99999999999999999.99'])).toBeNull();
+});
+
+test('ties go to the lowest line, so a later re-print wins over an earlier one', () => {
+  expect(total(['Total 10.00', 'Total 12.00'])?.amountMinor).toBe(1200);
+});
+
+test('looksTransposed', () => {
+  expect(looksTransposed(4820, 8420)).toBe(true);
+  expect(looksTransposed(4820, 4820)).toBe(false);
+  expect(looksTransposed(4820, 4850)).toBe(false);
+  expect(looksTransposed(482, 8420)).toBe(false);
+  expect(looksTransposed(1234, 4321)).toBe(false); // more than one swap
+});

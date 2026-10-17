@@ -1,0 +1,72 @@
+// Picks the bill total out of OCR lines so the expense form can warn when the typed amount differs.
+// Pure: no React or native imports, so web and mobile share it. A missed warning is acceptable;
+// a wrong one erodes trust, so anything without a total label returns null.
+import { cleanAmount } from '../share/amounts';
+import { repairOcrText } from '../share/ocr';
+import { parseAmountToMinor } from './money';
+
+export interface ReceiptTotal {
+  amountMinor: number;
+  confidence: 'HIGH' | 'MEDIUM';
+}
+
+const STRONG = /\b(?:grand\s*total|total\s*due|amount\s*due|balance\s*due|amount\s*payable|total\s*payable|net\s*payable|total\s*amount|amount\s*to\s*pay)\b/i;
+const PLAIN = /\btotal\b/i;
+// Lines whose amount is a part of the bill, or money handed over, never the total.
+const NOT_TOTAL = /\b(?:sub\s*-?\s*total|tax(?:es)?|vat|gst|cgst|sgst|tip|gratuity|change|cash|tendered|discount|savings?|items?|qty|quantity|points?|round(?:ing)?)\b/i;
+
+// An amount token, optionally behind a currency symbol. Group-separated or plain digits.
+const AMOUNT = /(?:[₹€£$]|Rs\.?)?\s*(\d[\d,]*(?:\.\d{1,2})?)(?!\d)/g;
+
+function amountsIn(line: string): string[] {
+  const out: string[] = [];
+  for (const m of line.matchAll(AMOUNT)) {
+    const v = cleanAmount(m[1]);
+    if (v) out.push(v);
+  }
+  return out;
+}
+
+const NEXT_LINE_LABEL = /(?:total|due|payable|amount)\s*[:\-]?\s*$/i;
+
+export function findReceiptTotal(lines: readonly string[], currencyCode: string): ReceiptTotal | null {
+  const text = lines.map((l) => repairOcrText(l).trim());
+  let best: { score: number; row: number; minor: number } | null = null;
+
+  const consider = (score: number, row: number, amountText: string) => {
+    const parsed = parseAmountToMinor(amountText, currencyCode);
+    if (!parsed.ok) return;
+    const c = { score, row, minor: parsed.value };
+    // Higher score wins; then lower on the page; then the larger value.
+    if (!best || c.score > best.score || (c.score === best.score && (c.row > best.row || (c.row === best.row && c.minor > best.minor)))) best = c;
+  };
+
+  text.forEach((line, row) => {
+    if (!line || NOT_TOTAL.test(line)) return;
+    const score = STRONG.test(line) ? 10 : PLAIN.test(line) ? 6 : 0;
+    if (score === 0) return;
+    let amounts = amountsIn(line);
+    // The label sat alone on its line and the figure is on the next one.
+    if (amounts.length === 0 && NEXT_LINE_LABEL.test(line) && row + 1 < text.length && !NOT_TOTAL.test(text[row + 1])) {
+      amounts = amountsIn(text[row + 1]);
+    }
+    // The last figure on a label line is the total ("Total 3 items 84.20" is excluded above).
+    const last = amounts[amounts.length - 1];
+    if (last) consider(score, row, last);
+  });
+
+  const found = best as { score: number; minor: number } | null;
+  if (!found) return null;
+  return { amountMinor: found.minor, confidence: found.score >= 10 ? 'HIGH' : 'MEDIUM' };
+}
+
+/** True when the two amounts differ but use the same digits with exactly two swapped (48.20 vs 84.20). */
+export function looksTransposed(typedMinor: number, receiptMinor: number): boolean {
+  if (typedMinor === receiptMinor) return false;
+  const a = String(typedMinor);
+  const b = String(receiptMinor);
+  if (a.length !== b.length) return false;
+  let diffs = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diffs++;
+  return diffs === 2 && [...a].sort().join('') === [...b].sort().join('');
+}
