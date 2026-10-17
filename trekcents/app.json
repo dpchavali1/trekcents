@@ -64,7 +64,8 @@
       "expo-secure-store",
       "expo-video",
       "./plugins/withMoniSplitShareExtension",
-      "./plugins/withReleaseSigning"
+      "./plugins/withReleaseSigning",
+      "expo-status-bar"
     ],
     "web": {
       "favicon": "./assets/favicon.png"
