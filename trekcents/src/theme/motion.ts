@@ -1,6 +1,6 @@
 // Motion stays small (press-scale, expand) and switches off when the phone's
 // "reduce motion" setting is on.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AccessibilityInfo, LayoutAnimation } from 'react-native';
 
 export function useReduceMotion(): boolean {
@@ -24,12 +24,10 @@ export function freshIds(known: ReadonlySet<string> | null, current: readonly st
   return known ? new Set(current.filter((id) => !known.has(id))) : new Set();
 }
 
-/** Ids that appeared since the previous render of the list; the first render is the baseline. */
+/** Ids that appeared in the latest change to the list; the first render is the baseline, so nothing is fresh until the list changes. */
 export function useFreshIds(ids: readonly string[]): ReadonlySet<string> {
-  const known = useRef<Set<string> | null>(null);
-  const fresh = freshIds(known.current, ids);
-  useEffect(() => {
-    known.current = new Set(ids);
-  });
-  return fresh;
+  const key = ids.join('\u0000');
+  const [state, setState] = useState<{ key: string; now: ReadonlySet<string>; before: ReadonlySet<string> | null }>(() => ({ key, now: new Set(ids), before: null }));
+  if (state.key !== key) setState({ key, now: new Set(ids), before: state.now }); // adjusting state while rendering, as React documents
+  return freshIds(state.before, ids);
 }
