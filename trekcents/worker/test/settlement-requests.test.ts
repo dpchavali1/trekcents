@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { createExpense } from '../src/expenses';
 import { repaymentFields } from '../../src/domain/repayment';
 import { createSettlementRequest, dismissSettlementRequest, listSettlementRequests } from '../src/settlementRequests';
+import { MAX_OPEN_REQUESTS_PER_GROUP } from '../../src/domain/settlementRequestCommands';
+import { raceBeforeWrite } from './race';
 
 let n = Math.floor(Math.random() * 1e7);
 interface User { uid: string; token: string; ip: string }
@@ -103,6 +105,30 @@ describe('settlement requests', () => {
     expect((await dismissSettlementRequest(on, alice.uid, { ...d, operationId: op() }, 14)).doc.status).toBe('DISMISSED'); // already closed
     expect((await listSettlementRequests(on, bob.uid, {})).incoming).toEqual([]);
     expect(await row('SELECT COUNT(*) c FROM expenses WHERE group_id = ?', g)).toMatchObject({ c: 0 });
+  });
+
+  it('race: the debtor is unlinked between the read and the write, so nothing is addressed to their old account', async () => {
+    const { alice, bob, g } = await trip();
+    const racing = raceBeforeWrite(on, () => call(alice, 'v2SetLink', { operationId: op(), groupId: g, targetUid: bob.uid, participantId: null }));
+    expect(await errorCode(createSettlementRequest(racing, alice.uid, body(g), 10))).toBe('NO_RECIPIENT');
+    expect(await row('SELECT COUNT(*) c FROM settlement_requests WHERE group_id = ?', g)).toMatchObject({ c: 0 });
+  });
+
+  it('race: another request fills the group to the cap between the read and the write, so this one is refused', async () => {
+    const { alice, g } = await trip();
+    const seed = (i: number) => env.DB.prepare("INSERT INTO settlement_requests VALUES (?, ?, ?, 'pA', ?, ?, 'INR', 1, 'OPEN', 1, 1)").bind(g, `seed-${i}`, `px-${i}`, alice.uid, alice.uid);
+    await env.DB.batch(Array.from({ length: MAX_OPEN_REQUESTS_PER_GROUP - 1 }, (_, i) => seed(i)));
+    const racing = raceBeforeWrite(on, () => seed(MAX_OPEN_REQUESTS_PER_GROUP).run());
+    expect(await errorCode(createSettlementRequest(racing, alice.uid, body(g), 10))).toBe('LIMIT_REACHED');
+    expect(await row("SELECT COUNT(*) c FROM settlement_requests WHERE group_id = ? AND status = 'OPEN'", g)).toMatchObject({ c: MAX_OPEN_REQUESTS_PER_GROUP });
+  });
+
+  it('race: a newer request supersedes this one while it is being dismissed, so the answer says SUPERSEDED', async () => {
+    const { alice, bob, g } = await trip();
+    const r = await createSettlementRequest(on, alice.uid, body(g), 10);
+    const racing = raceBeforeWrite(on, () => createSettlementRequest(on, alice.uid, body(g, { amountMinor: 5000 }), 11));
+    expect((await dismissSettlementRequest(racing, bob.uid, { operationId: op(), groupId: g, requestId: r.doc.requestId }, 12)).doc.status).toBe('SUPERSEDED');
+    expect((await row('SELECT status s FROM settlement_requests WHERE request_id = ?', r.doc.requestId)).s).toBe('SUPERSEDED');
   });
 
   it('are hidden from a member whose access was revoked', async () => {

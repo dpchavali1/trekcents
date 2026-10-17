@@ -147,7 +147,9 @@ Verified: `src/config/features.ts:39-48` keeps `remoteOff` as a module global wi
 
 Fix: a small observable store (`subscribe` + `useSyncExternalStore` hook `useFeature`); `setRemoteOff` notifies. Web awaits the cached list before `createRoot().render`. Define the open-workflow rule: a feature switched off mid-form hides its entry point but lets an already-open form finish or cancel (no data loss). Tests for both.
 
-### F16 — Settlement-request invariants not commit-guarded (P2) · todo
+### F16 — Settlement-request invariants not commit-guarded (P2) · done (Worker; ships with the next deploy)
+
+Done 2026-10-16: the create batch now guards the debtor's access revision (`accessGuard`) and participant revision (a takeover moves the participant without touching the old claimant's access row). The INSERT's status is `NULL` (so the batch aborts) when the group already has `MAX_OPEN_REQUESTS_PER_GROUP` open. Dismiss sets `DISMISSED` only from `OPEN` and otherwise writes `NULL`, so a superseded row aborts the batch and the retry reports `SUPERSEDED`. Each guard has a race test (`raceBeforeWrite`) that fails without the fix. Worker suite 394/394, typecheck clean.
 
 Verified in `worker/src/settlementRequests.ts`:
 - `:46-50` reads the debtor's uid binding and `:52` the group's open count before the batch; the batch (`:60`) guards only the requester's access revision. A concurrent unlink/relink can address a request to a stale account; concurrent creates can exceed `MAX_OPEN_REQUESTS_PER_GROUP`.

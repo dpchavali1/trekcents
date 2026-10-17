@@ -5,7 +5,7 @@ import { MAX_OPEN_REQUESTS_PER_GROUP, parseCreateSettlementRequest, parseDismiss
   type SettlementRequestList, type SettlementRequestStatus, type SettlementRequestView } from '../../src/domain/settlementRequestCommands';
 import { maxMinor } from '../../src/domain/money';
 import { READ, WRITE, accessGuard, requireAccess } from './access';
-import { auditStmt, beginOperation, consumeRate, parse, recordOperation, withRetry, type Versioned } from './command';
+import { auditStmt, beginOperation, consumeRate, guardedBump, parse, recordOperation, withRetry, type Versioned } from './command';
 import { serverAccepts } from './config';
 import type { Env } from './env';
 import { commandError } from './errors';
@@ -44,9 +44,9 @@ export async function createSettlementRequest(env: Env, uid: string, data: unkno
     if (g.currency_code !== req.currencyCode) throw invalid('currencyCode');
     if (req.amountMinor > maxMinor(g.currency_exponent)) throw invalid('amountMinor');
     const debtor = await db.prepare(
-      `SELECT p.claimed_by_uid AS uid FROM participants p JOIN access a ON a.group_id = p.group_id AND a.uid = p.claimed_by_uid
+      `SELECT p.claimed_by_uid AS uid, p.revision AS participant_revision, a.revision AS access_revision FROM participants p JOIN access a ON a.group_id = p.group_id AND a.uid = p.claimed_by_uid
        WHERE p.group_id = ? AND p.participant_id = ? AND p.is_active = 1 AND a.revoked_at IS NULL AND a.linked_participant_id = p.participant_id`)
-      .bind(req.groupId, req.fromParticipantId).first<{ uid: string }>();
+      .bind(req.groupId, req.fromParticipantId).first<{ uid: string; participant_revision: number; access_revision: number }>();
     if (!debtor) throw commandError('failed-precondition', 'NO_RECIPIENT', 'That person is not using MoniSplit on their own phone.');
     const open = await db.prepare("SELECT COUNT(*) AS n FROM settlement_requests WHERE group_id = ? AND status = 'OPEN'").bind(req.groupId).first<{ n: number }>();
     if ((open?.n ?? 0) >= MAX_OPEN_REQUESTS_PER_GROUP) throw commandError('resource-exhausted', 'LIMIT_REACHED', 'Too many open requests.');
@@ -57,12 +57,16 @@ export async function createSettlementRequest(env: Env, uid: string, data: unkno
       requester_uid: uid, recipient_uid: debtor.uid, currency_code: req.currencyCode, amount_minor: req.amountMinor, status: 'OPEN', created_at: now,
     };
     const out: Versioned<SettlementRequestView> = { revision: 1, doc: view(row) };
+    // The debtor's link and the open count were read above; the batch re-checks both, so an unlink, relink or takeover in
+    // between (access or participant revision moves) or concurrent creates past the cap abort it and the retry answers.
     await db.batch([
       accessGuard(db, req.groupId, uid, me.revision),
+      accessGuard(db, req.groupId, debtor.uid, debtor.access_revision),
+      guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', debtor.participant_revision, debtor.participant_revision, [req.groupId, req.fromParticipantId]),
       db.prepare("UPDATE settlement_requests SET status = 'SUPERSEDED', updated_at = ? WHERE group_id = ? AND from_participant_id = ? AND to_participant_id = ? AND status = 'OPEN'")
         .bind(now, req.groupId, req.fromParticipantId, req.toParticipantId),
-      db.prepare('INSERT INTO settlement_requests (group_id, request_id, from_participant_id, to_participant_id, requester_uid, recipient_uid, currency_code, amount_minor, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(row.group_id, row.request_id, row.from_participant_id, row.to_participant_id, row.requester_uid, row.recipient_uid, row.currency_code, row.amount_minor, 'OPEN', now, now),
+      db.prepare("INSERT INTO settlement_requests (group_id, request_id, from_participant_id, to_participant_id, requester_uid, recipient_uid, currency_code, amount_minor, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN (SELECT COUNT(*) FROM settlement_requests WHERE group_id = ? AND status = 'OPEN') < ? THEN 'OPEN' END, ?, ?)")
+        .bind(row.group_id, row.request_id, row.from_participant_id, row.to_participant_id, row.requester_uid, row.recipient_uid, row.currency_code, row.amount_minor, req.groupId, MAX_OPEN_REQUESTS_PER_GROUP, now, now),
       auditStmt(db, { groupId: req.groupId, type: 'SETTLEMENT_REQUESTED', actorUid: uid, at: now, subjectId: req.operationId, after: { from: req.fromParticipantId, to: req.toParticipantId } }),
       recordOperation(db, op, begun.requestHash, out, now),
     ]);
@@ -94,9 +98,11 @@ export async function dismissSettlementRequest(env: Env, uid: string, data: unkn
     if (!row || (row.recipient_uid !== uid && row.requester_uid !== uid)) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown request.');
     const next: Row = row.status === 'OPEN' ? { ...row, status: 'DISMISSED' } : row;
     const out: Versioned<SettlementRequestView> = { revision: 1, doc: view(next) };
+    // Recording DISMISSED needs the row still OPEN at commit: if a newer request superseded it in between, the SET yields
+    // NULL and the batch aborts, and the retry records the status it really has.
     await db.batch([
       accessGuard(db, req.groupId, uid, me.revision),
-      db.prepare("UPDATE settlement_requests SET status = 'DISMISSED', updated_at = ? WHERE group_id = ? AND request_id = ? AND status = 'OPEN'").bind(now, req.groupId, req.requestId),
+      ...(row.status === 'OPEN' ? [db.prepare("UPDATE settlement_requests SET status = CASE WHEN status = 'OPEN' THEN 'DISMISSED' END, updated_at = ? WHERE group_id = ? AND request_id = ?").bind(now, req.groupId, req.requestId)] : []),
       recordOperation(db, op, begun.requestHash, out, now),
     ]);
     return out;
