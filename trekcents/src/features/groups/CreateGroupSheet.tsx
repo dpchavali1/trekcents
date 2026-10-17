@@ -35,6 +35,20 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
   const chooseCurrency = (code: string) => { currencyPicked.current = true; setCurrency(code); setCurrencyReady(true); };
   const [names, setNames] = useState<string[]>(Array(START_SLOTS).fill(''));
   const [me, setMe] = useState<number | null>(null);
+  const namesRef = useRef(names);
+  useEffect(() => { namesRef.current = names; }, [names]);
+  // The account's name is offered as the first person ("this is me") unless the form was already filled in.
+  useEffect(() => {
+    if (!visible || !app.uid) return;
+    let active = true;
+    void app.actions.getProfileName().then((r) => {
+      if (!active || !r.ok || !r.value) return;
+      if (!namesRef.current.every((n) => !n)) return;
+      setNames((ns) => [r.value!, ...ns.slice(1)]);
+      setMe(0);
+    });
+    return () => { active = false; };
+  }, [visible, app.uid, app.actions]);
   const [errors, setErrors] = useState<GroupFormErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

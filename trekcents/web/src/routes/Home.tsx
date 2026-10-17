@@ -11,6 +11,7 @@ import { prepareCreateGroup, loadGroups, type GroupSummary } from '../groups/api
 import { t, useLanguage } from '../i18n';
 import { Highlights } from './Highlights';
 import { WhatsNew } from '../components/WhatsNew';
+import { call } from '../auth/api';
 
 const POLL_MS = 30_000;
 const CURRENCIES = [...PINNED_CURRENCIES, ...allCurrencyCodes().filter((c) => !(PINNED_CURRENCIES as readonly string[]).includes(c))];
@@ -28,9 +29,42 @@ function GroupRow({ g }: { g: GroupSummary }) {
   );
 }
 
-function CreateGroup({ onCreated }: { onCreated: () => void }) {
+/** Account-wide name: a default for "your name" when creating a group. It never renames you inside a group. */
+function ProfileName({ onSaved }: { onSaved: (name: string) => void }) {
+  const [saved, setSaved] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
+  useEffect(() => {
+    let live = true;
+    call<{ displayName: string | null }>('v2GetProfile', {}).then((r) => { if (live) { setSaved(r.displayName); setDraft(r.displayName ?? ''); onSaved(r.displayName ?? ''); } }).catch(() => {});
+    return () => { live = false; };
+  }, [onSaved]);
+  const save = async (ev: FormEvent) => {
+    ev.preventDefault();
+    setState('saving');
+    try {
+      const r = await call<{ displayName: string | null }>('v2SetProfile', { displayName: draft.trim() });
+      setSaved(r.displayName); setDraft(r.displayName ?? ''); onSaved(r.displayName ?? ''); setState('saved');
+    } catch { setState('failed'); }
+  };
+  return (
+    <form className="stack" onSubmit={(e) => void save(e)}>
+      <label className="field">{t('Your name')}
+        <input maxLength={40} value={draft} onChange={(e) => { setDraft(e.target.value); setState('idle'); }} />
+      </label>
+      <small>{t("Used as your name when you create or join a group. Changing it doesn't rename you in groups you're already in.")}</small>
+      <button type="submit" className="btn secondary" disabled={state === 'saving' || draft.trim() === (saved ?? '')}>{t('Save name')}</button>
+      {state === 'saved' && <small role="status">{t('Saved.')}</small>}
+      {state === 'failed' && <p role="alert" className="error">{t("Couldn't save. Check your connection.")}</p>}
+    </form>
+  );
+}
+
+function CreateGroup({ onCreated, defaultName = '' }: { onCreated: () => void; defaultName?: string }) {
   const [name, setName] = useState('');
-  const [yourName, setYourName] = useState('');
+  const [yourName, setYourName] = useState(defaultName);
+  // The profile name arrives after first render; fill it in only while the field is still empty.
+  useEffect(() => { if (defaultName) setYourName((v) => v || defaultName); }, [defaultName]);
   const [currency, setCurrency] = useState<string>(CURRENCIES[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +113,7 @@ function HomeView() {
   useLanguage();
   const { state, signOut } = useSession();
   const [groups, setGroups] = useState<GroupSummary[] | null>(null);
+  const [profileName, setProfileName] = useState('');
   const [failed, setFailed] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -170,11 +205,12 @@ function HomeView() {
               void signOut().catch(() => setSignOutError(true)).finally(() => setSigningOut(false));
             }}>{t('Sign out')}</button></div>
           {state.session.methods && <EmailSignIn methods={state.session.methods} />}
+          <ProfileName onSaved={setProfileName} />
           <DeleteAccount />
           {signOutError && <p role="alert" className="error">{t('Could not sign out. Check your connection and try again.')}</p>}
         </section>
       </div>
-      <aside className="home-aside"><CreateGroup onCreated={() => void reload()} /></aside>
+      <aside className="home-aside"><CreateGroup onCreated={() => void reload()} defaultName={profileName} /></aside>
     </div>
   );
 }

@@ -28,6 +28,8 @@ export const GROUP_CALLABLES = {
   linkSelf: 'v2LinkSelf',
   listMembers: 'v2ListMembers',
   resolveClaim: 'v2ResolveClaim',
+  getProfile: 'v2GetProfile',
+  setProfile: 'v2SetProfile',
   restore: 'v2RestoreExpense',
 } as const;
 
@@ -45,6 +47,9 @@ export interface InvitePreview {
 
 // A member's link and anything pending (v2ListMembers): their own claim waiting for an owner, or (pendingProposedBy set)
 // an owner's proposal waiting for them. Owners get every member, others only themselves.
+// Owners are named by the person they are linked to; servers before this field send none.
+export interface MemberList { members: MemberLink[]; ownerParticipantIds: string[] }
+
 export interface MemberLink {
   uid: string;
   role: Role;
@@ -251,12 +256,27 @@ export function createGroupActions(d: GroupActionDeps) {
     },
 
     // Read live: pending claims are not in the change feed.
-    async listMembers(groupId: string): Promise<CloudResult<MemberLink[]>> {
+    async listMembers(groupId: string): Promise<CloudResult<MemberList>> {
       if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
       const call = d.call;
       if (!call) return notConfigured;
-      return runCloudCommand(d.session, async () =>
-        ((await call(GROUP_CALLABLES.listMembers, { groupId })) as { members?: MemberLink[] }).members ?? []);
+      return runCloudCommand(d.session, async () => {
+        const res = (await call(GROUP_CALLABLES.listMembers, { groupId })) as { members?: MemberLink[]; ownerParticipantIds?: string[] };
+        return { members: res.members ?? [], ownerParticipantIds: res.ownerParticipantIds ?? [] };
+      });
+    },
+
+    // The account-wide name (null: none set). Only a default for "your name" fields; it never renames a person in a group.
+    async getProfileName(): Promise<CloudResult<string | null>> {
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => ((await call(GROUP_CALLABLES.getProfile, {})) as { displayName: string | null }).displayName);
+    },
+
+    async setProfileName(displayName: string): Promise<CloudResult<string | null>> {
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => ((await call(GROUP_CALLABLES.setProfile, { displayName })) as { displayName: string | null }).displayName);
     },
 
     // Owner answers a member's "this is me". Approving links them; the person's claimedByUid arrives through the feed.

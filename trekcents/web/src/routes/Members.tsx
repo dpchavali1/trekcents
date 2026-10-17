@@ -11,7 +11,7 @@ import { serverMessage } from './ExpenseDialog';
 
 interface InviteInfo { inviteId: string; role: 'editor' | 'viewer'; mine: boolean; createdAt: number; expiresAt: number; maxUses: number; uses: number; revokedAt: number | null; participantName?: string | null }
 interface MemberInfo { uid: string; role: string; joinedAt: number; linkedParticipantId: string | null; pendingParticipantId: string | null; pendingProposedBy?: string | null }
-interface MemberList { claimApproval: boolean; members: MemberInfo[] }
+interface MemberList { claimApproval: boolean; members: MemberInfo[]; ownerParticipantIds?: string[] }
 
 /**
  * Guided "add people, then invite" controls. Adding a person here only names them for splitting; an invite is what
@@ -165,8 +165,11 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
     } catch (e) { setError(serverMessage(e)); } finally { setBusy(false); }
   }
 
+  const ownerNames = people.filter((p) => roster?.ownerParticipantIds?.includes(p.participantId)).map((p) => p.displayName);
+  const ownerTag = (id: string) => roster?.ownerParticipantIds?.includes(id) ? <> ({t('owner')})</> : null;
   return (
     <div className="stack full members">
+      {ownerNames.length > 0 && <p>{t('Owner: {0}', [ownerNames.join(', ')])}</p>}
       {proposedToMe && (
         <div className="stack">
           <p>{t('The owner says you are {0}. Is that right?', [nameOf(proposedToMe)])}</p>
@@ -237,7 +240,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
                     <button type="button" className="btn secondary" onClick={() => setRenaming(null)}>{t('Cancel')}</button>
                   </form>
                 ) : (
-                  <>{p.displayName}{isLeft(p) && <> ({t('left')})</>}{balanceCue(p.participantId) && <> · <small>{balanceCue(p.participantId)}</small></>}{' '}
+                  <>{p.displayName}{ownerTag(p.participantId)}{isLeft(p) && <> ({t('left')})</>}{balanceCue(p.participantId) && <> · <small>{balanceCue(p.participantId)}</small></>}{' '}
                     <button type="button" className="btn secondary" aria-label={t('Rename {0}', [p.displayName])} onClick={() => setRenaming({ id: p.participantId, name: p.displayName, operationId: newId() })}>{t('Rename')}</button>
                   </>
                 )}
@@ -296,7 +299,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
         <div className="stack">
           <h3>{t('Remove access')}</h3>
           <ul className="list">{people.filter((p) => p.claimedByUid && p.claimedByUid !== uid && !isLeft(p)).map((p) => (
-            <li key={p.participantId}>{p.displayName}{balanceCue(p.participantId) && <> · <small>{balanceCue(p.participantId)}</small></>}{' '}
+            <li key={p.participantId}>{p.displayName}{ownerTag(p.participantId)}{balanceCue(p.participantId) && <> · <small>{balanceCue(p.participantId)}</small></>}{' '}
               <button type="button" className="btn secondary" disabled={busy} aria-label={t('Unlink {0}', [p.displayName])} onClick={() => void setLinkFor(p.claimedByUid!, null)}>{t('Unlink')}</button>{' '}
               <button type="button" className="btn secondary" disabled={busy} aria-label={t('Remove access for {0}', [p.displayName])} onClick={() => { setNotice(null); setLeaving(p.claimedByUid!); }}>{t('Remove access')}</button>{' '}
               {makeOwner === p.claimedByUid ? (

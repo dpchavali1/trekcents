@@ -257,6 +257,14 @@ export function parseResolveClaim(v: unknown): ResolveClaimRequest {
   return { operationId: id(r, 'operationId'), groupId: id(r, 'groupId'), targetUid: uidOf(r), approve: r.approve };
 }
 
+export function parseSetProfile(v: unknown): { displayName: string } {
+  const r = record(v, ['displayName']);
+  if (typeof r.displayName !== 'string') throw new ValidationError('displayName');
+  const name = r.displayName.trim();
+  if (name.length > LIMITS.participantName) throw new ValidationError('displayName');
+  return { displayName: name };
+}
+
 export function parseSetClaimApproval(v: unknown): { groupId: string; enabled: boolean } {
   const r = record(v, ['groupId', 'enabled']);
   if (typeof r.enabled !== 'boolean') throw new ValidationError('enabled');

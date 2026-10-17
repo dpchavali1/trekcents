@@ -1,6 +1,7 @@
 import { errorMessage, rememberMessage, tr, useLanguage } from '../../i18n/index';
 import React, { useEffect, useState } from 'react';
 import { Linking, Platform } from 'react-native';
+import { LIMITS } from '../../domain/groupCommands';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { Body, Button, Chip, ChipRow, ErrorText, Field, Heading, Notice } from '../../components/ui';
 import { LanguagePicker } from '../../i18n/LanguagePicker';
@@ -81,6 +82,22 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     void getSignInMethods(call).then((m) => { if (live) { setMethods(m); setMethodsError(false); } }).catch(() => { if (live) setMethodsError(true); });
     return () => { live = false; };
   }, [section, app.uid]);
+  // Account-wide name: a default for "your name" fields, never a rename inside a group.
+  const [profileName, setProfileName] = useState<string | null>(null);
+  const [nameDraft, setNameDraft] = useState('');
+  const [nameState, setNameState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
+  useEffect(() => {
+    if (section !== 'account' || !app.uid) return;
+    let live = true;
+    void app.actions.getProfileName().then((r) => { if (live && r.ok) { setProfileName(r.value); setNameDraft(r.value ?? ''); } });
+    return () => { live = false; };
+  }, [section, app.uid, app.actions]);
+  async function saveName() {
+    setNameState('saving');
+    const r = await app.actions.setProfileName(nameDraft.trim());
+    if (r.ok) { setProfileName(r.value); setNameDraft(r.value ?? ''); }
+    setNameState(r.ok ? 'saved' : 'failed');
+  }
   const [defaultCurrency, setDefaultCurrency] = useState('INR');
   const [currencyPicker, setCurrencyPicker] = useState(false);
   const [currencyError, setCurrencyError] = useState(false);
@@ -259,6 +276,14 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             ? tr("This account signs in on the web. Add email sign-in to use it on another phone too.")
             : tr("This phone is signed in without an email. To get your groups back after uninstalling or changing phones, add email sign-in.")}
         </Body>
+        {app.cloudConfigured && app.uid ? (
+          <>
+            <Field label={tr("Your name")} value={nameDraft} maxLength={LIMITS.participantName + 10} autoComplete="name" onChangeText={(v) => { setNameDraft(v); setNameState('idle'); }} testID="profile-name" />
+            <Body muted small>{tr("Used as your name when you create or join a group. Changing it doesn't rename you in groups you're already in.")}</Body>
+            <Button title={tr("Save name")} tone="secondary" size="sm" busy={nameState === 'saving'} disabled={nameDraft.trim() === (profileName ?? '')} onPress={saveName} testID="profile-name-save" />
+            {nameState === 'saved' ? <Body small muted>{tr("Saved.")}</Body> : nameState === 'failed' ? <ErrorText>{tr("Couldn't save. Check your connection.")}</ErrorText> : null}
+          </>
+        ) : null}
         {methodsError ? <Body muted small>{tr("Couldn't check how this account signs in. Check your connection.")}</Body> : null}
         {enrolled ? <Notice tone="good">{tr("{0} now signs in to this account on any phone and on the web.", [enrolled])}</Notice> : null}
         {pending.value && app.cloudConfigured ? (

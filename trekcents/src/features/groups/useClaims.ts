@@ -1,7 +1,7 @@
 // Pending "this is me" claims (identity isolation item 2) and owner proposals (item 3). Not in the change feed, so read
 // live and polled like requests: an owner sees every member, anyone else only their own row.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { MemberLink } from '../../data/groupActions';
+import type { MemberLink, MemberList } from '../../data/groupActions';
 import type { AccessDoc, ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
 
@@ -9,6 +9,8 @@ const POLL_MS = 60_000;
 
 export interface Claims {
   members: MemberLink[];
+  // The people the group's owners are linked to, visible to every member.
+  ownerIds: string[];
   // This account's own claim waiting for the owner, if any.
   myPending: string | null;
   // The person an owner proposed this account is; nothing is linked until it accepts.
@@ -24,19 +26,21 @@ export function useClaims(groupId: string, enabled: boolean): Claims {
   const app = useAppData();
   const { actions, uid, changed } = app;
   const [members, setMembers] = useState<MemberLink[]>([]);
+  const [ownerIds, setOwnerIds] = useState<string[]>([]);
+  const apply = useCallback((l: MemberList) => { setMembers(l.members); setOwnerIds(l.ownerParticipantIds); }, []);
   const reload = useCallback(async () => {
     if (!enabled || !uid) return;
     const r = await actions.listMembers(groupId);
-    if (r.ok) setMembers(r.value);
-  }, [actions, uid, groupId, enabled]);
+    if (r.ok) apply(r.value);
+  }, [actions, uid, groupId, enabled, apply]);
   useEffect(() => {
     if (!enabled || !uid) return;
     let live = true;
-    const pull = () => actions.listMembers(groupId).then((r) => { if (live && r.ok) setMembers(r.value); });
+    const pull = () => actions.listMembers(groupId).then((r) => { if (live && r.ok) apply(r.value); });
     void pull();
     const timer = setInterval(() => void pull(), POLL_MS);
     return () => { live = false; clearInterval(timer); };
-  }, [actions, uid, groupId, enabled]);
+  }, [actions, uid, groupId, enabled, apply]);
 
   const adopt = useCallback((doc: AccessDoc) => {
     const next = { linkedParticipantId: doc.linkedParticipantId ?? null, pendingParticipantId: doc.pendingParticipantId ?? null, pendingProposedBy: doc.pendingProposedBy ?? null };
@@ -58,7 +62,7 @@ export function useClaims(groupId: string, enabled: boolean): Claims {
   const myPending = (!mine?.pendingProposedBy && mine?.pendingParticipantId) || null;
   const myProposal = (mine?.pendingProposedBy && mine.pendingParticipantId) || null;
   const waiting = members.filter((m) => m.uid !== uid && m.pendingParticipantId && !m.pendingProposedBy);
-  return { members, myPending, myProposal, waiting, reload, adopt };
+  return { members, ownerIds, myPending, myProposal, waiting, reload, adopt };
 }
 
 // How the owner sees a claimant: by the person they are already linked to, never by login details.

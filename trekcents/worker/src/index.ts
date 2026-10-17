@@ -26,12 +26,14 @@ import { recoverAccount } from './webauth/recovery';
 import { getSignInMethods, startEmailEnroll, verifyEmailEnroll } from './webauth/enroll';
 import { withApiHeaders } from './webauth/headers';
 import { configResponse } from './config';
+import { getProfile, setProfile } from './profile';
 import { createInvite, listInvites, previewInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
 
 // Mutations will be `POST /v1/call/:name` (same names and bodies as the Firebase callables), added in C2+.
 export type Handler = (env: Env, uid: string, data: unknown, now: number, ip: string, origin: string, defer?: (p: Promise<unknown>) => void) => Promise<unknown>;
 export const CALLS: Record<string, Handler> = {
   v2CreateGroup: createGroup, v2AddParticipant: addParticipant, v2UpdateParticipant: updateParticipant, v2RevokeAccess: revokeAccess, v2LinkSelf: linkSelf,
+  v2GetProfile: getProfile, v2SetProfile: setProfile,
   v2SetLink: setLink, v2ResolveClaim: resolveClaim, v2ListMembers: listMembers, v2SetClaimApproval: setClaimApproval,
   v2CreateExpense: createExpense, v2UpdateExpense: updateExpense, v2DeleteExpense: deleteExpense, v2RestoreExpense: restoreExpense, v2GetHistory: getHistory,
   v2IssueReceiptUpload: issueReceiptUpload, v2GetReceiptUrl: getReceiptUrl,

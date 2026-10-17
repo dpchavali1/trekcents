@@ -469,8 +469,12 @@ export async function listMembers(env: Env, uid: string, data: unknown, _now: nu
   const sql = 'SELECT * FROM access WHERE group_id = ? AND revoked_at IS NULL' + (me.role === 'owner' ? '' : ' AND uid = ?') + ' ORDER BY joined_at, uid';
   const binds = me.role === 'owner' ? [req.groupId] : [req.groupId, uid];
   const rows = await db.prepare(sql).bind(...binds).all<AccessRow>();
+  // Every member may know who the owners are (the people they are linked to), so they know whom to ask.
+  const owners = await db.prepare("SELECT linked_participant_id p FROM access WHERE group_id = ? AND role = 'owner' AND revoked_at IS NULL AND linked_participant_id IS NOT NULL")
+    .bind(req.groupId).all<{ p: string }>();
   return {
     claimApproval: true, // always on (identity isolation item 2); still reported for older clients
+    ownerParticipantIds: owners.results.map((r) => r.p),
 
     members: rows.results.map((r) => ({
       uid: r.uid, role: r.role, joinedAt: r.joined_at, linkedParticipantId: r.linked_participant_id, pendingParticipantId: r.pending_participant_id,

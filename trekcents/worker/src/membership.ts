@@ -808,6 +808,7 @@ export async function deleteAccount(env: Env, uid: string, data: unknown, now: n
     db.prepare('DELETE FROM link_codes WHERE uid = ?').bind(uid),
     db.prepare('DELETE FROM recovery_codes WHERE uid = ?').bind(uid),
     db.prepare('DELETE FROM change_request_votes WHERE uid = ? AND vote IS NULL').bind(uid),
+    db.prepare('DELETE FROM profiles WHERE uid = ?').bind(uid),
     db.prepare('DELETE FROM devices WHERE uid = ?').bind(uid),
   ]);
   return { deleted: true };

@@ -206,7 +206,7 @@ function PersonRow({
 
   return (
     <View style={{ gap: 6, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.line }} testID={`person-${p.participantId}`}>
-      <Body style={{ fontWeight: '700' }}>{p.displayName + (isMe ? tr(' (you)') : '') + (!p.isActive ? tr(" (no longer sharing)") : hasLeftGroup(p) ? tr(" (left)") : '')}</Body>
+      <Body style={{ fontWeight: '700' }}>{p.displayName + (isMe ? tr(' (you)') : '') + (claims.ownerIds.includes(p.participantId) ? tr(" (owner)") : '') + (!p.isActive ? tr(" (no longer sharing)") : hasLeftGroup(p) ? tr(" (left)") : '')}</Body>
       <Body small muted>{late ? tr("Shares from {0}", [dayLabel(from, today)]) : tr("Shares from the start of the group")}</Body>
       {view.status !== 'SYNCED' ? <StatusBadge status={view.status} /> : null}
 

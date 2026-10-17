@@ -18,6 +18,7 @@ function mock(del: () => Response) {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/v1/auth/session') return signedIn ? ok({ uid: 'u1', email: 'a@b.co', csrfToken: 'tok' }) : json(401, { error: { details: {} } });
     if (url === '/api/v1/me/groups') return ok([]);
+    if (url.endsWith('/v1/call/v2GetProfile')) return ok({ displayName: null });
     const m = /\/v1\/call\/(\w+)/.exec(url);
     if (m) { calls.push({ name: m[1], body: JSON.parse(init!.body as string) }); const r = del(); if (r.ok) signedIn = false; return r; }
     return json(404, {});
