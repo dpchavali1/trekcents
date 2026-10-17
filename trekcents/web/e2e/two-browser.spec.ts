@@ -30,7 +30,10 @@ const addExpense = async (page: Page, amount: string, description: string) => {
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 };
 
-test('two people, one group: join, edit, conflict, revoke', async ({ browser }) => {
+test('two people, one group: join, edit, conflict, revoke', async ({ browser, browserName }) => {
+  // Quarantined (F19): on CI's Linux Firefox a page.reload() here sometimes never fires `load` (the 1-min timeout,
+  // both attempts; 2 of the last 6 runs). Not reproducible on macOS Firefox. Still runs in Chromium and WebKit everywhere.
+  test.skip(browserName === 'firefox' && process.platform === 'linux', 'F19: intermittent reload hang on Linux Firefox');
   const ctxA = await browser.newContext();
   const ctxB = await browser.newContext();
   const a = await ctxA.newPage();

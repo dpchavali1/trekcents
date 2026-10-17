@@ -6,7 +6,7 @@ Status key: `todo` · `doing` · `done` · `owner` (needs a decision or a physic
 
 ## Findings and fixes
 
-### F1 — `main` CI is red (P1) · doing: two open CI-only failures (Linux WebKit width, Linux Firefox reload hang)
+### F1 — `main` CI is red (P1) · done once CI is green: the two Linux-only failures are quarantined (owner's call, 2026-10-17) and moved to F19
 
 **Resume here (2026-10-17).** Run `39000046625` at fix v3: app + Chromium pass; WebKit and Firefox fail. Corrected conclusions:
 - **WebKit:** `appearance: none` did NOT fix it: still `label.field … content=348`, page 348 px. The PR #6 probe added each candidate stylesheet to an already-rendered page, which does not match a fresh load, so none of its "320 px" results can be trusted. Next probe: one test per candidate, each injecting its CSS with `page.addInitScript` / `addStyleTag` **before** navigation, then the full largest-text flow. Candidates: `.field { overflow-x: clip }` (clips the focus ring sides; Safari has no `overflow-clip-margin`), a `.field` wrapper with `overflow: hidden` plus padding for the ring, `max-width`/`width` in `ch` on the select, shorter option copy. Also try reproducing locally first: Playwright's WebKit on Linux needs Docker, which this Mac lacks; a GitHub Codespace or `workflow_dispatch` job is an option.
@@ -178,7 +178,8 @@ Verified: `src/features/expenses/ExpenseList.tsx:62` recomputes `visibleExpenses
 
 ### F19 — Toolchain and test hygiene (P3) · todo
 
-- Install the Playwright Firefox binary so the full browser matrix runs locally.
+- ~~Install the Playwright Firefox binary~~ done 2026-10-16. Run the matrix one browser at a time locally: one all-browser run on a reused server hits the sign-in rate limit.
+- **Un-quarantine the two Linux-only e2e checks from F1** (everything learned is in F1's "Resume here" notes). (a) The `layout-a11y` largest-text side-scroll check is skipped on Linux WebKit: the invite role select adds ~28 px of page overflow. Reproduce on Linux first (Colima + `mcr.microsoft.com/playwright`, or a Codespace), not by probing on CI. (b) `two-browser` "two people…" is skipped on Linux Firefox: `page.reload()` sometimes never reaches `load`. Read the Firefox trace from run `39000046625`.
 - Update the eight Expo packages behind the SDK 57 patch versions (`npx expo install --check`) — fold into F13 if migrating to SDK 58.
 - Mobile `npm audit`: 56 transitive (51 high) in Expo/Metro/Jest tooling; check none ship in the app bundle, record the result.
 - Clean up overlapping/unawaited `act()` warnings (probably related to the F1 history timeout), web canvas warnings, and the deprecated Worker test plugin.
