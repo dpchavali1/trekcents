@@ -17,8 +17,8 @@ interface MemberList { claimApproval: boolean; members: MemberInfo[]; ownerParti
  * Guided "add people, then invite" controls. Adding a person here only names them for splitting; an invite is what
  * lets a real account see and edit the group. Tokens are shown once and never stored.
  */
-export function Members({ groupId, startDate, people, uid, canWrite, isOwner, currency = 'USD', balances = new Map(), onChanged }: {
-  groupId: string; startDate: string; people: readonly ParticipantDoc[]; uid: string; canWrite: boolean; isOwner: boolean; currency?: string; balances?: ReadonlyMap<string, number>; onChanged: () => void;
+export function Members({ groupId, startDate, people, uid, canWrite, isOwner, currency = 'USD', balances = new Map(), onChanged, onVotes }: {
+  groupId: string; startDate: string; people: readonly ParticipantDoc[]; uid: string; canWrite: boolean; isOwner: boolean; currency?: string; balances?: ReadonlyMap<string, number>; onChanged: () => void; onVotes?: (waiting: number) => void;
 }) {
   const [name, setName] = useState('');
   const [shareEarlier, setShareEarlier] = useState(true);
@@ -319,7 +319,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
         </label>
       )}
       {leaving && <Resolution key={leaving} groupId={groupId} targetUid={leaving} self={leaving === uid} onClose={() => setLeaving(null)} onDone={resolved} />}
-      <Requests groupId={groupId} uid={uid} currency={currency} nameOf={nameOfUid} isOwner={isOwner} refreshKey={reqKey} onChanged={onChanged}
+      <Requests groupId={groupId} uid={uid} currency={currency} nameOf={nameOfUid} isOwner={isOwner} refreshKey={reqKey} onChanged={onChanged} onVotes={onVotes}
         onLoaded={(l: RequestList) => { if (!approvalChanging.current) setApprovalOn(l.approvalRequired); }} />
       {linked && !leaving && <button type="button" className="btn secondary" disabled={busy} onClick={() => { setNotice(null); setLeaving(uid); }}>{t('Leave this group')}</button>}
       {error && <p role="alert" className="error">{error}</p>}

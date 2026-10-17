@@ -38,8 +38,8 @@ function Review({ r, currency }: { r: RequestView; currency: string }) {
 }
 
 /** Requests inbox stays current while the group is visible, including requests filed by another client. */
-export function Requests({ groupId, uid, currency, nameOf, isOwner, refreshKey, onChanged, onLoaded }: {
-  groupId: string; uid: string; currency: string; nameOf: (uid: string) => string; isOwner: boolean; refreshKey?: number; onChanged: () => void; onLoaded?: (l: RequestList) => void;
+export function Requests({ groupId, uid, currency, nameOf, isOwner, refreshKey, onChanged, onLoaded, onVotes }: {
+  groupId: string; uid: string; currency: string; nameOf: (uid: string) => string; isOwner: boolean; refreshKey?: number; onChanged: () => void; onLoaded?: (l: RequestList) => void; onVotes?: (waiting: number) => void;
 }) {
   const [list, setList] = useState<RequestList | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,7 +48,7 @@ export function Requests({ groupId, uid, currency, nameOf, isOwner, refreshKey, 
   const loadNumber = useRef(0);
   const load = useCallback(async () => {
     const number = ++loadNumber.current;
-    try { const l = await listRequests(groupId); if (number !== loadNumber.current) return; if (!Array.isArray(l?.requests)) throw new Error('bad shape'); setList(l); settleHeldReceipts(groupId, l.requests); rememberVotes(groupId, needsMyVote(l.requests, uid).length); onLoaded?.(l); } catch { if (number === loadNumber.current) setList(null); }
+    try { const l = await listRequests(groupId); if (number !== loadNumber.current) return; if (!Array.isArray(l?.requests)) throw new Error('bad shape'); setList(l); settleHeldReceipts(groupId, l.requests); const waiting = needsMyVote(l.requests, uid).length; rememberVotes(groupId, waiting); onVotes?.(waiting); onLoaded?.(l); } catch { if (number === loadNumber.current) setList(null); }
   }, [groupId, uid]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let live = true;
@@ -80,7 +80,7 @@ export function Requests({ groupId, uid, currency, nameOf, isOwner, refreshKey, 
   const votesLine = (r: RequestView) => t('{0} of {1} approved', [r.votes.filter((v) => v.vote === 'approve').length, r.votes.length]);
 
   return (
-    <section className="stack" aria-labelledby="requests-title">
+    <section className="stack" id="requests" tabIndex={-1} aria-labelledby="requests-title">
       <h3 id="requests-title">{t('Requests')}{mine.length > 0 && <> <span className="badge" aria-label={t('{0} waiting for your vote', [mine.length])}>{mine.length}</span></>}</h3>
       {list.requests.length === 0 && <p>{t('No requests.')}</p>}
       {mine.length > 0 && <ul className="list" aria-label={t('Waiting for your vote')}>{mine.map((r) => (
