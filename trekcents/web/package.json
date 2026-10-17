@@ -3,17 +3,21 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node scripts/copy-ocr.mjs",
     "dev": "vite --configLoader runner",
+    "prebuild": "node scripts/copy-ocr.mjs",
     "build": "tsc --noEmit && vite build --configLoader runner",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --configLoader runner",
-    "e2e": "vite build --configLoader runner && playwright test"
+    "e2e": "node scripts/copy-ocr.mjs && vite build --configLoader runner && playwright test"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
-    "react-router": "^7.18.4"
+    "react-router": "^7.18.4",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",

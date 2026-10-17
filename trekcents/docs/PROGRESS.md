@@ -290,3 +290,14 @@ Migrations to apply (deploy.sh does it): `0006_recovery_codes.sql`. Mobile chang
 - Not changed (judgement calls): fixed 112 px web row height can clip very long names/receipt status; two "A" payer chips on one mobile screen (entry card and filters) are ambiguous to screen readers; hi/te strings are my translations; no measured contrast or VoiceOver/TalkBack pass was run.
 
 **Verified overall:** root jest 326, worker 186, web 129, node 9, tsc (root, web, worker) clean, `expo lint` clean, web build ok. Not run: device or browser.
+
+## Receipt total check and bill zoom (2026-10-17)
+
+Design: `docs/RECEIPT_CHECK_DESIGN.md`. Build order steps 1-4 done locally, not pushed or deployed.
+
+- Step 1 `src/domain/receiptTotal.ts` (`findReceiptTotal`, `looksTransposed`): pure; jest `tests/domain/receiptTotal.test.ts`. Fixtures are hand-written, not real OCR output.
+- Step 2 web zoom viewer: `web/src/receipts/ZoomableImage.tsx`, shared maths in `src/domain/zoom.ts`.
+- Step 3 web total check: `web/src/receipts/ocr.ts` (Tesseract.js, lazy, self-hosted under `/ocr` by `web/scripts/copy-ocr.mjs`, git-ignored, run by predev/prebuild/e2e), banner `web/src/routes/ReceiptTotalCheck.tsx`. CSP `script-src` now has `'wasm-unsafe-eval'` (owner approved). Real engine not yet run in a browser.
+- Step 4 mobile `src/features/expenses/PhotoZoomModal.tsx` (PanResponder, no new dependency). Gestures not yet run on a device.
+- Owed: step 5 (mobile banner via the existing recognizer; check `ocrNative.ts` covers in-app photos on iOS), step 6 (`TEST_GUIDE.md`), device/browser checks above.
+- Web tests: `expo/tsconfig.base` is not exported by expo 58, so vitest cannot load the root tsconfig. Workaround used: temporarily point `extends` at `./node_modules/expo/tsconfig.base.json`. Not fixed permanently.

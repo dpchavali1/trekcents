@@ -7,10 +7,10 @@ const csp = /Content-Security-Policy:\s*(.+)/.exec(headers)![1];
 const directives = Object.fromEntries(csp.split(';').map((d) => d.trim().split(/\s+/)).filter((d) => d[0]).map(([n, ...v]) => [n, v]));
 
 describe('production CSP', () => {
-  it('is restrictive and has no unsafe-eval or unsafe-inline anywhere', () => {
-    expect(csp).not.toMatch(/unsafe-eval|unsafe-inline|\*/);
+  it('is restrictive and has no unsafe-eval or unsafe-inline anywhere (wasm-unsafe-eval is only for the OCR engine)', () => {
+    expect(csp).not.toMatch(/(?<!wasm-)unsafe-eval|unsafe-inline|\*/);
     expect(directives['default-src']).toEqual(["'self'"]);
-    expect(directives['script-src']).toEqual(["'self'"]);
+    expect(directives['script-src']).toEqual(["'self'", "'wasm-unsafe-eval'"]); // WASM compile for Tesseract only; JS eval stays blocked
     expect(directives['style-src']).toEqual(["'self'"]);
     expect(directives['connect-src']).toEqual(["'self'"]);
     expect(directives['object-src']).toEqual(["'none'"]);

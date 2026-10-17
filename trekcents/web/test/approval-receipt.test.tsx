@@ -42,9 +42,20 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 import { Requests } from '../src/routes/Requests';
 import { clearLocalReceipts, heldReceipts, localReceipts } from '../src/receipts/upload';
+vi.mock('../src/receipts/ocr', () => ({ readReceiptLines: vi.fn(async () => ['Burger 12.00', 'Total 100.00']) }));
 vi.mock('../src/receipts/process', async (original) => ({
   ...await original<any>(), processReceipt: vi.fn(async () => ({ blob: new Blob([new Uint8Array([255, 216, 255, 1])]), byteSize: 4, sha256: 'a'.repeat(64) })),
 }));
+
+it('warns when the bill total differs from the typed amount, and Keep mine dismisses it', async () => {
+  mockApi('editor', () => ok({ status: 'READY' }));
+  await open();
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Lunch' }));
+  await userEvent.upload(screen.getByLabelText('Add or replace photo'), new File(['x'], 'new.jpg', { type: 'image/jpeg' }));
+  expect(await screen.findByText(/The bill looks like .*100\.00.*you entered .*10\.00/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Keep mine' }));
+  expect(screen.queryByText(/The bill looks like/)).toBeNull();
+});
 
 // Finding 10: a photo sent with an approval request is kept until the approved expense names it, then uploaded.
 async function sendForApproval() {

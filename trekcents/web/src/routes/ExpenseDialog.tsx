@@ -19,6 +19,9 @@ import { createExpense, deleteExpense, fields, updateExpense } from '../groups/m
 import type { GroupSnapshot } from '../groups/store';
 import { t } from '../i18n';
 import { ReceiptError, processReceipt, receiptProblemMessage, type Processed } from '../receipts/process';
+import { readReceiptLines } from '../receipts/ocr';
+import { findReceiptTotal } from '../../../src/domain/receiptTotal';
+import { ReceiptTotalCheck } from './ReceiptTotalCheck';
 import { holdForApproval, uploadReceipt } from '../receipts/upload';
 import { forgetItems, recallItems, rememberItems } from '../../../src/features/expenses/itemMemory';
 import { browserItemStore } from './itemStore';
@@ -80,6 +83,9 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
   busyRef.current = busy;
   const [photo, setPhoto] = useState<{ receiptId: string; processed: Processed; name: string } | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  // On-device read of the bill; re-evaluated against the typed amount, never re-run. Not persisted.
+  const [bill, setBill] = useState<{ receiptId: string; checking: boolean; minor: number | null; dismissed: boolean } | null>(null);
+  const billFor = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const box = useRef<HTMLElement>(null);
   // While a save is in flight the form is frozen and cannot be dismissed: edits made then would never be sent.
@@ -149,7 +155,14 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
     try {
       const processed = await processReceipt(file);
       // A new photo is a new receipt id; the expense must name it before bytes can be sent.
-      setPhoto({ receiptId: newId(), processed, name: file.name }); op.current = null;
+      const receiptId = newId();
+      setPhoto({ receiptId, processed, name: file.name }); op.current = null;
+      billFor.current = receiptId;
+      setBill({ receiptId, checking: true, minor: null, dismissed: false });
+      void readReceiptLines(processed.blob).then((lines) => {
+        if (billFor.current !== receiptId) return; // replaced or removed meanwhile
+        setBill({ receiptId, checking: false, minor: lines ? findReceiptTotal(lines, code)?.amountMinor ?? null : null, dismissed: false });
+      });
     } catch (e) { setPhotoError(t(receiptProblemMessage[e instanceof ReceiptError ? e.problem : 'UNREADABLE'])); }
     finally { busyRef.current = false; setBusy(false); }
   }
@@ -223,6 +236,11 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
         <label className="field">{t('Amount')}
           <input inputMode="decimal" value={itemized?.ok ? itemized.patch.amountText : form.amountText} readOnly={!!form.itemDraft} onChange={(e) => patch({ amountText: e.target.value })} />
           {form.itemDraft && <small>{t('The amount is the total of the items.')}</small>}
+          {photo && bill && bill.receiptId === photo.receiptId && !bill.dismissed && (() => {
+            const shown = parseAmountToMinor(itemized?.ok ? itemized.patch.amountText : form.amountText, code);
+            return <ReceiptTotalCheck checking={bill.checking} billMinor={bill.minor} typedMinor={shown.ok ? shown.value : null} code={code} canUse={!form.itemDraft}
+              onUse={(amountText) => { patch({ amountText }); setBill({ ...bill, dismissed: true }); }} onKeep={() => setBill({ ...bill, dismissed: true })} />;
+          })()}
         </label>
         <label className="field">{t('Currency')}
           <select value={code} onChange={(e) => patch({ paidCurrency: e.target.value === g.groupCurrencyCode ? null : e.target.value })}>
@@ -307,7 +325,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, onDone, 
             <input type="file" accept="image/*" capture="environment" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
           </label>
           {photoError && <p role="alert" className="error">{photoError}</p>}
-          {(photo || form.receiptId) && <button type="button" className="btn secondary" onClick={() => { setPhoto(null); patch({ receiptId: null }); }}>{t('Remove photo')}</button>}
+          {(photo || form.receiptId) && <button type="button" className="btn secondary" onClick={() => { billFor.current = null; setBill(null); setPhoto(null); patch({ receiptId: null }); }}>{t('Remove photo')}</button>}
         </fieldset>
         <button className="btn" type="submit" disabled={busy || !!conflict}>{t('Save')}</button>
         <button className="btn secondary" type="button" disabled={busy} onClick={onCancel}>{t('Cancel')}</button>

@@ -50,3 +50,4 @@ TrekCents-Firebase-Configured.zip
 # Firebase emulators
 *-debug.log
 .firebase/
+web/public/ocr/
