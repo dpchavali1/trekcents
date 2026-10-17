@@ -182,7 +182,7 @@ Fix: guard the debtor's access revision in the batch (as `accessGuard` does for 
 
 Verified: `worker/src/webauth/google.ts:61` — 20 starts/IP/hour, 600/hour deployment-wide; a distributed attempt or real spike blocks Google sign-in for everyone. No per-account budget on ordinary expense writes. Already listed in `PUBLISHING.md:221`. Decide whether to fix before 1.0 (e.g. Cloudflare rate-limiting rules or Turnstile in front of `/start`; per-uid write budget via the existing `consumeRate`) or accept as known risk at launch scale.
 
-### F18 — Mobile expense list isn't virtualized (P3) · todo
+### F18 — Mobile expense list isn't virtualized (P3) · memoization done 2026-10-17; FlatList move deferred to F8/F9 device profiling
 
 Verified: `src/features/expenses/ExpenseList.tsx:62` recomputes `visibleExpenses(views)` every render (new `all` identity defeats memoization); `:167` maps every row; `GroupScreen.tsx:277` wraps it in one `ScrollView`. Fix: `useMemo` the derived lists now (cheap); move the group screen to a `FlatList` with header components when doing F8/F9 device profiling. Supersedes the "large-history profiling" entry under "Not acted on".
 

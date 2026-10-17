@@ -59,7 +59,7 @@ export function ExpenseList({
   const t = useTheme();
   const [filters, setFilters] = useState(NO_FILTERS);
   const [open, setOpen] = useState(false);
-  const all = visibleExpenses(views);
+  const all = useMemo(() => visibleExpenses(views), [views]);
   const name = (id?: string) => participants.find((p) => p.participantId === id)?.displayName ?? '?';
   // "Asha" or "Asha and Balu" when several paid.
   const paidBy = (e: ExpenseView['expense']) => listNames(payerIds(e).map((id) => name(id)));
