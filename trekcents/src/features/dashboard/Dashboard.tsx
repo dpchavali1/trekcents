@@ -8,6 +8,7 @@ import { Body, Button, Card, Heading } from '../../components/ui';
 import { formatMoney } from '../../i18n/money';
 import { type as fontSize, tabularNums, useTheme } from '../../theme';
 import { dayLabel, plural } from '../format';
+import { FadeOnChange } from '../../components/FadeIn';
 import type { BarRow, Dashboard as Model, TransferRow } from './dashboardModel';
 
 export function Dashboard({
@@ -50,9 +51,11 @@ export function Dashboard({
         {me ? (
           <View style={{ gap: 4 }} accessible accessibilityLabel={me.balanceMinor < 0 ? tr("You owe {0}", [money(-me.balanceMinor)]) : me.balanceMinor > 0 ? tr("You get back {0}", [money(me.balanceMinor)]) : tr("You're settled up")}>
             <Body muted small>{me.balanceMinor < 0 ? tr("You owe") : me.balanceMinor > 0 ? tr("You get back") : tr("Your balance")}</Body>
-            <Text style={[{ color: me.balanceMinor < 0 ? t.bad : me.balanceMinor > 0 ? t.good : t.ink, fontSize: fontSize.hero, fontWeight: '800' }, tabularNums]}>
-              {me.balanceMinor === 0 ? tr("You're settled up") : money(Math.abs(me.balanceMinor))}
-            </Text>
+            <FadeOnChange value={me.balanceMinor}>
+              <Text style={[{ color: me.balanceMinor < 0 ? t.bad : me.balanceMinor > 0 ? t.good : t.ink, fontSize: fontSize.hero, fontWeight: '800' }, tabularNums]}>
+                {me.balanceMinor === 0 ? tr("You're settled up") : money(Math.abs(me.balanceMinor))}
+              </Text>
+            </FadeOnChange>
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>

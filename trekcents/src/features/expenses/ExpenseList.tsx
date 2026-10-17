@@ -18,6 +18,8 @@ import { compileFilters, filtersActive, involvedIds, NO_FILTERS, type DatePeriod
 import { categoryLabel } from './ExpenseForm';
 import type { Category } from '../../domain/categories';
 import { whoName } from '../history/historyModel';
+import { FadeIn } from '../../components/FadeIn';
+import { useFreshIds } from '../../theme/motion';
 
 // After "paid · date": how the split differs from everyone sharing equally.
 function splitHint(mode: string): string {
@@ -84,6 +86,7 @@ export function ExpenseList({
     },
     [all, filters, today, currencyCode, participants, accountingStartDate], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const fresh = useFreshIds(all.map((v) => v.expense.expenseId)); // a row added after the list was showing fades in
   const usedCategories = useMemo(() => [...new Set(all.map((v) => v.expense.categoryId))], [all]);
   const usedCurrencies = useMemo(() => [...new Set(all.map((v) => v.expense.originalCurrencyCode).filter(Boolean))].sort(), [all]);
   const usedPayers = useMemo(() => [...new Set(all.flatMap((v) => payerIds(v.expense)))], [all]);
@@ -180,8 +183,8 @@ export function ExpenseList({
         const title = repaid ? tr("{0} paid {1}", [name(e.payerParticipantId), name(e.explicitParticipantIds?.[0])]) : e.description;
         const editedBy = v.authorship && isEdited(v.authorship) ? whoName(v.authorship.updatedByUid, { me, people: participants }) : null;
         return (
+          <FadeIn key={e.expenseId} animate={fresh.has(e.expenseId)}>
           <Pressable
-            key={e.expenseId}
             accessibilityRole="button"
             accessibilityLabel={tr(repaid ? "{0}, {1}, payment, {3}{4}" : "{0}, {1}, paid by {2}, {3}{4}", [title, formatMoney(e.convertedGroupAmountMinor, currencyCode), paidBy(e), dayLabel(e.expenseDate, today), v.deleted ? tr(', deleted') : ''])
               + (editedBy ? `, ${tr('Edited by {0}', [editedBy])}` : '')}
@@ -223,6 +226,7 @@ export function ExpenseList({
             ) : null}
             {v.status !== 'SYNCED' ? <StatusBadge status={v.status} /> : null}
           </Pressable>
+          </FadeIn>
         );
       })}
     </View>

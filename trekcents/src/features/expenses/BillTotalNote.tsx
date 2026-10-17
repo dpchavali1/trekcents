@@ -11,8 +11,8 @@ export function BillTotalNote({ check, amountText, currency, canUse, onUse }: { 
   if (check.checking) return <Body small muted>{tr("Checking the bill…")}</Body>;
   const typed = parseAmountToMinor(amountText, currency);
   if (check.minor === null || !typed.ok) return null;
-  // One quiet line on a match, not a banner: the check found the bill's total and it agrees.
-  if (typed.value === check.minor) return <Body small muted testID="bill-total-match">{tr("Receipt total matches ✓")}</Body>;
+  // One quiet line on a match, not a banner: it names the total the check found, and that agrees with what was typed.
+  if (typed.value === check.minor) return <Body small muted testID="bill-total-match">{tr("Receipt total found: {0} ✓", [formatMoney(check.minor, currency)])}</Body>;
   const bill = formatMoney(check.minor, currency);
   return (
     <Notice tone="warn">
