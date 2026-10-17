@@ -10,7 +10,7 @@ import { repaymentFields } from '../../../src/domain/repayment';
 import type { Transfer } from '../../../src/domain/settle';
 import { formatMoney } from '../../../src/domain/money';
 import { useSession } from '../auth/session';
-import { buildDashboard, filterExpenses, liveExpenses, NO_FILTERS, visibleRange, type Filters } from '../groups/dashboard';
+import { buildDashboard, filterExpenses, liveExpenses, NO_FILTERS, type Filters } from '../groups/dashboard';
 import { myRole } from '../groups/api';
 import { createExpense, deleteExpense, restoreExpense } from '../groups/mutations';
 import { listRequests, requestExpenseChange } from '../groups/membership';
@@ -53,30 +53,8 @@ const tabFromHash = (): Tab => {
 const POLL_MS = 5_000;
 const MAX_BACKOFF_MS = 60_000;
 const NOTICE_MS = 7_000;
-export const VIEWPORT = 480;
-export const NARROW_MAX_WIDTH = 520; // keep in step with the `.vrow` layout in styles.css
-/** Row heights in rem, so larger text makes rows taller. Narrow rows stack the title block above the amount and actions. */
-export const ROW_REM = 7;
-export const NARROW_ROW_REM = 14;
-export const rowHeightPx = (narrow: boolean, rootPx: number) => Math.ceil((narrow ? NARROW_ROW_REM : ROW_REM) * rootPx);
-
-/** The fixed row height the virtual list needs, following the viewport width and the text-size setting. */
-function useRowHeight() {
-  const read = () => {
-    const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    return rowHeightPx(window.innerWidth <= NARROW_MAX_WIDTH, rootPx);
-  };
-  const [h, setH] = useState(read);
-  useEffect(() => {
-    const update = () => setH(read());
-    window.addEventListener('resize', update);
-    const mo = new MutationObserver(update); // the text-size buttons set the root font size
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
-    update();
-    return () => { window.removeEventListener('resize', update); mo.disconnect(); };
-  }, []);
-  return h;
-}
+/** Rows render in normal page flow, so a row is as tall as its content needs; long lists page in with "Show more". */
+export const PAGE_SIZE = 25;
 
 /** One timer per page: 5 s while visible, paused while hidden, immediate on focus/online, jittered backoff on failure. */
 function usePolling(sync: () => Promise<void>, enabled: boolean) {
@@ -129,7 +107,8 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const sync = useCallback(() => store.sync(), [store]);
   usePolling(sync, snap.status !== 'REVOKED');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [scrollTop, setScrollTop] = useState(0);
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [toolsOpen, setToolsOpen] = useState<'filters' | 'export' | null>(null);
   const [role, setRole] = useState<Role | null>(null);
   const [editing, setEditing] = useState<ExpenseDoc | 'new' | null>(null);
   const [viewing, setViewing] = useState<ExpenseDoc | null>(null);
@@ -300,7 +279,6 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
 
   const dash = useMemo(() => buildDashboard(snap, uid), [snap, uid]);
   const names = useMemo(() => new Map(snap.participants.map((p) => [p.participantId, p.displayName])), [snap.participants]);
-  const rowHeight = useRowHeight();
   const rows = useMemo(() => {
     const today = snap.group ? todayIn(snap.group.accountingTimeZone) : undefined; // null while loading
     return filterExpenses(liveExpenses(snap), filters, (e) => ({
@@ -337,7 +315,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   // The search box is always visible, so only the other filters count toward "Filters (n)".
   const extraFilters = (Object.keys(filters) as (keyof Filters)[]).filter((k) => k !== 'text' && filters[k]).length;
   const anyFilter = extraFilters > 0 || !!filters.text;
-  const clearFilters = () => { setFilters(NO_FILTERS); setScrollTop(0); };
+  const clearFilters = () => { setFilters(NO_FILTERS); setLimit(PAGE_SIZE); };
   const personName = (id: string) => names.get(id) ?? '';
   const periodLabels: Record<string, string> = { last7: t('Last 7 days'), thisMonth: t('This month'), lastMonth: t('Last month') };
   const chipLabel: Record<keyof Filters, (v: string) => string> = {
@@ -348,7 +326,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   };
   const activeChips = (Object.keys(filters) as (keyof Filters)[]).filter((k) => filters[k]).map((k) => ({ key: k, label: chipLabel[k]?.(String(filters[k])) ?? String(filters[k]) }));
   const hasExpenses = liveExpenses(snap).length > 0;
-  const range = visibleRange(rows.length, scrollTop, VIEWPORT, rowHeight);
+  const shownRows = rows.slice(0, limit);
   const youId = dash && dash !== 'ERROR' ? dash.you?.participantId : undefined;
   const involvesYou = (x: Transfer) => !!youId && (x.fromParticipantId === youId || x.toParticipantId === youId);
   const sameTransfer = (a: Transfer | undefined, b: Transfer) => !!a && a.fromParticipantId === b.fromParticipantId && a.toParticipantId === b.toParticipantId && a.amountMinor === b.amountMinor;
@@ -515,36 +493,42 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
 
       <div role="tabpanel" id="panel-expenses" aria-labelledby="tab-expenses" className="stack full" hidden={tab !== 'expenses'}>
       <section className="card stack full expenses-card" aria-label={t('Expenses')}>
-        <div className="section-heading full">
-          <div><span className="eyebrow">{t('Your activity')}</span><h2>{t('Expenses')}</h2></div>
-        </div>
-        <div className="filters full">
-          <label className="field">{t('Search by name or amount')}
-            <input type="search" value={filters.text} onChange={(e) => { setFilters({ ...filters, text: e.target.value }); setScrollTop(0); }} />
-          </label>
-          <details className="filter-more">
-            <summary>{extraFilters > 0 ? t('Filters ({0})', [extraFilters]) : t('Filters')}</summary>
+        <h2 className="list-count" aria-live="polite">{rows.length === 1 ? t('{0} expense', [rows.length]) : t('{0} expenses', [rows.length])}</h2>
+        <div className="expense-tools full">
+          <div className="toolbar">
+            <label className="toolbar-search">
+              <span className="sr-only">{t('Search by name or amount')}</span>
+              <input type="search" placeholder={t('Search by name or amount')} value={filters.text} onChange={(e) => { setFilters({ ...filters, text: e.target.value }); setLimit(PAGE_SIZE); }} />
+            </label>
+            <button type="button" className="btn secondary toolbar-btn" aria-expanded={toolsOpen === 'filters'} aria-controls="expense-filters" onClick={() => setToolsOpen(toolsOpen === 'filters' ? null : 'filters')}>
+              <Icon name="filter" size={16} />{extraFilters > 0 ? t('Filters ({0})', [extraFilters]) : t('Filters')}
+            </button>
+            <button type="button" className="btn secondary toolbar-btn" aria-expanded={toolsOpen === 'export'} aria-controls="expense-export" onClick={() => setToolsOpen(toolsOpen === 'export' ? null : 'export')}>
+              <Icon name="share" size={16} />{t('Share and export')}
+            </button>
+          </div>
+          <div id="expense-filters" className="tool-panel" hidden={toolsOpen !== 'filters'}>
             <div className="filter-fields">
           <label className="field">{t('Category')}
-            <select value={filters.categoryId} onChange={(e) => { setFilters({ ...filters, categoryId: e.target.value }); setScrollTop(0); }}>
+            <select value={filters.categoryId} onChange={(e) => { setFilters({ ...filters, categoryId: e.target.value }); setLimit(PAGE_SIZE); }}>
               <option value="">{t('All categories')}</option>
               {[...catLabels].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </label>
           <label className="field">{t('Paid by')}
-            <select value={filters.payerId} onChange={(e) => { setFilters({ ...filters, payerId: e.target.value }); setScrollTop(0); }}>
+            <select value={filters.payerId} onChange={(e) => { setFilters({ ...filters, payerId: e.target.value }); setLimit(PAGE_SIZE); }}>
               <option value="">{t('Anyone')}</option>
               {snap.participants.map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}{p.leftDate ? ` (${t('left')})` : ''}</option>)}
             </select>
           </label>
           <label className="field">{t('With')}
-            <select value={filters.involvesId} onChange={(e) => { setFilters({ ...filters, involvesId: e.target.value }); setScrollTop(0); }}>
+            <select value={filters.involvesId} onChange={(e) => { setFilters({ ...filters, involvesId: e.target.value }); setLimit(PAGE_SIZE); }}>
               <option value="">{t('Anyone')}</option>
               {snap.participants.map((p) => <option key={p.participantId} value={p.participantId}>{p.displayName}{p.leftDate ? ` (${t('left')})` : ''}</option>)}
             </select>
           </label>
           <label className="field">{t('When')}
-            <select value={filters.period} onChange={(e) => { setFilters({ ...filters, period: e.target.value as DatePeriod }); setScrollTop(0); }}>
+            <select value={filters.period} onChange={(e) => { setFilters({ ...filters, period: e.target.value as DatePeriod }); setLimit(PAGE_SIZE); }}>
               <option value="">{t('Any time')}</option>
               <option value="last7">{t('Last 7 days')}</option>
               <option value="thisMonth">{t('This month')}</option>
@@ -552,39 +536,69 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             </select>
           </label>
           <label className="field">{t('Show')}
-            <select value={filters.flag} onChange={(e) => { setFilters({ ...filters, flag: e.target.value as RowFlag }); setScrollTop(0); }}>
+            <select value={filters.flag} onChange={(e) => { setFilters({ ...filters, flag: e.target.value as RowFlag }); setLimit(PAGE_SIZE); }}>
               <option value="">{t('All')}</option>
               <option value="receipt">{t('With receipt')}</option>
             </select>
           </label>
           <label className="field">{t('From date')}
-            <input type="date" value={filters.dateFrom} onChange={(e) => { setFilters({ ...filters, dateFrom: e.target.value }); setScrollTop(0); }} />
+            <input type="date" value={filters.dateFrom} onChange={(e) => { setFilters({ ...filters, dateFrom: e.target.value }); setLimit(PAGE_SIZE); }} />
           </label>
           <label className="field">{t('To date')}
-            <input type="date" value={filters.dateTo} onChange={(e) => { setFilters({ ...filters, dateTo: e.target.value }); setScrollTop(0); }} />
+            <input type="date" value={filters.dateTo} onChange={(e) => { setFilters({ ...filters, dateTo: e.target.value }); setLimit(PAGE_SIZE); }} />
           </label>
           <label className="field">{t('Minimum amount')}
-            <input type="text" inputMode="decimal" value={filters.minAmount} onChange={(e) => { setFilters({ ...filters, minAmount: e.target.value }); setScrollTop(0); }} />
+            <input type="text" inputMode="decimal" value={filters.minAmount} onChange={(e) => { setFilters({ ...filters, minAmount: e.target.value }); setLimit(PAGE_SIZE); }} />
           </label>
           <label className="field">{t('Maximum amount')}
-            <input type="text" inputMode="decimal" value={filters.maxAmount} onChange={(e) => { setFilters({ ...filters, maxAmount: e.target.value }); setScrollTop(0); }} />
+            <input type="text" inputMode="decimal" value={filters.maxAmount} onChange={(e) => { setFilters({ ...filters, maxAmount: e.target.value }); setLimit(PAGE_SIZE); }} />
           </label>
           <label className="field">{t('Currency')}
-            <select value={filters.currency} onChange={(e) => { setFilters({ ...filters, currency: e.target.value }); setScrollTop(0); }}>
+            <select value={filters.currency} onChange={(e) => { setFilters({ ...filters, currency: e.target.value }); setLimit(PAGE_SIZE); }}>
               <option value="">{t('Any currency')}</option>
               {usedCurrencies.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </label>
             </div>
-          </details>
+          </div>
+          <ExportPanel id="expense-export" open={toolsOpen === 'export'} groupId={groupId} snap={snap} refresh={sync} />
           {anyFilter && (
             <ul className="list chip-row" aria-label={t('Active filters')}>
-              {activeChips.map((c) => <li key={c.key}><span className="chip">{c.label} <button type="button" className="chip-x" aria-label={t('Remove filter: {0}', [c.label])} onClick={() => { setFilters({ ...filters, [c.key]: '' }); setScrollTop(0); }}><Icon name="x" /></button></span></li>)}
+              {activeChips.map((c) => <li key={c.key}><span className="chip">{c.label} <button type="button" className="chip-x" aria-label={t('Remove filter: {0}', [c.label])} onClick={() => { setFilters({ ...filters, [c.key]: '' }); setLimit(PAGE_SIZE); }}><Icon name="x" /></button></span></li>)}
             </ul>
           )}
           {anyFilter && rows.length > 0 && <button type="button" className="btn secondary clear-filters" aria-label={t('Clear filters')} onClick={clearFilters}>{t('Clear all')}</button>}
         </div>
-        <ExportPanel groupId={groupId} snap={snap} refresh={sync} />
+        {rows.length === 0 && snap.status !== 'PARTIAL' && (hasExpenses
+          ? <div className="empty-state compact"><p>{t('No expenses match these filters.')}</p><button type="button" className="btn secondary" onClick={clearFilters}>{t('Clear filters')}</button></div>
+          : <div className="empty-state compact"><p>{canWrite ? t('No expenses yet. Add the first one.') : t('No expenses yet. The owner or an editor can add the first one.')}</p>
+              {canWrite && <button type="button" className="btn" onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add the first expense')}</button>}</div>)}
+        {rows.length > 0 && (
+          // Rows flow with the page and size to their content, so nothing can clip; long lists page in.
+          <div className="vlist full" role="region" aria-label={t('Expense list')}>
+            <ul className="list">
+              {shownRows.map((e) => {
+                const payment = e.categoryId === SETTLEMENT_CATEGORY;
+                const title = payment ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : e.description;
+                return (
+                <li key={e.expenseId} className="vrow">
+                  <span className="vrow-main"><button type="button" className="row-title" aria-haspopup="dialog" onClick={() => { setDeleteFirst(false); setDetail(e); }}><strong>{title}</strong></button><span className="row-meta"><small>{e.expenseDate} · {payerIds(e).map((id) => names.get(id) ?? '').join(', ')} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span></span>
+                  <span className="vrow-side"><span className="vrow-amount"><strong>{money(e.convertedGroupAmountMinor)}</strong>{e.originalCurrencyCode !== g.groupCurrencyCode && <small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small>}</span>{canWrite && (payment
+                    ? <button type="button" className="btn secondary danger icon-btn" aria-label={t('Delete payment: {0}', [title])} onClick={() => { setNotice(null); setRepayError(null); setDeletingPayment(e); }}><Icon name="trash" /><span className="sr-only">{t('Delete')}</span></button>
+                    : !isSupportedShape(e) ? <small>{t('Saved by a newer MoniSplit')}</small> // editing here would drop the split it chose
+                    : <button type="button" className="btn secondary icon-btn" aria-label={t('Edit {0}', [e.description])} onClick={() => { setNotice(null); setEditing(e); }}><Icon name="pencil" /><span className="sr-only">{t('Edit')}</span></button>)}</span>
+                </li>
+                );
+              })}
+            </ul>
+            {rows.length > shownRows.length && (
+              <div className="list-more">
+                <span aria-live="polite">{t('Showing {0} of {1}', [shownRows.length, rows.length])}</span>
+                <button type="button" className="btn secondary" onClick={() => setLimit(limit + PAGE_SIZE)}>{t('Show more')}</button>
+              </div>
+            )}
+          </div>
+        )}
         {canWrite && isEnabled('splitwiseImport') && isEnabled('advancedSplits') ? (
           <SplitwiseImportPanel
             groupId={groupId}
@@ -593,32 +607,6 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             onImported={() => { setNotice(t('Imported Splitwise expenses.')); void store.sync().catch(() => undefined); }}
           />
         ) : null}
-        <p aria-live="polite">{t('{0} expenses', [rows.length])}</p>
-        {rows.length === 0 && snap.status !== 'PARTIAL' && (hasExpenses
-          ? <div className="empty-state compact"><p>{t('No expenses match these filters.')}</p><button type="button" className="btn secondary" onClick={clearFilters}>{t('Clear filters')}</button></div>
-          : <div className="empty-state compact"><p>{canWrite ? t('No expenses yet. Add the first one.') : t('No expenses yet. The owner or an editor can add the first one.')}</p>
-              {canWrite && <button type="button" className="btn" onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add the first expense')}</button>}</div>)}
-        {rows.length > 0 && (
-          // Only the rows in view are mounted; the spacer keeps the scroll height of the full list.
-          <div className="vlist full" style={{ height: Math.min(VIEWPORT, rows.length * rowHeight) }} tabIndex={0} role="region" aria-label={t('Expense list')}
-            onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
-            <ul className="list" style={{ height: rows.length * rowHeight, position: 'relative' }}>
-              {rows.slice(range.start, range.end).map((e, i) => {
-                const payment = e.categoryId === SETTLEMENT_CATEGORY;
-                const title = payment ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : e.description;
-                return (
-                <li key={e.expenseId} className="vrow" style={{ top: (range.start + i) * rowHeight, height: rowHeight }}>
-                  <span className="vrow-main"><button type="button" className="row-title" aria-haspopup="dialog" onClick={() => { setDeleteFirst(false); setDetail(e); }}><strong>{title}</strong></button><br /><small>{e.expenseDate} · {payerIds(e).map((id) => names.get(id) ?? '').join(', ')} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span>
-                  <span className="vrow-side"><span className="vrow-amount">{money(e.convertedGroupAmountMinor)}{e.originalCurrencyCode !== g.groupCurrencyCode && <><br /><small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small></>}</span>{canWrite && (payment
-                    ? <button type="button" className="btn secondary danger icon-btn" aria-label={t('Delete payment: {0}', [title])} onClick={() => { setNotice(null); setRepayError(null); setDeletingPayment(e); }}><Icon name="trash" /><span className="sr-only">{t('Delete')}</span></button>
-                    : !isSupportedShape(e) ? <small>{t('Saved by a newer MoniSplit')}</small> // editing here would drop the split it chose
-                    : <button type="button" className="btn secondary icon-btn" aria-label={t('Edit {0}', [e.description])} onClick={() => { setNotice(null); setEditing(e); }}><Icon name="pencil" /><span className="sr-only">{t('Edit')}</span></button>)}</span>
-                </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
         {deletingPayment && (
           <div className="card stack" role="group" aria-label={t('Delete this payment?')}>
             <p>{t('Delete this payment? The amount is owed again.')}</p>

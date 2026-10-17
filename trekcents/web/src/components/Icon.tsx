@@ -12,6 +12,8 @@ const PATHS = {
   receipt: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></>,
   user: <><circle cx="12" cy="8" r="4" /><path d="M4 20c1-4 4-6 8-6s7 2 8 6" /></>,
   eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></>,
+  filter: <path d="M4 6h16M7 12h10M10 18h4" />,
+  share: <><path d="M12 15V4M8 8l4-4 4 4" /><path d="M5 13v7h14v-7" /></>,
   chevron: <path d="M9 5l7 7-7 7" />,
   'cloud-off': <><path d="M7 18h10a4 4 0 001.5-7.7A6 6 0 007.6 8.6" /><path d="M7 18a4 4 0 01-.4-8" /><path d="M3 3l18 18" /></>,
   pencil: <><path d="M4 20l1-4L16 5l3 3L8 19z" /><path d="M14 7l3 3" /></>,

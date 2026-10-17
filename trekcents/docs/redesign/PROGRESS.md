@@ -127,3 +127,11 @@ Deliberately skipped / deferred: Preferences consolidation into a Settings menu 
 Needs native hi/te review (all machine-written): every key added in phases 1-2b and batches A-D, notably Account/Profile/Danger zone, tab and People strings, expense sheet strings, and the batch D keys: Help with {0}, {0} (opens in a new tab), Read the written steps for this video, You are offline. Reconnect to do this., Group, Group created., plus the two "on your Account page" messages.
 
 Still owed: real-device pass, and a commit (nothing from batches A-D is committed).
+
+## Expenses tab redesign
+
+- Fixed-height virtualisation removed (it clipped rows). Rows now flow with the page and size to their content; lists page in 25 at a time ("Showing N of M" + "Show more"). `VIEWPORT`, row-height constants and `useRowHeight` are gone; `visibleRange` stays in dashboard.ts, unused by the page.
+- Count is the tab's one h2 ("N expense" / "N expenses", two keys, hi/te). The "Your activity" eyebrow is gone.
+- One toolbar: search (grows) + Filters (n) + Share and export buttons (`aria-expanded`); their panels open below, full width, and stay mounted (`hidden`). ExportPanel now takes `id`/`open`. Splitwise import moved under the list.
+- Row: title (single-line ellipsis, opens detail) over date · payer · category with the receipt chip/button inline; tabular amount + Edit icon on the right, wrapping below on narrow screens. Rules use `.vlist ul.list > .vrow` to beat the legacy `.group-overview .list li`.
+- Tests: web/test/phase8.test.tsx (plural, toolbar, no fixed height, paging); removed the rowHeightPx test; phase2/group updated for the moved queries.

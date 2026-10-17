@@ -152,10 +152,11 @@ describe('filters disclosure', () => {
     mockApi('editor');
     await open();
     const search = await screen.findByLabelText('Search by name or amount');
-    const disclosure = screen.getByText('Filters').closest('details')!;
-    expect(disclosure).not.toHaveAttribute('open');
-    expect(disclosure.contains(screen.getByLabelText('Category'))).toBe(true);
-    expect(disclosure.contains(search)).toBe(false);
+    const toggle = screen.getByRole('button', { name: 'Filters' });
+    const panel = screen.getByLabelText('Category').closest('.tool-panel')!;
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(panel).toHaveAttribute('hidden');
+    expect(panel.contains(search)).toBe(false);
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'food' } });
     fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'receipt' } });
@@ -189,7 +190,7 @@ describe('empty states', () => {
     fireEvent.change(await screen.findByLabelText('Search by name or amount'), { target: { value: 'zzz' } });
     expect(await screen.findByText('No expenses match these filters.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(await screen.findByText('1 expenses')).toBeInTheDocument();
+    expect(await screen.findByText('1 expense')).toBeInTheDocument();
     expect(screen.queryByText('No expenses match these filters.')).toBeNull();
   });
 });

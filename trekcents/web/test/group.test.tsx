@@ -166,14 +166,14 @@ describe('Group page', () => {
     return render(<SessionProvider><RouterProvider router={createTestRouter(`/groups/g-${uid}${count}`)} /></SessionProvider>);
   }
 
-  it('mounts only the visible rows of 1,000 expenses and shows the dashboard', async () => {
+  it('mounts only the first page of 1,000 expenses and shows the dashboard', async () => {
     mount(1000, 'u-big');
     expect((await screen.findAllByText('₹10,000.00', {}, { timeout: 5000 })).length).toBeGreaterThan(0); // group total, only once COMPLETE
     const list = screen.getByRole('region', { name: 'Expense list' });
     expect(within(list).getAllByRole('listitem').length).toBeLessThan(30);
     expect(screen.getByText('1000 expenses')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Search by name or amount'), { target: { value: 'Item 999' } });
-    await waitFor(() => expect(screen.getByText('1 expenses')).toBeInTheDocument());    // Every item costs 10.00, so a number searches the amount, not just "Item 10".
+    await waitFor(() => expect(screen.getByText('1 expense')).toBeInTheDocument());    // Every item costs 10.00, so a number searches the amount, not just "Item 10".
     fireEvent.change(screen.getByLabelText('Search by name or amount'), { target: { value: '10' } });
     await waitFor(() => expect(screen.getByText('1000 expenses')).toBeInTheDocument());
     fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'receipt' } });
@@ -185,11 +185,4 @@ describe('Group page', () => {
     expect(await screen.findByText(/not linked to a person/)).toBeInTheDocument();
     expect(screen.getByText('Your position')).toBeInTheDocument();
   });
-});
-
-it('narrow rows are taller than wide rows and both grow with the text size', async () => {
-  const { rowHeightPx } = await import('../src/routes/Group');
-  expect(rowHeightPx(false, 16)).toBe(112);
-  expect(rowHeightPx(true, 16)).toBeGreaterThan(rowHeightPx(false, 16));
-  expect(rowHeightPx(true, 24)).toBe(Math.ceil(rowHeightPx(true, 16) * 1.5));
 });

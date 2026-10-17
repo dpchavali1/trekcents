@@ -3,7 +3,8 @@ import { buildCsv, buildSummary, canExport, csvFileName, downloadCsv } from '../
 import type { GroupSnapshot } from '../groups/store';
 import { t } from '../i18n';
 
-export function ExportPanel({ groupId, snap, refresh }: { groupId: string; snap: GroupSnapshot; refresh: () => Promise<void> }) {
+/** The panel under the toolbar; the toolbar's "Share and export" button opens it. */
+export function ExportPanel({ id, open, groupId, snap, refresh }: { id: string; open: boolean; groupId: string; snap: GroupSnapshot; refresh: () => Promise<void> }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const ready = canExport(snap);
@@ -14,8 +15,7 @@ export function ExportPanel({ groupId, snap, refresh }: { groupId: string; snap:
   const labels = () => ({ coverage: t('Complete'), asOf: t('As of'), period: t('Period'), total: t('Total'), paid: t('Paid'), share: t('Share'), balance: t('Balance'), transfers: t('Suggested transfers'), disclaimer: t('Suggested only; no payment has been made.') });
   const summary = () => buildSummary(groupId, snap, Date.now(), labels());
   return (
-    <details>
-      <summary>{t('Share and export')}</summary>
+    <div id={id} className="tool-panel" hidden={!open}>
       <div className="stack">
         {!ready && <p role="status">{t('Export is available once every expense has loaded.')} <button type="button" className="btn secondary" onClick={() => void guard(refresh)}>{t('Refresh now')}</button></p>}
         <p>{t('Names and expenses are included. Receipts and invite links are not.')}</p>
@@ -27,6 +27,6 @@ export function ExportPanel({ groupId, snap, refresh }: { groupId: string; snap:
         {msg && <p role="status">{msg}</p>}
         {failed && <p role="alert" className="error">{t('Could not share. Your data is unchanged. Try again.')}</p>}
       </div>
-    </details>
+    </div>
   );
 }
