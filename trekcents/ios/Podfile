@@ -65,5 +65,15 @@ target 'MoniSplit' do
       :mac_catalyst_enabled => false,
       :ccache_enabled => ccache_enabled?(podfile_properties),
     )
+    # Match the app target (SWIFT_ENABLE_EXPLICIT_MODULES = NO): Xcode 27's explicit modules can't build ExpoSQLite's
+    # module map ("_Builtin_stdarg is needed but has not been provided").
+    installer.pods_project.targets.each do |target|
+      target.build_configurations.each do |bc|
+        bc.build_settings['SWIFT_ENABLE_EXPLICIT_MODULES'] = 'NO'
+      end
+    end
+    installer.pods_project.build_configurations.each do |bc|
+      bc.build_settings['SWIFT_ENABLE_EXPLICIT_MODULES'] = 'NO'
+    end
   end
 end
