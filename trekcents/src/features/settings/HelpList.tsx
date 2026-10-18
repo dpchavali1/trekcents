@@ -45,8 +45,8 @@ export function HelpList() {
         <>
           <Pressable accessibilityRole="button" onPress={() => setTopicId(null)} testID="help-back"
             style={{ minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}>
-            <Icon name="chevronLeft" size={20} color={t.violet} />
-            <Text style={{ color: t.violet, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.semibold }}>{tr("All topics")}</Text>
+            <Icon name="chevronLeft" size={20} color={t.cyan} />
+            <Text style={{ color: t.cyan, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.semibold }}>{tr("All topics")}</Text>
           </Pressable>
           <Heading level={3}>{topic.title[lang]}</Heading>
           {topic.entries.map((entry) => (
@@ -71,7 +71,7 @@ export function HelpList() {
                 style={({ pressed }) => [surfaceStyle(t), {
                   flexGrow: 1, flexBasis: 140, minHeight: TOUCH + 32, padding: space.md, gap: space.sm, borderRadius: radius.lg, opacity: pressed ? 0.85 : 1,
                 }]}>
-                <Icon name={TOPIC_ICONS[g.id] ?? 'chevronRight'} size={26} color={t.violet} />
+                <Icon name={TOPIC_ICONS[g.id] ?? 'chevronRight'} size={26} color={t.cyan} />
                 <Text style={{ color: t.ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.semibold }}>{g.title[lang]}</Text>
               </Pressable>
             ))}
@@ -90,10 +90,10 @@ function Answer({ text }: { text: string }) {
       {answerBlocks(text).map((b, i) => b.kind === 'para' ? <Body key={i}>{b.text}</Body> : (
         <View key={i} style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' }}>
           {b.kind === 'step' ? (
-            <View style={{ minWidth: 26, height: 26, borderRadius: 13, backgroundColor: t.violetSoft, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: t.violet, fontSize: fontSize.small, fontWeight: weight.semibold }}>{b.n}</Text>
+            <View style={{ minWidth: 26, height: 26, borderRadius: 13, backgroundColor: t.cyanSoft, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: t.cyan, fontSize: fontSize.small, fontWeight: weight.semibold }}>{b.n}</Text>
             </View>
-          ) : <Text style={{ color: t.violet, fontSize: fontSize.body, lineHeight: leading.body }}>•</Text>}
+          ) : <Text style={{ color: t.cyan, fontSize: fontSize.body, lineHeight: leading.body }}>•</Text>}
           <Body style={{ flex: 1 }}>{b.text}</Body>
         </View>
       ))}

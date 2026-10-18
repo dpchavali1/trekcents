@@ -1,0 +1,9 @@
+{
+  "colors": [
+    {
+      "color": { "color-space": "srgb", "components": { "alpha": "1.000", "blue": "0.831", "green": "0.188", "red": "0.075" } },
+      "idiom": "universal"
+    }
+  ],
+  "info": { "author": "expo", "version": 1 }
+}

@@ -1,3 +1,4 @@
+import { BrandMark } from '../../components/BrandMark';
 import { tr, useLanguage } from '../../i18n/index';
 // Sign-in first (identity isolation, decided 2026-10-16): nobody uses the app without an email account. A phone
 // with no account signs in (or creates one) with an email code; a device-only account adds email to the account it
@@ -82,6 +83,7 @@ export function SignInGate({ children }: { children: ReactNode }) {
       style={{ flex: 1, backgroundColor: t.bg }}
       contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, gap: 12 }}
     >
+      <BrandMark size={64} />
       <Heading level={1}>MoniSplit</Heading>
       {body}
     </ScrollView>

@@ -109,14 +109,14 @@ export default function InsightsTab({ group, D }) {
             })}
             <View style={{ gap: 8, marginTop: 12 }}>
               {tr.length ? tr.map((x, i) => (
-                <View key={i} style={{ flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, backgroundColor: t.violetSoft }}>
+                <View key={i} style={{ flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, backgroundColor: t.cyanSoft }}>
                   <Text style={{ flex: 1, color: t.ink }}>
                     <Text style={{ fontWeight: '800' }}>{x.from}</Text> pays <Text style={{ fontWeight: '800' }}>{x.to}</Text>
                   </Text>
                   <Text style={{ color: t.ink, fontSize: 18, fontWeight: '800' }}>{money(x.v, cur)}</Text>
                 </View>
               )) : (
-                <View style={{ padding: 12, borderRadius: 12, backgroundColor: t.violetSoft }}>
+                <View style={{ padding: 12, borderRadius: 12, backgroundColor: t.cyanSoft }}>
                   <Text style={{ color: t.ink }}>Everyone has paid an equal share.</Text>
                 </View>
               )}

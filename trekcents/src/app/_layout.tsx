@@ -13,6 +13,7 @@ import { AppDataProvider } from '../features/app/AppData';
 import { SignInGate } from '../features/app/SignInGate';
 import { ShareInboxGate } from '../features/sharing/ShareInboxGate';
 import { ShareSnapshotSync } from '../features/sharing/ShareSnapshotSync';
+import { BrandMark } from '../components/BrandMark';
 import { GUTTER, ThemeProvider, useTheme } from '../theme';
 
 function Boot({ error }: { error: Error | null }) {
@@ -25,7 +26,10 @@ function Boot({ error }: { error: Error | null }) {
           <Body muted>{tr('Nothing was deleted. Close the app and open it again.')}</Body>
         </>
       ) : (
-        <ActivityIndicator color={t.accent} accessibilityLabel={tr('Opening MoniSplit')} />
+        <>
+          <BrandMark size={72} />
+          <ActivityIndicator color={t.accent} accessibilityLabel={tr('Opening MoniSplit')} />
+        </>
       )}
     </View>
   );

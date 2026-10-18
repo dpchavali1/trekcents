@@ -65,7 +65,15 @@
       "expo-video",
       "./plugins/withMoniSplitShareExtension",
       "./plugins/withReleaseSigning",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/android-icon-foreground.png",
+          "imageWidth": 220,
+          "backgroundColor": "#1330D4"
+        }
+      ]
     ],
     "web": {
       "favicon": "./assets/favicon.png"

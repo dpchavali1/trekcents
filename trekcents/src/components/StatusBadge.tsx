@@ -21,7 +21,7 @@ export function StatusBadge({ status, count, testID }: { status: UserSyncStatus;
   const t = useTheme();
   const [fg, bg] = {
     WAITING: [t.warn, t.warnBg],
-    SYNCING: [t.violet, t.violetSoft],
+    SYNCING: [t.cyan, t.cyanSoft],
     SYNCED: [t.good, t.goodBg],
     NEEDS_ATTENTION: [t.bad, t.badBg],
   }[status];

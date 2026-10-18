@@ -69,8 +69,8 @@ export function CurrencySheet({
             style={{ minHeight: TOUCH, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.line, gap: 2 }}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {code === selected ? <Icon name="check" size={18} color={t.violet} strokeWidth={2.4} /> : null}
-              <Text style={{ flexShrink: 1, color: code === selected ? t.violet : t.ink, fontSize: fontSize.body, fontWeight: '700' }}>
+              {code === selected ? <Icon name="check" size={18} color={t.accent} strokeWidth={2.4} /> : null}
+              <Text style={{ flexShrink: 1, color: code === selected ? t.accent : t.ink, fontSize: fontSize.body, fontWeight: '700' }}>
                 {`${code} · ${currencyName(code)}`}
               </Text>
             </View>

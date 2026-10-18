@@ -168,16 +168,16 @@ export function Chip({
         paddingVertical: 8,
         borderRadius: radius.pill,
         borderWidth: selected ? 2 : 1,
-        borderColor: selected ? t.violet : t.line,
-        backgroundColor: selected ? t.violetSoft : t.surface,
+        borderColor: selected ? t.accent : t.line,
+        backgroundColor: selected ? t.accentSoft : t.surface,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
         opacity: pressed ? 0.85 : 1,
       })}
     >
-      {selected ? <Icon name="check" size={18} color={t.violet} strokeWidth={2.4} /> : null}
-      <Text style={{ color: selected ? t.violet : t.ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: selected ? weight.semibold : weight.medium }}>
+      {selected ? <Icon name="check" size={18} color={t.accent} strokeWidth={2.4} /> : null}
+      <Text style={{ color: selected ? t.accent : t.ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: selected ? weight.semibold : weight.medium }}>
         {label}
       </Text>
     </Pressable>
@@ -298,7 +298,7 @@ export function ErrorText({ children, testID }: { children: ReactNode; testID?: 
 export function Notice({ tone, children }: { tone: 'info' | 'warn' | 'bad' | 'good'; children: ReactNode }) {
   const t = useTheme();
   const [fg, bg] = {
-    info: [t.violet, t.violetSoft],
+    info: [t.cyan, t.cyanSoft],
     warn: [t.warn, t.warnBg],
     bad: [t.bad, t.badBg],
     good: [t.good, t.goodBg],

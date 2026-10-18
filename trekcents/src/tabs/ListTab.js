@@ -68,8 +68,8 @@ export default function ListTab({ group, D, onOpen }) {
                 <Text style={{ color: t.ink2, fontSize: 13 }}>{c.name} {'·'} paid by {item.payer || '?'}</Text>
               </View>
               {item.hasBill ? (
-                <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99, backgroundColor: t.violetSoft }}>
-                  <Text style={{ color: t.violet, fontSize: 12, fontWeight: '700' }}>Bill</Text>
+                <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99, backgroundColor: t.cyanSoft }}>
+                  <Text style={{ color: t.cyan, fontSize: 12, fontWeight: '700' }}>Bill</Text>
                 </View>
               ) : null}
               <Text style={{ color: t.ink, fontWeight: '800', fontSize: 17 }}>{money(+item.amount, cur)}</Text>

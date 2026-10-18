@@ -1,3 +1,4 @@
+import { BrandMark } from '../../components/BrandMark';
 import { tr } from '../../i18n/index';
 // A sample trip from an older version still shows (reached from its card); new phones aren't offered one (sign-in first).
 import { isSample, SAMPLE_UID } from '../../data/sample';
@@ -68,6 +69,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         testID="home"
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <BrandMark size={36} />
           <View style={{ flex: 1 }}>
             <Heading level={1}>MoniSplit</Heading>
           </View>

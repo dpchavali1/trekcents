@@ -28,8 +28,8 @@ export function Btn({ title, onPress, kind = 'primary', disabled, style }) {
 
 export function Chip({ label, on, onPress, dot, big, tone, style }) {
   const t = useT();
-  const onBg = tone === 'violet' ? t.violet : t.ink;
-  const onFg = tone === 'violet' ? '#ffffff' : t.surface;
+  const onBg = tone === 'cyan' ? t.cyan : t.ink;
+  const onFg = tone === 'cyan' ? t.cyanInk : t.surface;
   return (
     <Pressable
       onPress={onPress}

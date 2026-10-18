@@ -79,7 +79,7 @@ export function PayerBars({ members, paid, share, cur }) {
         <View key={m} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 42 }}>
           <Text numberOfLines={1} style={{ width: 78, color: t.ink, fontWeight: '600' }}>{m}</Text>
           <View style={{ flex: 1, height: 18, borderRadius: 6, backgroundColor: t.surface2 }}>
-            <View style={{ width: ((paid[m] || 0) / max) * 100 + '%', height: 18, borderRadius: 6, backgroundColor: t.violet }} />
+            <View style={{ width: ((paid[m] || 0) / max) * 100 + '%', height: 18, borderRadius: 6, backgroundColor: t.cyan }} />
             <View style={{ position: 'absolute', top: -4, bottom: -4, left: (share / max) * 100 + '%', width: 2, marginLeft: -1, backgroundColor: t.ink }} />
           </View>
           <Text style={{ width: 80, textAlign: 'right', color: t.ink, fontWeight: '700' }}>{money(paid[m] || 0, cur)}</Text>
@@ -135,7 +135,7 @@ export function DailyBars({ days, sel, onSelect }) {
               {h > 0 ? (
                 <Path
                   d={`M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${y + h} Z`}
-                  fill={t.violet} opacity={on ? 1 : 0.5}
+                  fill={t.cyan} opacity={on ? 1 : 0.5}
                 />
               ) : null}
               {i % every === 0 ? (

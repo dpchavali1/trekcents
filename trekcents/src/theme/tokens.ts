@@ -1,7 +1,6 @@
 // Brand tokens (from the app icon): cool paper surface, royal-blue accent,
-// cyan secondary. The `violet*` keys hold the cyan secondary (name kept so
-// components and CSS vars don't churn). Text pairs meet 4.5:1 in both themes
-// (tests/ui/theme.test.ts checks every pair listed in CONTRAST_PAIRS).
+// cyan secondary. Cyan is for info, status and decoration; selection is blue.
+// Text pairs meet 4.5:1 in both themes (tests/ui/theme.test.ts checks every pair listed in CONTRAST_PAIRS).
 export interface Palette {
   dark: boolean;
   bg: string;
@@ -14,9 +13,9 @@ export interface Palette {
   accent: string;
   accentInk: string;
   accentSoft: string;
-  violet: string;
-  violetInk: string;
-  violetSoft: string;
+  cyan: string;
+  cyanInk: string;
+  cyanSoft: string;
   good: string;
   goodBg: string;
   warn: string;
@@ -40,9 +39,9 @@ export const light: Palette = {
   accent: '#1330D4',
   accentInk: '#FFFFFF',
   accentSoft: '#E0E7FF',
-  violet: '#0B7480',
-  violetInk: '#FFFFFF',
-  violetSoft: '#D9F2F4',
+  cyan: '#0B7480',
+  cyanInk: '#FFFFFF',
+  cyanSoft: '#D9F2F4',
   good: '#1E6B2E',
   goodBg: '#E3F2E5',
   warn: '#7A4F00',
@@ -51,7 +50,7 @@ export const light: Palette = {
   badBg: '#FBE6E3',
   badInk: '#FFFFFF',
   focus: '#1330D4',
-  chart: ['#1330D4', '#0B7480', '#1E6B2E', '#B5338A', '#C25A00', '#8A6D00', '#5A6492'],
+  chart: ['#1330D4', '#0B7480', '#1E6B2E', '#5B3FC4', '#2D6A9F', '#8A6D00', '#5A6492'],
 };
 
 export const dark: Palette = {
@@ -66,9 +65,9 @@ export const dark: Palette = {
   accent: '#8AA4FF',
   accentInk: '#0A1240',
   accentSoft: '#1C2A6B',
-  violet: '#5ED6DE',
-  violetInk: '#06232A',
-  violetSoft: '#12363F',
+  cyan: '#5ED6DE',
+  cyanInk: '#06232A',
+  cyanSoft: '#12363F',
   good: '#7FD38F',
   goodBg: '#173320',
   warn: '#F2C46B',
@@ -77,7 +76,7 @@ export const dark: Palette = {
   badBg: '#3D1D1A',
   badInk: '#2A0905',
   focus: '#5ED6DE',
-  chart: ['#8AA4FF', '#5ED6DE', '#7FD38F', '#F08CCB', '#F0A35E', '#E3C55A', '#9AA5D6'],
+  chart: ['#8AA4FF', '#5ED6DE', '#7FD38F', '#B4A0FF', '#86B8E8', '#E3C55A', '#9AA5D6'],
 };
 
 // [foreground, background] token pairs used for text.
@@ -86,7 +85,7 @@ export const CONTRAST_PAIRS: readonly [keyof Palette, keyof Palette][] = [
   ['ink', 'surface'], ['ink2', 'surface'], ['ink3', 'surface'],
   ['ink', 'surface2'], ['ink2', 'surface2'],
   ['accentInk', 'accent'], ['accent', 'surface'], ['accent', 'bg'], ['ink', 'accentSoft'], ['accent', 'accentSoft'],
-  ['violetInk', 'violet'], ['violet', 'surface'], ['violet', 'violetSoft'],
+  ['cyanInk', 'cyan'], ['cyan', 'surface'], ['cyan', 'cyanSoft'],
   ['good', 'goodBg'], ['warn', 'warnBg'], ['bad', 'badBg'], ['bad', 'surface'], ['badInk', 'bad'],
 ];
 
