@@ -14,6 +14,8 @@ const STRONG = /\b(?:grand\s*total|total\s*due|amount\s*due|balance\s*due|amount
 const PLAIN = /\btotal\b/i;
 // Lines whose amount is a part of the bill, or money handed over, never the total.
 const NOT_TOTAL = /\b(?:sub\s*-?\s*total|tax(?:es)?|vat|gst|cgst|sgst|tip|gratuity|change|cash|tendered|discount|savings?|items?|qty|quantity|points?|round(?:ing)?)\b/i;
+// Card-slip lines carry long digit runs (card number, AID, auth/trace codes) that are never money.
+const CARD_LINE = /\b(?:aid|auth(?:orization)?|approval|card|acct|account|trace|terminal|tid|mid|rrn|ref(?:erence)?|invoice|batch)\b|[x*•#]{3,}\s*\d{2,}|\b\d{4}[\s-]\d{4}[\s-]\d{4}/i;
 
 // An amount token, optionally behind a currency symbol. Group-separated or plain digits.
 const AMOUNT = /(?:[₹€£$]|Rs\.?)?\s*(\d[\d,]*(?:\.\d{1,2})?)(?!\d)/g;
@@ -21,6 +23,9 @@ const AMOUNT = /(?:[₹€£$]|Rs\.?)?\s*(\d[\d,]*(?:\.\d{1,2})?)(?!\d)/g;
 function amountsIn(line: string): string[] {
   const out: string[] = [];
   for (const m of line.matchAll(AMOUNT)) {
+    const whole = m[1].split('.')[0].replace(/,/g, '');
+    // Long or zero-padded runs are identifiers; no real bill total has 9+ digits before the point.
+    if (whole.length > 8 || (whole.length > 1 && whole.startsWith('0'))) continue;
     const v = cleanAmount(m[1]);
     if (v) out.push(v);
   }
@@ -42,12 +47,12 @@ export function findReceiptTotal(lines: readonly string[], currencyCode: string)
   };
 
   text.forEach((line, row) => {
-    if (!line || NOT_TOTAL.test(line)) return;
+    if (!line || NOT_TOTAL.test(line) || CARD_LINE.test(line)) return;
     const score = STRONG.test(line) ? 10 : PLAIN.test(line) ? 6 : 0;
     if (score === 0) return;
     let amounts = amountsIn(line);
     // The label sat alone on its line and the figure is on the next one.
-    if (amounts.length === 0 && NEXT_LINE_LABEL.test(line) && row + 1 < text.length && !NOT_TOTAL.test(text[row + 1])) {
+    if (amounts.length === 0 && NEXT_LINE_LABEL.test(line) && row + 1 < text.length && !NOT_TOTAL.test(text[row + 1]) && !CARD_LINE.test(text[row + 1])) {
       amounts = amountsIn(text[row + 1]);
     }
     // The last figure on a label line is the total ("Total 3 items 84.20" is excluded above).

@@ -48,3 +48,13 @@ test('looksTransposed', () => {
   expect(looksTransposed(482, 8420)).toBe(false);
   expect(looksTransposed(1234, 4321)).toBe(false); // more than one swap
 });
+
+test('card-slip identifiers are never read as the total (refund slip)', () => {
+  const slip = ['VISA ************1234', 'AID A0000000031010', 'Auth 884213', 'REFUND', 'Total', 'AID: A0000000031010', 'Total Refund $12.50'];
+  expect(total(slip)?.amountMinor).toBe(1250);
+  expect(total(['Total', 'AID A0000000031010'])).toBeNull();
+  expect(total(['Total', '************1234'])).toBeNull();
+  expect(total(['Total A0000000031010'])).toBeNull();
+  expect(total(['Total 4111 1111 1111 1111'])).toBeNull();
+  expect(total(['Total 0000031010'])).toBeNull();
+});
