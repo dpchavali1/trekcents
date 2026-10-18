@@ -22,7 +22,7 @@ crons = ["37 3 * * *"]
 [vars]
 ENVIRONMENT = "production"
 ADMIN_ORIGIN = "https://admin.monisplit.com"
-ACCESS_TEAM_DOMAIN = "REPLACE_WITH_ACCESS_TEAM_DOMAIN"
+ACCESS_TEAM_DOMAIN = "long-morning-6008.cloudflareaccess.com"
 ACCESS_AUD = "REPLACE_WITH_ACCESS_AUD"
 # Copies of the consumer Worker values (wrangler.toml), display only; the admin console cannot change them.
 FEATURES_ON = "advancedSplits,recurringExpenses,settlementRequests"
@@ -51,8 +51,8 @@ crons = ["37 3 * * *"]
 [env.staging.vars]
 ENVIRONMENT = "staging"
 ADMIN_ORIGIN = "https://admin.staging.monisplit.com"
-ACCESS_TEAM_DOMAIN = "REPLACE_WITH_ACCESS_TEAM_DOMAIN"
-ACCESS_AUD = "REPLACE_WITH_STAGING_ACCESS_AUD"
+ACCESS_TEAM_DOMAIN = "long-morning-6008.cloudflareaccess.com"
+ACCESS_AUD = "832115d1fdee0d5c04c605932d50f11c4998882ae925f9e3db611db879f71686"
 FEATURES_ON = "advancedSplits,recurringExpenses,settlementRequests"
 FEATURES_OFF = ""
 
