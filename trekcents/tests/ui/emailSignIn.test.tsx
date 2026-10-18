@@ -3,7 +3,6 @@ import { makeApp, mockCloud, mockCredentials } from './testApp';
 import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { SettingsSheet } from '../../src/features/settings/SettingsSheet';
-import { claimProfile } from '../../src/data/wipe';
 
 const err = (code: string) => Object.assign(new Error(code), { code: 'failed-precondition', details: { code } });
 
@@ -85,18 +84,11 @@ test('a wrong code says so and keeps everything', async () => {
   expect(mockCredentials.current).toBe('u1');
 });
 
-test('signing in with the account’s own email shows no warning and keeps local trips', async () => {
-  const { h, user, adopt, emailSignIn } = await open({ email: 'me@example.test', providers: ['email'] });
-  await claimProfile(h.db, 'u1'); // launch records whose data this is (reconcileProfile)
-  emailSignIn.verify.mockImplementation(async () => { mockCredentials.staged = 'u1'; return 'u1'; });
-  await user.press(await screen.findByRole('button', { name: 'Sign in with email' }));
-  await user.type(screen.getByLabelText('Email address'), 'me@example.test');
-  expect(screen.queryByText(/belongs to a different account/)).not.toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Send code' }));
-  await user.type(await screen.findByLabelText('6-digit code'), '123456');
-  await user.press(screen.getByRole('button', { name: 'Sign in' }));
-  await waitFor(() => expect(adopt).toHaveBeenCalledWith('u1'));
-  expect(await groups(h)).toEqual([{ group_id: 'g1' }]);
+test('an account that already has email sign-in is not offered a second sign-in or code recovery', async () => {
+  await open({ email: 'me@example.test', providers: ['email'] });
+  expect(await screen.findByText(/sign in at monisplit.com with me@example.test/)).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Sign in with email' })).not.toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Recover my trips' })).not.toBeOnTheScreen();
 });
 
 test('2.7: an account with email sign-in is told to sign in on the web with it, with no link code offered', async () => {
