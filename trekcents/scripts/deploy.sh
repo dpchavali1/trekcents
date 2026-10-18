@@ -65,6 +65,13 @@ fi
 
 # --- install + checks ------------------------------------------------------
 step "Install dependencies"
+# Gradle compiles React Native's plugin inside node_modules; npm ci cannot clear it mid-build (ENOTEMPTY)
+# and would leave node_modules half-deleted under the build.
+if pgrep -f 'GradleWrapperMain|gradlew' >/dev/null; then
+  echo "An Android build is running. Wait for scripts/build-android.sh to finish, then re-run." >&2
+  exit 1
+fi
+[ -x android/gradlew ] && (cd android && ./gradlew --stop >/dev/null 2>&1 || true)
 npm ci --no-audit --no-fund
 npm ci --no-audit --no-fund --prefix worker
 npm ci --no-audit --no-fund --prefix web
