@@ -58,9 +58,16 @@ export function useInboxShare(enabled: boolean): InboxShare {
       }
       const cards = await app.groups.homeCards(uid);
       const writableGroupIds = cards.filter((c) => !c.revoked && c.role !== 'viewer').map((c) => c.groupId);
-      const claimed = await claimEnvelope(bridge, envelopes[0], { ledger: importLedger, cacheFileUri, writableGroupIds });
+      // A share whose attachment can't be copied stays pending (retried next time); it must not hide the
+      // ones behind it, so try each in order until one claims.
+      let claimed: ClaimedShare | null = null;
+      let tried = 0;
+      while (!claimed && tried < envelopes.length) {
+        claimed = await claimEnvelope(bridge, envelopes[tried], { ledger: importLedger, cacheFileUri, writableGroupIds });
+        tried += 1;
+      }
       if (claimed?.attachmentUri) claimedUri.current = claimed.attachmentUri;
-      if (mounted.current) setState(claimed ? { status: 'ready', claimed, remaining: envelopes.length - 1 } : { status: 'empty' });
+      if (mounted.current) setState(claimed ? { status: 'ready', claimed, remaining: envelopes.length - tried } : { status: 'empty' });
     })().catch(() => mounted.current && setState({ status: 'empty' }));
   }, [bridge, enabled, app]);
 

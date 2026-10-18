@@ -20,4 +20,4 @@ Source: external review (2026-10-18). Order: reliability → accuracy → UX →
 - [ ] Optional crop/retry for the user.
 - [x] Funnel metrics: events already covered received -> saved; `share_added_expense` now carries `amountEdited` YES/NO/NA (no amounts logged).
 - [ ] Real-device benchmarks (cold/warm), incl. iOS extension memory with a 1080x5500 image.
-- [ ] Known: a pending image share that keeps failing to copy blocks the others until its 24h TTL.
+- [x] A pending image share that fails to copy no longer blocks the others (`useInboxShare` tries each in order); it stays pending until its 24h TTL.
