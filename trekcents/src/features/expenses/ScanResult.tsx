@@ -7,25 +7,22 @@ import { Body, Button, Notice } from '../../components/ui';
 import { formatMoney, minorToDecimalString } from '../../domain/money';
 import type { BillCheck } from './useBillTotal';
 
-export function ScanResult({ check, currency, onUse, onAttach, onDiscard }: {
+export function ScanResult({ check, currency, onChoose }: {
   check: BillCheck;
   currency: string;
-  /** Fill the amount field with the scanned total. */
-  onUse: (amountText: string) => void;
-  /** Keep the photo on this expense. */
-  onAttach: () => void;
-  onDiscard: () => void;
+  /** The user's choice: the amount to fill in (null = leave the field alone), whether to keep the photo, and the total as shown. */
+  onChoose: (amountText: string | null, keep: boolean, total: string | null) => void;
 }) {
   if (check.checking) return <Body small muted testID="scan-checking">{tr("Reading the bill…")}</Body>;
   const total = check.minor === null ? null : formatMoney(check.minor, currency);
-  const use = () => { if (check.minor !== null) onUse(minorToDecimalString(check.minor, currency)); };
+  const amount = check.minor === null ? null : minorToDecimalString(check.minor, currency);
   return (
     <Notice tone="info">
       <Body small>{total ? tr("Bill total: {0}", [total]) : tr("Couldn't find a total on that bill. You can still type it and keep the photo.")}</Body>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {total ? <Button title={tr("Use {0} and keep photo", [total])} onPress={() => { use(); onAttach(); }} testID="scan-use-attach" /> : <Button title={tr("Keep photo")} onPress={onAttach} testID="scan-attach" />}
-        {total ? <Button title={tr("Use {0} only", [total])} tone="secondary" onPress={() => { use(); onDiscard(); }} testID="scan-use-only" /> : null}
-        <Button title={tr("Discard photo")} tone="quiet" onPress={onDiscard} testID="scan-discard" />
+        {total ? <Button title={tr("Use {0} and keep photo", [total])} onPress={() => onChoose(amount, true, total)} testID="scan-use-attach" /> : <Button title={tr("Keep photo")} onPress={() => onChoose(null, true, total)} testID="scan-attach" />}
+        {total ? <Button title={tr("Use {0} only", [total])} tone="secondary" onPress={() => onChoose(amount, false, total)} testID="scan-use-only" /> : null}
+        <Button title={tr("Discard photo")} tone="quiet" onPress={() => onChoose(null, false, total)} testID="scan-discard" />
       </View>
     </Notice>
   );

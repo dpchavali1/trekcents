@@ -82,6 +82,8 @@ export function EntryCard({
   const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'photo' | 'scan' | 'currency' | 'split' | 'payers'>('none');
   // A scanned bill waiting for "keep the photo?"; not part of the expense until attached.
   const [scan, setScan] = useState<LocalReceipt | null>(null);
+  // What the user just chose after a scan, so the choice is visible once the card goes away.
+  const [scanDone, setScanDone] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [currencyConfirmed, setCurrencyConfirmed] = useState(!assumedCurrency);
   // One id pair per draft: a double tap or retry can't mint a second expense (AT-033).
@@ -170,6 +172,7 @@ export function EntryCard({
       setReceipt(null);
       if (scan) onReceiptDiscarded?.(scan);
       setScan(null);
+      setScanDone(null);
       // Keep payer (the largest, after several), date and currency: the next expense is usually alike.
       const next = { ...emptyEntry(state.expenseDate, expense.payerParticipantId), paidCurrency: state.paidCurrency, rateText: state.rateText };
       setClean(next);
@@ -207,18 +210,21 @@ export function EntryCard({
             <ScanResult
               check={scanBill}
               currency={paidCurrencyOf(state, ctx)}
-              onUse={(amountText) => change({ amountText })}
-              onAttach={() => {
-                if (receipt) onReceiptDiscarded?.(receipt);
-                setReceipt(scan);
+              onChoose={(amountText, keep, total) => {
+                if (amountText) change({ amountText });
+                if (keep) {
+                  if (receipt) onReceiptDiscarded?.(receipt);
+                  setReceipt(scan);
+                } else {
+                  onReceiptDiscarded?.(scan);
+                }
                 setScan(null);
-              }}
-              onDiscard={() => {
-                onReceiptDiscarded?.(scan);
-                setScan(null);
+                setScanDone(amountText && total
+                  ? keep ? tr("Amount set to {0} and bill photo attached.", [total]) : tr("Amount set to {0}. Photo not kept.", [total])
+                  : keep ? tr("Bill photo attached.") : tr("Photo discarded."));
               }}
             />
-          ) : undefined,
+          ) : scanDone ? <Notice tone="good">{`✓ ${scanDone}`}</Notice> : undefined,
           onRemove: () => {
           if (receipt) onReceiptDiscarded?.(receipt);
           setReceipt(null);
@@ -266,6 +272,7 @@ export function EntryCard({
       }} />
       <PhotoSheet scan visible={sheet === 'scan'} onClose={() => setSheet('none')} onAttached={(next) => {
         if (scan) onReceiptDiscarded?.(scan);
+        setScanDone(null);
         setScan(next);
       }} />
       <CurrencySheet

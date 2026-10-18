@@ -280,7 +280,7 @@ export const ExpenseForm = forwardRef<
         </>
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {photo.onScan && !photo.scanResult ? <Chip label={tr("🧾 Scan bill")} onPress={photo.onScan} testID={`${testID}-scan`} /> : null}
+          {photo.onScan ? <Chip label={tr("🧾 Scan bill")} onPress={photo.onScan} testID={`${testID}-scan`} /> : null}
           <Chip label={tr("📷 Add a bill photo")} onPress={photo.onAdd} testID={`${testID}-photo`} />
         </View>
       )}
