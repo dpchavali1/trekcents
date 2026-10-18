@@ -39,7 +39,7 @@ export function SignIn() {
   return (
     <div className="auth-layout">
       <section className="auth-intro stack">
-        <span className="eyebrow">{t('Shared expenses, made simple')}</span>
+        <span className="eyebrow">{t('Shared expenses, without the work.')}</span>
         <h1>{t('A clearer way to share the cost.')}</h1>
         <p>{t('Your groups, expenses, and balances are ready whenever you are.')}</p>
       </section>

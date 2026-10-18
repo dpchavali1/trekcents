@@ -93,7 +93,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         {cards.value && !all.length ? (
           <View style={{ gap: 6, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line }}>
             <Body>{tr("No groups on this phone yet.")}</Body>
-            <Body muted small>{tr("Split group expenses without the guesswork.")}</Body>
+            <Body muted small>{tr("Shared expenses, without the work.")}</Body>
             <Body muted small>{tr("Start one for your next trip, or join with the invite link a friend sent you.")}</Body>
             <Button title={tr("Create your first group")} icon="plus" onPress={() => setOpen({ kind: 'create' })} testID="empty-new-group" />
           </View>
