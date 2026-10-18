@@ -141,6 +141,8 @@ describe('session lifecycle', () => {
     });
     app('/');
     await screen.findByText('Signed in as a@b.co');
+    // The groups fetch can land a tick after the greeting renders (more often on a busy machine), so wait for it.
+    await waitFor(() => expect(fetchMock.mock.calls.find((c) => c[0] === '/api/v1/me/groups')).toBeDefined());
     const groups = fetchMock.mock.calls.find((c) => c[0] === '/api/v1/me/groups')!;
     expect(groups[1]!.headers).toMatchObject({ 'X-Expected-Account': 'u1' });
     cookie = 'u2'; // another tab signed in as someone else
