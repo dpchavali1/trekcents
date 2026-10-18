@@ -25,6 +25,8 @@ const DOLLARS: Record<string, string> = { S: 'SGD', US: 'USD', A: 'AUD', C: 'CAD
 
 export const cleanAmount = (raw: string): string | null => {
   let v = raw.replace(/\s/g, '').replace(/[.,]+$/, ''); // sentence punctuation, e.g. "Rs.500."
+  // Swiss grouping: CHF 1'234.50 (straight or curly apostrophe), only in strict groups of three.
+  if (/^\d{1,3}(?:['’]\d{3})+(?:\.\d+)?$/.test(v)) v = v.replace(/['’]/g, '');
   if (!/^(?:[0-9][0-9,.]*|\.[0-9]+)$/.test(v)) return null;
   if (v.startsWith('.')) v = `0${v}`; // "USD .28"
   if (v.includes('.') && v.includes(',')) v = v.replace(/,/g, '');
@@ -37,7 +39,7 @@ export const cleanAmount = (raw: string): string | null => {
   return /^\d+(?:\.\d+)?$/.test(v) ? v : null;
 };
 
-const NUM = '(\\.[0-9]+|[0-9][0-9,.]*)';
+const NUM = "(\\.[0-9]+|[0-9][0-9,.]*(?:['’][0-9]{3})*(?:\\.[0-9]+)?)";
 const CODES = ISO_CODES.join('|');
 const MENTION = new RegExp(
   `\\b(${CODES})\\s*[:=-]?\\s*${NUM}` + // INR 500

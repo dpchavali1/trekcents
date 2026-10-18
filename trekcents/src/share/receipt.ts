@@ -5,12 +5,12 @@ import { cleanAmount, ISO_CODES } from './amounts';
 
 // Lines that are the amount to pay. "Total savings", "total tendered" and similar are not.
 const NOT_TOTAL = /\b(?:savings?|saved|discount|tendered|items?|qty|quantity|points?|tax|tip|rewards?|cashback)\b/i;
-const GRAND = /^(?:grand\s+total|total(?:\s+(?:amount|due|paid|sale|charge|usd|inr|eur|gbp))?|order\s+total|amount\s+(?:due|paid)|total\s+due|balance\s+due|amount\s+to\s+pay)\b/i;
+const GRAND = /^(?:grand\s+total|total(?:\s+(?:amount|due|paid|sale|charge|usd|inr|eur|gbp))?|order\s+total|amount\s+(?:due|paid)|total\s+due|balance\s+due|amount\s+to\s+pay|bill\s+total|to\s+pay|net\s+(?:amount|payable)|amount\s+payable|total\s+(?:fare|price|charged|payable|payment)|total\s+(?:with|incl\.?|including)\s+tip)\b/i;
 // Balance due on a receipt is the total only if it is not the tail of a card/account statement.
 const SOFT = /^(?:amount\s+due|balance\s+due|total\s+due)\b/i;
-const CUES = [/\bsub\s?-?total\b/i, /\b(?:sales\s+)?tax\b|\bvat\b|\bgst\b/i, /\b(?:tip|gratuity)\b/i, /\bchange(?:\s+due)?\b/i, /\bthank\s+you\b/i, /\b(?:cashier|server|items?\s+sold|receipt|invoice|order\s*#|table)\b/i];
+const CUES = [/\bsub\s?-?total\b/i, /\b(?:sales\s+)?tax\w*|\bvat\b|\b[cs]?i?gst\b|\btva\b|\bmwst\b/i, /\b(?:delivery|platform|packaging|service)\s+(?:fee|charge)s?\b/i, /\b(?:tip|gratuity)\b/i, /\bchange(?:\s+due)?\b/i, /\bthank\s+you\b/i, /\b(?:cashier|server|items?\s+sold|receipt|invoice|order\s*#|table)\b/i];
 
-const MONEY_TOKEN = /(?<![\w.])[0-9][0-9,]*(?:\.\d{1,3})?(?![\w])/g;
+const MONEY_TOKEN = /(?<![\w.])[0-9][0-9,]*(?:['’][0-9]{3})*(?:\.\d{1,3})?(?![\w])/g;
 
 function lastMoney(line: string): string | null {
   const found = line.match(MONEY_TOKEN) ?? [];
@@ -21,7 +21,7 @@ function lastMoney(line: string): string | null {
   return null;
 }
 
-export const totalLine = (l: string) => GRAND.test(l) && !(NOT_TOTAL.test(l.replace(GRAND, '')) || /^total\s+(?:savings?|saved)/i.test(l));
+export const totalLine = (l: string) => FINAL.test(l) || GRAND.test(l) && !(NOT_TOTAL.test(l.replace(GRAND, '')) || /^total\s+(?:savings?|saved)/i.test(l));
 
 export function looksLikeReceipt(lines: readonly string[]): boolean {
   if (lines.length < 4) return false;
@@ -34,8 +34,15 @@ export function looksLikeReceipt(lines: readonly string[]): boolean {
   return cues >= (onlySoft ? 2 : 1);
 }
 
+// Lines that are the final amount even when an earlier "Total" / "Bill total" is a partial one (before fees
+// or tip). The last of these wins.
+const FINAL = /^(?:grand\s+total|total\s+(?:with|incl\.?|including)\s+tip|to\s+pay|net\s+payable|amount\s+payable|total\s+payable)\b/i;
+
 export function receiptTotal(lines: readonly string[]): string | null {
   const totals = lines.filter((l) => totalLine(l));
+  const final = totals.filter((l) => FINAL.test(l)).reverse();
+  const last = final.map(lastMoney).find((v) => v !== null && Number(v) > 0);
+  if (last) return last;
   const pick = (list: string[]) => {
     for (const l of list) {
       const v = lastMoney(l);

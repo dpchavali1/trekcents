@@ -1,0 +1,371 @@
+{
+ "_note": "SYNTHETIC receipt texts modelled on common formats worldwide, not copied from real receipts. 'supported' must keep passing; 'known_gaps' are documented failures (comma-decimal, suffix/local currency markers, merchant filler words).",
+ "supported": [
+  {
+   "id": "uber-us",
+   "text": "Uber\nThanks for riding, Sam\nTotal $49.96\nTrip fare $43.41\nSubtotal $43.41\nBooking Fee $4.30\nSales Tax $2.25\nPayments\nVisa ••••4242 $49.96\nOctober 3, 2026",
+   "amountText": "49.96",
+   "currencyCode": "USD",
+   "merchant": "Uber"
+  },
+  {
+   "id": "uber-in-rounding",
+   "text": "Uber\nTotal ₹187.00\nTrip Charge ₹204.29\nSubtotal ₹204.29\nRounding -₹0.46\nRider Promotion -₹6.96\nPromotion -₹9.87\nThe total includes GST\nPayments\nUPI 187.00",
+   "amountText": "187.00",
+   "currencyCode": "INR",
+   "merchant": "Uber"
+  },
+  {
+   "id": "ola",
+   "text": "Ola Cabs\nRide completed\nYour Ride Receipt\nRide Fare ₹ 182.00\nTaxes ₹ 9.10\nRounding off 0.90\nTotal Bill ₹ 192.00\nPaid via Ola Money\nCRN 2210984455",
+   "amountText": "192.00",
+   "currencyCode": "INR",
+   "merchant": "Ola"
+  },
+  {
+   "id": "lyft",
+   "text": "Lyft\nThanks for riding with Lyft\nRide $18.20\nService fee $2.10\nTip $3.00\nTotal $23.30\nVisa 1234\nOct 4 at 9:41 PM",
+   "amountText": "23.30",
+   "currencyCode": "USD",
+   "merchant": "Lyft"
+  },
+  {
+   "id": "grab-sgd",
+   "text": "Grab\nThanks for riding, Wei\nTotal S$ 14.80\nFare S$ 13.90\nBooking Fee S$ 0.90\nPaid with GrabPay Wallet\nOct 7 2026",
+   "amountText": "14.80",
+   "currencyCode": "SGD",
+   "merchant": "Grab"
+  },
+  {
+   "id": "careem-aed",
+   "text": "Careem\nRide summary\nTrip fare AED 31.00\nTotal AED 31.00\nPaid by card **** 9021\nRef 55892011",
+   "amountText": "31.00",
+   "currencyCode": "AED",
+   "merchant": "Careem"
+  },
+  {
+   "id": "swiggy",
+   "text": "Swiggy\nOrder delivered\nItem Total ₹ 420.00\nDelivery Partner Fee ₹ 35.00\nPlatform fee ₹ 5.00\nGST and Restaurant Charges ₹ 38.40\nDiscount -₹ 50.00\nBill Total ₹ 448.40\nYou saved ₹ 50 on this order\nOrder #1234567890123",
+   "amountText": "448.40",
+   "currencyCode": "INR",
+   "merchant": "Swiggy"
+  },
+  {
+   "id": "swiggy-topay",
+   "text": "Swiggy\nPaneer Tikka x1\nItem Total ₹ 260\nTaxes ₹ 13\nDelivery Fee ₹ 30\nTo Pay ₹ 303\nPaid via PhonePe",
+   "amountText": "303",
+   "currencyCode": "INR",
+   "merchant": "Swiggy"
+  },
+  {
+   "id": "zomato-grand",
+   "text": "zomato\nOrder from Behrouz Biryani\nBill total ₹ 640\nDelivery charge ₹ 40\nTaxes ₹ 32\nGrand Total ₹ 712\nPaid via UPI\nOrder ID 8765432101",
+   "amountText": "712",
+   "currencyCode": "INR",
+   "merchant": "Behrouz Biryani"
+  },
+  {
+   "id": "doordash",
+   "text": "DoorDash\nOrder from Chipotle\nSubtotal $21.40\nDelivery Fee $0.99\nService Fee $3.21\nTax $1.93\nDasher Tip $4.00\nTotal $31.53\nVisa ending in 4242\nOct 9, 2026",
+   "amountText": "31.53",
+   "currencyCode": "USD",
+   "merchant": "Chipotle"
+  },
+  {
+   "id": "ubereats",
+   "text": "Uber Eats\nHere's your receipt\nTotal $27.15\nSubtotal $19.00\nDelivery Fee $2.49\nService Fee $2.80\nTax $1.86\nTip $1.00\nCharged to Mastercard •••• 5521",
+   "amountText": "27.15",
+   "currencyCode": "USD",
+   "merchant": "Uber Eats"
+  },
+  {
+   "id": "deliveroo-gbp",
+   "text": "Deliveroo\nYour order from Wagamama\nSubtotal £18.50\nDelivery fee £1.99\nService fee £1.50\nTotal £21.99\nPaid with Visa 4321",
+   "amountText": "21.99",
+   "currencyCode": "GBP",
+   "merchant": "Wagamama"
+  },
+  {
+   "id": "justeat-gbp",
+   "text": "Just Eat\nOrder confirmation\nOrder total £24.80\nIncludes delivery £2.00\nPaid by card\nOrder number 7721903",
+   "amountText": "24.80",
+   "currencyCode": "GBP",
+   "merchant": "Just Eat"
+  },
+  {
+   "id": "grubhub",
+   "text": "Grubhub\nReceipt\nFood total $34.00\nTax $2.89\nDelivery $3.99\nTip $6.00\nTotal charged $46.88\nPaid with Amex 3005",
+   "amountText": "46.88",
+   "currencyCode": "USD",
+   "merchant": "Grubhub"
+  },
+  {
+   "id": "amazon-in",
+   "text": "Amazon.in\nOrder Summary\nOrder # 407-1234567-8901234\nItem(s) Subtotal: ₹ 1,499.00\nShipping & Handling: ₹ 40.00\nPromotion Applied: -₹ 40.00\nOrder Total: ₹ 1,499.00\nPayment Method: Amazon Pay UPI",
+   "amountText": "1499.00",
+   "currencyCode": "INR",
+   "merchant": "Amazon"
+  },
+  {
+   "id": "amazon-us",
+   "text": "Amazon.com\nOrder Placed: October 2, 2026\nOrder # 111-2223334-5556667\nItems: $42.97\nShipping & handling: $0.00\nEstimated tax to be collected: $3.44\nGrand Total: $46.41",
+   "amountText": "46.41",
+   "currencyCode": "USD",
+   "merchant": "Amazon"
+  },
+  {
+   "id": "flipkart",
+   "text": "Flipkart\nOrder Confirmed\nListing price ₹ 2,999\nSpecial price ₹ 1,799\nTotal Fees ₹ 40\nTotal Amount ₹ 1,839\nPayment: UPI\nOrder ID OD330001234567890",
+   "amountText": "1839",
+   "currencyCode": "INR",
+   "merchant": "Flipkart"
+  },
+  {
+   "id": "gpay",
+   "text": "Google Pay\nPaid to Sharma Sweets\n₹ 450\nCompleted\n12 Oct 2026, 7:42 pm\nUPI transaction ID 428836112345\nPaid from HDFC Bank 4321",
+   "amountText": "450",
+   "currencyCode": "INR",
+   "merchant": "Sharma Sweets"
+  },
+  {
+   "id": "phonepe",
+   "text": "PhonePe\nPayment Successful\nPaid to\nRAJESH KUMAR\n₹1,250\nOct 11, 2026 at 06:15 PM\nTransaction ID T2610111815123456789\nUTR No: 628812345678\nDebited from XXXXXX4321",
+   "amountText": "1250",
+   "currencyCode": "INR",
+   "merchant": "RAJESH KUMAR"
+  },
+  {
+   "id": "paytm",
+   "text": "Paytm\nMoney Paid Successfully\nRs. 320\nTo: Metro Cash Carry\nOrder ID 20261011110000\nCashback of Rs. 10 will be credited\nUsing Paytm Balance",
+   "amountText": "320",
+   "currencyCode": "INR",
+   "merchant": "Metro"
+  },
+  {
+   "id": "venmo",
+   "text": "Venmo\nYou paid Alex Kim\n-$25.00\nDinner split\nOct 8\nStandard transfer\nVisa 4242 Funding source",
+   "amountText": "25.00",
+   "currencyCode": "USD",
+   "merchant": "Alex Kim"
+  },
+  {
+   "id": "cashapp",
+   "text": "Cash App\nYou sent $40\nTo $jordan92\nFor pizza\nOct 6, 2026\nPayment ID #D8FJ29KQ",
+   "amountText": "40",
+   "currencyCode": "USD",
+   "merchant": "jordan92"
+  },
+  {
+   "id": "zelle",
+   "text": "Zelle\nYou sent $120.00 to Maria Lopez\nMemo: rent share\nConfirmation number: WF8812KQ99\nOct 1, 2026",
+   "amountText": "120.00",
+   "currencyCode": "USD",
+   "merchant": "Maria Lopez"
+  },
+  {
+   "id": "paypal",
+   "text": "PayPal\nYou sent a payment of $64.50 USD to Bright Books LLC\nTransaction ID 7HK12345AB678901C\nOct 5, 2026",
+   "amountText": "64.50",
+   "currencyCode": "USD",
+   "merchant": "Bright Books"
+  },
+  {
+   "id": "applepay",
+   "text": "Apple Pay\nWhole Foods Market\n$87.32\nApple Card •••• 1234\nOct 10, 2026 6:02 PM\nContactless",
+   "amountText": "87.32",
+   "currencyCode": "USD",
+   "merchant": "Whole Foods"
+  },
+  {
+   "id": "us-pos-tipfilled",
+   "text": "CORNER BISTRO\n88 Elm Ave\nCashier: Tom\nSubtotal $52.00\nTax $4.16\nTotal $56.16\nTip $11.00\nTotal with tip $67.16\nVISA ****1881\nThank you!",
+   "amountText": "67.16",
+   "currencyCode": "USD",
+   "merchant": "Corner Bistro"
+  },
+  {
+   "id": "uk-vat",
+   "text": "THE RED LION\n12 High Street, London\nVAT No 123 4567 89\nFish & Chips £14.50\nPint £5.80\nSubtotal £20.30\nService charge 12.5% £2.54\nTOTAL £22.84\nVAT included £3.81\nCard payment\nThank you",
+   "amountText": "22.84",
+   "currencyCode": "GBP",
+   "merchant": "Red Lion"
+  },
+  {
+   "id": "ch",
+   "text": "Migros Zürich\nTotal CHF 1'234.50\nMWST 8.1% 92.50\nMaestro 1'234.50\nBesten Dank",
+   "amountText": "1234.50",
+   "currencyCode": "CHF",
+   "merchant": "Migros"
+  },
+  {
+   "id": "ch-small",
+   "text": "Coop Bern\nBrot 3.50\nMilch 1.80\nTotal CHF 5.30\nKarte\nDanke",
+   "amountText": "5.30",
+   "currencyCode": "CHF",
+   "merchant": "Coop"
+  },
+  {
+   "id": "gulf-aed",
+   "text": "Spinneys Dubai\nTRN 100234567800003\nTax Invoice\nItems 3\nSub Total AED 76.20\nVAT 5% AED 3.81\nTotal Amount AED 80.01\nCard Visa ****5566\nThank you",
+   "amountText": "80.01",
+   "currencyCode": "AED",
+   "merchant": "Spinneys"
+  },
+  {
+   "id": "gulf-sar",
+   "text": "Al Baik\nفاتورة ضريبية\nTax Invoice\nTotal SAR 28.75\nVAT 15% SAR 3.75\nMada 28.75",
+   "amountText": "28.75",
+   "currencyCode": "SAR",
+   "merchant": "Baik"
+  },
+  {
+   "id": "hindi-in",
+   "text": "बिग बाज़ार\nबिल नं 4471\nदूध 56.00\nब्रेड 40.00\nकुल राशि ₹ 96.00\nधन्यवाद\nGST 5.0%",
+   "amountText": "96.00",
+   "currencyCode": "INR",
+   "merchant": "बिग"
+  },
+  {
+   "id": "in-rs-total",
+   "text": "DMART\nInvoice\nItems 4\nGross 842.00\nDiscount 20.00\nNet Payable Rs. 822.00\nCashier 3\nThank you",
+   "amountText": "822.00",
+   "currencyCode": "INR",
+   "merchant": "DMart"
+  },
+  {
+   "id": "airline",
+   "text": "IndiGo\nBooking confirmed\nPNR: X7K2PQ\nDelhi to Mumbai\n12 Nov 2026\nBase fare ₹ 4,200\nTaxes and fees ₹ 1,180\nTotal fare ₹ 5,380\nPaid via credit card",
+   "amountText": "5380",
+   "currencyCode": "INR",
+   "merchant": "IndiGo"
+  },
+  {
+   "id": "hotel",
+   "text": "Booking.com\nYour booking is confirmed\nConfirmation number 2884771023\nCheck-in Nov 3, 2026\nPrice €245.00\nTaxes €18.40\nTotal price €263.40\nPay at property",
+   "amountText": "263.40",
+   "currencyCode": "EUR",
+   "merchant": "Booking"
+  },
+  {
+   "id": "airline-usd",
+   "text": "Delta\nReceipt of purchase\nTicket 0062345678901\nFare $312.00\nTaxes & fees $48.60\nTotal $360.60 USD\nFrequent flyer earned 1,250 miles",
+   "amountText": "360.60",
+   "currencyCode": "USD",
+   "merchant": "Delta"
+  },
+  {
+   "id": "thb",
+   "text": "7-Eleven\nTax Invoice ABB\nItems 3\nTotal THB 142.00\nCash 200.00\nChange 58.00",
+   "amountText": "142.00",
+   "currencyCode": "THB",
+   "merchant": "7-Eleven"
+  }
+ ],
+ "known_gaps": [
+  {
+   "id": "uber-br",
+   "text": "Uber\nTotal R$ 35,09\nTarifa da viagem R$ 32,15\nTaxa de intermediação R$ 1,39\nSubtotal R$ 33,54\nTaxa de reserva R$ 1,55\nPagamentos\nCartão final 4821 R$ 35,09",
+   "amountText": "35.09",
+   "currencyCode": "BRL",
+   "merchant": "Uber"
+  },
+  {
+   "id": "grab-myr",
+   "text": "GrabCar receipt\nTotal RM 23.50\nRide fare RM 21.00\nPlatform fee RM 2.50\nPaid by Visa 4455",
+   "amountText": "23.50",
+   "currencyCode": "MYR",
+   "merchant": "Grab"
+  },
+  {
+   "id": "bolt-eur",
+   "text": "Bolt\nTrip receipt\nRide 11,40 €\nBooking fee 0,60 €\nTotal 12,00 €\nCard ending 8812",
+   "amountText": "12.00",
+   "currencyCode": "EUR",
+   "merchant": "Bolt"
+  },
+  {
+   "id": "didi-mxn",
+   "text": "DiDi\nResumen de viaje\nTarifa $ 96.50\nTotal a pagar $ 96.50 MXN\nTarjeta terminación 1177",
+   "amountText": "96.50",
+   "currencyCode": "MXN",
+   "merchant": "DiDi"
+  },
+  {
+   "id": "zomato-savings",
+   "text": "Zomato\nTotal savings ₹ 120\nItem total ₹ 800\nGrand Total ₹ 735\nPaid by Zomato Money",
+   "amountText": "735",
+   "currencyCode": "INR",
+   "merchant": "Zomato"
+  },
+  {
+   "id": "us-pos-tip",
+   "text": "OLIVE GARDEN\n1234 Main St\nSpringfield IL 62704\n(217) 555-0142\nServer: Dana  Table 12\nPasta 16.99\nWine 9.00\nSubtotal 25.99\nTax 2.08\nTotal 28.07\nTip ______\nTotal ______\nThank you",
+   "amountText": "28.07",
+   "currencyCode": "USD",
+   "merchant": "Olive Garden"
+  },
+  {
+   "id": "eu-de",
+   "text": "Café Schmidt\nHauptstraße 5\n10115 Berlin\nLatte Macchiato 4,20\nKuchen 3,90\nSumme EUR 8,10\nGesamt 8,10 EUR\ninkl. 19% MwSt 1,29\nRechnung Nr 5521\nVielen Dank",
+   "amountText": "8.10",
+   "currencyCode": "EUR",
+   "merchant": "Schmidt"
+  },
+  {
+   "id": "eu-fr-thousand",
+   "text": "Hôtel Lumière\nFacture 2210\nChambre 3 nuits\nTotal TTC 1.234,56 €\ndont TVA 10% 112,23 €\nMerci",
+   "amountText": "1234.56",
+   "currencyCode": "EUR",
+   "merchant": "Lumi"
+  },
+  {
+   "id": "es",
+   "text": "Restaurante La Plaza\nFactura simplificada\nPaella 18,50\nBebida 4,00\nSubtotal 22,50\nIVA 10% 2,05\nTotal a pagar 22,50 €\nGracias",
+   "amountText": "22.50",
+   "currencyCode": "EUR",
+   "merchant": "Plaza"
+  },
+  {
+   "id": "jp-yen",
+   "text": "ファミリーマート\n2026年10月12日 18:32\nおにぎり 150\nコーヒー 180\n小計 330\n合計 ¥330\n(内消費税 30)\nお預り ¥500\nお釣り ¥170",
+   "amountText": "330",
+   "currencyCode": "JPY",
+   "merchant": "ファミリーマート"
+  },
+  {
+   "id": "jp-zeikomi",
+   "text": "ラーメン一番\nラーメン 980\n餃子 450\n合計(税込) 1,430円\nクレジット 1,430\n領収書",
+   "amountText": "1430",
+   "currencyCode": "JPY",
+   "merchant": "ラーメン"
+  },
+  {
+   "id": "in-gst-restaurant",
+   "text": "Hotel Saravana Bhavan\nGSTIN 33AABCS1234F1Z5\nBill No 1042\nDosa 90.00\nCoffee 40.00\nSub Total 130.00\nCGST 2.5% 3.25\nSGST 2.5% 3.25\nRound off 0.50\nNet Amount 137.00\nThank you visit again",
+   "amountText": "137.00",
+   "currencyCode": "INR",
+   "merchant": "Saravana"
+  },
+  {
+   "id": "inr-no-symbol-total",
+   "text": "Chai Point\nBill No 551\nMasala Chai 2 x 60  120.00\nSamosa 40.00\nTotal 160.00\nPaid by cash",
+   "amountText": "160.00",
+   "currencyCode": "INR",
+   "merchant": null
+  },
+  {
+   "id": "kr-krw",
+   "text": "GS25\n2026-10-12 21:10\n삼각김밥 1,500\n음료 2,000\n합계 3,500원\n카드결제 3,500",
+   "amountText": "3500",
+   "currencyCode": "KRW",
+   "merchant": "GS25"
+  },
+  {
+   "id": "amount-due-us",
+   "text": "Verizon\nYour bill is ready\nAmount due $84.17\nDue Oct 25, 2026\nAutopay on\nAccount ending 4412",
+   "amountText": null,
+   "currencyCode": null,
+   "merchant": null
+  }
+ ]
+}

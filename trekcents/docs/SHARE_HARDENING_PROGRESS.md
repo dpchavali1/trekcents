@@ -14,7 +14,7 @@ Source: external review (2026-10-18). Order: reliability → accuracy → UX →
 - [x] Attach default off; offered pre-selected only when the bill can't be read.
 
 ## Open
-- [ ] Source-aware parsing (Uber/Ola/Swiggy/Zomato) + fixture library of real screenshots.
+- [~] Worldwide receipt formats: 52 SYNTHETIC samples (`tests/share/fixtures/receipt-formats.json`, modelled not real). Fixed: wider total labels (Bill total, To pay, Net payable, Total with tip, Grand total wins over partial totals), tax cues (CGST/SGST/Taxes), Swiss `1'234.50`. 37/52 pass. Known gaps (listed in the fixture): comma-decimal (`8,10 €`, `1.234,56`) - deliberately ambiguous in `cleanAmount`, needs a design call; suffix/local currency markers (`12,00 €`, ¥/円, 원, R$, RM, MXN); merchant filler words (`by`, `via`); `Amount due` reminders read as expenses; Swiggy/Zomato wording is from memory. Still want real screenshots.
 - [ ] Validate extracted total against payment lines; OCR line ordering.
 - [~] Review screen: uncertain amount/description now get an in-place warn border + hint (Field `hint`, ExpenseForm `uncertain`); no test yet. Group-suggestion confidence and pre-save duplicate check still open.
 - [ ] Optional crop/retry for the user.
