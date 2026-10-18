@@ -85,6 +85,7 @@ export function SignInGate({ children }: { children: ReactNode }) {
     >
       <BrandMark size={64} />
       <Heading level={1}>MoniSplit</Heading>
+      <Body muted small>{tr("Shared expenses, without the work.")}</Body>
       {body}
     </ScrollView>
   );
