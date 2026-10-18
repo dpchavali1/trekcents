@@ -63,7 +63,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [supportCopy, setSupportCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [lockMessage, setLockMessage] = useState<string | null>(null);
-  const [confirmWipe, setConfirmWipe] = useState<'data' | 'reset' | null>(null);
+  const [confirmWipe, setConfirmWipe] = useState<'data' | 'reset' | 'signout' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [webCode, setWebCode] = useState<string | null>(null);
   const [webCodeError, setWebCodeError] = useState<string | null>(null);
@@ -234,11 +234,11 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   }
 
   // 'data' keeps the cloud identity, so groups can sync back down. 'reset' also deletes the identity.
-  async function wipe(mode: 'data' | 'reset') {
+  async function wipe(mode: 'data' | 'reset' | 'signout') {
     setBusy(true); setError(null);
     try {
       await app.withSyncPaused(async () => {
-        if (mode === 'reset') {
+        if (mode !== 'data') {
           await resetSwitch();
           app.dropUid();
           return;
@@ -330,6 +330,9 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
 
         {app.cloudConfigured && app.uid && methods && !methods.email ? (
           <Button title={tr("Add email sign-in")} tone="secondary" onPress={() => setEmailMode((m) => (m === 'enroll' ? null : 'enroll'))} testID="email-enroll-open" />
+        ) : null}
+        {app.cloudConfigured && app.uid ? (
+          <Button title={tr("Sign out")} tone="secondary" onPress={() => setConfirmWipe('signout')} testID="sign-out" />
         ) : null}
         {app.cloudConfigured ? (
           <Button title={tr("Sign in with email")} tone="secondary" onPress={() => setEmailMode((m) => (m === 'signin' ? null : 'signin'))} testID="email-signin-open" />
@@ -482,15 +485,21 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       <ConfirmSheet
         visible={confirmWipe !== null}
         testID="confirm-wipe"
-        title={confirmWipe === 'reset' ? tr("Reset MoniSplit on this phone?") : tr("Remove trip data from this phone?")}
-        message={confirmWipe === 'reset'
+        title={confirmWipe === 'signout' ? tr("Sign out of MoniSplit?") : confirmWipe === 'reset' ? tr("Reset MoniSplit on this phone?") : tr("Remove trip data from this phone?")}
+        message={confirmWipe === 'signout'
+          ? (methods && !methods.email && !methods.providers.length
+            ? tr("This account has no email sign-in, so its trips can't come back after you sign out. Add email sign-in first, then sign out.")
+            : pending.value
+            ? tr("This signs this phone out and removes its trips, including {0} not yet uploaded. Sign in again with email to get your cloud trips back.", [plural(pending.value, 'change')])
+            : tr("This signs this phone out and removes its trips from this phone. Sign in again with email to get your cloud trips back."))
+          : confirmWipe === 'reset'
           ? (pending.value
             ? tr("This deletes every trip and {0} not yet uploaded, and signs this phone out. Your cloud trips come back only if you sign in again with email. It can't be undone.", [plural(pending.value, 'change')])
             : tr("This deletes every trip stored on this phone and signs it out. Your cloud trips come back only if you sign in again with email. It can't be undone."))
           : (pending.value
             ? tr("This removes every trip and {0} not yet uploaded from this phone. Cloud trips can download again. It can't be undone.", [plural(pending.value, 'change')])
             : tr("This removes every trip stored on this phone. Cloud trips are not deleted and can download again."))}
-        confirmLabel={confirmWipe === 'reset' ? tr("Reset MoniSplit") : tr("Remove trip data")}
+        confirmLabel={confirmWipe === 'signout' ? tr("Sign out") : confirmWipe === 'reset' ? tr("Reset MoniSplit") : tr("Remove trip data")}
         cancelLabel={tr("Keep my data")}
         busy={busy}
         onConfirm={() => confirmWipe && void wipe(confirmWipe)}
