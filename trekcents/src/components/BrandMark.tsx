@@ -1,6 +1,7 @@
-// The MoniSplit mark: two figures shaking hands on a blue tile. Drawn on the
+// The MoniSplit mark: two people forming an abstract M on a blue tile. Drawn on the
 // same 1024 grid as the app icon so it matches the store listing exactly.
 import React from 'react';
+import { MONISPLIT_BRAND } from '../brand';
 import Svg, { Circle, Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 export function BrandMark({ size = 32 }: { size?: number }) {
@@ -18,13 +19,13 @@ export function BrandMark({ size = 32 }: { size?: number }) {
     <Svg width={size} height={size} viewBox="0 0 1024 1024" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Defs>
         <LinearGradient id="brandTile" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#2648E2" />
-          <Stop offset="1" stopColor="#0E24B0" />
+          <Stop offset="0" stopColor={MONISPLIT_BRAND.blueTop} />
+          <Stop offset="1" stopColor={MONISPLIT_BRAND.blueDeep} />
         </LinearGradient>
       </Defs>
       <Rect width={1024} height={1024} rx={230} fill="url(#brandTile)" />
-      {figure(false, '#F7F8FC')}
-      {figure(true, '#60CDD6')}
+      {figure(false, MONISPLIT_BRAND.white)}
+      {figure(true, MONISPLIT_BRAND.cyan)}
     </Svg>
   );
 }

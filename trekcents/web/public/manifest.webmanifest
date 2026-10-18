@@ -1,13 +1,21 @@
 {
   "name": "MoniSplit",
   "short_name": "MoniSplit",
-  "description": "Split shared expenses clearly.",
+  "description": "Stop entering shared expenses by hand. Share a payment or screenshot, review it, and settle clearly.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F4F7FE",
   "theme_color": "#1330D4",
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
   ]
 }

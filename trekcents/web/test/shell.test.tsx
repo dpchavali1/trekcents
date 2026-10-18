@@ -19,7 +19,7 @@ beforeEach(() => {
 
 describe('routes', () => {
   it.each([
-    ['/', 'Spend together. Settle clearly.'], ['/sign-in', 'Sign in'], ['/join/abc123', 'Join a group'], ['/nope/x', 'Page not found'],
+    ['/', 'Stop entering expenses. Just share them.'], ['/sign-in', 'Sign in'], ['/join/abc123', 'Join a group'], ['/nope/x', 'Page not found'],
   ])('renders %s', async (path, heading) => {
     app(path);
     expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
@@ -34,10 +34,10 @@ describe('routes', () => {
 describe('i18n', () => {
   it('switches language, sets <html lang>, and persists', async () => {
     app('/');
-    await screen.findByRole('heading', { name: 'Spend together. Settle clearly.' });
+    await screen.findByRole('heading', { name: 'Stop entering expenses. Just share them.' });
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Language' }), 'hi');
     expect(document.documentElement.lang).toBe('hi');
-    expect(screen.getByRole('heading', { name: 'साथ खर्च करें। हिसाब साफ़ रखें।' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'खर्च टाइप करना बंद करें। बस साझा करें।' })).toBeInTheDocument();
     expect(localStorage.getItem('trekcents.lang')).toBe('hi');
   });
   it('has hi and te for every web string, with no visible gaps', () => {

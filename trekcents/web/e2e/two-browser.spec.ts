@@ -121,7 +121,7 @@ test('sign out, then Back does not restore the private page', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Your groups' })).toBeVisible();
   await page.getByLabel('Account menu').click();
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.getByRole('heading', { name: 'Spend together. Settle clearly.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Stop entering expenses. Just share them.' })).toBeVisible();
   await page.goBack().catch(() => undefined);
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
 });

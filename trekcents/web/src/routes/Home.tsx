@@ -12,6 +12,7 @@ import { Highlights } from './Highlights';
 import { WhatsNew } from '../components/WhatsNew';
 import { call } from '../auth/api';
 import { Icon } from '../components/Icon';
+import { CaptureHeroDemo } from '../components/CaptureHeroDemo';
 
 const POLL_MS = 30_000;
 const CURRENCIES = [...PINNED_CURRENCIES, ...allCurrencyCodes().filter((c) => !(PINNED_CURRENCIES as readonly string[]).includes(c))];
@@ -131,22 +132,27 @@ function HomeView() {
   if (state.status === 'out') {
     return (
       <>
-      <div className="welcome-layout">
+      <div className="welcome-layout brand-hero-layout">
         <section className="welcome-hero stack">
-          <span className="eyebrow">{t('Shared expenses, made simple')}</span>
-          <h1>{t('Spend together. Settle clearly.')}</h1>
-          <p>{t('Keep every shared expense in one calm place, from the first payment to the final settle up.')}</p>
-          <Link className="btn" to="/sign-in">{t('Sign in to get started')} <Icon name="arrow-right" size={16} /></Link>
+          <span className="eyebrow">{t('Shared expenses, without the work.')}</span>
+          <h1>{t('Stop entering expenses. Just share them.')}</h1>
+          <p>{t('Share a payment or screenshot to the MoniSplit app. MoniSplit prepares the expense, and you decide what gets added.')}</p>
+          <div className="hero-actions">
+            <Link className="btn" to="/sign-in">{t('Sign in to get started')} <Icon name="arrow-right" size={16} /></Link>
+            <span>{t('Spend together. Settle clearly.')}</span>
+          </div>
         </section>
-        <section className="welcome-steps card stack" aria-label={t('How it works')}>
-          <span className="eyebrow">{t('How it works')}</span>
-          <ol className="steps-list">
-            <li><span>01</span><div><strong>{t('Create a group')}</strong><p>{t('Bring your trip or shared home together.')}</p></div></li>
-            <li><span>02</span><div><strong>{t('Add expense')}</strong><p>{t('Record who paid and who shares the cost.')}</p></div></li>
-            <li><span>03</span><div><strong>{t('Settle up')}</strong><p>{t('See a clear plan for paying each other back.')}</p></div></li>
-          </ol>
-        </section>
+        <CaptureHeroDemo />
       </div>
+      <section className="brand-how stack" aria-labelledby="brand-how-title">
+        <span className="eyebrow">{t('How MoniSplit feels different')}</span>
+        <h2 id="brand-how-title">{t('Capture first. Review once. Settle clearly.')}</h2>
+        <ol className="brand-how-list">
+          <li><span>01</span><div><strong>{t('Share it')}</strong><p>{t('Send a payment confirmation or screenshot to MoniSplit from your phone.')}</p></div></li>
+          <li><span>02</span><div><strong>{t('Check it')}</strong><p>{t('Review the amount, group and split before anything is added.')}</p></div></li>
+          <li><span>03</span><div><strong>{t('Split it')}</strong><p>{t('Everyone can see what they owe and settle with a clear record.')}</p></div></li>
+        </ol>
+      </section>
       <Highlights />
       </>
     );
