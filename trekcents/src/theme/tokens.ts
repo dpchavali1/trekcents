@@ -1,3 +1,5 @@
+import { MONISPLIT_BRAND } from '../brand';
+
 // Brand tokens (from the app icon): cool paper surface, royal-blue accent,
 // cyan secondary. Cyan is for info, status and decoration; selection is blue.
 // Text pairs meet 4.5:1 in both themes (tests/ui/theme.test.ts checks every pair listed in CONTRAST_PAIRS).
@@ -29,14 +31,14 @@ export interface Palette {
 
 export const light: Palette = {
   dark: false,
-  bg: '#F4F7FE',
+  bg: MONISPLIT_BRAND.paper,
   surface: '#FFFFFF',
   surface2: '#E6ECFA',
-  ink: '#0E1436',
+  ink: MONISPLIT_BRAND.ink,
   ink2: '#38406E',
   ink3: '#4F5A8A',
   line: '#D3DBF0',
-  accent: '#1330D4',
+  accent: MONISPLIT_BRAND.blue,
   accentInk: '#FFFFFF',
   accentSoft: '#E0E7FF',
   cyan: '#0B7480',
@@ -49,8 +51,8 @@ export const light: Palette = {
   bad: '#A3261D',
   badBg: '#FBE6E3',
   badInk: '#FFFFFF',
-  focus: '#1330D4',
-  chart: ['#1330D4', '#0B7480', '#1E6B2E', '#5B3FC4', '#2D6A9F', '#8A6D00', '#5A6492'],
+  focus: MONISPLIT_BRAND.blue,
+  chart: [MONISPLIT_BRAND.blue, '#0B7480', '#1E6B2E', '#5B3FC4', '#2D6A9F', '#8A6D00', '#5A6492'],
 };
 
 export const dark: Palette = {
