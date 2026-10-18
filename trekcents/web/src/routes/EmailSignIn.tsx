@@ -1,11 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { call, getAuthMethods, googleEnrollUrl, type ApiError, type SignInMethods } from '../auth/api';
+import { useState, type FormEvent } from 'react';
+import { call, type ApiError, type SignInMethods } from '../auth/api';
 import { useSession } from '../auth/session';
 import { t } from '../i18n';
 
 /*
- * Identity isolation 2.5: shows how this account signs in and lets a Google account add email sign-in, so the same
- * address then signs in to it on a phone (which has no Google sign-in) and here. Enrolling never merges accounts: an
+ * Identity isolation 2.5: shows how this account signs in and lets an account add email sign-in, so the same
+ * address then signs in to it on a phone and here. Enrolling never merges accounts: an
  * address that already signs in to another account is refused (EMAIL_IN_USE) and nothing changes.
  */
 /** Shown when creating or joining a group is refused because this account has no sign-in method (2.6). */
@@ -20,12 +20,8 @@ export function EmailSignIn({ methods }: { methods: SignInMethods }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
-  // Adding Google leaves the page and returns to /?google=in-use|error (nothing is shown on success: the method list updates).
-  const [googleOn, setGoogleOn] = useState(false);
-  const [googleResult] = useState(() => { try { return new URLSearchParams(window.location.search).get('google'); } catch { return null; } });
-  useEffect(() => { getAuthMethods().then((m) => setGoogleOn(m.google), () => undefined); }, []);
 
-  const names = methods.providers.map((p) => (p === 'email' ? t('Email ({0})', [methods.email ?? '']) : p === 'google' ? t('Google') : p));
+  const names = methods.providers.map((p) => (p === 'email' ? t('Email ({0})', [methods.email ?? '']) : p));
   const run = async (fn: () => Promise<void>, network: string) => {
     setBusy(true); setError(null);
     try { await fn(); } catch (e) {
@@ -53,12 +49,6 @@ export function EmailSignIn({ methods }: { methods: SignInMethods }) {
     <div className="stack full">
       {names.length > 0 && <span>{t('Signs in with: {0}', [names.join(', ')])}</span>}
       {added && <p role="status">{t('{0} now signs in to this account on any phone and on the web.', [added])}</p>}
-      {!methods.email && methods.providers.length === 1 && !open && (
-        <p>{t('This account signs in only with Google. Add email sign-in to use the same account in the phone app, and to get in without Google.')}</p>
-      )}
-      {googleResult === 'in-use' && <p role="alert" className="error">{t('That Google sign-in already belongs to an account with groups or other data, so it was not added. Nothing was changed.')}</p>}
-      {googleResult === 'error' && <p role="alert" className="error">{t("Couldn't add Google sign-in. Try again.")}</p>}
-      {googleOn && !methods.providers.includes('google') && <a className="link" href={googleEnrollUrl('/account')}>{t('Also sign in with Google')}</a>}
       {!methods.email && !open && <button type="button" className="link" onClick={() => setOpen(true)}>{t('Also sign in with email')}</button>}
       {open && (
         <div className="card stack" role="group" aria-label={t('Also sign in with email')}>

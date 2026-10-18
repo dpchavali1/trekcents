@@ -31,7 +31,7 @@ export const HELP: HelpGroup[] = [
         { en: 'On Home, choose Create a group, give it a name and a currency, and add the people who share the costs. You become the group owner.', hi: 'होम पर “समूह बनाएँ” चुनें, नाम और मुद्रा दें, और खर्च बाँटने वाले लोगों को जोड़ें। आप समूह के मालिक बन जाते हैं।', te: 'హోమ్‌లో “గ్రూప్ సృష్టించండి” ఎంచుకుని, పేరు మరియు కరెన్సీ ఇచ్చి, ఖర్చులు పంచుకునే వారిని జోడించండి. మీరు గ్రూప్ యజమాని అవుతారు.' }),
       e('signin', 'web',
         { en: 'How do I sign in on the web?', hi: 'वेब पर साइन इन कैसे करूँ?', te: 'వెబ్‌లో సైన్ ఇన్ ఎలా చేయాలి?' },
-        { en: 'Choose Continue with Google, or enter your email and we send a 6-digit code to type in. There is no password.', hi: '“Google से जारी रखें” चुनें, या अपना ईमेल दें; हम 6 अंकों का कोड भेजेंगे। कोई पासवर्ड नहीं है।', te: '“Google తో కొనసాగండి” ఎంచుకోండి, లేదా ఇమెయిల్ ఇస్తే 6 అంకెల కోడ్ పంపుతాము. పాస్‌వర్డ్ అవసరం లేదు.' }),
+        { en: 'Enter your email and we send a 6-digit code to type in. There is no password.', hi: 'अपना ईमेल दें; हम 6 अंकों का कोड भेजेंगे। कोई पासवर्ड नहीं है।', te: 'ఇమెయిల్ ఇస్తే 6 అంకెల కోడ్ పంపుతాము. పాస్‌వర్డ్ అవసరం లేదు.' }),
     ],
   },
   {

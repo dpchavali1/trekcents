@@ -746,9 +746,8 @@ describe('12. legacy 8-digit codes have an endpoint-wide guess budget', () => {
 });
 
 describe('13. mock sign-in works only in an allowlisted test deployment', () => {
-  const start = (e: object, host: string) => worker.fetch(new Request(`https://${host}/api/v1/auth/google/start?mockEmail=victim@example.test`), { ...env, ...e } as any, createExecutionContext());
-  const emailStart = (e: object, ip: string) => worker.fetch(new Request('https://monisplit.com/api/v1/auth/email/start', {
-    method: 'POST', headers: { Origin: 'https://monisplit.com', 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify({ email: `x${next()}@example.test` }),
+  const emailStart = (e: object, ip: string, host = 'monisplit.com') => worker.fetch(new Request(`https://${host}/api/v1/auth/email/start`, {
+    method: 'POST', headers: { Origin: `https://${host}`, 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify({ email: `x${next()}@example.test` }),
   }), { ...env, APP_ORIGIN: 'https://monisplit.com', ...e } as any, createExecutionContext());
   const hosts = ['monisplit.com', 'www.monisplit.com', 'trekcents-api.trekcents-contact.workers.dev', 'localhost', 'staging.monisplit.com'];
 
@@ -757,30 +756,24 @@ describe('13. mock sign-in works only in an allowlisted test deployment', () => 
     ['staging', { ENVIRONMENT: 'staging' }],
     ['an unset environment', { ENVIRONMENT: undefined }],
     ['an unknown environment', { ENVIRONMENT: 'prod-eu' }],
-    ['a test environment holding live Google keys', { ENVIRONMENT: 'test', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'x' }],
     ['a test environment holding a live email key', { ENVIRONMENT: 'test', RESEND_API_KEY: 're_live' }],
   ] as const) {
     it(`${label} with WEB_AUTH_MODE=mock issues no test session under any host`, async () => {
       const mockOn = { WEB_AUTH_MODE: 'mock', ...e };
-      for (const host of hosts) {
-        const r = await start(mockOn, host);
-        const loc = r.headers.get('Location');
-        expect(loc ?? '').not.toContain('code=mock');
-        if (loc) expect(new URL(loc).origin).toBe('https://accounts.google.com');
-        else expect(r.status).toBe(412);
-      }
       const before = outbox.length;
       const realFetch = globalThis.fetch; // a live email key would call Resend
       globalThis.fetch = (async () => new Response('{}', { status: 200 })) as any;
-      try { await emailStart(mockOn, `100.64.${next() & 255}.${n & 255}`); } finally { globalThis.fetch = realFetch; }
+      try { for (const host of hosts) await emailStart(mockOn, `100.64.${next() & 255}.${n & 255}`, host); } finally { globalThis.fetch = realFetch; }
       expect(outbox.length).toBe(before);
       expect(mockAuthEnabled({ ...env, ...mockOn } as any)).toBe(false);
     });
   }
 
   it('an allowlisted test deployment with no live keys still gets mock sign-in', async () => {
-    const r = await start({ WEB_AUTH_MODE: 'mock', ENVIRONMENT: 'test' }, 'localhost');
-    expect(r.headers.get('Location')).toContain('code=mock');
+    const before = outbox.length;
+    const r = await emailStart({ WEB_AUTH_MODE: 'mock', ENVIRONMENT: 'test' }, `100.65.${next() & 255}.${n & 255}`, 'localhost');
+    expect(r.status).toBe(200);
+    expect(outbox.length).toBe(before + 1);
   });
 
   it('the suite itself does not run as production, and /v1/config names the deployment for tooling', async () => {

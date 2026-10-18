@@ -2,7 +2,7 @@ import { commandError } from '../errors';
 import type { Env } from '../env';
 
 /** The uid for a provider identity, minting one on first sign-in. Never merges by email or name. */
-export async function upsertIdentity(env: Env, provider: 'google' | 'email', subject: string, email: string | null, verified: boolean, now: number): Promise<string> {
+export async function upsertIdentity(env: Env, provider: 'email', subject: string, email: string | null, verified: boolean, now: number): Promise<string> {
   const row = await env.DB.prepare('SELECT uid, disabled_at FROM web_identities WHERE provider = ? AND provider_subject = ?')
     .bind(provider, subject).first<{ uid: string; disabled_at: number | null }>();
   if (row) {

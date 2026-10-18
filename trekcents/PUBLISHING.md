@@ -11,7 +11,6 @@ MoniSplit is a React Native app (Android and iOS) with a web app, for sharing th
 | Node.js 24 or newer | free | the app, the web app and the Worker |
 | Cloudflare account with the `monisplit.com` zone | free plan to start; R2 may need a payment method on file. Check the Workers, D1 and R2 limits before launch. | the API, web app, database (D1) and receipt storage (R2) |
 | Resend account | free tier | web sign-in email codes |
-| Google Cloud OAuth client | free | "Continue with Google" on the web |
 | Firebase project (`google-services.json`) | free | Android push notifications (Firebase Cloud Messaging) only |
 | Android SDK + JDK 17 or newer | free | building Android release files locally |
 | A Mac with Xcode | free | building and uploading the iOS app |
@@ -32,7 +31,7 @@ One Cloudflare Worker serves both the API and the web app. Its configuration is 
 | Receipt photos (R2) | `trekcents-receipts` | `trekcents-receipts-staging` |
 | Daily cleanup | cron `17 3 * * *` (UTC) | same |
 
-**Secrets** (set once per environment with `npx wrangler secret put <NAME>`, adding `--env staging` for staging): `JWT_SECRET`, `SESSION_SECRET`, `RECEIPT_SECRET`, `RESEND_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FCM_SERVICE_ACCOUNT` (the Firebase service-account JSON). `JWT_SECRET_PREVIOUS` is only needed while rotating `JWT_SECRET`.
+**Secrets** (set once per environment with `npx wrangler secret put <NAME>`, adding `--env staging` for staging): `JWT_SECRET`, `SESSION_SECRET`, `RECEIPT_SECRET`, `RESEND_API_KEY`, `FCM_SERVICE_ACCOUNT` (the Firebase service-account JSON). `JWT_SECRET_PREVIOUS` is only needed while rotating `JWT_SECRET`.
 
 **Deploy** (from `trekcents/`, after `npx wrangler login` once):
 

@@ -5,6 +5,15 @@ import { expect, test, type Page } from '@playwright/test';
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const stamp = Date.now().toString(36);
 
+async function signInAs(page: Page, email: string) {
+  // Mock auth mode (worker/src/webauth/email.ts) fixes the emailed code.
+  await page.goto('/sign-in');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await page.getByLabel('6-digit code').fill('424242');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+}
+
 async function serious(page: Page) {
   await page.addScriptTag({ path: axePath });
   return page.evaluate(async () => {
@@ -37,7 +46,7 @@ for (const mode of ['light', 'dark'] as const) {
     expect(await sideOverflow(page)).toEqual([]);
     expect(await serious(page)).toEqual([]);
 
-    await page.goto(`/api/v1/auth/google/start?mockEmail=l-${mode}-${stamp}@e2e.test&returnTo=/`);
+    await signInAs(page, `l-${mode}-${stamp}@e2e.test`);
     await expect(page.getByRole('heading', { name: 'Your groups' })).toBeVisible();
     await page.getByLabel('Group name').fill('Layout trip with a rather long group name to force wrapping');
     await page.getByLabel('Your name in this group').fill('Asha');
@@ -86,7 +95,7 @@ for (const mode of ['light', 'dark'] as const) {
 test('320px with the largest text step: an expense row still shows its title, date, photo button, amount and Edit', async ({ browser, browserName }) => {
   const ctx = await browser.newContext({ viewport: { width: 320, height: 640 }, bypassCSP: true });
   const page = await ctx.newPage();
-  await page.goto(`/api/v1/auth/google/start?mockEmail=row-${stamp}@e2e.test&returnTo=/`);
+  await signInAs(page, `row-${stamp}@e2e.test`);
   await page.getByLabel('Group name').fill('Row layout');
   await page.getByLabel('Your name in this group').fill('Alexandra');
   await page.getByRole('button', { name: 'Create group' }).click();

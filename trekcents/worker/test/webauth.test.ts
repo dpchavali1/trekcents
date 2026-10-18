@@ -1,10 +1,10 @@
-// W3: web sign-in against local mocks only (console email sender, mocked Google). No real accounts or network.
+// W3: web sign-in against local mocks only (console email sender). No real accounts or network.
 import { createExecutionContext, env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import worker from '../src/index';
 import { b64url, sha256Hex } from '../src/crypto';
 import { outbox } from '../src/webauth/email';
-import { safeReturnTo, verifyGoogleIdToken, type Jwk } from '../src/webauth/google';
+import { verifyGoogleIdToken, type Jwk } from '../src/webauth/googleOidc';
 
 const ORIGIN = 'https://app.test';
 let n = Math.floor(Math.random() * 1e7);
@@ -202,87 +202,7 @@ describe('logout', () => {
   });
 });
 
-describe('Google sign-in (mocked)', () => {
-  const start = (q = '', ip = '8.8.8.8') => api('GET', `/api/v1/auth/google/start${q}`, undefined, { ip });
-  const callbackWith = async (cookie: string | undefined, query: string) => api('GET', `/api/v1/auth/google/callback?${query}`, undefined, { cookie });
-
-  it('completes the flow, redirects to the allowlisted returnTo and sets the session cookie', async () => {
-    const r = await start('?mockEmail=Gina@Example.Test&returnTo=/groups/abc');
-    expect(r.status).toBe(302);
-    const flow = pair(cookieOf(r, '__Host-trekcents_flow')!);
-    expect(cookieOf(r, '__Host-trekcents_flow')).toMatch(/Max-Age=600/);
-    const cb = await callbackWith(flow, new URL(r.headers.get('Location')!).searchParams.toString());
-    expect(cb.status).toBe(302);
-    expect(cb.headers.get('Location')).toBe('/groups/abc');
-    const session = pair(cookieOf(cb, '__Host-trekcents_session')!);
-    const me = ((await (await api('GET', '/api/v1/auth/session', undefined, { cookie: session })).json()) as any).data;
-    expect(me.email).toBe('gina@example.test');
-  });
-
-  it('rejects tampered state, a missing flow cookie, a replay, and an expired flow, without leaking why', async () => {
-    const begin = async () => { const r = await start(); return { flow: pair(cookieOf(r, '__Host-trekcents_flow')!), q: new URL(r.headers.get('Location')!).searchParams }; };
-    const fail = (r: Response) => { expect(r.status).toBe(302); expect(r.headers.get('Location')).toBe('/sign-in?error=1'); expect(cookieOf(r, '__Host-trekcents_session')).toBeUndefined(); };
-    let f = await begin();
-    fail(await callbackWith(f.flow, 'code=mock&state=tampered'));
-    f = await begin();
-    fail(await callbackWith(undefined, f.q.toString()));
-    f = await begin();
-    expect((await callbackWith(f.flow, f.q.toString())).headers.get('Location')).toBe('/');
-    fail(await callbackWith(f.flow, f.q.toString())); // replay: the flow was consumed
-    f = await begin();
-    fail(await callbackWith(f.flow, 'code=other&state=' + f.q.get('state'))); // wrong code in mock mode
-    f = await begin();
-    await env.DB.prepare('UPDATE auth_flows SET expires_at = ?').bind(Date.now() - 1).run();
-    fail(await callbackWith(f.flow, f.q.toString()));
-  });
-
-  it('a failed callback also burns the flow', async () => {
-    const r = await start(); const flow = pair(cookieOf(r, '__Host-trekcents_flow')!); const q = new URL(r.headers.get('Location')!).searchParams;
-    await callbackWith(flow, 'code=mock&state=bad');
-    expect((await callbackWith(flow, q.toString())).headers.get('Location')).toBe('/sign-in?error=1');
-  });
-
-  it('does not allow open redirects', () => {
-    for (const bad of ['//evil.test', 'https://evil.test', '/\\evil.test', 'javascript:alert(1)', '/api/v1/me', '/v1/me', '', '/a\nb']) expect(safeReturnTo(bad), bad).toBe('/');
-    expect(safeReturnTo('/join/abc')).toBe('/join/abc');
-    expect(safeReturnTo(undefined)).toBe('/');
-  });
-
-  it('the same Google subject keeps the same uid, and Google never merges with an email identity', async () => {
-    const sign = async (email: string) => {
-      const r = await start(`?mockEmail=${email}`); const q = new URL(r.headers.get('Location')!).searchParams;
-      const cb = await callbackWith(pair(cookieOf(r, '__Host-trekcents_flow')!), q.toString());
-      return ((await (await api('GET', '/api/v1/auth/session', undefined, { cookie: pair(cookieOf(cb, '__Host-trekcents_session')!) })).json()) as any).data.uid as string;
-    };
-    const g1 = await sign('same@example.test'), g2 = await sign('same@example.test');
-    expect(g2).toBe(g1);
-    const via = fresh();
-    await api('POST', '/api/v1/auth/email/start', { email: 'same@example.test' }, { ip: via.ip });
-    const e = ((await (await api('POST', '/api/v1/auth/email/verify', { email: 'same@example.test', code: outbox.at(-1)!.code }, { ip: via.ip })).json()) as any).data.uid;
-    expect(e).not.toBe(g1);
-  });
-
-  it('live mode: not configured without client credentials, and builds an S256 PKCE redirect when configured', async () => {
-    const call = (extra: Record<string, unknown>) => worker.fetch(new Request(`${ORIGIN}/api/v1/auth/google/start`), { ...env, WEB_AUTH_MODE: 'live', ...extra } as any, createExecutionContext());
-    expect((await call({})).status).toBe(412);
-    const r = await call({ GOOGLE_CLIENT_ID: 'cid.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'x' });
-    const loc = new URL(r.headers.get('Location')!);
-    expect(loc.origin + loc.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
-    expect(loc.searchParams.get('code_challenge_method')).toBe('S256');
-    expect(loc.searchParams.get('redirect_uri')).toBe(`${ORIGIN}/api/v1/auth/google/callback`);
-    for (const k of ['state', 'nonce', 'code_challenge']) expect(loc.searchParams.get(k)!.length).toBeGreaterThan(20);
-    expect(cookieOf(r, '__Host-trekcents_flow')).toBeTruthy();
-  });
-
-  it('live mode never honours the mock code', async () => {
-    const live = { ...env, WEB_AUTH_MODE: 'live', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'x' } as any;
-    const r = await worker.fetch(new Request(`${ORIGIN}/api/v1/auth/google/start?mockEmail=a@b.co`), live, createExecutionContext());
-    const q = new URL(r.headers.get('Location')!).searchParams;
-    const cb = await worker.fetch(new Request(`${ORIGIN}/api/v1/auth/google/callback?code=mock&state=${q.get('state')}`, { headers: { Cookie: pair(cookieOf(r, '__Host-trekcents_flow')!) } }), live, createExecutionContext());
-    expect(cb.headers.get('Location')).toBe('/sign-in?error=1');
-    expect(cookieOf(cb, '__Host-trekcents_session')).toBeUndefined();
-  });
-
+describe('Email sign-in availability', () => {
   it('live mode reports unavailable when no email sender is configured', async () => {
     const before = outbox.length;
     const { ip, email } = fresh();
@@ -293,7 +213,8 @@ describe('Google sign-in (mocked)', () => {
   });
 });
 
-describe('Google ID token verification', () => {
+// googleOidc is still used by the admin console's sign-in.
+describe('Google ID token verification (admin)', () => {
   async function setup() {
     const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
     const jwk = (await crypto.subtle.exportKey('jwk', pair.publicKey)) as JsonWebKey;
@@ -346,16 +267,16 @@ describe('API hygiene', () => {
 });
 
 describe('GET /v1/auth/methods', () => {
-  it('is unauthenticated and reports availability (mock mode: both on)', async () => {
+  it('is unauthenticated and reports availability (mock mode: email on)', async () => {
     const res = await api('GET', '/api/v1/auth/methods');
     expect(res.status).toBe(200);
-    expect(((await res.json()) as any).data).toEqual({ email: true, google: true });
+    expect(((await res.json()) as any).data).toEqual({ email: true });
   });
-  it('live mode: email off until a sender exists; google follows its config', async () => {
+  it('live mode: email off until a sender exists', async () => {
     const { authMethods } = await import('../src/webauth/routes');
     const live = { ...env, WEB_AUTH_MODE: 'live' } as typeof env;
-    expect(authMethods({ ...live, GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined })).toEqual({ email: false, google: false });
-    expect(authMethods({ ...live, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's' })).toEqual({ email: false, google: true });
+    expect(authMethods(live)).toEqual({ email: false });
+    expect(authMethods({ ...live, RESEND_API_KEY: 're_x' })).toEqual({ email: true });
   });
 });
 

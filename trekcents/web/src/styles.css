@@ -116,9 +116,6 @@ details[open] > summary { margin-bottom: 12px; }
 .auth-card { width: 100%; max-width: 440px; justify-self: end; padding: 36px; }
 .auth-card h2 { font-size: 2rem; }
 .auth-card form { margin-top: 9px; }
-.sign-option { width: 100%; gap: var(--space-md); padding: var(--space-lg); border: 1px solid var(--line); border-radius: var(--radius-md); }
-.sign-option h3 { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); font-size: 1.05rem; }
-.sign-option form { margin-top: 0; }
 
 /* Group navigation and guided creation */
 .home-layout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(285px, .9fr); grid-template-areas: "top aside" "head aside" "list aside" "foot aside"; grid-template-rows: auto auto auto 1fr; align-items: start; column-gap: 28px; row-gap: var(--space-xl); }

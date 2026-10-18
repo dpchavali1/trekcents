@@ -14,19 +14,19 @@ beforeEach(() => { setLanguage('en'); localStorage.clear(); });
 afterEach(cleanup);
 
 describe('sign-in method availability', () => {
-  it('hides the email form when email is unavailable', async () => {
-    stub(() => json({ email: false, google: true }));
+  it('explains when email is unavailable instead of showing the form', async () => {
+    stub(() => json({ email: false }));
     app();
-    await screen.findByRole('link', { name: /Continue with Google/ });
-    await vi.waitFor(() => expect(screen.queryByLabelText('Email')).not.toBeInTheDocument());
+    expect(await screen.findByText("Email sign-in isn't available right now. Try again later.")).toBeInTheDocument();
+    expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
   });
   it('shows the email form when available', async () => {
-    stub(() => json({ email: true, google: true }));
+    stub(() => json({ email: true }));
     app();
     expect(await screen.findByLabelText('Email')).toBeInTheDocument();
   });
   it('links to the published privacy policy', async () => {
-    stub(() => json({ email: true, google: true }));
+    stub(() => json({ email: true }));
     app();
     expect(await screen.findByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy');
   });

@@ -56,7 +56,10 @@ export function normalizeEmail(raw: unknown): string {
   return e;
 }
 
-export function sixDigits(): string {
+/** In allowlisted mock mode the code is fixed so browser e2e tests can sign in without reading the in-memory outbox. */
+export const MOCK_CODE = '424242';
+export function sixDigits(env?: Env): string {
+  if (env && mockAuthEnabled(env)) return MOCK_CODE;
   const buf = new Uint32Array(1);
   do crypto.getRandomValues(buf); while (buf[0] >= 4_294_000_000); // 4,294,000,000 = 1,000,000 × 4,294: no modulo bias
   return String(buf[0] % 1_000_000).padStart(6, '0');
@@ -71,7 +74,7 @@ export async function startEmail(env: Env, body: unknown, ip: string, now: numbe
   const emailHash = await sha256Hex(email);
   await rateLimit(env.DB, `email-start-ip:${ip}`, 20, HOUR, now);
   await rateLimit(env.DB, `email-start:${emailHash}`, 5, HOUR, now);
-  const code = sixDigits();
+  const code = sixDigits(env);
   await env.DB.prepare(
     `INSERT INTO email_codes (email_hash, code_hash, attempts, expires_at, used_at) VALUES (?1, ?2, 0, ?3, NULL)
      ON CONFLICT (email_hash) DO UPDATE SET code_hash = ?2, attempts = 0, expires_at = ?3, used_at = NULL`,

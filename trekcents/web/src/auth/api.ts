@@ -1,7 +1,7 @@
 export interface ApiError { status: number; code: string; server?: { revision: number; doc: unknown }; date?: string; requestId?: string; balanceMinor?: number; currencyCode?: string; groups?: { groupId: string; name: string }[] }
 export interface SignInMethods { email: string | null; providers: string[] }
 // methods is absent from a Worker older than identity 2.5.
-export interface SessionInfo { uid: string; email: string | null; methods?: SignInMethods; /** A Google account whose address also signs in to a separate email-code account. */ emailAccountElsewhere?: boolean; csrfToken: string }
+export interface SessionInfo { uid: string; email: string | null; methods?: SignInMethods; csrfToken: string }
 
 // A hung connection must surface as a retryable network failure instead of an endless spinner.
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -33,14 +33,12 @@ export async function request<T>(method: 'GET' | 'POST', path: string, body?: un
 
 export const getSession = () => request<SessionInfo>('GET', '/v1/auth/session');
 export const getConfig = () => request<unknown>('GET', '/v1/config');
-export const getAuthMethods = () => request<{ email: boolean; google: boolean }>('GET', '/v1/auth/methods');
+export const getAuthMethods = () => request<{ email: boolean }>('GET', '/v1/auth/methods');
 export const startEmail = (email: string) => request<{ sent: true }>('POST', '/v1/auth/email/start', { email });
 export const verifyEmail = (email: string, code: string) => request<{ uid: string; csrfToken: string }>('POST', '/v1/auth/email/verify', { email, code });
 export const linkPhone = (code: string) => request<{ uid: string }>('POST', '/v1/auth/link', { code });
 export const createRecoveryCode = () => request<{ code: string; expiresAt: number }>('POST', '/v1/auth/recovery-code', {});
 export const logoutRequest = () => request<{ ok: true }>('POST', '/v1/auth/logout', {});
-export const googleEnrollUrl = (returnTo: string) => `/api/v1/auth/google/enroll?returnTo=${encodeURIComponent(returnTo)}`;
-export const googleStartUrl = (returnTo: string) => `/api/v1/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`;
 
 // Same names and bodies as the mobile callables (`POST /v1/call/:name`).
 export const call = <T>(name: string, body: unknown) => request<T>('POST', `/v1/call/${name}`, body);

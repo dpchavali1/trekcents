@@ -24,7 +24,7 @@ function home(opts: { session?: object; groups?: unknown[]; role?: string; hold?
     if (url === '/api/v1/auth/session') return ok({ uid: 'u1', email: 'a@b.co', csrfToken: 'tok', ...opts.session });
     if (url === '/api/v1/me/groups') { await opts.hold; return ok(opts.groups ?? [{ groupId: 'g1', role: opts.role ?? 'owner', revoked: false, members: 2 }]); }
     if (url.includes('/changes')) return ok(feed);
-    if (url.includes('/auth/methods')) return ok({ email: true, google: true });
+    if (url.includes('/auth/methods')) return ok({ email: true });
     if (url.includes('v2GetProfile')) return ok({ displayName: null });
     return json(404, {});
   }));
@@ -34,77 +34,37 @@ beforeEach(() => { setLanguage('en'); localStorage.clear(); clearStores(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('sign-in page', () => {
-  const signedOut = () => vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/auth/methods') ? ok({ email: true, google: true }) : out())));
-  it('explains that Google and an emailed code are separate accounts, with two equally labelled options and no tag by default', async () => {
+  const signedOut = () => vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/auth/methods') ? ok({ email: true }) : out())));
+  it('is email-only: one primary email form, no Google option, no separate-accounts warning', async () => {
     signedOut(); app('/sign-in');
-    expect(await screen.findByText(/separate sign-ins\. Each opens its own account\. Use the same method you used before/)).toBeInTheDocument();
-    const google = screen.getByRole('region', { name: 'Sign in with Google' });
-    const email = screen.getByRole('region', { name: 'Sign in with an emailed code' });
-    expect(within(google).getByRole('link', { name: /Continue with Google/ })).toHaveClass('secondary');
-    expect(within(email).getByRole('button', { name: 'Email me a code' })).toHaveClass('secondary');
+    const region = await screen.findByRole('region', { name: 'Sign in' });
+    expect(within(region).getByRole('button', { name: 'Email me a code' })).not.toHaveClass('secondary');
+    expect(screen.queryByText(/Google/)).toBeNull();
+    expect(screen.queryByText(/separate sign-ins/)).toBeNull();
     expect(screen.queryByText('Last used')).toBeNull();
-  });
-  it('tags the method this browser last used, and remembers Google when its flow starts', async () => {
-    signedOut(); localStorage.setItem('trekcents.lastSignIn', 'email'); app('/sign-in');
-    const email = await screen.findByRole('region', { name: /Sign in with an emailed code/ });
-    expect(within(email).getByText('Last used')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: /Sign in with Google/ })).queryByText('Last used')).toBeNull();
-    const link = screen.getByRole('link', { name: /Continue with Google/ });
-    link.addEventListener('click', (e) => e.preventDefault());
-    await userEvent.click(link);
-    expect(localStorage.getItem('trekcents.lastSignIn')).toBe('google');
-  });
-  it('remembers email once a code is verified', async () => {
-    let signedIn = false;
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url === '/api/v1/auth/session') return signedIn ? ok({ uid: 'u1', email: 'a@b.co', csrfToken: 't' }) : out();
-      if (url.includes('/auth/methods')) return ok({ email: true, google: true });
-      if (url === '/api/v1/auth/email/start') return ok({ sent: true });
-      if (url === '/api/v1/auth/email/verify') { signedIn = true; return ok({ uid: 'u1', csrfToken: 't' }); }
-      return json(404, {});
-    }));
-    app('/sign-in');
-    await userEvent.type(await screen.findByLabelText('Email'), 'a@b.co');
-    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
-    await userEvent.type(await screen.findByLabelText('6-digit code'), '123456');
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    await screen.findByText(/Signed in as a@b.co/);
-    expect(localStorage.getItem('trekcents.lastSignIn')).toBe('email');
   });
   it('works when storage throws', async () => {
     signedOut();
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
     app('/sign-in');
-    const link = await screen.findByRole('link', { name: /Continue with Google/ });
-    link.addEventListener('click', (e) => e.preventDefault());
-    await userEvent.click(link);
-    expect(screen.queryByText('Last used')).toBeNull();
+    expect(await screen.findByLabelText('Email')).toBeInTheDocument();
   });
 });
 
 describe('home recovery cues and account line', () => {
-  it('hides the retired link and recovery routes for an account with email sign-in, keeps them for Google-only', async () => {
+  it('hides the retired link and recovery routes for an account with email sign-in, keeps them for an account with no email sign-in', async () => {
     home({ session: { methods: { email: 'a@b.co', providers: ['email'] } } });
     app('/account');
     await screen.findByRole('heading', { name: 'Account' });
     expect(screen.queryByRole('link', { name: 'Link my phone' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Recover on a new phone' })).toBeNull();
   });
-  it('still offers them to a Google-only account', async () => {
-    home({ session: { methods: { email: null, providers: ['google'] } } });
+  it('still offers them to an account with no email sign-in', async () => {
+    home({ session: { methods: { email: null, providers: [] } } });
     app('/account');
     expect(await screen.findByRole('link', { name: 'Link my phone' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Recover on a new phone' })).toBeInTheDocument();
-  });
-  it('shows the other-account notice as a note at the top of Home, with the sign-out action', async () => {
-    home({ session: { emailAccountElsewhere: true, methods: { email: null, providers: ['google'] } } });
-    app('/');
-    const note = await screen.findByRole('note');
-    expect(note).toHaveClass('notice');
-    expect(note).toHaveTextContent('This address also has a separate account that signs in with an email code.');
-    expect(within(note).getByRole('button', { name: 'Sign out to use the email code' })).toBeInTheDocument();
-    expect(screen.getAllByRole('note')).toHaveLength(1);
   });
   it('shows the empty-Home hint as a normal-size note, not small text', async () => {
     home({ groups: [] });
@@ -121,9 +81,8 @@ describe('home recovery cues and account line', () => {
     expect(screen.queryByRole('note')).toBeNull();
   });
   it.each([
-    [{ email: null, providers: ['google'] }, 'Signed in with Google as a@b.co'],
     [{ email: 'a@b.co', providers: ['email'] }, 'Signed in with an email code as a@b.co'],
-    [{ email: 'a@b.co', providers: ['email', 'google'] }, 'Signed in as a@b.co'],
+    [{ email: null, providers: [] }, 'Signed in as a@b.co'],
   ])('names the sign-in method from the session (%j)', async (methods, text) => {
     home({ session: { methods } }); app('/');
     expect(await screen.findByText(text)).toBeInTheDocument();

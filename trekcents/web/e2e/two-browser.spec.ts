@@ -7,7 +7,13 @@ const emailA = `a-${stamp}@e2e.test`;
 const emailB = `b-${stamp}@e2e.test`;
 
 async function signIn(page: Page, email: string, returnTo = '/') {
-  await page.goto(`/api/v1/auth/google/start?mockEmail=${encodeURIComponent(email)}&returnTo=${encodeURIComponent(returnTo)}`);
+  // Mock auth mode (worker/src/webauth/email.ts) fixes the emailed code, so the real email form can be driven.
+  if (returnTo !== '/sign-in') await page.goto('/sign-in'); // '/sign-in': already there (a pending invite resumes after sign-in)
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await page.getByLabel('6-digit code').fill('424242');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  if (returnTo === '/') await expect(page.getByRole('heading', { name: 'Your groups' })).toBeVisible();
 }
 
 async function command<T = any>(page: Page, name: string, body: object): Promise<{ status: number; json: any }> {

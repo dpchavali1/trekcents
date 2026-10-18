@@ -9,7 +9,7 @@ export interface Env {
   FCM_SERVICE_ACCOUNT?: string;
   // Previous secret kept during rotation (optional).
   JWT_SECRET_PREVIOUS?: string;
-  // Web sign-in. SESSION_SECRET keys email-code hashes and CSRF tokens. WEB_AUTH_MODE='mock' enables the fake Google flow and the
+  // Web sign-in. SESSION_SECRET keys email-code hashes and CSRF tokens. WEB_AUTH_MODE='mock' enables the
   // console email sender, only where ENVIRONMENT is development or test and no live keys exist (webauth/mock.ts); otherwise live.
   SESSION_SECRET?: string;
   // Canonical https origin of the web app (no trailing slash); the legacy join page links there once set (OWNER D4).
@@ -20,8 +20,6 @@ export interface Env {
   // Resend API key (secret) enables email-code sign-in in live mode; EMAIL_FROM overrides the default sender address.
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
-  GOOGLE_CLIENT_ID?: string;
-  GOOGLE_CLIENT_SECRET?: string;
   // Comma list of client features to switch off remotely (served by GET /v1/config).
   FEATURES_OFF?: string;
   // Comma list of features whose new data shapes this Worker stores (off unless listed; FEATURES_OFF still wins).

@@ -37,7 +37,7 @@ async function webSignIn(email: string) {
   const call = (name: string, b: unknown) => SELF.fetch(`${ORIGIN}/api/v1/call/${name}`, {
     method: 'POST', headers: { ...h, Cookie: cookie, 'X-TrekCents-CSRF': d.csrfToken, 'X-Expected-Account': d.uid }, body: JSON.stringify(b),
   });
-  return { uid: d.uid as string, call };
+  return { uid: d.uid as string, call, cookie };
 }
 const me = (p: { accessToken: string }) => SELF.fetch('https://api.test/v1/me', { headers: { Authorization: `Bearer ${p.accessToken}` } });
 const myGroups = async (p: { accessToken: string }) => (await body(await SELF.fetch('https://api.test/v1/me/groups', { headers: { Authorization: `Bearer ${p.accessToken}` } }))).data;
@@ -134,7 +134,7 @@ describe('2.1 native sessions', () => {
     const v = await SELF.fetch(`${ORIGIN}/api/v1/auth/email/verify`, { method: 'POST', headers: h, body: JSON.stringify({ email, code: lastCode(email) }) });
     const d = ((await v.json()) as any).data;
     const cookie = v.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!.split(';')[0];
-    // An account with email sign-in gets no recovery code (2.7); model one whose remaining method is Google.
+    // An account with email sign-in gets no recovery code (2.7); model one whose remaining method is not email.
     await env.DB.prepare("UPDATE web_identities SET provider = 'google', provider_subject = 'g-' || identity_id WHERE uid = ?").bind(d.uid).run();
     const rc =await body(await SELF.fetch(`${ORIGIN}/api/v1/auth/recovery-code`, { method: 'POST', headers: { ...h, Cookie: cookie, 'X-TrekCents-CSRF': d.csrfToken, 'X-Expected-Account': d.uid }, body: '{}' }));
     const fresh = (await body(await nativePost('/v1/auth/register', {}, ip))).data;
@@ -216,117 +216,12 @@ describe('2.3 adding email sign-in to an existing account', () => {
     expect((await call(a, 'v2VerifyEmailEnroll', { email, code: lastCode(email) })).data).toEqual({ email });
   });
 
-  it('2.5: a Google web account adds email, signs out, signs in with the code and is the same account', async () => {
-    next(); const ip = ipOf();
-    const gmail = `gina${n}@example.test`;
-    const start = await SELF.fetch(`${ORIGIN}/api/v1/auth/google/start?mockEmail=${gmail}`, { headers: { 'CF-Connecting-IP': ip }, redirect: 'manual' });
-    const flow = start.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_flow='))!.split(';')[0];
-    const cb = await SELF.fetch(`${ORIGIN}/api/v1/auth/google/callback?${new URL(start.headers.get('Location')!).searchParams}`, { headers: { Cookie: flow }, redirect: 'manual' });
-    const cookie = cb.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!.split(';')[0];
-    const session = async (c: string) => body(await SELF.fetch(`${ORIGIN}/api/v1/auth/session`, { headers: { Cookie: c } }));
-    const before = (await session(cookie)).data;
-    expect(before.methods).toEqual({ email: null, providers: ['google'] });
-    const h = { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json', Cookie: cookie, 'X-TrekCents-CSRF': before.csrfToken, 'X-Expected-Account': before.uid };
-    const post = (path: string, b: unknown) => SELF.fetch(`${ORIGIN}/api/v1${path}`, { method: 'POST', headers: h, body: JSON.stringify(b) }).then(body);
-    // The same address as the Google account: matching text alone never signed it in, enrolling it does.
-    expect((await post('/call/v2StartEmailEnroll', { email: gmail })).data).toEqual({ sent: true });
-    expect((await post('/call/v2VerifyEmailEnroll', { email: gmail, code: lastCode(gmail) })).data).toEqual({ email: gmail });
-    expect((await session(cookie)).data.methods).toEqual({ email: gmail, providers: ['email', 'google'] });
-    expect((await post('/auth/logout', {})).status).toBe(200);
-    expect((await session(cookie)).status).toBe(401);
-    expect((await webSignIn(gmail)).uid).toBe(before.uid);
-  });
-
-  it('a Google account whose address also signs in to an email-code account is told so, with no merge', async () => {
-    next(); const ip = ipOf();
-    const addr = `dual${n}@example.test`;
-    const emailUid = (await webSignIn(addr)).uid;
-    const start = await SELF.fetch(`${ORIGIN}/api/v1/auth/google/start?mockEmail=${addr}`, { headers: { 'CF-Connecting-IP': ip }, redirect: 'manual' });
-    const flow = start.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_flow='))!.split(';')[0];
-    const cb = await SELF.fetch(`${ORIGIN}/api/v1/auth/google/callback?${new URL(start.headers.get('Location')!).searchParams}`, { headers: { Cookie: flow }, redirect: 'manual' });
-    const cookie = cb.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!.split(';')[0];
-    const s = (await body(await SELF.fetch(`${ORIGIN}/api/v1/auth/session`, { headers: { Cookie: cookie } }))).data;
-    expect(s.uid).not.toBe(emailUid);
-    expect(s.emailAccountElsewhere).toBe(true);
-    const lone = `lone${next()}@example.test`;
-    const start2 = await SELF.fetch(`${ORIGIN}/api/v1/auth/google/start?mockEmail=${lone}`, { headers: { 'CF-Connecting-IP': ipOf() }, redirect: 'manual' });
-    const flow2 = start2.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_flow='))!.split(';')[0];
-    const cb2 = await SELF.fetch(`${ORIGIN}/api/v1/auth/google/callback?${new URL(start2.headers.get('Location')!).searchParams}`, { headers: { Cookie: flow2 }, redirect: 'manual' });
-    const cookie2 = cb2.headers.getSetCookie().find((c) => c.startsWith('__Host-trekcents_session='))!.split(';')[0];
-    expect((await body(await SELF.fetch(`${ORIGIN}/api/v1/auth/session`, { headers: { Cookie: cookie2 } }))).data.emailAccountElsewhere).toBe(false);
-  });
-
-  describe('adding Google to an email account', () => {
-    const nav = (path: string, cookie: string | undefined, ip: string) => SELF.fetch(`${ORIGIN}/api/v1${path}`, { headers: { 'CF-Connecting-IP': ip, ...(cookie ? { Cookie: cookie } : {}) }, redirect: 'manual' });
-    const cookieOf = (r: Response, name: string) => r.headers.getSetCookie().find((c) => c.startsWith(`${name}=`))!.split(';')[0];
-    async function googleSignIn(addr: string) {
-      next(); const ip = ipOf();
-      const start = await nav(`/auth/google/start?mockEmail=${addr}`, undefined, ip);
-      const cb = await nav(`/auth/google/callback?${new URL(start.headers.get('Location')!).searchParams}`, cookieOf(start, '__Host-trekcents_flow'), ip);
-      const cookie = cookieOf(cb, '__Host-trekcents_session');
-      return { cookie, uid: (await body(await nav('/auth/session', cookie, ip))).data.uid as string };
-    }
-    async function enrollGoogleFrom(emailCookie: string, addr: string) {
-      next(); const ip = ipOf();
-      const start = await nav(`/auth/google/enroll?mockEmail=${addr}`, emailCookie, ip);
-      const cb = await nav(`/auth/google/callback?${new URL(start.headers.get('Location')!).searchParams}`, `${emailCookie}; ${cookieOf(start, '__Host-trekcents_flow')}`, ip);
-      return cb.headers.get('Location');
-    }
-    const emailCookie = async (addr: string) => {
-      next(); const ip = ipOf();
-      const h = { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json' };
-      await SELF.fetch(`${ORIGIN}/api/v1/auth/email/start`, { method: 'POST', headers: h, body: JSON.stringify({ email: addr }) });
-      const res = await SELF.fetch(`${ORIGIN}/api/v1/auth/email/verify`, { method: 'POST', headers: h, body: JSON.stringify({ email: addr, code: lastCode(addr) }) });
-      return cookieOf(res, '__Host-trekcents_session');
-    };
-
-    it('a fresh Google identity is added; Google then signs in to the email account', async () => {
-      const addr = `addg${next()}@example.test`;
-      const cookie = await emailCookie(addr);
-      const emailUid = (await webSignIn(addr)).uid;
-      expect(await enrollGoogleFrom(cookie, addr)).toBe('/');
-      expect((await googleSignIn(addr)).uid).toBe(emailUid);
-    });
-
-    it('the empty account that Google sign-in created by mistake is retired, not merged', async () => {
-      const addr = `oops${next()}@example.test`;
-      const mistaken = await googleSignIn(addr);
-      const cookie = await emailCookie(addr);
-      const emailUid = (await webSignIn(addr)).uid;
-      expect(mistaken.uid).not.toBe(emailUid);
-      expect(await enrollGoogleFrom(cookie, addr)).toBe('/');
-      expect((await googleSignIn(addr)).uid).toBe(emailUid);
-      expect((await nav('/auth/session', mistaken.cookie, ipOf())).status).toBe(401);
-    });
-
-    it('a Google account that has groups is refused, and both accounts stay as they were', async () => {
-      const addr = `busy${next()}@example.test`;
-      const g = await googleSignIn(addr);
-      const emailWeb = await webSignIn(addr);
-      const cookie = await emailCookie(addr);
-      // Give the Google account history by letting it create a group.
-      next(); const ip = ipOf();
-      const session = (await body(await nav('/auth/session', g.cookie, ip))).data;
-      const created = await SELF.fetch(`${ORIGIN}/api/v1/call/v2CreateGroup`, {
-        method: 'POST', headers: { 'CF-Connecting-IP': ip, Origin: ORIGIN, 'Content-Type': 'application/json', Cookie: g.cookie, 'X-TrekCents-CSRF': session.csrfToken, 'X-Expected-Account': g.uid },
-        body: JSON.stringify(group(`g-addg-${n}`)),
-      });
-      expect(created.status).toBe(200);
-      expect(await enrollGoogleFrom(cookie, addr)).toBe('/?google=in-use');
-      expect((await googleSignIn(addr)).uid).toBe(g.uid);
-      expect((await webSignIn(addr)).uid).toBe(emailWeb.uid);
-    });
-
-    it('the callback links nothing unless the same account is still signed in', async () => {
-      const addr = `swap${next()}@example.test`;
-      const cookie = await emailCookie(addr);
-      next(); const ip = ipOf();
-      const start = await nav(`/auth/google/enroll?mockEmail=${addr}`, cookie, ip);
-      const cb = await nav(`/auth/google/callback?${new URL(start.headers.get('Location')!).searchParams}`, cookieOf(start, '__Host-trekcents_flow'), ip);
-      expect(cb.headers.get('Location')).toBe('/?google=error');
-      const g = await googleSignIn(addr);
-      expect(g.uid).not.toBe((await webSignIn(addr)).uid);
-    });
+  it('2.5: a web email account lists its sign-in methods', async () => {
+    const addr = `meth${next()}@example.test`;
+    const w = await webSignIn(addr);
+    const s = (await body(await SELF.fetch(`${ORIGIN}/api/v1/auth/session`, { headers: { Cookie: w.cookie } }))).data;
+    expect(s.methods).toEqual({ email: addr, providers: ['email'] });
+    expect(s.emailAccountElsewhere).toBeUndefined();
   });
 
   it('one email sign-in per account: a second address is refused, including from the web', async () => {

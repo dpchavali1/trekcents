@@ -25,7 +25,7 @@ function mock(opts: { groups?: unknown[]; methods?: object; calls?: { url: strin
     if (url.includes('v2SetProfile')) return ok({ displayName: 'Ashax' });
     if (url.includes('v2GetProfile')) return ok({ displayName: 'Asha' });
     if (url.includes('v2CreateGroup')) return ok({});
-    if (url.includes('/auth/methods')) return ok({ email: true, google: true });
+    if (url.includes('/auth/methods')) return ok({ email: true });
     return json(404, {});
   }));
   return calls;
@@ -113,7 +113,7 @@ describe('/account', () => {
     await screen.findByRole('heading', { name: 'Account', level: 1 });
     expect(screen.queryByRole('link', { name: 'Link my phone' })).toBeNull();
     cleanup();
-    mock({ methods: { email: null, providers: ['google'] } }); app('/account');
+    mock({ methods: { email: null, providers: [] } }); app('/account');
     expect(await screen.findByRole('link', { name: 'Link my phone' })).toHaveAttribute('href', '/link');
     expect(screen.getByRole('link', { name: 'Recover on a new phone' })).toHaveAttribute('href', '/recover');
   });

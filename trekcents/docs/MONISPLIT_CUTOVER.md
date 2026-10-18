@@ -14,7 +14,7 @@ Code is rebranded (user-visible name, `monisplit://` link scheme, `monisplit.com
 2. SSL/TLS mode: Full (strict). Optional: add a redirect rule `www` -> apex.
 3. Staging only: `cd worker && npx wrangler d1 create trekcents-staging`, paste the id into `[env.staging]` in `wrangler.toml`; `npx wrangler r2 bucket create trekcents-receipts-staging`; set secrets with `--env staging`.
 4. Production R2 bucket `trekcents-receipts` is not created yet: `npx wrangler r2 bucket create trekcents-receipts`.
-5. Secrets (per environment): `JWT_SECRET`, `RECEIPT_SECRET`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, optional `FCM_SERVICE_ACCOUNT`.
+5. Secrets (per environment): `JWT_SECRET`, `RECEIPT_SECRET`, `SESSION_SECRET`, `RESEND_API_KEY`, optional `FCM_SERVICE_ACCOUNT`.
 
 ## 2. Google Cloud console (Google sign-in) — required
 APIs & Services > Credentials > your OAuth client:

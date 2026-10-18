@@ -61,8 +61,7 @@ describe('web sign-in', () => {
     app('/sign-in');
     await userEvent.type(await screen.findByLabelText('Email'), 'a@b.co');
     await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Email sign-in is unavailable. Continue with Google.');
-    expect(screen.getByRole('link', { name: 'Continue with Google' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent("Email sign-in isn't available right now. Try again later.");
   });
 
   it('only accepts digits in the code field', async () => {
@@ -75,18 +74,13 @@ describe('web sign-in', () => {
     expect(input).toHaveValue('123456');
   });
 
-  it('the Google button is a plain top-level link to the server flow (no Google script in the page)', async () => {
+  it('is email-only: no Google button and no warning about separate accounts', async () => {
     mockApi(() => out());
     app('/sign-in');
-    const link = await screen.findByRole('link', { name: 'Continue with Google' });
-    expect(link).toHaveAttribute('href', '/api/v1/auth/google/start?returnTo=%2Fsign-in');
+    await screen.findByLabelText('Email');
+    expect(screen.queryByText(/Google/)).toBeNull();
+    expect(screen.queryByText(/separate sign-ins/)).toBeNull();
     expect(document.querySelector('script[src]')).toBeNull();
-  });
-
-  it('shows an error when Google redirects back with ?error', async () => {
-    mockApi(() => out());
-    app('/sign-in?error=1');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Google sign-in did not complete');
   });
 
   it('a signed-in visitor on /sign-in goes home', async () => {

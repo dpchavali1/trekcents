@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { SessionUnavailable } from '../auth/Unavailable';
-import { Link, Navigate, useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
 import { useSession } from '../auth/session';
 import { SIGN_IN_REQUIRED } from './EmailSignIn';
@@ -88,16 +88,14 @@ export function Home() {
 
 function HomeView() {
   useLanguage();
-  const { state, signOut } = useSession();
+  const { state } = useSession();
   const [groups, setGroups] = useState<GroupSummary[] | null>(null);
   const navigate = useNavigate();
   const [profileName, setProfileName] = useState('');
   const [failed, setFailed] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
-  const [signOutError, setSignOutError] = useState(false);
   const signedIn = state.status === 'in';
-  const elsewhere = state.status === 'in' && state.session.emailAccountElsewhere === true;
 
   // Only the latest read may update state: a slow earlier read must not overwrite it, or outlive this page.
   const latest = useRef(0);
@@ -158,10 +156,6 @@ function HomeView() {
     );
   }
 
-  // Adding Google sign-in returns here with ?google=...; the result is shown on the Account page.
-  const googleResult = (() => { try { return new URLSearchParams(window.location.search).get('google'); } catch { return null; } })();
-  if (googleResult === 'in-use' || googleResult === 'error') return <Navigate to={`/account?google=${googleResult}`} replace />;
-
   const live = (groups ?? []).filter((g) => !g.group.archivedAt);
   const archived = (groups ?? []).filter((g) => g.group.archivedAt);
   const empty = groups?.length === 0;
@@ -172,16 +166,9 @@ function HomeView() {
   return (
     <div className="home-layout full">
       <div className="home-top stack full">
-        {elsewhere && (
+        {empty && (
           <div className="notice" role="note">
-            <p>{t('This address also has a separate account that signs in with an email code. If your groups are missing, they are on that account.')}</p>
-            <button type="button" className="btn secondary" onClick={() => void signOut().catch(() => setSignOutError(true))}>{t('Sign out to use the email code')}</button>
-            {signOutError && <p role="alert" className="error">{t('Could not sign out. Check your connection and try again.')}</p>}
-          </div>
-        )}
-        {!elsewhere && empty && (
-          <div className="notice" role="note">
-            <p>{t('Expecting groups you already have? You may have signed in with a different method last time (Google or an email code). Sign out and try the other one.')}</p>
+            <p>{t('Expecting groups you already have? You may have signed in with a different email address last time. Sign out and try that one.')}</p>
           </div>
         )}
         <WhatsNew />

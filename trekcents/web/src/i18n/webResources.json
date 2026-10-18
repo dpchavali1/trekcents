@@ -79,10 +79,6 @@
     "hi": "मुझे कोड ईमेल करें",
     "te": "నాకు కోడ్ ఇమెయిల్ చేయండి"
   },
-  "Email sign-in is unavailable. Continue with Google.": {
-    "hi": "ईमेल से साइन इन उपलब्ध नहीं है। Google से जारी रखें।",
-    "te": "ఇమెయిల్ సైన్ ఇన్ అందుబాటులో లేదు. Googleతో కొనసాగించండి."
-  },
   "Could not sign in. Check your connection and try again.": {
     "hi": "साइन इन नहीं हो सका। अपना कनेक्शन जाँचें और फिर से कोशिश करें।",
     "te": "సైన్ ఇన్ కాలేదు. మీ కనెక్షన్ చూసి మళ్లీ ప్రయత్నించండి."
@@ -99,10 +95,6 @@
     "hi": "दूसरा ईमेल इस्तेमाल करें",
     "te": "వేరే ఇమెయిల్ ఉపయోగించండి"
   },
-  "Continue with Google": {
-    "hi": "Google से जारी रखें",
-    "te": "Google తో కొనసాగండి"
-  },
   "Privacy policy": {
     "hi": "गोपनीयता नीति",
     "te": "గోప్యతా విధానం"
@@ -118,10 +110,6 @@
   "Too many tries. Wait a while and try again.": {
     "hi": "बहुत ज़्यादा कोशिशें। कुछ देर रुककर फिर कोशिश करें।",
     "te": "చాలా ప్రయత్నాలు. కొంత సేపు ఆగి మళ్లీ ప్రయత్నించండి."
-  },
-  "Google sign-in did not complete. Try again.": {
-    "hi": "Google साइन-इन पूरा नहीं हुआ। फिर कोशिश करें।",
-    "te": "Google సైన్-ఇన్ పూర్తి కాలేదు. మళ్లీ ప్రయత్నించండి."
   },
   "Link my phone": {
     "hi": "मेरा फ़ोन लिंक करें",
@@ -718,30 +706,6 @@
   "This link is for {0}. After you join, you are linked to them.": {
     "hi": "यह लिंक {0} के लिए है। जुड़ने के बाद, आप उनसे जुड़ जाएँगे।",
     "te": "ఈ లింక్ {0} కోసం. మీరు చేరిన తర్వాత, మీరు వారితో లింక్ అవుతారు."
-  },
-  "This address also has a separate account that signs in with an email code. If your groups are missing, they are on that account.": {
-    "hi": "इस पते का ईमेल कोड से साइन इन होने वाला एक अलग खाता भी है। अगर आपके ग्रुप नहीं दिख रहे, तो वे उस खाते में हैं।",
-    "te": "ఈ చిరునామాకు ఇమెయిల్ కోడ్‌తో సైన్ ఇన్ అయ్యే మరో ప్రత్యేక ఖాతా కూడా ఉంది. మీ గ్రూప్‌లు కనిపించకపోతే, అవి ఆ ఖాతాలో ఉన్నాయి."
-  },
-  "Sign out to use the email code": {
-    "hi": "ईमेल कोड इस्तेमाल करने के लिए साइन आउट करें",
-    "te": "ఇమెయిల్ కోడ్ ఉపయోగించడానికి సైన్ అవుట్ చేయండి"
-  },
-  "Expecting groups you already have? You may have signed in with a different method last time (Google or an email code). Sign out and try the other one.": {
-    "hi": "क्या आपके पहले से ग्रुप हैं? हो सकता है पिछली बार आपने किसी दूसरे तरीके (Google या ईमेल कोड) से साइन इन किया हो। साइन आउट करके दूसरा तरीका आज़माएँ।",
-    "te": "మీకు ఇప్పటికే గ్రూప్‌లు ఉన్నాయా? గత సారి మీరు వేరే పద్ధతిలో (Google లేదా ఇమెయిల్ కోడ్) సైన్ ఇన్ చేసి ఉండవచ్చు. సైన్ అవుట్ చేసి మరొకటి ప్రయత్నించండి."
-  },
-  "That Google sign-in already belongs to an account with groups or other data, so it was not added. Nothing was changed.": {
-    "hi": "वह Google साइन-इन पहले से ऐसे खाते का है जिसमें ग्रुप या अन्य डेटा है, इसलिए उसे जोड़ा नहीं गया। कुछ नहीं बदला।",
-    "te": "ఆ Google సైన్-ఇన్ ఇప్పటికే గ్రూప్‌లు లేదా ఇతర డేటా ఉన్న ఖాతాకు చెందినది, కాబట్టి దానిని జోడించలేదు. ఏదీ మారలేదు."
-  },
-  "Couldn't add Google sign-in. Try again.": {
-    "hi": "Google साइन-इन नहीं जोड़ा जा सका। फिर से कोशिश करें।",
-    "te": "Google సైన్-ఇన్‌ను జోడించలేకపోయాం. మళ్లీ ప్రయత్నించండి."
-  },
-  "Also sign in with Google": {
-    "hi": "Google से भी साइन इन करें",
-    "te": "Google తో కూడా సైన్ ఇన్ చేయండి"
   },
   "That person was already taken. Ask the person who invited you for a new link.": {
     "hi": "वह व्यक्ति पहले ही चुना जा चुका है। आमंत्रित करने वाले से नया लिंक माँगें।",
@@ -1467,17 +1431,9 @@
     "hi": "ईमेल से भी साइन इन करें",
     "te": "ఈమెయిల్‌తో కూడా సైన్ ఇన్ చేయండి"
   },
-  "This account signs in only with Google. Add email sign-in to use the same account in the phone app, and to get in without Google.": {
-    "hi": "यह खाता केवल Google से साइन इन होता है। फ़ोन ऐप में इसी खाते का उपयोग करने और Google के बिना भी साइन इन कर पाने के लिए ईमेल साइन-इन जोड़ें।",
-    "te": "ఈ ఖాతా Google తో మాత్రమే సైన్ ఇన్ అవుతుంది. ఫోన్ యాప్‌లో ఇదే ఖాతాను ఉపయోగించడానికి, Google లేకుండా కూడా లోపలికి రావడానికి ఈమెయిల్ సైన్-ఇన్ జోడించండి."
-  },
   "Signs in with: {0}": {
     "hi": "साइन इन का तरीका: {0}",
     "te": "సైన్ ఇన్ పద్ధతి: {0}"
-  },
-  "Google": {
-    "hi": "Google",
-    "te": "Google"
   },
   "Email ({0})": {
     "hi": "ईमेल ({0})",
@@ -1554,26 +1510,6 @@
   "Could not reach MoniSplit. Check your connection and try again.": {
     "hi": "MoniSplit तक नहीं पहुँच सके। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
     "te": "MoniSplit ను చేరుకోలేకపోయాము. మీ కనెక్షన్‌ని తనిఖీ చేసి మళ్లీ ప్రయత్నించండి."
-  },
-  "Google and an emailed code are separate sign-ins. Each opens its own account. Use the same method you used before to see your groups.": {
-    "hi": "Google और ईमेल से मिला कोड अलग-अलग साइन-इन हैं। हर एक का अपना अलग खाता खुलता है। अपने ग्रुप देखने के लिए वही तरीका इस्तेमाल करें जो पहले किया था।",
-    "te": "Google మరియు ఈమెయిల్ కోడ్ వేర్వేరు సైన్ ఇన్‌లు. ప్రతిదీ దాని సొంత ఖాతాను తెరుస్తుంది. మీ గ్రూప్‌లను చూడటానికి ఇంతకు ముందు వాడిన పద్ధతినే వాడండి."
-  },
-  "Sign in with Google": {
-    "hi": "Google से साइन इन करें",
-    "te": "Google తో సైన్ ఇన్ చేయండి"
-  },
-  "Sign in with an emailed code": {
-    "hi": "ईमेल से मिले कोड से साइन इन करें",
-    "te": "ఈమెయిల్ కోడ్‌తో సైన్ ఇన్ చేయండి"
-  },
-  "Last used": {
-    "hi": "पिछली बार इस्तेमाल किया",
-    "te": "చివరిగా వాడినది"
-  },
-  "Signed in with Google as {0}": {
-    "hi": "Google से {0} के रूप में साइन इन",
-    "te": "Google తో {0} గా సైన్ ఇన్ అయ్యారు"
   },
   "Signed in with an email code as {0}": {
     "hi": "ईमेल कोड से {0} के रूप में साइन इन",
@@ -2026,5 +1962,17 @@
   "Nothing is added until you approve it.": {
     "hi": "आपकी मंज़ूरी के बिना कुछ भी नहीं जोड़ा जाता।",
     "te": "మీరు ఆమోదించే వరకు ఏదీ జోడించబడదు."
+  },
+  "Expecting groups you already have? You may have signed in with a different email address last time. Sign out and try that one.": {
+    "hi": "क्या आपके पहले से ग्रुप हैं? हो सकता है पिछली बार आपने किसी दूसरे ईमेल पते से साइन इन किया हो। साइन आउट करके वह आज़माएँ।",
+    "te": "మీకు ఇప్పటికే గ్రూప్‌లు ఉన్నాయా? గత సారి మీరు వేరే ఈమెయిల్ చిరునామాతో సైన్ ఇన్ చేసి ఉండవచ్చు. సైన్ అవుట్ చేసి దాన్ని ప్రయత్నించండి."
+  },
+  "Enter your email and we'll send you a 6-digit code. No password needed.": {
+    "hi": "अपना ईमेल दर्ज करें, हम आपको 6 अंकों का कोड भेजेंगे। पासवर्ड की ज़रूरत नहीं।",
+    "te": "మీ ఈమెయిల్ ఇవ్వండి, మేము 6 అంకెల కోడ్ పంపుతాము. పాస్‌వర్డ్ అవసరం లేదు."
+  },
+  "Email sign-in isn't available right now. Try again later.": {
+    "hi": "ईमेल से साइन इन अभी उपलब्ध नहीं है। बाद में फिर कोशिश करें।",
+    "te": "ఈమెయిల్ సైన్ ఇన్ ప్రస్తుతం అందుబాటులో లేదు. తర్వాత మళ్లీ ప్రయత్నించండి."
   }
 }
