@@ -6,16 +6,18 @@
       <stop offset="0" stop-color="#2648E2"/>
       <stop offset="1" stop-color="#0E24B0"/>
     </linearGradient>
+    <clipPath id="left"><polygon points="0,0 659,0 363,1024 0,1024"/></clipPath>
+    <clipPath id="right"><polygon points="687,0 1024,0 1024,1024 391,1024"/></clipPath>
   </defs>
   <rect width="1024" height="1024" rx="230" fill="url(#tile)"/>
-  <g fill="#F7F8FC" stroke="#F7F8FC" stroke-linecap="round">
+  <g fill="#F7F8FC" stroke="#F7F8FC" stroke-linecap="round" clip-path="url(#left)">
     <circle cx="335" cy="318" r="73" stroke="none"/>
     <line x1="322" y1="470" x2="322" y2="718" stroke-width="120"/>
-    <line x1="335" y1="468" x2="444" y2="548" stroke-width="110"/>
+    <line x1="335" y1="468" x2="512" y2="598" stroke-width="110"/>
   </g>
-  <g fill="#60CDD6" stroke="#60CDD6" stroke-linecap="round">
+  <g fill="#60CDD6" stroke="#60CDD6" stroke-linecap="round" clip-path="url(#right)">
     <circle cx="689" cy="318" r="73" stroke="none"/>
     <line x1="702" y1="470" x2="702" y2="718" stroke-width="120"/>
-    <line x1="689" y1="468" x2="580" y2="548" stroke-width="110"/>
+    <line x1="689" y1="468" x2="512" y2="598" stroke-width="110"/>
   </g>
 </svg>

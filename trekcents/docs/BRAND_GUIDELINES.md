@@ -70,10 +70,10 @@ Do not redraw the people independently. Keep:
 - the 1024 × 1024 construction grid
 - symmetrical heads
 - mirrored body/arm geometry
-- the center negative-space split
+- the center slash split: the arms meet at (512, 598) and a 28-unit slanted slash (from about (534, 480) to (482, 660)) separates the white and cyan figures. Draw it with the two clip polygons in `assets/brand/monisplit-mark.svg`, not by hand-drawing a gap
 - the rounded-square tile
 
-The center gap is intentional. It should read as two sides meeting without visually merging into one person.
+The slash is the ownable detail: it makes the meeting point read as an M and as a split bill. It must stay visible at 64 px and above; below 32 px use the micro-mark.
 
 ### Clear space
 
