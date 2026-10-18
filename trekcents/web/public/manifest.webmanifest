@@ -1,7 +1,7 @@
 {
   "name": "MoniSplit",
   "short_name": "MoniSplit",
-  "description": "Stop entering shared expenses by hand. Share a payment or screenshot, review it, and settle clearly.",
+  "description": "Shared expenses, without the work. Spend together. Settle clearly.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F4F7FE",

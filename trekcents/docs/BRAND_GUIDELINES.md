@@ -81,7 +81,7 @@ Minimum clear space around a standalone mark: **one head radius** on every side.
 
 ### Minimum sizes
 
-- favicon/micro mark: 16 px only if manually checked for legibility
+- favicon/micro mark: 16 px uses the simplified micro-mark (`web/public/favicon-16.png`: two bold figures, no arms), because the full mark reads as an "H" at that size. Never shrink the full mark below 32 px
 - product header: >= 30 px
 - normal UI branding: 36–64 px
 - app-store master: 1024 px
