@@ -5,6 +5,7 @@ import type { Fetch } from '../webauth/googleOidc';
 import { requireAccess } from './access';
 import { CALLBACK_PATH, csrfToken, finishLogin, loadSession, roleAtLeast, startLogin } from './auth';
 import type { AdminEnv } from './env';
+import { purgeExpired } from './retention';
 import { findRoute, forbidden } from './routes';
 
 export interface AdminDeps { fetch: Fetch; now: () => number }
@@ -61,4 +62,7 @@ export function createAdminHandler(deps: AdminDeps) {
   };
 }
 
-export default { fetch: createAdminHandler({ fetch: (i, init) => fetch(i, init), now: () => Date.now() }) } satisfies ExportedHandler<AdminEnv>;
+export default {
+  fetch: createAdminHandler({ fetch: (i, init) => fetch(i, init), now: () => Date.now() }),
+  scheduled: async (_event, env) => { await purgeExpired(env, Date.now()); },
+} satisfies ExportedHandler<AdminEnv>;

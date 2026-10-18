@@ -15,5 +15,8 @@ export interface AdminEnv {
   // Cloudflare Access: the team domain (<team>.cloudflareaccess.com) and the application's AUD tag.
   ACCESS_TEAM_DOMAIN: string;
   ACCESS_AUD: string;
+  // Read-only copies of the consumer Worker's FEATURES_ON / FEATURES_OFF, shown in the feature overview. A test fails if they drift from wrangler.toml.
+  FEATURES_ON?: string;
+  FEATURES_OFF?: string;
 }
 export const adminEnvName = (env: AdminEnv) => env.ENVIRONMENT?.trim() || 'development';

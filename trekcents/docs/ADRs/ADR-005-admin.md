@@ -1,6 +1,6 @@
 # ADR-005: Admin console architecture, auth, roles, audit and retention
 
-**Status:** PROPOSED, awaiting owner sign-off (gate P3) · **Date:** 2026-10-17 · **Spec:** `MoniSplit_UX_9Plus_Admin_Master_Design.md` 8-12, 23-26 · **Audit:** `UX_9PLUS_PHASE0_AUDIT.md` 2.3-2.5, 4.2
+**Status:** ACCEPTED by the owner on 2026-10-17 (all defaults, gate P3 cleared) · **Date:** 2026-10-17 · **Spec:** `MoniSplit_UX_9Plus_Admin_Master_Design.md` 8-12, 23-26 · **Audit:** `UX_9PLUS_PHASE0_AUDIT.md` 2.3-2.5, 4.2
 
 Every item marked **[Q#]** is an owner question from the audit (4.2) answered with the audit's recommended default. Change any of them before accepting; nothing below is built yet.
 
@@ -29,6 +29,9 @@ Support and operations are manual today. The admin console needs to read account
 
 ## Phase 4 slice (support operations)
 `0019_support.sql` adds `support_cases` and `support_case_events`. New routes (fixed table, all audited): session preview/revoke (one or all), push-token clear, invite preview/revoke, support cases (create, note, status, list, get), group integrity check, push/sync snapshot. Destructive routes take reason code, typed confirm word and idempotency key; "revoke all sessions" also needs a sign-in within the last 15 minutes (there is no in-place step-up flow yet: sign out and in again). Revoking a session does not invalidate access tokens already issued. Integrity check covers payer/split references, ownerless group, orphan access, duplicate claims, receipt references and feed sequence; it does not yet check zero-sum balances, split shapes or recurring references. The user-facing "Copy support diagnostics" button (spec 28) is a client feature and is not built.
+
+## Phase 4/5 follow-ups built
+`0020_admin_retention.sql` turns the audit delete-trigger into an age gate (only rows older than 730 days can be deleted); a daily cron (`retention.ts`) purges audit rows after 2 years, closed cases after 12 months, and expired admin sessions and idempotency keys. Phase 5 read-only slice: `/features` (server-accepts and kill state from display-only copies of FEATURES_ON/OFF in `wrangler.admin.toml`, a test keeps them equal to `wrangler.toml`) and `/migrations` (wrangler's `d1_migrations`). Not built: release registry, deployment status and staging/production comparison (each admin Worker binds only its own database by design, so a comparison needs either a second binding or a manual registry).
 
 ## Alternatives rejected
 - **One Worker with a host check:** feasible, but one routing mistake serves admin to consumers or the reverse. Rejected for blast radius.

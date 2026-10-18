@@ -310,3 +310,7 @@ Built locally, not pushed or deployed. Migration `0019_support.sql` (apply to st
 - Verified: worker suite 442 passing (admin.test.ts 39, incl. role gate, idempotent replay, re-auth window, per-uid scoping, no-content checks, audit-per-mutating-route).
 - Not run: a real browser against the shell, a deployed staging Worker.
 - Owner gate: ADR-005 11 says the privacy policy must be updated before the first admin write route ships; ADR-005 is still PROPOSED.
+
+## Admin: retention purge and Phase 5 read-only (2026-10-17)
+
+ADR-005 accepted by the owner. Migration `0020_admin_retention.sql` (apply after 0018/0019). Daily cron `37 3 * * *` runs `worker/src/admin/retention.ts`. New read routes `/features`, `/migrations`. Worker suite 447 passing. Not pushed, deployed or run against real Access/Google. Still open: release registry, deployment status, staging/prod comparison, Phase 6 (group deletion, account lock), admin role management, in-place re-auth.

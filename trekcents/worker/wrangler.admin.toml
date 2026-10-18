@@ -15,11 +15,18 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = false
 routes = [{ pattern = "admin.monisplit.com", custom_domain = true }]
 
+# Daily retention purge (audit 2 years, closed cases 12 months, expired sessions and idempotency keys).
+[triggers]
+crons = ["37 3 * * *"]
+
 [vars]
 ENVIRONMENT = "production"
 ADMIN_ORIGIN = "https://admin.monisplit.com"
 ACCESS_TEAM_DOMAIN = "REPLACE_WITH_ACCESS_TEAM_DOMAIN"
 ACCESS_AUD = "REPLACE_WITH_ACCESS_AUD"
+# Copies of the consumer Worker values (wrangler.toml), display only; the admin console cannot change them.
+FEATURES_ON = "advancedSplits,recurringExpenses,settlementRequests"
+FEATURES_OFF = ""
 
 [[d1_databases]]
 binding = "DB"
@@ -38,11 +45,16 @@ name = "monisplit-admin-staging"
 workers_dev = false
 routes = [{ pattern = "admin.staging.monisplit.com", custom_domain = true }]
 
+[env.staging.triggers]
+crons = ["37 3 * * *"]
+
 [env.staging.vars]
 ENVIRONMENT = "staging"
 ADMIN_ORIGIN = "https://admin.staging.monisplit.com"
 ACCESS_TEAM_DOMAIN = "REPLACE_WITH_ACCESS_TEAM_DOMAIN"
 ACCESS_AUD = "REPLACE_WITH_STAGING_ACCESS_AUD"
+FEATURES_ON = "advancedSplits,recurringExpenses,settlementRequests"
+FEATURES_OFF = ""
 
 [[env.staging.d1_databases]]
 binding = "DB"

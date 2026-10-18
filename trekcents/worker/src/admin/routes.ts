@@ -7,6 +7,7 @@ import { addNote, createCase, getCase, listCases, setStatus } from './cases';
 import { checkGroup } from './integrity';
 import { clearPushTokens, previewInvites, previewSessions, revokeInvite, revokeSessions } from './support';
 import { syncSnapshot } from './sync';
+import { featureOverview, migrationStatus } from './release';
 import { healthSnapshot } from './health';
 import { writeAudit } from './audit';
 import { clearCookie } from '../webauth/cookies';
@@ -130,6 +131,14 @@ export const ROUTES: Route[] = [
   {
     method: 'POST', path: '/admin-api/v1/cases/status', minRole: 'SUPPORT_OPERATOR', mutating: true,
     async handler({ env, request, session, now, requestId }) { return Response.json(await setStatus(env, session, await readBody(request), now, requestId)); },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/features', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env }) { return Response.json(featureOverview(env)); },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/migrations', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env }) { return Response.json(await migrationStatus(env)); },
   },
   {
     method: 'GET', path: '/admin-api/v1/admins', minRole: 'SECURITY_ADMIN', mutating: false,

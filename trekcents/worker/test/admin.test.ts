@@ -5,10 +5,12 @@ import { resetAccessCache } from '../src/admin/access';
 import { auditHashInput, GENESIS_HASH } from '../src/admin/audit';
 import { ADMIN_ROLES, ADMIN_SESSION_COOKIE, ADMIN_FLOW_COOKIE, SESSION_TTL_MS } from '../src/admin/auth';
 import type { AdminEnv } from '../src/admin/env';
+import { purgeExpired } from '../src/admin/retention';
 import { createAdminHandler } from '../src/admin/index';
 import { ROUTES } from '../src/admin/routes';
 import consumerWorker from '../src/index';
 import stagingToml from '../wrangler.admin.toml?raw';
+import consumerToml from '../wrangler.toml?raw';
 
 const ORIGIN = 'https://admin.test';
 const TEAM = 'team.cloudflareaccess.com';
@@ -107,12 +109,15 @@ const SAMPLE_BODIES: Record<string, unknown> = {
 };
 const auditActions = async () => (await env.DB.prepare('SELECT action FROM admin_audit ORDER BY id').all<{ action: string }>()).results.map((r) => r.action);
 
+// Mirrors migration 0020 (rows older than 730 days may be deleted by the retention purge, nothing else).
+const AUDIT_DELETE_TRIGGER = `CREATE TRIGGER admin_audit_no_delete BEFORE DELETE ON admin_audit WHEN OLD.ts > (unixepoch() * 1000 - 730 * 86400000) BEGIN SELECT RAISE(ABORT, 'admin_audit is append-only'); END`;
+
 beforeAll(async () => { access = await signer('access-k'); google = await signer('google-k'); });
 beforeEach(async () => {
   now = NOW; resetAccessCache();
   await env.DB.exec('DROP TRIGGER IF EXISTS admin_audit_no_delete');
   await env.DB.batch(['admin_sessions', 'admin_users', 'admin_audit', 'rate_limits'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
-  await env.DB.exec(`CREATE TRIGGER admin_audit_no_delete BEFORE DELETE ON admin_audit BEGIN SELECT RAISE(ABORT, 'admin_audit is append-only'); END`);
+  await env.DB.exec(AUDIT_DELETE_TRIGGER);
 });
 
 describe('Cloudflare Access gate', () => {
@@ -538,5 +543,53 @@ describe('support operations (Phase 4)', () => {
     const text = await (await get(who, `/admin-api/v1/accounts/sync?uid=${UID}`)).text();
     expect(JSON.parse(text)).toMatchObject({ push: { registered: true, tokens: 1, stale: false }, groups: [{ groupId: GID, serverRevision: 1, nextSeq: 3 }] });
     expect(text).not.toMatch(/Secret|tok1/);
+  });
+});
+
+describe('retention purge', () => {
+  it('deletes audit rows older than 2 years and closed cases older than 12 months, nothing newer', async () => {
+    const real = Date.now();
+    const ins = (ts: number) => env.DB.prepare(`INSERT INTO admin_audit (ts, action, prev_hash, row_hash) VALUES (?, 'x', ?, 'h')`).bind(ts, `p${ts}`);
+    await env.DB.batch([ins(1), ins(real - 10 * 86400000)]);
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO support_cases (case_ref, category, status, summary, opened_by, created_at, updated_at, closed_at) VALUES (901, 'other', 'closed', 's', 'a', 1, 1, 1)`),
+      env.DB.prepare(`INSERT INTO support_cases (case_ref, category, status, summary, opened_by, created_at, updated_at, closed_at) VALUES (902, 'other', 'closed', 's', 'a', 1, 1, ?)`).bind(real),
+      env.DB.prepare(`INSERT INTO support_cases (case_ref, category, status, summary, opened_by, created_at, updated_at) VALUES (903, 'other', 'open', 's', 'a', 1, 1)`),
+      env.DB.prepare(`INSERT INTO support_case_events (case_ref, ts, admin_id, kind) VALUES (901, 1, 'a', 'opened')`),
+    ]);
+    const out = await purgeExpired(adminEnv(), real);
+    expect(out).toMatchObject({ auditRows: 1, cases: 1, caseEvents: 1 });
+    const left = (await env.DB.prepare('SELECT case_ref FROM support_cases WHERE case_ref >= 901 ORDER BY case_ref').all<{ case_ref: number }>()).results.map((r) => r.case_ref);
+    expect(left).toEqual([902, 903]);
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM admin_audit WHERE ts = 1').first<{ n: number }>())!.n).toBe(0);
+    expect(await auditActions()).toContain('maintenance.purge');
+  });
+  it('the database still refuses to delete recent audit rows, even when asked directly', async () => {
+    await env.DB.prepare(`INSERT INTO admin_audit (ts, action, prev_hash, row_hash) VALUES (?, 'x', 'recent', 'h')`).bind(Date.now()).run();
+    await expect(env.DB.prepare('DELETE FROM admin_audit').run()).rejects.toThrow(/append-only/);
+    await expect(purgeExpired(adminEnv(), Date.now() + 3 * 730 * 86400000)).rejects.toThrow(/append-only/); // wrong clock cannot widen the window
+  });
+});
+
+describe('feature and migration overview (Phase 5, read-only)', () => {
+  const flagsIn = (toml: string) => ({ on: /FEATURES_ON = "([^"]*)"/.exec(toml)?.[1], off: /FEATURES_OFF = "([^"]*)"/.exec(toml)?.[1] });
+  it('the admin copy of the feature flags equals the consumer Worker, per environment', () => {
+    const split = (t: string) => { const i = t.indexOf('\n[env.staging'); return [t.slice(0, i), t.slice(i)]; };
+    const [cp, cs] = split(consumerToml), [ap, as] = split(stagingToml);
+    expect(flagsIn(ap)).toEqual({ on: flagsIn(cp).on, off: flagsIn(cp).off ?? '' });
+    expect(flagsIn(as)).toEqual(flagsIn(cs));
+  });
+  it('shows server acceptance and kill state, and cannot change them', async () => {
+    const who = await signedIn('f@example.com', 'SUPPORT_READONLY');
+    const out = await (await call('/admin-api/v1/features', { headers: { Cookie: who.cookie } })).json() as { features: { name: string; serverAccepts: boolean; killed: boolean }[] };
+    expect(out.features.find((f) => f.name === 'advancedSplits')).toMatchObject({ serverAccepts: false, killed: false }); // test env sets no flags
+    expect(out.features.length).toBeGreaterThan(0);
+    expect(out.features.every((f) => f.serverAccepts === false && f.killed === false)).toBe(true);
+    expect((await post('/admin-api/v1/features', who)).status).toBe(404);
+  });
+  it('lists applied migrations or says they are unavailable', async () => {
+    const who = await signedIn('m@example.com', 'SUPPORT_READONLY');
+    const out = await (await call('/admin-api/v1/migrations', { headers: { Cookie: who.cookie } })).json() as { available: boolean; count: number };
+    expect(typeof out.available).toBe('boolean');
   });
 });
