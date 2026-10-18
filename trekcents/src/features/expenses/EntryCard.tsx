@@ -79,7 +79,7 @@ export function EntryCard({
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'photo' | 'scan' | 'currency' | 'split' | 'payers'>('none');
+  const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'scan' | 'currency' | 'split' | 'payers'>('none');
   // A scanned bill waiting for "keep the photo?"; not part of the expense until attached.
   const [scan, setScan] = useState<LocalReceipt | null>(null);
   // What the user just chose after a scan, so the choice is visible once the card goes away.
@@ -205,7 +205,7 @@ export function EntryCard({
         onPickCurrency={() => setSheet('currency')}
         onChangeSplit={() => setSheet('split')}
         onSeveralPayers={() => setSheet('payers')}
-        photo={{ bill, duplicate, attached: !!receipt, onAdd: () => setSheet('photo'), onScan: () => setSheet('scan'),
+        photo={{ bill, duplicate, attached: !!receipt, onAdd: () => setSheet('scan'), onScan: () => setSheet('scan'),
           scanResult: scan && scanBill ? (
             <ScanResult
               check={scanBill}
@@ -266,10 +266,6 @@ export function EntryCard({
         onClose={() => setSheet('none')}
         testID="more-sheet"
       />
-      <PhotoSheet visible={sheet === 'photo'} onClose={() => setSheet('none')} onAttached={(next) => {
-        if (receipt && receipt.receiptId !== next.receiptId) onReceiptDiscarded?.(receipt);
-        setReceipt(next);
-      }} />
       <PhotoSheet scan visible={sheet === 'scan'} onClose={() => setSheet('none')} onAttached={(next) => {
         if (scan) onReceiptDiscarded?.(scan);
         setScanDone(null);

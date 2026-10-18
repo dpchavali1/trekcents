@@ -279,10 +279,10 @@ export const ExpenseForm = forwardRef<
           {photo.duplicate ? <Notice tone="warn">{tr("This photo is already on “{0}”.", [photo.duplicate.description])}</Notice> : null}
         </>
       ) : (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {photo.onScan ? <Chip label={tr("🧾 Scan bill")} onPress={photo.onScan} testID={`${testID}-scan`} /> : null}
-          <Chip label={tr("📷 Add a bill photo")} onPress={photo.onAdd} testID={`${testID}-photo`} />
-        </View>
+        // Where a scan is offered (Add expense) it replaces the photo-only chip: scanning also lets you keep the photo.
+        photo.onScan
+          ? <Chip label={tr("🧾 Scan bill")} onPress={photo.onScan} testID={`${testID}-scan`} />
+          : <Chip label={tr("📷 Add a bill photo")} onPress={photo.onAdd} testID={`${testID}-photo`} />
       )}
     </View>
   );
