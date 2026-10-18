@@ -257,7 +257,6 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const reviewRef = useRef<() => void>(() => undefined);
   useEffect(() => {
     if (!advanceOnReady || !selected.value || receiptBusy || ocr.status === 'reading') return;
-    setAdvanceOnReady(false);
     reviewRef.current();
   }, [advanceOnReady, selected.value, receiptBusy, ocr.status]);
 
@@ -719,7 +718,13 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     !cand.currencyAssumed && !ocr.inferred && !cand.rejectedReason && !cand.kind && !cand.isReceipt && !cand.amountAlternatives && !altChoice &&
     !duplicate && (!attach || (!receiptBusy && !receiptProblem)) && ocr.status !== 'reading';
   // The one-tap card is its own prompt for the next step, so a group tap doesn't skip past it.
-  reviewRef.current = () => { if (!oneTap) setStep(duplicate ? 'duplicate' : 'review'); };
+  // Kept in a ref so the advance effect always calls the latest closure. This sits after the
+  // `expired` early return, so it can't be an effect.
+  // eslint-disable-next-line react-hooks/refs
+  reviewRef.current = () => {
+    setAdvanceOnReady(false);
+    if (!oneTap) setStep(duplicate ? 'duplicate' : 'review');
+  };
   const unreadable = input.kind === 'text' && !rejectedCopy && !cand.amountText && !cand.descriptionSuggestion;
 
   return (
