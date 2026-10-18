@@ -77,7 +77,9 @@ The slash is the ownable detail: it makes the meeting point read as an M and as 
 
 ### Clear space
 
-Minimum clear space around a standalone mark: **one head radius** on every side.
+Minimum clear space around a standalone mark: **one head radius** on every side. On the 1024 grid the head radius is 73 units, so clear space is **7% of the tile width** (about 4 px on a 56 px tile, 7 px on a 100 px tile, 36 px on a 512 px tile).
+
+Around the wordmark, keep **half the height of the M** (half the cap height) clear on every side. When the mark and wordmark sit side by side, the gap between them is one stem width of the M.
 
 ### Minimum sizes
 
@@ -232,6 +234,14 @@ The mark may remain on its blue tile in both light and dark themes.
 Do not invert the figures.
 
 The blue tile creates a stable recognition anchor across themes.
+
+| Surface | Mark | Wordmark |
+|---|---|---|
+| Light UI (Moni Paper `#F4F7FE` or white) | Blue tile as is | `monisplit-wordmark.svg` |
+| Dark UI (`#0A0E24`, `#121A3A`) | Blue tile as is; keep the clear space so the tile edge stays visible | `monisplit-wordmark-reversed.svg` |
+| Moni Blue `#1330D4` background (splash, OG card) | Blue tile as is. It is slightly lighter at the top, so keep a hairline of clear space | `monisplit-wordmark-reversed.svg` |
+| Photos or busy backgrounds | Blue tile as is, never the figures alone | Place on a Moni Ink or Moni Blue panel |
+| Single-colour print or Android themed icon | Figures only, one colour (`assets/android-icon-monochrome.png`) | Set the whole wordmark in Moni Ink or white |
 
 ## 10. Admin and internal tools
 
