@@ -36,6 +36,11 @@ export function parseLeaveGroup(v: unknown) {
   return { operationId: id(r, 'operationId'), groupId: id(r, 'groupId') };
 }
 
+export function parseDeleteGroup(v: unknown) {
+  const r = record(v, ['operationId', 'groupId']);
+  return { operationId: id(r, 'operationId'), groupId: id(r, 'groupId') };
+}
+
 export interface ProposeResolutionRequest {
   operationId: string; groupId: string; targetUid: string; method: ResolutionMethod;
   recipientParticipantIds?: string[]; remainderParticipantId?: string; version: number;

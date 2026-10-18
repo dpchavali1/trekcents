@@ -27,6 +27,7 @@ const CODES = [
   'PENDING_REQUESTS', // the person still has an open change request
   'APPROVAL_REQUIRED', // this group needs everyone affected to agree; use v2RequestExpenseChange / v2RequestParticipantChange
   'OWNER_MUST_TRANSFER', // the only owner can't leave or delete their account until someone else owns the group
+  'GROUP_HAS_MEMBERS', // v2DeleteGroup only deletes a group the owner is alone in
   'REQUEST_CLOSED', // the change request was already approved, rejected, cancelled or expired
   'REQUEST_STALE', // what an approval request affects changed since it was proposed; ask again
   'NOT_ELIGIBLE', // not allowed to answer or start this request

@@ -117,6 +117,8 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return 'This group needs everyone affected to approve this change.';
     case 'OWNER_MUST_TRANSFER':
       return "You're the only owner. Make someone else the owner first.";
+    case 'GROUP_HAS_MEMBERS':
+      return 'Other people are in this group, so it can only be left, not deleted.';
     case 'REQUEST_CLOSED':
       return 'This request is no longer active.';
     case 'REQUEST_STALE':
