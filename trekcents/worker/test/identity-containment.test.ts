@@ -571,7 +571,10 @@ describe('10. push payloads are account-neutral and a reset phone can release it
     expect(Object.keys(msg.data).sort()).toEqual(['kind', 'ref']);
     expect(msg.android.ttl).toBe('86400s');
     const text = JSON.stringify(msg);
-    for (const secret of [g, 'Goa', 'Asha', alice.uid, bob.uid, carol.uid]) expect(text).not.toContain(secret);
+    for (const secret of [g, alice.uid, bob.uid, carol.uid]) expect(text).not.toContain(secret);
+    // The ref is random base64, so a short name can appear in it by chance; scan names without it.
+    const readable = JSON.stringify({ ...msg, data: { ...msg.data, ref: '' } });
+    for (const name of ['Goa', 'Asha']) expect(readable).not.toContain(name);
 
     // The phone is reset while offline (Alice's binding stays on the server), then Dave signs in on it.
     const dave = await user();
