@@ -21,6 +21,9 @@ jest.mock('expo-file-system', () => ({
   },
   Paths: { cache: { uri: 'file:///cache/' }, document: { uri: 'file:///doc/' } },
 }));
+jest.mock('../../src/data/ocrImage', () => ({
+  prepareOcrImage: jest.fn(async () => ({ uri: 'file:///cache/ocr-copy.jpg', tiles: async () => [], cleanup: () => undefined })),
+}));
 jest.mock('../../src/share/ocrNative', () => ({
   nativeTextRecognizer: { recognizeLines: (uri: string) => mockRecognize(uri) },
 }));
@@ -35,13 +38,15 @@ beforeEach(async () => {
   mockPayloads.mockReturnValue([{ value: 'file:///cache/shot.png', shareType: 'image', mimeType: 'image/png' }]);
 });
 
-test('OCR runs on the prepared copy, pre-fills the form, and bare $ needs a currency confirm', async () => {
+test('OCR runs on its own copy, pre-fills the form, and bare $ needs a currency confirm', async () => {
   mockRecognize.mockResolvedValue(CITI);
   const h = await makeApp();
   await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
   expect(await screen.findByText('We assumed US dollars ($). Check the currency before adding.')).toBeTruthy();
-  expect(mockRecognize).toHaveBeenCalledWith('file:///doc/receipts/r1.jpg');
+  expect(mockRecognize).toHaveBeenCalledWith('file:///cache/ocr-copy.jpg');
   expect(screen.getByText('Royal Tea One')).toBeTruthy();
+  // Read without storing: the bill image is only prepared for attaching when the user keeps it.
+  expect(prepareReceipt).not.toHaveBeenCalled();
   await waitFor(() => expect(screen.getByTestId('share-review').props.accessibilityState.disabled).toBe(false));
   await fireEvent.press(screen.getByTestId('share-review'));
   expect(await screen.findByText('We assumed US dollars ($). Check the currency before adding.')).toBeTruthy();

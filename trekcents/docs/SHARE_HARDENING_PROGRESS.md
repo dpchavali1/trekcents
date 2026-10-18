@@ -9,8 +9,15 @@ Source: external review (2026-10-18). Order: reliability → accuracy → UX →
 - [x] P1 segmenter reads up to 32k chars of OCR text (`MAX_SEGMENT_TEXT`); single-receipt parse still 8k.
 - [x] P1 negative tests for the rupee repair (rand, stray glyphs).
 
+- [x] Separate OCR copy (`src/data/ocrImage.ts`): full-quality re-encode, read and deleted; the compressed receipt is prepared only when attached.
+- [x] P1 OCR timeout fallback (`recognizeWithFallback`, `src/share/ocrTiles.ts`): on timeout / error / empty / unparseable read, tall images are re-read in overlapping bands, one at a time. A timed-out native read can't be cancelled; its result is ignored.
+- [x] Attach default off; offered pre-selected only when the bill can't be read.
+
 ## Open
-- [ ] P1 OCR timeout: fixed 10s, native work not cancellable. Plan: stale-result guard + one retry on a cropped/tiled copy for tall images.
-- [x] P1 inferred currency: OCR reports `currencyInferred` when repair inserted a ₹; the screen warns and skips the one-tap card.
-- [ ] Phase 2: separate OCR copy (full-res, tiled) from attachment copy (compressed); source-aware adapters (Uber/Ola/delivery); fixture library.
-- [ ] Phase 3/4: compact review polish, funnel metrics, real-device benchmarks.
+- [ ] Source-aware parsing (Uber/Ola/Swiggy/Zomato) + fixture library of real screenshots.
+- [ ] Validate extracted total against payment lines; OCR line ordering.
+- [ ] Review screen: highlight only uncertain fields; group suggestion confidence; stronger pre-save duplicate check.
+- [ ] Optional crop/retry for the user.
+- [ ] Funnel metrics (share received -> saved), no raw content.
+- [ ] Real-device benchmarks (cold/warm), incl. iOS extension memory with a 1080x5500 image.
+- [ ] Known: a pending image share that keeps failing to copy blocks the others until its 24h TTL.

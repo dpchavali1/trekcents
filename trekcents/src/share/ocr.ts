@@ -1,6 +1,7 @@
 // On-device text recognition for shared images (spec 7, Phase 5). The native call sits behind a
 // tiny interface so tests can mock it. OCR output is untrusted input: it is length-capped here,
 // parsed by the same parseSharedText as any shared text, and never stored or logged.
+import { mergeTileLines } from './ocrTiles';
 import { MAX_SEGMENT_TEXT } from './segment';
 
 /**
@@ -83,4 +84,45 @@ export async function recognizeImageText(
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+/**
+ * Reads the whole image; if that times out, errors, reads nothing, or reads text the caller rejects
+ * (`accept`), reads it again in overlapping bands (`loadTiles`, empty for images that are not tall) and
+ * returns the first outcome that is accepted. Bands run one after another so the device is not asked to do
+ * several native reads at once. A timed-out native read cannot be cancelled, so it may still be finishing
+ * when the first band starts; its result is simply never used.
+ */
+export async function recognizeWithFallback(
+  recognizer: TextRecognizer | null,
+  imageUri: string,
+  opts: {
+    layoutRows?: (lines: RecognizedLine[]) => string[];
+    loadTiles?: () => Promise<string[]>;
+    accept?: (text: string) => boolean;
+    timeoutMs?: number;
+  } = {},
+): Promise<OcrResult> {
+  const whole = await recognizeImageText(recognizer, imageUri, opts.timeoutMs, opts.layoutRows);
+  const good = whole.ok && (!opts.accept || opts.accept(whole.text));
+  if (good || !opts.loadTiles || (!whole.ok && whole.reason === 'UNAVAILABLE')) return whole;
+  let uris: string[];
+  try {
+    uris = await opts.loadTiles();
+  } catch {
+    return whole;
+  }
+  if (!uris.length) return whole;
+  const bands: string[][] = [];
+  let inferred = false;
+  for (const uri of uris) {
+    const r = await recognizeImageText(recognizer, uri, opts.timeoutMs, opts.layoutRows);
+    if (r.ok) {
+      bands.push(r.text.split('\n'));
+      inferred ||= !!r.currencyInferred;
+    }
+  }
+  const text = mergeTileLines(bands).join('\n').slice(0, MAX_SEGMENT_TEXT).trim();
+  if (!text || (opts.accept && !opts.accept(text))) return whole; // keep the first outcome (and its reason)
+  return { ok: true, text, ...(inferred ? { currencyInferred: true } : {}) };
 }

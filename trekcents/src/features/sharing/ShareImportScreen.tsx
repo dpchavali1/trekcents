@@ -6,6 +6,7 @@ import { File, Paths } from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body, Button, Heading, Notice } from '../../components/ui';
 import { formatMoney, parseAmountToMinor } from '../../domain/money';
+import { prepareOcrImage } from '../../data/ocrImage';
 import { nativeReceiptFiles, prepareReceipt } from '../../data/receiptFiles';
 import { reportShareEvent } from '../../data/diagnostics';
 import { todayIn, isLocalDate } from '../../domain/dates';
@@ -20,7 +21,7 @@ import { findDuplicate, type DuplicateLevel } from '../../share/duplicate';
 import { merchantKey } from '../../share/merchants';
 import type { AmountChoice } from '../../share/amounts';
 import { builtInCategories } from '../../domain/categories';
-import { recognizeImageText } from '../../share/ocr';
+import { recognizeWithFallback } from '../../share/ocr';
 import { nativeTextRecognizer } from '../../share/ocrNative';
 import { candidateFromImage, parseSharedText, type SharedExpenseCandidate } from '../../share/parser';
 import { isExpired } from '../../share/retention';
@@ -261,9 +262,37 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   }, [advanceOnReady, selected.value, receiptBusy, ocr.status]);
 
   const imageUri = input.kind === 'image' ? input.uri : null;
+  // Size and magic-byte checks need direct file access. A content:// URI may not support it (the
+  // metadata/open calls throw); then the re-encode is the validator, since it fails on anything that
+  // doesn't decode as an image. Returns the message to show, or null when the image may be used.
+  const checkSharedImage = (uri: string): string | null => {
+    let head: Uint8Array | null = null;
+    try {
+      const shared = new File(uri);
+      if (shared.exists && shared.size > MAX_SHARED_IMAGE_BYTES) {
+        reportShareEvent('share_import_failed', { sourceKind: 'IMAGE', failureCode: 'IMAGE_TOO_LARGE' });
+        return tr("This image is too large to use. Try a smaller screenshot or photo.");
+      }
+      const handle = shared.open();
+      try {
+        head = handle.readBytesSync(12);
+      } finally {
+        handle.close();
+      }
+    } catch {
+      head = null;
+    }
+    // The sender's MIME type is only a claim; when readable, the first bytes must say JPEG or PNG.
+    if (head && !sniffImageMime(head)) {
+      reportShareEvent('share_import_failed', { sourceKind: 'IMAGE', failureCode: 'UNSUPPORTED' });
+      return tr("That file isn't a JPEG or PNG image.");
+    }
+    return null;
+  };
+
+  // The stored receipt (compressed, kept only when attached). Reading is a separate copy, below.
   useEffect(() => {
-    // Always prepared: OCR reads this copy, so the attach toggle only decides whether it is saved.
-    if (!imageUri) return;
+    if (!imageUri || !attach) return;
     let live = true;
     void Promise.resolve().then(async () => {
       if (live) {
@@ -271,30 +300,9 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
         setReceiptProblem(null);
       }
       try {
-        // Size and magic-byte checks need direct file access. A content:// URI may not support it
-        // (the metadata/open calls throw); then the re-encode in prepareReceipt is the validator,
-        // since it fails on anything that doesn't decode as an image.
-        let head: Uint8Array | null = null;
-        try {
-          const shared = new File(imageUri);
-          if (shared.exists && shared.size > MAX_SHARED_IMAGE_BYTES) {
-            reportShareEvent('share_import_failed', { sourceKind: 'IMAGE', failureCode: 'IMAGE_TOO_LARGE' });
-            if (live) setReceiptProblem(tr("This image is too large to use. Try a smaller screenshot or photo."));
-            return;
-          }
-          const handle = shared.open();
-          try {
-            head = handle.readBytesSync(12);
-          } finally {
-            handle.close();
-          }
-        } catch {
-          head = null;
-        }
-        // The sender's MIME type is only a claim; when readable, the first bytes must say JPEG or PNG.
-        if (head && !sniffImageMime(head)) {
-          reportShareEvent('share_import_failed', { sourceKind: 'IMAGE', failureCode: 'UNSUPPORTED' });
-          if (live) setReceiptProblem(tr("That file isn't a JPEG or PNG image."));
+        const problem = checkSharedImage(imageUri);
+        if (problem) {
+          if (live) setReceiptProblem(problem);
           return;
         }
         const prepared = await prepareReceipt(imageUri, app.deps.uuid());
@@ -310,10 +318,10 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     return () => {
       live = false;
     };
-  }, [app.deps, imageUri]);
+  }, [app.deps, imageUri, attach]);
 
-  // Read the prepared (re-encoded, app-owned) copy only, once, fully on this device.
-  const receiptUri = receipt?.localUri ?? null;
+  // Reading uses its own full-quality, app-owned copy (prepareOcrImage), independent of whether the
+  // image is attached; it is read once, fully on this device, then deleted.
   const ocrStarted = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -323,37 +331,56 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     };
   }, []);
   useEffect(() => {
-    if (input.kind !== 'image' || !receiptUri || ocrStarted.current) return;
+    if (input.kind !== 'image' || !imageUri || ocrStarted.current) return;
     ocrStarted.current = true;
     const base = input.candidate;
     setOcr({ status: 'reading', candidate: null, list: null, failed: false });
     reportShareEvent('share_ocr_started', { sourceKind: 'IMAGE' });
-    void recognizeImageText(nativeTextRecognizer, receiptUri, undefined, isEnabled('multiTransactionScreenshot') ? mergeLayoutRows : undefined).then((r) => {
-      if (!mounted.current) return;
-      if (!r.ok) {
-        if (r.reason === 'EMPTY') reportShareEvent('share_ocr_empty', { sourceKind: 'IMAGE' });
-        else reportShareEvent('share_ocr_failed', { sourceKind: 'IMAGE', failureCode: r.reason === 'TIMEOUT' ? 'OCR_TIMEOUT' : r.reason === 'ERROR' ? 'OCR_ERROR' : 'OCR_UNAVAILABLE' });
-        setOcr({ status: 'done', candidate: null, list: null, failed: true });
-        return;
+    const multi = isEnabled('multiTransactionScreenshot');
+    const useful = (text: string) => {
+      const p = parseSharedText(text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
+      return !!p.amountText || !!p.descriptionSuggestion || !!p.rejectedReason || (multi && !!segmentTransactions(text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' }));
+    };
+    let copy: Awaited<ReturnType<typeof prepareOcrImage>> | null = null;
+    void (async () => {
+      const problem = checkSharedImage(imageUri);
+      if (problem) {
+        // Same message the attach path shows; with attach off nothing else would explain the failure.
+        if (mounted.current) setReceiptProblem(problem);
+        return { ok: false as const, reason: 'ERROR' as const };
       }
-      const parsed = parseSharedText(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
-      const found = isEnabled('multiTransactionScreenshot') ? segmentTransactions(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' }) : null;
-      const useful = !!found || !!parsed.amountText || !!parsed.descriptionSuggestion || !!parsed.rejectedReason;
-      const bucket = confidenceOf(parsed);
-      reportShareEvent(useful ? 'share_ocr_success' : 'share_ocr_empty', { sourceKind: 'IMAGE', parserVersion: parsed.parserVersion, confidenceBucket: bucket });
-      setOcr({ status: 'done', candidate: useful ? parsed : null, list: found, failed: !useful, inferred: !!r.currencyInferred });
-    });
+      copy = await prepareOcrImage(imageUri, base.candidateId);
+      return recognizeWithFallback(nativeTextRecognizer, copy.uri, { layoutRows: multi ? mergeLayoutRows : undefined, loadTiles: copy.tiles, accept: useful });
+    })()
+      .catch(() => ({ ok: false as const, reason: 'ERROR' as const }))
+      .then((r) => {
+        copy?.cleanup();
+        if (!mounted.current) return;
+        if (!r.ok) {
+          if (r.reason === 'EMPTY') reportShareEvent('share_ocr_empty', { sourceKind: 'IMAGE' });
+          else reportShareEvent('share_ocr_failed', { sourceKind: 'IMAGE', failureCode: r.reason === 'TIMEOUT' ? 'OCR_TIMEOUT' : r.reason === 'ERROR' ? 'OCR_ERROR' : 'OCR_UNAVAILABLE' });
+          setOcr({ status: 'done', candidate: null, list: null, failed: true });
+          setAttach(true); // couldn't read the bill: offer to keep the image, pre-selected
+          return;
+        }
+        const parsed = parseSharedText(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
+        const found = multi ? segmentTransactions(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' }) : null;
+        const ok = !!found || !!parsed.amountText || !!parsed.descriptionSuggestion || !!parsed.rejectedReason;
+        reportShareEvent(ok ? 'share_ocr_success' : 'share_ocr_empty', { sourceKind: 'IMAGE', parserVersion: parsed.parserVersion, confidenceBucket: confidenceOf(parsed) });
+        setOcr({ status: 'done', candidate: ok ? parsed : null, list: found, failed: !ok, inferred: !!r.currencyInferred });
+        if (!ok) setAttach(true);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [receiptUri]);
-
-  // The bill image is kept only when we couldn't read it, so the user still has the record. It is
-  // offered pre-selected; they can turn it off.
-  useEffect(() => {
-    if (ocr.failed) setAttach(true);
-  }, [ocr.failed]);
+  }, [imageUri]);
 
   const toggleAttach = (on: boolean) => {
     setAttach(on);
+    if (!on) {
+      setReceiptBusy(false);
+      setReceiptProblem(null);
+      if (receipt) void nativeReceiptFiles.remove(receipt.localUri).catch(() => undefined);
+      setReceipt(null);
+    }
   };
 
   const cancelAndGoHome = (event: boolean) => {
