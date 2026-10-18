@@ -38,6 +38,19 @@ if [ "$KIND" = aab ] && ! has_upload_key; then
 fi
 has_upload_key || echo "warning: no upload key configured; signing the APK with the debug key" >&2
 
+# Gradle compiles React Native's plugin inside node_modules, so a concurrent `npm ci` (scripts/deploy.sh) or a
+# half-deleted node_modules breaks the build with confusing Kotlin errors. Check first, and say what to do.
+if pgrep -f 'gradle-wrapper.jar|GradleWrapperMain' >/dev/null; then
+  echo "Another Gradle build is running. Wait for it to finish, then re-run." >&2
+  exit 1
+fi
+if [ ! -f node_modules/expo/package.json ]; then
+  echo "node_modules is missing or incomplete. Stopping Gradle daemons and running npm ci." >&2
+  [ -x android/gradlew ] && (cd android && ./gradlew --stop >/dev/null 2>&1 || true)
+  npm ci --no-audit --no-fund >/dev/null
+  [ -f node_modules/expo/package.json ] || { echo "npm ci did not restore node_modules; fix that and re-run." >&2; exit 1; }
+fi
+
 EXPO_NO_GIT_STATUS=1 npx expo prebuild --platform android --no-install >/dev/null
 
 cd android
