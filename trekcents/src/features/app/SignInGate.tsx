@@ -5,8 +5,8 @@ import { tr, useLanguage } from '../../i18n/index';
 // already has, so every group stays. The gate can't be dismissed. Builds with no cloud have nothing to sign in to
 // and pass straight through (development only).
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Keyboard, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body, Button, Heading, Notice } from '../../components/ui';
 import { cloudCall } from '../../data/cloud';
@@ -44,6 +44,18 @@ export function SignInGate({ children }: { children: ReactNode }) {
   // A device-only account can instead sign in to the email account it already uses elsewhere (replaces local trips).
   const [signInFor, setSignInFor] = useState<string | null>(null);
   const mode = uid && signInFor === uid ? 'signin' : 'enroll';
+  // Edge-to-edge Android doesn't resize the window for the keyboard, so pad the scroll content by its height and
+  // scroll down, or the email field sits behind the keyboard.
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [keyboard, setKeyboard] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (e) => {
+      setKeyboard(e.endCoordinates.height);
+      setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 50);
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const hasGroups = useLive(async (a) => !!(await a.db.getFirstAsync('SELECT 1 FROM groups LIMIT 1', [])), []);
   const pending = useLive((a) => (a.uid ? a.repo.pendingOperationCount(a.uid) : Promise.resolve(0)), []);
 
@@ -78,10 +90,11 @@ export function SignInGate({ children }: { children: ReactNode }) {
 
   const frame = (body: ReactNode) => (
     <ScrollView
+      ref={scroller}
       testID="sign-in-gate"
       keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: t.bg }}
-      contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, gap: 12 }}
+      contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32 + keyboard, gap: 12 }}
     >
       <BrandMark size={64} />
       <Heading level={1}>MoniSplit</Heading>
