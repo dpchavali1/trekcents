@@ -87,7 +87,7 @@ export const ExpenseForm = forwardRef<
     onPickCurrency: () => void;
     onChangeSplit: () => void;
     onSeveralPayers: () => void;
-    photo?: { attached: boolean; onAdd: () => void; onRemove: () => void; bill?: BillCheck; duplicate?: { description: string } | null };
+    photo?: { attached: boolean; onAdd: () => void; onRemove: () => void; bill?: BillCheck; duplicate?: { description: string } | null; onScan?: () => void; scanResult?: React.ReactNode };
     // Recurring template editor: one payer, an equal split, the group currency, no photo; the date is the first one.
     equalOnly?: boolean;
     // Shared-screenshot fields we are unsure of: the note shows only while the field still holds the value we read.
@@ -150,6 +150,7 @@ export const ExpenseForm = forwardRef<
         testID={`${testID}-amount`}
         style={{ fontSize: fontSize.heading, fontWeight: '700' }}
       />
+      {photo?.scanResult ?? null}
       {photo?.bill ? <BillTotalNote check={photo.bill} amountText={state.amountText} currency={paid} canUse={!state.itemDraft} onUse={(amountText) => onChange({ amountText })} /> : null}
       {paid === ctx.currencyCode ? equalOnly ? null : (
         <Pressable
@@ -278,7 +279,10 @@ export const ExpenseForm = forwardRef<
           {photo.duplicate ? <Notice tone="warn">{tr("This photo is already on “{0}”.", [photo.duplicate.description])}</Notice> : null}
         </>
       ) : (
-        <Chip label={tr("📷 Add a bill photo")} onPress={photo.onAdd} testID={`${testID}-photo`} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {photo.onScan && !photo.scanResult ? <Chip label={tr("🧾 Scan bill")} onPress={photo.onScan} testID={`${testID}-scan`} /> : null}
+          <Chip label={tr("📷 Add a bill photo")} onPress={photo.onAdd} testID={`${testID}-photo`} />
+        </View>
       )}
     </View>
   );

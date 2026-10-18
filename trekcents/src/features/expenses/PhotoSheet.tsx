@@ -11,7 +11,7 @@ import type { LocalReceipt } from '../../data/repo';
 import { useAppData } from '../app/AppData';
 import { pickPhoto } from './receiptPicker';
 
-export function PhotoSheet({ visible, onClose, onAttached }: { visible: boolean; onClose: () => void; onAttached: (r: LocalReceipt) => void }) {
+export function PhotoSheet({ visible, onClose, onAttached, scan = false }: { visible: boolean; onClose: () => void; onAttached: (r: LocalReceipt) => void; /** "Scan bill": read the total first; the photo is kept only if the user says so. */ scan?: boolean }) {
   useLanguage();
   const app = useAppData();
   const [busy, setBusy] = useState<'camera' | 'library' | null>(null);
@@ -35,8 +35,10 @@ export function PhotoSheet({ visible, onClose, onAttached }: { visible: boolean;
   }
 
   return (
-    <Sheet visible={visible} title={tr("Add a bill photo")} onClose={onClose} testID="photo-sheet">
-      <Body muted>{tr("The photo is shrunk and its location data removed, then shared only with people in this group. The camera asks for permission the first time.")}</Body>
+    <Sheet visible={visible} title={scan ? tr("Scan a bill") : tr("Add a bill photo")} onClose={onClose} testID="photo-sheet">
+      <Body muted>{scan
+        ? tr("The total is read on this phone. You choose afterwards whether to keep the photo; if you don't, it is deleted. The camera asks for permission the first time.")
+        : tr("The photo is shrunk and its location data removed, then shared only with people in this group. The camera asks for permission the first time.")}</Body>
       <Button title={tr("Take a photo")} onPress={() => go('camera')} busy={busy === 'camera'} disabled={busy !== null} />
       <Button title={tr("Choose from gallery")} tone="secondary" onPress={() => go('library')} busy={busy === 'library'} disabled={busy !== null} />
       {problem === 'denied' ? (

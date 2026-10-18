@@ -26,6 +26,7 @@ import { SplitSheet } from './SplitSheet';
 import { PayerSheet } from './PayerSheet';
 import { PhotoSheet } from './PhotoSheet';
 import { PickSheet } from './PickSheet';
+import { ScanResult } from './ScanResult';
 
 
 export function EntryCard({
@@ -78,7 +79,9 @@ export function EntryCard({
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'photo' | 'currency' | 'split' | 'payers'>('none');
+  const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'photo' | 'scan' | 'currency' | 'split' | 'payers'>('none');
+  // A scanned bill waiting for "keep the photo?"; not part of the expense until attached.
+  const [scan, setScan] = useState<LocalReceipt | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [currencyConfirmed, setCurrencyConfirmed] = useState(!assumedCurrency);
   // One id pair per draft: a double tap or retry can't mint a second expense (AT-033).
@@ -86,8 +89,9 @@ export function EntryCard({
   const form = useRef<ExpenseFormHandle>(null);
   const duplicate = useDuplicateReceipt(ctx.groupId, receipt?.sha256);
   const bill = useBillTotal(receipt?.localUri, paidCurrencyOf(state, ctx));
+  const scanBill = useBillTotal(scan?.localUri, paidCurrencyOf(state, ctx));
   const [clean, setClean] = useState<EntryState>(initial);
-  const dirty = !!receipt || JSON.stringify(state) !== JSON.stringify(clean);
+  const dirty = !!receipt || !!scan ||JSON.stringify(state) !== JSON.stringify(clean);
   const close = () => {
     if (busy) return;
     if (dirty) setConfirmDiscard(true);
@@ -96,7 +100,9 @@ export function EntryCard({
   const discard = () => {
     setState(clean);
     if (receipt) onReceiptDiscarded?.(receipt);
+    if (scan) onReceiptDiscarded?.(scan);
     setReceipt(null);
+    setScan(null);
     setErrors([]);
     setSaveError(null);
     setConfirmDiscard(false);
@@ -162,6 +168,8 @@ export function EntryCard({
       setSaved(rememberMessage("Added “{0}”, {1}. Saved on this phone; it uploads when you're online.", [expense.description, formatMoney(expense.convertedGroupAmountMinor, ctx.currencyCode)]));
       draft.current = newExpenseDraftIds(app.deps);
       setReceipt(null);
+      if (scan) onReceiptDiscarded?.(scan);
+      setScan(null);
       // Keep payer (the largest, after several), date and currency: the next expense is usually alike.
       const next = { ...emptyEntry(state.expenseDate, expense.payerParticipantId), paidCurrency: state.paidCurrency, rateText: state.rateText };
       setClean(next);
@@ -194,7 +202,24 @@ export function EntryCard({
         onPickCurrency={() => setSheet('currency')}
         onChangeSplit={() => setSheet('split')}
         onSeveralPayers={() => setSheet('payers')}
-        photo={{ bill, duplicate, attached: !!receipt, onAdd: () => setSheet('photo'), onRemove: () => {
+        photo={{ bill, duplicate, attached: !!receipt, onAdd: () => setSheet('photo'), onScan: () => setSheet('scan'),
+          scanResult: scan && scanBill ? (
+            <ScanResult
+              check={scanBill}
+              currency={paidCurrencyOf(state, ctx)}
+              onUse={(amountText) => change({ amountText })}
+              onAttach={() => {
+                if (receipt) onReceiptDiscarded?.(receipt);
+                setReceipt(scan);
+                setScan(null);
+              }}
+              onDiscard={() => {
+                onReceiptDiscarded?.(scan);
+                setScan(null);
+              }}
+            />
+          ) : undefined,
+          onRemove: () => {
           if (receipt) onReceiptDiscarded?.(receipt);
           setReceipt(null);
         } }}
@@ -238,6 +263,10 @@ export function EntryCard({
       <PhotoSheet visible={sheet === 'photo'} onClose={() => setSheet('none')} onAttached={(next) => {
         if (receipt && receipt.receiptId !== next.receiptId) onReceiptDiscarded?.(receipt);
         setReceipt(next);
+      }} />
+      <PhotoSheet scan visible={sheet === 'scan'} onClose={() => setSheet('none')} onAttached={(next) => {
+        if (scan) onReceiptDiscarded?.(scan);
+        setScan(next);
       }} />
       <CurrencySheet
         visible={sheet === 'currency'}
