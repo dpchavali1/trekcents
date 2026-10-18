@@ -2,6 +2,11 @@ import { BrandMark } from '../../components/BrandMark';
 import { tr } from '../../i18n/index';
 // A sample trip from an older version still shows (reached from its card); new phones aren't offered one (sign-in first).
 import { isSample, SAMPLE_UID } from '../../data/sample';
+import { isCloudSample } from '../../data/sampleGroup';
+import { cloudErrorMessage } from '../../data/session';
+import { isEnabled } from '../../config/features';
+import { useFeatures } from '../../config/useFeatures';
+import { readDefaultCurrency } from '../settings/defaultCurrency';
 // Home (spec 2.2, 2.3): the first of the two top-level screens. Everything
 // else here opens as a sheet.
 import { router } from 'expo-router';
@@ -38,6 +43,9 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
     return [...local, ...account.filter((card) => !local.some((sample) => sample.groupId === card.groupId))];
   }, []);
   const [showArchived, setShowArchived] = useState(false);
+  useFeatures();
+  const [sampleBusy, setSampleBusy] = useState(false);
+  const [sampleError, setSampleError] = useState<string | null>(null);
   const today = todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone);
 
   // A new invite link while Home is open: the route remounts this screen
@@ -47,6 +55,30 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const list = all.filter((c) => !c.archived);
   const archivedList = all.filter((c) => c.archived);
   const close = () => setOpen({ kind: 'none' });
+  async function trySample() {
+    setSampleBusy(true);
+    setSampleError(null);
+    const currencyCode = await readDefaultCurrency().catch(() => 'INR');
+    const r = await app.actions.createSampleGroup({
+      currencyCode, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, youName: tr("You"), groupName: tr("Sample trip"),
+    });
+    setSampleBusy(false);
+    if (!r.ok) { setSampleError(cloudErrorMessage(r.code)); return; }
+    app.adoptUid(r.value.uid);
+    app.changed();
+    openGroup(r.value.groupId);
+  }
+  async function deleteSample(card: HomeGroupCard) {
+    setSampleBusy(true);
+    setSampleError(null);
+    const r = await app.actions.deleteSampleGroup(card.groupId);
+    setSampleBusy(false);
+    if (!r.ok) { setSampleError(cloudErrorMessage(r.code)); return; }
+    app.changed();
+    close();
+  }
+  const offerSample = isEnabled('sampleGroup') && app.cloudConfigured && !all.some((c) => isCloudSample(c.groupId));
+
   const openGroup = (groupId: string) => {
     close();
     router.push({ pathname: '/group/[id]', params: { id: groupId } });
@@ -98,6 +130,8 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
             <Button title={tr("Create your first group")} icon="plus" onPress={() => setOpen({ kind: 'create' })} testID="empty-new-group" />
           </View>
         ) : null}
+        {offerSample && !list.length ? <Button title={tr("Try with a sample group")} tone="secondary" onPress={trySample} busy={sampleBusy} testID="try-sample" /> : null}
+        {sampleError && open.kind !== 'options' ? <Notice tone="bad">{sampleError}</Notice> : null}
         {list.map((card) => (
           <GroupCard
             key={card.groupId}
@@ -144,6 +178,13 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
             testID="options-archive"
           />
           <Button title={tr("Remove from this phone")} tone="secondary" onPress={() => setOpen({ kind: 'remove', card: open.card })} testID="options-remove" />
+          {isCloudSample(open.card.groupId) ? (
+            <>
+              <Button title={tr("Delete sample group")} tone="secondary" onPress={() => deleteSample(open.card)} busy={sampleBusy} testID="options-delete-sample" />
+              <Body muted small>{tr("This sample is only yours. Deleting it removes it from the server and this phone.")}</Body>
+              {sampleError ? <Notice tone="bad">{sampleError}</Notice> : null}
+            </>
+          ) : null}
           <Body muted small>{tr("Archiving hides the group from your main list on this phone. Nothing is deleted.")}</Body>
           <Body muted small>{tr("Removing only affects this phone. It doesn’t delete the group or leave it for anyone else.")}</Body>
         </Sheet>

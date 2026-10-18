@@ -1,7 +1,7 @@
 import { SETTLEMENT_CATEGORY } from '../src/domain/categories';
 import { parseCreateExpense } from '../src/domain/expenseCommands';
 import { summarize } from '../src/domain/settle';
-import { buildPlans, expectedBalances, personId, replay, shiftDate, type Plan } from '../scripts/seedScenarios';
+import { buildPlans, expectedBalances, personId, replay, shiftDate, type Plan } from '../src/domain/seedScenarios';
 
 const now = Date.UTC(2026, 9, 15, 9, 0); // 2026-10-15 in both Kolkata and Tokyo
 const opts = { runId: 'srun1', now, stamp: '2026-10-15 14:32', extraGroups: ['jpy', 'approval'] as ('jpy' | 'approval')[] };

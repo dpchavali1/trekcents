@@ -3,16 +3,16 @@
 // src/domain; nothing is recomputed here.
 import {
   participationBoundary, type Expense, type Participant, type PayerContribution, type SplitMode, type SplitShare,
-} from '../src/domain/allocate';
-import { BUILT_IN_CATEGORIES } from '../src/domain/categories';
-import { currencyExponent } from '../src/domain/currencies';
-import { todayIn, type LocalDate } from '../src/domain/dates';
-import { checkExpenseInGroup, parseExpenseFields, type ExpenseFields } from '../src/domain/expenseCommands';
-import { itemizeShares } from '../src/domain/itemize';
-import { convertMinor } from '../src/domain/money';
-import { parseRecurringFields, type RecurringFields } from '../src/domain/recurringCommands';
-import { repaymentFields } from '../src/domain/repayment';
-import { suggestTransfers, summarize, type Transfer } from '../src/domain/settle';
+} from './allocate';
+import { BUILT_IN_CATEGORIES } from './categories';
+import { currencyExponent } from './currencies';
+import { todayIn, type LocalDate } from './dates';
+import { checkExpenseInGroup, parseExpenseFields, type ExpenseFields } from './expenseCommands';
+import { itemizeShares } from './itemize';
+import { convertMinor } from './money';
+import { parseRecurringFields, type RecurringFields } from './recurringCommands';
+import { repaymentFields } from './repayment';
+import { suggestTransfers, summarize, type Transfer } from './settle';
 
 // A server flag that must be on for a step to be stored (worker FEATURES_ON). Steps that need one are skipped, with the
 // server's reason, when the target refuses it.
@@ -39,7 +39,7 @@ export type Step =
 
 export interface Plan {
   runId: string;
-  key: 'main' | 'jpy' | 'approval';
+  key: 'main' | 'jpy' | 'approval' | 'sample';
   groupId: string;
   name: string;
   description: string;
@@ -253,6 +253,36 @@ function approvalPlan(o: SeedOptions): Plan {
   ex('three', '[QA] Approval group - paid by you', d(6), 'you', 45000);
   steps.push({ t: 'approval', id: 'approval-on', scenario: 'Approval required switched on', enabled: true });
   return { ...h, ownerKey: 'bot', phoneKey: 'you', steps };
+}
+
+export interface SampleOptions { runId: string; now: number; currency: string; timeZone: string; youName: string; groupName: string }
+
+/**
+ * The in-app "Try with a sample group": a plain weekend trip with no QA wording and nothing behind a server flag,
+ * so every step is accepted anywhere. The signed-in person is `you` (the creator); the rest are unclaimed placeholders.
+ */
+export function buildSamplePlan(o: SampleOptions): Plan {
+  const people: PersonSpec[] = [
+    { key: 'you', name: o.youName }, { key: 'asha', name: 'Asha' }, { key: 'ravi', name: 'Ravi' }, { key: 'meera', name: 'Meera' },
+  ];
+  const today = todayIn(o.timeZone, new Date(o.now));
+  const c: Ctx = { runId: o.runId, now: o.now, currency: o.currency, planKey: 'sample' };
+  const unit = 10 ** currencyExponent(o.currency);
+  const amt = (n: number) => n * unit; // whole currency units to minor units
+  const d = (n: number) => shiftDate(today, -n);
+  const steps: Step[] = [];
+  const ex = (id: string, desc: string, date: LocalDate, payer: string, amount: number, cat: string, ids?: string[]) =>
+    steps.push({ t: 'expense', id, scenario: desc, fields: mk(c, { id, desc, date, payer, amount: amt(amount), cat, ...(ids && { mode: 'EXPLICIT_EQUAL' as const, ids }) }) });
+  ex('stay', 'Beach stay', d(6), 'you', 6000, 'stay');
+  ex('cab', 'Airport cab', d(6), 'asha', 1200, 'travel');
+  ex('dinner', 'Dinner at the shack', d(5), 'ravi', 2400, 'food');
+  ex('snacks', 'Snacks and water', d(4), 'meera', 600, 'groceries', ['meera', 'asha']);
+  ex('boat', 'Boat ride', d(3), 'you', 3200, 'entertainment');
+  steps.push({ t: 'expense', id: 'repay', scenario: 'Asha paid you back', fields: repayment(c, 'repay', 'Asha paid you back', d(1), 'asha', 'you', amt(500)) });
+  return {
+    runId: o.runId, key: 'sample', groupId: `sample-${o.runId}`, name: o.groupName, description: 'A sample group to try the app. Delete it any time.',
+    currency: o.currency, timeZone: o.timeZone, startDate: d(10), today, people, ownerKey: 'you', phoneKey: 'you', steps,
+  };
 }
 
 export function buildPlans(o: SeedOptions): Plan[] {

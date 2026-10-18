@@ -8,7 +8,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { formatMoney } from '../src/domain/money';
 import {
   buildPlans, expectedBalances, personId, replay, type Feature, type Plan, type Step,
-} from './seedScenarios';
+} from '../src/domain/seedScenarios';
 import { allowedTarget, STAGING, verifyTarget } from './seedTarget';
 
 // A 1x1 JPEG. The Worker checks size, the JPEG magic bytes and the sha256, nothing else.

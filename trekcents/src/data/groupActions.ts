@@ -11,6 +11,7 @@ import type { AccessDoc, ExpenseDoc, GroupDoc, ParticipantDoc, Role } from '../d
 import type { Call } from './expenseTransport';
 import type { GroupStore } from './groups';
 import { createMembershipActions } from './membershipActions';
+import { createSampleGroupActions } from './sampleGroup';
 import { createSettlementActions } from './settlementActions';
 import { RECEIPT_CALLABLES } from './receipts';
 import type { Repo } from './repo';
@@ -133,7 +134,7 @@ export function createGroupActions(d: GroupActionDeps) {
     return { ok: true, value: { uid: LOCAL_UID, groupId: req.groupId } };
   }
 
-  return {
+  const actions = {
     ...createMembershipActions(d),
     ...createSettlementActions(d),
     async createGroup(req: CreateGroupRequest): Promise<CloudResult<{ uid: string; groupId: string }>> {
@@ -301,6 +302,7 @@ export function createGroupActions(d: GroupActionDeps) {
       });
     },
   };
+  return { ...actions, ...createSampleGroupActions(d, actions.createGroup) };
 }
 
 export type GroupActions = ReturnType<typeof createGroupActions>;

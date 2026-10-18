@@ -15,6 +15,7 @@ export const FEATURE_DEFAULTS = {
   settlementRequests: false,
   groupInsights: true,
   splitwiseImport: false,
+  sampleGroup: false, // "Try with a sample group": a cloud group filled from the scenario plan, deletable with v2DeleteGroup
 } as const;
 
 export type Feature = keyof typeof FEATURE_DEFAULTS;

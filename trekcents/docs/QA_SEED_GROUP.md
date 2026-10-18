@@ -93,4 +93,19 @@ the main group, so compare the small differences by turning on category filters 
   pauses between calls and retries 429s and 5xx with backoff.
 - Any unexpected error stops the run, prints which scenarios were created, and exits 1. Seeded groups are left in place;
   delete them in the app if you want them gone.
-- Pure pieces (scenario plan, expected balances) are tested in `tests/seedScenarios.test.ts`.
+- Pure pieces (scenario plan, expected balances) live in `src/domain/seedScenarios.ts` and are tested in `tests/seedScenarios.test.ts`.
+
+## In-app sample group
+
+The same scenario module also drives "Try with a sample group" in the app (`src/data/sampleGroup.ts`):
+
+- Behind the `sampleGroup` feature flag, off by default. Turn it on with `EXPO_PUBLIC_FEATURES=sampleGroup` for a build.
+- Shown on Home when the user has no groups and a cloud account is configured. It creates a real cloud group the
+  signed-in person owns alone, with Asha, Ravi and Meera as unclaimed placeholders, then applies `buildSamplePlan`
+  through the normal commands. It has its own friendly plan (no `[QA]` wording) and no server-flagged steps, so every
+  step is accepted on any target. Settlement requests, receipts, approval and invites are not part of it.
+- The group id starts with `sample-`; that prefix is how the app knows it can offer "Delete sample group". That calls
+  `v2DeleteGroup`, which hard-deletes a group only when its owner is the only person who has ever had access
+  (`GROUP_HAS_MEMBERS` otherwise), then removes it from the phone.
+- If a step fails part way, the half-built group is deleted again (best effort) and the error is shown.
+- Not covered by tests: the Home buttons themselves, and R2 receipt deletion in `v2DeleteGroup` (same code as the cron).
