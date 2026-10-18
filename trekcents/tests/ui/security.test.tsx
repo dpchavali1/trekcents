@@ -101,3 +101,19 @@ test('a failed settings read keeps private screens covered and offers a retry', 
   await waitFor(() => expect(auth).toHaveBeenCalledTimes(1));
   expect(screen.getByTestId('lock-screen')).toBeTruthy();
 });
+
+test('clear() turns the lock off and forgets it without asking the phone to confirm', async () => {
+  await AsyncStorage.setItem('trekcents.appLock.v1', '1');
+  function Clear() {
+    const lock = useAppLock();
+    return <Text testID="clear" onPress={() => void lock.clear()}>{lock.enabled ? 'on' : 'off'}</Text>;
+  }
+  render(<ThemeProvider scheme="light"><AppLockGate><Clear /></AppLockGate></ThemeProvider>);
+  await waitFor(() => expect(auth).toHaveBeenCalledTimes(1)); // the launch unlock
+  await waitFor(() => expect(screen.getByTestId('clear').props.children).toBe('on'));
+  auth.mockClear();
+  await act(async () => { fireEvent.press(screen.getByTestId('clear')); });
+  await waitFor(() => expect(screen.getByTestId('clear').props.children).toBe('off'));
+  expect(auth).not.toHaveBeenCalled();
+  expect(await AsyncStorage.getItem('trekcents.appLock.v1')).toBeNull();
+});

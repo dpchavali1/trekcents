@@ -240,6 +240,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       await app.withSyncPaused(async () => {
         if (mode !== 'data') {
           await resetSwitch();
+          await lock.clear();
           app.dropUid();
           return;
         }
@@ -505,6 +506,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         onConfirm={() => confirmWipe && void wipe(confirmWipe)}
         onCancel={() => setConfirmWipe(null)}
       >
+        {confirmWipe && confirmWipe !== 'data' && lock.enabled ? <Body muted small>{tr("App lock will be turned off too.")}</Body> : null}
         {error ? <ErrorText>{error}</ErrorText> : null}
       </ConfirmSheet>
     </>

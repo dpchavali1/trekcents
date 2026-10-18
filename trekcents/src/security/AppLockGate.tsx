@@ -9,8 +9,8 @@ export type LockChange = 'ok' | 'unavailable' | 'failed';
 // `locked` is true while the cover is up; screens holding private input (a shared payload) wait for it to clear.
 // `concealed` is `locked` plus the background privacy shield (app not active while lock is on); native
 // surfaces such as Modal float above the cover view, so they must unmount while it is true.
-interface Lock { enabled: boolean; locked: boolean; concealed: boolean; setEnabled: (on: boolean) => Promise<LockChange> }
-const Ctx = createContext<Lock>({ enabled: false, locked: false, concealed: false, setEnabled: async () => 'unavailable' });
+interface Lock { enabled: boolean; locked: boolean; concealed: boolean; setEnabled: (on: boolean) => Promise<LockChange>; clear: () => Promise<void> }
+const Ctx = createContext<Lock>({ enabled: false, locked: false, concealed: false, setEnabled: async () => 'unavailable', clear: async () => undefined });
 export const useAppLock = () => useContext(Ctx);
 
 export function AppLockGate({ children, now = Date.now }: { children: ReactNode; now?: () => number }) {
@@ -71,9 +71,16 @@ export function AppLockGate({ children, now = Date.now }: { children: ReactNode;
     return 'ok';
   }, []);
 
+  // Signing out removes every trip, so the lock has nothing left to protect: switch it off without a prompt.
+  const clear = useCallback(async () => {
+    await writeLockEnabled(false);
+    enabledRef.current = false;
+    setEnabledState(false);
+  }, []);
+
   const covered = enabled === null || locked;
   const concealed = covered || shielded;
-  const value = useMemo(() => ({ enabled: !!enabled, locked: covered, concealed, setEnabled }), [enabled, covered, concealed, setEnabled]);
+  const value = useMemo(() => ({ enabled: !!enabled, locked: covered, concealed, setEnabled, clear }), [enabled, covered, concealed, setEnabled, clear]);
   return (
     <Ctx.Provider value={value}>
       <View style={{ flex: 1 }} importantForAccessibility={concealed ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={concealed}>
