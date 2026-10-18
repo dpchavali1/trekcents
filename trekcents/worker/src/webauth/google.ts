@@ -1,23 +1,15 @@
 import { rateLimit } from '../ratelimit';
-import { b64url, fromB64url, randomToken, sha256Hex, timingSafeEqual } from '../crypto';
+import { randomToken, sha256Hex, timingSafeEqual } from '../crypto';
 import type { Env } from '../env';
-import { AppError, commandError } from '../errors';
+import { commandError } from '../errors';
+import { denied, exchangeGoogleCode, googleAuthUrl, pkceChallenge, type Fetch, type GoogleClaims } from './googleOidc';
 import { upsertIdentity } from './identity';
 import { createSession } from './session';
 import { mockAuthEnabled } from './mock';
 
+export { verifyGoogleIdToken, type GoogleClaims, type Jwk } from './googleOidc';
+
 export const FLOW_TTL_MS = 10 * 60_000;
-const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
-const TOKEN_URL = 'https://oauth2.googleapis.com/token';
-const JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
-
-export interface GoogleClaims { sub: string; email: string; emailVerified: boolean }
-export interface Jwk { kid: string; kty: string; n: string; e: string; alg?: string }
-type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
-
-const decode = (part: string) => JSON.parse(new TextDecoder().decode(fromB64url(part)));
-const denied = () => commandError('unauthenticated', 'AUTH_REQUIRED', 'Google sign-in failed. Try again.');
-
 /** Only same-site absolute paths; anything else (schemes, //host, backslashes, control chars) becomes "/". */
 export function safeReturnTo(raw: unknown): string {
   if (typeof raw !== 'string' || raw.length > 512) return '/';
@@ -25,30 +17,6 @@ export function safeReturnTo(raw: unknown): string {
   // Never bounce back into the auth plumbing or the API.
   if (/^\/(api|v1)(\/|$)/.test(raw)) return '/';
   return raw;
-}
-
-/** Verifies an RS256 Google ID token against the given JWKS. Pure apart from crypto, so tests can sign their own. */
-export async function verifyGoogleIdToken(idToken: string, jwks: Jwk[], expect: { aud: string; nonce: string; now: number }): Promise<GoogleClaims> {
-  const parts = idToken.split('.');
-  if (parts.length !== 3) throw denied();
-  try {
-    const header = decode(parts[0]);
-    if (header.alg !== 'RS256') throw denied();
-    const jwk = jwks.find((k) => k.kid === header.kid && k.kty === 'RSA');
-    if (!jwk) throw denied();
-    const key = await crypto.subtle.importKey('jwk', { kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
-    const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, fromB64url(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
-    if (!ok) throw denied();
-    const c = decode(parts[1]);
-    const verified = c.email_verified === true || c.email_verified === 'true';
-    if (c.iss !== 'https://accounts.google.com' && c.iss !== 'accounts.google.com') throw denied();
-    if (c.aud !== expect.aud || typeof c.nonce !== 'string' || !timingSafeEqual(c.nonce, expect.nonce)) throw denied();
-    if (typeof c.exp !== 'number' || c.exp * 1000 <= expect.now) throw denied();
-    if (typeof c.sub !== 'string' || !c.sub || typeof c.email !== 'string' || !c.email || !verified) throw denied();
-    return { sub: c.sub, email: c.email.toLowerCase(), emailVerified: true };
-  } catch (e) {
-    throw e instanceof AppError ? e : denied();
-  }
 }
 
 const publicOrigin = (url: URL) => url.origin;
@@ -69,9 +37,8 @@ export async function startGoogle(env: Env, url: URL, now: number, ip: string, e
   await env.DB.prepare('INSERT INTO auth_flows (flow_id_hash, kind, state, nonce, pkce_verifier, return_to, mock_email, expires_at, uid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(await sha256Hex(flowId), enrollUid ? 'google-enroll' : 'google', state, nonce, verifier, safeReturnTo(url.searchParams.get('returnTo')), mockEmail, now + FLOW_TTL_MS, enrollUid).run();
   if (mock(env)) return { location: `${redirectUri(url)}?code=mock&state=${state}`, flowId }; // stands in for Google's consent screen
-  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-  const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID!, redirect_uri: redirectUri(url), response_type: 'code', scope: 'openid email', state, nonce, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account' });
-  return { location: `${AUTH_URL}?${q}`, flowId };
+  const location = googleAuthUrl({ clientId: env.GOOGLE_CLIENT_ID!, redirectUri: redirectUri(url) }, { state, nonce, challenge: await pkceChallenge(verifier) });
+  return { location, flowId };
 }
 
 /** Consumes the flow (single use, even on failure) and returns a new session id plus where to send the browser. */
@@ -87,14 +54,7 @@ async function consumeGoogleFlow(env: Env, url: URL, flowId: string | null, now:
     if (code !== 'mock' || !flow.mock_email) throw denied();
     claims = { sub: `mock:${flow.mock_email}`, email: flow.mock_email, emailVerified: true };
   } else {
-    const tokenRes = await fetcher(TOKEN_URL, {
-      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID!, client_secret: env.GOOGLE_CLIENT_SECRET!, redirect_uri: redirectUri(url), grant_type: 'authorization_code', code_verifier: flow.pkce_verifier }),
-    });
-    const idToken = tokenRes.ok ? ((await tokenRes.json()) as { id_token?: unknown }).id_token : null;
-    if (typeof idToken !== 'string') throw denied();
-    const jwks = ((await (await fetcher(JWKS_URL)).json()) as { keys?: Jwk[] }).keys ?? [];
-    claims = await verifyGoogleIdToken(idToken, jwks, { aud: env.GOOGLE_CLIENT_ID!, nonce: flow.nonce, now }); // Google's tokens are dropped here
+    claims = await exchangeGoogleCode(fetcher, { clientId: env.GOOGLE_CLIENT_ID!, clientSecret: env.GOOGLE_CLIENT_SECRET!, redirectUri: redirectUri(url) }, { code, codeVerifier: flow.pkce_verifier, nonce: flow.nonce, now });
   }
   return { claims, returnTo: flow.return_to, enrollUid: flow.kind === 'google-enroll' ? flow.uid : null };
 }
