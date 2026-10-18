@@ -140,7 +140,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const [merchantGroup, setMerchantGroup] = useState<{ groupId: string; count: number } | null>(null);
   const [merchantCategory, setMerchantCategory] = useState<{ categoryId: string; count: number } | null>(null);
   const [merchantSplit, setMerchantSplit] = useState<{ groupId: string; splitIds: string[]; count: number } | null>(null);
-  const [attach, setAttach] = useState(true);
+  const [attach, setAttach] = useState(false);
   const [receipt, setReceipt] = useState<Awaited<ReturnType<typeof prepareReceipt>> | null>(null);
   const [receiptBusy, setReceiptBusy] = useState(false);
   const [receiptProblem, setReceiptProblem] = useState<string | null>(null);
@@ -345,6 +345,12 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [receiptUri]);
+
+  // The bill image is kept only when we couldn't read it, so the user still has the record. It is
+  // offered pre-selected; they can turn it off.
+  useEffect(() => {
+    if (ocr.failed) setAttach(true);
+  }, [ocr.failed]);
 
   const toggleAttach = (on: boolean) => {
     setAttach(on);
@@ -706,7 +712,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
         </View>
       ) : null}
       {unreadable ? <Notice tone="info">{tr("We couldn't read the transaction details. You can still enter them manually.")}</Notice> : null}
-      {input.kind === 'image' ? (
+      {input.kind === 'image' && ocr.failed ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48 }}>
           <Body style={{ flex: 1 }}>{tr("Attach shared image as receipt")}</Body>
           <Switch
