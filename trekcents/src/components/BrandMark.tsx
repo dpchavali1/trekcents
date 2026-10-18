@@ -1,4 +1,4 @@
-// The MoniSplit mark: two figures shaking hands on a blue tile. Drawn on the
+// The MoniSplit mark: two people forming an abstract M on a blue tile. Drawn on the
 // same 1024 grid as the app icon so it matches the store listing exactly.
 import React from 'react';
 import { MONISPLIT_BRAND } from '../brand';
