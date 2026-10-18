@@ -304,3 +304,82 @@ describe('deployment config', () => {
     expect(stagingToml).not.toMatch(/workers_dev = true/);
   });
 });
+
+describe('read-only health and lookup (3d)', () => {
+  const FORBIDDEN_KEYS = /description|amount|name|title|label|note|doc_json|email_hash/i;
+  const keysOf = (v: unknown): string[] => (v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [k, ...keysOf(x)]) : []);
+  const GID = 'grp_lookup_test_1', UID = 'uid_lookup_test_1';
+
+  beforeEach(async () => {
+    await env.DB.batch([
+      'access', 'participants', 'expenses', 'receipts', 'invites', 'groups', 'web_identities', 'devices',
+    ].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO groups (group_id, name, description, currency_code, currency_exponent, tz, start_date, created_at, created_by, revision, updated_at, updated_by, next_seq)
+        VALUES (?, 'Secret Trip Name', 'Secret description', 'USD', 2, 'UTC', '2026-01-01', 1, ?, 3, 50, ?, 9)`).bind(GID, UID, UID),
+      env.DB.prepare(`INSERT INTO access (group_id, uid, role, joined_at, revision, updated_at, updated_by) VALUES (?, ?, 'owner', 1, 1, 1, ?)`).bind(GID, UID, UID),
+      env.DB.prepare(`INSERT INTO participants (group_id, participant_id, display_name, effective_from, joining_policy, is_active, added_at, added_by, revision, updated_at, updated_by)
+        VALUES (?, 'p1', 'Secret Person', '2026-01-01', 'x', 1, 1, ?, 1, 1, ?)`).bind(GID, UID, UID),
+      env.DB.prepare(`INSERT INTO expenses (group_id, expense_id, payer_participant_id, expense_date, doc_json, revision, created_at, created_by, updated_at, updated_by)
+        VALUES (?, 'e1', 'p1', '2026-01-02', '{"description":"Secret dinner","amount":1234}', 1, 1, ?, 77, ?)`).bind(GID, UID, UID),
+      env.DB.prepare(`INSERT INTO devices (uid, created_at, last_seen_at, secret_hash) VALUES (?, 1, 2, 'h')`).bind(UID),
+      env.DB.prepare(`INSERT INTO web_identities (identity_id, provider, provider_subject, uid, normalized_email, email_verified, created_at, last_login_at)
+        VALUES ('i1', 'google', 's1', ?, 'alice@gmail.com', 1, 1, 2)`).bind(UID),
+    ]);
+  });
+
+  it('health returns counters only and needs a session', async () => {
+    expect((await call('/admin-api/v1/health')).status).toBe(401);
+    const who = await signedIn('h@example.com', 'SUPPORT_READONLY');
+    const res = await call('/admin-api/v1/health', { headers: { Cookie: who.cookie } });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { totals: { groups: number; expenses: number }; database: { ok: boolean }; environment: string };
+    expect(body.totals.groups).toBe(1);
+    expect(body.totals.expenses).toBe(1);
+    expect(body.database.ok).toBe(true);
+    expect(body.environment).toBe('staging');
+  });
+
+  it('account lookup is exact, masks the email, and returns no content keys', async () => {
+    const who = await signedIn('l@example.com', 'SUPPORT_READONLY');
+    const get = (q: string) => call('/admin-api/v1/accounts/lookup?' + q, { headers: { Cookie: who.cookie } });
+    const res = await get('email=Alice@Gmail.com');
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toContain('alice@gmail.com');
+    const body = JSON.parse(text) as { accounts: { uid: string; identities: { email: string }[]; groups: { groupId: string }[] }[] };
+    expect(body.accounts).toHaveLength(1);
+    expect(body.accounts[0].identities[0].email).toBe('a***@gmail.com');
+    expect(body.accounts[0].groups[0].groupId).toBe(GID);
+    expect(keysOf(body).filter((k) => FORBIDDEN_KEYS.test(k))).toEqual([]);
+    expect(JSON.stringify(body)).not.toMatch(/Secret/);
+    expect(((await (await get('uid=' + UID)).json()) as { accounts: unknown[] }).accounts).toHaveLength(1);
+    expect(((await (await get('email=alic@gmail.com')).json()) as { accounts: unknown[] }).accounts).toHaveLength(0); // no prefix match
+    expect((await get('')).status).toBe(400);
+    expect((await get('email=a@b.co&uid=' + UID)).status).toBe(400);
+  });
+
+  it('group lookup returns ids and counts, never name, description, people or amounts', async () => {
+    const who = await signedIn('g@example.com', 'SUPPORT_READONLY');
+    const res = await call('/admin-api/v1/groups/lookup?id=' + GID, { headers: { Cookie: who.cookie } });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toMatch(/Secret|1234/);
+    const body = JSON.parse(text) as { counts: { members: number; owners: number; expenses: number }; currency: string; lastActivityAt: number };
+    expect(body.counts).toMatchObject({ members: 1, owners: 1, expenses: 1 });
+    expect(body.currency).toBe('USD');
+    expect(body.lastActivityAt).toBe(77);
+    expect(keysOf(body).filter((k) => FORBIDDEN_KEYS.test(k))).toEqual([]);
+    expect((await call('/admin-api/v1/groups/lookup?id=nope_nope_1', { headers: { Cookie: who.cookie } })).status).toBe(404);
+    expect((await call('/admin-api/v1/groups/lookup?id=a', { headers: { Cookie: who.cookie } })).status).toBe(400);
+  });
+
+  it('audits lookups without storing the queried email', async () => {
+    const who = await signedIn('a@example.com', 'SUPPORT_READONLY');
+    await call('/admin-api/v1/accounts/lookup?email=alice@gmail.com', { headers: { Cookie: who.cookie } });
+    await call('/admin-api/v1/groups/lookup?id=' + GID, { headers: { Cookie: who.cookie } });
+    expect(await auditActions()).toEqual(expect.arrayContaining(['lookup.account', 'lookup.group']));
+    const rows = JSON.stringify((await env.DB.prepare('SELECT * FROM admin_audit').all()).results);
+    expect(rows).not.toContain('alice@gmail.com');
+  });
+});

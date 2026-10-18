@@ -1,4 +1,8 @@
+import { sha256Hex } from '../crypto';
 import { commandError } from '../errors';
+import { lookupAccount } from './accounts';
+import { lookupGroup } from './groups';
+import { healthSnapshot } from './health';
 import { writeAudit } from './audit';
 import { clearCookie } from '../webauth/cookies';
 import { ADMIN_SESSION_COOKIE, csrfToken, endSession, type AdminRole, type AdminSession } from './auth';
@@ -16,7 +20,7 @@ export interface Route {
   handler(ctx: RouteCtx): Promise<Response>;
 }
 
-// Phase 3c is read-only apart from logging out. No SQL passthrough and no generic dispatcher: add a route here or it does not exist.
+// Phase 3c/3d are read-only apart from logging out. Lookups are GETs but each leaves an admin_audit row (who looked up what, never the result). No SQL passthrough and no generic dispatcher: add a route here or it does not exist.
 export const ROUTES: Route[] = [
   {
     method: 'GET', path: '/admin-api/v1/session', minRole: 'SUPPORT_READONLY', mutating: false,
@@ -30,6 +34,28 @@ export const ROUTES: Route[] = [
       await endSession(env, session);
       await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'auth.logout', requestId }, now);
       return new Response(null, { status: 204, headers: { 'Set-Cookie': clearCookie(ADMIN_SESSION_COOKIE) } });
+    },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/health', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env, now }) { return Response.json(await healthSnapshot(env, now)); },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/accounts/lookup', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env, url, now, requestId, session }) {
+      const out = await lookupAccount(env, url, now);
+      // The query is an email or uid: audit only a digest of it.
+      const q = url.searchParams.get('email') ?? url.searchParams.get('uid') ?? '';
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'lookup.account', targetType: 'account_query', targetId: (await sha256Hex(q.trim().toLowerCase())).slice(0, 16), requestId }, now);
+      return Response.json(out);
+    },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/groups/lookup', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env, url, now, requestId, session }) {
+      const out = await lookupGroup(env, url, now);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'lookup.group', targetType: 'group', targetId: out.groupId, requestId }, now);
+      return Response.json(out);
     },
   },
   {

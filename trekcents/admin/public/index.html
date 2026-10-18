@@ -19,6 +19,17 @@
       <dt>Environment</dt><dd id="env"></dd>
     </dl>
     <button id="logout" type="button">Sign out</button>
+    <h2>Health</h2>
+    <pre id="health" aria-live="polite"></pre>
+    <h2>Lookup</h2>
+    <form id="lookup">
+      <label>Kind
+        <select id="kind"><option value="email">Account by email</option><option value="uid">Account by uid</option><option value="group">Group by id</option></select>
+      </label>
+      <label>Exact value <input id="q" required maxlength="255" autocomplete="off"></label>
+      <button type="submit">Look up</button>
+    </form>
+    <pre id="result" aria-live="polite"></pre>
   </section>
 </main>
 <script src="/admin.js"></script>
