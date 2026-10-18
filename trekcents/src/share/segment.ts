@@ -3,10 +3,12 @@
 // A date header applies to the rows under it; "Today"/"Yesterday" are never turned into a date.
 import { chooseAmount } from './amounts';
 import { normalizeMerchant } from './merchants';
-import { cleanMerchant, MAX_SHARED_TEXT, NOT_MERCHANT, parseSharedText, type ShareSourceKind, type SharedExpenseCandidate } from './parser';
+import { cleanMerchant, NOT_MERCHANT, parseSharedText, type ShareSourceKind, type SharedExpenseCandidate } from './parser';
 import { looksLikeReceipt } from './receipt';
 
 export const MAX_SEGMENTS = 20;
+// Long bank histories: segment the whole OCR output, then parse each bounded block on its own.
+export const MAX_SEGMENT_TEXT = 32_000;
 
 const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
 const WEEK = '(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*';
@@ -80,7 +82,7 @@ export function segmentTransactions(
   now: number,
   opts: { sourceKind?: ShareSourceKind } = {},
 ): SharedExpenseCandidate[] | null {
-  const lines = raw.slice(0, MAX_SHARED_TEXT).split(/\r?\n/).map((l) => l.normalize('NFKC').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const lines = raw.slice(0, MAX_SEGMENT_TEXT).split(/\r?\n/).map((l) => l.normalize('NFKC').replace(/\s+/g, ' ').trim()).filter(Boolean);
   if (lines.length < 2 || looksLikeReceipt(lines)) return null;
   if (lines.filter((l) => hasAmount(l) && BREAKDOWN.test(l)).length > 0) return null;
 

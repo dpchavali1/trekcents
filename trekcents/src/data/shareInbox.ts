@@ -65,24 +65,23 @@ export interface ClaimedShare {
   groupUnavailable: boolean;
 }
 
-// Records the id, copies any attachment into app storage and deletes the App Group envelope. After
+// Copies any attachment into app storage, records the id and deletes the App Group envelope. After
 // this the only copy is in memory (text) or the app cache (image), removed on Add/Cancel/expiry.
+// Claim/commit: the id is recorded and the envelope deleted only once the attachment is safely copied,
+// so a failed copy leaves the item pending (the 24h envelope TTL still bounds it) and can be retried.
 export async function claimEnvelope(
   bridge: ShareBridge,
   envelope: PendingShareEnvelope,
   opts: { ledger: ImportLedger; cacheFileUri: (id: string) => string; writableGroupIds: readonly string[] },
 ): Promise<ClaimedShare | null> {
-  await opts.ledger.add(envelope.candidateId);
   let attachmentUri: string | undefined;
   if (envelope.sourceKind === 'IMAGE') {
     const dest = opts.cacheFileUri(envelope.candidateId);
     const copied = await bridge.copyAttachment(envelope.candidateId, dest).catch(() => false);
-    if (!copied) {
-      await bridge.deletePending(envelope.candidateId).catch(() => undefined);
-      return null;
-    }
+    if (!copied) return null;
     attachmentUri = dest;
   }
+  await opts.ledger.add(envelope.candidateId);
   await bridge.deletePending(envelope.candidateId).catch(() => undefined);
   const payload = envelopeToPayload(envelope, attachmentUri);
   if (!payload) return null;

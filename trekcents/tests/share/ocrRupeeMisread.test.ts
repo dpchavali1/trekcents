@@ -16,4 +16,14 @@ describe('rupee sign misread on Indian receipts', () => {
   it('leaves a non-Indian text alone', () => {
     expect(repairOcrText('Total\nT217.06\nLondon')).toBe('Total\nT217.06\nLondon');
   });
+
+  it('never turns South African rand into rupees', () => {
+    const rand = 'Payment successful\nZAR\nR1,850.00\nSouth Africa';
+    expect(repairOcrText(rand)).toBe(rand);
+  });
+
+  it('does not touch glyphs that are not directly before a two-decimal amount', () => {
+    const t = 'Hyderabad GST\nOrder ?12\nZ 5\nTotal 217.06';
+    expect(repairOcrText(t)).toBe(t);
+  });
 });

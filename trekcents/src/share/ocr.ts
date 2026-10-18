@@ -1,7 +1,7 @@
 // On-device text recognition for shared images (spec 7, Phase 5). The native call sits behind a
 // tiny interface so tests can mock it. OCR output is untrusted input: it is length-capped here,
 // parsed by the same parseSharedText as any shared text, and never stored or logged.
-import { MAX_SHARED_TEXT } from './parser';
+import { MAX_SEGMENT_TEXT } from './segment';
 
 /**
  * One visual line with its position in a consistent image coordinate system with a TOP-LEFT origin.
@@ -77,7 +77,7 @@ export async function recognizeImageText(
         .filter((l): l is string => typeof l === 'string')
         .join('\n'),
     )
-      .slice(0, MAX_SHARED_TEXT)
+      .slice(0, MAX_SEGMENT_TEXT)
       .trim();
     return text ? { ok: true, text } : { ok: false, reason: 'EMPTY' };
   } catch {

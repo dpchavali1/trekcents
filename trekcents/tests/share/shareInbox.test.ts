@@ -93,10 +93,14 @@ describe('claimEnvelope', () => {
     expect(c).toMatchObject({ attachmentUri: `file:///cache/share-inbox/${id(1)}.jpg`, payload: { shareType: 'image' } });
     expect(f.deleted).toEqual([id(1)]);
   });
-  test('image whose attachment is missing is discarded', async () => {
+  test('image whose attachment copy fails stays pending and is retried (claim/commit)', async () => {
     const f = fakes([file(1, { sourceKind: 'IMAGE', text: undefined, attachmentRelativePath: `${id(1)}.jpg` })]);
     f.bridge.copyAttachment = async () => false;
     expect(await claimEnvelope(f.bridge, await first(f), opts(f))).toBeNull();
+    expect(f.deleted).toEqual([]);
+    expect(await first(f)).toBeDefined();
+    f.bridge.copyAttachment = async () => true;
+    expect(await claimEnvelope(f.bridge, await first(f), opts(f))).not.toBeNull();
     expect(f.deleted).toEqual([id(1)]);
   });
   test('a second claim of the same item is refused by the scan (idempotency)', async () => {

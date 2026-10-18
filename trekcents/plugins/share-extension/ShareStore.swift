@@ -11,6 +11,10 @@ enum ShareLimits {
   static let maxImageInputBytes = 25 * 1024 * 1024
   static let maxImageOutputBytes = 10 * 1024 * 1024
   static let maxImagePixels = 2000
+  // Long screenshots (a 1080x5500 ride receipt) keep this short edge so text stays readable for OCR,
+  // up to maxLongEdge. Mirrors MAX_EDGE / MIN_LEGIBLE_SHORT_EDGE / MAX_LONG_EDGE in src/data/receiptFiles.ts.
+  static let minLegibleShortEdge = 1080
+  static let maxLongEdge = 8000
   static let ttlMs: Int64 = 24 * 60 * 60 * 1000  // ENVELOPE_MAX_TTL_MS
   static let snapshotSoftAgeMs: Int64 = 24 * 60 * 60 * 1000
   static let snapshotHardAgeMs: Int64 = 30 * 24 * 60 * 60 * 1000
@@ -164,11 +168,23 @@ enum ShareValidation {
     guard size > 0 else { throw ShareError.unsupported }
     guard size <= ShareLimits.maxImageInputBytes else { throw ShareError.tooLarge }
     guard let src = CGImageSourceCreateWithURL(fileURL as CFURL, nil), CGImageSourceGetCount(src) >= 1 else { throw ShareError.unsupported }
+    var maxPixels = ShareLimits.maxImagePixels
+    if let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+       let w = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+       let h = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue, w > 0, h > 0 {
+      let long = max(w, h), short = min(w, h)
+      if long > Double(ShareLimits.maxImagePixels) {
+        let scale = min(1, max(Double(ShareLimits.maxImagePixels) / long, Double(ShareLimits.minLegibleShortEdge) / short), Double(ShareLimits.maxLongEdge) / long)
+        maxPixels = max(1, Int((long * scale).rounded()))
+      } else {
+        maxPixels = Int(long)
+      }
+    }
     let opts: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
       kCGImageSourceCreateThumbnailWithTransform: true,
       kCGImageSourceShouldCacheImmediately: true,
-      kCGImageSourceThumbnailMaxPixelSize: ShareLimits.maxImagePixels,
+      kCGImageSourceThumbnailMaxPixelSize: maxPixels,
     ]
     guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { throw ShareError.unsupported }
     let out = NSMutableData()

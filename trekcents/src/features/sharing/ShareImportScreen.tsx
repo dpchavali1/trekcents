@@ -152,6 +152,10 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     receiptRef.current = receipt;
   }, [receipt]);
   const saved = useRef(false);
+  const attachRef = useRef(attach);
+  useEffect(() => {
+    attachRef.current = attach;
+  }, [attach]);
 
   const candidate = input.kind === 'unsupported' ? null : ocr.candidate ?? input.candidate;
   const sourceKind = candidate?.sourceKind;
@@ -191,7 +195,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   useEffect(
     () => () => {
       const r = receiptRef.current;
-      if (r && !saved.current) void nativeReceiptFiles.remove(r.localUri).catch(() => undefined);
+      if (r && (!saved.current || !attachRef.current)) void nativeReceiptFiles.remove(r.localUri).catch(() => undefined);
     },
     [],
   );
@@ -258,7 +262,8 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
 
   const imageUri = input.kind === 'image' ? input.uri : null;
   useEffect(() => {
-    if (!imageUri || !attach) return;
+    // Always prepared: OCR reads this copy, so the attach toggle only decides whether it is saved.
+    if (!imageUri) return;
     let live = true;
     void Promise.resolve().then(async () => {
       if (live) {
@@ -305,7 +310,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     return () => {
       live = false;
     };
-  }, [app.deps, imageUri, attach]);
+  }, [app.deps, imageUri]);
 
   // Read the prepared (re-encoded, app-owned) copy only, once, fully on this device.
   const receiptUri = receipt?.localUri ?? null;
@@ -343,12 +348,6 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
 
   const toggleAttach = (on: boolean) => {
     setAttach(on);
-    if (!on) {
-      setReceiptBusy(false);
-      setReceiptProblem(null);
-      if (receipt) void nativeReceiptFiles.remove(receipt.localUri).catch(() => undefined);
-      setReceipt(null);
-    }
   };
 
   const cancelAndGoHome = (event: boolean) => {
@@ -604,7 +603,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
           initialPayerId={initialPayer}
           initialState={initialState}
           assumedCurrency={cand.currencyAssumed ? cand.currencyCode : undefined}
-          initialReceipt={receipt}
+          initialReceipt={attach ? receipt : null}
           autoSubmit={step === 'quick'}
           title={tr("Review shared expense")}
           onSaved={finishSaved}
@@ -670,7 +669,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     !!(d && ctx && group && initialPayer && cand.amountText && cand.currencyCode === ctx.currencyCode && cand.currencyCode && cand.merchant && cand.descriptionSuggestion) &&
     cand.confidence.amount === 'HIGH' &&
     !cand.currencyAssumed && !cand.rejectedReason && !cand.kind && !cand.isReceipt && !cand.amountAlternatives && !altChoice &&
-    !duplicate && !receiptBusy && !receiptProblem && ocr.status !== 'reading';
+    !duplicate && (!attach || (!receiptBusy && !receiptProblem)) && ocr.status !== 'reading';
   // The one-tap card is its own prompt for the next step, so a group tap doesn't skip past it.
   reviewRef.current = () => { if (!oneTap) setStep(duplicate ? 'duplicate' : 'review'); };
   const unreadable = input.kind === 'text' && !rejectedCopy && !cand.amountText && !cand.descriptionSuggestion;
