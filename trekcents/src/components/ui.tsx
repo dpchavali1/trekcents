@@ -2,7 +2,8 @@ import { errorMessage } from '../i18n';
 // Shared V2 building blocks (spec 2.5): ≥48 dp targets, text that scales
 // with the OS font setting (no fixed heights on text containers), and
 // layouts that wrap at 320 dp instead of scrolling sideways.
-import React, { forwardRef, useState, type ReactNode } from 'react';
+import React, { forwardRef, useRef, useState, type ReactNode } from 'react';
+import { useReveal, type ViewInstance } from './keyboard';
 import {
   ActivityIndicator,
   Animated,
@@ -240,8 +241,10 @@ export const Field = forwardRef<
   TextInputProps & { label: string; error?: string | null; prefix?: string; testID?: string }
 >(function Field({ label, error, prefix, style, ...input }, ref) {
   const t = useTheme();
+  const reveal = useReveal();
+  const box = useRef<ViewInstance>(null);
   return (
-    <View style={{ gap: 6 }}>
+    <View ref={box} style={{ gap: 6 }}>
       <Text nativeID={`${input.testID}-label`} style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>
         {label}
       </Text>
@@ -269,6 +272,7 @@ export const Field = forwardRef<
           placeholderTextColor={t.ink3}
           style={[{ flex: 1, color: t.ink, fontSize: fontSize.input, paddingVertical: 10 }, style]}
           {...input}
+          onFocus={(e) => { input.onFocus?.(e); reveal?.(box.current); }}
         />
       </View>
       {error ? <ErrorText>{error}</ErrorText> : null}

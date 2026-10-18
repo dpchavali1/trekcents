@@ -8,12 +8,13 @@ import { ExportSheet } from '../sharing/ExportSheet';
 import { ManageCategoriesSheet } from '../categories/ManageCategoriesSheet';
 import { router } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { groupStatus, StatusBadge } from '../../components/StatusBadge';
 import { Icon } from '../../components/Icon';
 import { cloudErrorMessage } from '../../data/session';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
+import { KeyboardAwareScroll, useKeyboardHeight } from '../../components/keyboard';
 import { Body, Button, Heading, IconButton, Notice } from '../../components/ui';
 import type { ExpenseView, RecurringView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
@@ -71,6 +72,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const recurringOn = isEnabled('recurringExpenses');
   const settlementOn = isEnabled('settlementRequests') && !isSample(groupId);
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
   const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'recurring'>('none');
   // Recurring expenses (roadmap G4): the template being edited (doc null = new) and the occurrence being added.
   const [template, setTemplate] = useState<{ view: RecurringView | null } | null>(null);
@@ -297,8 +299,8 @@ export function GroupScreen({ groupId }: { groupId: string }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <ScrollView
-        contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + 8, paddingBottom: insets.bottom + (readOnly ? 40 : 112), gap: 16 }}
+      <KeyboardAwareScroll
+        contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + 8, paddingBottom: insets.bottom + (readOnly ? 40 : 112) + keyboard, gap: 16 }}
         keyboardShouldPersistTaps="handled"
         testID="group"
       >
@@ -419,7 +421,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
             <Notice tone="info">{tr("Getting the latest people for this group… The overview appears once they arrive.")}</Notice>
           </>
         )}
-      </ScrollView>
+      </KeyboardAwareScroll>
       {!readOnly && !entryOpen ? (
         <View style={{ paddingHorizontal: GUTTER, paddingTop: space.sm, paddingBottom: insets.bottom + space.sm, backgroundColor: t.bg, borderTopWidth: 1, borderTopColor: t.line }}>
           <Button title={tr("Add expense")} icon="plus" onPress={() => setEntryOpen(true)} testID="open-entry" />

@@ -3,11 +3,12 @@ import { tr } from '../i18n/index';
 // screens). Android back and the Close button only close the sheet; they
 // never navigate away underneath it (AT-036).
 import React, { type ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GUTTER, radius, shadow, type as fontSize, leading, useTheme } from '../theme';
 import { useReduceMotion } from '../theme/motion';
 import { useAppLock } from '../security/AppLockGate';
+import { KeyboardAwareScroll, useKeyboardHeight } from './keyboard';
 import { Button, Heading, IconButton } from './ui';
 
 export function Sheet({
@@ -30,6 +31,11 @@ export function Sheet({
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
+  // iOS lifts the sheet with KeyboardAvoidingView. Android doesn't resize the window, so lift the panel by the
+  // keyboard's height and cap it to the space left above, which keeps the footer buttons and the field visible.
+  const keyboardHeight = useKeyboardHeight();
+  const keyboard = Platform.OS === 'ios' ? 0 : keyboardHeight;
+  const { height: screen } = useWindowDimensions();
   // A native Modal floats above the app-lock cover. While truly locked it is not presented (contents
   // unmount; the parent's `visible` is untouched so it returns on unlock). During the transient privacy
   // shield (Control Center, permission dialogs, pickers, app switcher) it stays presented with its
@@ -56,8 +62,9 @@ export function Sheet({
               borderTopLeftRadius: radius.sheet,
               borderTopRightRadius: radius.sheet,
               ...shadow(3),
-              maxHeight: '92%',
-              paddingBottom: insets.bottom + 8,
+              maxHeight: keyboard ? Math.min(screen * 0.92, screen - keyboard - insets.top - 8) : '92%',
+              marginBottom: keyboard,
+              paddingBottom: keyboard ? 8 : insets.bottom + 8,
             }}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: GUTTER, paddingRight: 8, paddingTop: 12 }}>
@@ -66,13 +73,13 @@ export function Sheet({
               </View>
               <IconButton icon="close" accessibilityLabel={closeLabel} onPress={onClose} testID={testID ? `${testID}-close` : undefined} />
             </View>
-            <ScrollView
+            <KeyboardAwareScroll
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ padding: GUTTER, gap: 14 }}
               style={{ flexGrow: 0 }}
             >
               {children}
-            </ScrollView>
+            </KeyboardAwareScroll>
             {footer ? <View style={{ paddingHorizontal: GUTTER, paddingTop: 8, gap: 10 }}>{footer}</View> : null}
           </View>
         </View>
