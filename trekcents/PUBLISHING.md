@@ -149,13 +149,13 @@ Source: [Google Play testing requirements for new personal accounts](https://sup
 ## Store listing copy
 
 - **Name:** MoniSplit
-- **iOS subtitle (30 characters):** Split group costs, settle up
+- **iOS subtitle (30 characters):** Shared expenses, less work
 - **Play short description (80 characters):** Stop entering expenses. Just share them. See who owes whom and settle up.
 - **iOS keywords (100 characters):** expense,split,trip,group,bill,travel,settle,friends,upi,roommates,household,receipt
 - **Category:** Finance (secondary: Travel)
 - **Long description:**
 
-> Stop entering expenses. Just share them. MoniSplit keeps track of shared costs for trips, shared homes and any group: share a bank or UPI message or screenshot and the expense fills itself in, and MoniSplit shows who owes whom.
+> Stop entering expenses. Just share them. MoniSplit keeps track of shared costs for trips, shared homes and any group: share a bank or UPI message or screenshot, MoniSplit prepares the expense for you to review, and everyone gets a clear record of who owes whom.
 >
 > - Invite people with a link. They see the group name and who invited them before joining. You can also add people by name who have no account; they can claim their name later.
 > - Add an expense in seconds: amount, what it was for, who paid, and who shared it (everyone or only some people, always split equally). Categories are suggested from what you type.
