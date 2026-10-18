@@ -1,8 +1,19 @@
-:root { color-scheme: light dark; --bg: #fafafa; --fg: #1a1a1a; --accent: #0b5cd5; }
-@media (prefers-color-scheme: dark) { :root { --bg: #111; --fg: #eee; --accent: #6aa7ff; } }
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #1a1a1a; --muted: #5c5c5c; --surface: #fff; --line: #d4d4d4; --accent: #0b5cd5; }
+@media (prefers-color-scheme: dark) { :root { --bg: #111; --fg: #eee; --muted: #a0a0a0; --surface: #1b1b1b; --line: #3a3a3a; --accent: #6aa7ff; } }
+*, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
-main { max-width: 32rem; margin: 0 auto; padding: 2rem 1rem; }
-dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
+main { max-width: 48rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
+h1 { margin: 0 0 1rem; font-size: 1.5rem; }
+h2 { margin: 2rem 0 .5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1.15rem; }
+p { margin: .5rem 0; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0 0 1rem; }
 dt { font-weight: 600; }
-dd { margin: 0; }
-a.button, button { display: inline-block; padding: .6rem 1rem; border: 1px solid var(--accent); border-radius: .4rem; background: none; color: var(--accent); font: inherit; text-decoration: none; cursor: pointer; }
+dd { margin: 0; overflow-wrap: anywhere; }
+form { display: grid; gap: .75rem; max-width: 32rem; margin: .5rem 0; }
+label { display: grid; gap: .25rem; font-weight: 600; }
+input, select { width: 100%; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--surface); color: var(--fg); font: inherit; font-weight: 400; }
+input:focus-visible, select:focus-visible, button:focus-visible, a.button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a.button, button { display: inline-block; justify-self: start; padding: .6rem 1rem; border: 1px solid var(--accent); border-radius: .4rem; background: none; color: var(--accent); font: inherit; text-decoration: none; cursor: pointer; }
+a.button:hover, button:hover { background: var(--accent); color: var(--bg); }
+pre { margin: .75rem 0; padding: .75rem; max-height: 24rem; overflow: auto; border: 1px solid var(--line); border-radius: .4rem; background: var(--surface); font: .85rem/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre:empty { display: none; }
