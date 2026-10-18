@@ -246,6 +246,16 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     [effectiveGroupId],
   );
 
+  // Tapping a group moves on to review once the group and the image are ready, instead of
+  // leaving the person to find the button below. reviewRef is set after the duplicate check.
+  const [advanceOnReady, setAdvanceOnReady] = useState(false);
+  const reviewRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    if (!advanceOnReady || !selected.value || receiptBusy || ocr.status === 'reading') return;
+    setAdvanceOnReady(false);
+    reviewRef.current();
+  }, [advanceOnReady, selected.value, receiptBusy, ocr.status]);
+
   const imageUri = input.kind === 'image' ? input.uri : null;
   useEffect(() => {
     if (!imageUri || !attach) return;
@@ -661,6 +671,8 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     cand.confidence.amount === 'HIGH' &&
     !cand.currencyAssumed && !cand.rejectedReason && !cand.kind && !cand.isReceipt && !cand.amountAlternatives && !altChoice &&
     !duplicate && !receiptBusy && !receiptProblem && ocr.status !== 'reading';
+  // The one-tap card is its own prompt for the next step, so a group tap doesn't skip past it.
+  reviewRef.current = () => { if (!oneTap) setStep(duplicate ? 'duplicate' : 'review'); };
   const unreadable = input.kind === 'text' && !rejectedCopy && !cand.amountText && !cand.descriptionSuggestion;
 
   return (
@@ -724,6 +736,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
           onSelect={(id) => {
             setSelectedGroupId(id);
             setStep('pick');
+            setAdvanceOnReady(true);
           }}
         />
       ) : null}

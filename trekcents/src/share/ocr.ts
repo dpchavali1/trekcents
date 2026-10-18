@@ -32,6 +32,8 @@ export const OCR_TIMEOUT_MS = 10_000;
 // and not South African rand.
 const INDIAN_CONTEXT = /\b(?:UPI|PhonePe|Paytm|Google Pay|GPay|BHIM|HDFC|ICICI|SBI|Axis|Kotak|Rs\.?|INR|paid to|(?:payment|transaction) successful)\b|₹/i;
 const RAND_CONTEXT = /\b(?:ZAR|rand|South Africa)\b/i;
+const INDIA_PLACE = /\b(?:India|GST|GSTIN|Telangana|Karnataka|Maharashtra|Tamil Nadu|Delhi|Mumbai|Hyderabad|Bengaluru|Bangalore)\b/;
+const RUPEE_MISREAD = /(^|\s)[₴₨₱₮₺₼₸·•?ZT]\s?(?=\d[\d,]*\.\d{2}(?!\d))/gm;
 
 /**
  * Fixes the two common recognizer misreads that stop a parse: a slash read as a pipe or backslash
@@ -41,6 +43,9 @@ const RAND_CONTEXT = /\b(?:ZAR|rand|South Africa)\b/i;
 export function repairOcrText(text: string): string {
   let out = text.replace(/(?<=\d)[|\\](?=\d)/g, '/');
   if (INDIAN_CONTEXT.test(out) && !RAND_CONTEXT.test(out)) out = out.replace(/(?<![A-Za-z0-9])R\s?(?=\d[\d,]*(?:\.\d{1,2})?(?![\d]))/g, '₹');
+  // Uber's stylised ₹ is often read as another currency glyph, a dot, or a letter: fix those in front of a
+  // two-decimal amount when the receipt is plainly Indian (rupee sign, Rs, GST, an Indian place).
+  if ((INDIAN_CONTEXT.test(out) || INDIA_PLACE.test(out)) && !RAND_CONTEXT.test(out)) out = out.replace(RUPEE_MISREAD, '$1₹');
   return out;
 }
 
