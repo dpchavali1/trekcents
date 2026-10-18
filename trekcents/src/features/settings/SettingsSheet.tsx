@@ -335,7 +335,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         {app.cloudConfigured && app.uid ? (
           <Button title={tr("Sign out")} tone="secondary" onPress={() => setConfirmWipe('signout')} testID="sign-out" />
         ) : null}
-        {app.cloudConfigured ? (
+        {app.cloudConfigured && !methods?.email ? (
           <Button title={tr("Sign in with email")} tone="secondary" onPress={() => setEmailMode((m) => (m === 'signin' ? null : 'signin'))} testID="email-signin-open" />
         ) : null}
         {emailMode ? (
@@ -346,7 +346,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           />
         ) : null}
 
-        {app.cloudConfigured ? (
+        {app.cloudConfigured && !methods?.email ? (
           <>
             <Button title={tr("Recover my trips")} tone="secondary" onPress={() => { setRecovering((r) => !r); setRecoverError(null); }} testID="recover-open" />
             {recovering ? (
