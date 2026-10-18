@@ -25,6 +25,38 @@ async function load() {
     const kind = $('kind').value, q = encodeURIComponent($('q').value.trim());
     $('result').textContent = await get(kind === 'group' ? `/admin-api/v1/groups/lookup?id=${q}` : `/admin-api/v1/accounts/lookup?${kind}=${q}`);
   });
+  $('diagnose').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const q = encodeURIComponent($('dq').value.trim());
+    const path = { integrity: `groups/integrity?id=${q}`, sync: `accounts/sync?uid=${q}`, sessions: `accounts/sessions?uid=${q}`, invites: `groups/invites?id=${q}` }[$('dkind').value];
+    $('dresult').textContent = await get(`/admin-api/v1/${path}`);
+  });
+  if (s.admin.role !== 'SUPPORT_READONLY') {
+    show('ops', true);
+    const post = async (path, body) => {
+      const r = await fetch(`/admin-api/v1/${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': s.csrf, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const out = await r.json().catch(() => ({}));
+      return r.ok ? JSON.stringify(out, null, 2) : (out.error?.message ?? 'Not available.');
+    };
+    for (const c of ['sign-in', 'account-recovery', 'invite', 'sync', 'receipt', 'notification', 'deletion', 'membership', 'settlement', 'other']) $('ccat').add(new Option(c, c));
+    // One key per form load: pressing the button twice replays instead of repeating.
+    let key = crypto.randomUUID().replaceAll('-', '');
+    $('act').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const k = $('akind').value, v = $('a1').value.trim();
+      const common = { reasonCode: $('reason').value, idempotencyKey: key, confirm: $('confirm').value.trim() };
+      const [path, body] = k === 'sessions-all' ? ['accounts/sessions/revoke', { ...common, uid: v, scope: 'all' }]
+        : k === 'push' ? ['accounts/push/clear', { ...common, uid: v }]
+        : ['groups/invites/revoke', { ...common, groupId: v, inviteId: $('a2').value.trim() }];
+      $('aresult').textContent = await post(path, body);
+      key = crypto.randomUUID().replaceAll('-', '');
+    });
+    $('newcase').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      $('cresult').textContent = await post('cases/create', { category: $('ccat').value, summary: $('csum').value.trim(), accountUid: $('cuid').value.trim(), groupId: $('cgrp').value.trim() });
+    });
+    $('cases').addEventListener('click', async () => { $('cresult').textContent = await get('/admin-api/v1/cases?status=open'); });
+  }
   $('logout').addEventListener('click', async () => {
     await fetch('/admin-api/v1/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': s.csrf } });
     location.reload();

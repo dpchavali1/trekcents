@@ -55,11 +55,11 @@ const fakeFetch = async (input: string, init?: RequestInit): Promise<Response> =
 const handler = createAdminHandler({ fetch: fakeFetch, now: () => now });
 
 const accessToken = (over: object = {}) => access.sign({ iss: `https://${TEAM}`, aud: [AUD], exp: Math.floor(now / 1000) + 600, email: 'owner@example.com', ...over });
-async function call(path: string, init: { method?: string; headers?: Record<string, string>; access?: string | null } = {}) {
+async function call(path: string, init: { method?: string; headers?: Record<string, string>; access?: string | null; body?: unknown } = {}) {
   const headers = new Headers(init.headers);
   const tok = init.access === undefined ? await accessToken() : init.access;
   if (tok) headers.set('Cf-Access-Jwt-Assertion', tok);
-  return handler(new Request(ORIGIN + path, { method: init.method ?? 'GET', headers }), adminEnv());
+  return handler(new Request(ORIGIN + path, { method: init.method ?? 'GET', headers, body: init.body === undefined ? undefined : JSON.stringify(init.body) }), adminEnv());
 }
 const cookieOf = (res: Response, name: string) => {
   for (const c of res.headers.getSetCookie()) if (c.startsWith(name + '=')) return c.split(';')[0];
@@ -95,6 +95,16 @@ async function signedIn(email = 'owner@example.com', role = 'SECURITY_ADMIN', su
 }
 const post = (path: string, who: { cookie: string; csrf: string }, over: Record<string, string> = {}) =>
   call(path, { method: 'POST', headers: { Cookie: who.cookie, Origin: ORIGIN, 'X-CSRF-Token': who.csrf, ...over } });
+// A valid body for each mutating route that needs one (the audit test calls every mutating route in the table).
+const idem = () => 'k' + Math.random().toString(36).slice(2, 12);
+const SAMPLE_BODIES: Record<string, unknown> = {
+  '/admin-api/v1/accounts/sessions/revoke': { uid: 'uid_sample_001', scope: 'all', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0001', confirm: 'REVOKE' },
+  '/admin-api/v1/accounts/push/clear': { uid: 'uid_sample_001', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0002', confirm: 'CLEAR' },
+  '/admin-api/v1/groups/invites/revoke': { groupId: 'grp_sample', inviteId: 'inv_sample', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0003', confirm: 'REVOKE' },
+  '/admin-api/v1/cases/create': { category: 'other', summary: 'sample' },
+  '/admin-api/v1/cases/note': { id: 1, note: 'sample' },
+  '/admin-api/v1/cases/status': { id: 1, status: 'waiting' },
+};
 const auditActions = async () => (await env.DB.prepare('SELECT action FROM admin_audit ORDER BY id').all<{ action: string }>()).results.map((r) => r.action);
 
 beforeAll(async () => { access = await signer('access-k'); google = await signer('google-k'); });
@@ -251,11 +261,17 @@ describe('role gate, CSRF and Origin', () => {
 
 describe('audit', () => {
   it('every mutating route in the table writes an admin_audit row', async () => {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT OR IGNORE INTO invites (invite_id, group_id, token_hash, role, created_by, created_at, expires_at, max_uses) VALUES ('inv_sample', 'grp_sample', 'th_sample', 'editor', 'u', 1, 2, 1)`),
+      env.DB.prepare(`INSERT OR IGNORE INTO support_cases (case_ref, category, status, summary, opened_by, created_at, updated_at) VALUES (1, 'other', 'open', 's', 'a', 1, 1)`),
+    ]);
+    await env.DB.prepare("UPDATE support_cases SET status = 'open' WHERE case_ref = 1").run();
     for (const route of ROUTES.filter((r) => r.mutating)) {
       await env.DB.batch(['admin_sessions', 'admin_users'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
       const who = await signedIn('m' + ROUTES.indexOf(route) + '@example.com', 'SECURITY_ADMIN');
       const before = (await env.DB.prepare('SELECT count(*) AS n FROM admin_audit').first<{ n: number }>())!.n;
-      const res = await call(route.path, { method: route.method, headers: { Cookie: who.cookie, Origin: ORIGIN, 'X-CSRF-Token': who.csrf } });
+      const sample = SAMPLE_BODIES[route.path];
+      const res = await call(route.path, { method: route.method, headers: { Cookie: who.cookie, Origin: ORIGIN, 'X-CSRF-Token': who.csrf }, body: sample });
       expect(res.status, route.path).toBeLessThan(300);
       const after = (await env.DB.prepare('SELECT count(*) AS n FROM admin_audit').first<{ n: number }>())!.n;
       expect(after, route.path).toBeGreaterThan(before);
@@ -381,5 +397,146 @@ describe('read-only health and lookup (3d)', () => {
     expect(await auditActions()).toEqual(expect.arrayContaining(['lookup.account', 'lookup.group']));
     const rows = JSON.stringify((await env.DB.prepare('SELECT * FROM admin_audit').all()).results);
     expect(rows).not.toContain('alice@gmail.com');
+  });
+});
+
+describe('support operations (Phase 4)', () => {
+  const UID = 'uid_support_test_1', GID = 'grp_support_test_1';
+  const op = () => signedIn('op@example.com', 'SUPPORT_OPERATOR');
+  const body = (who: { cookie: string; csrf: string }, path: string, b: unknown) =>
+    call(path, { method: 'POST', headers: { Cookie: who.cookie, Origin: ORIGIN, 'X-CSRF-Token': who.csrf }, body: b });
+  const get = (who: { cookie: string }, path: string) => call(path, { headers: { Cookie: who.cookie } });
+  const act = (extra: object) => ({ reasonCode: 'SUPPORT_CASE', idempotencyKey: idem(), ...extra });
+
+  beforeEach(async () => {
+    await env.DB.batch(['web_sessions', 'native_sessions', 'push_tokens', 'invites', 'access', 'participants', 'expenses', 'receipts', 'changes', 'groups', 'admin_idempotency', 'support_case_events', 'support_cases']
+      .map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO web_sessions (session_id_hash, uid, created_at, last_seen_at, expires_at, absolute_expires_at) VALUES ('webhash0001abcdef', ?, 1, 2, ?, ?)`).bind(UID, NOW + 1e6, NOW + 1e6),
+      env.DB.prepare(`INSERT INTO web_sessions (session_id_hash, uid, created_at, last_seen_at, expires_at, absolute_expires_at) VALUES ('other00001abcdef', 'uid_someone_else', 1, 2, ?, ?)`).bind(NOW + 1e6, NOW + 1e6),
+      env.DB.prepare(`INSERT INTO native_sessions (session_id, uid, auth_method, refresh_hash, created_at, last_used_at, idle_expires_at) VALUES ('nativesess001', ?, 'g', 'rh', 1, 2, ?)`).bind(UID, NOW + 1e6),
+      env.DB.prepare(`INSERT INTO push_tokens (token, uid, updated_at) VALUES ('tok1', ?, ?)`).bind(UID, NOW - 1000),
+      env.DB.prepare(`INSERT INTO groups (group_id, name, currency_code, currency_exponent, tz, start_date, created_at, created_by, revision, updated_at, updated_by, next_seq) VALUES (?, 'Secret', 'USD', 2, 'UTC', '2026-01-01', 1, ?, 1, 5, ?, 3)`).bind(GID, UID, UID),
+      env.DB.prepare(`INSERT INTO invites (invite_id, group_id, token_hash, role, created_by, created_at, expires_at, max_uses) VALUES ('inv_support_1', ?, 'SECRETHASH', 'editor', ?, 1, ?, 5)`).bind(GID, UID, NOW + 1e6),
+    ]);
+  });
+
+  it('a read-only admin cannot run any support action', async () => {
+    const ro = await signedIn('ro@example.com', 'SUPPORT_READONLY');
+    for (const path of ['/accounts/sessions/revoke', '/accounts/push/clear', '/groups/invites/revoke', '/cases/create', '/cases/note', '/cases/status'])
+      expect((await body(ro, '/admin-api/v1' + path, {})).status, path).toBe(403);
+  });
+
+  it('previews sessions with handles and counts only', async () => {
+    const who = await op();
+    const res = await get(who, `/admin-api/v1/accounts/sessions?uid=${UID}`);
+    const out = await res.json() as { sessions: { kind: string; ref: string }[]; pushTokens: number };
+    expect(out.sessions.map((s) => s.kind).sort()).toEqual(['native', 'web']);
+    expect(out.pushTokens).toBe(1);
+    expect(JSON.stringify(out)).not.toContain('webhash0001abcdef'); // only a 10-char handle
+  });
+
+  it('refuses a revoke without reason, confirm word or idempotency key', async () => {
+    const who = await op();
+    const ok = act({ uid: UID, scope: 'all', confirm: 'REVOKE' });
+    for (const bad of [{ ...ok, reasonCode: undefined }, { ...ok, confirm: 'yes' }, { ...ok, idempotencyKey: undefined }, { ...ok, scope: 'some' }])
+      expect((await body(who, '/admin-api/v1/accounts/sessions/revoke', bad)).status).toBe(400);
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM web_sessions WHERE revoked_at IS NOT NULL').first<{ n: number }>())!.n).toBe(0);
+  });
+
+  it('revokes all sessions of one uid only, audits it, and replays an idempotent retry', async () => {
+    const who = await op();
+    const b = act({ uid: UID, scope: 'all', confirm: 'REVOKE' });
+    const first = await body(who, '/admin-api/v1/accounts/sessions/revoke', b);
+    expect(await first.json()).toMatchObject({ revoked: { web: 1, native: 1 } });
+    const other = await env.DB.prepare("SELECT revoked_at FROM web_sessions WHERE uid = 'uid_someone_else'").first<{ revoked_at: number | null }>();
+    expect(other!.revoked_at).toBeNull();
+    const rows = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_audit WHERE action = 'session.revoke.all'").first<{ n: number }>())!.n;
+    expect(await rows()).toBe(1);
+    const retry = await body(who, '/admin-api/v1/accounts/sessions/revoke', b);
+    expect(await retry.json()).toMatchObject({ revoked: { web: 1, native: 1 } });
+    expect(await rows()).toBe(1); // replay, no second audit row
+    const reuse = await body(who, '/admin-api/v1/accounts/push/clear', { ...b, confirm: 'CLEAR' });
+    expect(reuse.status).toBe(400); // same key, different action
+  });
+
+  it('needs a recent sign-in to revoke all sessions, but not one', async () => {
+    const who = await op();
+    now = NOW + 16 * 60_000;
+    // the admin session itself is still valid (TTL), only the re-auth window has passed
+    expect((await body(who, '/admin-api/v1/accounts/sessions/revoke', act({ uid: UID, scope: 'all', confirm: 'REVOKE' }))).status).toBe(403);
+    const one = await body(who, '/admin-api/v1/accounts/sessions/revoke', act({ uid: UID, scope: 'one', ref: 'nativesess', confirm: 'REVOKE' }));
+    expect(one.status, await one.clone().text()).toBe(200);
+    expect(await one.json()).toMatchObject({ revoked: { web: 0, native: 1 } });
+  });
+
+  it('refuses a session ref that matches nothing or belongs to another uid', async () => {
+    const who = await op();
+    expect((await body(who, '/admin-api/v1/accounts/sessions/revoke', act({ uid: UID, scope: 'one', ref: 'other00001', confirm: 'REVOKE' }))).status).toBe(404);
+  });
+
+  it('clears push tokens', async () => {
+    const who = await op();
+    const res = await body(who, '/admin-api/v1/accounts/push/clear', act({ uid: UID, confirm: 'CLEAR' }));
+    expect(await res.json()).toMatchObject({ removed: 1 });
+  });
+
+  it('lists invites without token hashes and revokes one, idempotently', async () => {
+    const who = await op();
+    const list = await (await get(who, `/admin-api/v1/groups/invites?id=${GID}`)).text();
+    expect(list).toContain('inv_support_1');
+    expect(list).not.toContain('SECRETHASH');
+    const b = act({ groupId: GID, inviteId: 'inv_support_1', confirm: 'REVOKE' });
+    expect(await (await body(who, '/admin-api/v1/groups/invites/revoke', b)).json()).toMatchObject({ alreadyRevoked: false });
+    const row = await env.DB.prepare("SELECT revoked_at FROM invites WHERE invite_id = 'inv_support_1'").first<{ revoked_at: number }>();
+    expect(row!.revoked_at).toBe(now);
+    expect(await (await body(who, '/admin-api/v1/groups/invites/revoke', act({ groupId: GID, inviteId: 'inv_support_1', confirm: 'REVOKE' }))).json()).toMatchObject({ alreadyRevoked: true });
+    expect((await body(who, '/admin-api/v1/groups/invites/revoke', act({ groupId: GID, inviteId: 'missing_invite', confirm: 'REVOKE' }))).status).toBe(404);
+  });
+
+  it('runs cases: create, note, close, and refuses notes on a closed case', async () => {
+    const who = await op();
+    const made = await (await body(who, '/admin-api/v1/cases/create', { category: 'invite', summary: 'cannot join', accountUid: UID, groupId: GID })).json() as { id: number; ref: string };
+    expect(made.ref).toBe(`MS-${made.id}`);
+    expect((await body(who, '/admin-api/v1/cases/note', { id: made.id, note: 'asked for a new link' })).status).toBe(200);
+    expect((await body(who, '/admin-api/v1/cases/note', { id: made.id, note: 'x'.repeat(281) })).status).toBe(400);
+    expect((await body(who, '/admin-api/v1/cases/create', { category: 'bogus', summary: 's' })).status).toBe(400);
+    expect((await body(who, '/admin-api/v1/cases/status', { id: made.id, status: 'closed' })).status).toBe(200);
+    expect((await body(who, '/admin-api/v1/cases/note', { id: made.id, note: 'late' })).status).toBe(412);
+    const detail = await (await get(who, `/admin-api/v1/cases/get?id=${made.id}`)).json() as { case: { status: string; closedAt: number }; events: { kind: string }[] };
+    expect(detail.case.status).toBe('closed');
+    expect(detail.events.map((e) => e.kind)).toEqual(['opened', 'note', 'status']);
+    const audits = (await env.DB.prepare("SELECT action, after_json, before_json FROM admin_audit WHERE action LIKE 'case.%'").all<{ action: string; after_json: string | null }>()).results;
+    expect(JSON.stringify(audits)).not.toContain('asked for a new link'); // note text stays on the case
+    const open = await (await get(who, '/admin-api/v1/cases?status=open')).json() as { cases: unknown[] };
+    expect(open.cases).toHaveLength(0);
+  });
+
+  it('integrity check passes a clean group and reports ids, not content', async () => {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO access (group_id, uid, role, joined_at, revision, updated_at, updated_by) VALUES (?, ?, 'owner', 1, 1, 1, ?)`).bind(GID, UID, UID),
+      env.DB.prepare(`INSERT INTO participants (group_id, participant_id, display_name, effective_from, joining_policy, is_active, added_at, added_by, revision, updated_at, updated_by) VALUES (?, 'p1', 'Secret Person', '2026-01-01', 'x', 1, 1, ?, 1, 1, ?)`).bind(GID, UID, UID),
+      env.DB.prepare(`INSERT INTO expenses (group_id, expense_id, payer_participant_id, expense_date, doc_json, revision, created_at, created_by, updated_at, updated_by) VALUES (?, 'e_ok', 'p1', '2026-01-02', '{"description":"Secret dinner","splitShares":[{"participantId":"p1","value":"1"}]}', 1, 1, ?, 1, ?)`).bind(GID, UID, UID),
+    ]);
+    const who = await op();
+    expect(await (await get(who, `/admin-api/v1/groups/integrity?id=${GID}`)).json()).toMatchObject({ result: 'PASS', issues: [] });
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO expenses (group_id, expense_id, payer_participant_id, expense_date, doc_json, revision, created_at, created_by, updated_at, updated_by) VALUES (?, 'e_bad', 'ghost', '2026-01-02', '{"description":"Secret lunch","splitShares":[{"participantId":"ghost2","value":"1"}]}', 1, 1, ?, 1, ?)`).bind(GID, UID, UID),
+      env.DB.prepare(`INSERT INTO changes (group_id, seq, entity_type, entity_id, revision) VALUES (?, 9, 'expense', 'e_bad', 1)`).bind(GID),
+    ]);
+    const text = await (await get(who, `/admin-api/v1/groups/integrity?id=${GID}`)).text();
+    const out = JSON.parse(text) as { result: string; issues: { code: string; entityId: string }[] };
+    expect(out.result).toBe('ISSUES');
+    expect(out.issues.map((i) => i.code).sort()).toEqual(['INTEGRITY-001', 'INTEGRITY-002', 'INTEGRITY-030']);
+    expect(text).not.toMatch(/Secret/);
+    expect((await get(who, '/admin-api/v1/groups/integrity?id=nope_nope_nope')).status).toBe(404);
+  });
+
+  it('sync snapshot shows push state and group sequence numbers only', async () => {
+    await env.DB.prepare(`INSERT INTO access (group_id, uid, role, joined_at, revision, updated_at, updated_by) VALUES (?, ?, 'owner', 1, 1, 1, ?)`).bind(GID, UID, UID).run();
+    const who = await signedIn('ro2@example.com', 'SUPPORT_READONLY');
+    const text = await (await get(who, `/admin-api/v1/accounts/sync?uid=${UID}`)).text();
+    expect(JSON.parse(text)).toMatchObject({ push: { registered: true, tokens: 1, stale: false }, groups: [{ groupId: GID, serverRevision: 1, nextSeq: 3 }] });
+    expect(text).not.toMatch(/Secret|tok1/);
   });
 });

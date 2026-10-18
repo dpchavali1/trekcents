@@ -27,6 +27,9 @@ Support and operations are manual today. The admin console needs to read account
 ## Phase 3 slices
 3a this ADR · 3b extract the Google verifier with consumer behaviour unchanged (existing `webauth.test.ts` and `shared-login.test.ts` pass untouched) · 3c shell, Worker, migration, login, session, CSRF, role gate, audit writer · 3d health dashboard and exact-id masked lookup. Read-only; no destructive controls.
 
+## Phase 4 slice (support operations)
+`0019_support.sql` adds `support_cases` and `support_case_events`. New routes (fixed table, all audited): session preview/revoke (one or all), push-token clear, invite preview/revoke, support cases (create, note, status, list, get), group integrity check, push/sync snapshot. Destructive routes take reason code, typed confirm word and idempotency key; "revoke all sessions" also needs a sign-in within the last 15 minutes (there is no in-place step-up flow yet: sign out and in again). Revoking a session does not invalidate access tokens already issued. Integrity check covers payer/split references, ownerless group, orphan access, duplicate claims, receipt references and feed sequence; it does not yet check zero-sum balances, split shapes or recurring references. The user-facing "Copy support diagnostics" button (spec 28) is a client feature and is not built.
+
 ## Alternatives rejected
 - **One Worker with a host check:** feasible, but one routing mistake serves admin to consumers or the reverse. Rejected for blast radius.
 - **Consumer email OTP for admin:** spec 10 forbids it alone; no MFA.

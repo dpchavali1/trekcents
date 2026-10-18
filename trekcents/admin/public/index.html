@@ -30,6 +30,42 @@
       <button type="submit">Look up</button>
     </form>
     <pre id="result" aria-live="polite"></pre>
+    <h2>Diagnose</h2>
+    <form id="diagnose">
+      <label>Check
+        <select id="dkind"><option value="integrity">Group integrity (group id)</option><option value="sync">Push and sync (uid)</option><option value="sessions">Sessions (uid)</option><option value="invites">Invites (group id)</option></select>
+      </label>
+      <label>Exact value <input id="dq" required maxlength="64" autocomplete="off"></label>
+      <button type="submit">Run</button>
+    </form>
+    <pre id="dresult" aria-live="polite"></pre>
+    <section id="ops" hidden>
+      <h2>Actions</h2>
+      <p>Each action needs a reason and is written to the audit log. Do not paste expense details anywhere.</p>
+      <form id="act">
+        <label>Action
+          <select id="akind"><option value="sessions-all">Revoke all sessions (uid)</option><option value="push">Clear push tokens (uid)</option><option value="invite">Revoke invite (group id, invite id)</option></select>
+        </label>
+        <label>uid or group id <input id="a1" required maxlength="64" autocomplete="off"></label>
+        <label>Invite id (invite only) <input id="a2" maxlength="64" autocomplete="off"></label>
+        <label>Reason
+          <select id="reason"><option>SUPPORT_CASE</option><option>USER_REQUEST</option><option>COMPROMISE</option><option>ABUSE</option><option>OTHER</option></select>
+        </label>
+        <label>Type the confirm word (REVOKE, or CLEAR for push) <input id="confirm" required maxlength="10" autocomplete="off"></label>
+        <button type="submit">Run action</button>
+      </form>
+      <pre id="aresult" aria-live="polite"></pre>
+      <h2>Cases</h2>
+      <form id="newcase">
+        <label>Category <select id="ccat"></select></label>
+        <label>Summary (no private content) <input id="csum" required maxlength="200" autocomplete="off"></label>
+        <label>Account uid (optional) <input id="cuid" maxlength="64" autocomplete="off"></label>
+        <label>Group id (optional) <input id="cgrp" maxlength="64" autocomplete="off"></label>
+        <button type="submit">Open case</button>
+      </form>
+      <button id="cases" type="button">Refresh open cases</button>
+      <pre id="cresult" aria-live="polite"></pre>
+    </section>
   </section>
 </main>
 <script src="/admin.js"></script>

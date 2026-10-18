@@ -303,3 +303,10 @@ Design: `docs/RECEIPT_CHECK_DESIGN.md`. Build order steps 1-4 done locally, not 
 - Duplicate-receipt warning: `src/domain/receiptDuplicate.ts` (pure, jest), web via the group snapshot, mobile via `repo.duplicateReceipt` (server `receipts` rows + `receipt_local`) and `useDuplicateReceipt`. Mobile repo query has no SQLite-level test yet; not run on a device.
 - Step 6 done: `docs/TEST_GUIDE.md` has a "Bill zoom and total check" row for the device/browser checks. Those runs are still owed.
 - Web tests: `expo/tsconfig.base` is not exported by expo 58, so vitest cannot load the root tsconfig. Workaround used: temporarily point `extends` at `./node_modules/expo/tsconfig.base.json`. Not fixed permanently.
+
+## Admin Phase 4: support operations (2026-10-17)
+
+Built locally, not pushed or deployed. Migration `0019_support.sql` (apply to staging first). Worker `worker/src/admin/{actions,support,cases,integrity,sync}.ts`, routes in `routes.ts`, shell panels in `admin/public`. See ADR-005 "Phase 4 slice" for scope and gaps.
+- Verified: worker suite 442 passing (admin.test.ts 39, incl. role gate, idempotent replay, re-auth window, per-uid scoping, no-content checks, audit-per-mutating-route).
+- Not run: a real browser against the shell, a deployed staging Worker.
+- Owner gate: ADR-005 11 says the privacy policy must be updated before the first admin write route ships; ADR-005 is still PROPOSED.

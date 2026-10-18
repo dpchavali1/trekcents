@@ -2,6 +2,11 @@ import { sha256Hex } from '../crypto';
 import { commandError } from '../errors';
 import { lookupAccount } from './accounts';
 import { lookupGroup } from './groups';
+import { readBody } from './actions';
+import { addNote, createCase, getCase, listCases, setStatus } from './cases';
+import { checkGroup } from './integrity';
+import { clearPushTokens, previewInvites, previewSessions, revokeInvite, revokeSessions } from './support';
+import { syncSnapshot } from './sync';
 import { healthSnapshot } from './health';
 import { writeAudit } from './audit';
 import { clearCookie } from '../webauth/cookies';
@@ -20,7 +25,7 @@ export interface Route {
   handler(ctx: RouteCtx): Promise<Response>;
 }
 
-// Phase 3c/3d are read-only apart from logging out. Lookups are GETs but each leaves an admin_audit row (who looked up what, never the result). No SQL passthrough and no generic dispatcher: add a route here or it does not exist.
+// Phase 3 is read-only apart from logging out; Phase 4 adds support operations (revoke, cases) behind SUPPORT_OPERATOR. Lookups are GETs but each leaves an admin_audit row (who looked up what, never the result). No SQL passthrough and no generic dispatcher: add a route here or it does not exist.
 export const ROUTES: Route[] = [
   {
     method: 'GET', path: '/admin-api/v1/session', minRole: 'SUPPORT_READONLY', mutating: false,
@@ -57,6 +62,74 @@ export const ROUTES: Route[] = [
       await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'lookup.group', targetType: 'group', targetId: out.groupId, requestId }, now);
       return Response.json(out);
     },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/accounts/sessions', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env, url, now, requestId, session }) {
+      const uid = url.searchParams.get('uid') ?? '';
+      const out = await previewSessions(env, uid, now);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'preview.sessions', targetType: 'account', targetId: (await sha256Hex(uid)).slice(0, 16), requestId }, now);
+      return Response.json(out);
+    },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/accounts/sessions/revoke', minRole: 'SUPPORT_OPERATOR', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await revokeSessions(env, session, await readBody(request), now, requestId)); },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/accounts/push/clear', minRole: 'SUPPORT_OPERATOR', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await clearPushTokens(env, session, await readBody(request), now, requestId)); },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/accounts/sync', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env, url, now, requestId, session }) {
+      const uid = url.searchParams.get('uid') ?? '';
+      const out = await syncSnapshot(env, uid, now);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'diagnose.sync', targetType: 'account', targetId: (await sha256Hex(uid)).slice(0, 16), requestId }, now);
+      return Response.json(out);
+    },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/groups/invites', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env, url, now, requestId, session }) {
+      const groupId = url.searchParams.get('id') ?? '';
+      const out = await previewInvites(env, groupId, now);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'preview.invites', targetType: 'group', targetId: groupId, requestId }, now);
+      return Response.json(out);
+    },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/groups/invites/revoke', minRole: 'SUPPORT_OPERATOR', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await revokeInvite(env, session, await readBody(request), now, requestId)); },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/groups/integrity', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env, url, now, requestId, session }) {
+      const groupId = url.searchParams.get('id') ?? '';
+      const out = await checkGroup(env, groupId);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'diagnose.integrity', targetType: 'group', targetId: groupId, after: { result: out.result, issues: out.issues.length }, requestId }, now);
+      return Response.json(out);
+    },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/cases', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env, url }) { return Response.json(await listCases(env, url)); },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/cases/get', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env, url }) { return Response.json(await getCase(env, url)); },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/cases/create', minRole: 'SUPPORT_OPERATOR', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await createCase(env, session, await readBody(request), now, requestId)); },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/cases/note', minRole: 'SUPPORT_OPERATOR', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await addNote(env, session, await readBody(request), now, requestId)); },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/cases/status', minRole: 'SUPPORT_OPERATOR', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await setStatus(env, session, await readBody(request), now, requestId)); },
   },
   {
     method: 'GET', path: '/admin-api/v1/admins', minRole: 'SECURITY_ADMIN', mutating: false,
