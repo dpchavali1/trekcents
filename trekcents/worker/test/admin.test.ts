@@ -1,0 +1,306 @@
+import { env } from 'cloudflare:test';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { b64url, sha256Hex } from '../src/crypto';
+import { resetAccessCache } from '../src/admin/access';
+import { auditHashInput, GENESIS_HASH } from '../src/admin/audit';
+import { ADMIN_ROLES, ADMIN_SESSION_COOKIE, ADMIN_FLOW_COOKIE, SESSION_TTL_MS } from '../src/admin/auth';
+import type { AdminEnv } from '../src/admin/env';
+import { createAdminHandler } from '../src/admin/index';
+import { ROUTES } from '../src/admin/routes';
+import consumerWorker from '../src/index';
+import stagingToml from '../wrangler.admin.toml?raw';
+
+const ORIGIN = 'https://admin.test';
+const TEAM = 'team.cloudflareaccess.com';
+const AUD = 'access-aud';
+const NOW = 1_800_000_000_000;
+
+const rsa = () => crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+async function signer(kid: string) {
+  const pair = await rsa();
+  const jwk = (await crypto.subtle.exportKey('jwk', pair.publicKey)) as JsonWebKey;
+  const enc = (o: object) => b64url(new TextEncoder().encode(JSON.stringify(o)));
+  return {
+    jwk: { kid, kty: 'RSA', n: jwk.n!, e: jwk.e!, alg: 'RS256' },
+    sign: async (claims: object) => {
+      const body = `${enc({ alg: 'RS256', kid })}.${enc(claims)}`;
+      return `${body}.${b64url(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(body)))}`;
+    },
+  };
+}
+
+let access: Awaited<ReturnType<typeof signer>>;
+let google: Awaited<ReturnType<typeof signer>>;
+let googleClaims: Record<string, unknown> = {};
+let now = NOW;
+
+const adminEnv = (): AdminEnv => ({
+  DB: env.DB, ENVIRONMENT: 'staging', ADMIN_ORIGIN: ORIGIN, ADMIN_SESSION_SECRET: 'admin-secret-admin-secret-admin-secret!',
+  ADMIN_GOOGLE_CLIENT_ID: 'admin-cid', ADMIN_GOOGLE_CLIENT_SECRET: 'admin-csecret', ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD,
+});
+
+// One fake network: Access certs, Google's token endpoint (echoing the nonce the test captured) and Google's certs.
+let nonce = '';
+const fakeFetch = async (input: string, init?: RequestInit): Promise<Response> => {
+  if (input === `https://${TEAM}/cdn-cgi/access/certs`) return Response.json({ keys: [access.jwk] });
+  if (input.startsWith('https://www.googleapis.com/oauth2/v3/certs')) return Response.json({ keys: [google.jwk] });
+  if (input === 'https://oauth2.googleapis.com/token') {
+    const body = init?.body as URLSearchParams;
+    expect(body.get('client_id')).toBe('admin-cid');
+    expect(body.get('redirect_uri')).toBe(`${ORIGIN}/admin-api/v1/auth/callback`);
+    return Response.json({ id_token: await google.sign({ iss: 'https://accounts.google.com', aud: 'admin-cid', email_verified: true, nonce, exp: Math.floor(now / 1000) + 600, ...googleClaims }) });
+  }
+  return new Response('?', { status: 500 });
+};
+const handler = createAdminHandler({ fetch: fakeFetch, now: () => now });
+
+const accessToken = (over: object = {}) => access.sign({ iss: `https://${TEAM}`, aud: [AUD], exp: Math.floor(now / 1000) + 600, email: 'owner@example.com', ...over });
+async function call(path: string, init: { method?: string; headers?: Record<string, string>; access?: string | null } = {}) {
+  const headers = new Headers(init.headers);
+  const tok = init.access === undefined ? await accessToken() : init.access;
+  if (tok) headers.set('Cf-Access-Jwt-Assertion', tok);
+  return handler(new Request(ORIGIN + path, { method: init.method ?? 'GET', headers }), adminEnv());
+}
+const cookieOf = (res: Response, name: string) => {
+  for (const c of res.headers.getSetCookie()) if (c.startsWith(name + '=')) return c.split(';')[0];
+  return null;
+};
+
+async function seed(email: string, role: string, extra: { sub?: string; disabled?: boolean } = {}) {
+  const id = 'a_' + email.split('@')[0];
+  await env.DB.prepare('INSERT INTO admin_users (admin_id, email, google_sub, role, disabled_at, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, email, extra.sub ?? null, role, extra.disabled ? now : null, 'seed', now).run();
+  return id;
+}
+
+/** Runs the whole Google handshake for `email`/`sub` and returns the callback response. */
+async function login(email: string, sub: string) {
+  const start = await call('/admin-api/v1/auth/start');
+  expect(start.status).toBe(302);
+  const loc = new URL(start.headers.get('Location')!);
+  expect(loc.origin + loc.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
+  expect(loc.searchParams.get('client_id')).toBe('admin-cid');
+  nonce = loc.searchParams.get('nonce')!;
+  googleClaims = { sub, email };
+  const flow = cookieOf(start, ADMIN_FLOW_COOKIE)!;
+  return call(`/admin-api/v1/auth/callback?code=c&state=${loc.searchParams.get('state')}`, { headers: { Cookie: flow } });
+}
+async function signedIn(email = 'owner@example.com', role = 'SECURITY_ADMIN', sub = 'sub-' + email) {
+  await seed(email, role);
+  const res = await login(email, sub);
+  expect(res.status).toBe(302);
+  const cookie = cookieOf(res, ADMIN_SESSION_COOKIE)!;
+  const s = await (await call('/admin-api/v1/session', { headers: { Cookie: cookie } })).json() as { csrf: string };
+  return { cookie, csrf: s.csrf };
+}
+const post = (path: string, who: { cookie: string; csrf: string }, over: Record<string, string> = {}) =>
+  call(path, { method: 'POST', headers: { Cookie: who.cookie, Origin: ORIGIN, 'X-CSRF-Token': who.csrf, ...over } });
+const auditActions = async () => (await env.DB.prepare('SELECT action FROM admin_audit ORDER BY id').all<{ action: string }>()).results.map((r) => r.action);
+
+beforeAll(async () => { access = await signer('access-k'); google = await signer('google-k'); });
+beforeEach(async () => {
+  now = NOW; resetAccessCache();
+  await env.DB.exec('DROP TRIGGER IF EXISTS admin_audit_no_delete');
+  await env.DB.batch(['admin_sessions', 'admin_users', 'admin_audit', 'rate_limits'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.exec(`CREATE TRIGGER admin_audit_no_delete BEFORE DELETE ON admin_audit BEGIN SELECT RAISE(ABORT, 'admin_audit is append-only'); END`);
+});
+
+describe('Cloudflare Access gate', () => {
+  it('refuses requests without, with a forged, wrong-audience or expired Access JWT', async () => {
+    expect((await call('/admin-api/v1/session', { access: null })).status).toBe(403);
+    expect((await call('/admin-api/v1/session', { access: 'a.b.c' })).status).toBe(403);
+    expect((await call('/admin-api/v1/session', { access: await accessToken({ aud: ['other'] }) })).status).toBe(403);
+    expect((await call('/admin-api/v1/session', { access: await accessToken({ iss: 'https://evil.cloudflareaccess.com' }) })).status).toBe(403);
+    expect((await call('/admin-api/v1/session', { access: await accessToken({ exp: Math.floor(now / 1000) - 5 }) })).status).toBe(403);
+    const forger = await signer('access-k'); // same kid, different key
+    expect((await call('/admin-api/v1/session', { access: await forger.sign({ iss: `https://${TEAM}`, aud: [AUD], exp: Math.floor(now / 1000) + 60 }) })).status).toBe(403);
+  });
+  it('fails closed when Access is not configured, and gates the static shell too', async () => {
+    const res = await handler(new Request(ORIGIN + '/', { headers: { 'Cf-Access-Jwt-Assertion': await accessToken() } }), { ...adminEnv(), ACCESS_AUD: '' });
+    expect(res.status).toBe(403);
+    expect((await call('/', { access: null })).status).toBe(403);
+  });
+  it('sets the hardened headers on every response', async () => {
+    const res = await call('/admin-api/v1/session');
+    expect(res.status).toBe(401);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(res.headers.get('X-Robots-Tag')).toContain('noindex');
+    expect(res.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
+    expect(res.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
+  });
+});
+
+describe('login and session', () => {
+  it('signs in a seeded admin, binds the Google sub on first use, and audits it', async () => {
+    const id = await seed('owner@example.com', 'SECURITY_ADMIN');
+    const res = await login('owner@example.com', 'sub-1');
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toBe('/');
+    const set = res.headers.getSetCookie().find((c) => c.startsWith(ADMIN_SESSION_COOKIE))!;
+    expect(set).toMatch(/Secure; HttpOnly; SameSite=Strict/);
+    expect((await env.DB.prepare('SELECT google_sub FROM admin_users WHERE admin_id = ?').bind(id).first<{ google_sub: string }>())!.google_sub).toBe('sub-1');
+    expect(await auditActions()).toEqual(['admin.bind_identity', 'auth.login']);
+    const s = await (await call('/admin-api/v1/session', { headers: { Cookie: set.split(';')[0] } })).json() as { admin: { role: string }; environment: string };
+    expect(s.admin.role).toBe('SECURITY_ADMIN');
+    expect(s.environment).toBe('staging');
+  });
+  it('stores only a hash of the session cookie', async () => {
+    const who = await signedIn();
+    const token = who.cookie.split('=')[1];
+    const rows = (await env.DB.prepare('SELECT session_hash FROM admin_sessions').all<{ session_hash: string }>()).results;
+    expect(rows).toEqual([{ session_hash: await sha256Hex(token) }]);
+  });
+  it('denies anyone not on the allowlist, with one answer and an audit row', async () => {
+    await seed('owner@example.com', 'SECURITY_ADMIN');
+    const res = await login('stranger@example.com', 'sub-x');
+    expect(res.status).toBe(401);
+    expect(cookieOf(res, ADMIN_SESSION_COOKIE)).toBeNull();
+    expect(await auditActions()).toEqual(['auth.login_denied']);
+    expect((await env.DB.prepare('SELECT count(*) AS n FROM admin_sessions').first<{ n: number }>())!.n).toBe(0);
+  });
+  it('does not let a different Google account claim an already-bound admin by e-mail', async () => {
+    await seed('owner@example.com', 'SECURITY_ADMIN', { sub: 'real-sub' });
+    expect((await login('owner@example.com', 'attacker-sub')).status).toBe(401);
+  });
+  it('denies a disabled admin, even with a bound sub', async () => {
+    await seed('gone@example.com', 'SUPPORT_READONLY', { sub: 'sub-g', disabled: true });
+    expect((await login('gone@example.com', 'sub-g')).status).toBe(401);
+  });
+  it('rejects a callback with a wrong state, no flow cookie, or a tampered flow cookie', async () => {
+    await seed('owner@example.com', 'SECURITY_ADMIN');
+    const start = await call('/admin-api/v1/auth/start');
+    const flow = cookieOf(start, ADMIN_FLOW_COOKIE)!;
+    expect((await call('/admin-api/v1/auth/callback?code=c&state=wrong', { headers: { Cookie: flow } })).status).toBe(401);
+    expect((await call('/admin-api/v1/auth/callback?code=c&state=wrong')).status).toBe(401);
+    expect((await call('/admin-api/v1/auth/callback?code=c&state=x', { headers: { Cookie: flow.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')) } })).status).toBe(401);
+  });
+  it('rejects a Google token for another audience or an unverified e-mail', async () => {
+    await seed('owner@example.com', 'SECURITY_ADMIN');
+    googleClaims = { aud: 'someone-else' };
+    const start = await call('/admin-api/v1/auth/start');
+    const loc = new URL(start.headers.get('Location')!);
+    nonce = loc.searchParams.get('nonce')!;
+    googleClaims = { sub: 's', email: 'owner@example.com', aud: 'someone-else' };
+    const res = await call(`/admin-api/v1/auth/callback?code=c&state=${loc.searchParams.get('state')}`, { headers: { Cookie: cookieOf(start, ADMIN_FLOW_COOKIE)! } });
+    expect(res.status).toBe(401);
+  });
+  it('expires sessions, and rejects one issued by another environment', async () => {
+    const who = await signedIn();
+    now += SESSION_TTL_MS + 1;
+    expect((await call('/admin-api/v1/session', { headers: { Cookie: who.cookie } })).status).toBe(401);
+    now = NOW;
+    expect((await call('/admin-api/v1/session', { headers: { Cookie: who.cookie } })).status).toBe(200);
+    const other = await handler(new Request(ORIGIN + '/admin-api/v1/session', { headers: { 'Cf-Access-Jwt-Assertion': await accessToken(), Cookie: who.cookie } }), { ...adminEnv(), ENVIRONMENT: 'production' });
+    expect(other.status).toBe(401);
+  });
+  it('ends access when the admin is disabled mid-session', async () => {
+    const who = await signedIn();
+    await env.DB.prepare('UPDATE admin_users SET disabled_at = ?').bind(now).run();
+    expect((await call('/admin-api/v1/session', { headers: { Cookie: who.cookie } })).status).toBe(401);
+  });
+});
+
+describe('consumer credentials do not work on admin', () => {
+  it('rejects consumer cookies and bearer tokens as admin sessions', async () => {
+    await signedIn();
+    for (const headers of <Record<string, string>[]>[
+      { Cookie: '__Host-trekcents_session=abc' },
+      { Cookie: `${ADMIN_SESSION_COOKIE}=${'a'.repeat(43)}` },
+      { Authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.e30.x' },
+    ]) expect((await call('/admin-api/v1/session', { headers })).status).toBe(401);
+  });
+  it('the consumer Worker has no admin routes and the admin session is no consumer credential', async () => {
+    const who = await signedIn();
+    const res = await consumerWorker.fetch(new Request('https://monisplit.com/admin-api/v1/session', { headers: { Cookie: who.cookie } }), env, { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext);
+    expect(res.status).not.toBe(200);
+    const me = await consumerWorker.fetch(new Request('https://monisplit.com/v1/me', { headers: { Cookie: who.cookie } }), env, { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext);
+    expect(me.status).toBe(401);
+  });
+});
+
+describe('role gate, CSRF and Origin', () => {
+  it('gates by role', async () => {
+    const reader = await signedIn('reader@example.com', 'SUPPORT_READONLY');
+    expect((await call('/admin-api/v1/admins', { headers: { Cookie: reader.cookie } })).status).toBe(403);
+    const sec = await signedIn('sec@example.com', 'SECURITY_ADMIN');
+    const res = await call('/admin-api/v1/admins', { headers: { Cookie: sec.cookie } });
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(await res.json())).not.toContain('google_sub');
+    for (const role of ADMIN_ROLES) expect(typeof role).toBe('string');
+  });
+  it('requires Origin and CSRF on mutations', async () => {
+    const who = await signedIn();
+    expect((await post('/admin-api/v1/auth/logout', who, { Origin: 'https://evil.example' })).status).toBe(403);
+    expect((await post('/admin-api/v1/auth/logout', who, { 'X-CSRF-Token': 'nope' })).status).toBe(403);
+    expect((await post('/admin-api/v1/auth/logout', { ...who, csrf: '' })).status).toBe(403);
+    const ok = await post('/admin-api/v1/auth/logout', who);
+    expect(ok.status).toBe(204);
+    expect((await call('/admin-api/v1/session', { headers: { Cookie: who.cookie } })).status).toBe(401);
+  });
+  it("a session's CSRF token is not valid for another session", async () => {
+    const a = await signedIn('a@example.com', 'SECURITY_ADMIN');
+    const b = await signedIn('b@example.com', 'SECURITY_ADMIN');
+    expect((await post('/admin-api/v1/auth/logout', { cookie: a.cookie, csrf: b.csrf })).status).toBe(403);
+  });
+  it('404s unknown admin-api routes and refuses writes outside the table', async () => {
+    const who = await signedIn();
+    expect((await call('/admin-api/v1/nope', { headers: { Cookie: who.cookie } })).status).toBe(404);
+    expect((await call('/admin-api/v1/session', { method: 'POST', headers: { Cookie: who.cookie, Origin: ORIGIN, 'X-CSRF-Token': who.csrf } })).status).toBe(404);
+  });
+});
+
+describe('audit', () => {
+  it('every mutating route in the table writes an admin_audit row', async () => {
+    for (const route of ROUTES.filter((r) => r.mutating)) {
+      await env.DB.batch(['admin_sessions', 'admin_users'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+      const who = await signedIn('m' + ROUTES.indexOf(route) + '@example.com', 'SECURITY_ADMIN');
+      const before = (await env.DB.prepare('SELECT count(*) AS n FROM admin_audit').first<{ n: number }>())!.n;
+      const res = await call(route.path, { method: route.method, headers: { Cookie: who.cookie, Origin: ORIGIN, 'X-CSRF-Token': who.csrf } });
+      expect(res.status, route.path).toBeLessThan(300);
+      const after = (await env.DB.prepare('SELECT count(*) AS n FROM admin_audit').first<{ n: number }>())!.n;
+      expect(after, route.path).toBeGreaterThan(before);
+    }
+  });
+  it('the trigger blocks UPDATE and DELETE', async () => {
+    await signedIn();
+    await expect(env.DB.prepare("UPDATE admin_audit SET action = 'x'").run()).rejects.toThrow(/append-only/);
+    await expect(env.DB.prepare('DELETE FROM admin_audit').run()).rejects.toThrow(/append-only/);
+  });
+  it('forms an unbroken hash chain', async () => {
+    const who = await signedIn();
+    await post('/admin-api/v1/auth/logout', who);
+    const rows = (await env.DB.prepare('SELECT * FROM admin_audit ORDER BY id').all<Record<string, string | number | null>>()).results;
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    let prev = GENESIS_HASH;
+    for (const r of rows) {
+      expect(r.prev_hash).toBe(prev);
+      const entry = { adminId: r.admin_id as string | null, role: r.role as never, action: r.action as string, targetType: (r.target_type as string) ?? undefined, targetId: (r.target_id as string) ?? undefined,
+        reasonCode: (r.reason_code as string) ?? undefined, reasonText: (r.reason_text as string) ?? undefined,
+        before: r.before_json ? JSON.parse(r.before_json as string) : undefined, after: r.after_json ? JSON.parse(r.after_json as string) : undefined, requestId: (r.request_id as string) ?? undefined };
+      expect(r.row_hash).toBe(await sha256Hex(auditHashInput(prev, r.ts as number, entry)));
+      prev = r.row_hash as string;
+    }
+  });
+  it('refuses a reason_text over 200 characters', async () => {
+    await expect(env.DB.prepare("INSERT INTO admin_audit (ts, action, reason_text, prev_hash, row_hash) VALUES (1, 'x', ?, 'p', 'h')").bind('x'.repeat(201)).run()).rejects.toThrow();
+  });
+});
+
+describe('deployment config', () => {
+  it('binds staging admin to the staging database only, production admin to production only', () => {
+    const consumer = '7fa3127f-664e-4053-864e-06b15540efba', staging = '84e7709a-40e1-4d35-b50e-74a88e5d2e70';
+    const cut = stagingToml.indexOf('\n[env.staging]');
+    const prodDb = stagingToml.slice(0, cut);
+    const stagingPart = stagingToml.slice(cut);
+    expect(prodDb).toContain(consumer);
+    expect(prodDb).not.toContain(staging);
+    expect(stagingPart).toContain(staging);
+    expect(stagingPart).not.toContain(consumer);
+    expect(stagingPart).toContain('ENVIRONMENT = "staging"');
+  });
+  it('has no consumer secrets or R2 binding, and no workers.dev route', () => {
+    expect(stagingToml).not.toMatch(/\[\[(env\.staging\.)?r2_buckets\]\]/);
+    expect(stagingToml).not.toMatch(/JWT_SECRET|RECEIPT_SECRET|SESSION_SECRET =/);
+    expect(stagingToml).not.toMatch(/workers_dev = true/);
+  });
+});

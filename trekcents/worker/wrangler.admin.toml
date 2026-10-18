@@ -1,0 +1,56 @@
+# Admin console Worker (ADR-005). Separate from the consumer Worker (wrangler.toml) so a routing mistake can never serve
+# admin to consumers or the reverse. It binds the SAME D1 database as the matching consumer environment and nothing else
+# (no R2, no consumer secrets). Top-level config is PRODUCTION; staging is [env.staging] with the staging database only.
+#
+# OWNER before first deploy (ADR-005 "Owner actions"), per environment:
+#   1. Cloudflare Zero Trust: an Access application for the host below; paste its team domain and AUD tag over the REPLACE_ values.
+#   2. A Google OAuth client with redirect URI <ADMIN_ORIGIN>/admin-api/v1/auth/callback.
+#   3. wrangler secret put ADMIN_SESSION_SECRET / ADMIN_GOOGLE_CLIENT_ID / ADMIN_GOOGLE_CLIENT_SECRET  (add --env staging for staging).
+#   4. Seed yourself: INSERT INTO admin_users (admin_id, email, role, created_by, created_at) VALUES ('a_owner', '<your gmail>', 'SECURITY_ADMIN', 'seed', <ms>);
+#      Your first sign-in binds your Google account to that row.
+name = "monisplit-admin"
+main = "src/admin/index.ts"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+routes = [{ pattern = "admin.monisplit.com", custom_domain = true }]
+
+[vars]
+ENVIRONMENT = "production"
+ADMIN_ORIGIN = "https://admin.monisplit.com"
+ACCESS_TEAM_DOMAIN = "REPLACE_WITH_ACCESS_TEAM_DOMAIN"
+ACCESS_AUD = "REPLACE_WITH_ACCESS_AUD"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "trekcents"
+database_id = "7fa3127f-664e-4053-864e-06b15540efba"
+migrations_dir = "migrations"
+
+# The Worker runs first for every path (it verifies the Access JWT before serving even the static shell).
+[assets]
+directory = "../admin/public"
+binding = "ASSETS"
+run_worker_first = true
+
+[env.staging]
+name = "monisplit-admin-staging"
+workers_dev = false
+routes = [{ pattern = "admin.staging.monisplit.com", custom_domain = true }]
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+ADMIN_ORIGIN = "https://admin.staging.monisplit.com"
+ACCESS_TEAM_DOMAIN = "REPLACE_WITH_ACCESS_TEAM_DOMAIN"
+ACCESS_AUD = "REPLACE_WITH_STAGING_ACCESS_AUD"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "trekcents-staging"
+database_id = "84e7709a-40e1-4d35-b50e-74a88e5d2e70"
+migrations_dir = "migrations"
+
+[env.staging.assets]
+directory = "../admin/public"
+binding = "ASSETS"
+run_worker_first = true
