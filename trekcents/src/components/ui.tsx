@@ -238,8 +238,8 @@ export function Body({
 // Label + input + the specific inline error under it (spec 2.5 validation).
 export const Field = forwardRef<
   TextInputInstance,
-  TextInputProps & { label: string; error?: string | null; prefix?: string; testID?: string }
->(function Field({ label, error, prefix, style, ...input }, ref) {
+  TextInputProps & { label: string; error?: string | null; /** A soft "check this" note: warns without blocking. Ignored while there is an error. */ hint?: string | null; prefix?: string; testID?: string }
+>(function Field({ label, error, hint, prefix, style, ...input }, ref) {
   const t = useTheme();
   const reveal = useReveal();
   const box = useRef<ViewInstance>(null);
@@ -253,8 +253,8 @@ export const Field = forwardRef<
           flexDirection: 'row',
           alignItems: 'center',
           minHeight: TOUCH + 4,
-          borderWidth: error ? 2 : 1,
-          borderColor: error ? t.bad : t.line,
+          borderWidth: error || hint ? 2 : 1,
+          borderColor: error ? t.bad : hint ? t.warn : t.line,
           borderRadius: RADIUS,
           backgroundColor: t.surface,
           paddingHorizontal: 14,
@@ -275,7 +275,7 @@ export const Field = forwardRef<
           onFocus={(e) => { input.onFocus?.(e); reveal?.(box.current); }}
         />
       </View>
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      {error ? <ErrorText>{error}</ErrorText> : hint ? <Text style={{ color: t.warn, fontSize: fontSize.small, lineHeight: leading.small }}>{hint}</Text> : null}
     </View>
   );
 });

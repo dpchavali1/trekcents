@@ -2,7 +2,7 @@ import { rememberMessage, errorMessage, tr, useLanguage } from '../../i18n/index
 // "Add an expense" composer. Save stays
 // available; a tap with problems shows them inline and focuses the first
 // one (spec 2.5). Saved means saved on this phone, never "synced" (AT-044).
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import { Button, Notice } from '../../components/ui';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
@@ -38,6 +38,7 @@ export function EntryCard({
   onClose,
   initialState,
   assumedCurrency,
+  uncertain,
   initialReceipt = null,
   title,
   notice,
@@ -56,6 +57,8 @@ export function EntryCard({
   initialState?: Partial<EntryState>;
   /** Currency guessed from a bare "$"; Add stays disabled until the user confirms or changes it. */
   assumedCurrency?: string;
+  /** Fields read from a screenshot that deserve a second look (see ExpenseForm). */
+  uncertain?: ComponentProps<typeof ExpenseForm>['uncertain'];
   initialReceipt?: LocalReceipt | null;
   title?: string;
   notice?: string;
@@ -185,6 +188,7 @@ export function EntryCard({
         ctx={ctx}
         payers={payers}
         today={today}
+        uncertain={uncertain}
         quickPicks={{ visible: picks.visible, moreCount: picks.more.length, onMore: () => setSheet('more') }}
         onChangeCategory={() => setSheet('category')}
         onPickCurrency={() => setSheet('currency')}

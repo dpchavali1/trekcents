@@ -467,6 +467,15 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
         }
       : undefined;
   const initialState = stateFor(cand);
+  // Only what we are unsure of is flagged, so a confident read looks clean. The note goes away once the
+  // field is edited (ExpenseForm compares against the value we read).
+  const uncertain: { amount?: { value: string; hint: string }; description?: { value: string; hint: string } } = {};
+  if (input.kind === 'image' && initialState?.amountText && (cand.confidence.amount !== 'HIGH' || ocr.inferred || !!cand.amountAlternatives)) {
+    uncertain.amount = { value: initialState?.amountText, hint: tr("Read from the image. Check this amount.") };
+  }
+  if (input.kind === 'image' && initialState?.description && (cand.confidence.merchant === 'LOW' || cand.confidence.merchant === 'NONE')) {
+    uncertain.description = { value: initialState?.description, hint: tr("Our best guess. Check this.") };
+  }
 
   const found = d && group ? findDuplicate(cand, d.expenses, today) : null;
   const duplicate = found?.match ?? null;
@@ -641,6 +650,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
           initialPayerId={initialPayer}
           initialState={initialState}
           assumedCurrency={cand.currencyAssumed ? cand.currencyCode : undefined}
+          uncertain={uncertain}
           initialReceipt={attach ? receipt : null}
           autoSubmit={step === 'quick'}
           title={tr("Review shared expense")}

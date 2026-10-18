@@ -90,9 +90,11 @@ export const ExpenseForm = forwardRef<
     photo?: { attached: boolean; onAdd: () => void; onRemove: () => void; bill?: BillCheck; duplicate?: { description: string } | null };
     // Recurring template editor: one payer, an equal split, the group currency, no photo; the date is the first one.
     equalOnly?: boolean;
+    // Shared-screenshot fields we are unsure of: the note shows only while the field still holds the value we read.
+    uncertain?: { amount?: { value: string; hint: string }; description?: { value: string; hint: string } };
     testID?: string;
   }
->(function ExpenseForm({ state, onChange, errors, ctx, payers, today, quickPicks, onChangeCategory, onPickCurrency, onChangeSplit, onSeveralPayers, photo, equalOnly = false, testID = 'entry' }, ref) {
+>(function ExpenseForm({ state, onChange, errors, ctx, payers, today, quickPicks, onChangeCategory, onPickCurrency, onChangeSplit, onSeveralPayers, photo, uncertain, equalOnly = false, testID = 'entry' }, ref) {
   const t = useTheme();
   const amountRef = useRef<TextInputInstance>(null);
   const descriptionRef = useRef<TextInputInstance>(null);
@@ -144,6 +146,7 @@ export const ExpenseForm = forwardRef<
         keyboardType="decimal-pad"
         placeholder="0.00"
         error={err('amount')}
+        hint={uncertain?.amount && state.amountText === uncertain.amount.value ? uncertain.amount.hint : null}
         testID={`${testID}-amount`}
         style={{ fontSize: fontSize.heading, fontWeight: '700' }}
       />
@@ -187,6 +190,7 @@ export const ExpenseForm = forwardRef<
         onChangeText={(description) => onChange({ description })}
         placeholder={tr("Dinner, petrol, tickets…")}
         error={err('description')}
+        hint={uncertain?.description && state.description === uncertain.description.value ? uncertain.description.hint : null}
         testID={`${testID}-description`}
         maxLength={120}
       />

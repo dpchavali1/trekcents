@@ -16,7 +16,7 @@ Source: external review (2026-10-18). Order: reliability → accuracy → UX →
 ## Open
 - [ ] Source-aware parsing (Uber/Ola/Swiggy/Zomato) + fixture library of real screenshots.
 - [ ] Validate extracted total against payment lines; OCR line ordering.
-- [ ] Review screen: highlight only uncertain fields; group suggestion confidence; stronger pre-save duplicate check.
+- [~] Review screen: uncertain amount/description now get an in-place warn border + hint (Field `hint`, ExpenseForm `uncertain`); no test yet. Group-suggestion confidence and pre-save duplicate check still open.
 - [ ] Optional crop/retry for the user.
 - [x] Funnel metrics: events already covered received -> saved; `share_added_expense` now carries `amountEdited` YES/NO/NA (no amounts logged).
 - [ ] Real-device benchmarks (cold/warm), incl. iOS extension memory with a 1080x5500 image.
