@@ -105,6 +105,8 @@ PODS:
     - ExpoModulesCore
   - ExpoSharing (58.0.19):
     - ExpoModulesCore
+  - ExpoSplashScreen (58.0.10):
+    - ExpoModulesCore
   - ExpoSQLite (58.0.13):
     - ExpoModulesCore
   - ExpoVideo (58.0.11):
@@ -2296,6 +2298,7 @@ DEPENDENCIES:
   - ExpoRouter (from `../node_modules/expo-router/ios`)
   - ExpoSecureStore (from `../node_modules/expo-secure-store/ios`)
   - ExpoSharing (from `../node_modules/expo-sharing/ios`)
+  - ExpoSplashScreen (from `../node_modules/expo-splash-screen/ios`)
   - ExpoSQLite (from `../node_modules/expo-sqlite/ios`)
   - ExpoVideo (from `../node_modules/expo-video/ios/ExpoVideo.podspec`)
   - fast_float (from `build/rndeps-facades/fast_float`)
@@ -2446,6 +2449,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-secure-store/ios"
   ExpoSharing:
     :path: "../node_modules/expo-sharing/ios"
+  ExpoSplashScreen:
+    :path: "../node_modules/expo-splash-screen/ios"
   ExpoSQLite:
     :path: "../node_modules/expo-sqlite/ios"
   ExpoVideo:
@@ -2665,6 +2670,7 @@ SPEC CHECKSUMS:
   ExpoRouter: 0158cd137b6dce3a12fc5ca54709f8f750ea48e8
   ExpoSecureStore: fe38b7c23d08d3fc293b7301f4068c35ba26a9ae
   ExpoSharing: 98c4a4e7e12b23ef44ce45cb8452d1d50be8e5ec
+  ExpoSplashScreen: 800429a79899872e7485812d9b89746014c97d45
   ExpoSQLite: 350a682034268e7da66e205a0b50bb2a3a9cc281
   ExpoVideo: 9bf1792d7509e90617e513770786df786b902f27
   fast_float: 908e5ee35999f3d91af4b962ac951acac591866c
