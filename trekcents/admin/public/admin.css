@@ -1,5 +1,5 @@
-:root { color-scheme: light dark; --bg: #fafafa; --fg: #1a1a1a; --muted: #5c5c5c; --surface: #fff; --line: #d4d4d4; --accent: #0b5cd5; }
-@media (prefers-color-scheme: dark) { :root { --bg: #111; --fg: #eee; --muted: #a0a0a0; --surface: #1b1b1b; --line: #3a3a3a; --accent: #6aa7ff; } }
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #1a1a1a; --muted: #5c5c5c; --surface: #fff; --line: #d4d4d4; --accent: #1330d4; }
+@media (prefers-color-scheme: dark) { :root { --bg: #111; --fg: #eee; --muted: #a0a0a0; --surface: #1b1b1b; --line: #3a3a3a; --accent: #8aa4ff; } }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
 main { max-width: 48rem; margin: 0 auto; padding: 2rem 1rem 4rem; }

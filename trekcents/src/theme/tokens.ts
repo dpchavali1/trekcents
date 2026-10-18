@@ -1,5 +1,6 @@
-// V2 visual tokens (spec 2.5): warm paper surface, burnt-orange accent,
-// muted violet secondary. Text pairs meet 4.5:1 in both themes
+// Brand tokens (from the app icon): cool paper surface, royal-blue accent,
+// cyan secondary. The `violet*` keys hold the cyan secondary (name kept so
+// components and CSS vars don't churn). Text pairs meet 4.5:1 in both themes
 // (tests/ui/theme.test.ts checks every pair listed in CONTRAST_PAIRS).
 export interface Palette {
   dark: boolean;
@@ -29,19 +30,19 @@ export interface Palette {
 
 export const light: Palette = {
   dark: false,
-  bg: '#FAF6EF',
+  bg: '#F4F7FE',
   surface: '#FFFFFF',
-  surface2: '#F3ECE1',
-  ink: '#1F1A14',
-  ink2: '#4D453B',
-  ink3: '#675E52',
-  line: '#DDD2C2',
-  accent: '#A84B00',
+  surface2: '#E6ECFA',
+  ink: '#0E1436',
+  ink2: '#38406E',
+  ink3: '#4F5A8A',
+  line: '#D3DBF0',
+  accent: '#1330D4',
   accentInk: '#FFFFFF',
-  accentSoft: '#FBE9D8',
-  violet: '#5B4B9A',
+  accentSoft: '#E0E7FF',
+  violet: '#0B7480',
   violetInk: '#FFFFFF',
-  violetSoft: '#ECE8F7',
+  violetSoft: '#D9F2F4',
   good: '#1E6B2E',
   goodBg: '#E3F2E5',
   warn: '#7A4F00',
@@ -49,25 +50,25 @@ export const light: Palette = {
   bad: '#A3261D',
   badBg: '#FBE6E3',
   badInk: '#FFFFFF',
-  focus: '#5B4B9A',
-  chart: ['#A84B00', '#5B4B9A', '#1E6B2E', '#B5338A', '#2D6A9F', '#8A6D00', '#6B6256'],
+  focus: '#1330D4',
+  chart: ['#1330D4', '#0B7480', '#1E6B2E', '#B5338A', '#C25A00', '#8A6D00', '#5A6492'],
 };
 
 export const dark: Palette = {
   dark: true,
-  bg: '#15120E',
-  surface: '#1F1B16',
-  surface2: '#2A251F',
-  ink: '#F5EFE6',
-  ink2: '#D2C9BB',
-  ink3: '#ABA294',
-  line: '#3D362D',
-  accent: '#F0A35E',
-  accentInk: '#1F1100',
-  accentSoft: '#3A2A1A',
-  violet: '#B4A8F0',
-  violetInk: '#17122E',
-  violetSoft: '#2B2645',
+  bg: '#0A0E24',
+  surface: '#121A3A',
+  surface2: '#1B2550',
+  ink: '#EEF2FF',
+  ink2: '#C4CCEE',
+  ink3: '#9AA5D6',
+  line: '#2C376B',
+  accent: '#8AA4FF',
+  accentInk: '#0A1240',
+  accentSoft: '#1C2A6B',
+  violet: '#5ED6DE',
+  violetInk: '#06232A',
+  violetSoft: '#12363F',
   good: '#7FD38F',
   goodBg: '#173320',
   warn: '#F2C46B',
@@ -75,8 +76,8 @@ export const dark: Palette = {
   bad: '#FF9A8F',
   badBg: '#3D1D1A',
   badInk: '#2A0905',
-  focus: '#B4A8F0',
-  chart: ['#F0A35E', '#B4A8F0', '#7FD38F', '#F08CCB', '#86B8E8', '#E3C55A', '#ABA294'],
+  focus: '#5ED6DE',
+  chart: ['#8AA4FF', '#5ED6DE', '#7FD38F', '#F08CCB', '#F0A35E', '#E3C55A', '#9AA5D6'],
 };
 
 // [foreground, background] token pairs used for text.
@@ -130,12 +131,12 @@ export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 
 export const radius = { sm: 10, md: 14, lg: 20, sheet: 24, pill: 999 } as const;
 
-// Warm, soft elevation (shadow tinted toward ink, not pure black). Android
+// Soft elevation (shadow tinted toward ink, not pure black). Android
 // uses `elevation`; dark mode relies on a hairline border instead (shadows
 // barely show on dark surfaces), see `surfaceStyle`.
 export function shadow(level: 1 | 2 | 3) {
   const [height, blur, opacity, elevation] = ({ 1: [1, 3, 0.08, 1], 2: [3, 10, 0.1, 3], 3: [8, 24, 0.14, 8] } as const)[level];
-  return { shadowColor: '#3B2A17', shadowOffset: { width: 0, height }, shadowRadius: blur, shadowOpacity: opacity, elevation };
+  return { shadowColor: '#0F1A4A', shadowOffset: { width: 0, height }, shadowRadius: blur, shadowOpacity: opacity, elevation };
 }
 
 // A raised surface: shadow in light mode, hairline border in dark mode.

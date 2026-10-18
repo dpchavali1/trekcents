@@ -45,7 +45,7 @@ export function Sheet({
         importantForAccessibility={shield ? 'no-hide-descendants' : 'auto'}
         accessibilityElementsHidden={shield}
       >
-        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20,14,8,0.55)' }}>
+        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(8,12,40,0.55)' }}>
           {/* Tapping the dimmed area closes, like Close; it is hidden from screen readers. */}
           <Pressable style={{ flex: 1 }} onPress={onClose} importantForAccessibility="no" accessible={false} />
           <View

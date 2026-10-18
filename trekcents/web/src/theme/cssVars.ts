@@ -15,7 +15,7 @@ const scale = (name: string, values: Record<string, number>) =>
   Object.entries(values).map(([k, v]) => `--${name}-${k}:${v}px;`).join('');
 
 /** Web-only: control borders (inputs, secondary buttons) need 3:1 against bg, surface and surface2 (WCAG 1.4.11); --line stays for decorative rules. */
-export const LINE_STRONG = { light: '#8A7F70', dark: '#857B6E' } as const;
+export const LINE_STRONG = { light: '#7480B0', dark: '#7580B0' } as const;
 
 export function tokensCss(): string {
   return [
