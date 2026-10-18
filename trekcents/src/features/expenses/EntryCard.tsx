@@ -91,7 +91,7 @@ export function EntryCard({
   const form = useRef<ExpenseFormHandle>(null);
   const duplicate = useDuplicateReceipt(ctx.groupId, receipt?.sha256);
   const bill = useBillTotal(receipt?.localUri, paidCurrencyOf(state, ctx));
-  const scanBill = useBillTotal(scan?.localUri, paidCurrencyOf(state, ctx));
+  const scanBill = useBillTotal(scan?.localUri, paidCurrencyOf(state, ctx), true);
   const [clean, setClean] = useState<EntryState>(initial);
   const dirty = !!receipt || !!scan ||JSON.stringify(state) !== JSON.stringify(clean);
   const close = () => {
