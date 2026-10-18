@@ -146,7 +146,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
   const [receiptProblem, setReceiptProblem] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   // OCR text is parsed into this candidate and dropped; the raw text is never kept in state.
-  const [ocr, setOcr] = useState<{ status: 'idle' | 'reading' | 'done'; candidate: SharedExpenseCandidate | null; list: SharedExpenseCandidate[] | null; failed: boolean }>({ status: 'idle', candidate: null, list: null, failed: false });
+  const [ocr, setOcr] = useState<{ status: 'idle' | 'reading' | 'done'; candidate: SharedExpenseCandidate | null; list: SharedExpenseCandidate[] | null; failed: boolean; inferred?: boolean }>({ status: 'idle', candidate: null, list: null, failed: false });
   const receiptRef = useRef(receipt);
   useEffect(() => {
     receiptRef.current = receipt;
@@ -341,7 +341,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
       const useful = !!found || !!parsed.amountText || !!parsed.descriptionSuggestion || !!parsed.rejectedReason;
       const bucket = confidenceOf(parsed);
       reportShareEvent(useful ? 'share_ocr_success' : 'share_ocr_empty', { sourceKind: 'IMAGE', parserVersion: parsed.parserVersion, confidenceBucket: bucket });
-      setOcr({ status: 'done', candidate: useful ? parsed : null, list: found, failed: !useful });
+      setOcr({ status: 'done', candidate: useful ? parsed : null, list: found, failed: !useful, inferred: !!r.currencyInferred });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [receiptUri]);
@@ -674,7 +674,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
     isEnabled('smartParserV2') &&
     !!(d && ctx && group && initialPayer && cand.amountText && cand.currencyCode === ctx.currencyCode && cand.currencyCode && cand.merchant && cand.descriptionSuggestion) &&
     cand.confidence.amount === 'HIGH' &&
-    !cand.currencyAssumed && !cand.rejectedReason && !cand.kind && !cand.isReceipt && !cand.amountAlternatives && !altChoice &&
+    !cand.currencyAssumed && !ocr.inferred && !cand.rejectedReason && !cand.kind && !cand.isReceipt && !cand.amountAlternatives && !altChoice &&
     !duplicate && (!attach || (!receiptBusy && !receiptProblem)) && ocr.status !== 'reading';
   // The one-tap card is its own prompt for the next step, so a group tap doesn't skip past it.
   reviewRef.current = () => { if (!oneTap) setStep(duplicate ? 'duplicate' : 'review'); };
@@ -726,6 +726,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
       ) : null}
       {ocr.status === 'reading' ? <Notice tone="info">{tr("Reading image…")}</Notice> : null}
       {ocr.failed ? <Notice tone="info">{tr("We couldn't read details from this image. You can enter them manually.")}</Notice> : null}
+      {ocr.inferred ? <Notice tone="warn">{tr("We read the currency symbol as ₹ from the image. Check the amount before adding.")}</Notice> : null}
       {cand.currencyAssumed ? <Notice tone="warn">{tr("We assumed US dollars ($). Check the currency before adding.")}</Notice> : null}
       {receiptBusy ? <Notice tone="info">{tr("Preparing the shared image…")}</Notice> : null}
       {receiptProblem ? <Notice tone="warn">{receiptProblem}</Notice> : null}

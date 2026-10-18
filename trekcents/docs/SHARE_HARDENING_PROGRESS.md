@@ -11,6 +11,6 @@ Source: external review (2026-10-18). Order: reliability → accuracy → UX →
 
 ## Open
 - [ ] P1 OCR timeout: fixed 10s, native work not cancellable. Plan: stale-result guard + one retry on a cropped/tiled copy for tall images.
-- [ ] P1 inferred-currency confidence: surface "assumed ₹" for confirmation (`currencyAssumed` already exists in the candidate).
+- [x] P1 inferred currency: OCR reports `currencyInferred` when repair inserted a ₹; the screen warns and skips the one-tap card.
 - [ ] Phase 2: separate OCR copy (full-res, tiled) from attachment copy (compressed); source-aware adapters (Uber/Ola/delivery); fixture library.
 - [ ] Phase 3/4: compact review polish, funnel metrics, real-device benchmarks.

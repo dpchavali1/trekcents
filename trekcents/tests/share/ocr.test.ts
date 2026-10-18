@@ -153,3 +153,12 @@ describe('recognizer contract', () => {
     expect(await recognizeImageText({ recognizeLines: async () => lines }, 'file:///x.jpg')).toEqual({ ok: true, text: 'Paid to SPOTIFY\n₹139' });
   });
 });
+
+describe('currencyInferred', () => {
+  test('flags a repaired rupee sign, not a printed one', async () => {
+    const guessed = await recognizeImageText({ recognizeLines: async () => ['Uber', 'GST', 'Z217.06'] }, 'u');
+    const printed = await recognizeImageText({ recognizeLines: async () => ['Uber', 'GST', '₹217.06'] }, 'u');
+    expect(guessed).toMatchObject({ ok: true, currencyInferred: true });
+    expect(printed).not.toHaveProperty('currencyInferred');
+  });
+});

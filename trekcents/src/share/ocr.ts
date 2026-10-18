@@ -50,7 +50,8 @@ export function repairOcrText(text: string): string {
 }
 
 export type OcrResult =
-  | { ok: true; text: string }
+  // currencyInferred: a ₹ was put in by repairOcrText, so the currency is a guess the user should confirm.
+  | { ok: true; text: string; currencyInferred?: boolean }
   | { ok: false; reason: 'EMPTY' | 'TIMEOUT' | 'ERROR' | 'UNAVAILABLE' };
 
 export async function recognizeImageText(
@@ -72,14 +73,10 @@ export async function recognizeImageText(
       : recognizer.recognizeLines(imageUri);
     const out = await Promise.race([read, timeout]);
     if (out === 'TIMEOUT') return { ok: false, reason: 'TIMEOUT' };
-    const text = repairOcrText(
-      (Array.isArray(out) ? out : [])
-        .filter((l): l is string => typeof l === 'string')
-        .join('\n'),
-    )
-      .slice(0, MAX_SEGMENT_TEXT)
-      .trim();
-    return text ? { ok: true, text } : { ok: false, reason: 'EMPTY' };
+    const raw = (Array.isArray(out) ? out : []).filter((l): l is string => typeof l === 'string').join('\n');
+    const text = repairOcrText(raw).slice(0, MAX_SEGMENT_TEXT).trim();
+    const count = (t: string) => (t.match(/₹/g) ?? []).length;
+    return text ? { ok: true, text, ...(count(text) > count(raw) ? { currencyInferred: true } : {}) } : { ok: false, reason: 'EMPTY' };
   } catch {
     // Never surface the native error: it could echo a path or content.
     return { ok: false, reason: 'ERROR' };
