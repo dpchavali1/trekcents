@@ -4,7 +4,7 @@ Source: external review (2026-10-18). Order: reliability → accuracy → UX →
 
 ## Phase 1 — Reliability
 - [x] P0 iOS extension kept only 2000px long edge → long screenshots unreadable. Now keeps a 1080px short edge up to 8000px long (`ShareStore.swift`, both copies: `plugins/share-extension/` and `ios/MoniSplitShareExtension/`). Needs a device test with a 1080x5500 screenshot (extension memory limit).
-- [x] P0 OCR no longer depends on the attach toggle (`ShareImportScreen.tsx`): the receipt copy is always prepared; the toggle only decides whether it is saved; the copy is deleted when not attached.
+- [x] P0 OCR no longer depends on the attach toggle (`ShareImportScreen.tsx`): OCR reads its own copy (see below); the toggle only decides whether the compressed receipt is prepared and saved.
 - [x] P1 claim/commit in `claimEnvelope` (`shareInbox.ts`): ledger + delete only after the attachment copy succeeds; a failed copy stays pending until the 24h TTL.
 - [x] P1 segmenter reads up to 32k chars of OCR text (`MAX_SEGMENT_TEXT`); single-receipt parse still 8k.
 - [x] P1 negative tests for the rupee repair (rand, stray glyphs).
@@ -18,6 +18,6 @@ Source: external review (2026-10-18). Order: reliability → accuracy → UX →
 - [ ] Validate extracted total against payment lines; OCR line ordering.
 - [ ] Review screen: highlight only uncertain fields; group suggestion confidence; stronger pre-save duplicate check.
 - [ ] Optional crop/retry for the user.
-- [ ] Funnel metrics (share received -> saved), no raw content.
+- [x] Funnel metrics: events already covered received -> saved; `share_added_expense` now carries `amountEdited` YES/NO/NA (no amounts logged).
 - [ ] Real-device benchmarks (cold/warm), incl. iOS extension memory with a 1080x5500 image.
 - [ ] Known: a pending image share that keeps failing to copy blocks the others until its 24h TTL.

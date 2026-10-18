@@ -37,9 +37,11 @@ export interface ShareDimensions {
   sourceKind?: 'TEXT' | 'IMAGE' | 'URL';
   parserVersion?: string;
   confidenceBucket?: 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
+  // share_added_expense only: whether the saved amount differs from the one we read. The key accuracy metric.
+  amountEdited?: 'YES' | 'NO' | 'NA';
   failureCode?: 'NONE' | 'MULTIPLE' | 'UNSUPPORTED' | 'TOO_LARGE' | 'UNSAFE' | 'IMAGE_UNREADABLE' | 'IMAGE_TOO_LARGE' | 'OCR_TIMEOUT' | 'OCR_ERROR' | 'OCR_UNAVAILABLE';
 }
-const SHARE_DIMENSION_KEYS = ['sourceKind', 'parserVersion', 'confidenceBucket', 'failureCode'] as const;
+const SHARE_DIMENSION_KEYS = ['sourceKind', 'parserVersion', 'confidenceBucket', 'failureCode', 'amountEdited'] as const;
 
 export function reportShareEvent(event: ShareEvent, dims: ShareDimensions = {}): void {
   if (!(SHARE_EVENTS as readonly string[]).includes(event)) return;

@@ -474,7 +474,12 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
 
   const finishSaved = (expense: ExpenseInput) => {
     saved.current = true;
-    reportShareEvent('share_added_expense', { sourceKind: cand.sourceKind, parserVersion: cand.parserVersion });
+    reportShareEvent('share_added_expense', {
+      sourceKind: cand.sourceKind,
+      parserVersion: cand.parserVersion,
+      // Compared in the original currency; NA when we read no amount, so those don't count as corrections.
+      amountEdited: cand.amountMinor === undefined ? 'NA' : expense.originalAmountMinor === cand.amountMinor ? 'NO' : 'YES',
+    });
     if (app.uid && effectiveGroupId) {
       void writeRecentGroup(app.uid, effectiveGroupId);
       if (cand.merchant && isEnabled('merchantMemory')) {
