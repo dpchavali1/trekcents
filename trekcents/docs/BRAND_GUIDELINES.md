@@ -162,6 +162,14 @@ Do not change the spelling to:
 - MONISPLIT in normal prose
 - TrekCents
 
+### Wordmark asset
+
+For marketing, store graphics, email and press use the outlined wordmark, not typed text:
+- `assets/brand/monisplit-wordmark.svg`: light backgrounds. The M is Moni Ink and Moni Cyan, `oni` is Moni Ink, `Split` is Moni Blue.
+- `assets/brand/monisplit-wordmark-reversed.svg`: dark or Moni Blue backgrounds, in white and Moni Cyan.
+
+The M is built from the icon: two round-capped stems, arms that meet at the center, and the same slash split between the white and cyan figures. The rest of the letters are Helvetica Neue Bold outlines, so the file needs no font. Bright Moni Cyan is decorative here, so do not use the wordmark at small sizes on light backgrounds where the cyan half would be hard to see; use the mark instead.
+
 System fonts remain the product UI typography. A special display font is not required for daily application UI.
 
 ## 6. Typography
