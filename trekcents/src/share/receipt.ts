@@ -1,7 +1,7 @@
 // Receipt mode: a photographed or pasted till receipt lists many amounts (items, subtotal, tax, tip).
 // The expense is the Total line; the merchant is the store header at the top. Pure and text-only.
 import { isCurrencyCode } from '../domain/currencies';
-import { cleanAmount, ISO_CODES } from './amounts';
+import { cleanAmount, cleanCommaAmount, hasCommaMarker, ISO_CODES } from './amounts';
 
 // Lines that are the amount to pay. "Total savings", "total tendered" and similar are not.
 const NOT_TOTAL = /\b(?:savings?|saved|discount|tendered|items?|qty|quantity|points?|tax|tip|rewards?|cashback)\b/i;
@@ -12,7 +12,15 @@ const CUES = [/\bsub\s?-?total\b/i, /\b(?:sales\s+)?tax\w*|\bvat\b|\b[cs]?i?gst\
 
 const MONEY_TOKEN = /(?<![\w.])[0-9][0-9,]*(?:['’][0-9]{3})*(?:\.\d{1,3})?(?![\w])/g;
 
-function lastMoney(line: string): string | null {
+const COMMA_TOKEN = /(?<![\w.,])(?:\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?![\w,])/g;
+
+// `eu`: the receipt names a decimal-comma currency (€, CHF, R$ ...), so "8,10" is read as 8.10.
+function lastMoney(line: string, eu = false): string | null {
+  if (eu) {
+    const c = line.match(COMMA_TOKEN);
+    const v = c ? cleanCommaAmount(c[c.length - 1]) : null;
+    if (v) return v;
+  }
   const found = line.match(MONEY_TOKEN) ?? [];
   for (let i = found.length - 1; i >= 0; i--) {
     const v = cleanAmount(found[i]);
@@ -26,11 +34,12 @@ export const totalLine = (l: string) => FINAL.test(l) || GRAND.test(l) && !(NOT_
 export function looksLikeReceipt(lines: readonly string[]): boolean {
   if (lines.length < 4) return false;
   const body = lines.join('\n');
-  const hasTotal = lines.some((l) => totalLine(l) && lastMoney(l) !== null);
+  const eu = hasCommaMarker(body);
+  const hasTotal = lines.some((l) => totalLine(l) && lastMoney(l, eu) !== null);
   if (!hasTotal) return false;
   const cues = CUES.filter((c) => c.test(body)).length;
   // "Balance due" alone could be a statement; it needs a stronger receipt signal.
-  const onlySoft = lines.filter((l) => totalLine(l) && lastMoney(l) !== null).every((l) => SOFT.test(l));
+  const onlySoft = lines.filter((l) => totalLine(l) && lastMoney(l, eu) !== null).every((l) => SOFT.test(l));
   return cues >= (onlySoft ? 2 : 1);
 }
 
@@ -39,13 +48,14 @@ export function looksLikeReceipt(lines: readonly string[]): boolean {
 const FINAL = /^(?:grand\s+total|total\s+(?:with|incl\.?|including)\s+tip|to\s+pay|net\s+payable|amount\s+payable|total\s+payable)\b/i;
 
 export function receiptTotal(lines: readonly string[]): string | null {
+  const eu = hasCommaMarker(lines.join('\n'));
   const totals = lines.filter((l) => totalLine(l));
   const final = totals.filter((l) => FINAL.test(l)).reverse();
-  const last = final.map(lastMoney).find((v) => v !== null && Number(v) > 0);
+  const last = final.map((l) => lastMoney(l, eu)).find((v) => v !== null && Number(v) > 0);
   if (last) return last;
   const pick = (list: string[]) => {
     for (const l of list) {
-      const v = lastMoney(l);
+      const v = lastMoney(l, eu);
       if (v !== null && Number(v) > 0) return v;
     }
     return null;
@@ -59,10 +69,11 @@ const SYM: Record<string, string> = { '₹': 'INR', '€': 'EUR', '£': 'GBP' };
 export function receiptCurrency(text: string): { code: string; assumed: boolean } | null {
   const counts = new Map<string, number>();
   const bump = (k: string) => counts.set(k, (counts.get(k) ?? 0) + 1);
-  for (const m of text.matchAll(new RegExp(`\\b(${ISO_CODES.join('|')})\\b|([₹€£])|\\bRs\\.?(?=\\s*\\d)|(\\$)`, 'gi'))) {
+  for (const m of text.matchAll(new RegExp(`\\b(${ISO_CODES.join('|')})\\b|([₹€£])|\\bRs\\.?(?=\\s*\\d)|(R\\$)|(\\$)`, 'gi'))) {
     if (m[1]) bump(m[1].toUpperCase());
     else if (m[2]) bump(SYM[m[2]]);
-    else if (m[3]) bump('$');
+    else if (m[3]) bump('BRL');
+    else if (m[4]) bump('$');
     else bump('INR');
   }
   const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);

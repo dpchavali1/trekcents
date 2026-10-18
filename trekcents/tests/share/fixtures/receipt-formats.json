@@ -1,5 +1,5 @@
 {
- "_note": "SYNTHETIC receipt texts modelled on common formats worldwide, not copied from real receipts. 'supported' must keep passing; 'known_gaps' are documented failures (comma-decimal, suffix/local currency markers, merchant filler words).",
+ "_note": "SYNTHETIC receipt texts modelled on common formats worldwide, not copied from real receipts. 'supported' must keep passing; 'known_gaps' are documented failures (local currency markers such as yen/won/RM, merchant filler words).",
  "supported": [
   {
    "id": "uber-us",
@@ -259,9 +259,7 @@
    "amountText": "142.00",
    "currencyCode": "THB",
    "merchant": "7-Eleven"
-  }
- ],
- "known_gaps": [
+  },
   {
    "id": "uber-br",
    "text": "Uber\nTotal R$ 35,09\nTarifa da viagem R$ 32,15\nTaxa de intermediação R$ 1,39\nSubtotal R$ 33,54\nTaxa de reserva R$ 1,55\nPagamentos\nCartão final 4821 R$ 35,09",
@@ -270,39 +268,11 @@
    "merchant": "Uber"
   },
   {
-   "id": "grab-myr",
-   "text": "GrabCar receipt\nTotal RM 23.50\nRide fare RM 21.00\nPlatform fee RM 2.50\nPaid by Visa 4455",
-   "amountText": "23.50",
-   "currencyCode": "MYR",
-   "merchant": "Grab"
-  },
-  {
    "id": "bolt-eur",
    "text": "Bolt\nTrip receipt\nRide 11,40 €\nBooking fee 0,60 €\nTotal 12,00 €\nCard ending 8812",
    "amountText": "12.00",
    "currencyCode": "EUR",
    "merchant": "Bolt"
-  },
-  {
-   "id": "didi-mxn",
-   "text": "DiDi\nResumen de viaje\nTarifa $ 96.50\nTotal a pagar $ 96.50 MXN\nTarjeta terminación 1177",
-   "amountText": "96.50",
-   "currencyCode": "MXN",
-   "merchant": "DiDi"
-  },
-  {
-   "id": "zomato-savings",
-   "text": "Zomato\nTotal savings ₹ 120\nItem total ₹ 800\nGrand Total ₹ 735\nPaid by Zomato Money",
-   "amountText": "735",
-   "currencyCode": "INR",
-   "merchant": "Zomato"
-  },
-  {
-   "id": "us-pos-tip",
-   "text": "OLIVE GARDEN\n1234 Main St\nSpringfield IL 62704\n(217) 555-0142\nServer: Dana  Table 12\nPasta 16.99\nWine 9.00\nSubtotal 25.99\nTax 2.08\nTotal 28.07\nTip ______\nTotal ______\nThank you",
-   "amountText": "28.07",
-   "currencyCode": "USD",
-   "merchant": "Olive Garden"
   },
   {
    "id": "eu-de",
@@ -324,6 +294,36 @@
    "amountText": "22.50",
    "currencyCode": "EUR",
    "merchant": "Plaza"
+  }
+ ],
+ "known_gaps": [
+  {
+   "id": "grab-myr",
+   "text": "GrabCar receipt\nTotal RM 23.50\nRide fare RM 21.00\nPlatform fee RM 2.50\nPaid by Visa 4455",
+   "amountText": "23.50",
+   "currencyCode": "MYR",
+   "merchant": "Grab"
+  },
+  {
+   "id": "didi-mxn",
+   "text": "DiDi\nResumen de viaje\nTarifa $ 96.50\nTotal a pagar $ 96.50 MXN\nTarjeta terminación 1177",
+   "amountText": "96.50",
+   "currencyCode": "MXN",
+   "merchant": "DiDi"
+  },
+  {
+   "id": "zomato-savings",
+   "text": "Zomato\nTotal savings ₹ 120\nItem total ₹ 800\nGrand Total ₹ 735\nPaid by Zomato Money",
+   "amountText": "735",
+   "currencyCode": "INR",
+   "merchant": "Zomato"
+  },
+  {
+   "id": "us-pos-tip",
+   "text": "OLIVE GARDEN\n1234 Main St\nSpringfield IL 62704\n(217) 555-0142\nServer: Dana  Table 12\nPasta 16.99\nWine 9.00\nSubtotal 25.99\nTax 2.08\nTotal 28.07\nTip ______\nTotal ______\nThank you",
+   "amountText": "28.07",
+   "currencyCode": "USD",
+   "merchant": "Olive Garden"
   },
   {
    "id": "jp-yen",

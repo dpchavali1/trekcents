@@ -18,7 +18,7 @@ export interface AmountResult {
   alternatives: AmountChoice[]; // other plausible purchase amounts, best first, at most 3
 }
 
-export const ISO_CODES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'CAD', 'AUD', 'JPY', 'KWD', 'THB', 'CHF', 'CNY', 'HKD', 'NZD', 'MYR', 'SAR', 'QAR', 'OMR', 'BHD', 'ZAR', 'LKR', 'NPR', 'BDT'] as const;
+export const ISO_CODES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'CAD', 'AUD', 'JPY', 'KWD', 'THB', 'CHF', 'CNY', 'HKD', 'NZD', 'MYR', 'SAR', 'QAR', 'OMR', 'BHD', 'ZAR', 'LKR', 'NPR', 'BDT', 'BRL', 'MXN', 'KRW', 'PLN', 'SEK', 'NOK', 'DKK', 'CZK'] as const;
 const SYMBOLS: Record<string, string> = { '₹': 'INR', '€': 'EUR', '£': 'GBP' };
 // Prefixed dollar signs name their country: "S$1,000" is Singapore, not a bare "$".
 const DOLLARS: Record<string, string> = { S: 'SGD', US: 'USD', A: 'AUD', C: 'CAD', HK: 'HKD', NZ: 'NZD' };
@@ -29,6 +29,8 @@ export const cleanAmount = (raw: string): string | null => {
   if (/^\d{1,3}(?:['’]\d{3})+(?:\.\d+)?$/.test(v)) v = v.replace(/['’]/g, '');
   if (!/^(?:[0-9][0-9,.]*|\.[0-9]+)$/.test(v)) return null;
   if (v.startsWith('.')) v = `0${v}`; // "USD .28"
+  // "1.234,56" (comma last) is a European decimal, not 1.23456: only the marker-guarded path below reads it.
+  if (v.includes('.') && v.includes(',') && v.lastIndexOf(',') > v.lastIndexOf('.')) return null;
   if (v.includes('.') && v.includes(',')) v = v.replace(/,/g, '');
   else if (v.includes(',')) {
     // Treat comma as a thousands separator only when every trailing group is 3 digits (or Indian
@@ -38,6 +40,18 @@ export const cleanAmount = (raw: string): string | null => {
   }
   return /^\d+(?:\.\d+)?$/.test(v) ? v : null;
 };
+
+// Decimal-comma amounts ("8,10", "1.234,56") are read ONLY next to a currency that is written that way and
+// is named on the amount itself (€, EUR, CHF, R$, ...). A bare "8,10" stays unread: it could be 810.
+const COMMA_CURRENCY: Record<string, string> = { '€': 'EUR', 'R$': 'BRL' };
+const COMMA_CODES = ['EUR', 'CHF', 'BRL', 'MXN', 'PLN', 'SEK', 'NOK', 'DKK', 'CZK'];
+const COMMA_MARK = `(€|R\\$|\\b(?:${COMMA_CODES.join('|')})\\b)`;
+const COMMA_NUM = '(\\d{1,3}(?:\\.\\d{3})+,\\d{2}|\\d+,\\d{2})(?![\\d,])';
+export const COMMA_MENTION = new RegExp(`${COMMA_MARK}\\s*${COMMA_NUM}|(?<![\\d.,])${COMMA_NUM}\\s*${COMMA_MARK}`, 'gi');
+export const hasCommaMarker = (text: string): boolean => new RegExp(COMMA_MARK, 'i').test(text);
+/** "1.234,56" -> "1234.56". Only call for a number already known to sit next to a decimal-comma currency. */
+export const cleanCommaAmount = (raw: string): string | null => (/^(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}$/.test(raw) ? raw.replace(/\./g, '').replace(',', '.') : null);
+const markCode = (m: string): string => COMMA_CURRENCY[m.toUpperCase()] ?? m.toUpperCase();
 
 const NUM = "(\\.[0-9]+|[0-9][0-9,.]*(?:['’][0-9]{3})*(?:\\.[0-9]+)?)";
 const CODES = ISO_CODES.join('|');
@@ -97,6 +111,14 @@ function collect(text: string): Mention[] {
     if (!code || !amountText || !isCurrencyCode(code)) continue;
     found.push({ amountText, currencyCode: code, ...(assumed && { assumed: true }), start: m.index, end: m.index + m[0].length });
   }
+  COMMA_MENTION.lastIndex = 0;
+  while ((m = COMMA_MENTION.exec(text))) {
+    const code = markCode(m[1] ?? m[4]);
+    const amountText = cleanCommaAmount(m[2] ?? m[3]);
+    if (!amountText || !isCurrencyCode(code)) continue;
+    found.push({ amountText, currencyCode: code, start: m.index, end: m.index + m[0].length });
+  }
+  found.sort((a, b) => a.start - b.start);
   return found.map((f, i) => {
     const prevEnd = i > 0 ? found[i - 1].end : 0;
     const nextStart = i + 1 < found.length ? found[i + 1].start : text.length;
