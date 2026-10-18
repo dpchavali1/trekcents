@@ -1,6 +1,6 @@
 import type { ExpenseDoc, Role } from '../../../src/domain/schema';
 import { SessionUnavailable } from '../auth/Unavailable';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { allocate, isSupportedShape, payerIds } from '../../../src/domain/allocate';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from '../../../src/domain/categories';
@@ -463,7 +463,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 const primary = canWrite
                   ? <button type="button" className="btn secondary" aria-label={t('Mark as paid: {0}', [label])} {...offlineProps(online, 'settle-offline')} onClick={() => { if (online) startRepay(x, g.accountingTimeZone); }}>{t('Mark as paid')}</button>
                   : reminder;
-                const extras = canWrite ? [request, reminder].filter(Boolean) : [];
+                const extras = canWrite ? [request && <Fragment key="request">{request}</Fragment>, reminder && <Fragment key="reminder">{reminder}</Fragment>].filter(Boolean) : [];
                 return (
                   <li key={x.fromParticipantId + x.toParticipantId} className={`settle-row${mine ? ' mine' : ''}`}>
                     <div className="settle-main">

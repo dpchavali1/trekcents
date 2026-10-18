@@ -33,6 +33,10 @@ async function load() {
   });
   if (s.admin.role !== 'SUPPORT_READONLY') {
     show('ops', true);
+    // Hide what the server would refuse (it still enforces roles; this is only so nobody is offered a dead control).
+    const rank = { SUPPORT_READONLY: 0, SUPPORT_OPERATOR: 1, OPERATIONS_ADMIN: 2, SECURITY_ADMIN: 3 };
+    const need = { ops: 2, sec: 3 };
+    document.querySelectorAll('[data-min]').forEach((el) => { if (rank[s.admin.role] < need[el.dataset.min]) el.remove(); });
     const post = async (path, body) => {
       const r = await fetch(`/admin-api/v1/${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': s.csrf, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const out = await r.json().catch(() => ({}));

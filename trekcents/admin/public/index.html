@@ -44,7 +44,7 @@
       <p>Each action needs a reason and is written to the audit log. Do not paste expense details anywhere.</p>
       <form id="act">
         <label>Action
-          <select id="akind"><option value="sessions-all">Revoke all sessions (uid)</option><option value="push">Clear push tokens (uid)</option><option value="invite">Revoke invite (group id, invite id)</option><option value="gdel">Schedule group deletion in 7 days (group id; confirm word is the group id)</option><option value="gcancel">Cancel scheduled group deletion (group id; CANCEL)</option><option value="lock">Lock account (uid; LOCK)</option><option value="unlock">Unlock account (uid; UNLOCK)</option></select>
+          <select id="akind"><option value="sessions-all">Revoke all sessions (uid)</option><option value="push">Clear push tokens (uid)</option><option value="invite">Revoke invite (group id, invite id)</option><option value="gdel" data-min="ops">Schedule group deletion in 7 days (group id; confirm word is the group id)</option><option value="gcancel" data-min="ops">Cancel scheduled group deletion (group id; CANCEL)</option><option value="lock" data-min="sec">Lock account (uid; LOCK)</option><option value="unlock" data-min="sec">Unlock account (uid; UNLOCK)</option></select>
         </label>
         <label>uid or group id <input id="a1" required maxlength="64" autocomplete="off"></label>
         <label>Invite id (invite only) <input id="a2" maxlength="64" autocomplete="off"></label>
@@ -55,11 +55,11 @@
         <button type="submit">Run action</button>
       </form>
       <pre id="aresult" aria-live="polite"></pre>
-      <h2>Maintenance (operations admin and above)</h2>
-      <p>Dry runs change nothing. A scheduled deletion is carried out by the daily job after 7 days and can be cancelled until then. Group deletion needs a sign-in within the last 15 minutes.</p>
-      <button id="gpreview" type="button">Dry run: what deleting the group in the field above would remove</button>
-      <button id="glist" type="button">List scheduled deletions</button>
-      <button id="mdry" type="button">Dry run: retention purge</button>
+      <h2 data-min="ops">Maintenance</h2>
+      <p data-min="ops">Dry runs change nothing. A scheduled deletion is carried out by the daily job after 7 days and can be cancelled until then. Group deletion needs a sign-in within the last 15 minutes.</p>
+      <button id="gpreview" type="button" data-min="ops">Dry run: what deleting the group in the field above would remove</button>
+      <button id="glist" type="button" data-min="ops">List scheduled deletions</button>
+      <button id="mdry" type="button" data-min="ops">Dry run: retention purge</button>
       <pre id="mresult" aria-live="polite"></pre>
       <h2>Cases</h2>
       <form id="newcase">

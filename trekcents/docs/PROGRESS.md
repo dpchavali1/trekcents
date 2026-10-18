@@ -321,3 +321,13 @@ Built locally, not pushed or deployed. Migration `0021_admin_maintenance.sql` (a
 - Verified: worker suite 455 passing (admin.test.ts 52: roles, dry run, schedule/cancel/reschedule, cron deletes group rows and R2 objects and nothing of another group, locked account refused on the consumer API and restored on unlock, table-list completeness).
 - Not run: a real browser against the shell, staging deploy, a real R2 bucket.
 - Owner: the privacy policy should mention account lock and the 7-day scheduled deletion before the first production use (ADR-005 11). Still open: release registry, deployment status, staging/prod comparison, admin role management, in-place re-auth.
+
+## External review follow-ups (2026-10-17, review of `9f47bc8`)
+
+Done: web settle-row React missing-key warning (`Group.tsx`, keyed Fragments); admin console now removes controls the signed-in role cannot use (`data-min` in `admin/public`; the server still enforces roles).
+Open, in the reviewer's priority order:
+- P1 fresh physical Android + iPhone release QA from current `main`, including an upgrade from an older installed database.
+- P2 mobile Home: `homeCards()` re-runs every group's ledger sequentially; add a derived `group_home_summary` (total, my balance, settlement counts, last expense, pending) updated when expenses change.
+- P2 mobile Home card: make "You get back / You owe" the largest text and Total secondary (`GroupCard.tsx`).
+- P2 admin audit: add an `audit_checkpoint` (purged_through_id, last_purged_hash, ts) written by the retention purge, so a retained chain can be verified back to a known anchor (needs a migration and a purge change).
+- P3 optional sticky balance panel beside Expenses on wide desktop; Cloudflare Vitest package deprecation; jsdom canvas noise in receipt tests; GitHub branch protection on `main`.
