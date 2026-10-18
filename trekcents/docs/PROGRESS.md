@@ -314,3 +314,10 @@ Built locally, not pushed or deployed. Migration `0019_support.sql` (apply to st
 ## Admin: retention purge and Phase 5 read-only (2026-10-17)
 
 ADR-005 accepted by the owner. Migration `0020_admin_retention.sql` (apply after 0018/0019). Daily cron `37 3 * * *` runs `worker/src/admin/retention.ts`. New read routes `/features`, `/migrations`. Worker suite 447 passing. Not pushed, deployed or run against real Access/Google. Still open: release registry, deployment status, staging/prod comparison, Phase 6 (group deletion, account lock), admin role management, in-place re-auth.
+
+## Admin Phase 6: maintenance and deletion (2026-10-17)
+
+Built locally, not pushed or deployed. Migration `0021_admin_maintenance.sql` (apply to staging before deploying either Worker: the consumer now reads `account_locks`, so **migrate first, then deploy the consumer**). Admin: `worker/src/admin/maintenance.ts`, routes in `routes.ts`, panels in `admin/public`. Consumer: `worker/src/groupDeletion.ts` (daily cron), `groupData.ts` (table list), lock check in `webauth/principal.ts`. See ADR-005 "Phase 6 slice".
+- Verified: worker suite 455 passing (admin.test.ts 52: roles, dry run, schedule/cancel/reschedule, cron deletes group rows and R2 objects and nothing of another group, locked account refused on the consumer API and restored on unlock, table-list completeness).
+- Not run: a real browser against the shell, staging deploy, a real R2 bucket.
+- Owner: the privacy policy should mention account lock and the 7-day scheduled deletion before the first production use (ADR-005 11). Still open: release registry, deployment status, staging/prod comparison, admin role management, in-place re-auth.

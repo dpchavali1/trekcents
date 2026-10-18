@@ -1,3 +1,4 @@
+import { executeDueGroupDeletions } from './groupDeletion';
 import { readJson } from './body';
 import { refresh, register } from './auth';
 import { nativeAuthRoute } from './nativeAuthRoutes';
@@ -63,6 +64,7 @@ export default {
     ctx.waitUntil(cleanupReceipts(env, Date.now()).then((r) => log('receipt-cleanup', { ...r }, 'log')));
     ctx.waitUntil(sweepRequests(env, Date.now()).then((r) => log('request-sweep', { ...r }, 'log')));
     ctx.waitUntil(cleanupExpiredAuth(env.DB, Date.now()).then((r) => log('auth-cleanup', { ...r }, 'log')));
+    ctx.waitUntil(executeDueGroupDeletions(env, Date.now()).then((r) => log('group-deletion', { ...r }, 'log')));
   },
 } satisfies ExportedHandler<Env>;
 

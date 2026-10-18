@@ -47,10 +47,17 @@ async function load() {
       const common = { reasonCode: $('reason').value, idempotencyKey: key, confirm: $('confirm').value.trim() };
       const [path, body] = k === 'sessions-all' ? ['accounts/sessions/revoke', { ...common, uid: v, scope: 'all' }]
         : k === 'push' ? ['accounts/push/clear', { ...common, uid: v }]
+        : k === 'gdel' ? ['groups/deletion/schedule', { ...common, groupId: v }]
+        : k === 'gcancel' ? ['groups/deletion/cancel', { ...common, groupId: v }]
+        : k === 'lock' ? ['accounts/lock', { ...common, uid: v }]
+        : k === 'unlock' ? ['accounts/unlock', { ...common, uid: v }]
         : ['groups/invites/revoke', { ...common, groupId: v, inviteId: $('a2').value.trim() }];
       $('aresult').textContent = await post(path, body);
       key = crypto.randomUUID().replaceAll('-', '');
     });
+    $('gpreview').addEventListener('click', async () => { $('mresult').textContent = await get(`/admin-api/v1/groups/deletion/preview?id=${encodeURIComponent($('a1').value.trim())}`); });
+    $('glist').addEventListener('click', async () => { $('mresult').textContent = await get('/admin-api/v1/groups/deletions'); });
+    $('mdry').addEventListener('click', async () => { $('mresult').textContent = await get('/admin-api/v1/maintenance/dry-run'); });
     $('newcase').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       $('cresult').textContent = await post('cases/create', { category: $('ccat').value, summary: $('csum').value.trim(), accountUid: $('cuid').value.trim(), groupId: $('cgrp').value.trim() });

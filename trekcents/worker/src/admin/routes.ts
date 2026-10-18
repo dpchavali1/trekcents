@@ -8,6 +8,8 @@ import { checkGroup } from './integrity';
 import { clearPushTokens, previewInvites, previewSessions, revokeInvite, revokeSessions } from './support';
 import { syncSnapshot } from './sync';
 import { featureOverview, migrationStatus } from './release';
+import { cancelGroupDeletion, listGroupDeletions, lockAccount, previewGroupDeletion, scheduleGroupDeletion, unlockAccount } from './maintenance';
+import { purgeExpired } from './retention';
 import { healthSnapshot } from './health';
 import { writeAudit } from './audit';
 import { clearCookie } from '../webauth/cookies';
@@ -139,6 +141,43 @@ export const ROUTES: Route[] = [
   {
     method: 'GET', path: '/admin-api/v1/migrations', minRole: 'SUPPORT_READONLY', mutating: false,
     async handler({ env }) { return Response.json(await migrationStatus(env)); },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/groups/deletion/preview', minRole: 'OPERATIONS_ADMIN', mutating: false,
+    async handler({ env, url, now, requestId, session }) {
+      const groupId = url.searchParams.get('id') ?? '';
+      const out = await previewGroupDeletion(env, groupId, now);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'preview.group-deletion', targetType: 'group', targetId: groupId, requestId }, now);
+      return Response.json(out);
+    },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/groups/deletions', minRole: 'OPERATIONS_ADMIN', mutating: false,
+    async handler({ env }) { return Response.json(await listGroupDeletions(env)); },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/groups/deletion/schedule', minRole: 'OPERATIONS_ADMIN', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await scheduleGroupDeletion(env, session, await readBody(request), now, requestId)); },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/groups/deletion/cancel', minRole: 'OPERATIONS_ADMIN', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await cancelGroupDeletion(env, session, await readBody(request), now, requestId)); },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/accounts/lock', minRole: 'SECURITY_ADMIN', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await lockAccount(env, session, await readBody(request), now, requestId)); },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/accounts/unlock', minRole: 'SECURITY_ADMIN', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await unlockAccount(env, session, await readBody(request), now, requestId)); },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/maintenance/dry-run', minRole: 'OPERATIONS_ADMIN', mutating: false,
+    async handler({ env, now, requestId, session }) {
+      const out = await purgeExpired(env, now, true);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'preview.maintenance', requestId }, now);
+      return Response.json({ wouldRemove: out });
+    },
   },
   {
     method: 'GET', path: '/admin-api/v1/admins', minRole: 'SECURITY_ADMIN', mutating: false,

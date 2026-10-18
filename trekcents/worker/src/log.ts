@@ -1,7 +1,7 @@
 // The only way Worker code writes diagnostics. Events and fields are allowlisted, and values are numbers, booleans or short
 // identifier-like strings, so invite tokens, receipt capability URLs, names, descriptions and e-mail addresses cannot be logged
 // by accident. Errors are reduced to their class name; messages can embed user input.
-const EVENTS = ['unhandled', 'receipt-cleanup', 'auth-cleanup', 'push-failed', 'push-send-failed', 'push-send-error', 'push-config-invalid', 'push-auth-failed', 'expense-push-failed', 'request-sweep', 'request-push-failed', 'finalize-failed', 'mock-auth-refused', 'native-refresh-reuse'] as const;
+const EVENTS = ['unhandled', 'receipt-cleanup', 'auth-cleanup', 'group-deletion', 'push-failed', 'push-send-failed', 'push-send-error', 'push-config-invalid', 'push-auth-failed', 'expense-push-failed', 'request-sweep', 'request-push-failed', 'finalize-failed', 'mock-auth-refused', 'native-refresh-reuse'] as const;
 const FIELDS = ['status', 'name', 'scanned', 'deleted', 'failed', 'count', 'purged', 'expired', 'strays', 'finalized', 'reminded'] as const;
 export type LogEvent = (typeof EVENTS)[number];
 type Fields = Partial<Record<(typeof FIELDS)[number], number | boolean | string>>;

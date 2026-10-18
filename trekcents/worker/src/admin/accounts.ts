@@ -35,16 +35,18 @@ export async function lookupAccount(env: AdminEnv, url: URL, now: number) {
 
   const accounts = [];
   for (const uid of uids) {
-    const [device, identities, web, native, memberships] = await Promise.all([
+    const [device, identities, web, native, memberships, lock] = await Promise.all([
       db.prepare('SELECT created_at, last_seen_at FROM devices WHERE uid = ?').bind(uid).first<{ created_at: number; last_seen_at: number }>(),
       db.prepare('SELECT provider, normalized_email, email_verified, created_at, last_login_at, disabled_at FROM web_identities WHERE uid = ? ORDER BY created_at').bind(uid)
         .all<{ provider: string; normalized_email: string | null; email_verified: number; created_at: number; last_login_at: number; disabled_at: number | null }>(),
       db.prepare('SELECT COUNT(*) AS n FROM web_sessions WHERE uid = ?1 AND revoked_at IS NULL AND expires_at > ?2 AND absolute_expires_at > ?2').bind(uid, now).first<{ n: number }>(),
       db.prepare('SELECT COUNT(*) AS n FROM native_sessions WHERE uid = ?1 AND revoked_at IS NULL AND idle_expires_at > ?2').bind(uid, now).first<{ n: number }>(),
       db.prepare('SELECT group_id, role, joined_at FROM access WHERE uid = ? AND revoked_at IS NULL ORDER BY joined_at LIMIT 50').bind(uid).all<{ group_id: string; role: string; joined_at: number }>(),
+      db.prepare('SELECT locked_at FROM account_locks WHERE uid = ?').bind(uid).first<{ locked_at: number }>(),
     ]);
     accounts.push({
       uid,
+      locked: lock ? { at: lock.locked_at } : null,
       device: device ? { createdAt: device.created_at, lastSeenAt: device.last_seen_at } : null,
       identities: identities.results.map((i) => ({
         provider: i.provider, email: maskEmail(i.normalized_email), emailVerified: !!i.email_verified,

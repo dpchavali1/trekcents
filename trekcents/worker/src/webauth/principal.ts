@@ -21,13 +21,22 @@ export async function resolvePrincipal(env: Env, request: Request, now: number, 
     if (viaApi && hasCookie) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Send one credential, not both.');
     const uid = await authenticate(env, request, now);
     requireExpectedAccount(request, uid, false);
+    await requireNotLocked(env, uid);
     return { uid, authKind: 'native-device' };
   }
   const session = await sessionFromRequest(env, request, now);
   if (!session) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
   requireExpectedAccount(request, session.uid, true);
+  await requireNotLocked(env, session.uid);
   if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) await requireMutationGuards(env, request, session.sessionId);
   return { uid: session.uid, authKind: 'web-session', sessionId: session.sessionId };
+}
+
+/** An admin-locked account (Phase 6) is refused on every authenticated request, native and web alike. */
+async function requireNotLocked(env: Env, uid: string) {
+  if (await env.DB.prepare('SELECT 1 FROM account_locks WHERE uid = ?').bind(uid).first()) {
+    throw commandError('permission-denied', 'ACCESS_DENIED', 'This account is locked. Contact support.');
+  }
 }
 
 export async function requireMutationGuards(env: Env, request: Request, sessionId: string) {

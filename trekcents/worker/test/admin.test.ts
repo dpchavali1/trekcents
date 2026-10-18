@@ -9,6 +9,8 @@ import { purgeExpired } from '../src/admin/retention';
 import { createAdminHandler } from '../src/admin/index';
 import { ROUTES } from '../src/admin/routes';
 import consumerWorker from '../src/index';
+import { executeDueGroupDeletions } from '../src/groupDeletion';
+import { GROUP_TABLES } from '../src/groupData';
 import stagingToml from '../wrangler.admin.toml?raw';
 import consumerToml from '../wrangler.toml?raw';
 
@@ -103,6 +105,10 @@ const SAMPLE_BODIES: Record<string, unknown> = {
   '/admin-api/v1/accounts/sessions/revoke': { uid: 'uid_sample_001', scope: 'all', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0001', confirm: 'REVOKE' },
   '/admin-api/v1/accounts/push/clear': { uid: 'uid_sample_001', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0002', confirm: 'CLEAR' },
   '/admin-api/v1/groups/invites/revoke': { groupId: 'grp_sample', inviteId: 'inv_sample', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0003', confirm: 'REVOKE' },
+  '/admin-api/v1/groups/deletion/schedule': { groupId: 'grp_sample', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0004', confirm: 'grp_sample' },
+  '/admin-api/v1/groups/deletion/cancel': { groupId: 'grp_sample', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0005', confirm: 'CANCEL' },
+  '/admin-api/v1/accounts/lock': { uid: 'uid_sample_001', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0006', confirm: 'LOCK' },
+  '/admin-api/v1/accounts/unlock': { uid: 'uid_sample_001', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0007', confirm: 'UNLOCK' },
   '/admin-api/v1/cases/create': { category: 'other', summary: 'sample' },
   '/admin-api/v1/cases/note': { id: 1, note: 'sample' },
   '/admin-api/v1/cases/status': { id: 1, status: 'waiting' },
@@ -271,8 +277,12 @@ describe('audit', () => {
       env.DB.prepare(`INSERT OR IGNORE INTO support_cases (case_ref, category, status, summary, opened_by, created_at, updated_at) VALUES (1, 'other', 'open', 's', 'a', 1, 1)`),
     ]);
     await env.DB.prepare("UPDATE support_cases SET status = 'open' WHERE case_ref = 1").run();
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM group_deletions'),
+      env.DB.prepare(`INSERT OR IGNORE INTO groups (group_id, name, currency_code, currency_exponent, tz, start_date, created_at, created_by, revision, updated_at, updated_by, next_seq) VALUES ('grp_sample', 'g', 'USD', 2, 'UTC', '2026-01-01', 1, 'u', 1, 1, 'u', 1)`),
+    ]);
     for (const route of ROUTES.filter((r) => r.mutating)) {
-      await env.DB.batch(['admin_sessions', 'admin_users'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+      await env.DB.batch(['admin_sessions', 'admin_users', 'rate_limits'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
       const who = await signedIn('m' + ROUTES.indexOf(route) + '@example.com', 'SECURITY_ADMIN');
       const before = (await env.DB.prepare('SELECT count(*) AS n FROM admin_audit').first<{ n: number }>())!.n;
       const sample = SAMPLE_BODIES[route.path];
@@ -591,5 +601,126 @@ describe('feature and migration overview (Phase 5, read-only)', () => {
     const who = await signedIn('m@example.com', 'SUPPORT_READONLY');
     const out = await (await call('/admin-api/v1/migrations', { headers: { Cookie: who.cookie } })).json() as { available: boolean; count: number };
     expect(typeof out.available).toBe('boolean');
+  });
+});
+
+describe('maintenance: scheduled group deletion and account lock (Phase 6)', () => {
+  const G = 'grp_maint_001', KEEP = 'grp_maint_keep', UID = 'uid_maint_0001';
+  const ops = () => signedIn('ops@example.com', 'OPERATIONS_ADMIN');
+  const sec = () => signedIn('sec@example.com', 'SECURITY_ADMIN');
+  const send = (who: { cookie: string; csrf: string }, path: string, b: unknown) =>
+    call('/admin-api/v1' + path, { method: 'POST', headers: { Cookie: who.cookie, Origin: ORIGIN, 'X-CSRF-Token': who.csrf }, body: b });
+  const get = (who: { cookie: string }, path: string) => call('/admin-api/v1' + path, { headers: { Cookie: who.cookie } });
+  const act = (extra: object) => ({ reasonCode: 'USER_REQUEST', idempotencyKey: idem(), ...extra });
+  const n = async (sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).bind(...b).first<{ n: number }>())!.n;
+  const consumerEnv = () => ({ ...env, ENVIRONMENT: 'test' }) as unknown as Parameters<typeof executeDueGroupDeletions>[0];
+
+  beforeEach(async () => {
+    await env.DB.batch([...[...GROUP_TABLES, 'groups', 'group_deletions', 'account_locks', 'admin_idempotency', 'web_sessions', 'native_sessions', 'devices'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
+      env.DB.prepare('DELETE FROM change_request_votes')]);
+    for (const g of [G, KEEP]) {
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO groups (group_id, name, currency_code, currency_exponent, tz, start_date, created_at, created_by, revision, updated_at, updated_by, next_seq) VALUES (?, 'Secret', 'USD', 2, 'UTC', '2026-01-01', 1, ?, 1, 5, ?, 3)`).bind(g, UID, UID),
+        env.DB.prepare(`INSERT INTO access (group_id, uid, role, joined_at, revision, updated_at, updated_by) VALUES (?, ?, 'owner', 1, 1, 1, ?)`).bind(g, UID, UID),
+        env.DB.prepare(`INSERT INTO participants (group_id, participant_id, display_name, effective_from, joining_policy, is_active, added_at, added_by, revision, updated_at, updated_by) VALUES (?, 'p1', 'Asha', '2026-01-01', 'x', 1, 1, ?, 1, 1, ?)`).bind(g, UID, UID),
+        env.DB.prepare(`INSERT INTO receipts (group_id, receipt_id, r2_key, status, doc_json, revision, created_at, updated_at) VALUES (?, 'r1', ?, 'READY', '{}', 1, 1, 1)`).bind(g, `receipts/${g}/r1`),
+      ]);
+      await env.RECEIPTS.put(`receipts/${g}/r1`, new Uint8Array([1, 2, 3]));
+    }
+  });
+
+  it('every table with a group_id column is covered by the deletion list', async () => {
+    // Table names with a group_id column, read from the migration SQL (the test database refuses PRAGMA table_info).
+    const sql = env.TEST_MIGRATIONS.flatMap((m) => m.queries).join(';\n');
+    const results = [...sql.matchAll(/CREATE TABLE (\w+) \(([^;]*?)\);/gs)].filter((m) => /\bgroup_id\b/.test(m[2])).map((m) => ({ name: m[1] }));
+    expect(results.length).toBeGreaterThan(10);
+    const known = new Set<string>([...GROUP_TABLES, 'groups', 'group_deletions', 'support_cases']);
+    expect(results.map((r) => r.name).filter((t) => !known.has(t))).toEqual([]);
+  });
+
+  it('only OPERATIONS_ADMIN may schedule or cancel, and only SECURITY_ADMIN may lock', async () => {
+    const op = await signedIn('op@example.com', 'SUPPORT_OPERATOR');
+    for (const path of ['/groups/deletion/schedule', '/groups/deletion/cancel', '/accounts/lock', '/accounts/unlock']) expect((await send(op, path, {})).status, path).toBe(403);
+    expect((await get(op, `/groups/deletion/preview?id=${G}`)).status).toBe(403);
+    const o = await ops();
+    expect((await send(o, '/accounts/lock', act({ uid: UID, confirm: 'LOCK' }))).status).toBe(403);
+  });
+
+  it('the dry run counts what would go and changes nothing', async () => {
+    const who = await ops();
+    const out = await (await get(who, `/groups/deletion/preview?id=${G}`)).json() as { counts: Record<string, number>; schedule: unknown };
+    expect(out.counts).toMatchObject({ groups: 1, access: 1, participants: 1, receipts: 1 });
+    expect(out.schedule).toBeNull();
+    expect(JSON.stringify(out)).not.toContain('Secret');
+    expect(await n('SELECT COUNT(*) AS n FROM group_deletions')).toBe(0);
+    expect((await get(who, '/groups/deletion/preview?id=grp_nope_0001')).status).toBe(404);
+  });
+
+  it('scheduling needs the group id typed, a recent sign-in and a reason; a second schedule is refused until cancelled', async () => {
+    const who = await ops();
+    const ok = act({ groupId: G, confirm: G });
+    for (const bad of [{ ...ok, confirm: 'DELETE' }, { ...ok, reasonCode: undefined }, { ...ok, idempotencyKey: undefined }])
+      expect((await send(who, '/groups/deletion/schedule', bad)).status).toBe(400);
+    now = NOW + 16 * 60_000;
+    expect((await send(who, '/groups/deletion/schedule', ok)).status).toBe(403);
+    now = NOW;
+    const res = await send(who, '/groups/deletion/schedule', ok);
+    expect(await res.json()).toMatchObject({ groupId: G, executeAfter: NOW + 7 * 86_400_000 });
+    expect((await send(who, '/groups/deletion/schedule', act({ groupId: G, confirm: G }))).status).toBe(412);
+    expect((await send(who, '/groups/deletion/cancel', act({ groupId: G, confirm: 'CANCEL' }))).status).toBe(200);
+    expect((await send(who, '/groups/deletion/schedule', act({ groupId: G, confirm: G }))).status).toBe(200);
+    expect(await auditActions()).toEqual(expect.arrayContaining(['group.delete.schedule', 'group.delete.cancel']));
+  });
+
+  it('the cron deletes a due group, its rows and receipt objects, and nothing else', async () => {
+    const who = await ops();
+    await send(who, '/groups/deletion/schedule', act({ groupId: G, confirm: G }));
+    const early = await executeDueGroupDeletions(consumerEnv(), NOW + 6 * 86_400_000);
+    expect(early.deleted).toBe(0);
+    expect(await n('SELECT COUNT(*) AS n FROM groups WHERE group_id = ?', G)).toBe(1);
+    expect(await executeDueGroupDeletions(consumerEnv(), NOW + 7 * 86_400_000)).toEqual({ deleted: 1, failed: 0 });
+    for (const t of [...GROUP_TABLES, 'groups']) expect(await n(`SELECT COUNT(*) AS n FROM ${t} WHERE group_id = ?`, G), t).toBe(0);
+    expect(await env.RECEIPTS.get(`receipts/${G}/r1`)).toBeNull();
+    expect(await n('SELECT COUNT(*) AS n FROM groups WHERE group_id = ?', KEEP)).toBe(1);
+    expect(await env.RECEIPTS.get(`receipts/${KEEP}/r1`)).not.toBeNull();
+    expect(await env.DB.prepare("SELECT status FROM group_deletions WHERE group_id = ?").bind(G).first()).toMatchObject({ status: 'done' });
+    expect(await auditActions()).toContain('maintenance.group-delete');
+    expect(await executeDueGroupDeletions(consumerEnv(), NOW + 8 * 86_400_000)).toEqual({ deleted: 0, failed: 0 }); // runs once
+  });
+
+  it('a cancelled deletion is never executed', async () => {
+    const who = await ops();
+    await send(who, '/groups/deletion/schedule', act({ groupId: G, confirm: G }));
+    await send(who, '/groups/deletion/cancel', act({ groupId: G, confirm: 'CANCEL' }));
+    expect((await executeDueGroupDeletions(consumerEnv(), NOW + 30 * 86_400_000)).deleted).toBe(0);
+    expect(await n('SELECT COUNT(*) AS n FROM groups WHERE group_id = ?', G)).toBe(1);
+  });
+
+  it('a locked account is refused on the consumer API, its sessions are revoked, and unlock restores it', async () => {
+    const reg = await consumerWorker.fetch(new Request('https://api.test/v1/auth/register', { method: 'POST', headers: { 'CF-Connecting-IP': '10.9.9.9' }, body: '{}' }), env as never, { waitUntil() {}, passThroughException() {} } as never);
+    const { uid, accessToken } = ((await reg.json()) as { data: { uid: string; accessToken: string } }).data;
+    const list = () => consumerWorker.fetch(new Request('https://api.test/v1/me/groups', { headers: { Authorization: `Bearer ${accessToken}`, 'CF-Connecting-IP': '10.9.9.9' } }), env as never, { waitUntil() {}, passThroughException() {} } as never);
+    expect((await list()).status).toBe(200);
+    const who = await sec();
+    expect((await send(who, '/accounts/lock', act({ uid, confirm: 'UNLOCK' }))).status).toBe(400);
+    const locked = await send(who, '/accounts/lock', act({ uid, confirm: 'LOCK' }));
+    expect(await locked.json()).toMatchObject({ locked: true });
+    const refused = await list();
+    expect(refused.status).toBe(403);
+    expect(JSON.stringify(await refused.json())).toContain('locked');
+    const found = await (await get(who, `/accounts/lookup?uid=${uid}`)).json() as { accounts: { locked: unknown }[] };
+    expect(found.accounts[0].locked).not.toBeNull();
+    await send(who, '/accounts/unlock', act({ uid, confirm: 'UNLOCK' }));
+    expect((await list()).status).toBe(200);
+    expect(await auditActions()).toEqual(expect.arrayContaining(['account.lock', 'account.unlock']));
+  });
+
+  it('the maintenance dry run reports purge counts without deleting or writing the purge audit row', async () => {
+    const who = await ops();
+    await env.DB.prepare('INSERT INTO admin_idempotency (idem_key, admin_id, action, result_json, expires_at) VALUES (?, ?, ?, ?, ?)').bind('stale-key-0001', 'a', 'x', '{}', NOW - 1).run();
+    const out = await (await get(who, '/maintenance/dry-run')).json() as { wouldRemove: { idempotencyKeys: number } };
+    expect(out.wouldRemove.idempotencyKeys).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM admin_idempotency WHERE idem_key = 'stale-key-0001'")).toBe(1);
+    expect(await auditActions()).not.toContain('maintenance.purge');
   });
 });
