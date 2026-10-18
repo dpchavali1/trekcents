@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">MoniSplit brand mark</title>
+  <desc id="desc">Two abstract people forming an M on a royal-blue tile.</desc>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2648E2"/>
+      <stop offset="1" stop-color="#0E24B0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="230" fill="url(#tile)"/>
+  <g fill="#F7F8FC" stroke="#F7F8FC" stroke-linecap="round">
+    <circle cx="335" cy="318" r="73" stroke="none"/>
+    <line x1="322" y1="470" x2="322" y2="718" stroke-width="120"/>
+    <line x1="335" y1="468" x2="444" y2="548" stroke-width="110"/>
+  </g>
+  <g fill="#60CDD6" stroke="#60CDD6" stroke-linecap="round">
+    <circle cx="689" cy="318" r="73" stroke="none"/>
+    <line x1="702" y1="470" x2="702" y2="718" stroke-width="120"/>
+    <line x1="689" y1="468" x2="580" y2="548" stroke-width="110"/>
+  </g>
+</svg>
