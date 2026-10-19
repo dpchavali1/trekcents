@@ -61,10 +61,19 @@ const rejected = (text: string): SharedExpenseCandidate['rejectedReason'] | unde
   if (
     new RegExp(
       `\\bpaid\\b${GAP}\\bto your\\b[^.]*\\bcard\\b|\\bpayment\\b${GAP}\\b(?:posted|applied|credited|received)\\s+(?:to|on)\\s+your\\b` +
-        `|\\bwe(?:'ve|’ve| have)?\\s+received\\s+(?:your|a)\\b${GAP}\\bpayment\\b`, // "We've received your $304.78 payment"
+        `|\\bwe(?:'ve|’ve| have)?\\s+received\\s+(?:your|a)\\b${GAP}\\bpayment\\b` + // "We've received your $304.78 payment"
+        `|\\bcredit\\s+card\\s+bill\\s+payment\\b` +
+        `|\\bcredit\\s+card\\s+payment\\b(?!${GAP}\\bat\\s)(?=.*\\b(?:received|successful|successfully|posted)\\b)`, // "Your credit card payment of Rs 4,000 was successful"; not "... payment of $45 at Shell"
     ).test(t)
   ) return 'CARD_PAYMENT';
-  if (/\b(?:deposited|direct deposit|just landed|landed in)\b/.test(t)) return 'INCOMING';
+  // Paying the user's own card bill. A charge made to the card ("payment of $25 to Uber was charged to your card") is a purchase.
+  if (
+    new RegExp(`\\b(?:payment|auto-?pay)\\b${GAP}\\bto your\\b[^.]{0,40}\\bcard\\b|\\btowards your\\b[^.]{0,20}\\bcard\\b`).test(t) &&
+    !/\b(?:charged|debited|spent|purchase)\b/.test(t)
+  ) return 'CARD_PAYMENT';
+  // Someone asking you for money has not been paid yet.
+  if (new RegExp(`\\b(?:requested|requesting|requests)\\b${GAP}\\bfrom you\\b|\\b(?:payment|collect|money) request\\b`).test(t)) return 'NON_EXPENSE';
+  if (/\b(?:deposited|direct deposit|just landed|landed in)\b/.test(t) || (/\b(?:added|loaded|topped up)\s+(?:in)?to your\s+(?:wallet|account|balance)\b/.test(t) && !/\b(?:debited|spent|paid|charged|purchase)\b/.test(t))) return 'INCOMING';
   if (/\b(?:received|credited|credit of|money received|payment received)\b/.test(t) && !/\b(?:debited|spent|paid|charged|purchase)\b/.test(t)) return 'INCOMING';
   return undefined;
 };
@@ -76,7 +85,9 @@ const kindOf = (text: string): ShareTransactionKind | undefined => {
   if (/\b(?:annual fee|late fee|service charge|finance charge|interest charge|overdraft|maintenance fee|processing fee|foreign transaction fee)\b/.test(t)) return 'FEE';
   if (/\b(?:neft|imps|rtgs|wire transfer|transfer(?:red)?|trf|zelle)\b/.test(t)) return 'TRANSFER';
   if (/\b(?:subscription|renewal|auto-?pay|recurring|membership|e-?mandate|monthly plan)\b/.test(t)) return 'SUBSCRIPTION';
-  if (/\b(?:pending|(?:charge|chrge) or hold|authori[sz]ation|authori[sz]ed|pre-?auth|waiting for (?:your )?approval)\b/.test(t)) return 'PENDING';
+  // A hold that is the transaction itself, not a "temporary hold may apply" footnote on a purchase.
+  if (/\btemporary hold\b(?!\s+may)/.test(t) && !/\b(?:spent|debited|charged|paid|purchase[d]?)\b/.test(t)) return 'PENDING';
+  if (/\b(?:pending|(?:charge|chrge) or hold|authori[sz]ation|authori[sz]ed|pre-?auth|waiting for (?:your )?approval|awaiting (?:confirmation|settlement)|not yet (?:posted|settled))\b/.test(t)) return 'PENDING';
   return undefined;
 };
 

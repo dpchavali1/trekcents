@@ -50,12 +50,30 @@ export function draftTitle(c: CaptureCandidate | undefined): { primary: string |
   return { primary, amount };
 }
 
+// What a text capture keeps in the Inbox (an iOS-shared text, or a pasted one). Text is not stored: it is parsed by the one
+// parser; if that finds nothing, the first words stay as the description (flagged for review) so the capture isn't lost as an
+// empty "Needs details" card.
+export const isSensitiveText = (text: string) =>
+  /\b(?:pin|cvv|cvc|cvv2|passcode|passcodes|otp|password|one[- ]time|verification code|security code|login code)\b|\bto (?:sign|log) ?in\b/i.test(text);
+
+// Runs of 6+ digits (card, account, phone, code numbers) keep at most their last 4.
+export const maskDigits = (text: string) => text.replace(/\d[\d\s-]{4,}\d/g, (run) => {
+  const digits = run.replace(/\D/g, '');
+  return digits.length >= 6 ? `${'*'.repeat(digits.length - 4)}${digits.slice(-4)}` : run;
+});
+
+// Sensitive text is never kept: callers that can refuse (Paste) check isSensitiveText first; an iOS envelope must still be
+// acknowledged, so it becomes an empty "Needs details" placeholder.
+export function candidateFromText(text: string, id: string, now: number, sourceKind?: 'TEXT' | 'URL'): CaptureCandidate {
+  if (isSensitiveText(text)) return { requiresReview: true };
+  const parsed = toCaptureCandidate(parseSharedText(text, id, now, { sourceKind }));
+  if (hasDetails(parsed)) return parsed;
+  return { description: maskDigits(text.replace(/\s+/g, ' ').trim()).slice(0, 200), requiresReview: true };
+}
+
 // What an iOS-shared envelope keeps in the Inbox. Images are read again at review (OCR is never run in the background),
-// so they carry nothing. Text is not stored: it is parsed by the one parser; if that finds nothing, the first words stay as
-// the description (flagged for review) so the share isn't lost as an empty "Needs details" card.
+// so they carry nothing.
 export function candidateFromEnvelope(env: PendingShareEnvelope, now: number): CaptureCandidate | undefined {
   if (env.sourceKind === 'IMAGE' || typeof env.text !== 'string') return undefined;
-  const parsed = toCaptureCandidate(parseSharedText(env.text, env.candidateId, now, { sourceKind: env.sourceKind }));
-  if (hasDetails(parsed)) return parsed;
-  return { description: env.text.replace(/\s+/g, ' ').trim().slice(0, 200), requiresReview: true };
+  return candidateFromText(env.text, env.candidateId, now, env.sourceKind);
 }

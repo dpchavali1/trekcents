@@ -88,6 +88,10 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
     close();
     router.push({ pathname: '/group/[id]', params: { id: groupId, scan: '1' } });
   };
+  const openPaste = () => {
+    close();
+    router.push('/paste');
+  };
   const openInbox = () => {
     close();
     router.push('/inbox');
@@ -226,6 +230,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
               {scanTargets.map((c) => <Button key={c.groupId} title={c.name} tone="secondary" onPress={() => scanIn(c.groupId)} testID={`capture-scan-${c.groupId}`} />)}
             </>
           )}
+          <Button title={tr("Paste transaction")} tone="secondary" onPress={openPaste} testID="capture-paste" />
           <Button title={tr("Review Inbox")} tone="secondary" onPress={openInbox} testID="capture-inbox" />
         </Sheet>
       ) : null}

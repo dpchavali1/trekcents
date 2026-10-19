@@ -143,7 +143,7 @@ export function ShareImportScreen() {
   );
 }
 
-export function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, onFinished, draft }: { payloads: Sharing.SharePayload[]; initialGroupId: string | null; groupUnavailable: boolean; remaining: number; onFinished?: () => Promise<void>; draft?: InboxDraftReview }) {
+export function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, onFinished, draft, pasted }: { payloads: Sharing.SharePayload[]; initialGroupId: string | null; groupUnavailable: boolean; remaining: number; onFinished?: () => Promise<void>; draft?: InboxDraftReview; pasted?: boolean }) {
   useFeatures();
   const app = useAppData();
   const t = useTheme();
@@ -152,7 +152,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
   // Navigates only after the import is recorded, so the inbox gate cannot rescan the still-pending envelope
   // and bring the same share back.
   const leaveShare = (go: () => void) => {
-    if (draft) return go(); // an Inbox review never touches the OS share
+    if (draft || pasted) return go(); // an Inbox review or a pasted text never touches the OS share
     clearIncomingShare();
     const done = onFinished?.();
     if (done) void done.then(go, go);
@@ -223,7 +223,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
     const check = () => {
       if (!isExpired(candidate, app.deps.now())) return false;
       reportShareEvent('share_candidate_expired', { sourceKind: candidate.sourceKind });
-      clearIncomingShare();
+      if (!pasted) clearIncomingShare();
       void onFinished?.();
       setExpired(true);
       return true;
@@ -234,7 +234,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
       clearTimeout(timer);
       sub.remove();
     };
-  }, [candidate, app.deps, onFinished, draft]);
+  }, [candidate, app.deps, onFinished, draft, pasted]);
 
   // Leaving without saving (Cancel, system back, a newer share) must not leave a copy behind.
   useEffect(
@@ -278,7 +278,12 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
     writable.some((card) => card.groupId === merchantGroup.groupId)
       ? merchantGroup.groupId
       : null;
-  const effectiveGroupId = selectedGroupId ?? (writable.length === 1 ? writable[0].groupId : rememberedGroupId);
+  // The group last added to, when it can still take expenses (not view-only, revoked or archived). Only a starting point.
+  const lastUsedGroupId = !groupUnavailable && recentGroupId && writable.some((card) => card.groupId === recentGroupId && !card.archived) ? recentGroupId : null;
+  const effectiveGroupId = selectedGroupId ?? (writable.length === 1 ? writable[0].groupId : rememberedGroupId ?? lastUsedGroupId);
+  const lastUsedNote = !selectedGroupId && writable.length !== 1 && !rememberedGroupId && lastUsedGroupId && effectiveGroupId === lastUsedGroupId
+    ? <Body muted small testID="share-last-used-note">{tr("Preselected: the group you used last. Tap another to change it.")}</Body>
+    : null;
 
   const selected = useLive(
     async (a) => {
@@ -435,8 +440,8 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
   if (expired) {
     return (
       <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 }}>
-        <Heading level={2}>{tr("This shared item has expired")}</Heading>
-        <Body muted>{tr("For your privacy MoniSplit doesn't keep shared items for long. Share it again to continue.")}</Body>
+        <Heading level={2}>{pasted ? tr("This pasted text has expired") : tr("This shared item has expired")}</Heading>
+        <Body muted>{pasted ? tr("For your privacy MoniSplit doesn't keep pasted text for long. Paste it again to continue.") : tr("For your privacy MoniSplit doesn't keep shared items for long. Share it again to continue.")}</Body>
         <Button title={tr("Back to your groups")} onPress={() => cancelAndGoHome(false)} />
       </View>
     );
@@ -454,7 +459,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
 
   if (savedLater) {
     const done = (to: '/' | '/inbox') => {
-      clearIncomingShare();
+      if (!pasted) clearIncomingShare();
       router.replace(to);
     };
     return (
@@ -573,7 +578,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
   // Android direct share only (iOS goes through the extension, PR 02b). Never waits for OCR, a group or the network:
   // whatever has been read so far is stored with the image, and the rest is read again at review.
   const savedCandidate = toCaptureCandidate(cand, { inferredCurrency: ocr.inferred });
-  const canSaveForLater = Platform.OS === 'android' && !onFinished && !draft && !!app.uid && (input.kind === 'image' || hasDetails(savedCandidate));
+  const canSaveForLater = (Platform.OS === 'android' || !!pasted) && !onFinished && !draft && !!app.uid && !(pasted && cand.rejectedReason) && (input.kind === 'image' || hasDetails(savedCandidate));
   const saveForLater = async () => {
     if (!app.uid || saving) return;
     setSaving(true);
@@ -582,7 +587,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
       const text = input.kind === 'text' ? payloads[0]?.value : undefined;
       const r = await app.captures.create({
         ownerUid: app.uid,
-        source: input.kind === 'image' ? 'SHARE_IMAGE' : 'SHARE_TEXT',
+        source: pasted ? 'PASTE' : input.kind === 'image' ? 'SHARE_IMAGE' : 'SHARE_TEXT',
         sourceUri: input.kind === 'image' ? input.uri : undefined,
         candidate: savedCandidate,
         suggestedGroupId: selectedGroupId ?? rememberedGroupId ?? undefined,
@@ -719,6 +724,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
         {cards.error ? <Notice tone="bad">{tr("Couldn't read your groups: {0}", [cards.error.message])}</Notice> : null}
         {cards.value === undefined ? <ActivityIndicator color={t.accent} accessibilityLabel={tr("Loading")} /> : null}
         {cards.value ? <ShareGroupPicker cards={cards.value} recentGroupId={recentGroupId} selectedId={effectiveGroupId} onSelect={(id) => setSelectedGroupId(id)} /> : null}
+        {lastUsedNote}
         {effectiveGroupId && selected.value === undefined && !selected.error ? <ActivityIndicator color={t.accent} accessibilityLabel={tr("Loading")} /> : null}
         {selected.error ? <Notice tone="bad">{tr("Couldn't open that group. Try another.")}</Notice> : null}
         {effectiveGroupId && selected.value === null ? <Notice tone="warn">{tr("This group can no longer accept changes from this account.")}</Notice> : null}
@@ -814,7 +820,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
     !!(d && ctx && group && initialPayer && cand.amountText && cand.currencyCode === ctx.currencyCode && cand.currencyCode && cand.merchant && cand.descriptionSuggestion) &&
     cand.confidence.amount === 'HIGH' &&
     !cand.currencyAssumed && !ocr.inferred && !cand.rejectedReason && !cand.kind && !cand.isReceipt && !cand.amountAlternatives && !altChoice &&
-    !duplicate && (!attach || (!receiptBusy && !receiptProblem)) && ocr.status !== 'reading';
+    !duplicate && !lastUsedNote && (!attach || (!receiptBusy && !receiptProblem)) && ocr.status !== 'reading';
   // The one-tap card is its own prompt for the next step, so a group tap doesn't skip past it.
   // Kept in a ref so the advance effect always calls the latest closure. This sits after the
   // `expired` early return, so it can't be an effect.
@@ -891,6 +897,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
           }}
         />
       ) : null}
+      {lastUsedNote}
 
       {effectiveGroupId && selected.value === undefined && !selected.error ? <ActivityIndicator color={t.accent} accessibilityLabel={tr("Loading")} /> : null}
       {selected.error ? <Notice tone="bad">{tr("Couldn't open that group. Try another.")}</Notice> : null}
