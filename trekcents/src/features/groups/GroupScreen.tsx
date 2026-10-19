@@ -536,7 +536,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
           onTransferOwnership={() => { setMembership(null); setSheet('transfer-owner'); }}
         />
       ) : null}
-      {sheet === 'export' ? <ExportSheet snapshot={{ detail, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample }} onClose={() => setSheet('none')} /> : null}
+      {sheet === 'export' ? <ExportSheet snapshot={{ detail, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample }} guestGroupId={guestLinksOn && !readOnly ? groupId : undefined} onClose={() => setSheet('none')} /> : null}
       <ManageCategoriesSheet visible={sheet === 'categories'} groupId={groupId} settings={d.categorySettings} expenses={expenses} readOnly={readOnly} onClose={() => setSheet('none')} />
       {shared ? (
         <HistorySheet

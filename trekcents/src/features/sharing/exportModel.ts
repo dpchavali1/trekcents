@@ -98,3 +98,21 @@ export function exportSummary(s: ExportSnapshot, labels: SummaryLabels): string 
     ...participants.map(p => { const v = summary.people.get(p.participantId)!; return `${name(p.participantId)}: ${labels.paid} ${money(v.paidMinor)} · ${labels.share} ${money(v.shareMinor)} · ${labels.balance} ${money(v.balanceMinor)}`; }),
     labels.transfers, ...suggestTransfers(summary.people).map(t => `${name(t.fromParticipantId)} → ${name(t.toParticipantId)}: ${money(t.amountMinor)}`), labels.disclaimer].join('\n');
 }
+
+export type SettlementTextLabels = { heading: string; total: string; paidSuffix: string; toSettle: string; allSettled: string; viewLink: string };
+// The short, chat-friendly message: who is owed what and who pays whom. No timestamps or coverage notes (the full
+// summary has those); `link` is a view-only guest URL when the sender made one.
+export function settlementShareText(s: ExportSnapshot, labels: SettlementTextLabels, link?: string | null): string {
+  const { group: g, participants } = s.detail;
+  const summary = summarize(s.expenses.filter(v => !v.deleted).map(v => v.expense), participants, g.accountingStartDate);
+  const money = (n: number) => formatMoneyCode(n, g.groupCurrencyCode);
+  const shown = participantLabels(participants);
+  const name = (id: string) => shown.get(id)!;
+  const transfers = suggestTransfers(summary.people);
+  return [`${labels.heading.replace('{0}', g.name)}`, `${labels.total}: ${money(summary.totalMinor)}`,
+    ...participants.filter(p => summary.people.get(p.participantId)!.paidMinor > 0)
+      .map(p => `• ${name(p.participantId)} ${labels.paidSuffix.replace('{0}', money(summary.people.get(p.participantId)!.paidMinor))}`),
+    '', transfers.length ? labels.toSettle : labels.allSettled,
+    ...transfers.map(t => `${name(t.fromParticipantId)} → ${name(t.toParticipantId)}: ${money(t.amountMinor)}`),
+    ...(link ? ['', `${labels.viewLink}: ${link}`] : [])].join('\n');
+}
