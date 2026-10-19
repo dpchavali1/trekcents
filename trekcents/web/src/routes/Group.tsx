@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { Link, useLocation, useParams } from 'react-router';
 import { allocate, isSupportedShape, payerIds } from '../../../src/domain/allocate';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from '../../../src/domain/categories';
-import { todayIn } from '../../../src/domain/dates';
+import { addedOnIfLate, todayIn } from '../../../src/domain/dates';
 import { involvedIds, type DatePeriod, type RowFlag } from '../../../src/domain/expenseFilter';
 import { repaymentFields } from '../../../src/domain/repayment';
 import type { Transfer } from '../../../src/domain/settle';
@@ -642,7 +642,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 const title = payment ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : e.description;
                 return (
                 <li key={e.expenseId} className="vrow">
-                  <span className="vrow-main"><button type="button" className="row-title" aria-haspopup="dialog" onClick={() => { setDeleteFirst(false); setDetail(e); }}><strong>{title}</strong></button><span className="row-meta"><small>{e.expenseDate} · {payerIds(e).map((id) => names.get(id) ?? '').join(', ')} · {catLabels.get(e.categoryId ?? 'other') ?? ''}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span></span>
+                  <span className="vrow-main"><button type="button" className="row-title" aria-haspopup="dialog" onClick={() => { setDeleteFirst(false); setDetail(e); }}><strong>{title}</strong></button><span className="row-meta"><small>{e.expenseDate} · {payerIds(e).map((id) => names.get(id) ?? '').join(', ')} · {catLabels.get(e.categoryId ?? 'other') ?? ''}{(() => { const on = addedOnIfLate((e as { createdAt?: unknown }).createdAt, e.expenseDate, g.accountingStartDate, g.accountingTimeZone); return on ? ` · ${t('added {0}', [on])}` : ''; })()}</small>{e.receiptId && <ReceiptStatus expense={e} receipts={snap.receipts} canWrite={canWrite} onView={setViewing} />}</span></span>
                   <span className="vrow-side"><span className="vrow-amount"><strong>{money(e.convertedGroupAmountMinor)}</strong>{e.originalCurrencyCode !== g.groupCurrencyCode && <small>{formatMoney(e.originalAmountMinor, e.originalCurrencyCode)}</small>}</span>{canWrite && (payment
                     ? <button type="button" className="btn secondary danger icon-btn" aria-label={t('Delete payment: {0}', [title])} onClick={() => { setNotice(null); setRepayError(null); setDeletingPayment(e); }}><Icon name="trash" /><span className="sr-only">{t('Delete')}</span></button>
                     : !isSupportedShape(e) ? <small>{t('Saved by a newer MoniSplit')}</small> // editing here would drop the split it chose

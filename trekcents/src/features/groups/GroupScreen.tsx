@@ -162,6 +162,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
             groupId,
             currencyCode: d.detail.group.groupCurrencyCode,
             accountingStartDate: d.detail.group.accountingStartDate,
+            timeZone: d.detail.group.accountingTimeZone,
             participants: d.detail.participants,
             ...d.categoryContext,
           }
@@ -196,6 +197,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
       participants={detail.participants}
       currencyCode={g.groupCurrencyCode}
       accountingStartDate={g.accountingStartDate}
+      timeZone={g.accountingTimeZone}
       today={today}
       me={sample ? SAMPLE_UID : app.uid}
       categories={d.categoryContext.categories}

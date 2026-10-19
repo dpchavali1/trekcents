@@ -9,6 +9,7 @@ import type { ExpenseView } from '../../data/repo';
 import { conversionText, formatMoney } from '../../i18n/money';
 import type { ParticipantDoc } from '../../domain/schema';
 import { TOUCH, type as fontSize, useTheme } from '../../theme';
+import { addedOnIfLate } from '../../domain/dates';
 import { dayLabel } from '../format';
 import { isEdited } from '../../domain/history';
 import { isSettlement } from '../../domain/settle';
@@ -44,6 +45,7 @@ export function ExpenseList({
   participants,
   currencyCode,
   accountingStartDate,
+  timeZone,
   today,
   me,
   categories,
@@ -54,6 +56,7 @@ export function ExpenseList({
   participants: readonly ParticipantDoc[];
   currencyCode: string;
   accountingStartDate: string;
+  timeZone: string;
   today: string;
   me: string | null;
   categories?: readonly Category[];
@@ -181,6 +184,8 @@ export function ExpenseList({
         const e = v.expense;
         const repaid = isSettlement(e);
         const title = repaid ? tr("{0} paid {1}", [name(e.payerParticipantId), name(e.explicitParticipantIds?.[0])]) : e.description;
+        const addedOn = addedOnIfLate(v.authorship?.createdAt, e.expenseDate, accountingStartDate, timeZone);
+        const late = addedOn ? ` · ${tr('added {0}', [dayLabel(addedOn, today)])}` : '';
         const editedBy = v.authorship && isEdited(v.authorship) ? whoName(v.authorship.updatedByUid, { me, people: participants }) : null;
         return (
           <FadeIn key={e.expenseId} animate={fresh.has(e.expenseId)}>
@@ -210,10 +215,10 @@ export function ExpenseList({
               <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700' }}>{formatMoney(e.convertedGroupAmountMinor, currencyCode)}</Text>
             </View>
             {repaid ? (
-              <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{tr("Payment · {0}", [dayLabel(e.expenseDate, today)])}</Text>
+              <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{tr("Payment · {0}", [dayLabel(e.expenseDate, today)]) + late}</Text>
             ) : (
             <Text style={{ color: t.ink2, fontSize: fontSize.small }}>
-              {tr("{0} paid · {1}{2}{3}", [paidBy(e), dayLabel(e.expenseDate, today), splitHint(e.splitMode), v.receipt ? ' · 📷' : ''])}
+              {tr("{0} paid · {1}{2}{3}", [paidBy(e), dayLabel(e.expenseDate, today), splitHint(e.splitMode), v.receipt ? ' · 📷' : '']) + late}
             </Text>
             )}
             {e.rateSource === 'MANUAL' ? (

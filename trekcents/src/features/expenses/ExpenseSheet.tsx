@@ -24,7 +24,7 @@ import { categoryLabel, ExpenseForm, payerLabelOf, splitLabelOf, type ExpenseFor
 import { forgetItems, recallItems, rememberItems } from './itemMemory';
 import { phoneItemStore } from './itemStore';
 import { effectiveFrom, isSupportedShape } from '../../domain/allocate';
-import { compareDates } from '../../domain/dates';
+import { addedOnIfLate, compareDates } from '../../domain/dates';
 import { PhotoSheet } from './PhotoSheet';
 import { PhotoZoomModal } from './PhotoZoomModal';
 import { SplitSheet } from './SplitSheet';
@@ -203,6 +203,7 @@ export function ExpenseSheet({
   const payer = payerLabelOf(newer ? { payerParticipantId: e.payerParticipantId } : e, ctx.participants);
   const who: HistoryContext = { me: app.uid, people: ctx.participants, currencyCode: ctx.currencyCode, categories: ctx.categories };
   const a = view.authorship;
+  const lateAddedOn = addedOnIfLate(a?.createdAt, e.expenseDate, ctx.accountingStartDate, ctx.timeZone ?? 'UTC');
   // Shared groups only: a phone-only or sample trip has nobody else to account to.
   const hasHistory = !!a && a.createdByUid !== LOCAL_UID && !isSample(e.groupId) && app.cloudConfigured;
 
@@ -269,6 +270,7 @@ export function ExpenseSheet({
               <View style={{ gap: 6 }}>
                 <Body small muted testID="expense-authorship">
                   {tr('Added by {0}', [whoName(a!.createdByUid, who)])}
+                  {lateAddedOn ? ` · ${tr('added {0}', [lateAddedOn])}` : ''}
                   {isEdited(a!) ? ` · ${tr('last changed by {0}, {1}', [whoName(a!.updatedByUid, who), whenLabel(Number(a!.updatedAt), app.deps.now())])}` : ''}
                 </Body>
                 <Button title={tr('History')} icon="clock" tone="quiet" size="sm" onPress={() => setMode('history')} testID="expense-history" />

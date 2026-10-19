@@ -51,6 +51,7 @@ export interface EntryContext {
   groupId: string;
   currencyCode: string;
   accountingStartDate: LocalDate;
+  timeZone?: string; // the group's, for showing when a late entry was added
   participants: readonly Participant[];
   categories?: readonly Category[];
   overrides?: readonly CategoryOverride[];

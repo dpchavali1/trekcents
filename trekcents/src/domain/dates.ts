@@ -30,3 +30,15 @@ export function nextDay(d: LocalDate): LocalDate {
   const [y, m, day] = d.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, day + 1)).toISOString().slice(0, 10);
 }
+
+// For an expense dated before the group started: the group-local day it was entered, else null.
+export function addedOnIfLate(
+  createdAt: unknown,
+  expenseDate: LocalDate,
+  accountingStartDate: LocalDate,
+  timeZone: string,
+): LocalDate | null {
+  const ms = Number(createdAt);
+  if (!Number.isFinite(ms) || ms <= 0 || compareDates(expenseDate, accountingStartDate) >= 0) return null;
+  return todayIn(timeZone, new Date(ms));
+}
