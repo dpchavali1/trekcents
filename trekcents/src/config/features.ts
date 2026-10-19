@@ -15,6 +15,7 @@ export const FEATURE_DEFAULTS = {
   settlementRequests: false,
   groupInsights: true,
   splitwiseImport: false,
+  guestLinks: false, // read-only balance page for people without the app; needs the Worker's FEATURES_ON guestLinks
   sampleGroup: false, // "Try with a sample group": a cloud group filled from the scenario plan, deletable with v2DeleteGroup
 } as const;
 

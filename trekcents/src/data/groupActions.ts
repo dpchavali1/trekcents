@@ -22,6 +22,9 @@ export const GROUP_CALLABLES = {
   create: 'v2CreateGroup',
   invite: 'v2CreateInvite',
   revokeInvite: 'v2RevokeInvite',
+  createGuestLink: 'v2CreateGuestLink',
+  listGuestLinks: 'v2ListGuestLinks',
+  revokeGuestLink: 'v2RevokeGuestLink',
   preview: 'v2PreviewInvite',
   redeem: 'v2RedeemInvite',
   redeemLegacy: 'v2RedeemLegacyCode',
@@ -33,6 +36,8 @@ export const GROUP_CALLABLES = {
   setProfile: 'v2SetProfile',
   restore: 'v2RestoreExpense',
 } as const;
+
+export interface GuestLinkInfo { linkId: string; mine: boolean; createdAt: number; expiresAt: number; revokedAt: number | null }
 
 // What an invite link is for, shown before joining.
 export interface InvitePreview {
@@ -212,6 +217,34 @@ export function createGroupActions(d: GroupActionDeps) {
       if (!call) return notConfigured;
       return runCloudCommand(d.session, async () => {
         await call(GROUP_CALLABLES.revokeInvite, { groupId, inviteId });
+        return null;
+      });
+    },
+
+    // View-only balance links. Like invites, the token exists only in the create response.
+    async createGuestLink(groupId: string, ttlDays?: number): Promise<CloudResult<{ linkId: string; token: string; expiresAt: number }>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => {
+        const res = (await call(GROUP_CALLABLES.createGuestLink, { groupId, ...(ttlDays === undefined ? {} : { ttlDays }) })) as { linkId: string; token: string; expiresAt: number };
+        return { linkId: res.linkId, token: res.token, expiresAt: res.expiresAt };
+      });
+    },
+
+    async listGuestLinks(groupId: string): Promise<CloudResult<GuestLinkInfo[]>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => (await call(GROUP_CALLABLES.listGuestLinks, { groupId })) as GuestLinkInfo[]);
+    },
+
+    async revokeGuestLink(groupId: string, linkId: string): Promise<CloudResult<null>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => {
+        await call(GROUP_CALLABLES.revokeGuestLink, { groupId, linkId });
         return null;
       });
     },

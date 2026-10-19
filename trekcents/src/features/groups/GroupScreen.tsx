@@ -40,6 +40,7 @@ import { dateLabel, plural } from '../format';
 import type { ParticipantDoc } from '../../domain/schema';
 import { AddPersonSheet } from './AddPersonSheet';
 import { InviteSheet } from './InviteSheet';
+import { GuestLinkSheet } from './GuestLinkSheet';
 import { PeopleSheet } from './PeopleSheet';
 import { MembershipSheet, type MembershipTarget } from './MembershipSheet';
 import { hasLeftGroup } from './membershipModel';
@@ -73,10 +74,11 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   const sample = isSample(groupId);
   useFeatures();
   const recurringOn = isEnabled('recurringExpenses');
+  const guestLinksOn = isEnabled('guestLinks') && !isSample(groupId);
   const settlementOn = isEnabled('settlementRequests') && !isSample(groupId);
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
-  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'recurring'>('none');
+  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'recurring' | 'guest-links'>('none');
   // Recurring expenses (roadmap G4): the template being edited (doc null = new) and the occurrence being added.
   const [template, setTemplate] = useState<{ view: RecurringView | null } | null>(null);
   const [occurrence, setOccurrence] = useState<{ view: RecurringView; date: string } | null>(null);
@@ -493,6 +495,9 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
           <Button title={tr("Add person")} icon="userPlus" tone="secondary" onPress={() => setSheet('add-person')} testID="add-person-open" />
         ) : null}
         <Button title={tr("Share and export")} icon="share" tone="secondary" testID="export-open" onPress={() => setSheet('export')} />
+        {guestLinksOn && !readOnly ? (
+          <Button title={tr("View-only balance links")} icon="share" tone="secondary" testID="guest-links-open" onPress={() => setSheet('guest-links')} />
+        ) : null}
         <Button title={tr("Manage categories")} icon="tag" tone="secondary" testID="manage-categories-open" onPress={() => setSheet('categories')} />
         {recurringOn && !sample ? (
           <Button title={tr("Recurring expenses")} icon="sync" tone="secondary" testID="recurring-open" onPress={() => setSheet('recurring')} />
@@ -582,6 +587,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
           onSaved={() => { setNotice(rememberMessage("Added “{0}” for {1}.", [occurrence.view.doc.description, dateLabel(occurrence.date)])); setOccurrence(null); }}
         />
       ) : null}
+      {guestLinksOn && !readOnly ? <GuestLinkSheet visible={sheet === 'guest-links'} groupId={groupId} groupName={g.name} onClose={() => setSheet('none')} /> : null}
       <InviteSheet visible={sheet === 'invite'} groupId={groupId} groupName={g.name} onClose={() => setSheet('none')} />
       <PeopleSheet
         visible={sheet === 'people' && !shareEarlier}

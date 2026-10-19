@@ -21,6 +21,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 jest.mock('../../src/data/cloud', () => ({
   getCloud: () => null,
+  apiBaseUrl: () => 'https://api.example.test',
   cloudCall: () => mockCloud.call,
   cloudEmailSignIn: () => mockCloud.emailSignIn,
   cloudSessionDeps: () => null,

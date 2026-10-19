@@ -20,6 +20,7 @@ import { RECEIPT_UPLOADED } from '../receipts/upload';
 import { ExpenseDialog, awaitingMessage, serverMessage } from './ExpenseDialog';
 import { Members } from './Members';
 import { ExportPanel } from './ExportPanel';
+import { GuestLinkPanel } from './GuestLinkPanel';
 import { ExpenseDetail } from './ExpenseDetail';
 import { PhotoViewer, ReceiptStatus } from '../receipts/ReceiptStatus';
 import { roleLabel, t, useLanguage } from '../i18n';
@@ -663,6 +664,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         {dash && dash !== 'ERROR' ? (
           <section className="card stack full lower-area" aria-label={t('People')}>
         <Members groupId={groupId} startDate={g.accountingStartDate} people={snap.participants} uid={uid} canWrite={canWrite} isOwner={role === 'owner'} currency={g.groupCurrencyCode} balances={new Map(dash.people.map((p) => [p.participantId, p.totals.balanceMinor]))} totals={new Map(dash.people.map((p) => [p.participantId, { paid: p.totals.paidMinor, share: p.totals.shareMinor }]))} onChanged={() => { void store.sync().catch(() => undefined); void myRole(groupId).then(setRole, () => undefined); }} onVotes={setVotesWaiting} onInvites={setHasInvite} />
+        {canWrite && isEnabled('guestLinks') && <GuestLinkPanel groupId={groupId} />}
           </section>
         ) : <div className="card full"><p>{t('People appear here once the group has loaded.')}</p></div>}
       </div>

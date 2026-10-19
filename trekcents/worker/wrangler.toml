@@ -45,7 +45,7 @@ crons = ["17 3 * * *"]
 directory = "../web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/v1/*", "/join/*", "/api/*"]
+run_worker_first = ["/v1/*", "/join/*", "/g/*", "/api/*"]
 
 # Top-level config above is PRODUCTION. Staging is a separate Worker with its own D1 database,
 # R2 bucket and secrets, so preview builds and tests can never touch real expenses.
