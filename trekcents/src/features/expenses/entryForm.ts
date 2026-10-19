@@ -215,9 +215,9 @@ export function validateEntry(state: EntryState, ctx: EntryContext, now: number)
   if (!description) errors.push({ field: 'description', code: 'EMPTY' });
   else if (description.length > EXPENSE_LIMITS.description) errors.push({ field: 'description', code: 'TOO_LONG' });
 
+  // A date before the group started is allowed: it is a late entry, and the reported date is the save time.
   const dateOk = isLocalDate(state.expenseDate);
   if (!dateOk) errors.push({ field: 'date', code: 'INVALID' });
-  else if (compareDates(state.expenseDate, ctx.accountingStartDate) < 0) errors.push({ field: 'date', code: 'BEFORE_START' });
 
   const mode = state.shareMode;
   const splitMode: SplitMode = mode ?? (state.splitIds ? 'EXPLICIT_EQUAL' : 'AUTO_ELIGIBLE');

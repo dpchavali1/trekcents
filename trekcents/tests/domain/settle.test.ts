@@ -121,8 +121,8 @@ test('explicit splits reject empty sets and unknown participants', () => {
   const ghost = expense(day(1), 100, 'a', { splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['a', 'x'] });
   expect(() => allocate(empty, ps, START)).toThrow(AllocationFailure);
   expect(() => allocate(ghost, ps, START)).toThrow('UNKNOWN_PARTICIPANT');
-  // Nobody has joined yet on Sept 30.
-  expect(() => allocate(expense('2026-09-30', 100, 'a'), ps, START)).toThrow('EMPTY_SPLIT');
+  // A date before the start counts as the start date, so those who joined at the start share it.
+  expect(allocate(expense('2026-09-30', 100, 'a'), ps, START)).toEqual(allocate(expense(START, 100, 'a'), ps, START));
 });
 
 test('payer outside the split gets credit but no share', () => {

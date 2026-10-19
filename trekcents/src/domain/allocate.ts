@@ -88,7 +88,12 @@ export function effectiveFrom(p: Participant, accountingStartDate: LocalDate): L
   return p.joiningPolicy === 'RETROACTIVE' ? accountingStartDate : p.effectiveFromDate;
 }
 
-export const hasLeft = (p: Participant, date: LocalDate) => p.leftDate != null && compareDates(date, p.leftDate) >= 0;
+// An expense dated before the group started (a late entry) is treated as happening on the start date for who may pay
+// and who shares; the date itself is kept as entered.
+export const eligibilityDate = (expenseDate: LocalDate, accountingStartDate: LocalDate): LocalDate =>
+  compareDates(expenseDate, accountingStartDate) < 0 ? accountingStartDate : expenseDate;
+
+export const hasLeft =(p: Participant, date: LocalDate) => p.leftDate != null && compareDates(date, p.leftDate) >= 0;
 
 // Code-unit order, never locale order, so every platform agrees.
 const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -143,8 +148,9 @@ function splitWeights(
     const unknown = ids.find((id) => !known.has(id));
     if (unknown) throw new AllocationFailure({ code: 'UNKNOWN_PARTICIPANT', participantId: unknown });
   } else {
+    const on = eligibilityDate(expense.expenseDate, accountingStartDate);
     ids = participants
-      .filter((p) => compareDates(effectiveFrom(p, accountingStartDate), expense.expenseDate) <= 0 && !hasLeft(p, expense.expenseDate))
+      .filter((p) => compareDates(effectiveFrom(p, accountingStartDate), on) <= 0 && !hasLeft(p, on))
       .map((p) => p.participantId);
   }
   if (!ids.length) throw new AllocationFailure({ code: 'EMPTY_SPLIT' });
@@ -166,11 +172,12 @@ export function payerError(
   participants: readonly Participant[],
   accountingStartDate: LocalDate,
 ): AllocationError | null {
+  const on = eligibilityDate(expense.expenseDate, accountingStartDate);
   for (const id of payerIds(expense)) {
     const payer = participants.find((p) => p.participantId === id);
-    if (!payer || hasLeft(payer, expense.expenseDate)) return { code: 'UNKNOWN_PAYER', participantId: id };
+    if (!payer || hasLeft(payer, on)) return { code: 'UNKNOWN_PAYER', participantId: id };
     const from = effectiveFrom(payer, accountingStartDate);
-    if (compareDates(expense.expenseDate, from) < 0) {
+    if (compareDates(on, from) < 0) {
       return { code: 'PAYER_BEFORE_JOIN', participantId: payer.participantId, effectiveFromDate: from };
     }
   }

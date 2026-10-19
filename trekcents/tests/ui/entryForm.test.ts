@@ -61,9 +61,9 @@ test('the payer-date rule shows under "Who paid" with the first allowed date', (
   expect(entryErrorMessage(r.errors[0], ctx)).toBe('Balu joined on 5 Oct 2026. Choose that date or later to make Balu the payer.');
 });
 
-test('a date before the group started is refused', () => {
+test('a date before the group started is accepted and kept as entered', () => {
   const r = validateEntry({ ...emptyEntry('2026-09-30', 'a'), amountText: '100', description: 'Tea' }, ctx, 0);
-  expect(!r.ok && r.errors).toEqual([{ field: 'date', code: 'BEFORE_START' }]);
+  expect(r.ok && r.expense.expenseDate).toBe('2026-09-30');
 });
 
 test('a valid card builds an exact same-currency expense with an AUTO category', () => {
