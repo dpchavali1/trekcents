@@ -8,6 +8,7 @@ import { Body, Button, Heading, Notice } from '../../components/ui';
 import { captureCommitted, type CaptureDraft } from '../../data/captureDrafts';
 import { tr, useLanguage } from '../../i18n';
 import { useAppLock } from '../../security/AppLockGate';
+import { reportDiagnostic } from '../../data/diagnostics';
 import { GUTTER, useTheme } from '../../theme';
 import { useAppData } from '../app/AppData';
 import { ShareSession, type InboxDraftReview } from '../sharing/ShareImportScreen';
@@ -92,7 +93,10 @@ export function InboxReviewScreen({ captureId }: { captureId: string }) {
     candidate: draft.candidate,
     onCommitted: async (expenseId) => {
       if (!uid) return;
-      await captures.markCommitted(uid, draft.captureId, expenseId).catch(() => undefined); // mapping first, then COMMITTED
+      // mapping first, then COMMITTED; one retry, and the startup reconciler finishes it if this still fails
+      await captures.markCommitted(uid, draft.captureId, expenseId)
+        .catch(() => captures.markCommitted(uid, draft.captureId, expenseId))
+        .catch((e: unknown) => reportDiagnostic('capture_reconcile_failed', e));
       app.changed();
     },
     onLeave: leave,

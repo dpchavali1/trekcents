@@ -33,6 +33,7 @@ export function ShareInboxGate() {
   const [banner, setBanner] = useState<Banner | null>(null);
   const [foreground, setForeground] = useState(0);
   const running = useRef(false);
+  const skipped = useRef(false); // a trigger arrived while a scan was running
   const uid = app.uid;
   const uidNow = useRef(uid); // latest account, readable from the running scan
   useEffect(() => {
@@ -50,8 +51,13 @@ export function ShareInboxGate() {
   }, [bridge]);
 
   useEffect(() => {
-    if (!active || running.current) return;
+    if (!active) return;
+    if (running.current) {
+      skipped.current = true;
+      return;
+    }
     running.current = true;
+    skipped.current = false;
     let live = true;
     void (async () => {
       sweepImportDir();
@@ -83,7 +89,10 @@ export function ShareInboxGate() {
       setBanner(legacy > 0 ? { kind: 'legacy', n: legacy } : problem ? { kind: problem } : saved > 0 ? { kind: 'saved', n: saved } : null);
     })()
       .catch(() => undefined)
-      .finally(() => { running.current = false; });
+      .finally(() => {
+        running.current = false;
+        if (skipped.current) setForeground((n) => n + 1); // run the scan that was skipped
+      });
     return () => {
       live = false;
     };
