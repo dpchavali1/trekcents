@@ -3,7 +3,7 @@
 import { Platform } from 'react-native';
 import { isCommandErrorCode } from '../domain/commandErrors';
 
-export type DiagnosticEvent = 'sync_failed' | 'receipt_sync_failed' | 'expense_preferences_failed' | 'receipt_cleanup_failed' | 'listener_failed' | 'push_register_failed' | 'capture_cleanup_failed';
+export type DiagnosticEvent = 'sync_failed' | 'receipt_sync_failed' | 'expense_preferences_failed' | 'receipt_cleanup_failed' | 'listener_failed' | 'push_register_failed' | 'capture_cleanup_failed' | 'capture_reconcile_failed';
 const SDK_CODES = new Set([
   'permission-denied', 'unauthenticated', 'unavailable', 'deadline-exceeded',
   'resource-exhausted', 'failed-precondition', 'not-found', 'already-exists',

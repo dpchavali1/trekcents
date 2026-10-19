@@ -240,6 +240,24 @@ export function createCaptureRepo(db: SqlDb, files: CaptureFiles, deps: Pick<Dat
       return true;
     },
 
+    // Startup repair: a pending draft whose expense was saved (the capture id is the expense id) or whose mapping was
+    // recorded, but which never reached COMMITTED because the app died or the step failed. Returns how many were finished.
+    async reconcile(ownerUid: string): Promise<number> {
+      const pending = await db.getAllAsync<{ capture_id: string; committed_expense_id: string | null }>(
+        `SELECT capture_id, committed_expense_id FROM capture_drafts WHERE owner_uid = ? AND ${ACTIVE}`, [ownerUid]);
+      if (pending.length === 0) return 0;
+      const ids = pending.map((p) => p.capture_id);
+      // Deleted expenses count: the id is taken and cannot be saved again. Only expenses this account wrote.
+      const saved = new Set((await db.getAllAsync<{ expense_id: string }>(
+        `SELECT expense_id FROM expenses WHERE local_uid = ? AND expense_id IN (${ids.map(() => '?').join(',')})`, [ownerUid, ...ids])).map((r) => r.expense_id));
+      let done = 0;
+      for (const p of pending) {
+        const expenseId = p.committed_expense_id ?? (saved.has(p.capture_id) ? p.capture_id : null);
+        if (expenseId && (await this.markCommitted(ownerUid, p.capture_id, expenseId))) done += 1;
+      }
+      return done;
+    },
+
     // Immediate and permanent: row first (so it can't be listed again), then the file.
     async discard(ownerUid: string, captureId: string): Promise<boolean> {
       const row = await db.getFirstAsync<Row>('SELECT * FROM capture_drafts WHERE capture_id = ? AND owner_uid = ?', [captureId, ownerUid]);

@@ -237,6 +237,24 @@ describe('Review and commit', () => {
     expect((await h.app.captures.get('u1', draft.captureId))).toMatchObject({ status: 'COMMITTED', committedExpenseId: draft.captureId });
   });
 
+  test('startup reconcile finishes drafts whose expense exists (even a deleted one) or whose mapping was recorded; others stay', async () => {
+    const h = await makeApp();
+    const saved = await textDraft(h);
+    await h.app.repo.addExpense('u1', expenseInput(saved.captureId, 25000), 'op-r1');
+    const mapped = await h.app.captures.create({ ownerUid: 'u1', source: 'SHARE_TEXT', candidate: { amountText: '1' }, dedupeKey: 'm' });
+    const untouched = await h.app.captures.create({ ownerUid: 'u1', source: 'SHARE_TEXT', candidate: { amountText: '2' }, dedupeKey: 'n' });
+    const other = await h.app.captures.create({ ownerUid: 'u2', source: 'SHARE_TEXT', candidate: { amountText: '3' }, dedupeKey: 'o' });
+    if (!mapped.ok || !untouched.ok || !other.ok) throw new Error('create failed');
+    await h.app.captures.recordExpense('u1', mapped.draft.captureId, 'some-expense');
+    expect(await h.app.captures.reconcile('u1')).toBe(2);
+    expect((await h.app.captures.get('u1', saved.captureId))?.status).toBe('COMMITTED');
+    expect((await h.app.captures.get('u1', mapped.draft.captureId))?.status).toBe('COMMITTED');
+    expect((await h.app.captures.get('u1', untouched.draft.captureId))?.status).toBe('INBOX');
+    expect((await h.app.captures.get('u2', other.draft.captureId))?.status).toBe('INBOX');
+    expect(await h.app.captures.reconcile('u1')).toBe(0); // idempotent
+    expect((await h.app.captures.list('u1')).map((d) => d.captureId)).toEqual([untouched.draft.captureId]);
+  });
+
   test('another account cannot open the draft by id', async () => {
     const h = await makeApp();
     const r = await h.app.captures.create({ ownerUid: 'u2', source: 'SHARE_TEXT', candidate: { amountText: '5' }, dedupeKey: 'a' });

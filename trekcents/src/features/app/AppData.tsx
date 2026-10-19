@@ -132,6 +132,13 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     void core.captures.purgeExpired().then(() => core.captures.purgeOrphans()).catch((e: unknown) => reportDiagnostic('capture_cleanup_failed', e));
   }, [core]);
 
+  // A draft whose expense was saved but which was never marked added (killed between the two steps) is finished here,
+  // so it neither lingers in the Inbox nor counts toward the 100-draft limit until someone happens to reopen it.
+  useEffect(() => {
+    if (!core || !uid) return;
+    void core.captures.reconcile(uid).then((n) => { if (n > 0) setVersion((v) => v + 1); }).catch((e: unknown) => reportDiagnostic('capture_reconcile_failed', e));
+  }, [core, uid]);
+
   // Identity isolation item 10: a push binding a previous account left on this phone (reset or switched, maybe
   // offline at the time) is released once the server answers; retried on each foreground until it goes through.
   useEffect(() => {
