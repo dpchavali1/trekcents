@@ -1,4 +1,4 @@
-import { tr } from '../../i18n/index';
+import { locale, tr } from '../../i18n/index';
 // Overview (spec 2.4): total and "who pays whom" first, everything else
 // behind collapsible sections. Plain-language labels (spec 2.1).
 import React, { type ReactNode } from 'react';
@@ -9,7 +9,10 @@ import { formatMoney } from '../../i18n/money';
 import { type as fontSize, tabularNums, useTheme } from '../../theme';
 import { dayLabel, plural } from '../format';
 import { FadeOnChange } from '../../components/FadeIn';
+import { printableHtml } from '../../domain/printableHtml';
+import { tripSummaryDoc } from '../../domain/tripSummaryDoc';
 import { tripWrapUpText } from '../../domain/tripWrapUp';
+import { shareTripPdf } from './tripPdf';
 import type { BarRow, Dashboard as Model, TransferRow } from './dashboardModel';
 
 export function Dashboard({
@@ -46,14 +49,24 @@ export function Dashboard({
 }) {
   const t = useTheme();
   const money = (m: number) => formatMoney(m, currencyCode);
-  const wrapUp = () => {
+  const wrapInput = () => {
     const payer = [...model.people].sort((a, b) => b.paidMinor - a.paidMinor)[0];
-    return tripWrapUpText({
+    return {
       groupName, totalMinor: model.totalMinor, peopleCount: model.peopleCount, insights: model.insights,
       topCategory: model.byCategory[0] ? { label: model.byCategory[0].label, minor: model.byCategory[0].minor } : null,
       topPayer: payer ? { name: payer.name, paidMinor: payer.paidMinor } : null,
-      day: (d) => dayLabel(d, today), money,
-    }, { heading: tr("Trip wrap-up: {0}"), total: tr("Total"), perPerson: tr("Per person"), days: tr("Days"), biggest: tr("Biggest expense"), priciestDay: tr("Priciest day"), topCategory: tr("Top category"), paidMost: tr("Paid the most") });
+      day: (d: string) => dayLabel(d, today), money,
+    };
+  };
+  const wrapLabels = () => ({ heading: tr("Trip wrap-up: {0}"), total: tr("Total"), perPerson: tr("Per person"), days: tr("Days"), biggest: tr("Biggest expense"), priciestDay: tr("Priciest day"), topCategory: tr("Top category"), paidMost: tr("Paid the most") });
+  const wrapUp = () => tripWrapUpText(wrapInput(), wrapLabels());
+  const sharePdf = () => {
+    const html = printableHtml(tripSummaryDoc({
+      ...wrapInput(), generatedOn: dayLabel(today, today),
+      people: model.people, transfers: model.transfers, categories: model.byCategory,
+    }, { ...wrapLabels(), subtitle: tr("Created {0} with MoniSplit"), people: tr("People"), name: tr("Name"), paid: tr("Paid"), share: tr("Share"), balance: tr("Balance"),
+      toSettle: tr("To settle"), allSettled: tr("All settled up"), byCategory: tr("By category"), disclaimer: tr("Suggested only; no payment sent.") }), locale());
+    void shareTripPdf(html).catch(() => undefined);
   };
   const me = model.people.find((person) => person.participantId === myParticipantId);
   return (
@@ -172,6 +185,7 @@ export function Dashboard({
             <Row key={e.expenseId} label={e.label || tr("No description")} detail={dayLabel(e.date, today)} amount={money(e.minor)} />
           ))}
           <Button title={tr("Share trip wrap-up")} tone="secondary" testID="share-wrap-up" onPress={() => void Share.share({ message: wrapUp() }).catch(() => undefined)} />
+          <Button title={tr("Share trip PDF")} tone="secondary" testID="share-trip-pdf" onPress={sharePdf} />
         </Collapsible>
       ) : null}
 
