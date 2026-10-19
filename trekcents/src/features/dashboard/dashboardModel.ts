@@ -44,8 +44,9 @@ export interface Dashboard {
 
 // Text for a settle-up reminder sent through the share sheet (decision 8).
 // The user picks the app and the person; MoniSplit never sends anything itself.
-export const reminderMessage = (transfer: TransferRow, amount: string, groupName: string) =>
-  tr("Hi {0}, MoniSplit shows you owe {1} {2} for “{3}”. Once it's paid, it can be marked as paid in the app.", [transfer.from, transfer.to, amount, groupName]);
+// payLines are ready-made "Pay via Venmo: <link>" lines, present only when the sender is the one owed and has saved handles.
+export const reminderMessage = (transfer: TransferRow, amount: string, groupName: string, payLines: readonly string[] = []) =>
+  [tr("Hi {0}, MoniSplit shows you owe {1} {2} for “{3}”. Once it's paid, it can be marked as paid in the app.", [transfer.from, transfer.to, amount, groupName]), ...payLines].join('\n');
 
 const categoryLabel = (id: string, custom: ReadonlyMap<string, string>) =>
   (BUILT_IN_CATEGORIES.find((c) => c.id === id) ? tr(BUILT_IN_CATEGORIES.find((c) => c.id === id)!.label) : custom.get(id) ?? id);

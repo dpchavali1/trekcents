@@ -31,7 +31,7 @@ describe('capture_drafts migration', () => {
     expect(DB_VERSION).toBeGreaterThanOrEqual(10);
     await migrate(db);
     await db.runAsync(`INSERT INTO profile (key, value) VALUES ('account', 'u1')`, []);
-    await db.execAsync('DROP TABLE capture_drafts; PRAGMA user_version = 9');
+    await db.execAsync('DROP TABLE capture_drafts; ALTER TABLE memberships DROP COLUMN pinned_at; PRAGMA user_version = 9');
     expect(await migrate(db)).toBe(DB_VERSION);
     expect((await db.getFirstAsync<{ value: string }>(`SELECT value FROM profile WHERE key = 'account'`, []))?.value).toBe('u1');
     expect(await db.getAllAsync('SELECT * FROM capture_drafts', [])).toEqual([]);

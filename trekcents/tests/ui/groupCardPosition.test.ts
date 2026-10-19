@@ -2,7 +2,7 @@ import type { HomeGroupCard } from '../../src/data/groups';
 import { positionLines } from '../../src/features/groups/homePosition';
 
 const card = (more: Partial<HomeGroupCard>): HomeGroupCard => ({
-  groupId: 'g', name: 'Trip', currencyCode: 'INR', role: 'editor', revoked: false, archived: false, addedAt: 0, peopleCount: 3, totalMinor: 0, latest: null,
+  groupId: 'g', name: 'Trip', currencyCode: 'INR', role: 'editor', revoked: false, archived: false, pinned: false, addedAt: 0, peopleCount: 3, totalMinor: 0, latest: null,
   myBalanceMinor: null, settlement: null, pendingCount: 0, attentionCount: 0, ...more,
 });
 

@@ -39,6 +39,7 @@ export function GroupCard({
         testID={`group-card-${card.groupId}`}
         style={({ pressed }) => ({ flex: 1, padding: space.lg, paddingRight: 0, gap: space.xs, opacity: pressed ? 0.85 : 1 })}
       >
+        {card.pinned ? <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }} testID={`group-pinned-${card.groupId}`}>{tr("Pinned")}</Text> : null}
         <Text style={{ color: t.ink, fontSize: fontSize.subheading, lineHeight: leading.subheading, fontWeight: weight.bold }}>{card.name}</Text>
         <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small }}>
           {`${plural(card.peopleCount, 'person', 'people')} · ${card.currencyCode}`}

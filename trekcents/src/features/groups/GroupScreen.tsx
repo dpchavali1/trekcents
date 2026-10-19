@@ -32,6 +32,8 @@ import { newExpenseDraftIds } from '../../data/repo';
 import { repaymentFields } from '../../domain/repayment';
 import { isSettlement } from '../../domain/settle';
 import { formatMoney } from '../../i18n/money';
+import { methodsFor, payLink, payMethodLabel } from '../../domain/payLinks';
+import { readPayHandles } from '../settings/payHandles';
 import type { TransferRow } from '../dashboard/dashboardModel';
 import type { EntryContext } from '../expenses/entryForm';
 import { dateLabel, plural } from '../format';
@@ -211,6 +213,17 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   const isOwner = detail.role === 'owner' && !detail.revoked;
   // Coach hints wait for anything that needs action or confirms something just done.
   const coachClear = !notice && !dueCount && !askWho && !(isOwner && claims.waiting.length) && !incoming.length;
+
+  // Opens the share sheet with a reminder. When the sender is the one owed and has saved payment handles that fit the
+  // group's currency, the message also carries a pay link per method.
+  async function remind(x: TransferRow) {
+    const me = detail.participants.find((p) => p.claimedByUid === app.uid)?.participantId;
+    const handles = me && x.toId === me ? await readPayHandles() : {};
+    const note = g.name;
+    const payLines = methodsFor(handles, g.groupCurrencyCode).map((m) =>
+      tr("Pay via {0}: {1}", [payMethodLabel(m), payLink(m, handles[m]!, x.amountMinor, g.groupCurrencyCode, note, x.to)]));
+    await Share.share({ message: reminderMessage(x, formatMoney(x.amountMinor, g.groupCurrencyCode), g.name, payLines) }).catch(() => undefined);
+  }
 
   // Sends the request through the server; a retry of the same suggestion reuses its operation id, so it is one request.
   async function sendRequest(x: TransferRow) {
@@ -400,7 +413,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
             pendingCount={dashboard.pendingCount}
             onMarkPaid={readOnly || sample ? undefined : setRepay}
             onRequest={settlementOn && !readOnly ? sendRequest : undefined}
-            onRemind={sample ? undefined : (x) => void Share.share({ message: reminderMessage(x, formatMoney(x.amountMinor, g.groupCurrencyCode), g.name) }).catch(() => undefined)}
+            onRemind={sample ? undefined : (x) => void remind(x)}
             myParticipantId={detail.participants.find((p) => p.claimedByUid === app.uid)?.participantId ?? null}
             onShareEarlier={
               readOnly

@@ -179,6 +179,10 @@ const MIGRATIONS: readonly string[] = [
   CREATE UNIQUE INDEX capture_drafts_dedupe ON capture_drafts (owner_uid, dedupe_key)
     WHERE dedupe_key IS NOT NULL AND status IN ('INBOX', 'REVIEWING');
   `,
+  // v11: pinned groups. Local only and never synced, like archived_at; rollback = stop reading it.
+  `
+  ALTER TABLE memberships ADD COLUMN pinned_at INTEGER;
+  `,
 ];
 
 export const DB_VERSION = MIGRATIONS.length;

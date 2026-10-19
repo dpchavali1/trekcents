@@ -14,7 +14,7 @@ import React, { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sheet } from '../../components/Sheet';
-import { Body, Button, Heading, IconButton, Notice } from '../../components/ui';
+import { Body, Button, Field, Heading, IconButton, Notice } from '../../components/ui';
 import type { HomeGroupCard } from '../../data/groups';
 import { todayIn } from '../../domain/dates';
 import { GUTTER, radius, space, useTheme } from '../../theme';
@@ -46,6 +46,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const inboxCount = useLive(async (a) => (a.uid ? a.captures.count(a.uid) : 0), []);
   const pending = inboxCount.value ?? 0;
   const [showArchived, setShowArchived] = useState(false);
+  const [query, setQuery] = useState('');
   useFeatures();
   const [sampleBusy, setSampleBusy] = useState(false);
   const [sampleError, setSampleError] = useState<string | null>(null);
@@ -55,8 +56,13 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   // (key = token in src/app/index.tsx), so `open` starts from it again.
 
   const all = cards.value ?? [];
-  const list = all.filter((c) => !c.archived);
-  const archivedList = all.filter((c) => c.archived);
+  // Search by name once the list is long enough to need it; Array.sort is stable, so pinned-first keeps the data order.
+  const needle = query.trim().toLowerCase();
+  const matches = (c: HomeGroupCard) => !needle || c.name.toLowerCase().includes(needle);
+  const activeAll = all.filter((c) => !c.archived);
+  const list = activeAll.filter(matches).sort((a, b) => Number(b.pinned) - Number(a.pinned));
+  const archivedList = all.filter((c) => c.archived && matches(c));
+  const searchable = activeAll.length > 4;
   const close = () => setOpen({ kind: 'none' });
   async function trySample() {
     setSampleBusy(true);
@@ -112,6 +118,14 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
     close();
   };
 
+  const setPinned = async (card: HomeGroupCard, pinned: boolean) => {
+    const uid = isSample(card.groupId) ? SAMPLE_UID : app.uid;
+    if (!uid) return;
+    await app.groups.setPinned(uid, card.groupId, pinned);
+    app.changed();
+    close();
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <ScrollView
@@ -143,6 +157,10 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           {list.length ? <Body muted small>{plural(list.length, 'group')}</Body> : null}
         </View>
 
+        {searchable ? (
+          <Field label={tr("Search groups")} value={query} onChangeText={setQuery} placeholder={tr("Group name")} autoCapitalize="none" autoCorrect={false} returnKeyType="search" testID="group-search" />
+        ) : null}
+        {searchable && needle && !list.length && !archivedList.length ? <Body muted>{tr("No groups match “{0}”.", [query.trim()])}</Body> : null}
         <CoachHint id="firstGroup" text="Tap your group to add expenses and invite friends." when={!cards.error && list.some((c) => !c.revoked && !isSample(c.groupId))} />
         {cards.error ? <Notice tone="bad">{tr("Couldn't read your groups: {0}", [cards.error.message])}</Notice> : null}
         {cards.value && !all.length ? (
@@ -193,6 +211,9 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
             <Notice tone="bad">{tr("Your access to this group was removed, so it can’t be opened or changed from this phone. Remove the copy kept here when you’re ready.")}</Notice>
           ) : (
             <Button title={tr("Open group")} onPress={() => openGroup(open.card.groupId)} testID="options-open" />
+          )}
+          {open.card.revoked || open.card.archived ? null : (
+            <Button title={open.card.pinned ? tr("Unpin from top") : tr("Pin to top")} tone="secondary" onPress={() => setPinned(open.card, !open.card.pinned)} testID="options-pin" />
           )}
           <Button
             title={open.card.archived ? tr("Unarchive group") : tr("Archive group")}

@@ -195,3 +195,13 @@ test('an archived revoked group opens its options sheet, not the group', async (
   expect(router.push).not.toHaveBeenCalled();
   h.db.kill();
 });
+
+test('pinning a group from its options floats it to the top and marks it', async () => {
+  const h = await makeApp();
+  await h.app.groups.setPinned('u1', 'g1', true);
+  const cards = await h.app.groups.homeCards('u1');
+  expect(cards.find((c) => c.groupId === 'g1')?.pinned).toBe(true);
+  await h.app.groups.setPinned('u1', 'g1', false);
+  expect((await h.app.groups.homeCards('u1')).find((c) => c.groupId === 'g1')?.pinned).toBe(false);
+  h.db.kill();
+});

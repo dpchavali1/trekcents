@@ -16,6 +16,8 @@ export interface HomeGroupCard {
   role: Role;
   revoked: boolean;
   archived: boolean;
+  // Per phone, like archived: pinned groups sort first on Home.
+  pinned: boolean;
   addedAt: number;
   peopleCount: number;
   // Includes changes saved on this phone but not yet confirmed (spec 2.2).
@@ -93,6 +95,11 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
       await db.runAsync('UPDATE memberships SET archived_at = ? WHERE uid = ? AND group_id = ?', [archived ? deps.now() : null, uid, groupId]);
     },
 
+    // Pin is per phone too: it floats the group to the top of Home and is never synced.
+    async setPinned(uid: string, groupId: string, pinned: boolean) {
+      await db.runAsync('UPDATE memberships SET pinned_at = ? WHERE uid = ? AND group_id = ?', [pinned ? deps.now() : null, uid, groupId]);
+    },
+
     async membershipState(uid: string, groupId: string): Promise<MembershipState | null> {
       const r = await db.getFirstAsync<{ state: MembershipState }>(
         'SELECT state FROM memberships WHERE uid = ? AND group_id = ?',
@@ -125,8 +132,8 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
     },
 
     async homeCards(uid: string): Promise<HomeGroupCard[]> {
-      const rows = await db.getAllAsync<{ group_id: string; role: Role; state: MembershipState; server_json: string; added_at: number; archived_at: number | null }>(
-        `SELECT m.group_id, m.role, m.state, m.added_at, m.archived_at, g.server_json FROM memberships m
+      const rows = await db.getAllAsync<{ group_id: string; role: Role; state: MembershipState; server_json: string; added_at: number; archived_at: number | null; pinned_at: number | null }>(
+        `SELECT m.group_id, m.role, m.state, m.added_at, m.archived_at, m.pinned_at, g.server_json FROM memberships m
          JOIN groups g ON g.group_id = m.group_id
          WHERE m.uid = ? AND m.state != 'REMOVED'`,
         [uid],
@@ -161,6 +168,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
           role: r.role,
           revoked: r.state === 'REVOKED',
           archived: r.archived_at != null,
+          pinned: r.pinned_at != null,
           addedAt: r.added_at,
           peopleCount: people.length,
           totalMinor: live.reduce((s, v) => s + v.expense.convertedGroupAmountMinor, 0),
@@ -171,8 +179,8 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
           attentionCount: pending.attentionCount,
         });
       }
-      // Newest first; revoked groups sink to the bottom.
-      return cards.sort((a, b) => Number(a.revoked) - Number(b.revoked) || b.addedAt - a.addedAt || a.name.localeCompare(b.name));
+      // Pinned first, then newest first; revoked groups sink to the bottom.
+      return cards.sort((a, b) => Number(a.revoked) - Number(b.revoked) || Number(b.pinned) - Number(a.pinned) || b.addedAt - a.addedAt || a.name.localeCompare(b.name));
     },
 
     async groupDetail(uid: string, groupId: string): Promise<GroupDetail | null> {

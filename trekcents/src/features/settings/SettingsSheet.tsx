@@ -24,6 +24,7 @@ import { HelpList } from './HelpList';
 import { nativePush } from '../../data/pushNative';
 import { CurrencySheet } from '../expenses/CurrencySheet';
 import { readDefaultCurrency, writeDefaultCurrency } from './defaultCurrency';
+import { PayHandlesForm } from './PayHandlesForm';
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import { environmentOf } from '../../data/environment';
@@ -386,6 +387,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           <Button title={tr("Change default currency")} tone="secondary" onPress={() => setCurrencyPicker(true)} testID="default-currency" />
           <Body muted small>{tr("Changing this default affects new groups only. Existing group totals and expenses stay in their original currency.")}</Body>
           {currencyError ? <ErrorText>{tr("Default currency could not be saved. Try again.")}</ErrorText> : null}
+          <PayHandlesForm />
         </> : null}
 
         {section === 'notifications' ? <>
