@@ -47,6 +47,7 @@ export function EntryCard({
   onReceiptDiscarded,
   autoSubmit = false,
   expenseId,
+  startScan = false,
 }: {
   ctx: EntryContext;
   payers: readonly ParticipantDoc[];
@@ -69,6 +70,8 @@ export function EntryCard({
   autoSubmit?: boolean;
   /** A recurring occurrence: its deterministic id, so two members adding it collide instead of duplicating. */
   expenseId?: string;
+  /** Opens on the Scan bill sheet (Home > Capture > Scan bill). */
+  startScan?: boolean;
 }) {
   useLanguage();
   const app = useAppData();
@@ -79,7 +82,7 @@ export function EntryCard({
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'scan' | 'currency' | 'split' | 'payers'>('none');
+  const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'scan' | 'currency' | 'split' | 'payers'>(startScan ? 'scan' : 'none');
   // A scanned bill waiting for "keep the photo?"; not part of the expense until attached.
   const [scan, setScan] = useState<LocalReceipt | null>(null);
   // What the user just chose after a scan, so the choice is visible once the card goes away.

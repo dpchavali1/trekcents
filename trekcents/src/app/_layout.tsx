@@ -43,6 +43,8 @@ function Navigator() {
       <Stack.Screen name="group/[id]" />
       <Stack.Screen name="join/[token]" />
       <Stack.Screen name="share" />
+      <Stack.Screen name="inbox/index" />
+      <Stack.Screen name="inbox/[id]" />
     </Stack>
   );
 }

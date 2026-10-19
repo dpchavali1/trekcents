@@ -246,6 +246,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         }
         await wipeAllData(app.db);
         await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now(), 0); // explicit removal: no grace period for recent photos
+        await app.captures.purgeOrphans(0).catch(() => undefined); // the wipe removed the draft rows; their images go too
         await clearAllItems().catch(() => undefined);
         await clearShareState(); // a pending shared item must not outlive the data it was meant for
       });

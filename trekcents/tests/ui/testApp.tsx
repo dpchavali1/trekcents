@@ -3,10 +3,12 @@
 import React, { useMemo, useState, type ReactNode } from 'react';
 import { createGroupActions } from '../../src/data/groupActions';
 import { createGroupStore } from '../../src/data/groups';
+import { createCaptureRepo } from '../../src/data/captureDrafts';
 import { createRepo } from '../../src/data/repo';
 import type { SessionDeps } from '../../src/data/session';
 import { AppDataTestProvider, type AppData } from '../../src/features/app/AppData';
 import { ThemeProvider } from '../../src/theme';
+import { fakeCaptureFiles, type FakeCaptureFiles } from '../data/captureFiles';
 import { openTestDb, seedGroup, testDeps, type TestDb } from '../data/harness';
 
 jest.mock('expo-router', () => ({
@@ -28,6 +30,8 @@ jest.mock('../../src/data/cloud', () => ({
   nativeKillSwitch: { read: async () => null, write: async () => undefined, fetchConfig: async () => { throw new Error('offline'); } },
 }));
 jest.mock('../../src/data/native', () => ({}));
+// The device file store is replaced per test by an in-memory one (see makeApp).
+jest.mock('../../src/data/captureFiles', () => ({ nativeCaptureFiles: {} }));
 jest.mock('../../src/data/pushNative', () => ({ nativePush: {}, onNotificationOpen: () => () => undefined, dismissNotifications: async () => undefined }));
 // Covered in tests/data/poller.test.ts.
 jest.mock('../../src/data/poller', () => ({ startPoller: jest.fn() }));
@@ -53,6 +57,7 @@ export const mockCredentials = {
 
 export interface Harness {
   db: TestDb;
+  captureFiles: FakeCaptureFiles;
   app: Omit<AppData, 'version' | 'changed'>;
   wrapper: (props: { children: ReactNode }) => React.JSX.Element;
 }
@@ -63,12 +68,14 @@ export async function makeApp(opts: { call?: (name: string, data: unknown) => Pr
   const db = await openTestDb();
   const deps = testDeps();
   const repo = createRepo(db, deps);
+  const captureFiles = fakeCaptureFiles();
+  const captures = createCaptureRepo(db, captureFiles, deps);
   const groups = createGroupStore(db, repo, deps);
   await seedGroup(repo);
   await groups.upsertMembership('u1', 'g1', opts.role ?? 'owner', false);
   const session: SessionDeps = { currentUid: async () => 'u1', signInAnonymously: async () => 'u1' };
   const actions = createGroupActions({ session, call: opts.call ?? null, repo, groups, now: deps.now, uuid: deps.uuid });
-  const app = { db, repo, groups, actions, deps, uid: 'u1', adoptUid: () => undefined, dropUid: () => undefined, sync: () => undefined, withSyncPaused: async <T,>(task: () => Promise<T>) => task(), focusGroup: () => undefined, cloudConfigured: true };
+  const app = { db, repo, captures, groups, actions, deps, uid: 'u1', adoptUid: () => undefined, dropUid: () => undefined, sync: () => undefined, withSyncPaused: async <T,>(task: () => Promise<T>) => task(), focusGroup: () => undefined, cloudConfigured: true };
 
   // Bumps `version` like the real provider, so screens re-read SQLite.
   function Wrapper({ children }: { children: ReactNode }) {
@@ -80,5 +87,5 @@ export async function makeApp(opts: { call?: (name: string, data: unknown) => Pr
       </ThemeProvider>
     );
   }
-  return { db, app, wrapper: Wrapper };
+  return { db, captureFiles, app, wrapper: Wrapper };
 }

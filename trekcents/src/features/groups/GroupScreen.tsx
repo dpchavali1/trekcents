@@ -59,7 +59,8 @@ export function goHome() {
   else router.replace('/');
 }
 
-export function GroupScreen({ groupId }: { groupId: string }) {
+// startScan: opened from Home's Capture > Scan bill: the Add expense card opens on the existing scan sheet.
+export function GroupScreen({ groupId, startScan = false }: { groupId: string; startScan?: boolean }) {
   const t = useTheme();
   const app = useAppData();
   const { focusGroup } = app;
@@ -80,7 +81,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
   const [membership, setMembership] = useState<MembershipTarget | null>(null);
   const [optionBusy, setOptionBusy] = useState(false);
   const [openExpense, setOpenExpense] = useState<string | null>(null);
-  const [entryOpen, setEntryOpen] = useState(false);
+  const [entryOpen, setEntryOpen] = useState(startScan);
   const [addedManually, setAddedManually] = useState(false);
   const [shareEarlier, setShareEarlier] = useState<ParticipantDoc | null>(null);
   // "Changed membership" (spec 10.3): what changed, above the updated overview.
@@ -435,6 +436,7 @@ export function GroupScreen({ groupId }: { groupId: string }) {
         today={today}
         initialPayerId={initialPayer}
         visible={entryOpen}
+        startScan={startScan}
         onClose={() => setEntryOpen(false)}
         onSaved={() => setAddedManually(true)}
       /> : null}

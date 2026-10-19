@@ -20,6 +20,8 @@ import { rememberPushBinding, releaseStalePushBinding, startPushRegistration } f
 import { nativePush, onNotificationOpen } from '../../data/pushNative';
 import { createReceiptTransport, createReceiptWorker, sweepReceiptFiles } from '../../data/receipts';
 import { nativeReceiptFiles, uploadReceiptFile } from '../../data/receiptFiles';
+import { createCaptureRepo, type CaptureRepo } from '../../data/captureDrafts';
+import { nativeCaptureFiles } from '../../data/captureFiles';
 import { createRepo, type Repo } from '../../data/repo';
 import type { DataDeps, SqlDb } from '../../data/sql';
 import { createSyncWorker, recoverInterrupted } from '../../data/sync';
@@ -33,6 +35,8 @@ const SYNC_INTERVAL_MS = 15_000;
 export interface AppData {
   db: SqlDb;
   repo: Repo;
+  // Saved-for-later captures (Inbox). Not accounting data; scoped by owner uid on every call.
+  captures: CaptureRepo;
   groups: GroupStore;
   actions: GroupActions;
   deps: DataDeps;
@@ -117,8 +121,16 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     const repo = createRepo(boot.db, nativeDeps);
     const groups = createGroupStore(boot.db, repo, nativeDeps);
     const actions = createGroupActions({ session: cloudSessionDeps(), call: cloudCall(), authHeaders: cloudAuthHeaders(), repo, groups, now: nativeDeps.now, uuid: nativeDeps.uuid });
-    return { db: boot.db, repo, groups, actions };
+    const captures = createCaptureRepo(boot.db, nativeCaptureFiles, nativeDeps);
+    return { db: boot.db, repo, captures, groups, actions };
   }, [boot]);
+
+  // Capture Inbox housekeeping on every start: lapsed drafts (30 days), then files no row owns. Best effort; a failure
+  // only means the next start tries again, and expired drafts are hidden from the list in the meantime.
+  useEffect(() => {
+    if (!core) return;
+    void core.captures.purgeExpired().then(() => core.captures.purgeOrphans()).catch((e: unknown) => reportDiagnostic('capture_cleanup_failed', e));
+  }, [core]);
 
   // Identity isolation item 10: a push binding a previous account left on this phone (reset or switched, maybe
   // offline at the time) is released once the server answers; retried on each foreground until it goes through.

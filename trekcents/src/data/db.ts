@@ -155,6 +155,30 @@ const MIGRATIONS: readonly string[] = [
   `
   CREATE TABLE profile (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `,
+  // v10 (Capture Inbox, PR 02a): saved-for-later captures. Additive and self-contained: nothing references it, so
+  // rollback = stop reading it. Files live in the app-private capture store, never in SQLite. DISCARDED rows are
+  // deleted at once, so status here is INBOX | REVIEWING | COMMITTED. A replayed share maps to the same active row
+  // through the partial unique index.
+  `
+  CREATE TABLE capture_drafts (
+    capture_id TEXT PRIMARY KEY NOT NULL,
+    schema_version INTEGER NOT NULL,
+    owner_uid TEXT NOT NULL,
+    source TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    image_ref TEXT,
+    byte_size INTEGER NOT NULL DEFAULT 0,
+    suggested_group_id TEXT,
+    candidate_json TEXT,
+    dedupe_key TEXT,
+    committed_expense_id TEXT
+  );
+  CREATE INDEX capture_drafts_owner ON capture_drafts (owner_uid, status, created_at);
+  CREATE UNIQUE INDEX capture_drafts_dedupe ON capture_drafts (owner_uid, dedupe_key)
+    WHERE dedupe_key IS NOT NULL AND status IN ('INBOX', 'REVIEWING');
+  `,
 ];
 
 export const DB_VERSION = MIGRATIONS.length;

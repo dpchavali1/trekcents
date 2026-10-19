@@ -1,5 +1,7 @@
 import { cloudCredentials } from '../../data/cloud';
 import { dismissNotifications } from '../../data/pushNative';
+import { createCaptureRepo } from '../../data/captureDrafts';
+import { nativeCaptureFiles } from '../../data/captureFiles';
 import { nativeReceiptFiles } from '../../data/receiptFiles';
 import { sweepReceiptFiles } from '../../data/receipts';
 import type { SqlDb } from '../../data/sql';
@@ -13,6 +15,8 @@ export const nativeSwitchDeps = (db: SqlDb, now: () => number): SwitchDeps => ({
   credentials: cloudCredentials(),
   async cleanup() {
     await sweepReceiptFiles(db, nativeReceiptFiles, now(), 0); // the rows are gone, so no photo is still being added
+    // Saved-for-later captures belong to the account that saved them: their rows went with the wipe, so every image is an orphan now.
+    await createCaptureRepo(db, nativeCaptureFiles, { now, uuid: () => '' }).purgeOrphans(0).catch(() => undefined);
     await clearAllItems().catch(() => undefined);
     await clearShareState(); // a pending shared item must not outlive the data it was meant for
     await dismissNotifications().catch(() => undefined); // best effort: tray entries hold no data, only a stale ref

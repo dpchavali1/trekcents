@@ -1,7 +1,7 @@
 import * as Sharing from 'expo-sharing';
 import { router } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, ScrollView, Switch, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, ScrollView, Switch, View } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body, Button, Heading, Notice } from '../../components/ui';
@@ -51,6 +51,8 @@ import { MultiShareList } from './MultiShareList';
 import { compactCardEligible } from '../../share/batchCard';
 import { ShareGroupPicker } from './ShareGroupPicker';
 import { useInboxShare } from './useInboxShare';
+import type { CreateFailure } from '../../data/captureDrafts';
+import { candidateFromDraft, hasDetails, toCaptureCandidate } from '../inbox/draftCandidate';
 
 type SharedInput =
   | { kind: 'text'; candidate: SharedExpenseCandidate; list: SharedExpenseCandidate[] | null }
@@ -59,6 +61,26 @@ type SharedInput =
 
 // The people of an equal split among specific people, or null for "everyone" and for amount/percent/share splits.
 const splitOf = (e: Pick<ExpenseInput, 'splitMode' | 'explicitParticipantIds'>) => (e.splitMode === 'EXPLICIT_EQUAL' ? e.explicitParticipantIds ?? null : null);
+
+// A saved Inbox item being reviewed (PR 02a). The review is the normal one; what differs is the way out: Add records
+// captureId -> expenseId and retires the draft, Cancel leaves it in the Inbox untouched.
+export interface InboxDraftReview {
+  captureId: string;
+  imageUri: string | null;
+  imageMime: 'image/jpeg' | 'image/png';
+  source: Parameters<typeof candidateFromDraft>[0]['source'];
+  candidate: Parameters<typeof candidateFromDraft>[0]['candidate'];
+  onCommitted: (expenseId: string) => Promise<void>;
+  onLeave: () => void;
+}
+
+export const saveFailureCopy = (reason: CreateFailure) =>
+  reason === 'CAP_COUNT' ? tr("Your Inbox is full (100 items). Review or discard some, then try again.")
+    : reason === 'CAP_BYTES' ? tr("Your Inbox is out of space (100 MB). Review or discard some, then try again.")
+      : reason === 'DISK_FULL' ? tr("This phone is out of storage, so the item couldn't be saved. Free some space and try again.")
+        : reason === 'TOO_LARGE' ? tr("This shared item is too large to use.")
+          : reason === 'BAD_FILE' ? tr("That file isn't a JPEG or PNG image.")
+            : tr("Couldn't save this for later. Nothing was lost; try again.");
 
 const failureCopy = (failure: ShareFailure) =>
   failure === 'NONE' ? tr("No shared item was found.")
@@ -121,7 +143,7 @@ export function ShareImportScreen() {
   );
 }
 
-function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, onFinished }: { payloads: Sharing.SharePayload[]; initialGroupId: string | null; groupUnavailable: boolean; remaining: number; onFinished?: () => Promise<void> }) {
+export function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, onFinished, draft }: { payloads: Sharing.SharePayload[]; initialGroupId: string | null; groupUnavailable: boolean; remaining: number; onFinished?: () => Promise<void>; draft?: InboxDraftReview }) {
   useFeatures();
   const app = useAppData();
   const t = useTheme();
@@ -130,12 +152,22 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, o
   // Navigates only after the import is recorded, so the inbox gate cannot rescan the still-pending envelope
   // and bring the same share back.
   const leaveShare = (go: () => void) => {
+    if (draft) return go(); // an Inbox review never touches the OS share
     clearIncomingShare();
     const done = onFinished?.();
     if (done) void done.then(go, go);
     else go();
   };
-  const [input] = useState<SharedInput>(() => readSharedInput(payloads, app.deps.uuid(), app.deps.now()));
+  const [input] = useState<SharedInput>(() => {
+    if (!draft) return readSharedInput(payloads, app.deps.uuid(), app.deps.now());
+    // Image drafts are read again from the private copy (same OCR as a fresh share); a draft with no image, or whose
+    // file is gone, opens on what was saved, to be completed by hand.
+    if (draft.imageUri) return readSharedInput([{ shareType: 'image', mimeType: draft.imageMime, value: draft.imageUri } as Sharing.SharePayload], draft.captureId, app.deps.now());
+    return { kind: 'text', candidate: candidateFromDraft(draft, app.deps.now()), list: null };
+  });
+  const [saving, setSaving] = useState(false);
+  const [laterProblem, setLaterProblem] = useState<string | null>(null);
+  const [savedLater, setSavedLater] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(initialGroupId);
   const [recentGroupId, setRecentGroupId] = useState<string | null>(null);
   const [step, setStep] = useState<'pick' | 'duplicate' | 'review' | 'quick'>('pick');
@@ -170,7 +202,8 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, o
 
   const candidate = input.kind === 'unsupported' ? null : ocr.candidate ?? input.candidate;
   const sourceKind = candidate?.sourceKind;
-  const list = input.kind === 'unsupported' ? null : ocr.list ?? (input.kind === 'text' ? input.list : null);
+  // One capture is one expense: a draft never fans out into several.
+  const list = input.kind === 'unsupported' || draft ? null : ocr.list ?? (input.kind === 'text' ? input.list : null);
 
   useEffect(() => {
     if (input.kind === 'unsupported') {
@@ -186,7 +219,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, o
 
   // The candidate lapses (spec 25), including after a long time in the background.
   useEffect(() => {
-    if (!candidate) return;
+    if (!candidate || draft) return; // a draft has its own, longer, user-visible retention
     const check = () => {
       if (!isExpired(candidate, app.deps.now())) return false;
       reportShareEvent('share_candidate_expired', { sourceKind: candidate.sourceKind });
@@ -201,7 +234,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, o
       clearTimeout(timer);
       sub.remove();
     };
-  }, [candidate, app.deps, onFinished]);
+  }, [candidate, app.deps, onFinished, draft]);
 
   // Leaving without saving (Cancel, system back, a newer share) must not leave a copy behind.
   useEffect(
@@ -394,6 +427,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, o
   };
 
   const cancelAndGoHome = (event: boolean) => {
+    if (draft) return draft.onLeave();
     if (event) reportShareEvent('share_cancelled', { sourceKind });
     leaveShare(() => router.replace('/'));
   };
@@ -414,6 +448,21 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, o
         <Heading level={2}>{tr("Can't use this shared item")}</Heading>
         <Body muted>{failureCopy(input.failure)}</Body>
         <Button title={tr("Back to your groups")} onPress={() => cancelAndGoHome(false)} />
+      </View>
+    );
+  }
+
+  if (savedLater) {
+    const done = (to: '/' | '/inbox') => {
+      clearIncomingShare();
+      router.replace(to);
+    };
+    return (
+      <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 }} testID="share-saved-later">
+        <Heading level={2}>{tr("Saved for later")}</Heading>
+        <Body muted>{tr("Nothing was added to a group. Open your Inbox whenever you're ready to review it.")}</Body>
+        <Button title={tr("Open Inbox")} onPress={() => done('/inbox')} testID="share-open-inbox" />
+        <Button title={tr("Done")} tone="secondary" onPress={() => done('/')} testID="share-saved-done" />
       </View>
     );
   }
@@ -492,6 +541,12 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, o
 
   const finishSaved = (expense: ExpenseInput) => {
     saved.current = true;
+    if (draft) {
+      // captureId -> expenseId first, then the Inbox state; if the app dies in between, reopening sees the mapping.
+      const go = () => router.replace(effectiveGroupId ? { pathname: '/group/[id]', params: { id: effectiveGroupId } } : '/');
+      void draft.onCommitted(expense.expenseId).then(go, go);
+      return;
+    }
     reportShareEvent('share_added_expense', {
       sourceKind: cand.sourceKind,
       parserVersion: cand.parserVersion,
@@ -514,6 +569,36 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, o
   };
 
   const shell = { flex: 1, backgroundColor: t.bg } as const;
+
+  // Android direct share only (iOS goes through the extension, PR 02b). Never waits for OCR, a group or the network:
+  // whatever has been read so far is stored with the image, and the rest is read again at review.
+  const savedCandidate = toCaptureCandidate(cand, { inferredCurrency: ocr.inferred });
+  const canSaveForLater = Platform.OS === 'android' && !onFinished && !draft && !!app.uid && (input.kind === 'image' || hasDetails(savedCandidate));
+  const saveForLater = async () => {
+    if (!app.uid || saving) return;
+    setSaving(true);
+    setLaterProblem(null);
+    try {
+      const text = input.kind === 'text' ? payloads[0]?.value : undefined;
+      const r = await app.captures.create({
+        ownerUid: app.uid,
+        source: input.kind === 'image' ? 'SHARE_IMAGE' : 'SHARE_TEXT',
+        sourceUri: input.kind === 'image' ? input.uri : undefined,
+        candidate: savedCandidate,
+        suggestedGroupId: selectedGroupId ?? rememberedGroupId ?? undefined,
+        dedupeKey: typeof text === 'string' ? await app.deps.sha256Hex(text) : undefined,
+      });
+      if (!r.ok) setLaterProblem(saveFailureCopy(r.reason));
+      else {
+        app.changed();
+        setSavedLater(true);
+      }
+    } catch {
+      setLaterProblem(saveFailureCopy('ERROR'));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   // Several transactions found in one screenshot or text: pick which to add, then review them one by one.
   if (list) {
@@ -654,6 +739,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, o
       <View style={shell}>
         <EntryCard
           key={effectiveGroupId ?? 'share'}
+          expenseId={draft?.captureId}
           ctx={ctx}
           payers={active}
           expenses={d.expenses}
@@ -825,6 +911,8 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, o
         onPress={() => setStep(duplicate ? 'duplicate' : 'review')}
         testID="share-review"
       />
+      {laterProblem ? <Notice tone="bad">{laterProblem}</Notice> : null}
+      {canSaveForLater ? <Button title={tr("Save for later")} tone="secondary" onPress={saveForLater} busy={saving} testID="share-save-later" /> : null}
       <Button title={tr("Cancel")} tone="quiet" onPress={() => cancelAndGoHome(true)} />
     </ScrollView>
   );

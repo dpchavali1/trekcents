@@ -28,7 +28,7 @@ import { RemoveFromPhone } from './RemoveFromPhone';
 import { WhatsNewCard } from '../app/WhatsNewCard';
 import { CoachHint } from '../app/CoachHint';
 
-type Open = { kind: 'none' } | { kind: 'create' } | { kind: 'join'; text?: string } | { kind: 'options'; card: HomeGroupCard } | { kind: 'remove'; card: HomeGroupCard } | { kind: 'settings' };
+type Open = { kind: 'none' } | { kind: 'create' } | { kind: 'join'; text?: string } | { kind: 'options'; card: HomeGroupCard } | { kind: 'remove'; card: HomeGroupCard } | { kind: 'settings' } | { kind: 'capture' };
 
 export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const app = useAppData();
@@ -42,6 +42,9 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
     ]);
     return [...local, ...account.filter((card) => !local.some((sample) => sample.groupId === card.groupId))];
   }, []);
+  // Items saved for later; shown only when there are some.
+  const inboxCount = useLive(async (a) => (a.uid ? a.captures.count(a.uid) : 0), []);
+  const pending = inboxCount.value ?? 0;
   const [showArchived, setShowArchived] = useState(false);
   useFeatures();
   const [sampleBusy, setSampleBusy] = useState(false);
@@ -79,6 +82,17 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   }
   const offerSample = isEnabled('sampleGroup') && app.cloudConfigured && !all.some((c) => isCloudSample(c.groupId));
 
+  // Scan bill needs a group to add to: the existing scan sheet lives in that group's Add expense.
+  const scanTargets = list.filter((c) => !c.revoked && c.role !== 'viewer' && !isSample(c.groupId));
+  const scanIn = (groupId: string) => {
+    close();
+    router.push({ pathname: '/group/[id]', params: { id: groupId, scan: '1' } });
+  };
+  const openInbox = () => {
+    close();
+    router.push('/inbox');
+  };
+
   const openGroup = (groupId: string) => {
     close();
     router.push({ pathname: '/group/[id]', params: { id: groupId } });
@@ -109,6 +123,11 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         </View>
 
         <WhatsNewCard />
+
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          <Button title={tr("Capture")} icon="plus" onPress={() => setOpen({ kind: 'capture' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="capture" />
+          {pending > 0 ? <Button title={tr("Inbox ({0})", [pending])} tone="secondary" onPress={openInbox} style={{ flexGrow: 1, flexBasis: 140 }} testID="home-inbox" /> : null}
+        </View>
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           <Button title={tr("New group")} icon="plus" size="sm" onPress={() => setOpen({ kind: 'create' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="new-group" />
@@ -193,6 +212,23 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
       <RemoveFromPhone group={open.kind === 'remove' ? open.card : null} onRemoved={close} onCancel={close} />
 
       {open.kind === 'settings' ? <SettingsSheet onClose={close} /> : null}
+
+      {open.kind === 'capture' ? (
+        <Sheet visible title={tr("Capture")} onClose={close} testID="capture-menu">
+          <Body muted>{tr("Nothing is added to a group until you review it and tap Add expense.")}</Body>
+          {scanTargets.length === 0 ? (
+            <Notice tone="info">{tr("Create or join a group first, then you can scan a bill into it.")}</Notice>
+          ) : scanTargets.length === 1 ? (
+            <Button title={tr("Scan bill")} onPress={() => scanIn(scanTargets[0].groupId)} testID="capture-scan" />
+          ) : (
+            <>
+              <Body>{tr("Scan a bill into which group?")}</Body>
+              {scanTargets.map((c) => <Button key={c.groupId} title={c.name} tone="secondary" onPress={() => scanIn(c.groupId)} testID={`capture-scan-${c.groupId}`} />)}
+            </>
+          )}
+          <Button title={tr("Review Inbox")} tone="secondary" onPress={openInbox} testID="capture-inbox" />
+        </Sheet>
+      ) : null}
     </View>
   );
 }
