@@ -411,6 +411,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
 
         {dashboard ? (
           <Dashboard
+            groupName={g.name}
             model={buildDashboard(dashboard.summary, detail.participants, g.accountingStartDate, new Map(d.categoryContext.categories.map((c) => [c.categoryId, c.label])), d.expenses.filter((v) => !v.deleted).map((v) => v.expense))}
             currencyCode={g.groupCurrencyCode}
             today={today}

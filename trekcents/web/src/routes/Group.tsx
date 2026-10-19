@@ -20,6 +20,7 @@ import { RECEIPT_UPLOADED } from '../receipts/upload';
 import { ExpenseDialog, awaitingMessage, serverMessage } from './ExpenseDialog';
 import { Members } from './Members';
 import { ExportPanel } from './ExportPanel';
+import { tripWrapUpText } from '../../../src/domain/tripWrapUp';
 import { GuestLinkPanel } from './GuestLinkPanel';
 import { ExpenseDetail } from './ExpenseDetail';
 import { PhotoViewer, ReceiptStatus } from '../receipts/ReceiptStatus';
@@ -713,6 +714,15 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
           </>}
           <h3>{t('Biggest expenses')}</h3>
           <ul className="list">{dash.insights.largest.map((e) => <li key={e.expenseId}>{e.label || t('No description')} ({e.date}): {money(e.minor)}</li>)}</ul>
+          <button type="button" className="btn secondary" onClick={() => {
+            const payer = [...dash.people].sort((a, b) => b.totals.paidMinor - a.totals.paidMinor)[0];
+            const text = tripWrapUpText({
+              groupName: snap.group?.name ?? '', totalMinor: dash.totalMinor, peopleCount: dash.peopleCount, insights: dash.insights,
+              topCategory: dash.categories[0] ? { label: dash.categories[0].label, minor: dash.categories[0].minor } : null,
+              topPayer: payer ? { name: payer.name, paidMinor: payer.totals.paidMinor } : null, day: (d) => d, money,
+            }, { heading: t('Trip wrap-up: {0}'), total: t('Total'), perPerson: t('Per person'), days: t('Days'), biggest: t('Biggest expense'), priciestDay: t('Priciest day'), topCategory: t('Top category'), paidMost: t('Paid the most') });
+            void navigator.clipboard.writeText(text).then(() => setNotice(t('Copied'))).catch(() => setNotice(t('Could not copy the reminder.'), true));
+          }}>{t('Copy trip wrap-up')}</button>
         </>}
           </section>
         ) : <div className="card full"><p>{t('Insights appear here once the group has loaded.')}</p></div>}

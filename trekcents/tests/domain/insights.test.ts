@@ -5,7 +5,7 @@ const ex = (description: string, minor: number, expenseDate = '2026-03-01', extr
   ({ expenseId: `e${++n}`, description, expenseDate, convertedGroupAmountMinor: minor, ...extra });
 
 test('nothing to show for an empty group', () => {
-  expect(buildInsights([], 3)).toEqual({ topMerchants: [], largest: [], dayCount: 0, perDayMinor: 0, perPersonMinor: 0 });
+  expect(buildInsights([], 3)).toEqual({ topMerchants: [], largest: [], dayCount: 0, perDayMinor: 0, perPersonMinor: 0, priciestDay: null });
 });
 
 test('places spent at more than once are grouped by merchant name, biggest first', () => {

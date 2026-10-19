@@ -24,6 +24,8 @@ export interface Insights {
   dayCount: number;
   perDayMinor: number;
   perPersonMinor: number;
+  // The calendar day with the most spending (earliest on a tie); null with no expenses.
+  priciestDay: { date: LocalDate; minor: number } | null;
 }
 
 const LIMIT = 5;
@@ -33,10 +35,12 @@ export function buildInsights(expenses: readonly InsightExpense[], activePeople:
   const live = expenses.filter((e) => !e.deletedAt && !isSettlement(e));
   const merchants = new Map<string, MerchantTotal>();
   let total = 0;
+  const days = new Map<LocalDate, number>();
   let first: LocalDate | null = null;
   let last: LocalDate | null = null;
   for (const e of live) {
     total += e.convertedGroupAmountMinor;
+    days.set(e.expenseDate, (days.get(e.expenseDate) ?? 0) + e.convertedGroupAmountMinor);
     if (!first || e.expenseDate < first) first = e.expenseDate;
     if (!last || e.expenseDate > last) last = e.expenseDate;
     const name = e.description?.trim();
@@ -60,5 +64,6 @@ export function buildInsights(expenses: readonly InsightExpense[], activePeople:
     dayCount,
     perDayMinor: dayCount ? Math.round(total / dayCount) : 0,
     perPersonMinor: activePeople > 0 ? Math.round(total / activePeople) : 0,
+    priciestDay: [...days].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([date, minor]) => ({ date, minor }))[0] ?? null,
   };
 }
