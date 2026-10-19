@@ -219,6 +219,7 @@ function HomeView() {
         )}
       </section>
       <div className="account-bar full">
+        {uid && <Link className="link" to="/spending">{t('My spending')}</Link>}
         <Link className="link" to="/account">{t('Account settings')}</Link>
       </div>
     </div>

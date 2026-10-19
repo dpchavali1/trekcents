@@ -3,7 +3,9 @@
 import type { Participant } from '../domain/allocate';
 import type { LocalDate } from '../domain/dates';
 import type { GroupDoc, ParticipantDoc, Role } from '../domain/schema';
+import type { PersonalGroupInput } from '../domain/personalSpending';
 import { summarize, suggestTransfers } from '../domain/settle';
+import { readCategories } from './categoryStore';
 import { readParticipants, type Repo } from './repo';
 import type { DataDeps, SqlDb } from './sql';
 
@@ -181,6 +183,33 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
       }
       // Pinned first, then newest first; revoked groups sink to the bottom.
       return cards.sort((a, b) => Number(a.revoked) - Number(b.revoked) || Number(b.pinned) - Number(a.pinned) || b.addedAt - a.addedAt || a.name.localeCompare(b.name));
+    },
+
+    // Everything the personal spending dashboard needs, for the groups this account is linked to. A custom
+    // category's id is group-specific, so it is replaced by its label to let the same name add up across groups.
+    async personalInputs(uid: string): Promise<PersonalGroupInput[]> {
+      const rows = await db.getAllAsync<{ group_id: string; server_json: string }>(
+        `SELECT m.group_id, g.server_json FROM memberships m JOIN groups g ON g.group_id = m.group_id
+         WHERE m.uid = ? AND m.state = 'ACTIVE'`,
+        [uid],
+      );
+      const inputs: PersonalGroupInput[] = [];
+      for (const r of rows) {
+        const group = JSON.parse(r.server_json) as GroupDoc;
+        const participants = await participantsOf(r.group_id, uid);
+        const custom = new Map((await readCategories(db, uid, r.group_id)).map((c) => [c.categoryId, c.label]));
+        const views = await repo.listExpenses(uid, r.group_id);
+        inputs.push({
+          groupId: r.group_id,
+          name: group.name,
+          currencyCode: group.groupCurrencyCode,
+          accountingStartDate: group.accountingStartDate,
+          myParticipantId: participants.find((p) => p.claimedByUid === uid)?.participantId ?? null,
+          participants,
+          expenses: views.filter((v) => !v.deleted).map((v) => (v.expense.categoryId && custom.has(v.expense.categoryId) ? { ...v.expense, categoryId: custom.get(v.expense.categoryId) } : v.expense)),
+        });
+      }
+      return inputs;
     },
 
     async groupDetail(uid: string, groupId: string): Promise<GroupDetail | null> {

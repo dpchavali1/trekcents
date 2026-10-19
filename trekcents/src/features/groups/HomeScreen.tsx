@@ -24,11 +24,12 @@ import { CreateGroupSheet } from './CreateGroupSheet';
 import { GroupCard } from './GroupCard';
 import { JoinSheet } from './JoinSheet';
 import { SettingsSheet } from '../settings/SettingsSheet';
+import { PersonalSpendingSheet } from '../dashboard/PersonalSpendingSheet';
 import { RemoveFromPhone } from './RemoveFromPhone';
 import { WhatsNewCard } from '../app/WhatsNewCard';
 import { CoachHint } from '../app/CoachHint';
 
-type Open = { kind: 'none' } | { kind: 'create' } | { kind: 'join'; text?: string } | { kind: 'options'; card: HomeGroupCard } | { kind: 'remove'; card: HomeGroupCard } | { kind: 'settings' } | { kind: 'capture' };
+type Open = { kind: 'none' } | { kind: 'create' } | { kind: 'join'; text?: string } | { kind: 'options'; card: HomeGroupCard } | { kind: 'remove'; card: HomeGroupCard } | { kind: 'settings' } | { kind: 'capture' } | { kind: 'spending' };
 
 export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const app = useAppData();
@@ -152,6 +153,10 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           <Button title={tr("Join with code")} tone="secondary" size="sm" onPress={() => setOpen({ kind: 'join' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="join-group" />
         </View>
 
+        {all.some((c) => !c.revoked && !isSample(c.groupId)) ? (
+          <Button title={tr("My spending")} tone="secondary" size="sm" onPress={() => setOpen({ kind: 'spending' })} testID="my-spending" />
+        ) : null}
+
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', paddingTop: space.sm }}>
           <Heading level={2}>{tr("Your groups")}</Heading>
           {list.length ? <Body muted small>{plural(list.length, 'group')}</Body> : null}
@@ -237,6 +242,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
       <RemoveFromPhone group={open.kind === 'remove' ? open.card : null} onRemoved={close} onCancel={close} />
 
       {open.kind === 'settings' ? <SettingsSheet onClose={close} /> : null}
+      {open.kind === 'spending' ? <PersonalSpendingSheet onClose={close} /> : null}
 
       {open.kind === 'capture' ? (
         <Sheet visible title={tr("Capture")} onClose={close} testID="capture-menu">

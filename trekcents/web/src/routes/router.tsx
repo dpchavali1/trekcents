@@ -16,6 +16,7 @@ const Join = named(() => import('./Join'), 'Join');
 const LinkPhone = named(() => import('./LinkPhone'), 'LinkPhone');
 const RecoverPhone = named(() => import('./RecoverPhone'), 'RecoverPhone');
 const SignIn = named(() => import('./SignIn'), 'SignIn');
+const Spending = named(() => import('./Spending'), 'Spending');
 
 const Fallback = () => <p role="status" aria-live="polite">{t('Loading…')}</p>;
 const split = (page: ReactElement) => <Suspense fallback={<Fallback />}>{page}</Suspense>;
@@ -27,6 +28,7 @@ export const routes: RouteObject[] = [
       { path: '/', element: <Home /> },
       { path: '/account', element: split(<Account />) },
       { path: '/groups/:groupId', element: split(<Group />) },
+      { path: '/spending', element: split(<Spending />) },
       { path: '/sign-in', element: split(<SignIn />) },
       { path: '/link', element: split(<LinkPhone />) },
       { path: '/recover', element: split(<RecoverPhone />) },

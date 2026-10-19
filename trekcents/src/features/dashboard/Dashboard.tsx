@@ -220,7 +220,7 @@ function Row({ label, detail, amount }: { label: string; detail: string; amount:
 }
 
 // Text-labelled bars: the value is always written out, not shown by length alone.
-function Bars({ rows, money, empty }: { rows: readonly BarRow[]; money: (m: number) => string; empty: string }) {
+export function Bars({ rows, money, empty }: { rows: readonly BarRow[]; money: (m: number) => string; empty: string }) {
   const t = useTheme();
   if (!rows.length) return <Body muted>{empty}</Body>;
   return (

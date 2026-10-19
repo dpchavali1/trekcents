@@ -348,4 +348,6 @@ Pin and search groups, Pay Me links, guest links and the features below, from th
 
 **Not covered by tests:** the mobile Repeat monthly, Share trip PDF and Share with view-only link buttons, and the web trip PDF / wrap-up buttons (the logic behind them is unit-tested).
 
-**Not built:** scheduled reminders and quiet mode (need server-side sending), a personal spending dashboard, expense discussion comments, group kitty.
+**Personal spending dashboard:** "My spending" shows this account's own share (not group totals) by month, category and group, one block per currency. Pure logic in `src/domain/personalSpending.ts` (tested); mobile `PersonalSpendingSheet` opened from Home, web `/spending` (hydrates every group, so it is slower with many groups). Groups the account isn't linked to, or whose numbers can't be computed, are left out and named. Not covered by tests: the mobile sheet and the web page UI.
+
+**Not built:** scheduled reminders and quiet mode (need server-side sending), expense discussion comments, group kitty.
