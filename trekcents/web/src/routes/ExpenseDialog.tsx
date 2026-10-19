@@ -8,6 +8,7 @@ import { summarizeShares } from '../../../src/features/expenses/shareSplit';
 import { isEnabled } from '../../../src/config/features';
 import { useFeatures } from '../useFeatures';
 import { parseAmountToMinor } from '../../../src/domain/money';
+import { findPossibleDuplicate } from '../../../src/domain/duplicateExpense';
 import { effectiveFrom, isShareMode, type ShareMode } from '../../../src/domain/allocate';
 import { computeDraft, emptyItemDraft, itemizeErrorText, newItemRow, type ItemDraft } from '../../../src/features/expenses/itemizeForm';
 import { formatMoney } from '../../../src/domain/money';
@@ -207,6 +208,8 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDel
   };
 
   // Same photo bytes already on another live expense in this group (this browser's snapshot only).
+  // Same amount, nearly the same day and the same place as a live expense: a warning only.
+  const possibleDup = findPossibleDuplicate({ amountMinor: amount.ok ? amount.value : 0, currencyCode: code, date: form.expenseDate, description: form.description }, snap.expenses as never, expense?.expenseId);
   const dupOf = (sha256: string) => findDuplicateReceipt(sha256, snap.receipts, snap.expenses, expense?.expenseId);
 
   async function pick(file: File | undefined) {
@@ -328,6 +331,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDel
         <Field id={fid('description')} label={t('Description')} required error={errOf('description')}>
           {(a) => <input {...a} maxLength={100} value={form.description} onChange={(e) => patch({ description: e.target.value })} />}
         </Field>
+        {possibleDup && <p role="status" className="notice warn"><span aria-hidden="true">! </span>{t('This looks like “{0}” on {1}, which is already in this group. Save only if it is a different purchase.', [possibleDup.description || t('another expense'), possibleDup.expenseDate])}</p>}
         <div className="amount-row">
           <Field id={fid('amount')} label={t('Amount')} required error={errOf('amount')} hint={form.itemDraft ? t('The amount is the total of the items.') : undefined}>
             {(a) => <input {...a} inputMode="decimal" value={typedAmount} readOnly={!!form.itemDraft} onChange={(e) => patch({ amountText: e.target.value })} />}

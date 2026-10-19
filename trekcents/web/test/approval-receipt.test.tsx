@@ -73,6 +73,20 @@ it('says when the photo is already on another expense, not when it is a differen
   } finally { feed.items.splice(-2, 2); }
 });
 
+it('warns when another expense has the same amount, day and place, and not for an unrelated one', async () => {
+  mockApi('editor', () => ok({ status: 'READY' }));
+  feed.items.push({ seq: 92, entityType: 'expense', doc: { ...exp1, expenseId: 'e4', description: 'Lunch at Cafe', revision: 1 } } as never);
+  try {
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Lunch' }));
+    expect(await screen.findByText(/This looks like “Lunch at Cafe” on 2026-02-01/)).toBeInTheDocument();
+    const description = screen.getByLabelText(/Description/);
+    await userEvent.clear(description);
+    await userEvent.type(description, 'Museum');
+    expect(screen.queryByText(/This looks like/)).toBeNull();
+  } finally { feed.items.pop(); }
+});
+
 // Finding 10: a photo sent with an approval request is kept until the approved expense names it, then uploaded.
 async function sendForApproval() {
   clearLocalReceipts();

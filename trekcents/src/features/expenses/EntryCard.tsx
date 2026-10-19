@@ -20,6 +20,7 @@ import { rememberItems } from './itemMemory';
 import { phoneItemStore } from './itemStore';
 import { useBillTotal } from './useBillTotal';
 import { useDuplicateReceipt } from './useDuplicateReceipt';
+import { useDuplicateExpense } from './useDuplicateExpense';
 import { emptyEntry, fieldsTouchedBy, paidCurrencyOf, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
 import { ExpenseForm, type ExpenseFormHandle } from './ExpenseForm';
 import { SplitSheet } from './SplitSheet';
@@ -94,6 +95,7 @@ export function EntryCard({
   const draft = useRef(expenseId ? { ...newExpenseDraftIds(app.deps), expenseId } : newExpenseDraftIds(app.deps));
   const form = useRef<ExpenseFormHandle>(null);
   const duplicate = useDuplicateReceipt(ctx.groupId, receipt?.sha256);
+  const possibleDuplicate = useDuplicateExpense(ctx.groupId, state, ctx, expenseId);
   const bill = useBillTotal(receipt?.localUri, paidCurrencyOf(state, ctx));
   const scanBill = useBillTotal(scan?.localUri, paidCurrencyOf(state, ctx), true);
   const [clean, setClean] = useState<EntryState>(initial);
@@ -206,6 +208,7 @@ export function EntryCard({
         payers={payers}
         today={today}
         uncertain={uncertain}
+        possibleDuplicate={possibleDuplicate}
         quickPicks={{ visible: picks.visible, moreCount: picks.more.length, onMore: () => setSheet('more') }}
         onChangeCategory={() => setSheet('category')}
         onPickCurrency={() => setSheet('currency')}

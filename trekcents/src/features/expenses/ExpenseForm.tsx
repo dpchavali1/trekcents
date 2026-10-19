@@ -92,10 +92,12 @@ export const ExpenseForm = forwardRef<
     // Recurring template editor: one payer, an equal split, the group currency, no photo; the date is the first one.
     equalOnly?: boolean;
     // Shared-screenshot fields we are unsure of: the note shows only while the field still holds the value we read.
+    // Another expense with the same amount, day and place: a warning only.
+    possibleDuplicate?: { description: string; date: string } | null;
     uncertain?: { amount?: { value: string; hint: string }; description?: { value: string; hint: string } };
     testID?: string;
   }
->(function ExpenseForm({ state, onChange, errors, ctx, payers, today, quickPicks, onChangeCategory, onPickCurrency, onChangeSplit, onSeveralPayers, photo, uncertain, equalOnly = false, testID = 'entry' }, ref) {
+>(function ExpenseForm({ state, onChange, errors, ctx, payers, today, quickPicks, onChangeCategory, onPickCurrency, onChangeSplit, onSeveralPayers, photo, uncertain, possibleDuplicate, equalOnly = false, testID = 'entry' }, ref) {
   const t = useTheme();
   const amountRef = useRef<TextInputInstance>(null);
   const descriptionRef = useRef<TextInputInstance>(null);
@@ -203,6 +205,7 @@ export const ExpenseForm = forwardRef<
         testID={`${testID}-description`}
         maxLength={120}
       />
+      {possibleDuplicate ? <Notice tone="warn">{tr("This looks like “{0}” on {1}, which is already in this group. Save only if it is a different purchase.", [possibleDuplicate.description || tr("another expense"), possibleDuplicate.date])}</Notice> : null}
 
       {quickPicks ? (
         <View style={{ gap: 8 }}>
