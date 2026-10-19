@@ -2,7 +2,7 @@
 // executor so the preview can never describe a different set than the one that is deleted. A test fails if a migration
 // adds a table with a group_id column that is not listed here.
 export const GROUP_TABLES = [
-  'access', 'audit', 'categories', 'category_overrides', 'change_requests', 'changes', 'expenses', 'invites', 'legacy_map',
+  'access', 'audit', 'categories', 'category_overrides', 'change_requests', 'changes', 'expenses', 'guest_links', 'invites', 'legacy_map',
   'operations', 'participants', 'receipts', 'recurring', 'settlement_requests',
 ] as const;
 

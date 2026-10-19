@@ -16,6 +16,7 @@ import { getHistory } from './history';
 import { log } from './log';
 import { addParticipant, createGroup, linkSelf, listMembers, resolveClaim, setClaimApproval, setLink, updateParticipant } from './groups';
 import { joinPage } from './joinPage';
+import { createGuestLink, guestPage, listGuestLinks, revokeGuestLink } from './guestLinks';
 import {
   cancelRequest, claimOwnership, deleteAccount, leaveGroup, listRequests, previewMembership, proposeResolution, requestExpenseChange, requestParticipantChange,
   respondToRequest, revokeAccess, setApprovalRequired, sweepRequests, transferOwnership,
@@ -46,6 +47,7 @@ export const CALLS: Record<string, Handler> = {
   v2PreviewMembership: previewMembership, v2LeaveGroup: leaveGroup, v2DeleteGroup: deleteGroup, v2RemoveMember: revokeAccess, v2ProposeResolution: proposeResolution,
   v2RespondToRequest: respondToRequest, v2CancelRequest: cancelRequest, v2ListRequests: listRequests, v2TransferOwnership: transferOwnership,
   v2ClaimOwnership: claimOwnership, v2SetApprovalRequired: setApprovalRequired, v2RequestExpenseChange: requestExpenseChange, v2RequestParticipantChange: requestParticipantChange, v2DeleteAccount: deleteAccount,
+  v2CreateGuestLink: createGuestLink, v2ListGuestLinks: listGuestLinks, v2RevokeGuestLink: revokeGuestLink,
   v2CreateInvite: createInvite, v2ListInvites: listInvites, v2RevokeInvite: revokeInvite, v2PreviewInvite: previewInvite, v2RedeemInvite: redeemInvite, v2RedeemLegacyCode: redeemLegacyCode,
 };
 
@@ -102,6 +104,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, url: URL
         const { uid } = await resolvePrincipal(env, request, now, viaApi);
         return Response.json({ data: await getChanges(env.DB, uid, feed[1], url.searchParams.get('since'), url.searchParams.get('limit')) });
       }
+      const guestLink = /^\/g\/([^/]{1,64})$/.exec(url.pathname);
+      if (request.method === 'GET' && guestLink) return guestPage(env, guestLink[1], now, request.headers.get('CF-Connecting-IP') ?? 'unknown');
       const joinLink = /^\/join\/([^/]{1,64})$/.exec(url.pathname);
       if (request.method === 'GET' && joinLink) {
         if (url.searchParams.get('web') === '1' && env.ASSETS) return env.ASSETS.fetch(request);

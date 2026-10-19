@@ -311,6 +311,19 @@ export function parseRevokeInvite(v: unknown): RevokeInviteRequest {
   return { groupId: id(r, 'groupId'), inviteId: id(r, 'inviteId') };
 }
 
+// Guest balance links (read-only page for people without the app).
+export const GUEST_LINK_LIMITS = { defaultTtlDays: 30, maxTtlDays: 90, maxActive: 5 } as const;
+
+export function parseCreateGuestLink(v: unknown): { groupId: string; ttlDays: number } {
+  const r = record(v, ['groupId', 'ttlDays']);
+  return { groupId: id(r, 'groupId'), ttlDays: r.ttlDays === undefined ? GUEST_LINK_LIMITS.defaultTtlDays : int(r, 'ttlDays', 1, GUEST_LINK_LIMITS.maxTtlDays) };
+}
+
+export function parseRevokeGuestLink(v: unknown): { groupId: string; linkId: string } {
+  const r = record(v, ['groupId', 'linkId']);
+  return { groupId: id(r, 'groupId'), linkId: id(r, 'linkId') };
+}
+
 // 128-bit token, base64url without padding (22 chars).
 export const INVITE_TOKEN = /^[A-Za-z0-9_-]{22}$/;
 

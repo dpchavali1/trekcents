@@ -25,7 +25,7 @@ ADMIN_ORIGIN = "https://admin.monisplit.com"
 ACCESS_TEAM_DOMAIN = "long-morning-6008.cloudflareaccess.com"
 ACCESS_AUD = "a98d6e9d93ce0b456899dfb4e2fce30cb77a7fffeae84ae6c5852a1813755b3a"
 # Copies of the consumer Worker values (wrangler.toml), display only; the admin console cannot change them.
-FEATURES_ON = "advancedSplits,recurringExpenses,settlementRequests"
+FEATURES_ON = "advancedSplits,recurringExpenses,settlementRequests,guestLinks"
 FEATURES_OFF = ""
 
 [[d1_databases]]
@@ -53,7 +53,7 @@ ENVIRONMENT = "staging"
 ADMIN_ORIGIN = "https://admin.staging.monisplit.com"
 ACCESS_TEAM_DOMAIN = "long-morning-6008.cloudflareaccess.com"
 ACCESS_AUD = "832115d1fdee0d5c04c605932d50f11c4998882ae925f9e3db611db879f71686"
-FEATURES_ON = "advancedSplits,recurringExpenses,settlementRequests"
+FEATURES_ON = "advancedSplits,recurringExpenses,settlementRequests,guestLinks"
 FEATURES_OFF = ""
 
 [[env.staging.d1_databases]]
