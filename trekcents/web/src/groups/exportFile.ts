@@ -1,5 +1,5 @@
 import { BUILT_IN_CATEGORIES } from '../../../src/domain/categories';
-import { exportCsv, exportSummary, type ExportSnapshot } from '../../../src/features/sharing/exportModel';
+import { exportCsv, exportSummary, settlementShareText, type ExportSnapshot } from '../../../src/features/sharing/exportModel';
 import type { GroupSnapshot } from './store';
 
 /** Full export is only offered for a group the change feed has fully loaded (hasMore=false), never a partial one. */
@@ -17,6 +17,7 @@ export function exportSnapshot(groupId: string, s: GroupSnapshot, now: number): 
 
 export const buildCsv = (groupId: string, s: GroupSnapshot, now: number) => exportCsv(exportSnapshot(groupId, s, now));
 export const buildSummary = (groupId: string, s: GroupSnapshot, now: number, labels: Parameters<typeof exportSummary>[1]) => exportSummary(exportSnapshot(groupId, s, now), labels);
+export const buildSettlementText = (groupId: string, s: GroupSnapshot, now: number, labels: Parameters<typeof settlementShareText>[1], link?: string | null) => settlementShareText(exportSnapshot(groupId, s, now), labels, link);
 
 export const csvFileName = (groupName: string, now: number) =>
   `${groupName.replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'group'}-${new Date(now).toISOString().slice(0, 10)}.csv`;
