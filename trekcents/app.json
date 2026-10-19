@@ -65,6 +65,7 @@
       "expo-video",
       "./plugins/withMoniSplitShareExtension",
       "./plugins/withReleaseSigning",
+      "./plugins/withMoniSplitQuickActions",
       "expo-status-bar",
       [
         "expo-splash-screen",

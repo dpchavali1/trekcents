@@ -72,7 +72,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     // launchOptions. expo-linking (Expo Router) records it from the app-delegate call;
     // RCTLinkingManager's getInitialURL reads it from launchOptions. Feed both.
     var launchOptions: [UIApplication.LaunchOptionsKey: Any] = [:]
-    if let url = options.urlContexts.first?.url {
+    if let url = options.shortcutItem.flatMap(Self.quickActionURL) {
+      // Home Screen Quick Action on a cold launch: same path as a monisplit:// launch URL.
+      _ = app.application(UIApplication.shared, open: url, options: [:])
+      launchOptions[.url] = url
+    } else if let url = options.urlContexts.first?.url {
       _ = app.application(UIApplication.shared, open: url, options: [:])
       launchOptions[.url] = url
     } else if let activity = options.userActivities.first(where: { $0.activityType == NSUserActivityTypeBrowsingWeb }) {
@@ -83,6 +87,21 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       ] as [String: Any]
     }
     app.reactNativeFactory?.startReactNative(withModuleName: "main", in: w, launchOptions: launchOptions)
+  }
+
+  // Quick Actions only open a screen (src/share/quickActions.ts); unknown types are ignored.
+  private static let quickActionTypes: Set<String> = ["scan", "paste", "inbox"]
+  private static func quickActionURL(_ item: UIApplicationShortcutItem) -> URL? {
+    quickActionTypes.contains(item.type) ? URL(string: "monisplit://\(item.type)") : nil
+  }
+
+  // Quick Action chosen while the app is already running (or suspended).
+  func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+    guard let app = UIApplication.shared.delegate as? AppDelegate, let url = Self.quickActionURL(shortcutItem) else {
+      completionHandler(false)
+      return
+    }
+    completionHandler(app.application(UIApplication.shared, open: url, options: [:]))
   }
 
   // URLs opened while the app is running come to the scene, not to application(_:open:options:).
