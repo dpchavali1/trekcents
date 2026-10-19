@@ -14,6 +14,9 @@ test.each([
   ['no merchant', () => compactCardEligible({ ...clear, merchant: undefined }, 'INR', true, null)],
   ['unusual kind', () => compactCardEligible({ ...clear, kind: 'TRANSFER' }, 'INR', true, null)],
   ['ambiguous amount', () => compactCardEligible({ ...clear, amountAlternatives: [] as never }, 'INR', true, null)],
+  ['inferred currency', () => compactCardEligible(clear, 'INR', true, null, { currencyInferred: true })],
+  ['alternative amount chosen', () => compactCardEligible(clear, 'INR', true, null, { altChosen: true })],
+  ['group only guessed from last use', () => compactCardEligible(clear, 'INR', true, null, { groupSuggestionPending: true })],
   ['assumed currency', () => compactCardEligible({ ...clear, currencyAssumed: true }, 'INR', true, null)],
 ])('%s falls back to the full form', (_name, run) => {
   expect(run()).toBe(false);

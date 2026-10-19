@@ -11,6 +11,8 @@ import { AppLockGate } from '../../src/security/AppLockGate';
 import type { PendingFile, ShareBridge } from '../../src/data/shareInbox';
 import * as features from '../../src/config/features';
 import { ownerHash } from '../../src/share/ownerBinding';
+import { writeMerchantGroup } from '../../src/share/state';
+import { merchantKey } from '../../src/share/merchants';
 
 jest.mock('expo-sharing', () => ({ useIncomingShare: () => ({ sharedPayloads: [] }), clearSharedPayloads: jest.fn() }));
 jest.mock('expo-file-system', () => {
@@ -266,4 +268,54 @@ test('more than one amount shows tap-to-switch choices', async () => {
   expect(await screen.findByTestId('share-alternatives')).toBeTruthy();
   await fireEvent.press(screen.getAllByText('INR 600')[0]);
   expect((await screen.findAllByText('INR 600')).length).toBe(2); // heading and chip
+});
+
+test('double-tapping Add expense on the one-tap card creates exactly one expense', async () => {
+  mockBridge.mockReturnValue(fakeBridge([file(1, { text: 'INR 3,144.00 charged at ROYAL TEA ONE on 2026-10-11.' })]).bridge);
+  const h = await makeApp();
+  await h.app.groups.setLastPayer('u1', 'g1', 'a');
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  const add = await screen.findByTestId('share-quick-add');
+  await act(async () => { fireEvent.press(add); fireEvent.press(add); });
+  await waitFor(async () => expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(1));
+  await act(async () => undefined);
+  expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(1);
+});
+
+describe('learned merchant -> group suggestion', () => {
+  const setup = async (uses: number) => {
+    mockBridge.mockReturnValue(fakeBridge([file(1, { targetGroupId: undefined, text: 'INR 3,144.00 charged at ROYAL TEA ONE on 2026-10-11.' })]).bridge);
+    const h = await makeApp();
+    await h.app.repo.upsertServerGroup('g2', {
+      schemaVersion: 2, name: 'Flat', groupCurrencyCode: 'INR', currencyExponent: 2, accountingTimeZone: 'Asia/Kolkata',
+      accountingStartDate: '2026-01-01', createdAt: 0, createdByUid: 'u1', revision: 1, updatedAt: 0, updatedByUid: 'u1',
+    });
+    await h.app.groups.upsertMembership('u1', 'g2', 'owner', false);
+    for (let i = 0; i < uses; i++) await writeMerchantGroup('u1', merchantKey('Royal Tea One'), 'g2');
+    return h;
+  };
+
+  test('after 3 confirmed uses the group is preselected with a visible, changeable note', async () => {
+    const h = await setup(3);
+    await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+    expect(await screen.findByTestId('share-merchant-note')).toBeTruthy();
+    expect(await h.app.repo.listExpenses('u1', 'g2')).toHaveLength(0);
+  });
+
+  test('before the threshold nothing is preselected from the merchant', async () => {
+    const h = await setup(2);
+    await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+    await screen.findByText('Flat'); // groups loaded, none chosen for the user
+    expect(screen.getByTestId('share-review').props.accessibilityState.disabled).toBeTruthy();
+    expect(screen.queryByTestId('share-merchant-note')).toBeNull();
+    expect(screen.queryByTestId('share-quick')).toBeNull();
+  });
+
+  test('picking another group overrides the suggestion', async () => {
+    const h = await setup(3);
+    await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+    await screen.findByTestId('share-merchant-note');
+    await fireEvent.press(screen.getByText('Trip'));
+    await waitFor(() => expect(screen.queryByTestId('share-merchant-note')).toBeNull());
+  });
 });

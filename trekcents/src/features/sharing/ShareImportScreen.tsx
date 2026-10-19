@@ -284,6 +284,9 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
   const lastUsedNote = !selectedGroupId && writable.length !== 1 && !rememberedGroupId && lastUsedGroupId && effectiveGroupId === lastUsedGroupId
     ? <Body muted small testID="share-last-used-note">{tr("Preselected: the group you used last. Tap another to change it.")}</Body>
     : null;
+  const merchantNote = rememberedGroupId && !selectedGroupId && writable.length !== 1 && effectiveGroupId === rememberedGroupId
+    ? <Body muted small testID="share-merchant-note">{tr("Preselected: you usually add {0} to this group. Tap another to change it.", [merchantName ?? ''])}</Body>
+    : null;
 
   const selected = useLive(
     async (a) => {
@@ -817,10 +820,13 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
   // One-tap only when everything needed is known and nothing needs a second look.
   const oneTap =
     isEnabled('smartParserV2') &&
-    !!(d && ctx && group && initialPayer && cand.amountText && cand.currencyCode === ctx.currencyCode && cand.currencyCode && cand.merchant && cand.descriptionSuggestion) &&
-    cand.confidence.amount === 'HIGH' &&
-    !cand.currencyAssumed && !ocr.inferred && !cand.rejectedReason && !cand.kind && !cand.isReceipt && !cand.amountAlternatives && !altChoice &&
-    !duplicate && !lastUsedNote && (!attach || (!receiptBusy && !receiptProblem)) && ocr.status !== 'reading';
+    !!(d && ctx && group) &&
+    compactCardEligible(cand, ctx!.currencyCode, !!initialPayer, duplicate ? dupLevel : null, {
+      currencyInferred: !!ocr.inferred,
+      altChosen: !!altChoice,
+      groupSuggestionPending: !!lastUsedNote,
+    }) &&
+    (!attach || (!receiptBusy && !receiptProblem)) && ocr.status !== 'reading';
   // The one-tap card is its own prompt for the next step, so a group tap doesn't skip past it.
   // Kept in a ref so the advance effect always calls the latest closure. This sits after the
   // `expired` early return, so it can't be an effect.
@@ -898,6 +904,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
         />
       ) : null}
       {lastUsedNote}
+      {merchantNote}
 
       {effectiveGroupId && selected.value === undefined && !selected.error ? <ActivityIndicator color={t.accent} accessibilityLabel={tr("Loading")} /> : null}
       {selected.error ? <Notice tone="bad">{tr("Couldn't open that group. Try another.")}</Notice> : null}
