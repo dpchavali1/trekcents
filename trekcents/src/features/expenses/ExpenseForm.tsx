@@ -16,6 +16,7 @@ import type { ParticipantDoc } from '../../domain/schema';
 import type { QuickPick } from '../../domain/quickpicks';
 import { TOUCH, type as fontSize, useTheme } from '../../theme';
 import { formatMoney } from '../../i18n/money';
+import { invertRate } from '../../domain/money';
 import { dateLabel, dayLabel, shiftDate } from '../format';
 import {
   categoryFor,
@@ -173,9 +174,16 @@ export const ExpenseForm = forwardRef<
             value={state.rateText}
             onChangeText={(rateText) => onChange({ rateText })}
             keyboardType="decimal-pad"
-            placeholder="83.2"
             error={err('rate')}
             testID={`${testID}-rate`}
+          />
+          <Chip
+            label={tr("Flip: I know 1 {0} = ? {1}", [ctx.currencyCode, paid])}
+            onPress={() => {
+              const inv = invertRate(state.rateText);
+              if (inv.ok) onChange({ rateText: inv.value });
+            }}
+            testID={`${testID}-rate-flip`}
           />
           <Text style={{ color: t.ink2, fontSize: fontSize.small }} testID={`${testID}-conversion`}>
             {preview ??

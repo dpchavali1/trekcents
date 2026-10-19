@@ -58,6 +58,18 @@ export function parseRate(input: string): Parsed<string> {
   return { ok: true, value: frac ? int + '.' + frac : int };
 }
 
+// The same rate quoted the other way round: "1 USD = 83.2 INR" -> "1 INR = 0.0120192307 USD". Exact BigInt
+// division, rounded HALF_UP at MAX_RATE_DECIMALS. Rejects a result that would round to zero.
+export function invertRate(input: string): Parsed<string> {
+  const r = parseRate(input);
+  if (!r.ok) return r;
+  const [rInt, rFrac = ''] = r.value.split('.');
+  const n = BigInt(rInt + rFrac);
+  const scale = pow10(rFrac.length + MAX_RATE_DECIMALS);
+  const q = (scale * 2n + n) / (n * 2n);
+  return parseRate(`${q / pow10(MAX_RATE_DECIMALS)}.${String(q % pow10(MAX_RATE_DECIMALS)).padStart(MAX_RATE_DECIMALS, '0')}`);
+}
+
 // 1 unit of `from` = `rate` units of `to`. Multiplies exactly, then rounds
 // once, HALF_UP, to the target minor unit (spec 5.1).
 export function convertMinor(

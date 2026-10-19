@@ -162,7 +162,7 @@ test('AT-012: amounts parse in the paid currency (JPY 0 and KWD 3 decimals)', ()
 
 test.each([
   ['', 'Enter the rate: how many INR one unit was worth.'],
-  ['83,2x', 'Type the rate as a number, like 83.2. Your entry is kept.'],
+  ['83,2x', 'Type the rate as a number, like 0.012. Your entry is kept.'],
   ['0', 'The rate must be more than zero.'],
   ['1.12345678901', 'Use at most 10 digits after the point.'],
   ['0.0000000001', 'At this rate the amount is less than the smallest INR unit.'],

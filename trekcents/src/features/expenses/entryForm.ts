@@ -403,7 +403,7 @@ export function entryErrorMessage(e: EntryError, ctx: Pick<EntryContext, 'curren
         case 'EMPTY':
           return tr("Enter the rate: how many {0} one unit was worth.", [ctx.currencyCode]);
         case 'INVALID_FORMAT':
-          return tr("Type the rate as a number, like 83.2. Your entry is kept.");
+          return tr("Type the rate as a number, like 0.012. Your entry is kept.");
         case 'NOT_POSITIVE':
           return tr("The rate must be more than zero.");
         case 'TOO_MANY_DECIMALS':

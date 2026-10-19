@@ -50,6 +50,15 @@ describe('Paid in another currency', () => {
     expect(screen.getByLabelText('Rate: 1 USD = how many INR?')).toHaveDisplayValue('83.2');
   });
 
+  test('Flip turns a rate typed the other way round into the stored direction', async () => {
+    const { user } = await open();
+    await user.press(screen.getByRole('button', { name: 'Paid in another currency ›' }));
+    await user.press(screen.getByRole('button', { name: 'EUR, Euro' }));
+    await user.type(screen.getByLabelText('Rate: 1 EUR = how many INR?'), '0.5');
+    await user.press(screen.getByRole('button', { name: 'Flip: I know 1 INR = ? EUR' }));
+    expect(screen.getByLabelText('Rate: 1 EUR = how many INR?')).toHaveDisplayValue('2');
+  });
+
   test('AT-013 UI: a bad rate is explained inline, the draft is kept and nothing is saved', async () => {
     const { h, user } = await open();
     await user.press(screen.getByRole('button', { name: 'Paid in another currency ›' }));
@@ -60,7 +69,7 @@ describe('Paid in another currency', () => {
     await user.press(screen.getByRole('button', { name: 'A' }));
     await user.press(screen.getByRole('button', { name: 'Add expense' }));
 
-    expect(screen.getByText(/Type the rate as a number, like 83\.2\. Your entry is kept\./)).toBeOnTheScreen();
+    expect(screen.getByText(/Type the rate as a number, like 0\.012\. Your entry is kept\./)).toBeOnTheScreen();
     expect(screen.getByLabelText('Rate: 1 EUR = how many INR?')).toHaveDisplayValue('9O');
     expect(screen.getByLabelText('Amount (EUR)')).toHaveDisplayValue('10');
     expect(await h.app.repo.pendingOperationCount('u1')).toBe(0);

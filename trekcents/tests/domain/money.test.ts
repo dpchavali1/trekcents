@@ -1,4 +1,5 @@
 import {
+  invertRate,
   convertMinor,
   formatMoney,
   minorToDecimalString,
@@ -109,5 +110,25 @@ describe('formatting', () => {
   test('AT-011: unlike currencies are never summed', () => {
     expect(sumMinor([{ minor: 100, currencyCode: 'INR' }, { minor: 50, currencyCode: 'INR' }])).toBe(150);
     expect(() => sumMinor([{ minor: 100, currencyCode: 'INR' }, { minor: 50, currencyCode: 'USD' }])).toThrow();
+  });
+});
+
+describe('invertRate (the rate as the other currency quotes it)', () => {
+  test('83.2 INR per USD becomes about 0.0120192308 USD per INR, so 139 INR is about 1.67 USD', () => {
+    const inv = invertRate('83.2');
+    expect(inv).toEqual({ ok: true, value: '0.0120192308' });
+    expect(convertMinor(13900, 'INR', (inv as { value: string }).value, 'USD')).toEqual({ ok: true, value: 167 });
+  });
+  test('exact inverses stay exact and are canonical', () => {
+    expect(invertRate('0.5')).toEqual({ ok: true, value: '2' });
+    expect(invertRate('4')).toEqual({ ok: true, value: '0.25' });
+  });
+  test('bad input is rejected like a typed rate', () => {
+    expect(invertRate('0').ok).toBe(false);
+    expect(invertRate('abc').ok).toBe(false);
+    expect(invertRate('').ok).toBe(false);
+  });
+  test('an inverse that would round to zero is rejected', () => {
+    expect(invertRate('999999999999').ok).toBe(false);
   });
 });
