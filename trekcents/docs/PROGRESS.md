@@ -331,3 +331,21 @@ Open, in the reviewer's priority order:
 - P2 mobile Home card: make "You get back / You owe" the largest text and Total secondary (`GroupCard.tsx`).
 - P2 admin audit: add an `audit_checkpoint` (purged_through_id, last_purged_hash, ts) written by the retention purge, so a retained chain can be verified back to a known anchor (needs a migration and a purge change).
 - P3 optional sticky balance panel beside Expenses on wide desktop; Cloudflare Vitest package deprecation; jsdom canvas noise in receipt tests; GitHub branch protection on `main`.
+
+## Convenience features (2026-10-19, `dfe59f7`..`d675b48`, pushed)
+
+Pin and search groups, Pay Me links, guest links and the features below, from the "small features" list. Mobile and web unless noted.
+
+- Settlement message: `settlementShareText` (`exportModel.ts`); optional view-only guest link (a fresh 30-day link per share, since a token cannot be shown again). Web copies, mobile shares.
+- Reminder tones (friendly / trip is over / gentle nudge): `reminderMessage(..., tone)`; mobile sheet, web select.
+- Trip wrap-up: `priciestDay` added to `Insights`; `tripWrapUpText` text; trip PDF via `printableHtml` + `tripSummaryDoc`.
+- Duplicate expense assistant: `findPossibleDuplicate` (same amount and currency, within a day, same place or a blank description); warn-only, separate from the duplicate-receipt-photo check.
+- Repeat monthly: `recurringSeedOf` / `seedFromExpense`; starts a month after the expense; hidden for repayments, several payers and unequal splits.
+
+**Before these work on a device**
+- **Trip PDF on mobile needs a new native build.** `expo-print` was added (native module). Older installs lazy-load it, so nothing crashes, but the button does nothing until testers reinstall. Web uses the browser print dialog and needs no build.
+- **`recurringExpenses` is `false` in `src/config/features.ts`**, so Repeat monthly and the whole recurring UI stay hidden until the flag is on for the build (staging builds already turn it on).
+
+**Not covered by tests:** the mobile Repeat monthly, Share trip PDF and Share with view-only link buttons, and the web trip PDF / wrap-up buttons (the logic behind them is unit-tested).
+
+**Not built:** scheduled reminders and quiet mode (need server-side sending), a personal spending dashboard, expense discussion comments, group kitty.
