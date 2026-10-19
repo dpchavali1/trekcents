@@ -20,6 +20,8 @@ public final class MoniSplitShareModule: Module {
 
   private var inbox: URL? { root?.appendingPathComponent("inbox", isDirectory: true) }
   private var snapshotURL: URL? { root?.appendingPathComponent("snapshot.json") }
+  private var bindingURL: URL? { root?.appendingPathComponent("ownerBinding.json") }
+  private static let hashPattern = try! NSRegularExpression(pattern: "^[0-9a-f]{64}$")
 
   private static func isValidId(_ id: String) -> Bool {
     idPattern.firstMatch(in: id, range: NSRange(id.startIndex..., in: id)) != nil
@@ -34,6 +36,25 @@ public final class MoniSplitShareModule: Module {
       try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
       // Atomic write; readable after first unlock so the extension works while the app is not running.
       try Data(json.utf8).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    // Owner binding (PR 02b): `{ uidHash, boundAt }` and nothing else, so the extension can tell whether this phone is
+    // signed in without ever seeing a uid, email or name. boundAt is stamped here (not by JS) from the device clock the
+    // extension also uses. Readable while the device is locked: the extension must be able to stage then.
+    AsyncFunction("writeOwnerBinding") { (uidHash: String) in
+      guard let root = self.root, let url = self.bindingURL else { throw Exception(name: "ShareUnavailable", description: "App Group unavailable") }
+      guard Self.hashPattern.firstMatch(in: uidHash, range: NSRange(uidHash.startIndex..., in: uidHash)) != nil else {
+        throw Exception(name: "ShareBadBinding", description: "Invalid binding")
+      }
+      try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+      let boundAt = Int64(Date().timeIntervalSince1970 * 1000)
+      let data = try JSONSerialization.data(withJSONObject: ["uidHash": uidHash, "boundAt": boundAt], options: [.sortedKeys])
+      try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    // Sign-out: the extension stops staging at once.
+    AsyncFunction("clearOwnerBinding") {
+      if let url = self.bindingURL { try? FileManager.default.removeItem(at: url) }
     }
 
     AsyncFunction("clearSnapshot") {

@@ -3,7 +3,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 // Principal class of the MoniSplit Share Extension (NSExtensionPrincipalClass). It receives exactly
-// one explicitly shared item, shows the minimal group picker, writes a short-lived pending envelope
+// one explicitly shared item, shows Save (with an optional group hint), writes a short-lived pending envelope
 // into the App Group, and completes. It does not open the app, fetch URLs, or link the full app.
 @objc(ShareViewController)
 final class ShareViewController: UIViewController {
@@ -20,26 +20,29 @@ final class ShareViewController: UIViewController {
     case .multiple: return NSLocalizedString("Share one item at a time.", comment: "")
     case .unsafe: return NSLocalizedString("This item can't be used safely.", comment: "")
     case .tooManyPending: return NSLocalizedString("Several items are already waiting. Open MoniSplit to review them first.", comment: "")
-    case .unavailable: return NSLocalizedString("Open MoniSplit once, then try again.", comment: "")
+    case .unavailable, .notBound: return NSLocalizedString("Open MoniSplit once to enable sharing.", comment: "")
+    case .writeFailed: return NSLocalizedString("MoniSplit couldn't save this. Check your free storage and try again.", comment: "")
     default: return NSLocalizedString("MoniSplit can't use this item.", comment: "")
     }
   }
 
   private func load() async {
-    let status = store?.snapshotStatus() ?? .unavailable
+    let bound: Bool
+    if case .valid = store?.bindingStatus() { bound = true } else { bound = false }
+    let status = bound ? (store?.snapshotStatus() ?? .unavailable) : .unavailable
     var content: ShareContent?
     var failure: String?
     do { content = try await readSharedItem() } catch { failure = message(for: error) }
-    present(content: content, error: failure, status: status)
+    present(content: content, error: failure, bound: bound, status: status)
   }
 
-  private func present(content: ShareContent?, error: String?, status: SnapshotStatus) {
+  private func present(content: ShareContent?, error: String?, bound: Bool, status: SnapshotStatus) {
     let root = ShareView(
-      content: content, initialError: error, status: status,
+      content: content, initialError: error, bound: bound, status: status,
       onSave: { [weak self] content, group in
-        guard let self = self, let store = self.store else { return NSLocalizedString("Open MoniSplit once, then try again.", comment: "") }
+        guard let self = self, let store = self.store else { return NSLocalizedString("Open MoniSplit once to enable sharing.", comment: "") }
         do {
-          try store.write(content, groupId: group.groupId)
+          try store.write(content, groupId: group?.groupId)
           DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { self.done() }
           return nil
         } catch { return self.message(for: error) }

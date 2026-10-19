@@ -18,6 +18,8 @@ function fakes(pending: PendingFile[]) {
     listPending: async () => pending,
     copyAttachment: async (i, d) => { copies.push([i, d]); return true; },
     deletePending: async (i) => { deleted.push(i); },
+    writeOwnerBinding: async () => undefined,
+    clearOwnerBinding: async () => undefined,
   };
   const seen = new Set<string>();
   const ledger: ImportLedger = { has: async (i) => seen.has(i), add: async (i) => { seen.add(i); } };
@@ -174,18 +176,18 @@ describe('syncSnapshot', () => {
   const group = { groupId: 'g1', name: 'Trip', currencyCode: 'INR', role: 'owner' as const, revoked: false, archived: false };
   test('publishes writable groups, skips unchanged, republishes on change', async () => {
     const f = fakes([]);
-    const a = await syncSnapshot(f.bridge, { uid: 'u1', groups: [group], now: NOW, last: null });
+    const a = await syncSnapshot(f.bridge, { uidHash: 'h1', groups: [group], now: NOW, last: null });
     expect(f.published).toHaveLength(1);
-    const b = await syncSnapshot(f.bridge, { uid: 'u1', groups: [group], now: NOW + 1000, last: a });
+    const b = await syncSnapshot(f.bridge, { uidHash: 'h1', groups: [group], now: NOW + 1000, last: a });
     expect(f.published).toHaveLength(1);
-    await syncSnapshot(f.bridge, { uid: 'u1', groups: [{ ...group, name: 'Renamed' }], now: NOW + 2000, last: b });
+    await syncSnapshot(f.bridge, { uidHash: 'h1', groups: [{ ...group, name: 'Renamed' }], now: NOW + 2000, last: b });
     expect(f.published).toHaveLength(2);
-    expect(JSON.parse(f.published[1])).toMatchObject({ schemaVersion: 1, uid: 'u1', groups: [{ groupId: 'g1', name: 'Renamed' }] });
+    expect(JSON.parse(f.published[1])).toMatchObject({ schemaVersion: 2, uidHash: 'h1', groups: [{ groupId: 'g1', name: 'Renamed' }] });
   });
   test('clears the snapshot when no writable group remains or the account is gone', async () => {
     const f = fakes([]);
-    expect(await syncSnapshot(f.bridge, { uid: 'u1', groups: [{ ...group, role: 'viewer' }], now: NOW, last: { key: 'x', at: NOW } })).toBeNull();
-    expect(await syncSnapshot(f.bridge, { uid: null, groups: [group], now: NOW, last: null })).toBeNull();
+    expect(await syncSnapshot(f.bridge, { uidHash: 'h1', groups: [{ ...group, role: 'viewer' }], now: NOW, last: { key: 'x', at: NOW } })).toBeNull();
+    expect(await syncSnapshot(f.bridge, { uidHash: null, groups: [group], now: NOW, last: null })).toBeNull();
     expect(f.calls).toEqual(['clearSnapshot', 'clearSnapshot']);
     expect(f.published).toEqual([]);
   });

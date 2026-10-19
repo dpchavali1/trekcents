@@ -11,6 +11,8 @@ interface NativeShare {
   listPending(): Promise<PendingFile[]>;
   copyAttachment(id: string, destFileUri: string): Promise<boolean>;
   deletePending(id: string): Promise<void>;
+  writeOwnerBinding(uidHash: string): Promise<void>;
+  clearOwnerBinding(): Promise<void>;
 }
 
 function load(): NativeShare | null {
@@ -38,6 +40,8 @@ export function getShareBridge(): ShareBridge | null {
           listPending: () => native.listPending(),
           copyAttachment: (id, dest) => native.copyAttachment(id, dest),
           deletePending: (id) => native.deletePending(id),
+          writeOwnerBinding: (h) => native.writeOwnerBinding(h),
+          clearOwnerBinding: () => native.clearOwnerBinding(),
         }
       : null;
   }

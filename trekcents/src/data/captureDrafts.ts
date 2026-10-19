@@ -71,6 +71,9 @@ export interface CreateInput {
   suggestedGroupId?: string;
   // Replay guard for captures with no file (a hash of the shared text). Images use the stored file's digest.
   dedupeKey?: string;
+  // iOS share import: the envelope id, so replaying one envelope can only ever mean one draft (even once the first
+  // has been added or discarded elsewhere in the 30 day window). Absent: a fresh id.
+  captureId?: string;
 }
 
 interface Row {
@@ -133,6 +136,11 @@ export function createCaptureRepo(db: SqlDb, files: CaptureFiles, deps: Pick<Dat
   async function createOne(input: CreateInput): Promise<CreateResult> {
     if (!input.ownerUid || !SOURCES.includes(input.source) || (!input.sourceUri && !input.candidate)) return { ok: false, reason: 'INVALID' };
     const now = deps.now();
+    if (input.captureId) {
+      const same = await db.getFirstAsync<Row>('SELECT * FROM capture_drafts WHERE capture_id = ? AND owner_uid = ?', [input.captureId, input.ownerUid]);
+      const sameDraft = same ? toDraft(same) : null;
+      if (sameDraft) return { ok: true, draft: sameDraft, duplicate: true };
+    }
     if (input.dedupeKey) {
       const dup = await active(input.ownerUid, input.dedupeKey);
       if (dup) return { ok: true, draft: dup, duplicate: true };
@@ -140,7 +148,7 @@ export function createCaptureRepo(db: SqlDb, files: CaptureFiles, deps: Pick<Dat
     const totals = await db.getFirstAsync<{ n: number; bytes: number | null }>(`SELECT COUNT(*) AS n, SUM(byte_size) AS bytes FROM capture_drafts WHERE owner_uid = ? AND ${ACTIVE}`, [input.ownerUid]);
     if ((totals?.n ?? 0) >= CAPTURE_MAX_DRAFTS) return { ok: false, reason: 'CAP_COUNT' };
 
-    const captureId = deps.uuid();
+    const captureId = input.captureId ?? deps.uuid();
     let stored: { ref: string; bytes: number; digest: string } | null = null;
     if (input.sourceUri) {
       try {

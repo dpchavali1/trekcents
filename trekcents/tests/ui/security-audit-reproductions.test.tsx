@@ -48,7 +48,8 @@ test('share extension snapshot is not published (and is cleared) while app lock 
   const published: string[] = [];
   let cleared = 0;
   mockBridge.mockReturnValue({ publishSnapshot: async (j) => { published.push(j); }, clearSnapshot: async () => { cleared += 1; },
-    clearAll: async () => undefined, listPending: async () => [], copyAttachment: async () => false, deletePending: async () => undefined });
+    clearAll: async () => undefined, listPending: async () => [], copyAttachment: async () => false, deletePending: async () => undefined,
+    writeOwnerBinding: async () => undefined, clearOwnerBinding: async () => undefined });
   const h = await makeApp();
   await render(<h.wrapper><AppLockGate><ShareSnapshotSync /></AppLockGate></h.wrapper>);
   await waitFor(() => expect(cleared).toBeGreaterThan(0));

@@ -1,7 +1,8 @@
 // Main-app side of the iOS Share Extension hand-off (spec 15 "Main app import", 16). The native
 // bridge is injected so the whole policy (reject unknown schema, purge expired, wrong account,
 // idempotency by envelope id, delete after claim) is unit-tested without a device.
-import { MAX_PENDING_ENVELOPES, buildSnapshot, envelopeToPayload, parseEnvelope, shouldRepublish, snapshotKey, type PendingShareEnvelope, type ShareGroupSnapshot, type SnapshotSourceGroup } from '../share/envelope';
+import { ENVELOPE_SCHEMA_V1, MAX_PENDING_ENVELOPES, buildSnapshot, envelopeToPayload, parseEnvelope, shouldRepublish, snapshotKey, type PendingShareEnvelope, type ShareGroupSnapshot, type SnapshotSourceGroup } from '../share/envelope';
+import type { CaptureCandidate, CreateInput, CreateResult } from './captureDrafts';
 
 export interface PendingFile { id: string; json: string }
 
@@ -14,6 +15,9 @@ export interface ShareBridge {
   // Copies the envelope's image into `destFileUri` (app cache). False when it is missing.
   copyAttachment(id: string, destFileUri: string): Promise<boolean>;
   deletePending(id: string): Promise<void>;
+  // Owner binding (PR 02b): the app tells the extension which account this phone is signed in as, by hash only.
+  writeOwnerBinding(uidHash: string): Promise<void>;
+  clearOwnerBinding(): Promise<void>;
 }
 
 export interface ImportLedger {
@@ -25,7 +29,11 @@ export type ScanOutcome = { envelopes: PendingShareEnvelope[]; purged: number };
 
 // Safely enumerate, reject, purge. Items that are valid, unexpired, for this account and not
 // already imported remain on disk (oldest first) until the user opens one.
-export async function scanInbox(bridge: ShareBridge, opts: { uid: string | null; now: number; ledger: ImportLedger }): Promise<ScanOutcome> {
+//
+// Ownership: a v2 envelope belongs to `uidHash`; a v2 envelope for anyone else (or while signed out) is left
+// untouched, never returned and never displayed, and its 24h TTL removes it. A legacy v1 envelope (staged before
+// PR 02b, names the raw uid) keeps its old rule: another account's item is deleted.
+export async function scanInbox(bridge: ShareBridge, opts: { uid: string | null; uidHash?: string | null; now: number; ledger: ImportLedger }): Promise<ScanOutcome> {
   let files: PendingFile[];
   try {
     files = await bridge.listPending();
@@ -42,18 +50,105 @@ export async function scanInbox(bridge: ShareBridge, opts: { uid: string | null;
     const check = parseEnvelope(file.json, file.id, opts.now);
     if (!check.ok) {
       await drop(file.id); // unknown schema, tampered, expired or oversized: fail closed
-    } else if (opts.uid === null || check.envelope.uid !== opts.uid) {
-      await drop(check.envelope.candidateId); // another account's item is never revealed
-    } else if (await opts.ledger.has(check.envelope.candidateId)) {
-      await drop(check.envelope.candidateId); // idempotent: this id was already imported
+      continue;
+    }
+    const env = check.envelope;
+    if (env.schemaVersion === ENVELOPE_SCHEMA_V1) {
+      if (opts.uid === null || env.uid !== opts.uid) {
+        await drop(env.candidateId); // another account's item is never revealed
+        continue;
+      }
+    } else if (!opts.uidHash || env.uidHash !== opts.uidHash) {
+      continue; // someone else's (or no one's): leave it for the TTL, never display it
+    }
+    if (await opts.ledger.has(env.candidateId)) {
+      await drop(env.candidateId); // idempotent: this id was already imported
     } else {
-      keep.push(check.envelope);
+      keep.push(env);
     }
   }
   keep.sort((a, b) => a.createdAt - b.createdAt);
   // Anything beyond the cap is dropped rather than queued without bound.
   for (const extra of keep.splice(MAX_PENDING_ENVELOPES)) await drop(extra.candidateId);
   return { envelopes: keep, purged };
+}
+
+export type ImportOutcome =
+  | { status: 'IMPORTED'; captureId: string; duplicate: boolean }
+  // Left on disk to try again (copy failed, Inbox full, disk full, storage error). Nothing was lost yet.
+  | { status: 'RETRY'; reason: 'COPY' | 'CAP_COUNT' | 'CAP_BYTES' | 'DISK_FULL' | 'ERROR' }
+  // Can never become a draft (not an image, empty, too large): the envelope is removed so it isn't retried forever.
+  | { status: 'REJECTED' };
+
+export interface CaptureSink { create(input: CreateInput): Promise<CreateResult> }
+
+// The durable handoff for a v2 envelope. Order is the safety argument:
+//   1 copy + verify the image  2 create the Inbox record (keyed on the envelope id)  3 write the ledger  4 delete the envelope.
+// A crash or failure before step 2 commits leaves the envelope untouched (retryable). A crash after step 2 replays
+// into the same record (captureId = envelope id), so there is never a second draft. The envelope is deleted only
+// after the ledger write succeeded; if the ledger fails the envelope stays and the replay is a no-op duplicate.
+export async function importEnvelopeToInbox(
+  bridge: ShareBridge,
+  envelope: PendingShareEnvelope,
+  opts: {
+    ownerUid: string;
+    ledger: ImportLedger;
+    captures: CaptureSink;
+    cacheFileUri: (id: string) => string;
+    verifyAttachment: (uri: string) => boolean | Promise<boolean>;
+    removeCache: (uri: string) => void | Promise<void>;
+    candidateFor: (envelope: PendingShareEnvelope) => CaptureCandidate | undefined;
+    // Groups this account can still write to; an envelope's group becomes only a *suggestion*.
+    writableGroupIds: readonly string[];
+  },
+): Promise<ImportOutcome> {
+  const id = envelope.candidateId;
+  let cacheUri: string | undefined;
+  try {
+    if (envelope.sourceKind === 'IMAGE') {
+      const dest = opts.cacheFileUri(id);
+      const copied = await bridge.copyAttachment(id, dest).catch(() => false);
+      if (!copied) return { status: 'RETRY', reason: 'COPY' };
+      cacheUri = dest;
+      const ok = await Promise.resolve(opts.verifyAttachment(dest)).catch(() => false);
+      if (!ok) return { status: 'RETRY', reason: 'COPY' };
+    }
+    const target = envelope.targetGroupId;
+    let result: CreateResult;
+    try {
+      result = await opts.captures.create({
+        ownerUid: opts.ownerUid,
+        source: envelope.sourceKind === 'IMAGE' ? 'SHARE_IMAGE' : 'SHARE_TEXT',
+        sourceUri: cacheUri,
+        candidate: opts.candidateFor(envelope),
+        suggestedGroupId: target && opts.writableGroupIds.includes(target) ? target : undefined,
+        captureId: id,
+        dedupeKey: `share:${id}`,
+      });
+    } catch {
+      return { status: 'RETRY', reason: 'ERROR' };
+    }
+    if (!result.ok) {
+      switch (result.reason) {
+        case 'CAP_COUNT': case 'CAP_BYTES': case 'DISK_FULL': case 'ERROR':
+          return { status: 'RETRY', reason: result.reason };
+        default: { // INVALID, BAD_FILE, TOO_LARGE
+          await opts.ledger.add(id).then(() => bridge.deletePending(id)).catch(() => undefined);
+          return { status: 'REJECTED' };
+        }
+      }
+    }
+    // Committed. From here the envelope may only be removed after the ledger holds the id.
+    try {
+      await opts.ledger.add(id);
+      await bridge.deletePending(id);
+    } catch {
+      // Left pending: the next scan replays into the same record (duplicate: true) and finishes the cleanup.
+    }
+    return { status: 'IMPORTED', captureId: result.draft.captureId, duplicate: result.duplicate };
+  } finally {
+    if (cacheUri) await Promise.resolve(opts.removeCache(cacheUri)).catch(() => undefined);
+  }
 }
 
 export interface ClaimedShare {
@@ -114,9 +209,9 @@ export async function claimEnvelope(
 // remains or the account is gone. Returns the new "last published" marker.
 export async function syncSnapshot(
   bridge: ShareBridge,
-  opts: { uid: string | null; groups: readonly SnapshotSourceGroup[]; now: number; last: { key: string; at: number } | null },
+  opts: { uidHash: string | null; groups: readonly SnapshotSourceGroup[]; now: number; last: { key: string; at: number } | null },
 ): Promise<{ key: string; at: number } | null> {
-  const snapshot: ShareGroupSnapshot | null = opts.uid ? buildSnapshot(opts.uid, opts.groups, opts.now) : null;
+  const snapshot: ShareGroupSnapshot | null = opts.uidHash ? buildSnapshot(opts.uidHash, opts.groups, opts.now) : null;
   if (!snapshot) {
     // Also when nothing was published in this run: a snapshot from a previous run may remain.
     await bridge.clearSnapshot().catch(() => undefined);

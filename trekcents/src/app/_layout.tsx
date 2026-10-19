@@ -12,6 +12,7 @@ import { AppLockGate } from '../security/AppLockGate';
 import { AppDataProvider } from '../features/app/AppData';
 import { SignInGate } from '../features/app/SignInGate';
 import { ShareInboxGate } from '../features/sharing/ShareInboxGate';
+import { ShareOwnerBinding } from '../features/sharing/ShareOwnerBinding';
 import { ShareSnapshotSync } from '../features/sharing/ShareSnapshotSync';
 import { BrandMark } from '../components/BrandMark';
 import { GUTTER, ThemeProvider, useTheme } from '../theme';
@@ -58,6 +59,7 @@ export default function RootLayout() {
           <AppLockGate>
             <SignInGate>
               <Navigator />
+              <ShareOwnerBinding />
               <ShareSnapshotSync />
               <ShareInboxGate />
             </SignInGate>

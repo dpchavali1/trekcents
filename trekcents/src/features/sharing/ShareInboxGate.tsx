@@ -1,33 +1,43 @@
-// iOS: on start and on returning to the foreground, look for items the Share Extension staged
-// (spec 15 "Main app import"). One item opens the normal Share Review; several show a banner and
-// are never added silently. Scanning only validates and purges; the item is claimed and shown by
-// the /share screen, and only an explicit Add there saves anything. Does nothing off iOS.
+// iOS: on start and on returning to the foreground, look for items the Share Extension staged.
+//  - v2 envelopes ("Save to MoniSplit") are imported into the Capture Inbox through the durable handoff
+//    (importEnvelopeToInbox). Nothing navigates: a small banner says what happened and links to the Inbox, and Home
+//    shows the Inbox count. Nothing becomes an expense until the person reviews and adds it.
+//  - v1 envelopes already pending from before the Inbox existed stay readable: a banner offers the old one-at-a-time
+//    review at /share. They are not imported, not deleted, and expire on their own 24h TTL.
+// Nothing is scanned or shown while locked, signed out, or off iOS. Does nothing off iOS.
 import { router, usePathname } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getShareBridge } from '../../data/shareBridge';
-import { scanInbox } from '../../data/shareInbox';
+import { importEnvelopeToInbox, scanInbox, type ImportOutcome } from '../../data/shareInbox';
 import { tr } from '../../i18n';
 import { useAppLock } from '../../security/AppLockGate';
+import { ENVELOPE_SCHEMA_V1 } from '../../share/envelope';
 import { importLedger } from '../../share/state';
 import { GUTTER, type as fontSize, useTheme } from '../../theme';
 import { useAppData } from '../app/AppData';
+import { candidateFromEnvelope } from '../inbox/draftCandidate';
+import { importCacheFileUri, removeCacheFile, sweepImportDir, verifyAttachment } from './shareCache';
+import { useOwnerHash } from './useOwnerHash';
+
+type Banner = { kind: 'legacy'; n: number } | { kind: 'saved'; n: number } | { kind: 'full' } | { kind: 'retry' };
 
 export function ShareInboxGate() {
   const app = useAppData();
   const lock = useAppLock();
-  const pathname = usePathname();
   const t = useTheme();
   const top = useSafeAreaInsets().top;
   const bridge = getShareBridge();
-  const [waiting, setWaiting] = useState(0);
+  const hash = useOwnerHash();
+  const [banner, setBanner] = useState<Banner | null>(null);
   const [foreground, setForeground] = useState(0);
+  const running = useRef(false);
   const uid = app.uid;
-  const locked = lock.locked;
   const now = app.deps.now;
-  // Nothing is scanned or shown while locked, signed out, off iOS, or already on the review screen.
-  const active = !!bridge && !!uid && !locked && pathname !== '/share';
+  // Not while /share is reviewing: its claimed envelope is still on disk and would be counted as waiting again.
+  const onShare = usePathname() === '/share';
+  const active = !!bridge && !!uid && !!hash && !lock.locked && !onShare;
 
   useEffect(() => {
     if (!bridge) return;
@@ -36,25 +46,62 @@ export function ShareInboxGate() {
   }, [bridge]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || running.current) return;
+    running.current = true;
     let live = true;
-    void scanInbox(bridge!, { uid: uid!, now: now(), ledger: importLedger }).then(({ envelopes }) => {
+    void (async () => {
+      sweepImportDir();
+      const { envelopes } = await scanInbox(bridge!, { uid: uid!, uidHash: hash, now: now(), ledger: importLedger });
+      const fresh = envelopes.filter((e) => e.schemaVersion !== ENVELOPE_SCHEMA_V1);
+      const legacy = envelopes.length - fresh.length;
+      let saved = 0;
+      let problem: 'full' | 'retry' | null = null;
+      if (fresh.length) {
+        const cards = await app.groups.homeCards(uid!);
+        const writableGroupIds = cards.filter((c) => !c.revoked && c.role !== 'viewer').map((c) => c.groupId);
+        for (const env of fresh) {
+          const r: ImportOutcome = await importEnvelopeToInbox(bridge!, env, {
+            ownerUid: uid!, ledger: importLedger, captures: app.captures, writableGroupIds,
+            cacheFileUri: importCacheFileUri, verifyAttachment, removeCache: removeCacheFile,
+            candidateFor: (e) => candidateFromEnvelope(e, now()),
+          }).catch((): ImportOutcome => ({ status: 'RETRY', reason: 'ERROR' }));
+          if (r.status === 'IMPORTED' && !r.duplicate) saved += 1;
+          if (r.status === 'RETRY') {
+            problem = r.reason === 'CAP_COUNT' || r.reason === 'CAP_BYTES' ? 'full' : 'retry';
+            if (problem === 'full') break; // every later one would hit the same cap
+          }
+        }
+        if (saved > 0) app.changed();
+      }
       if (!live) return;
-      if (envelopes.length === 1) router.push('/share');
-      setWaiting(envelopes.length > 1 ? envelopes.length : 0);
-    });
+      setBanner(legacy > 0 ? { kind: 'legacy', n: legacy } : problem ? { kind: problem } : saved > 0 ? { kind: 'saved', n: saved } : null);
+    })()
+      .catch(() => undefined)
+      .finally(() => { running.current = false; });
     return () => {
       live = false;
     };
-  }, [active, bridge, uid, foreground, now]);
+    // `app` changes with every version; the scan is keyed on what matters (account, lock, foreground).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, bridge, uid, hash, foreground]);
 
-  if (!active || !waiting) return null;
+  if (!active || !banner) return null;
+  const go = () => {
+    const to = banner.kind === 'legacy' ? '/share' : '/inbox';
+    if (banner.kind === 'saved') setBanner(null);
+    router.push(to);
+  };
+  const [title, hint] =
+    banner.kind === 'legacy' ? [tr('{0} shared items waiting', [banner.n]), tr('Tap to review them one at a time.')]
+    : banner.kind === 'saved' ? [tr('{0} shared items saved to your Inbox', [banner.n]), tr('Tap to open your Inbox.')]
+    : banner.kind === 'full' ? [tr('Your Inbox is full'), tr('Review or discard some items so shared ones can be saved.')]
+    : [tr("A shared item couldn't be saved yet"), tr('MoniSplit will try again next time you open it.')];
   return (
     <View accessibilityLiveRegion="polite" testID="share-inbox-banner"
       style={{ position: 'absolute', top: top + 8, left: GUTTER, right: GUTTER, backgroundColor: t.goodBg, borderRadius: 12, padding: 12 }}>
-      <Pressable accessibilityRole="button" onPress={() => router.push('/share')} style={{ minHeight: 44, justifyContent: 'center' }}>
-        <Text style={{ color: t.good, fontSize: fontSize.body, fontWeight: '700' }}>{tr('{0} shared items waiting', [waiting])}</Text>
-        <Text style={{ color: t.good, fontSize: fontSize.body }}>{tr('Tap to review them one at a time.')}</Text>
+      <Pressable accessibilityRole="button" onPress={go} style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Text style={{ color: t.good, fontSize: fontSize.body, fontWeight: '700' }}>{title}</Text>
+        <Text style={{ color: t.good, fontSize: fontSize.body }}>{hint}</Text>
       </Pressable>
     </View>
   );

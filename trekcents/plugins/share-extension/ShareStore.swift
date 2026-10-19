@@ -19,7 +19,23 @@ enum ShareLimits {
   static let snapshotSoftAgeMs: Int64 = 24 * 60 * 60 * 1000
   static let snapshotHardAgeMs: Int64 = 30 * 24 * 60 * 60 * 1000
   static let maxPending = 10                     // MAX_PENDING_ENVELOPES
-  static let schema = 1
+  static let schema = 2                          // ENVELOPE_SCHEMA (v1 named the raw uid; this extension never writes it)
+  static let snapshotSchema = 2                  // SNAPSHOT_SCHEMA
+  // Owner binding (src/share/ownerBinding.ts): the app's proof that someone is signed in on this phone.
+  static let bindingMaxAgeMs: Int64 = 14 * 24 * 60 * 60 * 1000  // BINDING_MAX_AGE_MS
+  static let clockSkewMs: Int64 = 5 * 60 * 1000                  // BINDING_CLOCK_SKEW_MS
+}
+
+// `{ uidHash, boundAt }` written by the app to the App Group. A hash of the account and a per-install salt, never a
+// uid, email or name. Without a fresh one the extension stages nothing.
+struct OwnerBinding: Decodable {
+  let uidHash: String
+  let boundAt: Int64
+}
+
+enum BindingStatus: Equatable {
+  case valid(String)   // the uidHash to stamp on envelopes
+  case unavailable     // missing, unreadable, malformed, from the future, or older than 14 days
 }
 
 struct SnapshotGroup: Decodable, Identifiable, Equatable {
@@ -37,7 +53,7 @@ struct SnapshotGroup: Decodable, Identifiable, Equatable {
 struct GroupSnapshot: Decodable {
   let schemaVersion: Int
   let generatedAt: Int64
-  let uid: String
+  let uidHash: String
   let groups: [SnapshotGroup]
 }
 
@@ -62,13 +78,14 @@ enum ShareContent {
 }
 
 enum ShareError: Error {
-  case unavailable, tooLarge, unsupported, multiple, unsafe, tooManyPending, writeFailed
+  case unavailable, notBound, tooLarge, unsupported, multiple, unsafe, tooManyPending, writeFailed
 }
 
 struct ShareStore {
   let root: URL
   var inbox: URL { root.appendingPathComponent("inbox", isDirectory: true) }
   var snapshotURL: URL { root.appendingPathComponent("snapshot.json") }
+  var bindingURL: URL { root.appendingPathComponent("ownerBinding.json") }
 
   // The App Group id is written into Info.plist by the config plugin (group.<bundle id>).
   init?(bundle: Bundle = .main) {
@@ -79,22 +96,32 @@ struct ShareStore {
 
   static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
-  // Spec 16: never show groups from a missing, unreadable, unknown-schema or too-old snapshot.
+  private static func isHash(_ s: String) -> Bool {
+    s.utf8.count == 64 && s.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102) }
+  }
+
+  // Mirrors bindingState() in src/share/ownerBinding.ts. No binding, no staging: there are no anonymous captures.
+  func bindingStatus(now: Int64 = ShareStore.nowMs()) -> BindingStatus {
+    guard let data = try? Data(contentsOf: bindingURL), data.count <= 1024,
+          let binding = try? JSONDecoder().decode(OwnerBinding.self, from: data),
+          Self.isHash(binding.uidHash) else { return .unavailable }
+    let age = now - binding.boundAt
+    if age < -ShareLimits.clockSkewMs || age > ShareLimits.bindingMaxAgeMs { return .unavailable }
+    return .valid(binding.uidHash)
+  }
+
+  // Spec 16: never show groups from a missing, unreadable, unknown-schema or too-old snapshot, or one that belongs to
+  // another account than the owner binding. With the app lock on the app deletes the snapshot, so this is .unavailable.
   func snapshotStatus(now: Int64 = ShareStore.nowMs()) -> SnapshotStatus {
-    guard let data = try? Data(contentsOf: snapshotURL), data.count <= 512 * 1024,
+    guard case .valid(let owner) = bindingStatus(now: now),
+          let data = try? Data(contentsOf: snapshotURL), data.count <= 512 * 1024,
           let snap = try? JSONDecoder().decode(GroupSnapshot.self, from: data),
-          snap.schemaVersion == ShareLimits.schema, !snap.uid.isEmpty else { return .unavailable }
+          snap.schemaVersion == ShareLimits.snapshotSchema, snap.uidHash == owner else { return .unavailable }
     let age = now - snap.generatedAt
     if age >= ShareLimits.snapshotHardAgeMs || age < -5 * 60 * 1000 { return .unavailable }
     let writable = snap.groups.filter { $0.isWritable }
     if writable.isEmpty { return .unavailable }
     return age >= ShareLimits.snapshotSoftAgeMs ? .stale(writable) : .fresh(writable)
-  }
-
-  private func snapshotUid() -> String? {
-    guard let data = try? Data(contentsOf: snapshotURL),
-          let snap = try? JSONDecoder().decode(GroupSnapshot.self, from: data) else { return nil }
-    return snap.uid
   }
 
   func pendingCount() -> Int {
@@ -105,8 +132,8 @@ struct ShareStore {
   // One item, atomic: the attachment is written first, then the envelope, so a visible envelope is
   // always complete. Files are protected until first unlock and stay inside the App Group.
   @discardableResult
-  func write(_ content: ShareContent, groupId: String, now: Int64 = ShareStore.nowMs()) throws -> String {
-    guard let uid = snapshotUid() else { throw ShareError.unavailable }
+  func write(_ content: ShareContent, groupId: String?, now: Int64 = ShareStore.nowMs()) throws -> String {
+    guard case .valid(let uidHash) = bindingStatus(now: now) else { throw ShareError.notBound }
     guard pendingCount() < ShareLimits.maxPending else { throw ShareError.tooManyPending }
     let fm = FileManager.default
     do {
@@ -116,12 +143,12 @@ struct ShareStore {
       var env: [String: Any] = [
         "schemaVersion": ShareLimits.schema,
         "candidateId": id,
-        "uid": uid,
-        "targetGroupId": groupId,
+        "uidHash": uidHash,
         "sourceKind": content.kind,
         "createdAt": now,
         "expiresAt": now + ShareLimits.ttlMs,
       ]
+      if let groupId = groupId { env["targetGroupId"] = groupId }
       switch content {
       case .text(let t): env["text"] = t
       case .url(let u): env["text"] = u

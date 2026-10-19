@@ -17,7 +17,7 @@ describe('pending envelope validation (spec 15, 34)', () => {
     expect(r.ok && r.envelope.text).toBe(base.text);
   });
   test('unknown schema fails closed', () => {
-    expect(parse({ ...base, schemaVersion: 2 })).toEqual({ ok: false, reason: 'SCHEMA' });
+    expect(parse({ ...base, schemaVersion: 3 })).toEqual({ ok: false, reason: 'SCHEMA' });
     expect(parse({ ...base, schemaVersion: undefined })).toEqual({ ok: false, reason: 'SCHEMA' });
   });
   test('expired envelope is rejected, never silently turned into an expense', () => {
@@ -81,7 +81,7 @@ describe('group snapshot (spec 15, 16)', () => {
   test('lists only writable groups and nothing else about them', () => {
     const s = buildSnapshot('u1', [g({}), g({ groupId: 'v', role: 'viewer' }), g({ groupId: 'r', revoked: true }), g({ groupId: 'a', archived: true }), g({ groupId: 'e', role: 'editor' })], NOW)!;
     expect(s.groups.map((x) => x.groupId)).toEqual(['g', 'e']);
-    expect(Object.keys(s).sort()).toEqual(['generatedAt', 'groups', 'schemaVersion', 'uid']);
+    expect(Object.keys(s).sort()).toEqual(['generatedAt', 'groups', 'schemaVersion', 'uidHash']);
     expect(Object.keys(s.groups[0]).sort()).toEqual(['archived', 'currencyCode', 'groupId', 'name', 'revoked', 'role']);
   });
   test('no snapshot when the account has no writable group or no uid', () => {
@@ -89,7 +89,7 @@ describe('group snapshot (spec 15, 16)', () => {
     expect(buildSnapshot('', [g({})], NOW)).toBeNull();
   });
   test('freshness: fresh, stale, expired, wrong account', () => {
-    const s = { uid: 'u1', generatedAt: NOW };
+    const s = { uidHash: 'u1', generatedAt: NOW };
     expect(snapshotState(s, 'u1', NOW + 1000)).toBe('FRESH');
     expect(snapshotState(s, 'u1', NOW + SNAPSHOT_SOFT_AGE_MS)).toBe('STALE');
     expect(snapshotState(s, 'u1', NOW + SNAPSHOT_HARD_AGE_MS)).toBe('EXPIRED');

@@ -2,45 +2,16 @@
 // Android receiver supplies, so ShareImportScreen validates, parses, reviews and saves it through
 // one path. Android and web never reach the bridge (it is null there).
 import { useEffect, useRef, useState } from 'react';
-import { Directory, File, Paths } from 'expo-file-system';
 import { getShareBridge } from '../../data/shareBridge';
 import { claimEnvelope, scanInbox, type ClaimedShare } from '../../data/shareInbox';
 import { importLedger } from '../../share/state';
 import { useAppData } from '../app/AppData';
+import { removeCacheFile, reviewCacheFileUri as cacheFileUri, reviewDir, sweepDir, verifyAttachment } from './shareCache';
+import { ENVELOPE_SCHEMA_V1 } from '../../share/envelope';
 
 export type InboxShare =
   | { status: 'off' | 'loading' | 'empty' }
   | { status: 'ready'; claimed: ClaimedShare; remaining: number };
-
-const inboxDir = () => new Directory(Paths.cache, 'share-inbox');
-
-// Anything left from a session that was killed mid-review (the claimed envelope was already deleted).
-function sweepCache(): void {
-  try {
-    const dir = inboxDir();
-    if (dir.exists) dir.delete();
-  } catch {
-    // Best effort; the files are app-private cache the OS may purge anyway.
-  }
-}
-
-// A JPEG/PNG header alone is ~8-12 bytes; anything this small is a truncated copy, not a screenshot.
-const MIN_ATTACHMENT_BYTES = 64;
-
-function verifyAttachment(uri: string): boolean {
-  try {
-    const f = new File(uri);
-    return f.exists && f.size >= MIN_ATTACHMENT_BYTES;
-  } catch {
-    return false;
-  }
-}
-
-function cacheFileUri(id: string): string {
-  const dir = inboxDir();
-  if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-  return new File(dir, `${id}.jpg`).uri;
-}
 
 // `enabled` is false while the app lock is up: nothing is claimed or shown until it is unlocked.
 export function useInboxShare(enabled: boolean): InboxShare {
@@ -63,8 +34,10 @@ export function useInboxShare(enabled: boolean): InboxShare {
     started.current = true;
     const uid = app.uid;
     void (async () => {
-      sweepCache();
-      const { envelopes } = await scanInbox(bridge, { uid, now: app.deps.now(), ledger: importLedger });
+      sweepDir(reviewDir()); // anything left from a session that was killed mid-review (the claimed envelope was already deleted)
+      const scanned = await scanInbox(bridge, { uid, now: app.deps.now(), ledger: importLedger });
+      // v2 envelopes go to the Inbox (ShareInboxGate); this screen is the direct review of envelopes staged before PR 02b.
+      const envelopes = scanned.envelopes.filter((e) => e.schemaVersion === ENVELOPE_SCHEMA_V1);
       if (!envelopes.length) {
         if (mounted.current) setState({ status: 'empty' });
         return;
@@ -90,13 +63,7 @@ export function useInboxShare(enabled: boolean): InboxShare {
     () => () => {
       // Leaving the screen by any route ends the review: record the import and drop the envelope.
       void claimedComplete.current?.();
-      if (!claimedUri.current) return;
-      try {
-        const f = new File(claimedUri.current);
-        if (f.exists) f.delete();
-      } catch {
-        // Already gone.
-      }
+      if (claimedUri.current) removeCacheFile(claimedUri.current);
     },
     [],
   );

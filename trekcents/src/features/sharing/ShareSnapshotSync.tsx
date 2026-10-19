@@ -7,18 +7,20 @@ import { getShareBridge } from '../../data/shareBridge';
 import { syncSnapshot } from '../../data/shareInbox';
 import { useAppData } from '../app/AppData';
 import { useAppLock } from '../../security/AppLockGate';
+import { useOwnerHash } from './useOwnerHash';
 
 export function ShareSnapshotSync() {
   const app = useAppData();
   const last = useRef<{ key: string; at: number } | null>(null);
   const lastUid = useRef<string | null>(null);
   const lock = useAppLock();
+  const ownerHash = useOwnerHash();
   // While the lock setting is still loading (`locked` without `enabled`) do nothing either way.
   const lockLoading = lock.locked && !lock.enabled;
 
   useEffect(() => {
     const bridge = getShareBridge();
-    if (!bridge || lockLoading) return;
+    if (!bridge || lockLoading || ownerHash === undefined) return;
     // S10: the extension cannot authenticate, so with app lock on no group names may sit in the App
     // Group. Enabling the lock re-runs this effect and wipes any snapshot published earlier.
     if (lock.enabled) {
@@ -37,7 +39,7 @@ export function ShareSnapshotSync() {
       }
       const groups = a.uid ? await a.groups.shareGroups(a.uid) : [];
       if (!live) return;
-      last.current = await syncSnapshot(bridge, { uid: a.uid, groups, now: a.deps.now(), last: force && last.current ? { ...last.current, at: 0 } : last.current }).catch(() => last.current);
+      last.current = await syncSnapshot(bridge, { uidHash: ownerHash, groups, now: a.deps.now(), last: force && last.current ? { ...last.current, at: 0 } : last.current }).catch(() => last.current);
     };
     void publish(false);
     const sub = AppState.addEventListener('change', (s) => { if (s === 'background') void publish(true); });
@@ -47,7 +49,7 @@ export function ShareSnapshotSync() {
     };
     // `app` changes with every version; the effect is keyed on what actually matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [app.uid, app.version, lock.enabled, lockLoading]);
+  }, [app.uid, app.version, lock.enabled, lockLoading, ownerHash]);
 
   return null;
 }

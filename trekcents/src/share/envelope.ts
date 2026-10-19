@@ -4,9 +4,13 @@
 // Pure and platform-free so it is unit-tested without a device.
 import { MAX_SHARED_TEXT_INPUT } from './sanitize';
 import type { ShareSourceKind } from './parser';
+import { UID_HASH } from './ownerBinding';
 
-export const ENVELOPE_SCHEMA = 1;
-export const SNAPSHOT_SCHEMA = 1;
+// v1 (before PR 02b) names the account by raw `uid` and always reviews directly; v2 names it by `uidHash` and goes to
+// the Inbox. v1 files already pending at upgrade stay readable (legacy direct review); nothing writes v1 any more.
+export const ENVELOPE_SCHEMA_V1 = 1;
+export const ENVELOPE_SCHEMA = 2;
+export const SNAPSHOT_SCHEMA = 2;
 // Spec 12: an App Group envelope never lives longer than 24 hours.
 export const ENVELOPE_MAX_TTL_MS = 24 * 60 * 60 * 1000;
 // A small tolerance so a clock a little ahead of the extension's does not reject a fresh item.
@@ -24,7 +28,8 @@ const GROUP_ID = /^[A-Za-z0-9_-]{1,128}$/;
 export interface PendingShareEnvelope {
   schemaVersion: number;
   candidateId: string; // the idempotency key
-  uid: string; // the account whose snapshot the extension used
+  uid?: string; // v1 only: the account whose snapshot the extension used
+  uidHash?: string; // v2 only: SHA-256(uid + per-install salt) from the owner binding; never a raw uid
   targetGroupId?: string;
   sourceKind: ShareSourceKind;
   // Raw text is parsed by the main app with the same parser as Android; the extension never parses.
@@ -50,10 +55,15 @@ export function parseEnvelope(json: string, fileId: string, now: number): Envelo
     return { ok: false, reason: 'INVALID' };
   }
   if (!isRecord(raw)) return { ok: false, reason: 'INVALID' };
-  if (raw.schemaVersion !== ENVELOPE_SCHEMA) return { ok: false, reason: 'SCHEMA' }; // fail closed
-  const { candidateId, uid, targetGroupId, sourceKind, text, attachmentRelativePath, createdAt, expiresAt } = raw;
+  const version = raw.schemaVersion;
+  if (version !== ENVELOPE_SCHEMA && version !== ENVELOPE_SCHEMA_V1) return { ok: false, reason: 'SCHEMA' }; // fail closed
+  const { candidateId, uid, uidHash, targetGroupId, sourceKind, text, attachmentRelativePath, createdAt, expiresAt } = raw;
   if (typeof candidateId !== 'string' || !ID.test(candidateId) || candidateId !== fileId) return { ok: false, reason: 'INVALID' };
-  if (typeof uid !== 'string' || uid.length === 0 || uid.length > 256) return { ok: false, reason: 'INVALID' };
+  if (version === ENVELOPE_SCHEMA_V1) {
+    if (uidHash !== undefined || typeof uid !== 'string' || uid.length === 0 || uid.length > 256) return { ok: false, reason: 'INVALID' };
+  } else if (uid !== undefined || typeof uidHash !== 'string' || !UID_HASH.test(uidHash)) {
+    return { ok: false, reason: 'INVALID' };
+  }
   if (targetGroupId !== undefined && (typeof targetGroupId !== 'string' || !GROUP_ID.test(targetGroupId))) return { ok: false, reason: 'INVALID' };
   if (sourceKind !== 'TEXT' && sourceKind !== 'URL' && sourceKind !== 'IMAGE') return { ok: false, reason: 'INVALID' };
   if (typeof createdAt !== 'number' || typeof expiresAt !== 'number' || !Number.isFinite(createdAt) || !Number.isFinite(expiresAt)) return { ok: false, reason: 'INVALID' };
@@ -70,9 +80,10 @@ export function parseEnvelope(json: string, fileId: string, now: number): Envelo
   return {
     ok: true,
     envelope: {
-      schemaVersion: ENVELOPE_SCHEMA,
+      schemaVersion: version,
       candidateId,
-      uid,
+      ...(typeof uid === 'string' && { uid }),
+      ...(typeof uidHash === 'string' && { uidHash }),
       ...(targetGroupId !== undefined && { targetGroupId }),
       sourceKind,
       ...(typeof text === 'string' && { text }),
@@ -98,7 +109,7 @@ export function envelopeToPayload(envelope: PendingShareEnvelope, attachmentUri?
 export interface ShareGroupSnapshot {
   schemaVersion: number;
   generatedAt: number;
-  uid: string;
+  uidHash: string; // v2: the owner-binding hash, never a raw uid
   groups: SnapshotSourceGroup[];
 }
 
@@ -113,13 +124,13 @@ export interface SnapshotSourceGroup {
 
 // Only what the picker needs, and only groups this account can write to (spec 15, 16). Nothing
 // about expenses, balances, tokens or secrets is ever copied in here.
-export function buildSnapshot(uid: string, groups: readonly SnapshotSourceGroup[], now: number): ShareGroupSnapshot | null {
+export function buildSnapshot(uidHash: string, groups: readonly SnapshotSourceGroup[], now: number): ShareGroupSnapshot | null {
   const writable = groups.filter((g) => !g.revoked && !g.archived && g.role !== 'viewer');
-  if (!uid || writable.length === 0) return null; // no writable group: nothing to publish, clear instead
+  if (!uidHash || writable.length === 0) return null; // no writable group: nothing to publish, clear instead
   return {
     schemaVersion: SNAPSHOT_SCHEMA,
     generatedAt: now,
-    uid,
+    uidHash,
     groups: writable.map((g) => ({
       groupId: g.groupId,
       name: g.name,
@@ -132,7 +143,7 @@ export function buildSnapshot(uid: string, groups: readonly SnapshotSourceGroup[
 }
 
 // A republish with identical groups is skipped unless the old one is getting stale.
-export const snapshotKey = (s: ShareGroupSnapshot): string => JSON.stringify([s.uid, s.groups]);
+export const snapshotKey = (s: ShareGroupSnapshot): string => JSON.stringify([s.uidHash, s.groups]);
 
 export function shouldRepublish(last: { key: string; at: number } | null, next: ShareGroupSnapshot, now: number): boolean {
   return !last || last.key !== snapshotKey(next) || now - last.at >= SNAPSHOT_SOFT_AGE_MS / 2;
@@ -140,8 +151,8 @@ export function shouldRepublish(last: { key: string; at: number } | null, next: 
 
 // The same freshness rules the Swift extension applies, kept here so they have a tested definition.
 export type SnapshotState = 'FRESH' | 'STALE' | 'EXPIRED' | 'WRONG_ACCOUNT';
-export function snapshotState(snapshot: Pick<ShareGroupSnapshot, 'uid' | 'generatedAt'>, currentUid: string | null, now: number): SnapshotState {
-  if (currentUid !== null && snapshot.uid !== currentUid) return 'WRONG_ACCOUNT';
+export function snapshotState(snapshot: Pick<ShareGroupSnapshot, 'uidHash' | 'generatedAt'>, currentHash: string | null, now: number): SnapshotState {
+  if (currentHash !== null && snapshot.uidHash !== currentHash) return 'WRONG_ACCOUNT';
   const age = now - snapshot.generatedAt;
   if (age >= SNAPSHOT_HARD_AGE_MS || age < -ENVELOPE_CLOCK_SKEW_MS) return 'EXPIRED';
   return age >= SNAPSHOT_SOFT_AGE_MS ? 'STALE' : 'FRESH';

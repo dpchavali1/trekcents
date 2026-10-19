@@ -10,6 +10,7 @@ import { ShareInboxGate } from '../../src/features/sharing/ShareInboxGate';
 import { AppLockGate } from '../../src/security/AppLockGate';
 import type { PendingFile, ShareBridge } from '../../src/data/shareInbox';
 import * as features from '../../src/config/features';
+import { ownerHash } from '../../src/share/ownerBinding';
 
 jest.mock('expo-sharing', () => ({ useIncomingShare: () => ({ sharedPayloads: [] }), clearSharedPayloads: jest.fn() }));
 jest.mock('expo-file-system', () => {
@@ -42,6 +43,7 @@ function fakeBridge(pending: PendingFile[]) {
     listPending: async () => [...live],
     copyAttachment: async () => true,
     deletePending: async (i) => { deleted.push(i); const k = live.findIndex((f) => f.id === i); if (k >= 0) live.splice(k, 1); },
+    writeOwnerBinding: async () => undefined, clearOwnerBinding: async () => undefined,
   };
   return { bridge, deleted, live };
 }
@@ -137,16 +139,69 @@ test('more than one waiting item shows a banner and is never added silently', as
   expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(0);
 });
 
-test('exactly one waiting item opens the review screen; none does nothing', async () => {
+test('a legacy (pre-Inbox) waiting item shows a banner and never forces navigation; none shows nothing', async () => {
   const h = await makeApp();
   mockBridge.mockReturnValue(fakeBridge([file(1)]).bridge);
   await render(<h.wrapper><ShareInboxGate /></h.wrapper>);
-  await waitFor(() => expect(router.push).toHaveBeenCalledWith('/share'));
-  (router.push as jest.Mock).mockClear();
+  expect(await screen.findByText('1 shared items waiting')).toBeTruthy();
+  expect(router.push).not.toHaveBeenCalled();
+  await cleanup();
   mockBridge.mockReturnValue(fakeBridge([]).bridge);
   await render(<h.wrapper><ShareInboxGate /></h.wrapper>);
   await act(async () => undefined);
+  expect(screen.queryByTestId('share-inbox-banner')).toBeNull();
   expect(router.push).not.toHaveBeenCalled();
+});
+
+describe('Save to MoniSplit (v2 envelopes) imports into the Inbox', () => {
+  const hashOf = async (h: Awaited<ReturnType<typeof makeApp>>) =>
+    ownerHash('u1', { sha256Hex: h.app.deps.sha256Hex, random: (n) => new Uint8Array(n).fill(7), store: { get: (k) => AsyncStorage.getItem(k), set: (k, v) => AsyncStorage.setItem(k, v) } });
+  const v2file = (n: number, uidHash: string): PendingFile => ({
+    id: id(n),
+    json: JSON.stringify({ schemaVersion: 2, candidateId: id(n), uidHash, sourceKind: 'TEXT', text: 'INR 1,850.00 spent at UBER using card ending 1234.', createdAt: NOW - 1000, expiresAt: NOW - 1000 + 86_400_000 }),
+  });
+
+  test('imports without navigating, shows a banner linking to the Inbox, and the envelope is gone only after the record exists', async () => {
+    const h = await makeApp();
+    const f = fakeBridge([v2file(1, await hashOf(h))]);
+    mockBridge.mockReturnValue(f.bridge);
+    await render(<h.wrapper><ShareInboxGate /></h.wrapper>);
+    expect(await screen.findByText('1 shared items saved to your Inbox')).toBeTruthy();
+    expect(router.push).not.toHaveBeenCalled();
+    const drafts = await h.app.captures.list('u1');
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]).toMatchObject({ captureId: id(1), status: 'INBOX', source: 'SHARE_TEXT' });
+    expect(f.deleted).toEqual([id(1)]);
+    expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(0); // saving a capture is not saving an expense
+    await act(async () => { fireEvent.press(screen.getByText('1 shared items saved to your Inbox')); });
+    expect(router.push).toHaveBeenCalledWith('/inbox');
+  });
+
+  test('uid mismatch: another account\'s envelope is never imported, shown or deleted', async () => {
+    const h = await makeApp();
+    await hashOf(h);
+    const f = fakeBridge([v2file(1, 'c'.repeat(64))]);
+    mockBridge.mockReturnValue(f.bridge);
+    await render(<h.wrapper><ShareInboxGate /></h.wrapper>);
+    await act(async () => undefined);
+    await act(async () => undefined);
+    expect(screen.queryByTestId('share-inbox-banner')).toBeNull();
+    expect(await h.app.captures.list('u1')).toHaveLength(0);
+    expect(f.deleted).toEqual([]);
+    expect(f.live).toHaveLength(1);
+  });
+
+  test('app lock up: nothing is read or imported until unlock', async () => {
+    const h = await makeApp();
+    const f = fakeBridge([v2file(1, await hashOf(h))]);
+    mockBridge.mockReturnValue(f.bridge);
+    await AsyncStorage.setItem('trekcents.appLock.v1', '1');
+    await render(<h.wrapper><AppLockGate><ShareInboxGate /></AppLockGate></h.wrapper>);
+    await screen.findByTestId('lock-screen');
+    await act(async () => undefined);
+    expect(await h.app.captures.list('u1')).toHaveLength(0);
+    expect(f.deleted).toEqual([]);
+  });
 });
 
 test('off iOS (no bridge) the gate and the hook are inert', async () => {
