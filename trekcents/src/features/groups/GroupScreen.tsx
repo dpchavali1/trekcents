@@ -20,7 +20,7 @@ import type { ExpenseView, RecurringView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
 import { GUTTER, TOUCH, type as fontSize, leading, space, useTheme, weight } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
-import { buildDashboard, reminderMessage } from '../dashboard/dashboardModel';
+import { buildDashboard, reminderMessage, reminderToneLabel, REMINDER_TONES, type ReminderTone } from '../dashboard/dashboardModel';
 import { AllocationFailure } from '../../domain/allocate';
 import { Dashboard } from '../dashboard/Dashboard';
 import { EntryCard } from '../expenses/EntryCard';
@@ -78,6 +78,8 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   const settlementOn = isEnabled('settlementRequests') && !isSample(groupId);
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
+  // The suggested payment a reminder is being written for; the sheet offers a few tones.
+  const [remindFor, setRemindFor] = useState<TransferRow | null>(null);
   const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'recurring' | 'guest-links'>('none');
   // Recurring expenses (roadmap G4): the template being edited (doc null = new) and the occurrence being added.
   const [template, setTemplate] = useState<{ view: RecurringView | null } | null>(null);
@@ -218,13 +220,13 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
 
   // Opens the share sheet with a reminder. When the sender is the one owed and has saved payment handles that fit the
   // group's currency, the message also carries a pay link per method.
-  async function remind(x: TransferRow) {
+  async function remind(x: TransferRow, tone: ReminderTone) {
     const me = detail.participants.find((p) => p.claimedByUid === app.uid)?.participantId;
     const handles = me && x.toId === me ? await readPayHandles() : {};
     const note = g.name;
     const payLines = methodsFor(handles, g.groupCurrencyCode).map((m) =>
       tr("Pay via {0}: {1}", [payMethodLabel(m), payLink(m, handles[m]!, x.amountMinor, g.groupCurrencyCode, note, x.to)]));
-    await Share.share({ message: reminderMessage(x, formatMoney(x.amountMinor, g.groupCurrencyCode), g.name, payLines) }).catch(() => undefined);
+    await Share.share({ message: reminderMessage(x, formatMoney(x.amountMinor, g.groupCurrencyCode), g.name, payLines, tone) }).catch(() => undefined);
   }
 
   // Sends the request through the server; a retry of the same suggestion reuses its operation id, so it is one request.
@@ -415,7 +417,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
             pendingCount={dashboard.pendingCount}
             onMarkPaid={readOnly || sample ? undefined : setRepay}
             onRequest={settlementOn && !readOnly ? sendRequest : undefined}
-            onRemind={sample ? undefined : (x) => void remind(x)}
+            onRemind={sample ? undefined : (x) => setRemindFor(x)}
             myParticipantId={detail.participants.find((p) => p.claimedByUid === app.uid)?.participantId ?? null}
             onShareEarlier={
               readOnly
@@ -490,6 +492,13 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
           onClose={() => setOpenExpense(null)}
         />
       ) : null}
+      <Sheet visible={!!remindFor} title={tr("Send a reminder")} onClose={() => setRemindFor(null)} testID="remind-sheet">
+        {remindFor ? REMINDER_TONES.map((tone) => (
+          <Button key={tone} title={reminderToneLabel(tone)} tone={tone === 'friendly' ? 'primary' : 'secondary'} testID={`remind-${tone}`}
+            onPress={() => { const x = remindFor; setRemindFor(null); void remind(x, tone); }} />
+        )) : null}
+        {remindFor ? <Body muted selectable>{reminderMessage(remindFor, formatMoney(remindFor.amountMinor, g.groupCurrencyCode), g.name)}</Body> : null}
+      </Sheet>
       <Sheet visible={sheet === 'more'} title={g.name} onClose={() => setSheet('none')} testID="group-more-sheet">
         {!readOnly ? (
           <Button title={tr("Add person")} icon="userPlus" tone="secondary" onPress={() => setSheet('add-person')} testID="add-person-open" />

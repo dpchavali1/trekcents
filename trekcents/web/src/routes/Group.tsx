@@ -128,6 +128,8 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const sync = useCallback(() => store.sync(), [store]);
   usePolling(sync, snap.status !== 'REVOKED');
+  // Tone of the settle-up reminder text; Remind buttons below use it.
+  const [remindTone, setRemindTone] = useState<'friendly' | 'tripOver' | 'gentle'>('friendly');
   const [filters, setFilters] = useState<Filters>(() => loadFilters(groupId));
   useEffect(() => saveFilters(groupId, filters), [groupId, filters]);
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -451,6 +453,15 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             <h2>{t('Settle up')}</h2>
             <p className="hint">{t('MoniSplit does not move money. Pay outside the app, then record it here.')}</p>
             {canWrite && dash.transfers.length > 0 && <OfflineReason id="settle-offline" />}
+            {canWrite && dash.transfers.length > 0 && (
+              <label className="field">{t('Reminder tone')}{' '}
+                <select value={remindTone} onChange={(e) => setRemindTone(e.target.value as typeof remindTone)}>
+                  <option value="friendly">{t('Friendly')}</option>
+                  <option value="tripOver">{t('Trip is over')}</option>
+                  <option value="gentle">{t('Gentle nudge')}</option>
+                </select>
+              </label>
+            )}
             {dash.transfers.length === 0 ? <p>{t('Everyone is settled up.')}</p> : (
               <ul className="list settle-list">{[...dash.transfers].sort((a, b) => Number(involvesYou(b)) - Number(involvesYou(a))).map((x) => {
                 const from = names.get(x.fromParticipantId) ?? '', to = names.get(x.toParticipantId) ?? '';
@@ -460,7 +471,11 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 const payLines = x.toParticipantId === dash.you?.participantId
                   ? (() => { const h = readPayHandles(); return methodsFor(h, g.groupCurrencyCode).map((m) => t('Pay via {0}: {1}', [payMethodLabel(m), payLink(m, h[m]!, x.amountMinor, g.groupCurrencyCode, g.name, to)])); })()
                   : [];
-                const message = [t("Hi {0}, MoniSplit shows you owe {1} {2} for “{3}”. Once it's paid, it can be marked as paid in the app.", [from, to, money(x.amountMinor), g.name]), ...payLines].join('\n');
+                const args = [from, to, money(x.amountMinor), g.name];
+                const body = remindTone === 'tripOver' ? t("Hi {0}, “{3}” has wrapped up. Here's what's left to settle: you owe {1} {2}. Whenever you get a chance, thanks!", args)
+                  : remindTone === 'gentle' ? t('Hi {0}, a quick nudge about “{3}”: {2} to {1} is still open. No rush, and thanks!', args)
+                  : t("Hi {0}, MoniSplit shows you owe {1} {2} for “{3}”. Once it's paid, it can be marked as paid in the app.", args);
+                const message = [body, ...payLines].join('\n');
                 const reminder = x.fromParticipantId !== dash.you?.participantId && (
                   <button type="button" className="btn secondary" aria-label={t('Send a reminder to {0}', [from])} onClick={() => void remind(message)}>{t('Remind')}</button>
                 );

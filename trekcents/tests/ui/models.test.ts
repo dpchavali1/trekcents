@@ -153,3 +153,14 @@ test('reminderMessage names the debtor, the creditor, the amount and the group, 
   const row = { fromId: 'b', toId: 'a', from: 'Balu', to: 'Asha', amountMinor: 500 };
   expect(reminderMessage(row, '₹5.00', 'Goa trip')).toBe("Hi Balu, MoniSplit shows you owe Asha ₹5.00 for “Goa trip”. Once it's paid, it can be marked as paid in the app.");
 });
+test('reminderMessage tones all carry the names, amount and group, and the pay lines', () => {
+  const { reminderMessage } = require('../../src/features/dashboard/dashboardModel');
+  const row = { from: 'Balu', to: 'Asha', amountMinor: 500 };
+  for (const tone of ['friendly', 'tripOver', 'gentle']) {
+    const m = reminderMessage(row, '₹5.00', 'Goa trip', ['Pay via UPI: x'], tone);
+    expect(m).toContain('Balu'); expect(m).toContain('Asha'); expect(m).toContain('₹5.00'); expect(m).toContain('Goa trip');
+    expect(m.endsWith('\nPay via UPI: x')).toBe(true);
+  }
+  expect(reminderMessage(row, '₹5.00', 'Goa trip', [], 'tripOver')).not.toEqual(reminderMessage(row, '₹5.00', 'Goa trip'));
+});
+

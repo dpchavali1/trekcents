@@ -45,8 +45,17 @@ export interface Dashboard {
 // Text for a settle-up reminder sent through the share sheet (decision 8).
 // The user picks the app and the person; MoniSplit never sends anything itself.
 // payLines are ready-made "Pay via Venmo: <link>" lines, present only when the sender is the one owed and has saved handles.
-export const reminderMessage = (transfer: TransferRow, amount: string, groupName: string, payLines: readonly string[] = []) =>
-  [tr("Hi {0}, MoniSplit shows you owe {1} {2} for “{3}”. Once it's paid, it can be marked as paid in the app.", [transfer.from, transfer.to, amount, groupName]), ...payLines].join('\n');
+export type ReminderTone = 'friendly' | 'tripOver' | 'gentle';
+export const REMINDER_TONES: readonly ReminderTone[] = ['friendly', 'tripOver', 'gentle'];
+export const reminderToneLabel = (tone: ReminderTone) =>
+  tone === 'tripOver' ? tr("Trip is over") : tone === 'gentle' ? tr("Gentle nudge") : tr("Friendly");
+export const reminderMessage = (transfer: TransferRow, amount: string, groupName: string, payLines: readonly string[] = [], tone: ReminderTone = 'friendly') => {
+  const a = [transfer.from, transfer.to, amount, groupName];
+  const body = tone === 'tripOver' ? tr("Hi {0}, “{3}” has wrapped up. Here's what's left to settle: you owe {1} {2}. Whenever you get a chance, thanks!", a)
+    : tone === 'gentle' ? tr("Hi {0}, a quick nudge about “{3}”: {2} to {1} is still open. No rush, and thanks!", a)
+    : tr("Hi {0}, MoniSplit shows you owe {1} {2} for “{3}”. Once it's paid, it can be marked as paid in the app.", a);
+  return [body, ...payLines].join('\n');
+};
 
 const categoryLabel = (id: string, custom: ReadonlyMap<string, string>) =>
   (BUILT_IN_CATEGORIES.find((c) => c.id === id) ? tr(BUILT_IN_CATEGORIES.find((c) => c.id === id)!.label) : custom.get(id) ?? id);
