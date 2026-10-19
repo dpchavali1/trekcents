@@ -457,3 +457,6 @@ h1:focus { outline: none; }
   .toolbar-btn { flex: 1 1 0; }
   .vlist .vrow { padding: var(--space-md); }
 }
+.group-row-pin { display: flex; align-items: center; gap: 8px; }
+.group-row-pin .group-link { flex: 1; min-width: 0; }
+.pinned-label { color: var(--ink2, var(--ink3)); font-weight: 750; }

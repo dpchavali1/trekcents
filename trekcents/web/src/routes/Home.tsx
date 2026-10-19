@@ -11,21 +11,23 @@ import { roleLabel, t, useLanguage } from '../i18n';
 import { Highlights } from './Highlights';
 import { WhatsNew } from '../components/WhatsNew';
 import { call } from '../auth/api';
+import { pinnedFirst, readPins, setPinned } from '../groups/localPrefs';
 import { Icon } from '../components/Icon';
 import { CaptureHeroDemo } from '../components/CaptureHeroDemo';
 
 const POLL_MS = 30_000;
 const CURRENCIES = [...PINNED_CURRENCIES, ...allCurrencyCodes().filter((c) => !(PINNED_CURRENCIES as readonly string[]).includes(c))];
 
-function GroupRow({ g }: { g: GroupSummary }) {
+function GroupRow({ g, pinned, onPin }: { g: GroupSummary; pinned?: boolean; onPin?: (pin: boolean) => void }) {
   return (
-    <li className="group-row">
+    <li className="group-row group-row-pin">
       <Link className="group-link" to={`/groups/${encodeURIComponent(g.groupId)}`}>
         <span className="group-avatar" aria-hidden="true">{g.group.name.trim().slice(0, 1).toLocaleUpperCase()}</span>
-        <span className="group-row-copy"><strong>{g.group.name}</strong><small>{t('{0} people', [g.members])} · {roleLabel(g.role)} · {g.group.groupCurrencyCode}</small></span>
+        <span className="group-row-copy"><strong>{g.group.name}</strong>{pinned && <small className="pinned-label">{t('Pinned')}</small>}<small>{t('{0} people', [g.members])} · {roleLabel(g.role)} · {g.group.groupCurrencyCode}</small></span>
         {recalledVotes(g.groupId) > 0 && <span className="badge" aria-label={t('{0} waiting for your vote', [recalledVotes(g.groupId)])}>{recalledVotes(g.groupId)}</span>}
         <span className="group-arrow" aria-hidden="true"><Icon name="chevron" /></span>
       </Link>
+      {onPin && <button type="button" className="btn secondary" aria-pressed={!!pinned} aria-label={pinned ? t('Unpin {0}', [g.group.name]) : t('Pin {0}', [g.group.name])} onClick={() => onPin(!pinned)}>{pinned ? t('Unpin from top') : t('Pin to top')}</button>}
     </li>
   );
 }
@@ -96,6 +98,9 @@ function HomeView() {
   const [formOpen, setFormOpen] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
   const signedIn = state.status === 'in';
+  const [query, setQuery] = useState('');
+  // Pins live in this browser, per signed-in account.
+  const [pins, setPins] = useState<ReadonlySet<string>>(() => (state.status === 'in' ? readPins(state.session.uid) : new Set()));
 
   // Only the latest read may update state: a slow earlier read must not overwrite it, or outlive this page.
   const latest = useRef(0);
@@ -156,8 +161,14 @@ function HomeView() {
     );
   }
 
-  const live = (groups ?? []).filter((g) => !g.group.archivedAt);
-  const archived = (groups ?? []).filter((g) => g.group.archivedAt);
+  const uid = state.status === 'in' ? state.session.uid : '';
+  const needle = query.trim().toLowerCase();
+  const matches = (g: GroupSummary) => !needle || g.group.name.toLowerCase().includes(needle);
+  const activeAll = (groups ?? []).filter((g) => !g.group.archivedAt);
+  const searchable = activeAll.length > 4;
+  const live = pinnedFirst(activeAll.filter(matches), pins);
+  const archived = (groups ?? []).filter((g) => g.group.archivedAt && matches(g));
+  const onPin = (g: GroupSummary) => (pin: boolean) => setPins(setPinned(uid, g.groupId, pin));
   const empty = groups?.length === 0;
   // With groups the create form is a disclosure on phones (always shown on wide screens); with none it is open.
   const collapsed = !empty && !formOpen;
@@ -193,7 +204,13 @@ function HomeView() {
         )}
         {groups === null && !failed && <div role="status" aria-label={t('Loading…')} className="skeleton-list"><span className="skeleton row" /><span className="skeleton row" /><span className="skeleton row" /></div>}
         {empty && <div className="empty-state"><span aria-hidden="true"><Icon name="receipt" size={28} /></span><h2>{t('Your first group starts here')}</h2><p>{t('Create a group for a trip, home, or any expense you share.')}</p></div>}
-        {live.length > 0 && <ul className="group-list full">{live.map((g) => <GroupRow key={g.groupId} g={g} />)}</ul>}
+        {searchable && (
+          <label className="field">{t('Search groups')}
+            <input type="search" value={query} placeholder={t('Group name')} autoCapitalize="none" autoCorrect="off" onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        )}
+        {searchable && needle && live.length === 0 && archived.length === 0 && <p role="status">{t('No groups match “{0}”.', [query.trim()])}</p>}
+        {live.length > 0 && <ul className="group-list full">{live.map((g) => <GroupRow key={g.groupId} g={g} pinned={pins.has(g.groupId)} onPin={uid ? onPin(g) : undefined} />)}</ul>}
         {archived.length > 0 && (
           <details className="full">
             <summary>{t('Archived groups ({0})', [archived.length])}</summary>

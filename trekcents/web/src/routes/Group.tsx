@@ -37,6 +37,8 @@ import { sendSettlementRequest } from '../groups/settlementRequests';
 import { useDocumentTitle } from '../components/useDocumentTitle';
 import { OfflineReason, offlineProps } from '../components/OfflineHint';
 import { HelpLink } from '../components/HelpLink';
+import { methodsFor, payLink, payMethodLabel } from '../../../src/domain/payLinks';
+import { readPayHandles } from '../groups/localPrefs';
 import { Icon } from '../components/Icon';
 import { useShortcuts } from '../components/useShortcuts';
 
@@ -454,8 +456,13 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 const from = names.get(x.fromParticipantId) ?? '', to = names.get(x.toParticipantId) ?? '';
                 const label = t('{0} pays {1} {2}', [from, to, money(x.amountMinor)]);
                 const mine = involvesYou(x);
+                // When you are the one owed, the reminder also carries a pay link per saved handle that fits the group's currency (handles stay in this browser).
+                const payLines = x.toParticipantId === dash.you?.participantId
+                  ? (() => { const h = readPayHandles(); return methodsFor(h, g.groupCurrencyCode).map((m) => t('Pay via {0}: {1}', [payMethodLabel(m), payLink(m, h[m]!, x.amountMinor, g.groupCurrencyCode, g.name, to)])); })()
+                  : [];
+                const message = [t("Hi {0}, MoniSplit shows you owe {1} {2} for “{3}”. Once it's paid, it can be marked as paid in the app.", [from, to, money(x.amountMinor), g.name]), ...payLines].join('\n');
                 const reminder = x.fromParticipantId !== dash.you?.participantId && (
-                  <button type="button" className="btn secondary" aria-label={t('Send a reminder to {0}', [from])} onClick={() => void remind(t("Hi {0}, MoniSplit shows you owe {1} {2} for “{3}”. Once it's paid, it can be marked as paid in the app.", [from, to, money(x.amountMinor), g.name]))}>{t('Remind')}</button>
+                  <button type="button" className="btn secondary" aria-label={t('Send a reminder to {0}', [from])} onClick={() => void remind(message)}>{t('Remind')}</button>
                 );
                 const request = settlementOn && canWrite && x.toParticipantId === dash.you?.participantId && (
                   <button type="button" className="btn secondary" aria-label={t('Request payment from {0}', [from])} onClick={() => void askForPayment(x, g.groupCurrencyCode, from)}>{t('Request payment')}</button>

@@ -7,6 +7,7 @@ import { signedInAs } from '../auth/signedInAs';
 import { t, useLanguage } from '../i18n';
 import { DeleteAccount } from './DeleteAccount';
 import { EmailSignIn } from './EmailSignIn';
+import { PayHandlesForm } from './PayHandlesForm';
 import { HelpLink } from '../components/HelpLink';
 import { Icon } from '../components/Icon';
 
@@ -72,6 +73,10 @@ export function Account() {
       <section className="card stack full" aria-labelledby="acct-profile">
         <h2 id="acct-profile">{t('Profile')}</h2>
         <ProfileName />
+      </section>
+      <section className="card stack full" aria-labelledby="acct-pay">
+        <h2 id="acct-pay">{t('Get paid back')}</h2>
+        <PayHandlesForm />
       </section>
       {session.methods && (
         <section className="card stack full" aria-labelledby="acct-methods">
