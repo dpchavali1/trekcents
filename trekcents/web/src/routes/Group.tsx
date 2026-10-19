@@ -764,7 +764,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         try { split = [...allocate(detail as never, snap.participants as never, g.accountingStartDate)].map(([id, minor]) => ({ id, name: names.get(id) ?? '', minor })).filter((x) => x.minor !== 0); } catch { split = null; }
         return (
           <ExpenseDetail expense={detail} title={title} category={catLabels.get(detail.categoryId ?? 'other') ?? ''} payers={payerIds(detail).map((id) => names.get(id) ?? '')}
-            money={money} split={split} receipts={snap.receipts} canWrite={canWrite} editable={isSupportedShape(detail)} payment={payment}
+            money={money} split={split} receipts={snap.receipts} canWrite={canWrite} editable={isSupportedShape(detail)} payment={payment} addedOn={addedOnIfLate(detail.createdAt, detail.expenseDate, g.accountingStartDate, g.accountingTimeZone)}
             onClose={() => setDetail(null)}
             onViewPhoto={(e) => { setDetail(null); setViewing(e); }}
             onEdit={() => { const d = detail; setDetail(null); setNotice(null); setDeleteFirst(false); setEditing(d); }}

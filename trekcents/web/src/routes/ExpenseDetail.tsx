@@ -9,9 +9,9 @@ import { t } from '../i18n';
  * Read-only detail for one expense, from data already loaded. Writers also get Edit and Delete; viewers can still read everything.
  * Delete for an ordinary expense opens the edit sheet at its "Delete this expense?" step, so there is one delete flow.
  */
-export function ExpenseDetail({ expense, title, category, payers, money, split, receipts, canWrite, editable, payment, onClose, onEdit, onDelete, onViewPhoto }: {
+export function ExpenseDetail({ expense, title, category, payers, money, split, receipts, canWrite, editable, payment, addedOn, onClose, onEdit, onDelete, onViewPhoto }: {
   expense: ExpenseDoc; title: string; category: string; payers: string[]; money: (n: number) => string; split: { id: string; name: string; minor: number }[] | null;
-  receipts: readonly ReceiptDoc[]; canWrite: boolean; editable: boolean; payment: boolean;
+  receipts: readonly ReceiptDoc[]; canWrite: boolean; editable: boolean; payment: boolean; addedOn?: string | null;
   onClose: () => void; onEdit: () => void; onDelete: () => void; onViewPhoto: (e: ExpenseDoc) => void;
 }) {
   const box = useRef<HTMLElement>(null);
@@ -25,6 +25,7 @@ export function ExpenseDetail({ expense, title, category, payers, money, split, 
       <dl className="detail-list full">
         <div><dt>{t('Amount')}</dt><dd>{money(expense.convertedGroupAmountMinor)}{foreign && <small> ({t('Original: {0}', [formatMoney(expense.originalAmountMinor, expense.originalCurrencyCode)])})</small>}</dd></div>
         <div><dt>{t('Date')}</dt><dd>{expense.expenseDate}</dd></div>
+        {addedOn && <div><dt>{t('Added on')}</dt><dd>{addedOn}</dd></div>}
         <div><dt>{t('Paid by')}</dt><dd>{payers.join(', ')}</dd></div>
         <div><dt>{t('Category')}</dt><dd>{category}</dd></div>
         {split && split.length > 0 && (
