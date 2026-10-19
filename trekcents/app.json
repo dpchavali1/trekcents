@@ -74,7 +74,8 @@
           "imageWidth": 220,
           "backgroundColor": "#1330D4"
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "web": {
       "favicon": "./assets/favicon.png"

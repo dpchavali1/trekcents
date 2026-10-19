@@ -3,8 +3,9 @@ import { BillTotalNote } from './BillTotalNote';
 import type { BillCheck } from './useBillTotal';
 // Fields shared by the "Add an expense" card and the edit sheet (spec 2.4).
 // State and validation live in ./entryForm; this only renders them.
-import React, { forwardRef, useImperativeHandle, useRef } from 'react';
-import { AccessibilityInfo, Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native';
+import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { AccessibilityInfo, Platform, Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native';
 import { Icon, type IconName } from '../../components/Icon';
 import { Chip, ChipRow, ErrorText, Field, Notice } from '../../components/ui';
 import { isEnabled } from '../../config/features';
@@ -105,6 +106,11 @@ export const ExpenseForm = forwardRef<
   const dateRef = useRef<HostInstance>(null);
   const splitRef = useRef<HostInstance>(null);
   const rateRef = useRef<TextInputInstance>(null);
+  const [iosPicker, setIosPicker] = useState(false);
+  const openDatePicker = () => {
+    if (Platform.OS !== 'android') return setIosPicker(true);
+    DateTimePickerAndroid.open({ value: toDate(state.expenseDate), mode: 'date', onChange: (e, d) => { if (e.type === 'set' && d) onChange({ expenseDate: fromDate(d) }); } });
+  };
 
   useImperativeHandle(ref, () => ({
     focus(field) {
@@ -266,11 +272,14 @@ export const ExpenseForm = forwardRef<
         <View ref={dateRef} accessible accessibilityLabel={tr("Date, {0}", [dayLabel(state.expenseDate, today)])} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
           <Text style={[label, { flexGrow: 1 }]}>{equalOnly ? tr("First date") : tr("Date")}</Text>
           <StepButton label={tr("Previous day")} icon="chevronLeft" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, -1) })} testID={`${testID}-date-prev`} />
-          <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', minWidth: 96, textAlign: 'center' }} testID={`${testID}-date`}>
-            {dayLabel(state.expenseDate, today)}
-          </Text>
+          <Pressable onPress={openDatePicker} accessibilityRole="button" accessibilityLabel={tr("Pick a date")} hitSlop={8} testID={`${testID}-date-pick`}>
+            <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', minWidth: 96, textAlign: 'center', textDecorationLine: 'underline' }} testID={`${testID}-date`}>
+              {dayLabel(state.expenseDate, today)}
+            </Text>
+          </Pressable>
           <StepButton label={tr("Next day")} icon="chevronRight" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, 1) })} testID={`${testID}-date-next`} />
         </View>
+        {iosPicker ? <DateTimePicker value={toDate(state.expenseDate)} mode="date" display="inline" onChange={(_, d) => { setIosPicker(false); if (d) onChange({ expenseDate: fromDate(d) }); }} /> : null}
         {err('date') ? <ErrorText>{err('date')}</ErrorText> : null}
       </View>
 
@@ -319,6 +328,10 @@ function Row({ label, value, action, onPress, testID }: { label: string; value: 
     </View>
   );
 }
+
+// LocalDate ('YYYY-MM-DD') <-> a Date at local midnight, which is what the native picker works in.
+const toDate = (d: string) => { const [y, m, day] = d.split('-').map(Number); return new Date(y, m - 1, day); };
+const fromDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function StepButton({ label, icon, onPress, testID }: { label: string; icon: IconName; onPress: () => void; testID?: string }) {
   const t = useTheme();
