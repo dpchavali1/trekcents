@@ -35,7 +35,9 @@ export function ShareInboxGate() {
   const running = useRef(false);
   const uid = app.uid;
   const uidNow = useRef(uid); // latest account, readable from the running scan
-  uidNow.current = uid;
+  useEffect(() => {
+    uidNow.current = uid;
+  }, [uid]);
   const now = app.deps.now;
   // Not while /share is reviewing: its claimed envelope is still on disk and would be counted as waiting again.
   const onShare = usePathname() === '/share';

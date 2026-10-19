@@ -202,8 +202,9 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
 
   const candidate = input.kind === 'unsupported' ? null : ocr.candidate ?? input.candidate;
   const sourceKind = candidate?.sourceKind;
-  // One capture is one expense: a draft never fans out into several.
-  const list = input.kind === 'unsupported' || draft ? null : ocr.list ?? (input.kind === 'text' ? input.list : null);
+  // A retained screenshot can hold several transactions; they are reviewed as a batch like a fresh share.
+  const list = input.kind === 'unsupported' ? null : ocr.list ?? (input.kind === 'text' ? input.list : null);
+  const firstAddedId = useRef<string | null>(null);
 
   useEffect(() => {
     if (input.kind === 'unsupported') {
@@ -616,7 +617,13 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
       setQueue(null);
       setQpos(0);
       setSkipPrompt(false);
-      if (nextAdded.size > 0) {
+      if (draft && firstAddedId.current && nextAdded.size === items.length) {
+        // Every transaction is in: now the Inbox item is done. If the app dies before this, the draft stays and
+        // the already-added ones show up as duplicates when it is reopened, so nothing is lost or added twice.
+        saved.current = true;
+        const go = () => router.replace(effectiveGroupId ? { pathname: '/group/[id]', params: { id: effectiveGroupId } } : '/');
+        void draft.onCommitted(firstAddedId.current).then(go, go);
+      } else if (nextAdded.size > 0) {
         leaveShare(() => {
           if (effectiveGroupId) router.replace({ pathname: '/group/[id]', params: { id: effectiveGroupId } });
           else router.replace('/');
@@ -687,6 +694,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
                     .then(() => writeMerchantSplit(app.uid!, key, effectiveGroupId, splitOf(expense)));
                 }
               }
+              firstAddedId.current ??= expense.expenseId;
               const next = new Set(added).add(index);
               setAdded(next);
               setChecked((c) => new Set([...c].filter((x) => x !== index)));
