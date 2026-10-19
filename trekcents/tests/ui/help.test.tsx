@@ -10,7 +10,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 test('Help lists every way to add an expense, in order, for the phone only', () => {
   const adding = helpFor('app').find((g) => g.id === 'adding');
   expect(adding?.entries.map((x) => x.id)).toEqual([
-    'ways', 'add-manual', 'share-text', 'share-image', 'share-review', 'share-duplicates', 'share-limits', 'share-several', 'share-privacy', 'share-tips',
+    'ways', 'add-manual', 'share-text', 'share-image', 'share-review', 'share-duplicates', 'share-limits', 'share-several', 'share-privacy', 'capture-menu', 'paste', 'inbox', 'ios-save', 'one-tap', 'quick-actions', 'share-tips',
   ]);
   expect(helpFor('web').some((g) => g.id === 'adding')).toBe(false);
   for (const x of adding!.entries) for (const l of ['en', 'hi', 'te'] as const) expect(x.a[l].length).toBeGreaterThan(20);
