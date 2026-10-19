@@ -116,15 +116,25 @@ export function ShareImportScreen() {
       initialGroupId={claimed?.initialGroupId ?? null}
       groupUnavailable={claimed?.groupUnavailable ?? false}
       remaining={inbox.status === 'ready' ? inbox.remaining : 0}
+      onFinished={claimed?.complete}
     />
   );
 }
 
-function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }: { payloads: Sharing.SharePayload[]; initialGroupId: string | null; groupUnavailable: boolean; remaining: number }) {
+function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining, onFinished }: { payloads: Sharing.SharePayload[]; initialGroupId: string | null; groupUnavailable: boolean; remaining: number; onFinished?: () => Promise<void> }) {
   useFeatures();
   const app = useAppData();
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  // Every way out of the review ends the claimed inbox item (iOS) as well as the OS payload.
+  // Navigates only after the import is recorded, so the inbox gate cannot rescan the still-pending envelope
+  // and bring the same share back.
+  const leaveShare = (go: () => void) => {
+    clearIncomingShare();
+    const done = onFinished?.();
+    if (done) void done.then(go, go);
+    else go();
+  };
   const [input] = useState<SharedInput>(() => readSharedInput(payloads, app.deps.uuid(), app.deps.now()));
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(initialGroupId);
   const [recentGroupId, setRecentGroupId] = useState<string | null>(null);
@@ -181,6 +191,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
       if (!isExpired(candidate, app.deps.now())) return false;
       reportShareEvent('share_candidate_expired', { sourceKind: candidate.sourceKind });
       clearIncomingShare();
+      void onFinished?.();
       setExpired(true);
       return true;
     };
@@ -190,7 +201,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
       clearTimeout(timer);
       sub.remove();
     };
-  }, [candidate, app.deps]);
+  }, [candidate, app.deps, onFinished]);
 
   // Leaving without saving (Cancel, system back, a newer share) must not leave a copy behind.
   useEffect(
@@ -384,8 +395,7 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
 
   const cancelAndGoHome = (event: boolean) => {
     if (event) reportShareEvent('share_cancelled', { sourceKind });
-    clearIncomingShare();
-    router.replace('/');
+    leaveShare(() => router.replace('/'));
   };
 
   if (expired) {
@@ -497,9 +507,10 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
           .then(() => writeMerchantSplit(app.uid!, key, effectiveGroupId, splitOf(expense)));
       }
     }
-    clearIncomingShare();
-    if (effectiveGroupId) router.replace({ pathname: '/group/[id]', params: { id: effectiveGroupId } });
-    else router.replace('/');
+    leaveShare(() => {
+      if (effectiveGroupId) router.replace({ pathname: '/group/[id]', params: { id: effectiveGroupId } });
+      else router.replace('/');
+    });
   };
 
   const shell = { flex: 1, backgroundColor: t.bg } as const;
@@ -513,9 +524,10 @@ function ShareSession({ payloads, initialGroupId, groupUnavailable, remaining }:
       setQpos(0);
       setSkipPrompt(false);
       if (nextAdded.size > 0) {
-        clearIncomingShare();
-        if (effectiveGroupId) router.replace({ pathname: '/group/[id]', params: { id: effectiveGroupId } });
-        else router.replace('/');
+        leaveShare(() => {
+          if (effectiveGroupId) router.replace({ pathname: '/group/[id]', params: { id: effectiveGroupId } });
+          else router.replace('/');
+        });
       }
     };
     const advance = (nextAdded: ReadonlySet<number>) => {

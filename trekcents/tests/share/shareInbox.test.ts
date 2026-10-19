@@ -74,10 +74,15 @@ describe('claimEnvelope', () => {
   const opts = (f: ReturnType<typeof fakes>, writable = ['g1']) => ({ ledger: f.ledger, cacheFileUri: (i: string) => `file:///cache/share-inbox/${i}.jpg`, writableGroupIds: writable });
   const first = async (f: ReturnType<typeof fakes>) => (await scanInbox(f.bridge, { uid: 'u1', now: NOW, ledger: f.ledger })).envelopes[0];
 
-  test('text: records the id, deletes the App Group envelope and hands back a payload', async () => {
+  const imgFile = () => file(1, { sourceKind: 'IMAGE', text: undefined, attachmentRelativePath: `${id(1)}.jpg` });
+
+  test('text: hands back a payload but leaves the envelope pending until complete()', async () => {
     const f = fakes([file(1)]);
     const c = await claimEnvelope(f.bridge, await first(f), opts(f));
     expect(c).toMatchObject({ candidateId: id(1), initialGroupId: 'g1', groupUnavailable: false, payload: { shareType: 'text', value: 'INR 500 at CAFE' } });
+    expect(f.deleted).toEqual([]);
+    expect(f.seen.has(id(1))).toBe(false);
+    await c!.complete();
     expect(f.deleted).toEqual([id(1)]);
     expect(f.seen.has(id(1))).toBe(true);
   });
@@ -86,26 +91,81 @@ describe('claimEnvelope', () => {
     const c = await claimEnvelope(f.bridge, await first(f), opts(f, ['other']));
     expect(c).toMatchObject({ initialGroupId: null, groupUnavailable: true });
   });
-  test('image: copies into app cache first, then deletes the envelope', async () => {
-    const f = fakes([file(1, { sourceKind: 'IMAGE', text: undefined, attachmentRelativePath: `${id(1)}.jpg` })]);
-    const c = await claimEnvelope(f.bridge, await first(f), opts(f));
+  test('image: copies into app cache and verifies it; the envelope survives until complete()', async () => {
+    const f = fakes([imgFile()]);
+    const verify = jest.fn(() => true);
+    const c = await claimEnvelope(f.bridge, await first(f), { ...opts(f), verifyAttachment: verify });
     expect(f.copies).toEqual([[id(1), `file:///cache/share-inbox/${id(1)}.jpg`]]);
+    expect(verify).toHaveBeenCalledWith(`file:///cache/share-inbox/${id(1)}.jpg`);
     expect(c).toMatchObject({ attachmentUri: `file:///cache/share-inbox/${id(1)}.jpg`, payload: { shareType: 'image' } });
+    expect(f.deleted).toEqual([]);
+    await c!.complete();
     expect(f.deleted).toEqual([id(1)]);
   });
   test('image whose attachment copy fails stays pending and is retried (claim/commit)', async () => {
-    const f = fakes([file(1, { sourceKind: 'IMAGE', text: undefined, attachmentRelativePath: `${id(1)}.jpg` })]);
+    const f = fakes([imgFile()]);
     f.bridge.copyAttachment = async () => false;
     expect(await claimEnvelope(f.bridge, await first(f), opts(f))).toBeNull();
     expect(f.deleted).toEqual([]);
+    expect(f.seen.size).toBe(0);
     expect(await first(f)).toBeDefined();
     f.bridge.copyAttachment = async () => true;
-    expect(await claimEnvelope(f.bridge, await first(f), opts(f))).not.toBeNull();
+    const c = await claimEnvelope(f.bridge, await first(f), opts(f));
+    expect(c).not.toBeNull();
+    await c!.complete();
     expect(f.deleted).toEqual([id(1)]);
   });
-  test('a second claim of the same item is refused by the scan (idempotency)', async () => {
+  test('a copy that throws, or that fails verification (missing / truncated file), leaves the envelope and ledger untouched', async () => {
+    const f = fakes([imgFile()]);
+    f.bridge.copyAttachment = async () => { throw new Error('disk full'); };
+    expect(await claimEnvelope(f.bridge, await first(f), opts(f))).toBeNull();
+    f.bridge.copyAttachment = async () => true;
+    expect(await claimEnvelope(f.bridge, await first(f), { ...opts(f), verifyAttachment: () => false })).toBeNull();
+    expect(await claimEnvelope(f.bridge, await first(f), { ...opts(f), verifyAttachment: async () => { throw new Error('stat'); } })).toBeNull();
+    expect(f.deleted).toEqual([]);
+    expect(f.seen.size).toBe(0);
+    expect(await first(f)).toBeDefined();
+  });
+  test('crash after the claim but before complete(): the item is re-claimed, not lost, and the copy is overwritten', async () => {
+    const f = fakes([imgFile()]);
+    await claimEnvelope(f.bridge, await first(f), opts(f)); // process dies here: complete() never runs
+    const again = await claimEnvelope(f.bridge, await first(f), opts(f));
+    expect(again).toMatchObject({ candidateId: id(1), payload: { shareType: 'image' } });
+    expect(f.copies).toHaveLength(2);
+  });
+  test('complete() is idempotent: one ledger write and one delete however often it is called', async () => {
     const f = fakes([file(1)]);
-    await claimEnvelope(f.bridge, await first(f), opts(f));
+    const add = jest.spyOn(f.ledger, 'add');
+    const c = await claimEnvelope(f.bridge, await first(f), opts(f));
+    await Promise.all([c!.complete(), c!.complete()]);
+    await c!.complete();
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(f.deleted).toEqual([id(1)]);
+  });
+  test('a failed ledger write never deletes the envelope, and complete() can be retried', async () => {
+    const f = fakes([file(1)]);
+    let fail = true;
+    const real = f.ledger.add;
+    f.ledger.add = async (i) => { if (fail) throw new Error('storage'); await real(i); };
+    const c = await claimEnvelope(f.bridge, await first(f), opts(f));
+    await c!.complete();
+    expect(f.deleted).toEqual([]);
+    expect(await first(f)).toBeDefined();
+    fail = false;
+    await c!.complete();
+    expect(f.deleted).toEqual([id(1)]);
+  });
+  test('a failed envelope delete after the ledger write is still idempotent: the next scan drops it', async () => {
+    const f = fakes([file(1)]);
+    f.bridge.deletePending = async () => { throw new Error('busy'); };
+    const c = await claimEnvelope(f.bridge, await first(f), opts(f));
+    await c!.complete();
+    expect(f.seen.has(id(1))).toBe(true);
+    expect(await first(f)).toBeUndefined();
+  });
+  test('a second claim of the same completed item is refused by the scan (idempotency)', async () => {
+    const f = fakes([file(1)]);
+    await (await claimEnvelope(f.bridge, await first(f), opts(f)))!.complete();
     expect(await first(f)).toBeUndefined();
   });
 });

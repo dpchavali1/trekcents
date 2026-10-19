@@ -63,31 +63,51 @@ export interface ClaimedShare {
   // The envelope's group, only when this account can still write to it (membership revalidated).
   initialGroupId: string | null;
   groupUnavailable: boolean;
+  // Records the id and deletes the App Group envelope. Call once the review is over (added, cancelled,
+  // expired or left). Idempotent. Until then the envelope stays pending, so a kill mid-review is recoverable.
+  complete: () => Promise<void>;
 }
 
-// Copies any attachment into app storage, records the id and deletes the App Group envelope. After
-// this the only copy is in memory (text) or the app cache (image), removed on Add/Cancel/expiry.
-// Claim/commit: the id is recorded and the envelope deleted only once the attachment is safely copied,
-// so a failed copy leaves the item pending (the 24h envelope TTL still bounds it) and can be retried.
+// Copies and verifies any attachment into app storage and hands the item to the review screen. It does NOT
+// record the id or delete the App Group envelope: the app-cache copy is swept on the next launch, so
+// marking the import done here would lose the share if the app died mid-review. `complete()` does that
+// when the review ends. Re-claiming a still-pending envelope is idempotent (the cache copy is overwritten).
+// A failed or implausible copy leaves the item pending (the 24h envelope TTL still bounds it) for a retry.
 export async function claimEnvelope(
   bridge: ShareBridge,
   envelope: PendingShareEnvelope,
-  opts: { ledger: ImportLedger; cacheFileUri: (id: string) => string; writableGroupIds: readonly string[] },
+  opts: {
+    ledger: ImportLedger;
+    cacheFileUri: (id: string) => string;
+    writableGroupIds: readonly string[];
+    // Confirms the copied file exists and has plausible bytes. Absent in unit tests of the policy only.
+    verifyAttachment?: (uri: string) => boolean | Promise<boolean>;
+  },
 ): Promise<ClaimedShare | null> {
+  const id = envelope.candidateId;
+  let completion: Promise<void> | null = null;
+  const complete = () => {
+    // A failed ledger write must not delete the envelope: it stays pending and is retried.
+    completion ??= opts.ledger.add(id).then(() => bridge.deletePending(id).catch(() => undefined)).catch(() => { completion = null; });
+    return completion;
+  };
   let attachmentUri: string | undefined;
   if (envelope.sourceKind === 'IMAGE') {
-    const dest = opts.cacheFileUri(envelope.candidateId);
-    const copied = await bridge.copyAttachment(envelope.candidateId, dest).catch(() => false);
+    const dest = opts.cacheFileUri(id);
+    const copied = await bridge.copyAttachment(id, dest).catch(() => false);
     if (!copied) return null;
+    const ok = opts.verifyAttachment ? await Promise.resolve(opts.verifyAttachment(dest)).catch(() => false) : true;
+    if (!ok) return null;
     attachmentUri = dest;
   }
-  await opts.ledger.add(envelope.candidateId);
-  await bridge.deletePending(envelope.candidateId).catch(() => undefined);
   const payload = envelopeToPayload(envelope, attachmentUri);
-  if (!payload) return null;
+  if (!payload) {
+    await complete(); // can never be shown: drop it rather than retry forever
+    return null;
+  }
   const target = envelope.targetGroupId;
   const valid = !!target && opts.writableGroupIds.includes(target);
-  return { candidateId: envelope.candidateId, payload, attachmentUri, initialGroupId: valid ? target! : null, groupUnavailable: !!target && !valid };
+  return { candidateId: id, payload, attachmentUri, initialGroupId: valid ? target! : null, groupUnavailable: !!target && !valid, complete };
 }
 
 // Publishes the group snapshot when it changed (or is getting old), clears it when no writable group

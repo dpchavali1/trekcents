@@ -24,6 +24,18 @@ function sweepCache(): void {
   }
 }
 
+// A JPEG/PNG header alone is ~8-12 bytes; anything this small is a truncated copy, not a screenshot.
+const MIN_ATTACHMENT_BYTES = 64;
+
+function verifyAttachment(uri: string): boolean {
+  try {
+    const f = new File(uri);
+    return f.exists && f.size >= MIN_ATTACHMENT_BYTES;
+  } catch {
+    return false;
+  }
+}
+
 function cacheFileUri(id: string): string {
   const dir = inboxDir();
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
@@ -37,6 +49,7 @@ export function useInboxShare(enabled: boolean): InboxShare {
   const [state, setState] = useState<InboxShare>({ status: bridge ? 'loading' : 'off' });
   const started = useRef(false);
   const claimedUri = useRef<string | null>(null);
+  const claimedComplete = useRef<(() => Promise<void>) | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -63,10 +76,11 @@ export function useInboxShare(enabled: boolean): InboxShare {
       let claimed: ClaimedShare | null = null;
       let tried = 0;
       while (!claimed && tried < envelopes.length) {
-        claimed = await claimEnvelope(bridge, envelopes[tried], { ledger: importLedger, cacheFileUri, writableGroupIds });
+        claimed = await claimEnvelope(bridge, envelopes[tried], { ledger: importLedger, cacheFileUri, writableGroupIds, verifyAttachment });
         tried += 1;
       }
       if (claimed?.attachmentUri) claimedUri.current = claimed.attachmentUri;
+      if (claimed) claimedComplete.current = claimed.complete;
       if (mounted.current) setState(claimed ? { status: 'ready', claimed, remaining: envelopes.length - tried } : { status: 'empty' });
     })().catch(() => mounted.current && setState({ status: 'empty' }));
   }, [bridge, enabled, app]);
@@ -74,6 +88,8 @@ export function useInboxShare(enabled: boolean): InboxShare {
   // Add, Cancel or leaving the screen: the app-cache copy of a shared image goes with it.
   useEffect(
     () => () => {
+      // Leaving the screen by any route ends the review: record the import and drop the envelope.
+      void claimedComplete.current?.();
       if (!claimedUri.current) return;
       try {
         const f = new File(claimedUri.current);

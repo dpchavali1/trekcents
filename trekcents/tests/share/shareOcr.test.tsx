@@ -1,6 +1,6 @@
 import { makeApp } from '../ui/testApp';
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ShareImportScreen } from '../../src/features/sharing/ShareImportScreen';
 import { prepareReceipt } from '../../src/data/receiptFiles';
@@ -34,6 +34,7 @@ beforeEach(async () => {
   warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   await AsyncStorage.clear();
   mockRecognize.mockReset();
+  (prepareReceipt as jest.Mock).mockClear();
   (prepareReceipt as jest.Mock).mockResolvedValue({ receiptId: 'r1', localUri: 'file:///doc/receipts/r1.jpg', sha256: 'x', byteSize: 10 });
   mockPayloads.mockReturnValue([{ value: 'file:///cache/shot.png', shareType: 'image', mimeType: 'image/png' }]);
 });
@@ -66,4 +67,30 @@ test('OCR failure falls back to the manual form with a notice', async () => {
   expect(await screen.findByText("We couldn't read details from this image. You can enter them manually.")).toBeTruthy();
   await waitFor(() => expect(screen.getByTestId('share-review').props.accessibilityState.disabled).toBe(false));
   expect(warn.mock.calls.map((c) => c.join(' ')).join('\n')).not.toMatch(/boom|4197/);
+});
+
+test('leaving mid-read: the OCR copy is removed once, only after the native read finishes, and nothing updates', async () => {
+  const { prepareOcrImage } = jest.requireMock('../../src/data/ocrImage') as { prepareOcrImage: jest.Mock };
+  const cleanup = jest.fn();
+  warn.mockClear();
+  prepareOcrImage.mockResolvedValueOnce({ uri: 'file:///cache/ocr-copy.jpg', tiles: async () => [], cleanup });
+  let release: (v: string[]) => void = () => undefined;
+  mockRecognize.mockReturnValue(new Promise<string[]>((r) => { release = r; }));
+  const h = await makeApp();
+  const view = await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  await waitFor(() => expect(mockRecognize).toHaveBeenCalled());
+  await view.unmount();
+  expect(cleanup).not.toHaveBeenCalled(); // the read is still using the file
+  await act(async () => { release(CITI); });
+  await waitFor(() => expect(cleanup).toHaveBeenCalledTimes(1));
+  expect(warn.mock.calls.map((c) => c.join(' ')).join('\n')).not.toMatch(/share_ocr_success/); // stale result is not reported
+});
+
+test('the attach toggle is OFF by default and OCR still reads; stored receipt is never prepared', async () => {
+  mockRecognize.mockResolvedValue(CITI);
+  const h = await makeApp();
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  await screen.findByText('Royal Tea One');
+  expect(screen.queryByTestId('share-attach')).toBeNull();
+  expect(prepareReceipt).not.toHaveBeenCalled();
 });

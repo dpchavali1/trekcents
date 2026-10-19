@@ -57,3 +57,47 @@ describe('recognizeWithFallback', () => {
     expect(loadTiles).not.toHaveBeenCalled();
   });
 });
+
+describe('recognizeWithFallback: timed-out native reads', () => {
+  // A native read that ignores the timeout and finishes at `at` ms; every start/end is logged.
+  const slowWhole = (log: string[], at: number, outcome: 'ok' | 'fail' = 'ok'): TextRecognizer => ({
+    recognizeLines: (u) => {
+      log.push(`start:${u}`);
+      if (u !== 'w') return Promise.resolve(['Total 9.00']);
+      return new Promise((resolve, reject) => setTimeout(() => {
+        log.push('end:w');
+        if (outcome === 'ok') resolve(['late text']); else reject(new Error('late failure'));
+      }, at));
+    },
+  });
+
+  it('starts a band only after the timed-out read has finished (bounded concurrency)', async () => {
+    const log: string[] = [];
+    const r = await recognizeWithFallback(slowWhole(log, 40), 'w', { timeoutMs: 20, settleWaitMs: 500, loadTiles: async () => ['t0'] });
+    expect(r).toMatchObject({ ok: true, text: 'Total 9.00' });
+    expect(log.indexOf('end:w')).toBeLessThan(log.indexOf('start:t0'));
+  });
+
+  it('does not resolve (so the caller cannot delete the files) while a timed-out read is still running', async () => {
+    const log: string[] = [];
+    await recognizeWithFallback(slowWhole(log, 40), 'w', { timeoutMs: 20, settleWaitMs: 500, accept: () => false, loadTiles: async () => [] });
+    expect(log).toContain('end:w');
+  });
+
+  it('a late rejection after the timeout is swallowed and the late text is never used', async () => {
+    const log: string[] = [];
+    const r = await recognizeWithFallback(slowWhole(log, 40, 'fail'), 'w', { timeoutMs: 20, settleWaitMs: 500, loadTiles: async () => ['t0'] });
+    expect(r).toMatchObject({ ok: true, text: 'Total 9.00' });
+  });
+
+  it('gives up waiting after the bound when a native read never returns', async () => {
+    const started = Date.now();
+    const r = await recognizeWithFallback(byHang(), 'w', { timeoutMs: 20, settleWaitMs: 30, loadTiles: async () => ['t0'] });
+    expect(r).toMatchObject({ ok: true, text: 'Total 9.00' });
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
+
+function byHang(): TextRecognizer {
+  return { recognizeLines: (u) => (u === 'w' ? new Promise(() => undefined) : Promise.resolve(['Total 9.00'])) };
+}

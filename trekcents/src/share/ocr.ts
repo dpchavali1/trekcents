@@ -62,6 +62,8 @@ export async function recognizeImageText(
   // Receipts only: when the recognizer has positions, read them and join each visual row (mergeLayoutRows) so a
   // name and its price stay on one line.
   layoutRows?: (lines: RecognizedLine[]) => string[],
+  // Native reads that outlived the timeout are added here until they settle (see recognizeWithFallback).
+  stale?: Set<Promise<unknown>>,
 ): Promise<OcrResult> {
   if (!recognizer) return { ok: false, reason: 'UNAVAILABLE' };
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -73,7 +75,15 @@ export async function recognizeImageText(
       ? recognizer.recognizeLayout(imageUri).then(layoutRows)
       : recognizer.recognizeLines(imageUri);
     const out = await Promise.race([read, timeout]);
-    if (out === 'TIMEOUT') return { ok: false, reason: 'TIMEOUT' };
+    if (out === 'TIMEOUT') {
+      if (stale) {
+        // The native read cannot be cancelled. Keep track of it; its late result (or rejection) is dropped.
+        const done = () => { stale.delete(read); };
+        stale.add(read);
+        read.then(done, done);
+      }
+      return { ok: false, reason: 'TIMEOUT' };
+    }
     const raw = (Array.isArray(out) ? out : []).filter((l): l is string => typeof l === 'string').join('\n');
     const text = repairOcrText(raw).slice(0, MAX_SEGMENT_TEXT).trim();
     const count = (t: string) => (t.match(/₹/g) ?? []).length;
@@ -86,12 +96,25 @@ export async function recognizeImageText(
   }
 }
 
+const MAX_SETTLE_WAIT_MS = 3_000;
+
+// Resolves when every tracked read has settled, or after `ms`, whichever is first.
+function settled(stale: Set<Promise<unknown>>, ms: number): Promise<void> {
+  if (!stale.size) return Promise.resolve();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const bound = new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); });
+  return Promise.race([Promise.allSettled([...stale]).then(() => undefined), bound]).finally(() => { if (timer) clearTimeout(timer); });
+}
+
 /**
  * Reads the whole image; if that times out, errors, reads nothing, or reads text the caller rejects
  * (`accept`), reads it again in overlapping bands (`loadTiles`, empty for images that are not tall) and
  * returns the first outcome that is accepted. Bands run one after another so the device is not asked to do
- * several native reads at once. A timed-out native read cannot be cancelled, so it may still be finishing
- * when the first band starts; its result is simply never used.
+ * several native reads at once. A timed-out native read cannot be cancelled: its result is never used, and
+ * before each band starts and before this resolves we wait (at most `settleWaitMs`, default the timeout up to
+ * 3s) for it to finish, so at most one stale read overlaps a band and the caller does not delete the image
+ * files under a read that is still running. A read that never returns is abandoned after that bound
+ * (documented limitation: no native cancellation).
  */
 export async function recognizeWithFallback(
   recognizer: TextRecognizer | null,
@@ -101,9 +124,26 @@ export async function recognizeWithFallback(
     loadTiles?: () => Promise<string[]>;
     accept?: (text: string) => boolean;
     timeoutMs?: number;
+    settleWaitMs?: number;
   } = {},
 ): Promise<OcrResult> {
-  const whole = await recognizeImageText(recognizer, imageUri, opts.timeoutMs, opts.layoutRows);
+  const stale = new Set<Promise<unknown>>();
+  const wait = opts.settleWaitMs ?? Math.min(opts.timeoutMs ?? OCR_TIMEOUT_MS, MAX_SETTLE_WAIT_MS);
+  try {
+    return await readWithBands(recognizer, imageUri, opts, stale, wait);
+  } finally {
+    await settled(stale, wait);
+  }
+}
+
+async function readWithBands(
+  recognizer: TextRecognizer | null,
+  imageUri: string,
+  opts: { layoutRows?: (lines: RecognizedLine[]) => string[]; loadTiles?: () => Promise<string[]>; accept?: (text: string) => boolean; timeoutMs?: number },
+  stale: Set<Promise<unknown>>,
+  wait: number,
+): Promise<OcrResult> {
+  const whole = await recognizeImageText(recognizer, imageUri, opts.timeoutMs, opts.layoutRows, stale);
   const good = whole.ok && (!opts.accept || opts.accept(whole.text));
   if (good || !opts.loadTiles || (!whole.ok && whole.reason === 'UNAVAILABLE')) return whole;
   let uris: string[];
@@ -116,7 +156,8 @@ export async function recognizeWithFallback(
   const bands: string[][] = [];
   let inferred = false;
   for (const uri of uris) {
-    const r = await recognizeImageText(recognizer, uri, opts.timeoutMs, opts.layoutRows);
+    await settled(stale, wait);
+    const r = await recognizeImageText(recognizer, uri, opts.timeoutMs, opts.layoutRows, stale);
     if (r.ok) {
       bands.push(r.text.split('\n'));
       inferred ||= !!r.currencyInferred;

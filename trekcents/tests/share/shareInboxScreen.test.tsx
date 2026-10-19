@@ -54,19 +54,31 @@ beforeEach(async () => {
   mockBridge.mockReturnValue(null);
 });
 
-test('a staged item opens the normal review screen with its group preselected; the envelope is gone; nothing is saved', async () => {
+test('a staged item opens the normal review screen with its group preselected; the envelope stays pending until the review ends; nothing is saved', async () => {
   const f = fakeBridge([file(1)]);
   mockBridge.mockReturnValue(f.bridge);
   const h = await makeApp();
   await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
   expect(await screen.findByText(/Uber/)).toBeTruthy();
   await waitFor(() => expect(screen.getByTestId('share-review').props.accessibilityState.disabled).toBeFalsy());
-  expect(f.deleted).toEqual([id(1)]);
+  expect(f.deleted).toEqual([]); // a kill now must leave the item recoverable
   expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(0);
-  // Review is a separate, explicit step; Cancel leaves no expense.
+  // Review is a separate, explicit step; Cancel leaves no expense and ends the import.
   await fireEvent.press(screen.getByText('Cancel'));
   expect(router.replace).toHaveBeenCalledWith('/');
+  await waitFor(() => expect(f.deleted).toEqual([id(1)]));
   expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(0);
+});
+
+test('leaving the review without Cancel (back, unmount) also ends the import', async () => {
+  const f = fakeBridge([file(1)]);
+  mockBridge.mockReturnValue(f.bridge);
+  const h = await makeApp();
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  await screen.findByText(/Uber/);
+  expect(f.deleted).toEqual([]);
+  await cleanup();
+  await waitFor(() => expect(f.deleted).toEqual([id(1)]));
 });
 
 test('the same envelope id is never imported twice', async () => {
