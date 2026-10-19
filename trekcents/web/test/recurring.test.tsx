@@ -20,10 +20,12 @@ const tmpl = (more: object = {}) => ({
   frequency: 'MONTHLY', interval: 1, startDate: '2026-01-01', endDate: null, doneThrough: null, revision: 3, updatedAt: 1, updatedByUid: 'u1', createdByUid: 'u1', ...more,
 });
 type Call = { name: string; body: any };
-function serve(templates: object[]) {
+function serve(templates: object[], expenses: object[] = []) {
   const calls: Call[] = [];
   const docs = [grp, person('a', 'u1'), person('b'), ...templates];
-  const feed = { items: docs.map((doc, i) => ({ seq: i + 1, entityType: i === 0 ? 'group' : i < 3 ? 'participant' : 'recurring', doc })), nextSeq: docs.length + 1, hasMore: false };
+  const items = [...docs.map((doc, i) => ({ seq: i + 1, entityType: i === 0 ? 'group' : i < 3 ? 'participant' : 'recurring', doc })),
+    ...expenses.map((doc, i) => ({ seq: docs.length + i + 1, entityType: 'expense', doc }))];
+  const feed = { items, nextSeq: items.length + 1, hasMore: false };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/v1/auth/session') return ok({ uid: 'u1', email: 'a@b.co', csrfToken: 'tok' });
     if (url === '/api/v1/me/groups') return ok([{ groupId: 'g1', role: 'owner', revoked: false, members: 2 }]);
@@ -86,4 +88,18 @@ it('shows a rule it does not know without offering any dates (fail closed)', asy
   serve([tmpl({ frequency: 'FORTNIGHTLY' })]);
   expect(await screen.findByText(/Needs a newer version/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: /^Add Rent/ })).toBeNull();
+});
+
+it('Repeat monthly opens the recurring form from an expense, a month later, and saves a template', async () => {
+  window.location.hash = '#expenses';
+  const calls = serve([], [{ ...lunch, description: 'Rent', expenseDate: '2026-02-10', revision: 1 }]);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Rent' }));
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Repeat monthly' }));
+  const form = within(await screen.findByRole('form', { name: 'New recurring expense' }));
+  expect((form.getByLabelText(/^Description/) as HTMLInputElement).value).toBe('Rent');
+  expect((form.getByLabelText(/^Amount/) as HTMLInputElement).value).toBe('10.00');
+  expect((form.getByLabelText(/^(First|Start)/) as HTMLInputElement).value).toBe('2026-03-10');
+  fireEvent.click(form.getByRole('button', { name: 'Create recurring expense' }));
+  await vi.waitFor(() => expect(calls.some((c) => c.name === 'v2CreateRecurring')).toBe(true));
+  expect(calls.find((c) => c.name === 'v2CreateRecurring')!.body.recurring).toMatchObject({ description: 'Rent', originalAmountMinor: 1000, startDate: '2026-03-10', frequency: 'MONTHLY' });
 });

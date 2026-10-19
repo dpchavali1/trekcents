@@ -18,6 +18,7 @@ import { useAppData } from '../app/AppData';
 import { CurrencySheet } from './CurrencySheet';
 import { useBillTotal } from './useBillTotal';
 import { useDuplicateReceipt } from './useDuplicateReceipt';
+import { seedFromExpense } from '../recurring/recurringModel';
 import { entryFromExpense, paidCurrencyOf, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
 import { categoryLabel, ExpenseForm, payerLabelOf, splitLabelOf, type ExpenseFormHandle } from './ExpenseForm';
 import { forgetItems, recallItems, rememberItems } from './itemMemory';
@@ -41,6 +42,7 @@ export function ExpenseSheet({
   today,
   readOnly,
   onClose,
+  onRepeat,
 }: {
   view: ExpenseView;
   ctx: EntryContext;
@@ -48,6 +50,8 @@ export function ExpenseSheet({
   today: string;
   readOnly: boolean;
   onClose: () => void;
+  // Set when recurring expenses are on: opens the recurring editor starting from this expense.
+  onRepeat?: (seed: EntryState) => void;
 }) {
   useLanguage();
   const app = useAppData();
@@ -55,6 +59,7 @@ export function ExpenseSheet({
   const [mode, setMode] = useState<'view' | 'edit' | 'confirm-delete' | 'confirm-latest' | 'category' | 'photo' | 'currency' | 'split' | 'payers' | 'history'>(
     'view',
   );
+  const repeatSeed = onRepeat ? seedFromExpense(e, ctx) : null;
   const [state, setState] = useState<EntryState>(() => ({ ...entryFromExpense(e, ctx), chosenCategoryId: e.categoryId }));
   const [errors, setErrors] = useState<EntryError[]>([]);
   const [itemsMismatch, setItemsMismatch] = useState(false);
@@ -216,6 +221,7 @@ export function ExpenseSheet({
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {newer ? null : <Button title={tr("Edit")} tone="secondary" onPress={() => setMode('edit')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-edit" />}
               <Button title={tr("Delete")} tone="secondary" onPress={() => setMode('confirm-delete')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-delete" />
+              {repeatSeed ? <Button title={tr("Repeat monthly")} tone="secondary" onPress={() => onRepeat!(repeatSeed)} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-repeat" /> : null}
             </View>
           ) : null
         }

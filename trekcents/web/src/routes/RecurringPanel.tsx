@@ -6,6 +6,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { BUILT_IN_CATEGORIES } from '../../../src/domain/categories';
 import { isLocalDate, todayIn, type LocalDate } from '../../../src/domain/dates';
 import { parseAmountToMinor, formatMoney, minorToDecimalString } from '../../../src/domain/money';
+import type { RecurringSeed } from '../../../src/domain/recurringSeed';
 import { FREQUENCIES, MAX_INTERVALS, dueOccurrences, isRule, monthEndOf, occurrenceExpenseId, type Frequency } from '../../../src/domain/recurrence';
 import { MAX_RECURRING, type RecurringFields } from '../../../src/domain/recurringCommands';
 import type { RecurringDoc } from '../../../src/domain/schema';
@@ -22,8 +23,10 @@ const frequencyLabel = (f: Frequency) => ({
 
 type Confirm = { kind: 'stop' | 'remove'; doc: RecurringDoc };
 
-export function RecurringPanel({ groupId, snap, canWrite, onAdd, onNotice }: {
+export function RecurringPanel({ groupId, snap, canWrite, seed, onSeedDone, onAdd, onNotice }: {
   groupId: string; snap: GroupSnapshot; canWrite: boolean;
+  /** A new recurring expense starting from an existing expense ("Repeat monthly"); cleared through onSeedDone. */
+  seed?: RecurringSeed | null; onSeedDone?: () => void;
   onAdd: (doc: RecurringDoc, date: LocalDate) => void;
   onNotice: (message: string) => void;
 }) {
@@ -99,35 +102,36 @@ export function RecurringPanel({ groupId, snap, canWrite, onAdd, onNotice }: {
           </div>
         </div>
       )}
-      {canWrite && editing === null && (
+      {canWrite && editing === null && !seed && (
         <button type="button" className="btn secondary" disabled={live.length >= MAX_RECURRING} onClick={() => { setProblem(null); setEditing('new'); }}>{t('New recurring expense')}</button>
       )}
-      {editing !== null && (
-        <TemplateForm groupId={groupId} snap={snap} template={editing === 'new' ? null : editing} today={today}
-          onCancel={() => setEditing(null)} onSaved={(m) => { setEditing(null); onNotice(m); }} />
+      {(editing !== null || (canWrite && seed)) && (
+        <TemplateForm key={seed ? `seed-${seed.startDate}-${seed.description}` : 'form'} groupId={groupId} snap={snap} template={editing === 'new' || editing === null ? null : editing} seed={editing === null ? seed : null} today={today}
+          onCancel={() => { setEditing(null); onSeedDone?.(); }} onSaved={(m) => { setEditing(null); onSeedDone?.(); onNotice(m); }} />
       )}
     </section>
   );
 }
 
-function TemplateForm({ groupId, snap, template, today, onCancel, onSaved }: {
-  groupId: string; snap: GroupSnapshot; template: RecurringDoc | null; today: LocalDate; onCancel: () => void; onSaved: (message: string) => void;
+function TemplateForm({ groupId, snap, template, seed, today, onCancel, onSaved }: {
+  groupId: string; snap: GroupSnapshot; template: RecurringDoc | null; seed?: RecurringSeed | null; today: LocalDate; onCancel: () => void; onSaved: (message: string) => void;
 }) {
   const g = snap.group!;
-  const code = template?.originalCurrencyCode ?? g.groupCurrencyCode;
+  const base = template ?? seed ?? null; // what the fields start from: the template being edited, or the expense being repeated
+  const code = base?.originalCurrencyCode ?? g.groupCurrencyCode;
   const people = snap.participants.filter((p) => p.isActive && !p.leftDate);
   const categories = [
     ...BUILT_IN_CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
     ...snap.categories.filter((c) => !c.isBuiltIn && !c.archivedAt).map((c) => ({ id: c.categoryId, label: c.label })),
   ];
-  const [description, setDescription] = useState(template?.description ?? '');
-  const [amount, setAmount] = useState(template ? minorToDecimalString(template.originalAmountMinor, code) : '');
-  const [payer, setPayer] = useState(template?.payerParticipantId ?? people[0]?.participantId ?? '');
-  const [category, setCategory] = useState(template?.categoryId ?? categories.find((c) => c.id === 'other')?.id ?? categories[0]?.id ?? '');
-  const [some, setSome] = useState<string[] | null>(template?.splitMode === 'EXPLICIT_EQUAL' ? [...(template.explicitParticipantIds ?? [])] : null);
+  const [description, setDescription] = useState(base?.description ?? '');
+  const [amount, setAmount] = useState(base ? minorToDecimalString(base.originalAmountMinor, code) : '');
+  const [payer, setPayer] = useState(base?.payerParticipantId ?? people[0]?.participantId ?? '');
+  const [category, setCategory] = useState(base?.categoryId ?? categories.find((c) => c.id === 'other')?.id ?? categories[0]?.id ?? '');
+  const [some, setSome] = useState<string[] | null>(base?.splitMode === 'EXPLICIT_EQUAL' ? [...(base.explicitParticipantIds ?? [])] : null);
   const [frequency, setFrequency] = useState<Frequency>(template && FREQUENCIES.includes(template.frequency) ? template.frequency : 'MONTHLY');
   const [interval, setInterval] = useState(String(template?.interval ?? 1));
-  const [start, setStart] = useState<string>(template?.startDate ?? today);
+  const [start, setStart] = useState<string>(base?.startDate ?? today);
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [opId] = useState(() => newId());

@@ -35,7 +35,7 @@ import { formatMoney } from '../../i18n/money';
 import { methodsFor, payLink, payMethodLabel } from '../../domain/payLinks';
 import { readPayHandles } from '../settings/payHandles';
 import type { TransferRow } from '../dashboard/dashboardModel';
-import type { EntryContext } from '../expenses/entryForm';
+import type { EntryContext, EntryState } from '../expenses/entryForm';
 import { dateLabel, plural } from '../format';
 import type { ParticipantDoc } from '../../domain/schema';
 import { AddPersonSheet } from './AddPersonSheet';
@@ -82,7 +82,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   const [remindFor, setRemindFor] = useState<TransferRow | null>(null);
   const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'recurring' | 'guest-links'>('none');
   // Recurring expenses (roadmap G4): the template being edited (doc null = new) and the occurrence being added.
-  const [template, setTemplate] = useState<{ view: RecurringView | null } | null>(null);
+  const [template, setTemplate] = useState<{ view: RecurringView | null; seed?: EntryState } | null>(null);
   const [occurrence, setOccurrence] = useState<{ view: RecurringView; date: string } | null>(null);
   const [membership, setMembership] = useState<MembershipTarget | null>(null);
   const [optionBusy, setOptionBusy] = useState(false);
@@ -491,6 +491,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
           today={today}
           readOnly={readOnly}
           onClose={() => setOpenExpense(null)}
+          onRepeat={recurringOn && !sample ? (seed) => { setOpenExpense(null); setTemplate({ view: null, seed }); } : undefined}
         />
       ) : null}
       <Sheet visible={!!remindFor} title={tr("Send a reminder")} onClose={() => setRemindFor(null)} testID="remind-sheet">
@@ -578,6 +579,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
           today={today}
           initialPayerId={initialPayer}
           template={template.view?.doc ?? null}
+          seed={template.seed}
           onClose={() => { setTemplate(null); setSheet('recurring'); }}
           onSaved={(message) => { setTemplate(null); setSheet('recurring'); setNotice(message); }}
         />

@@ -19,19 +19,20 @@ const frequencyLabel = (f: Frequency) => ({
   DAILY: tr("Daily"), WEEKLY: tr("Weekly"), MONTHLY: tr("Monthly"), MONTHLY_LAST_DAY: tr("Last day of month"), YEARLY: tr("Yearly"),
 })[f];
 
-export function TemplateSheet({ ctx, payers, today, initialPayerId, template, onClose, onSaved }: {
+export function TemplateSheet({ ctx, payers, today, initialPayerId, template, seed, onClose, onSaved }: {
   ctx: EntryContext;
   payers: readonly ParticipantDoc[];
   today: string;
   initialPayerId: string | null;
   template: RecurringDoc | null; // null = new
+  seed?: EntryState | null; // a new template starting from an existing expense
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
   useLanguage();
   const t = useTheme();
   const app = useAppData();
-  const [state, setState] = useState<EntryState>(() => (template ? entryFromTemplate(template, template.startDate, ctx.currencyCode) : emptyEntry(today, initialPayerId)));
+  const [state, setState] = useState<EntryState>(() => (template ? entryFromTemplate(template, template.startDate, ctx.currencyCode) : seed ?? emptyEntry(today, initialPayerId)));
   const [schedule, setSchedule] = useState<Schedule>(() => (template ? { frequency: template.frequency, interval: template.interval } : { frequency: 'MONTHLY', interval: 1 }));
   const [errors, setErrors] = useState<EntryError[]>([]);
   const [problem, setProblem] = useState<string | null>(null);

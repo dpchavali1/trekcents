@@ -8,7 +8,8 @@ import { isRule, monthEndOf, nextAfter, type Frequency } from '../../domain/recu
 import { RECURRING_FIELDS, type RecurringFields } from '../../domain/recurringCommands';
 import type { RecurringDoc } from '../../domain/schema';
 import { dateLabel } from '../format';
-import { emptyEntry, type EntryState } from '../expenses/entryForm';
+import { isSettlement } from '../../domain/settle';
+import { emptyEntry, entryFromExpense, type EntryContext, type EntryState } from '../expenses/entryForm';
 
 // The template as the commands take it (drops revision, authors and archivedAt).
 export function fieldsOf(doc: RecurringDoc): RecurringFields {
@@ -35,6 +36,15 @@ export interface Schedule { frequency: Frequency; interval: number }
 
 // A validated form plus a schedule, as a template; null when the split or payers are not equal (V1 templates split
 // equally, since the amount can change between occurrences). Edits keep the end date and what was skipped.
+// "Repeat this expense": the template editor opened from an existing expense, starting at its next monthly date so the
+// expense already entered is not due again. Null for repayments and shapes a template cannot hold (several payers,
+// unequal splits).
+export function seedFromExpense(e: ExpenseInput, ctx: EntryContext): EntryState | null {
+  if (isSettlement(e) || !templateFromEntry(e, { frequency: 'MONTHLY', interval: 1 }, 'probe')) return null;
+  const next = nextAfter({ frequency: 'MONTHLY', interval: 1, startDate: e.expenseDate, endDate: null }, e.expenseDate);
+  return next ? { ...entryFromExpense(e, ctx), chosenCategoryId: e.categoryId, receiptId: null, expenseDate: next } : null;
+}
+
 export function templateFromEntry(
   e: Omit<ExpenseInput, 'expenseId'>,
   schedule: Schedule,

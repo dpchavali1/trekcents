@@ -8,6 +8,7 @@ import { summarizeShares } from '../../../src/features/expenses/shareSplit';
 import { isEnabled } from '../../../src/config/features';
 import { useFeatures } from '../useFeatures';
 import { parseAmountToMinor } from '../../../src/domain/money';
+import { recurringSeedOf, type RecurringSeed } from '../../../src/domain/recurringSeed';
 import { findPossibleDuplicate } from '../../../src/domain/duplicateExpense';
 import { effectiveFrom, isShareMode, type ShareMode } from '../../../src/domain/allocate';
 import { computeDraft, emptyItemDraft, itemizeErrorText, newItemRow, type ItemDraft } from '../../../src/features/expenses/itemizeForm';
@@ -89,8 +90,10 @@ function Field({ id, label, required = false, hint, error, className = '', child
 }
 
 /** Add (expense === null) or edit. "Saved" is only claimed after the server acknowledges. */
-export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDelete = false, onDone, onCancel, initial, newExpenseId, title }: {
+export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDelete = false, onDone, onCancel, onRepeat, initial, newExpenseId, title }: {
   groupId: string; snap: GroupSnapshot; uid: string; expense: ExpenseDoc | null; canDelete: boolean; startDelete?: boolean; onDone: (msg: string, requestId?: string) => void; onCancel: () => void;
+  /** Set when recurring expenses are on: opens the recurring editor starting from this expense. */
+  onRepeat?: (seed: RecurringSeed) => void;
   /** A recurring occurrence: the form starts from the template, saves under its deterministic id (two people adding it collide), and the heading says which. */
   initial?: EntryState; newExpenseId?: string; title?: string;
 }) {
@@ -449,6 +452,10 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDel
           </div>
         </details>
         </fieldset>
+        {expense && onRepeat && !confirmDelete && (() => {
+          const seed = recurringSeedOf(expense);
+          return seed ? <div className="danger-zone"><button className="btn secondary" type="button" disabled={busy} onClick={() => onRepeat(seed)}>{t('Repeat monthly')}</button></div> : null;
+        })()}
         {expense && canDelete && (confirmDelete ? (
           <div className="stack danger-zone" ref={confirmRef}>
             <p>{t('Delete this expense? You can restore it afterwards.')}</p>

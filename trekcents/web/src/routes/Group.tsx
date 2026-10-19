@@ -32,6 +32,7 @@ import { isEnabled } from '../../../src/config/features';
 import { useFeatures } from '../useFeatures';
 import { useOnline } from '../components/useOnline';
 import { RecurringPanel } from './RecurringPanel';
+import type { RecurringSeed } from '../../../src/domain/recurringSeed';
 import { entryFromTemplate } from '../../../src/features/recurring/recurringModel';
 import { occurrenceExpenseId } from '../../../src/domain/recurrence';
 import type { RecurringDoc } from '../../../src/domain/schema';
@@ -133,6 +134,8 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const sync = useCallback(() => store.sync(), [store]);
   usePolling(sync, snap.status !== 'REVOKED');
   // Tone of the settle-up reminder text; Remind buttons below use it.
+  // "Repeat monthly" from an expense: the recurring editor opens on this seed.
+  const [repeatSeed, setRepeatSeed] = useState<RecurringSeed | null>(null);
   const [remindTone, setRemindTone] = useState<'friendly' | 'tripOver' | 'gentle'>('friendly');
   const [filters, setFilters] = useState<Filters>(() => loadFilters(groupId));
   useEffect(() => saveFilters(groupId, filters), [groupId, filters]);
@@ -537,7 +540,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
       </section>
 
       {isEnabled('recurringExpenses') && (
-        <RecurringPanel groupId={groupId} snap={snap} canWrite={canWrite} onAdd={(doc, date) => { setEditing(null); setOccurrence({ doc, date }); }}
+        <RecurringPanel groupId={groupId} snap={snap} canWrite={canWrite} seed={repeatSeed} onSeedDone={() => setRepeatSeed(null)} onAdd={(doc, date) => { setEditing(null); setOccurrence({ doc, date }); }}
           onNotice={(m) => { setNotice(m); void store.sync().catch(() => undefined); }} />
       )}
       </div>
@@ -750,7 +753,8 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
       )}
       {editing !== null && dash !== 'ERROR' && (
         <ExpenseDialog key={editing === 'new' ? 'new' : editing.expenseId + editing.revision} groupId={groupId} snap={snap} uid={uid} expense={editing === 'new' ? null : editing}
-          canDelete={canWrite} startDelete={deleteFirst} onDone={finish} onCancel={() => setEditing(null)} />
+          canDelete={canWrite} startDelete={deleteFirst} onDone={finish} onCancel={() => setEditing(null)}
+          onRepeat={canWrite && isEnabled('recurringExpenses') ? (seed) => { setEditing(null); setRepeatSeed(seed); selectTab('overview'); } : undefined} />
       )}
       {viewing && <PhotoViewer key={viewing.receiptId} groupId={groupId} expense={viewing} onClose={() => setViewing(null)} />}
       {detail && (() => {

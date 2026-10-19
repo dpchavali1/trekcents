@@ -38,3 +38,14 @@ test('ignores deleted expenses, repayments, the one being edited and a zero amou
   const near = ex('Uber', 1200, '2026-03-10'), far = ex('Uber', 1200, '2026-03-11');
   expect(findPossibleDuplicate(cand('Uber', 1200, '2026-03-10'), [far, near])).toBe(near);
 });
+
+import { recurringSeedOf } from '../../src/domain/recurringSeed';
+
+test('recurringSeedOf starts a month later and refuses repayments, several payers and unequal splits', () => {
+  const e = { description: 'Rent', originalAmountMinor: 50000, originalCurrencyCode: 'INR', payerParticipantId: 'a', splitMode: 'AUTO_ELIGIBLE', categoryId: 'other', expenseDate: '2026-01-31' };
+  expect(recurringSeedOf(e)).toMatchObject({ description: 'Rent', startDate: '2026-02-28', splitMode: 'AUTO_ELIGIBLE' });
+  expect(recurringSeedOf({ ...e, splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['a', 'b'] })?.explicitParticipantIds).toEqual(['a', 'b']);
+  expect(recurringSeedOf({ ...e, categoryId: 'settlement' })).toBeNull();
+  expect(recurringSeedOf({ ...e, payerContributions: [{}] })).toBeNull();
+  expect(recurringSeedOf({ ...e, splitMode: 'EXACT' })).toBeNull();
+});
