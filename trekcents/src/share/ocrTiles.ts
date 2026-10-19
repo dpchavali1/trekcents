@@ -17,8 +17,11 @@ const MAX_TILES = 8;
 /** Bands covering the image top to bottom, or [] when the image is not tall enough to benefit. */
 export function planTiles(width: number, height: number): TileRect[] {
   if (!(width > 0) || !(height > 0) || height / width < MIN_ASPECT_FOR_TILES) return [];
-  const tileH = Math.round(width * TILE_ASPECT);
-  const step = tileH - Math.round(width * OVERLAP_ASPECT);
+  const overlap = Math.round(width * OVERLAP_ASPECT);
+  let tileH = Math.round(width * TILE_ASPECT);
+  // Past ~14.5x the width, MAX_TILES nominal bands leave a gap; make the bands taller instead of skipping the middle.
+  if (height > tileH + (MAX_TILES - 1) * (tileH - overlap)) tileH = Math.ceil((height + (MAX_TILES - 1) * overlap) / MAX_TILES);
+  const step = tileH - overlap;
   const out: TileRect[] = [];
   for (let y = 0; y + tileH < height && out.length < MAX_TILES - 1; y += step) out.push({ originX: 0, originY: y, width, height: tileH });
   // The last band is aligned to the bottom so the total or footer is never clipped.

@@ -39,7 +39,7 @@ export function InboxReviewScreen({ captureId }: { captureId: string }) {
       if (!committed) {
         // The app may have died after the expense was saved but before the Inbox was told: look for it by id.
         for (const c of cards.filter((x) => !x.revoked)) {
-          if ((await repo.listExpenses(uid, c.groupId)).some((e) => e.expense.expenseId === captureId && !e.deleted)) {
+          if ((await repo.listExpenses(uid, c.groupId)).some((e) => e.expense.expenseId === captureId)) { // a deleted match counts: the id is taken and cannot be saved again
             committed = true;
             break;
           }

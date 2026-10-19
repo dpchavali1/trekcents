@@ -80,6 +80,7 @@ export function EntryCard({
   const [errors, setErrors] = useState<EntryError[]>([]);
   const [receipt, setReceipt] = useState<LocalReceipt | null>(initialReceipt);
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false); // state lags a render; this stops a second tap starting a second save
   const [saved, setSaved] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'scan' | 'currency' | 'split' | 'payers'>(startScan ? 'scan' : 'none');
@@ -148,7 +149,7 @@ export function EntryCard({
   }, []);
 
   async function save() {
-    if (!app.uid || busy) return;
+    if (!app.uid || busy || saving.current) return;
     setSaveError(null);
     const r = validateEntry({ ...state, receiptId: receipt?.receiptId ?? null }, ctx, app.deps.now());
     if (!r.ok) {
@@ -157,6 +158,7 @@ export function EntryCard({
       return;
     }
     setErrors([]);
+    saving.current = true;
     setBusy(true);
     try {
       const expense = { ...r.expense, expenseId: draft.current.expenseId };
@@ -186,6 +188,7 @@ export function EntryCard({
     } catch (e) {
       setSaveError(rememberMessage("Couldn't save on this phone: {0}. Nothing was added.", [errorMessage((e as Error).message)]));
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }

@@ -18,6 +18,19 @@ describe('planTiles', () => {
   it('is bounded', () => {
     expect(planTiles(100, 100_000).length).toBeLessThanOrEqual(8);
   });
+  it.each([[1080, 5534], [1080, 15_000], [1080, 16_000], [500, 10_000], [100, 100_000]])(
+    'leaves no uncovered rows for %ix%i',
+    (w, h) => {
+      const t = planTiles(w, h);
+      expect(t.length).toBeLessThanOrEqual(8);
+      let covered = 0;
+      for (const r of t) {
+        expect(r.originY).toBeLessThanOrEqual(covered);
+        covered = Math.max(covered, r.originY + r.height);
+      }
+      expect(covered).toBe(h);
+    },
+  );
 });
 
 describe('mergeTileLines', () => {

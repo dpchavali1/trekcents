@@ -34,6 +34,8 @@ export function ShareInboxGate() {
   const [foreground, setForeground] = useState(0);
   const running = useRef(false);
   const uid = app.uid;
+  const uidNow = useRef(uid); // latest account, readable from the running scan
+  uidNow.current = uid;
   const now = app.deps.now;
   // Not while /share is reviewing: its claimed envelope is still on disk and would be counted as waiting again.
   const onShare = usePathname() === '/share';
@@ -60,6 +62,7 @@ export function ShareInboxGate() {
         const cards = await app.groups.homeCards(uid!);
         const writableGroupIds = cards.filter((c) => !c.revoked && c.role !== 'viewer').map((c) => c.groupId);
         for (const env of fresh) {
+          if (uidNow.current !== uid) break; // account switched mid-scan: never write the old account's row or file
           const r: ImportOutcome = await importEnvelopeToInbox(bridge!, env, {
             ownerUid: uid!, ledger: importLedger, captures: app.captures, writableGroupIds,
             cacheFileUri: importCacheFileUri, verifyAttachment, removeCache: removeCacheFile,
@@ -94,7 +97,7 @@ export function ShareInboxGate() {
   const [title, hint] =
     banner.kind === 'legacy' ? [tr('{0} shared items waiting', [banner.n]), tr('Tap to review them one at a time.')]
     : banner.kind === 'saved' ? [tr('{0} shared items saved to your Inbox', [banner.n]), tr('Tap to open your Inbox.')]
-    : banner.kind === 'full' ? [tr('Your Inbox is full'), tr('Review or discard some items so shared ones can be saved.')]
+    : banner.kind === 'full' ? [tr('Your Inbox is full'), tr('Review or discard some items so shared ones can be saved. Unsaved shares are removed after 24 hours.')]
     : [tr("A shared item couldn't be saved yet"), tr('MoniSplit will try again next time you open it.')];
   return (
     <View accessibilityLiveRegion="polite" testID="share-inbox-banner"
