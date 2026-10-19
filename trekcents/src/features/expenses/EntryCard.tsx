@@ -84,7 +84,16 @@ export function EntryCard({
   const saving = useRef(false); // state lags a render; this stops a second tap starting a second save
   const [saved, setSaved] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'scan' | 'currency' | 'split' | 'payers'>(startScan ? 'scan' : 'none');
+  const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'scan' | 'currency' | 'split' | 'payers'>('none');
+  // Opened from Capture > Scan bill: present the scan sheet once, after this card's own modal is up. A nested
+  // modal that is already "visible" when its parent opens is never shown on Android.
+  const scanOffered = useRef(false);
+  useEffect(() => {
+    if (!startScan || !visible || scanOffered.current) return;
+    scanOffered.current = true;
+    const id = setTimeout(() => setSheet('scan'), 400);
+    return () => clearTimeout(id);
+  }, [startScan, visible]);
   // A scanned bill waiting for "keep the photo?"; not part of the expense until attached.
   const [scan, setScan] = useState<LocalReceipt | null>(null);
   // What the user just chose after a scan, so the choice is visible once the card goes away.
