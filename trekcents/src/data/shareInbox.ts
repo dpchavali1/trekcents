@@ -98,6 +98,8 @@ export async function importEnvelopeToInbox(
     verifyAttachment: (uri: string) => boolean | Promise<boolean>;
     removeCache: (uri: string) => void | Promise<void>;
     candidateFor: (envelope: PendingShareEnvelope) => CaptureCandidate | undefined;
+    // Further transactions found in the same text: each becomes its own draft, id `<envelope id>-<n>`, so a replay is idempotent.
+    extraCandidatesFor?: (envelope: PendingShareEnvelope) => CaptureCandidate[];
     // Groups this account can still write to; an envelope's group becomes only a *suggestion*.
     writableGroupIds: readonly string[];
   },
@@ -124,6 +126,7 @@ export async function importEnvelopeToInbox(
         suggestedGroupId: target && opts.writableGroupIds.includes(target) ? target : undefined,
         captureId: id,
         dedupeKey: `share:${id}`,
+        allowOverflow: true,
       });
     } catch {
       return { status: 'RETRY', reason: 'ERROR' };
@@ -136,6 +139,20 @@ export async function importEnvelopeToInbox(
           await opts.ledger.add(id).then(() => bridge.deletePending(id)).catch(() => undefined);
           return { status: 'REJECTED' };
         }
+      }
+    }
+    // The other transactions of a multi-transaction text; a failure here retries the whole envelope (the first is a no-op replay).
+    const extras = opts.extraCandidatesFor?.(envelope) ?? [];
+    for (let k = 0; k < extras.length; k++) {
+      try {
+        const more = await opts.captures.create({
+          ownerUid: opts.ownerUid, source: 'SHARE_TEXT', candidate: extras[k],
+          suggestedGroupId: target && opts.writableGroupIds.includes(target) ? target : undefined,
+          captureId: `${id}-${k + 1}`, dedupeKey: `share:${id}-${k + 1}`, allowOverflow: true,
+        });
+        if (!more.ok) return { status: 'RETRY', reason: more.reason === 'CAP_COUNT' || more.reason === 'CAP_BYTES' || more.reason === 'DISK_FULL' ? more.reason : 'ERROR' };
+      } catch {
+        return { status: 'RETRY', reason: 'ERROR' };
       }
     }
     // Committed. From here the envelope may only be removed after the ledger holds the id.

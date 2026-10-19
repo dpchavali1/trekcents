@@ -232,6 +232,13 @@ describe('cap: block, never evict', () => {
     if (!first.ok) throw new Error('create failed');
     expect(await repo.get('u1', first.draft.captureId)).not.toBeNull();
   });
+  test('an extension share may pass the limit by a small margin so it does not expire unseen, then is refused', async () => {
+    const { repo } = await setup();
+    for (let i = 0; i < CAPTURE_MAX_DRAFTS; i++) await repo.create({ ownerUid: 'u1', source: 'SHARE_TEXT', candidate: {}, dedupeKey: `k${i}` });
+    for (let i = 0; i < 10; i++) expect((await repo.create({ ownerUid: 'u1', source: 'SHARE_TEXT', candidate: {}, dedupeKey: `x${i}`, allowOverflow: true })).ok).toBe(true);
+    expect(await repo.create({ ownerUid: 'u1', source: 'SHARE_TEXT', candidate: {}, dedupeKey: 'x10', allowOverflow: true })).toEqual({ ok: false, reason: 'CAP_COUNT' });
+    expect(await repo.create({ ownerUid: 'u1', source: 'PASTE', candidate: {}, dedupeKey: 'p' })).toEqual({ ok: false, reason: 'CAP_COUNT' }); // in-app saves keep the strict limit
+  });
 
   test('the byte cap refuses the save and removes the file it just wrote', async () => {
     const { repo, files, src } = await setup();

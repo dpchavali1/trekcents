@@ -2,6 +2,8 @@
 // candidate an Inbox draft stores. No parsing happens here.
 import { parseAmountToMinor } from '../../domain/money';
 import type { CaptureCandidate, CaptureDraft } from '../../data/captureDrafts';
+import { isEnabled } from '../../config/features';
+import { segmentTransactions } from '../../share/segment';
 import type { PendingShareEnvelope } from '../../share/envelope';
 import { candidateFromImage, CANDIDATE_TTL_MS, PARSER_VERSION, parseSharedText, type SharedExpenseCandidate } from '../../share/parser';
 
@@ -71,9 +73,24 @@ export function candidateFromText(text: string, id: string, now: number, sourceK
   return { description: maskDigits(text.replace(/\s+/g, ' ').trim()).slice(0, 200), requiresReview: true };
 }
 
+// A text holding several transactions (a statement or alert list) becomes one candidate per transaction, in source
+// order, so "Save for later" loses none. Anything else is the single candidate above.
+export function candidatesFromText(text: string, id: string, now: number, sourceKind?: 'TEXT' | 'URL'): CaptureCandidate[] {
+  if (isSensitiveText(text) || !isEnabled('multiTransactionScreenshot')) return [candidateFromText(text, id, now, sourceKind)];
+  const list = segmentTransactions(text, id, now, { sourceKind });
+  if (!list || list.length < 2) return [candidateFromText(text, id, now, sourceKind)];
+  return list.map((c) => toCaptureCandidate(c));
+}
+
 // What an iOS-shared envelope keeps in the Inbox. Images are read again at review (OCR is never run in the background),
 // so they carry nothing.
 export function candidateFromEnvelope(env: PendingShareEnvelope, now: number): CaptureCandidate | undefined {
   if (env.sourceKind === 'IMAGE' || typeof env.text !== 'string') return undefined;
-  return candidateFromText(env.text, env.candidateId, now, env.sourceKind);
+  return candidatesFromText(env.text, env.candidateId, now, env.sourceKind)[0];
+}
+
+// The rest of a multi-transaction text envelope: stored as extra drafts with ids derived from the envelope id.
+export function extraCandidatesFromEnvelope(env: PendingShareEnvelope, now: number): CaptureCandidate[] {
+  if (env.sourceKind === 'IMAGE' || typeof env.text !== 'string') return [];
+  return candidatesFromText(env.text, env.candidateId, now, env.sourceKind).slice(1);
 }

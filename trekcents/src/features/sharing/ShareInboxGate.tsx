@@ -17,7 +17,7 @@ import { ENVELOPE_SCHEMA_V1 } from '../../share/envelope';
 import { importLedger } from '../../share/state';
 import { GUTTER, type as fontSize, useTheme } from '../../theme';
 import { useAppData } from '../app/AppData';
-import { candidateFromEnvelope } from '../inbox/draftCandidate';
+import { candidateFromEnvelope, extraCandidatesFromEnvelope } from '../inbox/draftCandidate';
 import { importCacheFileUri, removeCacheFile, sweepImportDir, verifyAttachment } from './shareCache';
 import { useOwnerHash } from './useOwnerHash';
 
@@ -69,6 +69,7 @@ export function ShareInboxGate() {
             ownerUid: uid!, ledger: importLedger, captures: app.captures, writableGroupIds,
             cacheFileUri: importCacheFileUri, verifyAttachment, removeCache: removeCacheFile,
             candidateFor: (e) => candidateFromEnvelope(e, now()),
+            extraCandidatesFor: (e) => extraCandidatesFromEnvelope(e, now()),
           }).catch((): ImportOutcome => ({ status: 'RETRY', reason: 'ERROR' }));
           if (r.status === 'IMPORTED' && !r.duplicate) saved += 1;
           if (r.status === 'RETRY') {

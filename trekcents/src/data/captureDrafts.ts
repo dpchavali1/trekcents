@@ -12,6 +12,8 @@ export const CAPTURE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 export const CAPTURE_WARN_AFTER_MS = 25 * 24 * 60 * 60 * 1000;
 export const CAPTURE_MAX_DRAFTS = 100;
 export const CAPTURE_MAX_BYTES = 100 * 1024 * 1024;
+export const CAPTURE_SHARE_OVERFLOW_DRAFTS = 10;
+export const CAPTURE_SHARE_OVERFLOW_BYTES = 20 * 1024 * 1024;
 // A file with no row younger than this may be a save still in flight; the sweep leaves it alone.
 export const ORPHAN_GRACE_MS = 10 * 60 * 1000;
 
@@ -74,6 +76,8 @@ export interface CreateInput {
   // iOS share import: the envelope id, so replaying one envelope can only ever mean one draft (even once the first
   // has been added or discarded elsewhere in the 30 day window). Absent: a fresh id.
   captureId?: string;
+  // An iOS extension share has a 24h lifetime, so it may go slightly past the Inbox limits rather than expire unseen.
+  allowOverflow?: boolean;
 }
 
 interface Row {
@@ -146,7 +150,9 @@ export function createCaptureRepo(db: SqlDb, files: CaptureFiles, deps: Pick<Dat
       if (dup) return { ok: true, draft: dup, duplicate: true };
     }
     const totals = await db.getFirstAsync<{ n: number; bytes: number | null }>(`SELECT COUNT(*) AS n, SUM(byte_size) AS bytes FROM capture_drafts WHERE owner_uid = ? AND ${ACTIVE}`, [input.ownerUid]);
-    if ((totals?.n ?? 0) >= CAPTURE_MAX_DRAFTS) return { ok: false, reason: 'CAP_COUNT' };
+    const maxDrafts = CAPTURE_MAX_DRAFTS + (input.allowOverflow ? CAPTURE_SHARE_OVERFLOW_DRAFTS : 0);
+    const maxBytes = CAPTURE_MAX_BYTES + (input.allowOverflow ? CAPTURE_SHARE_OVERFLOW_BYTES : 0);
+    if ((totals?.n ?? 0) >= maxDrafts) return { ok: false, reason: 'CAP_COUNT' };
 
     const captureId = input.captureId ?? deps.uuid();
     let stored: { ref: string; bytes: number; digest: string } | null = null;
@@ -157,7 +163,7 @@ export function createCaptureRepo(db: SqlDb, files: CaptureFiles, deps: Pick<Dat
         const code = e instanceof CaptureFileError ? e.code : 'ERROR';
         return { ok: false, reason: code === 'INVALID' ? 'BAD_FILE' : code };
       }
-      if ((totals?.bytes ?? 0) + stored.bytes > CAPTURE_MAX_BYTES) {
+      if ((totals?.bytes ?? 0) + stored.bytes > maxBytes) {
         await removeQuietly(stored.ref);
         return { ok: false, reason: 'CAP_BYTES' };
       }

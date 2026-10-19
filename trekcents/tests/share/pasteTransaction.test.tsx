@@ -115,6 +115,21 @@ describe('Paste: Inbox and review handoff', () => {
     expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(0);
   });
 
+  test('a pasted list of transactions is saved as one draft each, and pasting it again adds none', async () => {
+    const LIST = 'Starbucks\n-₹540.00\nOct 18, 2026\nShell Oil\n-₹4,210.00\nOct 17, 2026\nTarget\n-₹6,400.00\nOct 16, 2026';
+    const h = await makeApp();
+    for (let i = 0; i < 2; i++) {
+      const view = await render(<PasteScreen />, { wrapper: h.wrapper });
+      await fireEvent.changeText(await screen.findByTestId('paste-input'), LIST);
+      await fireEvent.press(screen.getByTestId('paste-save'));
+      await screen.findByTestId('paste-saved');
+      await view.unmount();
+    }
+    const drafts = await h.app.captures.list('u1');
+    expect(drafts.map((d) => d.candidate?.amountText).sort()).toEqual(['4210.00', '540.00', '6400.00']);
+    expect(JSON.stringify(drafts)).not.toContain('Starbucks\n');
+  });
+
   test('text with no amount can still be saved to the Inbox', async () => {
     const h = await makeApp();
     await render(<PasteScreen />, { wrapper: h.wrapper });

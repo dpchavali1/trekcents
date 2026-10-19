@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { migrate } from '../../src/data/db';
 import { createCaptureRepo, type CaptureRepo, type CreateInput, type CreateResult } from '../../src/data/captureDrafts';
 import { importEnvelopeToInbox, scanInbox, claimEnvelope, type ImportLedger, type PendingFile, type ShareBridge } from '../../src/data/shareInbox';
-import { candidateFromEnvelope } from '../../src/features/inbox/draftCandidate';
+import { candidateFromEnvelope, extraCandidatesFromEnvelope } from '../../src/features/inbox/draftCandidate';
 import { ENVELOPE_MAX_TTL_MS, parseEnvelope, type PendingShareEnvelope } from '../../src/share/envelope';
 import { BINDING_MAX_AGE_MS, bindingState, extensionMayStage, ownerHash, syncOwnerBinding } from '../../src/share/ownerBinding';
 import { openTestDb, testDeps } from '../data/harness';
@@ -164,6 +164,7 @@ describe('durable handoff: envelope -> copy+verify -> Inbox record -> ledger -> 
         verifyAttachment: () => flags.verify,
         removeCache: (uri) => { cache.delete(uri); },
         candidateFor: (e) => candidateFromEnvelope(e, NOW),
+        extraCandidatesFor: (e) => extraCandidatesFromEnvelope(e, NOW),
       });
     };
     const scan = () => scanInbox(bridge, { uid: 'u1', uidHash: HASH, now: NOW, ledger });
@@ -180,6 +181,17 @@ describe('durable handoff: envelope -> copy+verify -> Inbox record -> ledger -> 
     expect(drafts[0]).toMatchObject({ captureId: id(1), source: 'SHARE_IMAGE', status: 'INBOX', suggestedGroupId: 'g1' });
     expect(s.live).toHaveLength(0);
     expect(s.cache.size).toBe(0);
+  });
+
+  test('a text with several transactions becomes one draft each (ids derived from the envelope id) and a replay adds none', async () => {
+    const text = 'Starbucks\n-₹540.00\nOct 18, 2026\nShell Oil\n-₹4,210.00\nOct 17, 2026\nTarget\n-₹6,400.00\nOct 16, 2026';
+    const s = await setup([file(1, v2(1, { text }))]);
+    expect(await s.run(v2(1, { text }))).toMatchObject({ status: 'IMPORTED', captureId: id(1), duplicate: false });
+    const drafts = await s.repo.list('u1');
+    expect(drafts.map((d) => d.captureId).sort()).toEqual([id(1), `${id(1)}-1`, `${id(1)}-2`].sort());
+    expect(drafts.map((d) => d.candidate?.amountText).sort()).toEqual(['4210.00', '540.00', '6400.00']);
+    expect(await s.run(v2(1, { text }))).toMatchObject({ status: 'IMPORTED', duplicate: true });
+    expect(await s.repo.list('u1')).toHaveLength(3);
   });
 
   test('crash/failure injection: copy fails -> envelope retryable, no record', async () => {

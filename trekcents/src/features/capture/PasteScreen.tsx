@@ -13,7 +13,8 @@ import { MAX_SHARED_TEXT, parseSharedText } from '../../share/parser';
 import { useAppLock } from '../../security/AppLockGate';
 import { GUTTER, space, useTheme } from '../../theme';
 import { useAppData } from '../app/AppData';
-import { candidateFromText, isSensitiveText } from '../inbox/draftCandidate';
+import type { CreateFailure } from '../../data/captureDrafts';
+import { candidatesFromText, isSensitiveText } from '../inbox/draftCandidate';
 import { saveFailureCopy, ShareSession } from '../sharing/ShareImportScreen';
 
 type Stage = 'input' | 'review' | 'saved' | 'duplicate';
@@ -62,14 +63,23 @@ export function PasteScreen() {
         setProblem(tr("This doesn't look like a new expense, so it wasn't saved. Use Review expense if you still want to add it by hand."));
         return;
       }
-      const r = await app.captures.create({
-        ownerUid: app.uid,
-        source: 'PASTE',
-        candidate: candidateFromText(text, app.deps.uuid(), now),
-        dedupeKey: await app.deps.sha256Hex(text),
-      });
-      if (!r.ok) setProblem(saveFailureCopy(r.reason));
-      else if (r.duplicate) {
+      // One draft per transaction when the text holds several; the raw text itself is never kept.
+      const candidates = candidatesFromText(text, app.deps.uuid(), now);
+      const digest = await app.deps.sha256Hex(text);
+      let created = 0;
+      let failure: CreateFailure | null = null;
+      for (let i = 0; i < candidates.length; i++) {
+        const r = await app.captures.create({
+          ownerUid: app.uid, source: 'PASTE', candidate: candidates[i],
+          dedupeKey: candidates.length === 1 ? digest : `${digest}#${i}`,
+        });
+        if (!r.ok) { failure = r.reason; break; }
+        if (!r.duplicate) created += 1;
+      }
+      if (created > 0) app.changed();
+      if (failure && created === 0) setProblem(saveFailureCopy(failure));
+      else if (failure) setProblem(tr("Only some of the transactions were saved. Free some space in your Inbox, then paste the text again to save the rest."));
+      else if (created === 0) {
         setStage('duplicate');
       } else {
         app.changed();
