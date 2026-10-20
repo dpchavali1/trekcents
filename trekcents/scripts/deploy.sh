@@ -94,6 +94,14 @@ step "Build web"
 npm run build --prefix web
 
 # --- database + worker -----------------------------------------------------
+step "Back up $DB before migrating"
+# Migrations are forward-only; this dump is the way back. Restore: docs/RUNBOOK_BACKUP_ROLLBACK.md.
+mkdir -p "$ROOT/backups"
+BACKUP="$ROOT/backups/$DB-$(date -u +%Y%m%dT%H%M%SZ).sql"
+( cd worker && npx wrangler d1 export "$DB" "${WRANGLER_ENV[@]}" --remote --output "$BACKUP" )
+[ -s "$BACKUP" ] || { echo "backup is empty: $BACKUP" >&2; exit 1; }
+echo "backup: $BACKUP"
+
 step "Apply D1 migrations to $DB"
 ( cd worker && npx wrangler d1 migrations apply "$DB" "${WRANGLER_ENV[@]}" --remote )
 

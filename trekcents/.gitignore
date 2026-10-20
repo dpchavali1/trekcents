@@ -51,3 +51,4 @@ TrekCents-Firebase-Configured.zip
 *-debug.log
 .firebase/
 web/public/ocr/
+backups/

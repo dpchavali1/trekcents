@@ -11,6 +11,10 @@ routes = [
   { pattern = "www.monisplit.com", custom_domain = true },
 ]
 
+# Workers Logs: keeps console output (src/log.ts events, errors) searchable in the dashboard.
+[observability]
+enabled = true
+
 [vars]
 APP_ORIGIN = "https://monisplit.com"
 # Put in every access token as the `env` claim; a token is accepted only by the environment that issued it.
