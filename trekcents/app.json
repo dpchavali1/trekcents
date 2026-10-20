@@ -19,6 +19,7 @@
       "package": "com.trekcents.app",
       "googleServicesFile": "./google-services.json",
       "versionCode": 1,
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "adaptiveIcon": {
         "backgroundColor": "#1330D4",
         "foregroundImage": "./assets/android-icon-foreground.png",

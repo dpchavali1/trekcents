@@ -20,6 +20,7 @@ export const commandError = (status: Status, code: CommandErrorCode, message: st
 
 export function errorResponse(e: unknown): Response {
   if (e instanceof AppError) {
+    if (e.code === 'AUTH_REQUIRED') log('auth-failed', { name: e.code, status: e.http }, 'log'); // an expired session also lands here, so not an error
     return Response.json({ error: { status: e.status, message: e.message, details: { code: e.code, ...e.extra } } }, { status: e.http });
   }
   log('unhandled', { name: errorName(e) });

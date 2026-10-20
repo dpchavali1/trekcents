@@ -10,10 +10,10 @@ import { cleanupReceipts, getReceiptUrl, issueReceiptUpload, readReceipt, upload
 import { getChanges, myGroups } from './feed';
 import { openPushRef, registerPushToken, releasePushToken, unregisterPushToken } from './push';
 import type { Env } from './env';
-import { commandError, errorResponse } from './errors';
+import { AppError, commandError, errorResponse } from './errors';
+import { errorName, log } from './log';
 import { createExpense, deleteExpense, restoreExpense, updateExpense } from './expenses';
 import { getHistory } from './history';
-import { log } from './log';
 import { addParticipant, createGroup, linkSelf, listMembers, resolveClaim, setClaimApproval, setLink, updateParticipant } from './groups';
 import { joinPage } from './joinPage';
 import { createGuestLink, guestPage, listGuestLinks, revokeGuestLink } from './guestLinks';
@@ -96,7 +96,14 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, url: URL
         return Response.json({ data: await handler(env, uid, await readJson(request), now, ip, publicOrigin, (p) => ctx.waitUntil(p)) });
       }
       const up = /^\/v1\/receipts\/upload\/([A-Za-z0-9_.-]{1,2048})$/.exec(url.pathname);
-      if (request.method === 'PUT' && up) return Response.json({ data: await uploadReceipt(env, request, up[1], now) });
+      if (request.method === 'PUT' && up) {
+        try {
+          return Response.json({ data: await uploadReceipt(env, request, up[1], now) });
+        } catch (e) {
+          log('receipt-upload-failed', { name: e instanceof AppError ? e.code : errorName(e), status: e instanceof AppError ? e.http : 500 });
+          throw e;
+        }
+      }
       const rd = /^\/v1\/groups\/([A-Za-z0-9_-]{1,64})\/receipts\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname);
       if (request.method === 'GET' && rd) return await readReceipt(env, (await resolvePrincipal(env, request, now, viaApi)).uid, rd[1], rd[2]);
       const feed = /^\/v1\/groups\/([A-Za-z0-9_-]{1,64})\/changes$/.exec(url.pathname);
