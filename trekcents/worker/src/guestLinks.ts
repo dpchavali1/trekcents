@@ -139,7 +139,8 @@ export async function guestPage(env: Env, token: string, now: number, ip: string
     return new Response('Too many requests. Try again later.', { status: 429, headers: { 'cache-control': 'no-store', 'retry-after': '3600' } });
   }
   const db = env.DB;
-  const link = await db.prepare('SELECT * FROM guest_links WHERE token_hash = ?').bind(await sha256Hex(token)).first<LinkRow>();
+  const link = await db.prepare('SELECT l.* FROM guest_links l JOIN access a ON a.group_id = l.group_id AND a.uid = l.created_by AND a.revoked_at IS NULL WHERE l.token_hash = ?') // a removed creator's links stop working
+    .bind(await sha256Hex(token)).first<LinkRow>();
   if (!link || link.revoked_at != null || link.expires_at <= now) return notFound();
   const [group, participants, expenses] = await Promise.all([
     db.prepare('SELECT * FROM groups WHERE group_id = ?').bind(link.group_id).first<GroupRow>(),

@@ -14,6 +14,8 @@ const REF = /^[A-Za-z0-9-]{8,64}\.(?:jpg|png|part)$/;
 const hex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 const looksFull = (e: unknown) => /ENOSPC|no space|space left|disk full|quota/i.test(e instanceof Error ? e.message : String(e));
 
+const looksUndecodable = (e: unknown) => /decode|corrupt|unsupported|not an image|invalid image/i.test(e instanceof Error ? e.message : String(e));
+
 function fileFor(ref: string): File {
   if (!REF.test(ref)) throw new CaptureFileError('INVALID');
   return new File(dir(), ref);
@@ -30,7 +32,8 @@ async function stripMetadata(mime: 'image/png' | 'image/jpeg', from: File): Prom
     const out = await image.saveAsync(mime === 'image/png' ? { format: SaveFormat.PNG } : { format: SaveFormat.JPEG, compress: 0.9 });
     return new File(out.uri);
   } catch (e) {
-    throw looksFull(e) ? new CaptureFileError('DISK_FULL') : new CaptureFileError('INVALID');
+    // Only a bad image is INVALID (the caller discards the share); anything else (out of memory, a native hiccup) is retryable.
+    throw new CaptureFileError(looksFull(e) ? 'DISK_FULL' : looksUndecodable(e) ? 'INVALID' : 'ERROR');
   }
 }
 

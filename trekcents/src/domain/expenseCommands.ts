@@ -3,7 +3,7 @@
 // them with the same parsers; checkExpenseInGroup needs the group and its
 // participants, so the server runs it inside the command's transaction.
 import {
-  AllocationFailure, hasLeft, isShareMode, paidAmounts, payerError, splitParticipantIds, type Participant, type PayerContribution,
+  AllocationFailure, eligibilityDate, hasLeft, isShareMode, paidAmounts, payerError, splitParticipantIds, type Participant, type PayerContribution,
   type SplitMode, type SplitShare,
 } from './allocate';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from './categories';
@@ -227,7 +227,7 @@ export function checkExpenseInGroup(
   // New explicit splits can't include someone who has left; old ones keep counting them (allocate.ts only filters automatic splits).
   const splitField = isShareMode(e.splitMode) ? 'splitShares' : 'explicitParticipantIds';
   const named = e.explicitParticipantIds ?? e.splitShares?.map((s) => s.participantId) ?? [];
-  if (participants.some((p) => hasLeft(p, e.expenseDate) && named.includes(p.participantId))) return invalid(splitField);
+  if (participants.some((p) => hasLeft(p, eligibilityDate(e.expenseDate, start)) && named.includes(p.participantId))) return invalid(splitField);
   try {
     splitParticipantIds(e, participants, start); // for share modes this also checks the shares add up
   } catch (err) {

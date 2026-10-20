@@ -149,7 +149,7 @@ export function createCaptureRepo(db: SqlDb, files: CaptureFiles, deps: Pick<Dat
       const dup = await active(input.ownerUid, input.dedupeKey);
       if (dup) return { ok: true, draft: dup, duplicate: true };
     }
-    const totals = await db.getFirstAsync<{ n: number; bytes: number | null }>(`SELECT COUNT(*) AS n, SUM(byte_size) AS bytes FROM capture_drafts WHERE owner_uid = ? AND ${ACTIVE}`, [input.ownerUid]);
+    const totals = await db.getFirstAsync<{ n: number; bytes: number | null }>(`SELECT COUNT(*) AS n, SUM(byte_size) AS bytes FROM capture_drafts WHERE owner_uid = ? AND ${ACTIVE} AND created_at > ?`, [input.ownerUid, now - CAPTURE_RETENTION_MS]);
     const maxDrafts = CAPTURE_MAX_DRAFTS + (input.allowOverflow ? CAPTURE_SHARE_OVERFLOW_DRAFTS : 0);
     const maxBytes = CAPTURE_MAX_BYTES + (input.allowOverflow ? CAPTURE_SHARE_OVERFLOW_BYTES : 0);
     if ((totals?.n ?? 0) >= maxDrafts) return { ok: false, reason: 'CAP_COUNT' };
