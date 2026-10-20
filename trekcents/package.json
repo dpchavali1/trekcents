@@ -6,6 +6,7 @@
     "@infinitered/react-native-mlkit-text-recognition": "5.0.1",
     "@react-native-async-storage/async-storage": "^2.2.0",
     "@react-native-community/datetimepicker": "9.2.1",
+    "@sentry/react-native": "~8.28.0",
     "decode-uri-component": "file:./vendor/decode-uri-component",
     "expo": "~58.0.16",
     "expo-clipboard": "~58.0.3",

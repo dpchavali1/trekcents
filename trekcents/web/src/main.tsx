@@ -6,8 +6,10 @@ import { App } from './App';
 import { getConfig } from './auth/api';
 import { applyCachedKillList, refreshKillList, type KillSwitchDeps } from '../../src/config/killSwitch';
 import { initLanguage } from './i18n';
+import { initSentry } from './observability/sentry';
 import { applyFontPercent, applyTheme, readFontPercent, readTheme } from './theme/useTheme';
 
+initSentry();
 applyTheme(readTheme());
 applyFontPercent(readFontPercent());
 initLanguage();

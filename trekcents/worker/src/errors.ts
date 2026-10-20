@@ -1,3 +1,4 @@
+import { captureException } from '@sentry/cloudflare';
 import type { CommandErrorCode, CommandErrorDetails } from '../../src/domain/commandErrors';
 import { errorName, log } from './log';
 
@@ -24,5 +25,6 @@ export function errorResponse(e: unknown): Response {
     return Response.json({ error: { status: e.status, message: e.message, details: { code: e.code, ...e.extra } } }, { status: e.http });
   }
   log('unhandled', { name: errorName(e) });
+  captureException(e); // no-op unless SENTRY_DSN is set; AppError (expected 4xx) returned above and is never reported
   return Response.json({ error: { status: 'internal', message: 'Something went wrong.', details: {} } }, { status: 500 });
 }

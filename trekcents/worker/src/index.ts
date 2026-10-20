@@ -10,7 +10,9 @@ import { cleanupReceipts, getReceiptUrl, issueReceiptUpload, readReceipt, upload
 import { getChanges, myGroups } from './feed';
 import { openPushRef, registerPushToken, releasePushToken, unregisterPushToken } from './push';
 import type { Env } from './env';
+import { withSentry } from '@sentry/cloudflare';
 import { AppError, commandError, errorResponse } from './errors';
+import { sentryOptions } from './sentry';
 import { errorName, log } from './log';
 import { createExpense, deleteExpense, restoreExpense, updateExpense } from './expenses';
 import { getHistory } from './history';
@@ -52,7 +54,7 @@ export const CALLS: Record<string, Handler> = {
 };
 
 
-export default {
+const handler = {
   // `/api/v1/*` is the same-origin mount for the web app: cookie sessions, CSRF and no-store headers. Bare `/v1/*` stays bearer-only for native.
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -125,4 +127,6 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, url: URL
       return errorResponse(e);
     }
   }
-}
+};
+
+export default withSentry(sentryOptions, handler);

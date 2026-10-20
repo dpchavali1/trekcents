@@ -1,3 +1,4 @@
+import { initSentry } from '../observability/sentry';
 import { tr } from '../i18n';
 // Two top-level screens, Home and Group, in one stack (spec 2.2). No tabs;
 // supporting actions are sheets inside those screens. `join/[token]` is
@@ -16,6 +17,8 @@ import { ShareOwnerBinding } from '../features/sharing/ShareOwnerBinding';
 import { ShareSnapshotSync } from '../features/sharing/ShareSnapshotSync';
 import { BrandMark } from '../components/BrandMark';
 import { GUTTER, ThemeProvider, useTheme } from '../theme';
+
+initSentry(); // no-op unless EXPO_PUBLIC_SENTRY_DSN is set
 
 function Boot({ error }: { error: Error | null }) {
   const t = useTheme();

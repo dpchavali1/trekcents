@@ -19,4 +19,16 @@ Set `FEATURES_OFF` (and remove it from `FEATURES_ON` for server-gated features) 
 Deleted receipts are removed by the nightly cron. Enable R2 object versioning or a periodic copy if receipts must be recoverable; none is configured in this repo.
 
 ## Logs
-Workers Logs are on (`[observability]`); live view: `npx wrangler tail`. There is no crash reporter in the app yet.
+Workers Logs are on (`[observability]`); live view: `npx wrangler tail`.
+
+## Crash reporting (Sentry, optional)
+Off everywhere until a DSN is set; nothing is sent and no network call is made without one. All three share `src/security/sentryScrub.ts`:
+no user, request, headers, cookies, extra data, breadcrumbs, screenshots, view hierarchy or replay; tracing is 0; e-mails, amounts and
+URL tokens (`/join/`, `/g/`, receipt upload paths, long opaque ids) are removed from messages and stack paths. Only crashes and unhandled
+errors are reported (Worker: the `unhandled` 500 path only, never `AppError` 4xx).
+
+Create three Sentry projects (React Native, Browser JavaScript, Cloudflare Workers); each has its own DSN.
+- App: set `EXPO_PUBLIC_SENTRY_DSN` in the shell before `scripts/build-android.sh` / `scripts/build-ios.sh`. The config plugin is deliberately NOT used (it adds source-map upload that needs `SENTRY_AUTH_TOKEN`), so stack traces are unsymbolicated unless you upload source maps yourself. After the first install, `pod install` in `ios/` is needed (see below).
+- Web: set `VITE_SENTRY_DSN` when running `npm run build` in `web/`, AND add the DSN's exact ingest host to `connect-src` in `web/public/_headers`, e.g. `connect-src 'self' https://o123456.ingest.us.sentry.io` (host is the part of the DSN after `@`; `*.ingest.sentry.io` does not match the regional `ingest.us.` / `ingest.de.` hosts). Without that edit the browser blocks the report and the CSP stays strict.
+- Worker: `npx wrangler secret put SENTRY_DSN` (add `--env staging` for staging).
+
