@@ -18,6 +18,12 @@ test.each([
   ['alternative amount chosen', () => compactCardEligible(clear, 'INR', true, null, { altChosen: true })],
   ['group only guessed from last use', () => compactCardEligible(clear, 'INR', true, null, { groupSuggestionPending: true })],
   ['assumed currency', () => compactCardEligible({ ...clear, currencyAssumed: true }, 'INR', true, null)],
+  ['no amount', () => compactCardEligible({ ...clear, amountText: undefined }, 'INR', true, null)],
+  ['no currency', () => compactCardEligible({ ...clear, currencyCode: undefined }, 'INR', true, null)],
+  ['no description', () => compactCardEligible({ ...clear, descriptionSuggestion: undefined }, 'INR', true, null)],
+  ['amount not high confidence', () => compactCardEligible({ ...clear, confidence: { ...clear.confidence, amount: 'MEDIUM' } }, 'INR', true, null)],
+  ['rejected as not an expense', () => compactCardEligible({ ...clear, rejectedReason: 'OTP' } as never, 'INR', true, null)],
+  ['whole-receipt capture', () => compactCardEligible({ ...clear, isReceipt: true }, 'INR', true, null)],
 ])('%s falls back to the full form', (_name, run) => {
   expect(run()).toBe(false);
 });
