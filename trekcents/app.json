@@ -36,6 +36,14 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "MoniSplit uses the camera so you can photograph a bill and attach it to an expense.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "MoniSplit uses your photos so you can attach a bill to an expense.",

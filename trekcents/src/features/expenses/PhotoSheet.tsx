@@ -9,7 +9,8 @@ import { Body, Button, Notice } from '../../components/ui';
 import { prepareReceipt, ReceiptTooLargeError } from '../../data/receiptFiles';
 import type { LocalReceipt } from '../../data/repo';
 import { useAppData } from '../app/AppData';
-import { pickPhoto } from './receiptPicker';
+import { CameraCapture } from './CameraCapture';
+import { pickFromLibrary, requestCameraAccess } from './receiptPicker';
 
 export function PhotoSheet({ visible, onClose, onAttached, scan = false }: { visible: boolean; onClose: () => void; onAttached: (r: LocalReceipt) => void; /** "Scan bill": read the total first; the photo is kept only if the user says so. */ scan?: boolean }) {
   useLanguage();
@@ -17,25 +18,39 @@ export function PhotoSheet({ visible, onClose, onAttached, scan = false }: { vis
   const [busy, setBusy] = useState<'camera' | 'library' | null>(null);
   const [problem, setProblem] = useState<'denied' | string | null>(null);
 
+  const [cameraOpen, setCameraOpen] = useState(false);
+
+  async function attach(uri: string) {
+    try {
+      onAttached(await prepareReceipt(uri, app.deps.uuid()));
+      onClose();
+    } catch (e) {
+      setProblem(e instanceof ReceiptTooLargeError ? tr("That photo is too large even after shrinking. Try a closer shot.") : tr("Couldn't read that photo. Try another."));
+    }
+  }
+
   async function go(source: 'camera' | 'library') {
     setBusy(source);
     setProblem(null);
     try {
-      const r = await pickPhoto(source);
-      if (r.kind === 'denied') return setProblem('denied');
-      if (r.kind === 'picked') {
-        onAttached(await prepareReceipt(r.uri, app.deps.uuid()));
-        onClose();
+      if (source === 'camera') {
+        if (await requestCameraAccess()) setCameraOpen(true);
+        else setProblem('denied');
+        return;
       }
-    } catch (e) {
-      setProblem(e instanceof ReceiptTooLargeError ? tr("That photo is too large even after shrinking. Try a closer shot.") : tr("Couldn't read that photo. Try another."));
+      const r = await pickFromLibrary();
+      if (r.kind === 'picked') await attach(r.uri);
+    } catch {
+      setProblem(tr("Couldn't read that photo. Try another."));
     } finally {
       setBusy(null);
     }
   }
 
   return (
-    <Sheet visible={visible} title={scan ? tr("Scan a bill") : tr("Add a bill photo")} onClose={onClose} testID="photo-sheet">
+    <>
+    <CameraCapture visible={visible && cameraOpen} onClose={() => setCameraOpen(false)} onCaptured={(uri) => { setCameraOpen(false); void attach(uri); }} />
+    <Sheet visible={visible && !cameraOpen} title={scan ? tr("Scan a bill") : tr("Add a bill photo")} onClose={onClose} testID="photo-sheet">
       <Body muted>{scan
         ? tr("The total is read on this phone. You choose afterwards whether to keep the photo; if you don't, it is deleted. The camera asks for permission the first time.")
         : tr("The photo is shrunk and its location data removed, then shared only with people in this group. The camera asks for permission the first time.")}</Body>
@@ -50,5 +65,6 @@ export function PhotoSheet({ visible, onClose, onAttached, scan = false }: { vis
         <Notice tone="bad">{tr(problem)}</Notice>
       ) : null}
     </Sheet>
+    </>
   );
 }
