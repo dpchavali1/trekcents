@@ -5,5 +5,5 @@
     "isolatedModules": true, "types": ["vite/client", "@testing-library/jest-dom"],
     "paths": { "@shared/*": ["../src/*"] }
   },
-  "include": ["src", "test", "build", "vite.config.ts", "../src/domain", "../src/i18n/core.ts", "../src/theme/tokens.ts", "../src/features/format.ts"]
+  "include": ["src", "test", "build", "vite.config.ts", "../src/domain", "../src/share/parser.ts", "../src/share/ocrTiles.ts", "../src/i18n/core.ts", "../src/theme/tokens.ts", "../src/features/format.ts"]
 }

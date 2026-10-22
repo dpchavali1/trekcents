@@ -18,6 +18,8 @@ import { newId } from '../groups/api';
 import { getStore } from '../groups/store';
 import { RECEIPT_UPLOADED } from '../receipts/upload';
 import { ExpenseDialog, awaitingMessage, serverMessage } from './ExpenseDialog';
+import { CapturePanel, type CaptureMode } from '../capture/CapturePanel';
+import { emptyEntry, type EntryState } from '../../../src/features/expenses/entryForm';
 import { Members } from './Members';
 import { ExportPanel } from './ExportPanel';
 import { tripWrapUpText } from '../../../src/domain/tripWrapUp';
@@ -143,6 +145,9 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const [toolsOpen, setToolsOpen] = useState<'filters' | 'export' | null>(null);
   const [role, setRole] = useState<Role | null>(null);
   const [editing, setEditing] = useState<ExpenseDoc | 'new' | null>(null);
+  // Upload receipt / Paste transaction: held in this view only, so sign-out and account switch (which remount it) drop it.
+  const [capture, setCapture] = useState<CaptureMode | null>(null);
+  const [captured, setCaptured] = useState<EntryState | null>(null);
   const [viewing, setViewing] = useState<ExpenseDoc | null>(null);
   const [occurrence, setOccurrence] = useState<{ doc: RecurringDoc; date: string } | null>(null);
   // One status message for the whole page, shown under the header (the failing action keeps its own role="alert").
@@ -238,7 +243,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
     catch { setNotice(t('Could not copy the reminder.'), true); }
   };
   const finish = (msg: string, requestId?: string) => {
-    setEditing(null); setNotice(msg, !!requestId); void store.sync().catch(() => undefined);
+    setEditing(null); setCaptured(null); setNotice(msg, !!requestId); void store.sync().catch(() => undefined);
     if (requestId) setAwaiting((a) => a.includes(requestId) ? a : [...a, requestId]);
   };
   useEffect(() => {
@@ -397,6 +402,12 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         {role === 'viewer' && <p>{t('View only: you can see this group but not change it.')}</p>}
         {role === null && <span className="skeleton group-primary-action" role="status" aria-label={t('Checking your access…')} />}
         {canWrite && <button type="button" className="btn group-primary-action" aria-keyshortcuts="N" title={t('Shortcut: N')} onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')} <Icon name="plus" size={16} /></button>}
+        {canWrite && snap.group && (
+          <div className="actions-row">
+            <button type="button" className="btn secondary" onClick={() => { setNotice(null); setCapture('upload'); }}>{t('Upload receipt')}</button>
+            <button type="button" className="btn secondary" onClick={() => { setNotice(null); setCapture('paste'); }}>{t('Paste transaction')}</button>
+          </div>
+        )}
         {/* One region under the header: save/remind results, sync state and the pending-votes banner. */}
         <div className="status-region full">
           {notice && (
@@ -750,6 +761,13 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
           initial={entryFromTemplate(occurrence.doc, occurrence.date, g.groupCurrencyCode)} newExpenseId={occurrenceExpenseId(occurrence.doc.recurringId, occurrence.date)}
           title={t('Add {0} for {1}', [occurrence.doc.description, occurrence.date])}
           canDelete={false} onDone={(m, r) => { setOccurrence(null); finish(m, r); }} onCancel={() => setOccurrence(null)} />
+      )}
+      {capture && canWrite && dash !== 'ERROR' && (
+        <CapturePanel mode={capture} snap={snap} base={emptyEntry(todayIn(g.accountingTimeZone), snap.participants.find((p) => p.claimedByUid === uid)?.participantId ?? null)}
+          onOpen={(entry) => { setCapture(null); setCaptured(entry); }} onClose={() => setCapture(null)} />
+      )}
+      {captured && canWrite && dash !== 'ERROR' && (
+        <ExpenseDialog key="captured" groupId={groupId} snap={snap} uid={uid} expense={null} initial={captured} canDelete={false} onDone={finish} onCancel={() => setCaptured(null)} />
       )}
       {editing !== null && dash !== 'ERROR' && (
         <ExpenseDialog key={editing === 'new' ? 'new' : editing.expenseId + editing.revision} groupId={groupId} snap={snap} uid={uid} expense={editing === 'new' ? null : editing}

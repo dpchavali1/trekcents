@@ -2006,5 +2006,113 @@
   "Left out because their numbers couldn't be read: {0}": {
     "hi": "छोड़े गए क्योंकि उनके आँकड़े पढ़े नहीं जा सके: {0}",
     "te": "వాటి లెక్కలు చదవలేకపోవడంతో వదిలేశాం: {0}"
+  },
+  "This looks like a verification code, not a purchase. Nothing was filled in.": {
+    "hi": "यह खरीदारी नहीं, सत्यापन कोड जैसा लगता है। कुछ नहीं भरा गया।",
+    "te": "ఇది కొనుగోలు కాదు, ధృవీకరణ కోడ్‌లా ఉంది. ఏమీ నింపలేదు."
+  },
+  "This looks like a refund or reversal, not a purchase. Nothing was filled in.": {
+    "hi": "यह खरीदारी नहीं, रिफ़ंड या रिवर्सल जैसा लगता है। कुछ नहीं भरा गया।",
+    "te": "ఇది కొనుగోలు కాదు, రీఫండ్ లేదా రివర్సల్‌లా ఉంది. ఏమీ నింపలేదు."
+  },
+  "This looks like money received, not a purchase. Nothing was filled in.": {
+    "hi": "यह खरीदारी नहीं, प्राप्त हुए पैसे जैसा लगता है। कुछ नहीं भरा गया।",
+    "te": "ఇది కొనుగోలు కాదు, అందిన డబ్బులా ఉంది. ఏమీ నింపలేదు."
+  },
+  "This looks like a card bill payment, not a purchase. Nothing was filled in.": {
+    "hi": "यह खरीदारी नहीं, कार्ड बिल का भुगतान जैसा लगता है। कुछ नहीं भरा गया।",
+    "te": "ఇది కొనుగోలు కాదు, కార్డ్ బిల్ చెల్లింపులా ఉంది. ఏమీ నింపలేదు."
+  },
+  "This looks like a failed transaction. Nothing was filled in.": {
+    "hi": "यह विफल लेन-देन जैसा लगता है। कुछ नहीं भरा गया।",
+    "te": "ఇది విఫలమైన లావాదేవీలా ఉంది. ఏమీ నింపలేదు."
+  },
+  "This does not look like a purchase. Nothing was filled in.": {
+    "hi": "यह खरीदारी जैसा नहीं लगता। कुछ नहीं भरा गया।",
+    "te": "ఇది కొనుగోలులా కనిపించడం లేదు. ఏమీ నింపలేదు."
+  },
+  "This browser does not allow reading the clipboard. Paste into the box with Ctrl+V or Cmd+V.": {
+    "hi": "यह ब्राउज़र क्लिपबोर्ड पढ़ने नहीं देता। Ctrl+V या Cmd+V से बॉक्स में पेस्ट करें।",
+    "te": "ఈ బ్రౌజర్ క్లిప్‌బోర్డ్‌ను చదవనివ్వదు. Ctrl+V లేదా Cmd+V తో బాక్స్‌లో పేస్ట్ చేయండి."
+  },
+  "The clipboard is empty. Copy the transaction text first, or type it in the box.": {
+    "hi": "क्लिपबोर्ड खाली है। पहले लेन-देन का टेक्स्ट कॉपी करें, या बॉक्स में टाइप करें।",
+    "te": "క్లిప్‌బోర్డ్ ఖాళీగా ఉంది. ముందు లావాదేవీ టెక్స్ట్‌ను కాపీ చేయండి, లేదా బాక్స్‌లో టైప్ చేయండి."
+  },
+  "The text was long, so only the first {0} characters are used.": {
+    "hi": "टेक्स्ट लंबा था, इसलिए केवल पहले {0} अक्षर इस्तेमाल हुए।",
+    "te": "టెక్స్ట్ పొడవుగా ఉంది, కాబట్టి మొదటి {0} అక్షరాలు మాత్రమే వాడాం."
+  },
+  "The browser did not allow reading the clipboard. Paste into the box with Ctrl+V or Cmd+V.": {
+    "hi": "ब्राउज़र ने क्लिपबोर्ड पढ़ने की अनुमति नहीं दी। Ctrl+V या Cmd+V से बॉक्स में पेस्ट करें।",
+    "te": "బ్రౌజర్ క్లిప్‌బోర్డ్‌ను చదవడానికి అనుమతించలేదు. Ctrl+V లేదా Cmd+V తో బాక్స్‌లో పేస్ట్ చేయండి."
+  },
+  "Paste or type the transaction text first.": {
+    "hi": "पहले लेन-देन का टेक्स्ट पेस्ट करें या टाइप करें।",
+    "te": "ముందు లావాదేవీ టెక్స్ట్‌ను పేస్ట్ చేయండి లేదా టైప్ చేయండి."
+  },
+  "Upload receipt": {
+    "hi": "रसीद अपलोड करें",
+    "te": "రసీదు అప్‌లోడ్ చేయండి"
+  },
+  "Drop a receipt image here, or choose a file": {
+    "hi": "रसीद की तस्वीर यहाँ छोड़ें, या फ़ाइल चुनें",
+    "te": "రసీదు చిత్రాన్ని ఇక్కడ వదలండి, లేదా ఫైల్ ఎంచుకోండి"
+  },
+  "The photo is read on this device. It is not uploaded or kept.": {
+    "hi": "फ़ोटो इसी डिवाइस पर पढ़ी जाती है। उसे अपलोड या सहेजा नहीं जाता।",
+    "te": "ఫోటో ఈ పరికరంలోనే చదవబడుతుంది. దాన్ని అప్‌లోడ్ చేయరు, భద్రపరచరు."
+  },
+  "Reading the receipt…": {
+    "hi": "रसीद पढ़ी जा रही है…",
+    "te": "రసీదు చదువుతోంది…"
+  },
+  "Paste a bank message or receipt text. It is read on this device only. The clipboard is read only when you tap Paste from clipboard.": {
+    "hi": "बैंक संदेश या रसीद का टेक्स्ट पेस्ट करें। यह केवल इसी डिवाइस पर पढ़ा जाता है। क्लिपबोर्ड तभी पढ़ा जाता है जब आप क्लिपबोर्ड से पेस्ट करें दबाते हैं।",
+    "te": "బ్యాంక్ సందేశం లేదా రసీదు టెక్స్ట్‌ను పేస్ట్ చేయండి. ఇది ఈ పరికరంలో మాత్రమే చదవబడుతుంది. మీరు క్లిప్‌బోర్డ్ నుండి పేస్ట్ నొక్కినప్పుడే క్లిప్‌బోర్డ్ చదవబడుతుంది."
+  },
+  "Read text": {
+    "hi": "टेक्स्ट पढ़ें",
+    "te": "టెక్స్ట్ చదవండి"
+  },
+  "Could not find an amount or a place. You can still add the expense yourself.": {
+    "hi": "कोई राशि या जगह नहीं मिली। आप खर्च खुद जोड़ सकते हैं।",
+    "te": "మొత్తం లేదా చోటు కనబడలేదు. మీరే ఖర్చును జోడించవచ్చు."
+  },
+  "What was found": {
+    "hi": "क्या मिला",
+    "te": "ఏమి దొరికింది"
+  },
+  "Check these before adding. Nothing is saved until you tap Save.": {
+    "hi": "जोड़ने से पहले इन्हें जाँचें। Save दबाने तक कुछ सहेजा नहीं जाता।",
+    "te": "జోడించే ముందు వీటిని సరిచూడండి. Save నొక్కే వరకు ఏదీ భద్రపరచబడదు."
+  },
+  "Not found": {
+    "hi": "नहीं मिला",
+    "te": "దొరకలేదు"
+  },
+  "A bare “$” was read as {0}. Confirm the currency before continuing.": {
+    "hi": "सिर्फ़ “$” को {0} पढ़ा गया। आगे बढ़ने से पहले मुद्रा की पुष्टि करें।",
+    "te": "కేవలం “$”ను {0}గా చదివాం. కొనసాగే ముందు కరెన్సీని నిర్ధారించండి."
+  },
+  "No currency was found. Choose the currency before continuing.": {
+    "hi": "कोई मुद्रा नहीं मिली। आगे बढ़ने से पहले मुद्रा चुनें।",
+    "te": "కరెన్సీ దొరకలేదు. కొనసాగే ముందు కరెన్సీని ఎంచుకోండి."
+  },
+  "The currency is correct": {
+    "hi": "मुद्रा सही है",
+    "te": "కరెన్సీ సరైనది"
+  },
+  "This looks like “{0}” on {1}, which is already in this group.": {
+    "hi": "यह “{0}” ({1}) जैसा लगता है, जो इस ग्रुप में पहले से है।",
+    "te": "ఇది ఈ గ్రూప్‌లో ఇప్పటికే ఉన్న “{0}” ({1})లా ఉంది."
+  },
+  "Continue to expense": {
+    "hi": "खर्च पर जाएँ",
+    "te": "ఖర్చుకు వెళ్లండి"
+  },
+  "Add expense yourself": {
+    "hi": "खर्च खुद जोड़ें",
+    "te": "ఖర్చును మీరే జోడించండి"
   }
 }

@@ -21,7 +21,7 @@ import { createExpense, deleteExpense, fields, updateExpense } from '../groups/m
 import type { GroupSnapshot } from '../groups/store';
 import { t } from '../i18n';
 import { ReceiptError, processReceipt, receiptProblemMessage, type Processed } from '../receipts/process';
-import { readReceiptLines } from '../receipts/ocr';
+import { readReceiptFile } from '../receipts/ocrImage';
 import { findDuplicateReceipt } from '../../../src/domain/receiptDuplicate';
 import { findReceiptTotal } from '../../../src/domain/receiptTotal';
 import { ReceiptTotalCheck } from './ReceiptTotalCheck';
@@ -226,7 +226,8 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDel
       setPhoto({ receiptId, processed, name: file.name }); op.current = null;
       billFor.current = receiptId;
       setBill({ receiptId, checking: true, lines: null, dismissed: false });
-      void readReceiptLines(processed.blob).then((lines) => {
+      // Read from the original file, not the compressed attachment: OCR keeps its own resolution (tall bills are tiled).
+      void readReceiptFile(file).catch(() => null).then((lines) => {
         if (billFor.current !== receiptId) return; // replaced or removed meanwhile
         setBill({ receiptId, checking: false, lines, dismissed: false });
       });

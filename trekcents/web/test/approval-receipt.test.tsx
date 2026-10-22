@@ -43,7 +43,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 import { Requests } from '../src/routes/Requests';
 import { clearLocalReceipts, heldReceipts, localReceipts } from '../src/receipts/upload';
-vi.mock('../src/receipts/ocr', () => ({ readReceiptLines: vi.fn(async () => ['Burger 12.00', 'Total 100.00']) }));
+vi.mock('../src/receipts/ocrImage', () => ({ readReceiptFile: vi.fn(async () => ['Burger 12.00', 'Total 100.00']) }));
 vi.mock('../src/receipts/process', async (original) => ({
   ...await original<any>(), processReceipt: vi.fn(async () => ({ blob: new Blob([new Uint8Array([255, 216, 255, 1])]), byteSize: 4, sha256: 'a'.repeat(64) })),
 }));
