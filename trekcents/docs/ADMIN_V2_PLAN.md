@@ -80,4 +80,5 @@ privacy policy covers admin retention.
 - [x] Phase 3 (part 2): admin management (`/admins/invite|role|disable|enable`, SECURITY_ADMIN, recent auth, typed confirm, audited, no address in audit rows; guards: not yourself, not the last active security admin) and in-place re-auth (`/auth/reauth`, Google `prompt=login`, must be the same account, only moves `reauth_at`). Admins page in the dashboard. 473 worker tests green.
 - Decision: no SUPERADMIN. SECURITY_ADMIN is already the top role and the `role` CHECK constraint would need a table rebuild.
 - [ ] Phase 3 left: staging vs production comparison (blocked by one D1 per admin Worker); pushing alerts to email or push (external service)
-- [ ] Phase 4
+- [x] Phase 4 (part): table-driven worker test that every route refuses the role one rank below its `minRole` (`admin.test.ts`, 74 tests in file). Decision: no Playwright; it would need a real Access/Google session and the server is the gate, the UI only hides nav.
+- [ ] Phase 4 left: owner click-through under the lower roles on staging; privacy policy wording ("aggregate operational counts, no tracking"); production rollout

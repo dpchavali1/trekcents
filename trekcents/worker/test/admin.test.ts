@@ -299,6 +299,18 @@ describe('audit', () => {
       expect(after, route.path).toBeGreaterThan(before);
     }
   });
+  it('refuses every route to the role just below its minRole', async () => {
+    const ranks = ['SUPPORT_READONLY', 'SUPPORT_OPERATOR', 'OPERATIONS_ADMIN', 'SECURITY_ADMIN'];
+    const sessions = new Map<string, { cookie: string; csrf: string }>();
+    for (const role of ranks.slice(0, -1)) sessions.set(role, await signedIn(role.toLowerCase() + '@example.com', role));
+    for (const route of ROUTES) {
+      const below = ranks[ranks.indexOf(route.minRole) - 1];
+      if (!below) continue;
+      const who = sessions.get(below)!;
+      const res = await call(route.path, { method: route.method, headers: { Cookie: who.cookie, Origin: ORIGIN, 'X-CSRF-Token': who.csrf }, body: SAMPLE_BODIES[route.path] });
+      expect(res.status, `${below} -> ${route.method} ${route.path}`).toBe(403);
+    }
+  });
   it('the trigger blocks UPDATE and DELETE', async () => {
     await signedIn();
     await expect(env.DB.prepare("UPDATE admin_audit SET action = 'x'").run()).rejects.toThrow(/append-only/);
