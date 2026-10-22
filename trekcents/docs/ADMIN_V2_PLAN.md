@@ -12,7 +12,7 @@ Status: Phases 1, 2 and 3 built; remaining work is rollout (see below). Update t
 
 ## Next up: rollout
 
-All Phase 2 pages exist (Overview, Growth, Groups, Accounts, Operations, Support, Security and audit, Admins, Danger zone). Not yet seen against a real Access/Google session. Next: deploy to staging (`npm --prefix admin/ui run build`, then `wrangler deploy --config wrangler.admin.toml --env staging`), click through every page per role, then Playwright role-gating tests and production rollout once the privacy policy covers admin retention.
+All Phase 2 pages exist and are deployed to staging (`monisplit-admin-staging`, version `d3d1ee94`). On 2026-10-22 the owner clicked through every page on staging and all worked (one role only; other roles not yet checked). Next: check the pages under the lower roles, add Playwright role-gating tests, then production rollout (migration 0023 on `trekcents`, `npm --prefix admin/ui run build`, `wrangler deploy --config wrangler.admin.toml` with no `--env`) once the privacy policy covers admin retention.
 New routes this round: `/insights/retention` (aggregate), `/security/audit` and `/security/locks` (SECURITY_ADMIN, audited).
 Authoritative privacy rules: `docs/ADRs/ADR-005-admin.md` (decisions 8 and 12).
 
