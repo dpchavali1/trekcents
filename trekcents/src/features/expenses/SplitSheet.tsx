@@ -69,7 +69,7 @@ export function SplitSheet({
     ? { splitIds: null, shareMode: 'EXACT' as const, shareTexts: itemized.ok ? itemized.patch.shareTexts : {}, expenseDate: state.expenseDate }
     : { splitIds: ids, shareMode: mode, shareTexts: texts, expenseDate: state.expenseDate };
   const late = lateInSplit(draft, ctx);
-  const empty = itemized ? !itemized.ok : !mode && ids !== null && ids.length === 0;
+  const empty = itemized ? !itemized.ok || itemized.needsCheck :!mode && ids !== null && ids.length === 0;
   const amount = parseAmountToMinor(state.amountText, code);
   const summary = mode ? summarizeShares(mode, texts, amount.ok ? amount.value : null, code) : null;
   const toggle = (id: string) => {

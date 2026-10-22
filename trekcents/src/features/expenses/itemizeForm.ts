@@ -36,12 +36,23 @@ export interface ItemDraft {
   items: ItemRow[];
   extras: Record<ExtraKind, ExtraRow>;
   printedTotalMinor: number | null; // from a scanned receipt, to check against
+  printedSubtotalMinor?: number | null; // likewise, checked against the items alone
+  // The mismatches the user chose to continue with (see mismatchKey); any other mismatch asks again.
+  acceptedMismatch?: string | null;
 }
 
 export type ItemizePatch = Pick<EntryState, 'amountText' | 'shareMode' | 'shareTexts' | 'splitIds'>;
 
 export type DraftResult =
-  | { ok: true; totalMinor: number; mismatchMinor: number; patch: ItemizePatch }
+  | {
+    ok: true;
+    totalMinor: number;
+    mismatchMinor: number;
+    subtotalMismatchMinor: number;
+    needsCheck: boolean; // the printed numbers disagree and the user hasn't said to continue
+    mismatchKey: string;
+    patch: ItemizePatch;
+  }
   | { ok: false; error: 'BAD_AMOUNT' | ItemizeError; rowKey?: string; extra?: ExtraKind };
 
 let nextKey = 0;
@@ -63,6 +74,7 @@ export function draftFromReceipt(parsed: ParsedReceipt, currencyCode: string): I
     if (sum) d.extras[k] = { amountText: minorToDecimalString(sum, currencyCode), equal: false };
   }
   d.printedTotalMinor = parsed.totalMinor ?? null;
+  d.printedSubtotalMinor = parsed.subtotalMinor ?? null;
   return d;
 }
 
@@ -108,10 +120,18 @@ export function computeDraft(draft: ItemDraft, everyoneIds: readonly string[], c
   }
   try {
     const r = itemizeShares(items, extras);
+    const mismatchMinor = draft.printedTotalMinor === null ? 0 : draft.printedTotalMinor - r.totalMinor;
+    const itemsMinor = items.reduce((s, i) => s + i.amountMinor, 0);
+    const subtotalMismatchMinor = draft.printedSubtotalMinor == null ? 0 : draft.printedSubtotalMinor - itemsMinor;
+    // Keyed by the numbers, so editing a price after "continue anyway" asks again.
+    const mismatchKey = `${subtotalMismatchMinor}|${mismatchMinor}`;
     return {
       ok: true,
       totalMinor: r.totalMinor,
-      mismatchMinor: draft.printedTotalMinor === null ? 0 : draft.printedTotalMinor - r.totalMinor,
+      mismatchMinor,
+      subtotalMismatchMinor,
+      mismatchKey,
+      needsCheck: (mismatchMinor !== 0 || subtotalMismatchMinor !== 0) && draft.acceptedMismatch !== mismatchKey,
       patch: {
         amountText: minorToDecimalString(r.totalMinor, currencyCode),
         shareMode: 'EXACT',

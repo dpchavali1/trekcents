@@ -138,6 +138,14 @@ export function ItemizePanel({
       ) : result.error === 'BAD_AMOUNT' ? null /* shown on the field */ : (
         <Notice tone="warn">{itemizeErrorText(result, draft)}</Notice>
       )}
+      {result.ok && result.subtotalMismatchMinor !== 0 && draft.printedSubtotalMinor != null ? (
+        <View testID="itemize-subtotal-mismatch">
+          <Notice tone="warn">
+            {tr("The items don't add up to the receipt's subtotal. An item may be missing or misread.")}{' '}
+            {tr("The receipt says {0}; the items add up to {1}.", [formatMoney(draft.printedSubtotalMinor, code), formatMoney(draft.printedSubtotalMinor - result.subtotalMismatchMinor, code)])}
+          </Notice>
+        </View>
+      ) : null}
       {result.ok && result.mismatchMinor !== 0 && draft.printedTotalMinor !== null ? (
         <View testID="itemize-mismatch">
           <Notice tone="warn">
@@ -145,6 +153,15 @@ export function ItemizePanel({
             {tr("The receipt says {0}; the items and charges add up to {1}.", [formatMoney(draft.printedTotalMinor, code), formatMoney(result.totalMinor, code)])}
           </Notice>
         </View>
+      ) : null}
+      {result.ok && result.needsCheck ? (
+        <Button
+          title={tr("Continue anyway")}
+          tone="secondary"
+          size="sm"
+          onPress={() => onChange({ ...draft, acceptedMismatch: result.mismatchKey })}
+          testID="itemize-accept-mismatch"
+        />
       ) : null}
       <Body small muted>{tr("Item names stay on this phone. Only what each person owes is saved.")}</Body>
     </View>
