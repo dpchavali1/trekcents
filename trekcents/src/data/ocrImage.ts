@@ -29,7 +29,22 @@ export async function prepareOcrImage(pickedUri: string, id: string): Promise<Oc
     files.push(dest);
     return dest.uri;
   };
-  const uri = await save(image, id);
+  const cleanup = () => {
+    for (const f of files) {
+      try {
+        if (f.exists) f.delete();
+      } catch {
+        // Already gone.
+      }
+    }
+  };
+  let uri: string;
+  try {
+    uri = await save(image, id);
+  } catch (e) {
+    cleanup();
+    throw e;
+  }
   return {
     uri,
     tiles: async () => {
@@ -39,14 +54,6 @@ export async function prepareOcrImage(pickedUri: string, id: string): Promise<Oc
       }
       return out;
     },
-    cleanup: () => {
-      for (const f of files) {
-        try {
-          if (f.exists) f.delete();
-        } catch {
-          // Already gone.
-        }
-      }
-    },
+    cleanup,
   };
 }

@@ -96,6 +96,8 @@ export async function recognizeImageText(
   }
 }
 
+// Native reads cannot be cancelled. A read stuck longer than this has its temp files deleted under it; the
+// resulting native error is discarded, so the cost is a failed read nobody is waiting on.
 const MAX_SETTLE_WAIT_MS = 3_000;
 
 // Resolves when every tracked read has settled, or after `ms`, whichever is first.

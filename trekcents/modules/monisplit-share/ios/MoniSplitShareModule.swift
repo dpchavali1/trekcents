@@ -98,6 +98,12 @@ public final class MoniSplitShareModule: Module {
       try? FileManager.default.removeItem(at: dest)
       do {
         try FileManager.default.copyItem(at: src, to: dest)
+        // A truncated copy must not pass as a transfer: the caller deletes the envelope once this is true.
+        let size = { (u: URL) in (try? FileManager.default.attributesOfItem(atPath: u.path)[.size] as? NSNumber)?.intValue }
+        guard let copied = size(dest), copied == size(src) else {
+          try? FileManager.default.removeItem(at: dest)
+          return false
+        }
         return true
       } catch {
         return false
