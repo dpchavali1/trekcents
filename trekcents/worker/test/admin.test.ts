@@ -5,6 +5,7 @@ import { resetAccessCache } from '../src/admin/access';
 import { auditHashInput, GENESIS_HASH } from '../src/admin/audit';
 import { ADMIN_ROLES, ADMIN_SESSION_COOKIE, ADMIN_FLOW_COOKIE, SESSION_TTL_MS } from '../src/admin/auth';
 import type { AdminEnv } from '../src/admin/env';
+import { collectDailyMetrics, recordJob } from '../src/admin/metrics';
 import { purgeExpired } from '../src/admin/retention';
 import { createAdminHandler } from '../src/admin/index';
 import { ROUTES } from '../src/admin/routes';
@@ -722,5 +723,91 @@ describe('maintenance: scheduled group deletion and account lock (Phase 6)', () 
     expect(out.wouldRemove.idempotencyKeys).toBe(1);
     expect(await n("SELECT COUNT(*) AS n FROM admin_idempotency WHERE idem_key = 'stale-key-0001'")).toBe(1);
     expect(await auditActions()).not.toContain('maintenance.purge');
+  });
+});
+
+describe('insights and metrics (admin v2, phase 1)', () => {
+  const GID = 'grp_metrics_test_1', UID = 'uid_metrics_test_1', UID2 = 'uid_metrics_test_2', GONE = 'grp_metrics_gone_1';
+  const DAY = 86_400_000;
+  const keysOf = (v: unknown): string[] => (v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [k, ...keysOf(x)]) : []);
+
+  beforeEach(async () => {
+    await env.DB.batch(['metrics_daily', 'job_runs', 'access', 'participants', 'expenses', 'operations', 'groups', 'devices', 'web_identities']
+      .map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO groups (group_id, name, description, currency_code, currency_exponent, tz, start_date, created_at, created_by, revision, updated_at, updated_by, next_seq)
+        VALUES (?, 'Secret Trip Name', 'Secret description', 'USD', 2, 'UTC', '2026-01-01', ?, ?, 1, 1, ?, 1)`).bind(GID, NOW - 2 * DAY, UID, UID),
+      env.DB.prepare(`INSERT INTO access (group_id, uid, role, joined_at, revision, updated_at, updated_by) VALUES (?, ?, 'owner', 1, 1, 1, ?)`).bind(GID, UID, UID),
+      env.DB.prepare(`INSERT INTO access (group_id, uid, role, joined_at, revision, updated_at, updated_by) VALUES (?, ?, 'editor', 1, 1, 1, ?)`).bind(GID, UID2, UID),
+      // Left behind by a group that no longer exists, and by a device that only ever registered: neither is a user in a live group.
+      env.DB.prepare(`INSERT INTO access (group_id, uid, role, joined_at, revision, updated_at, updated_by) VALUES (?, 'uid_ghost', 'owner', 1, 1, 1, 'uid_ghost')`).bind(GONE),
+      ...Array.from({ length: 5 }, (_, i) => env.DB.prepare(`INSERT INTO devices (uid, created_at, last_seen_at, secret_hash) VALUES (?, 1, 1, 'h')`).bind('dev' + i)),
+      env.DB.prepare(`INSERT INTO operations (group_id, operation_id, uid, type, request_hash, completed_at) VALUES (?, 'op1', ?, 'x', 'h', ?)`).bind(GID, UID, NOW - 3600_000),
+    ]);
+  });
+
+  it('counts users through live groups only, not devices or orphan access rows', async () => {
+    const out = await collectDailyMetrics(adminEnv(), NOW);
+    expect(out.snapshotMetrics).toBeGreaterThan(5);
+    const who = await signedIn('ins@example.com', 'SUPPORT_READONLY');
+    const res = await call('/admin-api/v1/insights/overview', { headers: { Cookie: who.cookie } });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { latest: Record<string, number> };
+    expect(body.latest.users_with_access).toBe(2);
+    expect(body.latest.groups_live).toBe(1);
+    expect(body.latest.access_rows_orphaned).toBe(1);
+    expect(body.latest.users_active_7d).toBe(1);
+    expect(body.latest.groups_active_7d).toBe(1);
+  });
+
+  it('backfills event history once, then only adds yesterday', async () => {
+    const first = await collectDailyMetrics(adminEnv(), NOW);
+    expect(first.backfilledDays).toBeGreaterThanOrEqual(2);
+    const who = await signedIn('ts@example.com', 'SUPPORT_READONLY');
+    const created = await (await call('/admin-api/v1/insights/timeseries?metric=groups_created&days=30', { headers: { Cookie: who.cookie } })).json() as { points: { value: number }[] };
+    expect(created.points.reduce((n, p) => n + p.value, 0)).toBe(1);
+    const second = await collectDailyMetrics(adminEnv(), NOW + DAY);
+    expect(second.backfilledDays).toBe(0);
+  });
+
+  it('rejects a malformed metric name', async () => {
+    const who = await signedIn('bad@example.com', 'SUPPORT_READONLY');
+    expect((await call('/admin-api/v1/insights/timeseries?metric=x%27%3B--', { headers: { Cookie: who.cookie } })).status).toBe(400);
+  });
+
+  it('exposes counts only: no group names, descriptions or ids in the insight payloads', async () => {
+    await collectDailyMetrics(adminEnv(), NOW);
+    await recordJob(adminEnv(), 'admin.test', async () => ({ rows: 3 }), () => NOW);
+    const who = await signedIn('nc@example.com', 'OPERATIONS_ADMIN');
+    for (const path of ['/admin-api/v1/insights/overview', '/admin-api/v1/insights/timeseries?metric=groups_live', '/admin-api/v1/ops/jobs']) {
+      const text = await (await call(path, { headers: { Cookie: who.cookie } })).text();
+      expect(text).not.toMatch(/Secret|grp_metrics|uid_metrics/);
+    }
+    const overview = await (await call('/admin-api/v1/insights/overview', { headers: { Cookie: who.cookie } })).json();
+    expect(keysOf(overview).filter((k) => /name|email|description|amount/i.test(k))).toEqual([]);
+  });
+
+  it('records job runs, including a failure with the error class only', async () => {
+    const e = adminEnv();
+    await recordJob(e, 'admin.ok', async () => ({ rows: 7 }), () => NOW);
+    await expect(recordJob(e, 'admin.bad', async () => { throw new TypeError('private detail 12.50'); }, () => NOW)).rejects.toThrow();
+    const who = await signedIn('jobs@example.com', 'SUPPORT_READONLY');
+    const body = await (await call('/admin-api/v1/ops/jobs', { headers: { Cookie: who.cookie } })).json() as { jobs: { job: string; ok: boolean; detail: unknown }[] };
+    expect(body.jobs.find((j) => j.job === 'admin.ok')).toMatchObject({ ok: true, detail: { rows: 7 } });
+    const bad = body.jobs.find((j) => j.job === 'admin.bad')!;
+    expect(bad.ok).toBe(false);
+    expect(JSON.stringify(bad.detail)).toBe('{"error":"TypeError"}');
+  });
+
+  it('fleet integrity summary needs OPERATIONS_ADMIN, is audited and reports orphan access rows', async () => {
+    const low = await signedIn('lo@example.com', 'SUPPORT_OPERATOR');
+    expect((await call('/admin-api/v1/ops/integrity-summary', { headers: { Cookie: low.cookie } })).status).toBe(403);
+    const who = await signedIn('ops@example.com', 'OPERATIONS_ADMIN');
+    const res = await call('/admin-api/v1/ops/integrity-summary', { headers: { Cookie: who.cookie } });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { groupsChecked: number; orphanAccessRows: number; groupsWithIssues: number };
+    expect(body.groupsChecked).toBe(1);
+    expect(body.orphanAccessRows).toBe(1);
+    expect(await auditActions()).toContain('diagnose.fleet-integrity');
   });
 });

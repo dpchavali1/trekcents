@@ -1,0 +1,66 @@
+# Admin V2 plan: insights dashboard
+
+Status: Phase 1 in progress. Update the checklist at the bottom as work lands.
+Authoritative privacy rules: `docs/ADRs/ADR-005-admin.md` (decisions 8 and 12).
+
+## Constraints
+
+1. **Privacy.** Admins see ids, counts, timestamps, statuses and masked identifiers only. No expense
+   text, amounts, participant names, full emails or receipts. No client telemetry. Insights are
+   aggregate and operational. `PRIVACY_POLICY.md` ("no analytics") must be reworded to
+   "aggregate operational counts, no tracking" before production use.
+2. **CSP.** Admin pages run under `default-src 'none'; script-src 'self'; style-src 'self'`. No CDN
+   charting libraries, no inline script or style. Charts are hand-rolled inline SVG.
+3. **No history.** Session, rate-limit and auth-flow rows are purged after about 24 hours, and cron
+   results exist only in logs. Trends need a daily rollup table.
+4. **Data quality.** `devices` is not a user count (every reinstall registers a new uid), and
+   `access` holds orphan rows for deleted groups. Metrics must join through live `groups`.
+
+## Phase 1: metrics foundation (worker)
+
+- Migration `metrics_daily(day, metric, value)`, filled by the existing admin cron (`37 3 * * *`).
+  Counts only. Backfill what `created_at` columns allow.
+- Migration `job_runs`: persist each cron job's counts so job health is queryable.
+- Metric definitions:
+  - Active users: distinct uids with a non-revoked `access` row in a live group, or an `operations`
+    row in the window. Never `devices`.
+  - Groups: total, active in 7 and 30 days, created per day, size distribution.
+  - Expenses: count and added per day. No amounts.
+  - Auth: new identities by provider, logins per day, locked accounts.
+  - Receipts by status and failure code; push tokens registered and cleared.
+  - Invites created, used, expired; change-request approval rates; settlement requests by status.
+- Read-only routes (READONLY role, audited, no content): `/insights/overview`,
+  `/insights/timeseries?metric=&window=`, `/insights/groups`, `/insights/accounts` (masked),
+  `/ops/jobs`, `/ops/integrity-summary`.
+- Fleet-wide integrity summary using the existing INTEGRITY checks (first finding: orphan access rows).
+
+## Phase 2: admin UI
+
+- React + Vite + TypeScript in `admin/`, inline-SVG charts, brand accent #1330D4, light and dark.
+- Pages: Overview, Growth, Groups, Accounts, Operations, Integrity, Support, Security and audit,
+  Danger zone.
+- Preserve: textContent-style rendering, `data-min` role gating, CSRF, typed confirm, idempotency
+  keys, 15-minute re-auth on destructive actions.
+
+## Phase 3: roadmap gaps
+
+Admin role management and SUPERADMIN; in-place re-auth; staging vs production comparison (needs a
+second D1 binding); `audit_checkpoint`; threshold alerts; aggregate-only CSV export.
+
+## Phase 4: tests and rollout
+
+No-content assertions on every new endpoint; audit row per route; Playwright for role gating.
+Staging (`monisplit-admin-staging`) first, then production behind Cloudflare Access, after the
+privacy policy covers admin retention.
+
+## Checklist
+
+- [x] Phase 1 migrations: `0023_admin_metrics.sql` (`metrics_daily`, `job_runs`), uncommitted, not yet applied to staging or prod
+- [x] Phase 1 metric rollup + backfill: `worker/src/admin/metrics.ts`, wired into the admin cron (`index.ts`)
+- [x] Phase 1 routes + tests: `/insights/overview`, `/insights/timeseries`, `/ops/jobs`, `/ops/integrity-summary`; 6 tests in `admin.test.ts`, full worker suite green (463)
+- [ ] Phase 1 left: `/insights/groups` and `/insights/accounts` paged lists (needed by the Groups and Accounts pages), apply migration on staging and verify the cron backfill
+- Note: INTEGRITY-011 means an access row whose linked participant is missing, not an access row for a deleted group. Orphan-group access rows are reported separately as `orphanAccessRows` / `access_rows_orphaned`.
+- [ ] Phase 2 UI: Overview, Groups, Operations first
+- [ ] Phase 2 remaining pages
+- [ ] Phase 3
+- [ ] Phase 4

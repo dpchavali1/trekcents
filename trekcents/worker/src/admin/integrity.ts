@@ -71,3 +71,22 @@ export async function checkGroup(env: AdminEnv, groupId: string) {
 
   return { groupId, result: issues.length === 0 ? 'PASS' : 'ISSUES', issues, scanned: { expenses: expenses.results.length, truncated } };
 }
+
+const FLEET_LIMIT = 200;
+
+/** Fleet-wide roll-up of checkGroup: counts per code and the groups affected (ids only), plus access rows left behind by groups that no longer exist. */
+export async function integritySummary(env: AdminEnv) {
+  const db = env.DB;
+  const { results: groups } = await db.prepare('SELECT group_id FROM groups ORDER BY created_at DESC LIMIT ?').bind(FLEET_LIMIT).all<{ group_id: string }>();
+  const byCode: Record<string, number> = {};
+  const affected: { groupId: string; codes: string[] }[] = [];
+  for (const g of groups) {
+    const r = await checkGroup(env, g.group_id);
+    if (r.result === 'PASS') continue;
+    const codes = [...new Set(r.issues.map((i) => i.code))];
+    for (const i of r.issues) byCode[i.code] = (byCode[i.code] ?? 0) + 1;
+    affected.push({ groupId: g.group_id, codes });
+  }
+  const orphanAccessRows = (await db.prepare('SELECT COUNT(*) AS n FROM access WHERE group_id NOT IN (SELECT group_id FROM groups)').first<{ n: number }>())?.n ?? 0;
+  return { groupsChecked: groups.length, groupsWithIssues: affected.length, byCode, affected: affected.slice(0, 50), orphanAccessRows, truncated: groups.length >= FLEET_LIMIT };
+}
