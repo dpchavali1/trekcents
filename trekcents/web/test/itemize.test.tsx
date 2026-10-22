@@ -109,3 +109,17 @@ it('offers a custom tip, typed per person, that must add up', async () => {
   fireEvent.change(dialog.getByLabelText('Tip for B (INR)'), { target: { value: '6' } });
   expect(dialog.getByText(/don't add up to the charge/)).toBeTruthy();
 });
+
+// PR-06a: printed numbers that disagree hold the split until the user continues anyway.
+it('shows the subtotal and total mismatch and accepts them on Continue anyway', async () => {
+  const { ItemizeFields } = await import('../src/routes/ItemizeFields');
+  const { computeDraft, emptyItemDraft, newItemRow } = await import('../../src/features/expenses/itemizeForm');
+  const people = [person('a'), person('b')] as never;
+  const base = { ...emptyItemDraft(), items: [newItemRow({ name: 'Pizza', amountText: '20', ids: ['a'] })], printedSubtotalMinor: 3000, printedTotalMinor: 3000 };
+  const onChange = vi.fn();
+  render(<ItemizeFields draft={base} onChange={onChange} result={computeDraft(base, ['a', 'b'], 'USD')} people={people} code="USD" />);
+  expect(screen.getByText(/don't add up to the receipt's subtotal/)).toBeTruthy();
+  expect(screen.getByText(/Receipt totals don't match/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Continue anyway' }));
+  expect(onChange).toHaveBeenCalledWith({ ...base, acceptedMismatch: '1000|1000' });
+});

@@ -7,5 +7,6 @@ printed subtotal or total disagrees, `needsCheck` is true and the split sheet's 
 **No new** dependencies, permissions, network calls, schema or stored fields (item names still never leave the form).
 **Success metric:** a receipt with a missed/misread item can no longer be applied without the user seeing the numbers disagree.
 **Tests:** `tests/ui/itemizeForm.test.ts` (agree, missed item, tax-inclusive, 1-cent gap, accept then edit, no printed numbers).
-**Not verified:** on-device UI. Web `ExpenseDialog` still uses the old total warning only; gating it is a follow-up.
+**Web:** `ItemizeFields` shows the same notices and button, and `ExpenseDialog` blocks submit while `needsCheck`. The web form never sets the printed numbers today (it does not read receipt items), so the gate is inert there until it does.
+**Not verified:** on-device UI and the web gate in a real browser.
 **Rollout:** behind the existing `receiptItemization` flag.

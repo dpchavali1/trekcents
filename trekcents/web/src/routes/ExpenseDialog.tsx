@@ -275,7 +275,8 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDel
     if (busyRef.current || !online) return;
     if (!op.current) submittedAt.current = Date.now();
     if (itemized && !itemized.ok) { failSubmit([{ field: 'split', message: itemizeErrorText(itemized, form.itemDraft!)! }]); return; }
-    const entry = itemized?.ok ? { ...form, ...itemized.patch } : form;
+    if (itemized?.ok && itemized.needsCheck) { failSubmit([{ field: 'split', message: t("Receipt totals don't match. Review the numbers before continuing.") }]); return; }
+    const entry = itemized?.ok ?{ ...form, ...itemized.patch } : form;
     const r = validateEntry(photo ? { ...entry, receiptId: photo.receiptId } : entry, ctx, submittedAt.current);
     if (!r.ok) { failSubmit(r.errors.map((x) => ({ field: x.field, message: entryErrorMessage(x, ctx) }))); return; }
     setErrors([]);

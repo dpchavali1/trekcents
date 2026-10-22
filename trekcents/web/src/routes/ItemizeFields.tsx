@@ -63,6 +63,17 @@ export function ItemizeFields({ draft, onChange, result, people, code }: {
         );
       })}
       <p aria-live="polite">{result.ok ? t('Total {0}', [formatMoney(result.totalMinor, code)]) : result.error === 'BAD_AMOUNT' ? null : itemizeErrorText(result, draft)}</p>
+      {result.ok && result.subtotalMismatchMinor !== 0 && draft.printedSubtotalMinor != null && (
+        <p role="alert">{t("The items don't add up to the receipt's subtotal. An item may be missing or misread.")}{' '}
+          {t('The receipt says {0}; the items add up to {1}.', [formatMoney(draft.printedSubtotalMinor, code), formatMoney(draft.printedSubtotalMinor - result.subtotalMismatchMinor, code)])}</p>
+      )}
+      {result.ok && result.mismatchMinor !== 0 && draft.printedTotalMinor != null && (
+        <p role="alert">{t("Receipt totals don't match. Review the numbers before continuing.")}{' '}
+          {t('The receipt says {0}; the items and charges add up to {1}.', [formatMoney(draft.printedTotalMinor, code), formatMoney(result.totalMinor, code)])}</p>
+      )}
+      {result.ok && result.needsCheck && (
+        <button type="button" className="btn secondary" onClick={() => onChange({ ...draft, acceptedMismatch: result.mismatchKey })}>{t('Continue anyway')}</button>
+      )}
       <p><small>{t('Item names are not saved. Only what each person owes is saved.')}</small></p>
     </div>
   );
