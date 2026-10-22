@@ -124,9 +124,24 @@ struct ShareStore {
     return age >= ShareLimits.snapshotSoftAgeMs ? .stale(writable) : .fresh(writable)
   }
 
-  func pendingCount() -> Int {
-    let names = (try? FileManager.default.contentsOfDirectory(atPath: inbox.path)) ?? []
-    return names.filter { $0.hasSuffix(".json") }.count
+  // Expired envelopes are not waiting for anyone: they are removed here so a person who never opens the app
+  // cannot be held at the cap by items the app would delete anyway.
+  func pendingCount(now: Int64 = ShareStore.nowMs()) -> Int {
+    let fm = FileManager.default
+    let names = ((try? fm.contentsOfDirectory(atPath: inbox.path)) ?? []).filter { $0.hasSuffix(".json") }
+    var live = 0
+    for name in names {
+      let url = inbox.appendingPathComponent(name)
+      if let data = try? Data(contentsOf: url),
+         let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+         let expires = (obj["expiresAt"] as? NSNumber)?.int64Value, expires <= now {
+        try? fm.removeItem(at: url)
+        try? fm.removeItem(at: inbox.appendingPathComponent(name.replacingOccurrences(of: ".json", with: ".jpg")))
+        continue
+      }
+      live += 1
+    }
+    return live
   }
 
   // One item, atomic: the attachment is written first, then the envelope, so a visible envelope is
@@ -134,7 +149,7 @@ struct ShareStore {
   @discardableResult
   func write(_ content: ShareContent, groupId: String?, now: Int64 = ShareStore.nowMs()) throws -> String {
     guard case .valid(let uidHash) = bindingStatus(now: now) else { throw ShareError.notBound }
-    guard pendingCount() < ShareLimits.maxPending else { throw ShareError.tooManyPending }
+    guard pendingCount(now: now) < ShareLimits.maxPending else { throw ShareError.tooManyPending }
     let fm = FileManager.default
     do {
       try fm.createDirectory(at: inbox, withIntermediateDirectories: true,
