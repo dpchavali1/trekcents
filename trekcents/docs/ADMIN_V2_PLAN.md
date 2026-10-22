@@ -1,6 +1,18 @@
 # Admin V2 plan: insights dashboard
 
-Status: Phase 1 in progress. Update the checklist at the bottom as work lands.
+Status: Phases 1 and 3 mostly done, Phase 2 first cut done. Update the checklist at the bottom as work lands.
+
+## Where things stand (2026-10-22)
+
+- Branch `admin-v2-metrics` (3 commits ahead of main, not pushed, not merged). Latest: `aee79e8`.
+- Staging: migration 0023 applied to `trekcents-staging`; admin Worker deployed as `monisplit-admin-staging` (version `270f6835`) with the dashboard at `/app/`. Nothing seen against a real Access/Google session yet; the metrics cron first runs 03:37 UTC and backfills history.
+- Production: untouched. Needs migration 0023 on `trekcents`, `npm --prefix admin/ui run build`, `wrangler deploy --config wrangler.admin.toml` (no `--env`), and the privacy policy wording first.
+- Worker suite: 476 tests green. Dashboard: `admin/ui` (React + Vite, hash routes, inline-SVG charts); `npm --prefix admin/ui run build` writes gitignored `admin/public/app/`, so build before every deploy.
+- Pages built: Overview (KPIs, trends, alerts, CSV link), Groups, Operations (jobs, integrity, audit chain), Admins.
+
+## Next up: Phase 2 remaining pages
+
+Growth (signups, active-user trends, retention cohorts by signup week, sign-in method mix; data in `metrics_daily`, cohorts need a new metric), Accounts (search box over the exact-match `/accounts/lookup`; no listing, audit 2.5), Support (cases board over `/cases*`), Security and audit (searchable audit log, locked accounts, admin list), Danger zone (group deletion schedule/cancel via typed confirm, reuse the `Admins.tsx` confirm panel + `api.act`). Existing UI pattern: `admin/ui/src/pages/*.tsx`, `useLoad`, `Card`, `Pill`.
 Authoritative privacy rules: `docs/ADRs/ADR-005-admin.md` (decisions 8 and 12).
 
 ## Constraints
