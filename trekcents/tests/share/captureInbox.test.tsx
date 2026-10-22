@@ -75,6 +75,21 @@ describe('Android: Save for later', () => {
     expect(await h.app.captures.list('u1')).toHaveLength(1);
   });
 
+  test('rapid shares each get their own draft, and a double-tap on Save for later saves once', async () => {
+    const h = await makeApp();
+    const results = await Promise.all(
+      ['a', 'b', 'c', 'd', 'e'].map((k) => h.app.captures.create({ ownerUid: 'u1', source: 'SHARE_TEXT', candidate: { amountText: '5' }, dedupeKey: k })),
+    );
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(await h.app.captures.list('u1')).toHaveLength(5);
+    await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+    const save = await screen.findByTestId('share-save-later');
+    await fireEvent.press(save);
+    await fireEvent.press(save);
+    await screen.findByTestId('share-saved-later');
+    expect(await h.app.captures.list('u1')).toHaveLength(6);
+  });
+
   test('image share: the image is stored privately before anything else, OCR result goes into the draft, no expense', async () => {
     const h = await makeApp();
     h.captureFiles.sources.set(SHOT, { bytes: 1000, digest: 'd1' });
