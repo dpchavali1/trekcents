@@ -3,7 +3,7 @@ import { commandError, errorResponse } from '../errors';
 import { rateLimit } from '../ratelimit';
 import type { Fetch } from '../webauth/googleOidc';
 import { requireAccess } from './access';
-import { CALLBACK_PATH, csrfToken, finishLogin, loadSession, roleAtLeast, startLogin } from './auth';
+import { CALLBACK_PATH, csrfToken, finishLogin, loadSession, roleAtLeast, startLogin, startReauth } from './auth';
 import type { AdminEnv } from './env';
 import { collectDailyMetrics, recordJob } from './metrics';
 import { auditCheckpoint } from './ops';
@@ -13,6 +13,7 @@ import { findRoute, forbidden } from './routes';
 export interface AdminDeps { fetch: Fetch; now: () => number }
 
 const START_PATH = '/admin-api/v1/auth/start';
+const REAUTH_PATH = '/admin-api/v1/auth/reauth';
 
 // Applied to every response, API and assets alike (the assets also get the same set from admin/public/_headers).
 function secure(res: Response): Response {
@@ -41,9 +42,9 @@ export function createAdminHandler(deps: AdminDeps) {
       }
 
       // 2. Login handshake: no session yet, rate limited per IP.
-      if (request.method === 'GET' && (url.pathname === START_PATH || url.pathname === CALLBACK_PATH)) {
+      if (request.method === 'GET' && (url.pathname === START_PATH || url.pathname === CALLBACK_PATH || url.pathname === REAUTH_PATH)) {
         await rateLimit(env.DB, `admin-auth:${request.headers.get('CF-Connecting-IP') ?? 'unknown'}`, 20, 10 * 60_000, now);
-        return secure(url.pathname === START_PATH ? await startLogin(env, now) : await finishLogin(request, env, deps.fetch, now, requestId));
+        return secure(url.pathname === START_PATH ? await startLogin(env, now) : url.pathname === REAUTH_PATH ? await startReauth(request, env, now) : await finishLogin(request, env, deps.fetch, now, requestId));
       }
 
       // 3. Everything else is the fixed route table.

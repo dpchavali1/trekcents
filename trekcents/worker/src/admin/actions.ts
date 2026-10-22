@@ -35,7 +35,7 @@ export function parseAction(body: Record<string, unknown>, confirmWord: string):
 }
 
 export function requireRecentAuth(session: AdminSession, now: number) {
-  if (now - session.reauthAt > REAUTH_WINDOW_MS) throw commandError('permission-denied', 'ACCESS_DENIED', 'Re-authentication needed: sign out and sign in again, then retry.');
+  if (now - session.reauthAt > REAUTH_WINDOW_MS) throw commandError('permission-denied', 'ACCESS_DENIED', 'Re-authentication needed: use "Confirm it is you", then retry.');
 }
 
 /**

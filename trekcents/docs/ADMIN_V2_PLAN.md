@@ -64,5 +64,7 @@ privacy policy covers admin retention.
 - [x] Phase 2 UI first cut: `admin/ui` (React + Vite, hash routes, inline-SVG charts) with Overview, Groups, Operations. Build: `npm --prefix admin/ui run build` writes `admin/public/app/` (gitignored), run it before deploying the admin Worker. Not yet seen against a real Access/Google session, so no visual check done.
 - [ ] Phase 2 remaining pages
 - [x] Phase 3 (part): threshold alerts (`/ops/alerts`, banner on Overview; dashboard-only, nothing pushed), aggregate CSV export (`/insights/export`, audited), audit hash-chain verification plus daily `admin.audit-checkpoint` (`/ops/audit-verify`, SECURITY_ADMIN). 468 worker tests green.
-- [ ] Phase 3 left, each needs a design decision first: admin role management + SUPERADMIN (changes the auth model), in-place re-auth (touches login/session flow), staging vs production comparison (blocked by one D1 per admin Worker), pushing alerts out (email or push channel)
+- [x] Phase 3 (part 2): admin management (`/admins/invite|role|disable|enable`, SECURITY_ADMIN, recent auth, typed confirm, audited, no address in audit rows; guards: not yourself, not the last active security admin) and in-place re-auth (`/auth/reauth`, Google `prompt=login`, must be the same account, only moves `reauth_at`). Admins page in the dashboard. 473 worker tests green.
+- Decision: no SUPERADMIN. SECURITY_ADMIN is already the top role and the `role` CHECK constraint would need a table rebuild.
+- [ ] Phase 3 left: staging vs production comparison (blocked by one D1 per admin Worker); pushing alerts to email or push (external service)
 - [ ] Phase 4

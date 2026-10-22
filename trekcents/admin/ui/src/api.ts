@@ -20,6 +20,10 @@ export interface IntegritySummary { groupsChecked: number; groupsWithIssues: num
 export interface Alert { id: string; severity: 'critical' | 'warning' | 'info'; title: string; detail: string }
 export interface AuditVerify { ok: boolean; rowsChecked: number; firstId: number | null; firstBadId: number | null; truncated: boolean; checkpoint: { lastId: number; ok: boolean } | null }
 
+export interface AdminRow { id: string; email: string; role: string; disabled: boolean; bound: boolean }
+export const ROLES = ['SUPPORT_READONLY', 'SUPPORT_OPERATOR', 'OPERATIONS_ADMIN', 'SECURITY_ADMIN'] as const;
+export const REASONS = ['COMPROMISE', 'USER_REQUEST', 'SUPPORT_CASE', 'ABUSE', 'OTHER'] as const;
+
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(`/admin-api/v1${path}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
   if (!res.ok) {
@@ -40,6 +44,18 @@ export const api = {
   alerts: () => get<{ alerts: Alert[]; evaluatedAt: number }>('/ops/alerts'),
   auditVerify: () => get<AuditVerify>('/ops/audit-verify'),
   integrity: () => get<IntegritySummary>('/ops/integrity-summary'),
+  admins: () => get<{ admins: AdminRow[] }>('/admins'),
+  async act(csrf: string, path: string, body: Record<string, unknown>, confirm: string, reasonCode: string) {
+    const res = await fetch(`/admin-api/v1${path}`, {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify({ ...body, confirm, reasonCode, idempotencyKey: crypto.randomUUID().replace(/-/g, '') }),
+    });
+    if (!res.ok) {
+      let message = 'The action failed.';
+      try { message = ((await res.json()) as { error?: { message?: string } }).error?.message ?? message; } catch { /* non-JSON error body */ }
+      throw new ApiError(res.status, message);
+    }
+  },
   async logout(csrf: string) {
     await fetch('/admin-api/v1/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } });
   },

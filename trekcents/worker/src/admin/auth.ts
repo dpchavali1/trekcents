@@ -29,16 +29,17 @@ async function hmac(secret: string, text: string): Promise<string> {
 /** Per-session CSRF token: derived from the session's hash, so it needs no storage and dies with the session. */
 export const csrfToken = (env: AdminEnv, sessionHash: string) => hmac(env.ADMIN_SESSION_SECRET, `csrf:${sessionHash}`);
 
-async function sealFlow(env: AdminEnv, flow: { state: string; nonce: string; verifier: string; exp: number }): Promise<string> {
+type Flow = { state: string; nonce: string; verifier: string; reauth?: string };
+async function sealFlow(env: AdminEnv, flow: Flow & { exp: number }): Promise<string> {
   const body = b64url(new TextEncoder().encode(JSON.stringify(flow)));
   return `${body}.${await hmac(env.ADMIN_SESSION_SECRET, `flow:${body}`)}`;
 }
-async function openFlow(env: AdminEnv, value: string | null, now: number): Promise<{ state: string; nonce: string; verifier: string } | null> {
+async function openFlow(env: AdminEnv, value: string | null, now: number): Promise<Flow | null> {
   const [body, mac] = value?.split('.') ?? [];
   if (!body || !mac || !timingSafeEqual(mac, await hmac(env.ADMIN_SESSION_SECRET, `flow:${body}`))) return null;
   try {
     const f = JSON.parse(new TextDecoder().decode(fromB64url(body)));
-    return typeof f.state === 'string' && typeof f.nonce === 'string' && typeof f.verifier === 'string' && f.exp > now ? f : null;
+    return typeof f.state === 'string' && typeof f.nonce === 'string' && typeof f.verifier === 'string' && (f.reauth === undefined || typeof f.reauth === 'string') && f.exp > now ? f : null;
   } catch { return null; }
 }
 
@@ -47,6 +48,19 @@ export async function startLogin(env: AdminEnv, now: number): Promise<Response> 
   const flow = { state: randomToken(16), nonce: randomToken(16), verifier: randomToken(32), exp: now + FLOW_TTL_SEC * 1000 };
   const url = googleAuthUrl(googleClient(env), { state: flow.state, nonce: flow.nonce, challenge: await pkceChallenge(flow.verifier) });
   return new Response(null, { status: 302, headers: { Location: url, 'Set-Cookie': setCookie(ADMIN_FLOW_COOKIE, await sealFlow(env, flow), FLOW_TTL_SEC) } });
+}
+
+/**
+ * Re-authentication in place (spec 26): same Google flow, but with prompt=login so Google asks for credentials again, and it must prove the
+ * same account that is signed in. The session is kept; only its reauth_at moves, which is what requireRecentAuth reads.
+ */
+export async function startReauth(request: Request, env: AdminEnv, now: number): Promise<Response> {
+  const session = await loadSession(request, env, now);
+  if (!session) throw unauthenticated();
+  const flow = { state: randomToken(16), nonce: randomToken(16), verifier: randomToken(32), reauth: session.sessionHash, exp: now + FLOW_TTL_SEC * 1000 };
+  const url = new URL(googleAuthUrl(googleClient(env), { state: flow.state, nonce: flow.nonce, challenge: await pkceChallenge(flow.verifier) }));
+  url.searchParams.set('prompt', 'login');
+  return new Response(null, { status: 302, headers: { Location: url.toString(), 'Set-Cookie': setCookie(ADMIN_FLOW_COOKIE, await sealFlow(env, flow), FLOW_TTL_SEC) } });
 }
 
 interface AdminRow { admin_id: string; email: string; google_sub: string | null; role: AdminRole; disabled_at: number | null }
@@ -66,6 +80,18 @@ export async function finishLogin(request: Request, env: AdminEnv, fetcher: Fetc
   try {
     claims = await exchangeGoogleCode(fetcher, googleClient(env), { code, codeVerifier: flow.verifier, nonce: flow.nonce, now });
   } catch { return deny('GOOGLE_REJECTED'); }
+
+  if (flow.reauth) {
+    const session = await loadSession(request, env, now);
+    // The cookie that started the flow must still be the live session, and Google must vouch for the very account bound to this admin.
+    const bound = session && session.sessionHash === flow.reauth
+      ? await env.DB.prepare('SELECT 1 AS ok FROM admin_users WHERE admin_id = ? AND google_sub = ?').bind(session.adminId, claims.sub).first()
+      : null;
+    if (!session || !bound) return deny('REAUTH_MISMATCH', session?.adminId ?? null, session?.role ?? null);
+    await env.DB.prepare('UPDATE admin_sessions SET reauth_at = ? WHERE session_hash = ?').bind(now, session.sessionHash).run();
+    await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'auth.reauth', requestId }, now);
+    return new Response(null, { status: 302, headers: { Location: '/app/', 'Set-Cookie': clearCookie(ADMIN_FLOW_COOKIE) } });
+  }
 
   let admin = await env.DB.prepare('SELECT * FROM admin_users WHERE google_sub = ?').bind(claims.sub).first<AdminRow>();
   let bound = false;

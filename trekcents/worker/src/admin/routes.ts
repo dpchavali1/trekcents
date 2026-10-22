@@ -5,6 +5,7 @@ import { lookupGroup } from './groups';
 import { readBody } from './actions';
 import { addNote, createCase, getCase, listCases, setStatus } from './cases';
 import { checkGroup, integritySummary } from './integrity';
+import { inviteAdmin, setAdminDisabled, setAdminRole } from './admins';
 import { groupDirectory } from './insights';
 import { evaluateAlerts, metricsCsv, verifyAuditChain } from './ops';
 import { overview, recentJobs, timeseries } from './metrics';
@@ -237,6 +238,22 @@ export const ROUTES: Route[] = [
       await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'diagnose.fleet-integrity', requestId }, now);
       return Response.json(out);
     },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/admins/invite', minRole: 'SECURITY_ADMIN', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await inviteAdmin(env, session, await readBody(request), now, requestId)); },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/admins/role', minRole: 'SECURITY_ADMIN', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await setAdminRole(env, session, await readBody(request), now, requestId)); },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/admins/disable', minRole: 'SECURITY_ADMIN', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await setAdminDisabled(env, session, await readBody(request), now, requestId, true)); },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/admins/enable', minRole: 'SECURITY_ADMIN', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await setAdminDisabled(env, session, await readBody(request), now, requestId, false)); },
   },
   {
     method: 'GET', path: '/admin-api/v1/admins', minRole: 'SECURITY_ADMIN', mutating: false,

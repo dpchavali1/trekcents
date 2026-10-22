@@ -114,6 +114,10 @@ const SAMPLE_BODIES: Record<string, unknown> = {
   '/admin-api/v1/cases/create': { category: 'other', summary: 'sample' },
   '/admin-api/v1/cases/note': { id: 1, note: 'sample' },
   '/admin-api/v1/cases/status': { id: 1, status: 'waiting' },
+  '/admin-api/v1/admins/invite': { email: 'new.admin@example.com', role: 'SUPPORT_READONLY', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0008', confirm: 'INVITE' },
+  '/admin-api/v1/admins/role': { adminId: 'adm_target_001', role: 'OPERATIONS_ADMIN', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0009', confirm: 'CHANGE' },
+  '/admin-api/v1/admins/disable': { adminId: 'adm_target_001', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0010', confirm: 'DISABLE' },
+  '/admin-api/v1/admins/enable': { adminId: 'adm_target_001', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0011', confirm: 'ENABLE' },
 };
 const auditActions = async () => (await env.DB.prepare('SELECT action FROM admin_audit ORDER BY id').all<{ action: string }>()).results.map((r) => r.action);
 
@@ -286,6 +290,7 @@ describe('audit', () => {
     for (const route of ROUTES.filter((r) => r.mutating)) {
       await env.DB.batch(['admin_sessions', 'admin_users', 'rate_limits'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
       const who = await signedIn('m' + ROUTES.indexOf(route) + '@example.com', 'SECURITY_ADMIN');
+      if (route.path.startsWith('/admin-api/v1/admins/')) await env.DB.prepare("INSERT INTO admin_users (admin_id, email, google_sub, role, created_at) VALUES ('adm_target_001', 'target@example.com', 'sub-target', 'SUPPORT_OPERATOR', 1)").run();
       const before = (await env.DB.prepare('SELECT count(*) AS n FROM admin_audit').first<{ n: number }>())!.n;
       const sample = SAMPLE_BODIES[route.path];
       const res = await call(route.path, { method: route.method, headers: { Cookie: who.cookie, Origin: ORIGIN, 'X-CSRF-Token': who.csrf }, body: sample });
@@ -887,5 +892,107 @@ describe('alerts, export and audit verification (admin v2, phase 3)', () => {
   it('role-gates the audit verification to SECURITY_ADMIN', async () => {
     const who = await signedIn('op@example.com', 'OPERATIONS_ADMIN');
     expect((await call('/admin-api/v1/ops/audit-verify', { headers: { Cookie: who.cookie } })).status).toBe(403);
+  });
+});
+
+describe('admin management and in-place re-auth (admin v2, phase 3)', () => {
+  const post2 = (path: string, who: { cookie: string; csrf: string }, body: unknown) =>
+    call(path, { method: 'POST', headers: { Cookie: who.cookie, Origin: ORIGIN, 'X-CSRF-Token': who.csrf }, body });
+  const act = (confirm: string, extra: Record<string, unknown>) => ({ reasonCode: 'OTHER', idempotencyKey: idem(), confirm, ...extra });
+  const seedTarget = (id: string, role: string, bound = true) =>
+    env.DB.prepare('INSERT INTO admin_users (admin_id, email, google_sub, role, created_at) VALUES (?1, ?2, ?3, ?4, 1)').bind(id, id + '@example.com', bound ? 'sub-' + id : null, role).run();
+  const me = async (who: { cookie: string }) => ((await (await call('/admin-api/v1/session', { headers: { Cookie: who.cookie } })).json()) as { admin: { id: string } }).admin.id;
+
+  it('invites an admin without putting the address in the audit trail, and rejects duplicates and bad input', async () => {
+    const who = await signedIn('boss@example.com', 'SECURITY_ADMIN');
+    const res = await post2('/admin-api/v1/admins/invite', who, act('INVITE', { email: 'New.Admin@Example.com', role: 'SUPPORT_OPERATOR' }));
+    expect(res.status).toBe(200);
+    const row = await env.DB.prepare("SELECT email, role, google_sub FROM admin_users WHERE email = 'new.admin@example.com'").first<{ role: string; google_sub: string | null }>();
+    expect(row).toMatchObject({ role: 'SUPPORT_OPERATOR', google_sub: null });
+    const dump = JSON.stringify((await env.DB.prepare("SELECT * FROM admin_audit WHERE action = 'admin.invite'").all()).results);
+    expect(dump).not.toMatch(/new\.admin/i);
+    expect((await post2('/admin-api/v1/admins/invite', who, act('INVITE', { email: 'new.admin@example.com', role: 'SUPPORT_READONLY' }))).status).toBeGreaterThanOrEqual(400);
+    expect((await post2('/admin-api/v1/admins/invite', who, act('INVITE', { email: 'not-an-email', role: 'SUPPORT_READONLY' }))).status).toBe(400);
+    expect((await post2('/admin-api/v1/admins/invite', who, act('INVITE', { email: 'x@example.com', role: 'SUPERADMIN' }))).status).toBe(400);
+  });
+
+  it('changes a role at once (the live session sees it) and refuses self-changes', async () => {
+    const who = await signedIn('boss2@example.com', 'SECURITY_ADMIN');
+    await seedTarget('adm_other_01', 'SUPPORT_OPERATOR');
+    expect((await post2('/admin-api/v1/admins/role', who, act('CHANGE', { adminId: 'adm_other_01', role: 'OPERATIONS_ADMIN' }))).status).toBe(200);
+    expect((await env.DB.prepare("SELECT role FROM admin_users WHERE admin_id = 'adm_other_01'").first<{ role: string }>())!.role).toBe('OPERATIONS_ADMIN');
+    const mine = await me(who);
+    expect((await post2('/admin-api/v1/admins/role', who, act('CHANGE', { adminId: mine, role: 'SUPPORT_READONLY' }))).status).toBeGreaterThanOrEqual(400);
+    expect((await post2('/admin-api/v1/admins/disable', who, act('DISABLE', { adminId: mine }))).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it('lets a security admin demote another one, always leaving the acting admin in place', async () => {
+    // The actor must itself be an active SECURITY_ADMIN and cannot target itself, so one always remains; assertNotLastSecurity is defence in depth.
+    const who = await signedIn('boss3@example.com', 'SECURITY_ADMIN');
+    await seedTarget('adm_sec_other', 'SECURITY_ADMIN');
+    expect((await post2('/admin-api/v1/admins/role', who, act('CHANGE', { adminId: 'adm_sec_other', role: 'SUPPORT_READONLY' }))).status).toBe(200);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_users WHERE role = 'SECURITY_ADMIN' AND disabled_at IS NULL").first<{ n: number }>())!.n).toBe(1);
+  });
+
+  it('disabling an admin ends their sessions', async () => {
+    const boss = await signedIn('boss4@example.com', 'SECURITY_ADMIN');
+    const other = await signedIn('victim@example.com', 'SUPPORT_OPERATOR');
+    const otherId = await me(other);
+    expect((await call('/admin-api/v1/session', { headers: { Cookie: other.cookie } })).status).toBe(200);
+    expect((await post2('/admin-api/v1/admins/disable', boss, act('DISABLE', { adminId: otherId }))).status).toBe(200);
+    expect((await call('/admin-api/v1/session', { headers: { Cookie: other.cookie } })).status).toBe(401);
+    expect((await post2('/admin-api/v1/admins/enable', boss, act('ENABLE', { adminId: otherId }))).status).toBe(200);
+    expect((await env.DB.prepare('SELECT disabled_at FROM admin_users WHERE admin_id = ?').bind(otherId).first<{ disabled_at: number | null }>())!.disabled_at).toBeNull();
+  });
+
+  it('only SECURITY_ADMIN may manage admins, and a stale sign-in must re-authenticate first', async () => {
+    const op = await signedIn('ops-only@example.com', 'OPERATIONS_ADMIN');
+    expect((await post2('/admin-api/v1/admins/invite', op, act('INVITE', { email: 'a@example.com', role: 'SUPPORT_READONLY' }))).status).toBe(403);
+    const boss = await signedIn('boss5@example.com', 'SECURITY_ADMIN');
+    now += 20 * 60_000; // past the 15-minute window
+    const res = await post2('/admin-api/v1/admins/invite', boss, act('INVITE', { email: 'late@example.com', role: 'SUPPORT_READONLY' }));
+    expect(res.status).toBe(403);
+    expect(await res.text()).toMatch(/Re-authentication/);
+  });
+});
+
+describe('in-place re-authentication (admin v2, phase 3)', () => {
+  async function reauth(who: { cookie: string }, sub: string, email: string) {
+    const start = await call('/admin-api/v1/auth/reauth', { headers: { Cookie: who.cookie } });
+    expect(start.status).toBe(302);
+    const loc = new URL(start.headers.get('Location')!);
+    expect(loc.searchParams.get('prompt')).toBe('login');
+    nonce = loc.searchParams.get('nonce')!;
+    googleClaims = { sub, email };
+    return call(`/admin-api/v1/auth/callback?code=c&state=${loc.searchParams.get('state')}`, { headers: { Cookie: `${who.cookie}; ${cookieOf(start, ADMIN_FLOW_COOKIE)!}` } });
+  }
+  const reauthAt = async () => (await env.DB.prepare('SELECT reauth_at FROM admin_sessions').first<{ reauth_at: number }>())!.reauth_at;
+
+  it('refreshes reauth_at on the same session and unlocks a destructive action', async () => {
+    const who = await signedIn('re@example.com', 'SECURITY_ADMIN', 'sub-re');
+    const body = { email: 'x@example.com', role: 'SUPPORT_READONLY', reasonCode: 'OTHER', idempotencyKey: 'reauth-key-0001', confirm: 'INVITE' };
+    const send = () => call('/admin-api/v1/admins/invite', { method: 'POST', headers: { Cookie: who.cookie, Origin: ORIGIN, 'X-CSRF-Token': who.csrf }, body });
+    now += 20 * 60_000;
+    expect((await send()).status).toBe(403);
+    const res = await reauth(who, 'sub-re', 're@example.com');
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toBe('/app/');
+    expect(await reauthAt()).toBe(now);
+    expect((await send()).status).toBe(200);
+    expect(await auditActions()).toContain('auth.reauth');
+  });
+
+  it('refuses a different Google account and leaves reauth_at alone', async () => {
+    const who = await signedIn('re2@example.com', 'SECURITY_ADMIN', 'sub-re2');
+    const before = await reauthAt();
+    now += 20 * 60_000;
+    const res = await reauth(who, 'sub-someone-else', 'someone@example.com');
+    expect(res.status).toBe(401);
+    expect(await reauthAt()).toBe(before);
+    expect(await auditActions()).toContain('auth.login_denied');
+  });
+
+  it('needs a live session to start', async () => {
+    expect((await call('/admin-api/v1/auth/reauth')).status).toBe(401);
   });
 });

@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
 import { api, type Session } from './api';
+import Admins from './pages/Admins';
 import Groups from './pages/Groups';
 import Operations from './pages/Operations';
 import Overview from './pages/Overview';
 import { useLoad } from './useLoad';
 
 const PAGES = [
-  { id: 'overview', label: 'Overview', view: Overview },
-  { id: 'groups', label: 'Groups', view: Groups },
-  { id: 'operations', label: 'Operations', view: Operations },
+  { id: 'overview', label: 'Overview', view: Overview, needs: 'SUPPORT_READONLY' },
+  { id: 'groups', label: 'Groups', view: Groups, needs: 'SUPPORT_READONLY' },
+  { id: 'operations', label: 'Operations', view: Operations, needs: 'SUPPORT_READONLY' },
+  { id: 'admins', label: 'Admins', view: Admins, needs: 'SECURITY_ADMIN' },
 ] as const;
+const RANK = ['SUPPORT_READONLY', 'SUPPORT_OPERATOR', 'OPERATIONS_ADMIN', 'SECURITY_ADMIN'];
 
 const current = () => PAGES.find((p) => p.id === window.location.hash.slice(2))?.id ?? 'overview';
 
@@ -20,13 +23,14 @@ function Shell({ session }: { session: Session }) {
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
-  const View = PAGES.find((p) => p.id === page)!.view;
+  const visible = PAGES.filter((p) => RANK.indexOf(session.admin.role) >= RANK.indexOf(p.needs));
+  const View = (visible.find((p) => p.id === page) ?? visible[0]).view;
   return (
     <div className="shell">
       <aside className="side">
         <div className="brand"><img src="/favicon.png" alt="" width="28" height="28" /><span>MoniSplit admin</span></div>
         <nav aria-label="Sections">
-          {PAGES.map((p) => <a key={p.id} href={`#/${p.id}`} aria-current={p.id === page ? 'page' : undefined}>{p.label}</a>)}
+          {visible.map((p) => <a key={p.id} href={`#/${p.id}`} aria-current={p.id === page ? 'page' : undefined}>{p.label}</a>)}
           <a href="/">Support tools</a>
         </nav>
         <div className="who">
@@ -36,7 +40,7 @@ function Shell({ session }: { session: Session }) {
           <button type="button" className="ghost" onClick={() => { void api.logout(session.csrf).finally(() => window.location.assign('/')); }}>Sign out</button>
         </div>
       </aside>
-      <main id="main"><View /></main>
+      <main id="main"><View csrf={session.csrf} /></main>
     </div>
   );
 }
