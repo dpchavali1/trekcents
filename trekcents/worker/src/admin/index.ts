@@ -6,6 +6,7 @@ import { requireAccess } from './access';
 import { CALLBACK_PATH, csrfToken, finishLogin, loadSession, roleAtLeast, startLogin } from './auth';
 import type { AdminEnv } from './env';
 import { collectDailyMetrics, recordJob } from './metrics';
+import { auditCheckpoint } from './ops';
 import { purgeExpired } from './retention';
 import { findRoute, forbidden } from './routes';
 
@@ -68,6 +69,7 @@ export default {
   scheduled: async (_event, env) => {
     await recordJob(env, 'admin.purge', () => purgeExpired(env, Date.now()));
     await recordJob(env, 'admin.metrics', () => collectDailyMetrics(env, Date.now()));
+    await recordJob(env, 'admin.audit-checkpoint', () => auditCheckpoint(env));
     await env.DB.prepare('DELETE FROM job_runs WHERE started_at < ?').bind(Date.now() - 90 * 86_400_000).run();
   },
 } satisfies ExportedHandler<AdminEnv>;

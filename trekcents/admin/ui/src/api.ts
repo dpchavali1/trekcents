@@ -17,6 +17,9 @@ export interface GroupRow { groupId: string; createdAt: number; currency: string
 export interface GroupPage { page: number; pageSize: number; hasMore: boolean; groups: GroupRow[] }
 export interface IntegritySummary { groupsChecked: number; groupsWithIssues: number; byCode: Record<string, number>; affected: { groupId: string; codes: string[] }[]; orphanAccessRows: number; truncated: boolean }
 
+export interface Alert { id: string; severity: 'critical' | 'warning' | 'info'; title: string; detail: string }
+export interface AuditVerify { ok: boolean; rowsChecked: number; firstId: number | null; firstBadId: number | null; truncated: boolean; checkpoint: { lastId: number; ok: boolean } | null }
+
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(`/admin-api/v1${path}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
   if (!res.ok) {
@@ -34,6 +37,8 @@ export const api = {
   health: () => get<Health>('/health'),
   jobs: () => get<{ jobs: Job[] }>('/ops/jobs'),
   groups: (page: number, sort: 'created' | 'activity') => get<GroupPage>(`/insights/groups?page=${page}&sort=${sort}`),
+  alerts: () => get<{ alerts: Alert[]; evaluatedAt: number }>('/ops/alerts'),
+  auditVerify: () => get<AuditVerify>('/ops/audit-verify'),
   integrity: () => get<IntegritySummary>('/ops/integrity-summary'),
   async logout(csrf: string) {
     await fetch('/admin-api/v1/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } });

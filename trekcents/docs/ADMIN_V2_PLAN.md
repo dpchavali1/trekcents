@@ -63,5 +63,6 @@ privacy policy covers admin retention.
 - Note: INTEGRITY-011 means an access row whose linked participant is missing, not an access row for a deleted group. Orphan-group access rows are reported separately as `orphanAccessRows` / `access_rows_orphaned`.
 - [x] Phase 2 UI first cut: `admin/ui` (React + Vite, hash routes, inline-SVG charts) with Overview, Groups, Operations. Build: `npm --prefix admin/ui run build` writes `admin/public/app/` (gitignored), run it before deploying the admin Worker. Not yet seen against a real Access/Google session, so no visual check done.
 - [ ] Phase 2 remaining pages
-- [ ] Phase 3
+- [x] Phase 3 (part): threshold alerts (`/ops/alerts`, banner on Overview; dashboard-only, nothing pushed), aggregate CSV export (`/insights/export`, audited), audit hash-chain verification plus daily `admin.audit-checkpoint` (`/ops/audit-verify`, SECURITY_ADMIN). 468 worker tests green.
+- [ ] Phase 3 left, each needs a design decision first: admin role management + SUPERADMIN (changes the auth model), in-place re-auth (touches login/session flow), staging vs production comparison (blocked by one D1 per admin Worker), pushing alerts out (email or push channel)
 - [ ] Phase 4

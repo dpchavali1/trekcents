@@ -6,6 +6,7 @@ import { auditHashInput, GENESIS_HASH } from '../src/admin/audit';
 import { ADMIN_ROLES, ADMIN_SESSION_COOKIE, ADMIN_FLOW_COOKIE, SESSION_TTL_MS } from '../src/admin/auth';
 import type { AdminEnv } from '../src/admin/env';
 import { collectDailyMetrics, recordJob } from '../src/admin/metrics';
+import { auditCheckpoint } from '../src/admin/ops';
 import { purgeExpired } from '../src/admin/retention';
 import { createAdminHandler } from '../src/admin/index';
 import { ROUTES } from '../src/admin/routes';
@@ -822,5 +823,69 @@ describe('insights and metrics (admin v2, phase 1)', () => {
     expect(body.groupsChecked).toBe(1);
     expect(body.orphanAccessRows).toBe(1);
     expect(await auditActions()).toContain('diagnose.fleet-integrity');
+  });
+});
+
+describe('alerts, export and audit verification (admin v2, phase 3)', () => {
+  const UPDATE_TRIGGER = `CREATE TRIGGER admin_audit_no_update BEFORE UPDATE ON admin_audit BEGIN SELECT RAISE(ABORT, 'admin_audit is append-only'); END`;
+
+  beforeEach(async () => {
+    await env.DB.batch(['metrics_daily', 'job_runs', 'access', 'groups', 'account_locks'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  });
+
+  it('alerts when the daily jobs have not run, then clears once they have', async () => {
+    const who = await signedIn('al@example.com', 'SUPPORT_READONLY');
+    const first = await (await call('/admin-api/v1/ops/alerts', { headers: { Cookie: who.cookie } })).json() as { alerts: { id: string; severity: string }[] };
+    expect(first.alerts.map((a) => a.id)).toEqual(expect.arrayContaining(['job-missing:admin.purge', 'job-missing:admin.metrics']));
+    await recordJob(adminEnv(), 'admin.purge', async () => ({}), () => now);
+    await recordJob(adminEnv(), 'admin.metrics', async () => ({}), () => now);
+    const second = await (await call('/admin-api/v1/ops/alerts', { headers: { Cookie: who.cookie } })).json() as { alerts: { id: string }[] };
+    expect(second.alerts.filter((a) => a.id.startsWith('job-'))).toEqual([]);
+    await expect(recordJob(adminEnv(), 'admin.purge', async () => { throw new Error('x'); }, () => now)).rejects.toThrow();
+    const third = await (await call('/admin-api/v1/ops/alerts', { headers: { Cookie: who.cookie } })).json() as { alerts: { id: string; severity: string }[] };
+    expect(third.alerts.find((a) => a.id === 'job-failed:admin.purge')?.severity).toBe('critical');
+  });
+
+  it('exports aggregate metrics as CSV, validates names and audits the export', async () => {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO metrics_daily (metric, day, value) VALUES ('groups_created', ?, 2), ('expenses_created', ?, 9)").bind(Math.floor(now / 86_400_000) * 86_400_000, Math.floor(now / 86_400_000) * 86_400_000),
+    ]);
+    const who = await signedIn('csv@example.com', 'SUPPORT_READONLY');
+    const res = await call('/admin-api/v1/insights/export?metrics=groups_created,expenses_created&days=7', { headers: { Cookie: who.cookie } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toMatch(/text\/csv/);
+    const lines = (await res.text()).trim().split('\n');
+    expect(lines[0]).toBe('date,groups_created,expenses_created');
+    expect(lines[1]).toMatch(/^\d{4}-\d{2}-\d{2},2,9$/);
+    expect((await call('/admin-api/v1/insights/export?metrics=a%3Bb', { headers: { Cookie: who.cookie } })).status).toBe(400);
+    expect((await call('/admin-api/v1/insights/export', { headers: { Cookie: who.cookie } })).status).toBe(400);
+    expect(await auditActions()).toContain('export.metrics');
+  });
+
+  it('verifies the audit chain against a checkpoint, and flags a rewritten row', async () => {
+    const who = await signedIn('ver@example.com', 'SECURITY_ADMIN');
+    const hit = async () => (await (await call('/admin-api/v1/ops/audit-verify', { headers: { Cookie: who.cookie } })).json()) as { ok: boolean; rowsChecked: number; firstBadId: number | null; checkpoint: { ok: boolean } | null };
+    const clean = await hit();
+    expect(clean).toMatchObject({ ok: true, firstBadId: null });
+    expect(clean.rowsChecked).toBeGreaterThan(1);
+
+    await recordJob(adminEnv(), 'admin.audit-checkpoint', () => auditCheckpoint(adminEnv()), () => now);
+    expect((await hit()).checkpoint?.ok).toBe(true);
+
+    const row = await env.DB.prepare('SELECT id FROM admin_audit ORDER BY id LIMIT 1').first<{ id: number }>();
+    await env.DB.exec('DROP TRIGGER admin_audit_no_update');
+    try {
+      await env.DB.prepare("UPDATE admin_audit SET action = 'forged' WHERE id = ?").bind(row!.id).run();
+      const bad = await hit();
+      expect(bad.ok).toBe(false);
+      expect(bad.firstBadId).toBe(row!.id);
+    } finally {
+      await env.DB.exec(UPDATE_TRIGGER);
+    }
+  });
+
+  it('role-gates the audit verification to SECURITY_ADMIN', async () => {
+    const who = await signedIn('op@example.com', 'OPERATIONS_ADMIN');
+    expect((await call('/admin-api/v1/ops/audit-verify', { headers: { Cookie: who.cookie } })).status).toBe(403);
   });
 });

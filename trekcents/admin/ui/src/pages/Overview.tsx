@@ -20,6 +20,18 @@ function Trend({ metric, title }: { metric: string; title: string }) {
   );
 }
 
+const EXPORT = '/admin-api/v1/insights/export?days=90&metrics=users_active_1d,expenses_created,groups_created,identities_created,users_with_access,groups_live,expenses_live';
+
+function Alerts() {
+  const a = useLoad(api.alerts);
+  if (a.loading || a.error || !a.data || a.data.alerts.length === 0) return null;
+  return (
+    <ul className="alerts" aria-label="Alerts">
+      {a.data.alerts.map((x) => <li key={x.id} className={`alert ${x.severity}`}><strong>{x.title}</strong><span>{x.detail}</span></li>)}
+    </ul>
+  );
+}
+
 export default function Overview() {
   const o = useLoad(api.overview);
   const h = useLoad(api.health);
@@ -29,7 +41,8 @@ export default function Overview() {
   return (
     <>
       <h1>Overview</h1>
-      <p className="muted lead">Aggregate counts only. Users are people in live groups, not registered devices.</p>
+      <p className="muted lead">Aggregate counts only. Users are people in live groups, not registered devices. <a href={EXPORT}>Download 90 days as CSV</a></p>
+      <Alerts />
       {o.error ? <Failure error={o.error} /> : null}
       {o.data && Object.keys(L).length === 0 ? <p className="notice">No metrics yet. The first daily run fills this in; until then every figure is empty.</p> : null}
       <div className="kpis">

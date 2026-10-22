@@ -6,6 +6,7 @@ import { readBody } from './actions';
 import { addNote, createCase, getCase, listCases, setStatus } from './cases';
 import { checkGroup, integritySummary } from './integrity';
 import { groupDirectory } from './insights';
+import { evaluateAlerts, metricsCsv, verifyAuditChain } from './ops';
 import { overview, recentJobs, timeseries } from './metrics';
 import { clearPushTokens, previewInvites, previewSessions, revokeInvite, revokeSessions } from './support';
 import { syncSnapshot } from './sync';
@@ -199,6 +200,29 @@ export const ROUTES: Route[] = [
     async handler({ env, url, now, requestId, session }) {
       const out = await groupDirectory(env, url);
       await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'list.groups', requestId }, now);
+      return Response.json(out);
+    },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/insights/export', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env, url, now, requestId, session }) {
+      const metrics = (url.searchParams.get('metrics') ?? '').split(',').filter(Boolean);
+      if (metrics.length === 0 || metrics.length > 20 || !metrics.every((m) => /^[a-z0-9_]{1,48}$/.test(m))) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid metrics.');
+      const days = Math.min(365, Math.max(1, Number(url.searchParams.get('days')) || 30));
+      const csv = await metricsCsv(env, metrics, days, now);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'export.metrics', requestId }, now);
+      return new Response(csv, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="monisplit-metrics.csv"' } });
+    },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/ops/alerts', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env, now }) { return Response.json(await evaluateAlerts(env, now)); },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/ops/audit-verify', minRole: 'SECURITY_ADMIN', mutating: false,
+    async handler({ env, now, requestId, session }) {
+      const out = await verifyAuditChain(env);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'verify.audit-chain', requestId }, now);
       return Response.json(out);
     },
   },

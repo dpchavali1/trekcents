@@ -22,6 +22,20 @@ function Integrity() {
   );
 }
 
+function AuditChain() {
+  const v = useLoad(api.auditVerify);
+  return (
+    <Card title="Audit log integrity" aside={<button type="button" className="ghost" onClick={v.reload}>Verify again</button>}>
+      {v.loading ? <Loading /> : v.error ? <Failure error={v.error} /> : (
+        <ul className="status-list">
+          <li><Pill ok={v.data!.ok}>{v.data!.ok ? 'Chain intact' : `Broken${v.data!.firstBadId ? ` at row ${v.data!.firstBadId}` : ''}`}</Pill><span className="muted">{num(v.data!.rowsChecked)} rows re-hashed{v.data!.truncated ? ' (capped)' : ''}</span></li>
+          <li><Pill ok={v.data!.checkpoint ? v.data!.checkpoint.ok : true}>{v.data!.checkpoint ? (v.data!.checkpoint.ok ? 'Matches last checkpoint' : 'Differs from last checkpoint') : 'No checkpoint yet'}</Pill><span className="muted">daily snapshot of the log's tail</span></li>
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 export default function Operations() {
   const h = useLoad(api.health);
   const j = useLoad(api.jobs);
@@ -45,6 +59,7 @@ export default function Operations() {
         </Card>
       </div>
       <Integrity />
+      <AuditChain />
       <Card title="Job history" aside={<button type="button" className="ghost" onClick={j.reload}>Refresh</button>}>
         {j.loading ? <Loading /> : j.error ? <Failure error={j.error} /> : (
           <div className="table-wrap">
