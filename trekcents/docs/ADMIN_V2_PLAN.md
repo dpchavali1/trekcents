@@ -6,7 +6,7 @@ Status: Phases 1, 2 and 3 built; remaining work is rollout (see below). Update t
 
 - Branch `admin-v2-metrics` (3 commits ahead of main, not pushed, not merged). Latest: `aee79e8`.
 - Staging: migration 0023 applied to `trekcents-staging`; admin Worker deployed as `monisplit-admin-staging` (version `270f6835`) with the dashboard at `/app/`. Nothing seen against a real Access/Google session yet; the metrics cron first runs 03:37 UTC and backfills history.
-- Production: untouched. Needs migration 0023 on `trekcents`, `npm --prefix admin/ui run build`, `wrangler deploy --config wrangler.admin.toml` (no `--env`), and the privacy policy wording first.
+- Production (2026-10-22): migration 0023 applied to `trekcents`; admin Worker `monisplit-admin` deployed (version `e3cc216a`, `admin.monisplit.com`). The Worker went out minutes before the migration, so the dashboard briefly errored. Branch pushed to origin, not merged to main. Privacy policy reworded in `05447f6`; confirm it is published wherever it is hosted. Not yet checked: signing in to the production dashboard, and the first cron run (03:37 UTC, backfills history; see Operations > jobs). `metrics_daily` and `job_runs` are never purged (the policy says so).
 - Worker suite: 476 tests green. Dashboard: `admin/ui` (React + Vite, hash routes, inline-SVG charts); `npm --prefix admin/ui run build` writes gitignored `admin/public/app/`, so build before every deploy.
 - Pages built: Overview (KPIs, trends, alerts, CSV link), Groups, Operations (jobs, integrity, audit chain), Admins.
 
@@ -81,4 +81,5 @@ privacy policy covers admin retention.
 - Decision: no SUPERADMIN. SECURITY_ADMIN is already the top role and the `role` CHECK constraint would need a table rebuild.
 - [ ] Phase 3 left: staging vs production comparison (blocked by one D1 per admin Worker); pushing alerts to email or push (external service)
 - [x] Phase 4 (part): table-driven worker test that every route refuses the role one rank below its `minRole` (`admin.test.ts`, 74 tests in file). Decision: no Playwright; it would need a real Access/Google session and the server is the gate, the UI only hides nav.
-- [ ] Phase 4 left: owner click-through under the lower roles on staging; privacy policy wording ("aggregate operational counts, no tracking"); production rollout
+- [x] Privacy policy wording and production rollout (see Where things stand)
+- [ ] Phase 4 left: owner click-through under the lower roles; production sign-in check; confirm first cron run; merge to main
