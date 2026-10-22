@@ -5,6 +5,7 @@ import { lookupGroup } from './groups';
 import { readBody } from './actions';
 import { addNote, createCase, getCase, listCases, setStatus } from './cases';
 import { checkGroup, integritySummary } from './integrity';
+import { groupDirectory } from './insights';
 import { overview, recentJobs, timeseries } from './metrics';
 import { clearPushTokens, previewInvites, previewSessions, revokeInvite, revokeSessions } from './support';
 import { syncSnapshot } from './sync';
@@ -191,6 +192,14 @@ export const ROUTES: Route[] = [
       if (!/^[a-z0-9_]{1,48}$/.test(metric)) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid metric.');
       const days = Math.min(365, Math.max(1, Number(url.searchParams.get('days')) || 30));
       return Response.json(await timeseries(env, metric, days, now));
+    },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/insights/groups', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env, url, now, requestId, session }) {
+      const out = await groupDirectory(env, url);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'list.groups', requestId }, now);
+      return Response.json(out);
     },
   },
   {

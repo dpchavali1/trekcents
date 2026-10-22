@@ -58,9 +58,10 @@ privacy policy covers admin retention.
 - [x] Phase 1 migrations: `0023_admin_metrics.sql` (`metrics_daily`, `job_runs`), uncommitted, not yet applied to staging or prod
 - [x] Phase 1 metric rollup + backfill: `worker/src/admin/metrics.ts`, wired into the admin cron (`index.ts`)
 - [x] Phase 1 routes + tests: `/insights/overview`, `/insights/timeseries`, `/ops/jobs`, `/ops/integrity-summary`; 6 tests in `admin.test.ts`, full worker suite green (463)
-- [ ] Phase 1 left: `/insights/groups` and `/insights/accounts` paged lists (needed by the Groups and Accounts pages), apply migration on staging and verify the cron backfill
+- [x] `/insights/groups` paged directory (ids and counts, audited). No accounts list on purpose: audit 2.5 allows exact-match account lookup only.
+- [ ] Phase 1 left: apply migration 0023 on staging and verify the cron backfill
 - Note: INTEGRITY-011 means an access row whose linked participant is missing, not an access row for a deleted group. Orphan-group access rows are reported separately as `orphanAccessRows` / `access_rows_orphaned`.
-- [ ] Phase 2 UI: Overview, Groups, Operations first
+- [x] Phase 2 UI first cut: `admin/ui` (React + Vite, hash routes, inline-SVG charts) with Overview, Groups, Operations. Build: `npm --prefix admin/ui run build` writes `admin/public/app/` (gitignored), run it before deploying the admin Worker. Not yet seen against a real Access/Google session, so no visual check done.
 - [ ] Phase 2 remaining pages
 - [ ] Phase 3
 - [ ] Phase 4

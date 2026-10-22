@@ -799,6 +799,19 @@ describe('insights and metrics (admin v2, phase 1)', () => {
     expect(JSON.stringify(bad.detail)).toBe('{"error":"TypeError"}');
   });
 
+  it('group directory lists ids and counts only, newest first, and is audited', async () => {
+    const who = await signedIn('dir@example.com', 'SUPPORT_READONLY');
+    const res = await call('/admin-api/v1/insights/groups', { headers: { Cookie: who.cookie } });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toMatch(/Secret/);
+    const body = JSON.parse(text) as { groups: { groupId: string; members: number; lastActivityAt: number | null }[]; hasMore: boolean };
+    expect(body.groups).toHaveLength(1);
+    expect(body.groups[0]).toMatchObject({ groupId: GID, members: 2, lastActivityAt: NOW - 3600_000 });
+    expect(body.hasMore).toBe(false);
+    expect(await auditActions()).toContain('list.groups');
+  });
+
   it('fleet integrity summary needs OPERATIONS_ADMIN, is audited and reports orphan access rows', async () => {
     const low = await signedIn('lo@example.com', 'SUPPORT_OPERATOR');
     expect((await call('/admin-api/v1/ops/integrity-summary', { headers: { Cookie: low.cookie } })).status).toBe(403);

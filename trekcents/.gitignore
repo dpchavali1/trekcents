@@ -52,3 +52,6 @@ TrekCents-Firebase-Configured.zip
 .firebase/
 web/public/ocr/
 backups/
+
+# Admin dashboard build output (npm --prefix admin/ui run build, before deploying the admin Worker)
+admin/public/app/

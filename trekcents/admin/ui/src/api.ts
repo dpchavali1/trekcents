@@ -1,0 +1,41 @@
+// Thin client for the admin API. Everything here is a GET except sign-out; the server enforces the role on every route.
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code: string) { super(code); }
+}
+
+export interface Session { admin: { id: string; email: string; role: string }; environment: string; csrf: string; expiresAt: number }
+export interface Overview { generatedAt: number; latest: Record<string, number>; spark: Record<string, number[]> }
+export interface Series { metric: string; days: number; points: { day: number; value: number }[] }
+export interface Health {
+  environment: string; generatedAt: number; database: { ok: boolean; pingMs: number };
+  totals: { devices: number; webIdentities: number; groups: number; expenses: number };
+  sessions: { webActive: number; nativeActive: number }; receipts: Record<string, number>;
+  cleanup: { expiredAuthFlows: number; rateLimitRows: number }; adminAudit: { rows: number; lastId: number | null; lastAt: number | null };
+}
+export interface Job { job: string; startedAt: number; durationMs: number; ok: boolean; detail: Record<string, unknown> }
+export interface GroupRow { groupId: string; createdAt: number; currency: string; members: number; participants: number; expenses: number; lastActivityAt: number | null; deletion: string | null }
+export interface GroupPage { page: number; pageSize: number; hasMore: boolean; groups: GroupRow[] }
+export interface IntegritySummary { groupsChecked: number; groupsWithIssues: number; byCode: Record<string, number>; affected: { groupId: string; codes: string[] }[]; orphanAccessRows: number; truncated: boolean }
+
+async function get<T>(path: string): Promise<T> {
+  const res = await fetch(`/admin-api/v1${path}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+  if (!res.ok) {
+    let code = 'ERROR';
+    try { code = ((await res.json()) as { error?: { code?: string } }).error?.code ?? code; } catch { /* non-JSON error body */ }
+    throw new ApiError(res.status, code);
+  }
+  return (await res.json()) as T;
+}
+
+export const api = {
+  session: () => get<Session>('/session'),
+  overview: () => get<Overview>('/insights/overview'),
+  series: (metric: string, days = 30) => get<Series>(`/insights/timeseries?metric=${encodeURIComponent(metric)}&days=${days}`),
+  health: () => get<Health>('/health'),
+  jobs: () => get<{ jobs: Job[] }>('/ops/jobs'),
+  groups: (page: number, sort: 'created' | 'activity') => get<GroupPage>(`/insights/groups?page=${page}&sort=${sort}`),
+  integrity: () => get<IntegritySummary>('/ops/integrity-summary'),
+  async logout(csrf: string) {
+    await fetch('/admin-api/v1/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } });
+  },
+};
