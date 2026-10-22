@@ -17,6 +17,9 @@ test('the spec example becomes the amount and an EXACT split', () => {
     ok: true,
     totalMinor: 6320,
     mismatchMinor: 0,
+    subtotalMismatchMinor: 0,
+    mismatchKey: '0|0',
+    needsCheck: false,
     patch: { amountText: '63.20', shareMode: 'EXACT', shareTexts: { priya: '9.03', ravi: '32.24', siva: '21.93' }, splitIds: null },
   });
 });
@@ -73,4 +76,45 @@ test('tax and tip can each be proportional or equal independently', () => {
   const items = [row('1', 'A', '90', ['ravi']), row('2', 'B', '10', ['siva'])];
   const r = computeDraft(draft({ items, extras: { ...emptyItemDraft().extras, TAX: { amountText: '10', equal: false }, TIP: { amountText: '10', equal: true } } }), everyone, 'USD');
   expect(r.ok && r.patch.shareTexts).toEqual({ ravi: '104.00', siva: '16.00' });
+});
+
+// PR-06: the printed subtotal / total are checked before the split can be applied.
+describe('receipt consistency check', () => {
+  const items = [row('1', 'Pizza', '20', ['ravi']), row('2', 'Pasta', '10', ['siva'])];
+  const tax = { ...emptyItemDraft().extras, TAX: { amountText: '3', equal: false } };
+
+  test('numbers that agree need no check', () => {
+    const r = computeDraft(draft({ items, extras: tax, printedSubtotalMinor: 3000, printedTotalMinor: 3300 }), everyone, 'USD');
+    expect(r.ok && r.needsCheck).toBe(false);
+  });
+
+  test('a missed item shows as a subtotal mismatch and needs a check', () => {
+    const r = computeDraft(draft({ items, extras: tax, printedSubtotalMinor: 3800, printedTotalMinor: 4100 }), everyone, 'USD');
+    expect(r.ok && [r.subtotalMismatchMinor, r.mismatchMinor, r.needsCheck]).toEqual([800, 800, true]);
+  });
+
+  test('a tax-inclusive receipt (total equals subtotal, no tax line) agrees', () => {
+    const r = computeDraft(draft({ items, printedSubtotalMinor: 3000, printedTotalMinor: 3000 }), everyone, 'USD');
+    expect(r.ok && r.needsCheck).toBe(false);
+  });
+
+  test('a one-cent rounding gap is still flagged, not silently accepted', () => {
+    const r = computeDraft(draft({ items, extras: tax, printedSubtotalMinor: 3000, printedTotalMinor: 3301 }), everyone, 'USD');
+    expect(r.ok && [r.mismatchMinor, r.needsCheck]).toEqual([1, true]);
+  });
+
+  test('continue anyway clears the check only for those numbers', () => {
+    const base = draft({ items, extras: tax, printedSubtotalMinor: 3800, printedTotalMinor: 4100 });
+    const first = computeDraft(base, everyone, 'USD');
+    if (!first.ok) throw new Error('expected ok');
+    const accepted = { ...base, acceptedMismatch: first.mismatchKey };
+    expect(computeDraft(accepted, everyone, 'USD')).toMatchObject({ ok: true, needsCheck: false });
+    const edited = { ...accepted, items: [row('1', 'Pizza', '21', ['ravi']), items[1]] };
+    expect(computeDraft(edited, everyone, 'USD')).toMatchObject({ ok: true, needsCheck: true });
+  });
+
+  test('a draft without printed numbers is never held up', () => {
+    const r = computeDraft(draft({ items }), everyone, 'USD');
+    expect(r.ok && r.needsCheck).toBe(false);
+  });
 });
