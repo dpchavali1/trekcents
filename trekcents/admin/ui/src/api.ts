@@ -21,6 +21,21 @@ export interface Alert { id: string; severity: 'critical' | 'warning' | 'info'; 
 export interface AuditVerify { ok: boolean; rowsChecked: number; firstId: number | null; firstBadId: number | null; truncated: boolean; checkpoint: { lastId: number; ok: boolean } | null }
 
 export interface AdminRow { id: string; email: string; role: string; disabled: boolean; bound: boolean }
+export interface Cohort { weekStart: number; size: number; retained: number[] }
+export interface AccountView {
+  uid: string; locked: { at: number } | null; device: { createdAt: number; lastSeenAt: number } | null;
+  identities: { provider: string; email: string | null; emailVerified: boolean; createdAt: number; lastLoginAt: number; disabled: boolean }[];
+  activeSessions: { web: number; native: number }; groups: { groupId: string; role: string; joinedAt: number }[];
+}
+export interface CaseRow { ref: string; id: number; category: string; status: string; summary: string; accountUid: string | null; groupId: string | null; openedBy: string; createdAt: number; updatedAt: number; closedAt: number | null }
+export interface CaseEvent { at: number; by: string; kind: string; note: string | null }
+export interface AuditRow { id: number; at: number; adminId: string | null; role: string | null; action: string; targetType: string | null; targetId: string | null; reasonCode: string | null }
+export interface AuditPage { page: number; hasMore: boolean; rows: AuditRow[] }
+export interface LockRow { uid: string; at: number; by: string | null; reasonCode: string | null }
+export interface Deletion { groupId: string; status: string; scheduledAt: number; executeAfter: number; reasonCode: string; cancelledAt: number | null; doneAt: number | null }
+export interface DeletionPreview { groupId: string; counts: Record<string, number>; schedule: Deletion | null; wouldExecuteAfter: number }
+export const CASE_CATEGORIES = ['sign-in', 'account-recovery', 'invite', 'sync', 'receipt', 'notification', 'deletion', 'membership', 'settlement', 'other'] as const;
+export const CASE_STATUSES = ['open', 'waiting', 'closed'] as const;
 export const ROLES = ['SUPPORT_READONLY', 'SUPPORT_OPERATOR', 'OPERATIONS_ADMIN', 'SECURITY_ADMIN'] as const;
 export const REASONS = ['COMPROMISE', 'USER_REQUEST', 'SUPPORT_CASE', 'ABUSE', 'OTHER'] as const;
 
@@ -34,6 +49,17 @@ async function get<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+async function send(csrf: string, path: string, body: Record<string, unknown>) {
+  const res = await fetch(`/admin-api/v1${path}`, {
+    method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    let message = 'The action failed.';
+    try { message = ((await res.json()) as { error?: { message?: string } }).error?.message ?? message; } catch { /* non-JSON error body */ }
+    throw new ApiError(res.status, message);
+  }
+}
+
 export const api = {
   session: () => get<Session>('/session'),
   overview: () => get<Overview>('/insights/overview'),
@@ -45,16 +71,18 @@ export const api = {
   auditVerify: () => get<AuditVerify>('/ops/audit-verify'),
   integrity: () => get<IntegritySummary>('/ops/integrity-summary'),
   admins: () => get<{ admins: AdminRow[] }>('/admins'),
+  retention: () => get<{ cohorts: Cohort[] }>('/insights/retention'),
+  lookupAccount: (kind: 'email' | 'uid', q: string) => get<{ accounts: AccountView[] }>(`/accounts/lookup?${kind}=${encodeURIComponent(q)}`),
+  cases: (status: string) => get<{ cases: CaseRow[] }>(`/cases?status=${status}`),
+  caseDetail: (id: number) => get<{ case: CaseRow; events: CaseEvent[] }>(`/cases/get?id=${id}`),
+  audit: (page: number, action: string, admin: string) => get<AuditPage>(`/security/audit?page=${page}&action=${encodeURIComponent(action)}&admin=${encodeURIComponent(admin)}`),
+  locks: () => get<{ locks: LockRow[] }>('/security/locks'),
+  deletions: () => get<{ deletions: Deletion[] }>('/groups/deletions'),
+  deletionPreview: (id: string) => get<DeletionPreview>(`/groups/deletion/preview?id=${encodeURIComponent(id)}`),
+  /** Case operations: no typed confirm, the server audits each one. */
+  async post(csrf: string, path: string, body: Record<string, unknown>) { await send(csrf, path, body); },
   async act(csrf: string, path: string, body: Record<string, unknown>, confirm: string, reasonCode: string) {
-    const res = await fetch(`/admin-api/v1${path}`, {
-      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-      body: JSON.stringify({ ...body, confirm, reasonCode, idempotencyKey: crypto.randomUUID().replace(/-/g, '') }),
-    });
-    if (!res.ok) {
-      let message = 'The action failed.';
-      try { message = ((await res.json()) as { error?: { message?: string } }).error?.message ?? message; } catch { /* non-JSON error body */ }
-      throw new ApiError(res.status, message);
-    }
+    await send(csrf, path, { ...body, confirm, reasonCode, idempotencyKey: crypto.randomUUID().replace(/-/g, '') });
   },
   async logout(csrf: string) {
     await fetch('/admin-api/v1/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } });

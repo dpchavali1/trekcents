@@ -10,6 +10,7 @@ import { groupDirectory } from './insights';
 import { evaluateAlerts, metricsCsv, verifyAuditChain } from './ops';
 import { overview, recentJobs, timeseries } from './metrics';
 import { clearPushTokens, previewInvites, previewSessions, revokeInvite, revokeSessions } from './support';
+import { auditLog, lockedAccounts, retentionCohorts } from './security';
 import { syncSnapshot } from './sync';
 import { featureOverview, migrationStatus } from './release';
 import { cancelGroupDeletion, listGroupDeletions, lockAccount, previewGroupDeletion, scheduleGroupDeletion, unlockAccount } from './maintenance';
@@ -254,6 +255,26 @@ export const ROUTES: Route[] = [
   {
     method: 'POST', path: '/admin-api/v1/admins/enable', minRole: 'SECURITY_ADMIN', mutating: true,
     async handler({ env, request, session, now, requestId }) { return Response.json(await setAdminDisabled(env, session, await readBody(request), now, requestId, false)); },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/insights/retention', minRole: 'SUPPORT_READONLY', mutating: false,
+    async handler({ env, now }) { return Response.json(await retentionCohorts(env, now)); },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/security/audit', minRole: 'SECURITY_ADMIN', mutating: false,
+    async handler({ env, url, now, requestId, session }) {
+      const out = await auditLog(env, url);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'view.audit-log', requestId }, now);
+      return Response.json(out);
+    },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/security/locks', minRole: 'SECURITY_ADMIN', mutating: false,
+    async handler({ env, now, requestId, session }) {
+      const out = await lockedAccounts(env);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'list.locks', requestId }, now);
+      return Response.json(out);
+    },
   },
   {
     method: 'GET', path: '/admin-api/v1/admins', minRole: 'SECURITY_ADMIN', mutating: false,

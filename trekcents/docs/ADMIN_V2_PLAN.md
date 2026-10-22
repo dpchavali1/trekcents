@@ -1,6 +1,6 @@
 # Admin V2 plan: insights dashboard
 
-Status: Phases 1 and 3 mostly done, Phase 2 first cut done. Update the checklist at the bottom as work lands.
+Status: Phases 1, 2 and 3 built; remaining work is rollout (see below). Update the checklist at the bottom as work lands.
 
 ## Where things stand (2026-10-22)
 
@@ -10,9 +10,10 @@ Status: Phases 1 and 3 mostly done, Phase 2 first cut done. Update the checklist
 - Worker suite: 476 tests green. Dashboard: `admin/ui` (React + Vite, hash routes, inline-SVG charts); `npm --prefix admin/ui run build` writes gitignored `admin/public/app/`, so build before every deploy.
 - Pages built: Overview (KPIs, trends, alerts, CSV link), Groups, Operations (jobs, integrity, audit chain), Admins.
 
-## Next up: Phase 2 remaining pages
+## Next up: rollout
 
-Growth (signups, active-user trends, retention cohorts by signup week, sign-in method mix; data in `metrics_daily`, cohorts need a new metric), Accounts (search box over the exact-match `/accounts/lookup`; no listing, audit 2.5), Support (cases board over `/cases*`), Security and audit (searchable audit log, locked accounts, admin list), Danger zone (group deletion schedule/cancel via typed confirm, reuse the `Admins.tsx` confirm panel + `api.act`). Existing UI pattern: `admin/ui/src/pages/*.tsx`, `useLoad`, `Card`, `Pill`.
+All Phase 2 pages exist (Overview, Growth, Groups, Accounts, Operations, Support, Security and audit, Admins, Danger zone). Not yet seen against a real Access/Google session. Next: deploy to staging (`npm --prefix admin/ui run build`, then `wrangler deploy --config wrangler.admin.toml --env staging`), click through every page per role, then Playwright role-gating tests and production rollout once the privacy policy covers admin retention.
+New routes this round: `/insights/retention` (aggregate), `/security/audit` and `/security/locks` (SECURITY_ADMIN, audited).
 Authoritative privacy rules: `docs/ADRs/ADR-005-admin.md` (decisions 8 and 12).
 
 ## Constraints
@@ -74,7 +75,7 @@ privacy policy covers admin retention.
 - [ ] Phase 1 left: apply migration 0023 on staging and verify the cron backfill
 - Note: INTEGRITY-011 means an access row whose linked participant is missing, not an access row for a deleted group. Orphan-group access rows are reported separately as `orphanAccessRows` / `access_rows_orphaned`.
 - [x] Phase 2 UI first cut: `admin/ui` (React + Vite, hash routes, inline-SVG charts) with Overview, Groups, Operations. Build: `npm --prefix admin/ui run build` writes `admin/public/app/` (gitignored), run it before deploying the admin Worker. Not yet seen against a real Access/Google session, so no visual check done.
-- [ ] Phase 2 remaining pages
+- [x] Phase 2 remaining pages: Growth (retention by first-seen device week), Accounts (exact lookup), Support (cases board), Security and audit (audit log, locks), Danger zone (deletion schedule/cancel). Shared `ConfirmPanel` in `ui.tsx`. 478 worker tests green.
 - [x] Phase 3 (part): threshold alerts (`/ops/alerts`, banner on Overview; dashboard-only, nothing pushed), aggregate CSV export (`/insights/export`, audited), audit hash-chain verification plus daily `admin.audit-checkpoint` (`/ops/audit-verify`, SECURITY_ADMIN). 468 worker tests green.
 - [x] Phase 3 (part 2): admin management (`/admins/invite|role|disable|enable`, SECURITY_ADMIN, recent auth, typed confirm, audited, no address in audit rows; guards: not yourself, not the last active security admin) and in-place re-auth (`/auth/reauth`, Google `prompt=login`, must be the same account, only moves `reauth_at`). Admins page in the dashboard. 473 worker tests green.
 - Decision: no SUPERADMIN. SECURITY_ADMIN is already the top role and the `role` CHECK constraint would need a table rebuild.

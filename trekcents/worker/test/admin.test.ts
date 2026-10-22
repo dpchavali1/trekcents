@@ -996,3 +996,47 @@ describe('in-place re-authentication (admin v2, phase 3)', () => {
     expect((await call('/admin-api/v1/auth/reauth')).status).toBe(401);
   });
 });
+
+describe('growth and security views (admin v2, phase 2)', () => {
+  const DAY = 86_400_000;
+  beforeEach(async () => {
+    await env.DB.batch(['operations', 'access', 'groups', 'devices', 'account_locks'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  });
+
+  it('retention cohorts count devices by first-seen week and return no ids', async () => {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO groups (group_id, name, description, currency_code, currency_exponent, tz, start_date, created_at, created_by, revision, updated_at, updated_by, next_seq)
+        VALUES ('grp_ret_1', 'Secret', 's', 'USD', 2, 'UTC', '2026-01-01', 1, 'uid_ret_1', 1, 1, 'uid_ret_1', 1)`),
+      env.DB.prepare(`INSERT INTO devices (uid, created_at, last_seen_at, secret_hash) VALUES ('uid_ret_1', ?, 1, 'h')`).bind(NOW - 2 * DAY),
+      env.DB.prepare(`INSERT INTO devices (uid, created_at, last_seen_at, secret_hash) VALUES ('uid_ret_2', ?, 1, 'h')`).bind(NOW - 2 * DAY),
+      env.DB.prepare(`INSERT INTO operations (group_id, operation_id, uid, type, request_hash, completed_at) VALUES ('grp_ret_1', 'op1', 'uid_ret_1', 'x', 'h', ?)`).bind(NOW - DAY),
+    ]);
+    const who = await signedIn('ret@example.com', 'SUPPORT_READONLY');
+    const res = await call('/admin-api/v1/insights/retention', { headers: { Cookie: who.cookie } });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toMatch(/uid_ret|grp_ret|Secret/);
+    const { cohorts } = JSON.parse(text) as { cohorts: { size: number; retained: number[] }[] };
+    expect(cohorts).toHaveLength(8);
+    const last = cohorts[7];
+    expect(last.size).toBe(2);
+    expect(last.retained).toEqual([1]);
+  });
+
+  it('audit log and locks need SECURITY_ADMIN, filter by exact action and stay detail-free', async () => {
+    await env.DB.prepare(`INSERT INTO account_locks (uid, locked_at, locked_by, reason_code) VALUES ('uid_locked_1', ?, 'adm1', 'ABUSE')`).bind(NOW).run();
+    const low = await signedIn('opsx@example.com', 'OPERATIONS_ADMIN');
+    expect((await call('/admin-api/v1/security/audit', { headers: { Cookie: low.cookie } })).status).toBe(403);
+    expect((await call('/admin-api/v1/security/locks', { headers: { Cookie: low.cookie } })).status).toBe(403);
+    const sec = await signedIn('secx@example.com', 'SECURITY_ADMIN');
+    const locks = await (await call('/admin-api/v1/security/locks', { headers: { Cookie: sec.cookie } })).json() as { locks: { uid: string; reasonCode: string }[] };
+    expect(locks.locks).toEqual([expect.objectContaining({ uid: 'uid_locked_1', reasonCode: 'ABUSE' })]);
+    const text = await (await call('/admin-api/v1/security/audit?action=list.locks', { headers: { Cookie: sec.cookie } })).text();
+    expect(text).not.toMatch(/before|after/i);
+    const body = JSON.parse(text) as { rows: { action: string }[] };
+    expect(body.rows.length).toBeGreaterThan(0);
+    expect(body.rows.every((r) => r.action === 'list.locks')).toBe(true);
+    expect((await call('/admin-api/v1/security/audit?action=x%27%3B--', { headers: { Cookie: sec.cookie } })).status).toBe(400);
+    expect(await auditActions()).toEqual(expect.arrayContaining(['list.locks', 'view.audit-log']));
+  });
+});
