@@ -1,17 +1,16 @@
 import { tr, useLanguage } from '../../i18n/index';
 // Full-screen in-app camera for bill photos. Always opens the rear lens: the system camera app that
-// expo-image-picker hands off to may reopen on the front lens on some Android phones.
+// expo-image-picker hands off to may reopen on the front lens on some Android phones. Not a Modal of its
+// own: PhotoSheet passes it to Sheet's `takeover`, so it replaces the sheet in the same native Modal.
 import React, { useRef, useState } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { CameraView } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAppLock } from '../../security/AppLockGate';
 import { Button } from '../../components/ui';
 
-export function CameraCapture({ visible, onCaptured, onClose }: { visible: boolean; onCaptured: (uri: string) => void; onClose: () => void }) {
+export function CameraCapture({ onCaptured, onClose }: { onCaptured: (uri: string) => void; onClose: () => void }) {
   useLanguage();
   const insets = useSafeAreaInsets();
-  const { locked } = useAppLock();
   const camera = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -33,7 +32,6 @@ export function CameraCapture({ visible, onCaptured, onClose }: { visible: boole
   }
 
   return (
-    <Modal visible={visible && !locked} animationType="fade" onRequestClose={onClose} statusBarTranslucent onShow={() => setReady(false)}>
       <View style={{ flex: 1, backgroundColor: '#000' }} testID="camera-capture">
         <CameraView ref={camera} style={{ flex: 1 }} facing="back" onCameraReady={() => setReady(true)} onMountError={() => setFailed(true)} />
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 16, paddingTop: 16, alignItems: 'center', gap: 12, backgroundColor: 'rgba(0,0,0,0.45)' }}>
@@ -51,6 +49,5 @@ export function CameraCapture({ visible, onCaptured, onClose }: { visible: boole
           <Button title={tr("Cancel")} tone="secondary" onPress={onClose} testID="camera-cancel" />
         </View>
       </View>
-    </Modal>
   );
 }

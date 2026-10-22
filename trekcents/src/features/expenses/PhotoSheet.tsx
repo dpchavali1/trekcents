@@ -48,9 +48,7 @@ export function PhotoSheet({ visible, onClose, onAttached, scan = false }: { vis
   }
 
   return (
-    <>
-    <CameraCapture visible={visible && cameraOpen} onClose={() => setCameraOpen(false)} onCaptured={(uri) => { setCameraOpen(false); void attach(uri); }} />
-    <Sheet visible={visible && !cameraOpen} title={scan ? tr("Scan a bill") : tr("Add a bill photo")} onClose={onClose} testID="photo-sheet">
+    <Sheet visible={visible} takeover={cameraOpen ? <CameraCapture onClose={() => setCameraOpen(false)} onCaptured={(uri) => { setCameraOpen(false); void attach(uri); }} /> : undefined} title={scan ? tr("Scan a bill") : tr("Add a bill photo")} onClose={onClose} testID="photo-sheet">
       <Body muted>{scan
         ? tr("The total is read on this phone. You choose afterwards whether to keep the photo; if you don't, it is deleted. The camera asks for permission the first time.")
         : tr("The photo is shrunk and its location data removed, then shared only with people in this group. The camera asks for permission the first time.")}</Body>
@@ -65,6 +63,5 @@ export function PhotoSheet({ visible, onClose, onAttached, scan = false }: { vis
         <Notice tone="bad">{tr(problem)}</Notice>
       ) : null}
     </Sheet>
-    </>
   );
 }

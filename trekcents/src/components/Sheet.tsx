@@ -19,6 +19,7 @@ export function Sheet({
   footer,
   testID,
   closeLabel = tr("Close"),
+  takeover,
 }: {
   visible: boolean;
   title: string;
@@ -27,6 +28,8 @@ export function Sheet({
   footer?: ReactNode;
   testID?: string;
   closeLabel?: string;
+  /** Replaces the sheet with full-screen content inside the same native Modal (a second Modal can land behind this one on Android). */
+  takeover?: ReactNode;
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -44,9 +47,10 @@ export function Sheet({
   const shield = concealed && !locked;
   return (
     <Modal visible={visible && !locked} transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
+      {takeover && !shield ? <View style={{ flex: 1, backgroundColor: '#000' }}>{takeover}</View> : null}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={shield ? { flex: 1, display: 'none' } : { flex: 1 }}
+        style={shield || takeover ? { flex: 1, display: 'none' } : { flex: 1 }}
         pointerEvents={shield ? 'none' : 'auto'}
         importantForAccessibility={shield ? 'no-hide-descendants' : 'auto'}
         accessibilityElementsHidden={shield}
