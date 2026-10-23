@@ -11,9 +11,15 @@ routes = [
   { pattern = "www.monisplit.com", custom_domain = true },
 ]
 
-# Workers Logs: keeps console output (src/log.ts events, errors) searchable in the dashboard.
+# Workers Logs: keeps console output (src/log.ts events, errors) searchable in the dashboard. invocation_logs = false drops
+# the automatic per-request entry, whose fields include the full request URL (/g/<token>, /join/<token>, receipt links);
+# our own console output (src/log.ts, which never logs URLs) is unaffected. [env.staging] repeats this (see below).
 [observability]
 enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
 
 [vars]
 APP_ORIGIN = "https://monisplit.com"
@@ -58,6 +64,14 @@ run_worker_first = ["/v1/*", "/join/*", "/g/*", "/api/*"]
 name = "trekcents-api-staging"
 workers_dev = true
 routes = [{ pattern = "staging.monisplit.com", custom_domain = true }]
+
+# Same setting as production, repeated so it does not depend on how wrangler inherits this table.
+[env.staging.observability]
+enabled = true
+
+[env.staging.observability.logs]
+enabled = true
+invocation_logs = false
 
 [env.staging.vars]
 APP_ORIGIN = "https://staging.monisplit.com"

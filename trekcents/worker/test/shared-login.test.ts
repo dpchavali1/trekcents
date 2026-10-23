@@ -4,6 +4,7 @@ import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { outbox } from '../src/webauth/email';
 import { cleanupExpiredAuth } from '../src/cleanup';
+import { NATIVE_MAX_MS } from '../src/nativeSession';
 
 const ORIGIN = 'https://app.test';
 let n = 0;
@@ -248,5 +249,25 @@ describe('2.3 adding email sign-in to an existing account', () => {
     expect(await snapshot()).toBe(before);
     expect((await me(first)).status).toBe(200);
     expect((await nativePost('/v1/auth/refresh', { uid: first.uid, deviceSecret: first.deviceSecret }, first.ip)).status).toBe(200);
+  });
+});
+
+describe('native session absolute lifetime', () => {
+  it('a session past its absolute lifetime is refused on refresh and on use, however recently it was used', async () => {
+    const p = await phoneSignIn(`abs${next()}@example.test`);
+    const fresh = await body(await refresh(p));
+    expect(fresh.status).toBe(200);
+    expect((await me({ accessToken: fresh.data.accessToken })).status).toBe(200);
+    // Idle window still far away; only the age is over.
+    await env.DB.prepare('UPDATE native_sessions SET created_at = ?, idle_expires_at = ? WHERE session_id = ?')
+      .bind(Date.now() - NATIVE_MAX_MS - 1000, Date.now() + 86400_000, p.sessionId).run();
+    expect((await body(await refresh(p, fresh.data.refreshToken))).code).toBe('AUTH_REQUIRED');
+    expect((await me({ accessToken: fresh.data.accessToken })).status).toBe(401);
+  });
+
+  it('a session just inside the lifetime keeps sliding', async () => {
+    const p = await phoneSignIn(`abs${next()}@example.test`);
+    await env.DB.prepare('UPDATE native_sessions SET created_at = ? WHERE session_id = ?').bind(Date.now() - NATIVE_MAX_MS + 3600_000, p.sessionId).run();
+    expect((await refresh(p)).status).toBe(200);
   });
 });

@@ -22,9 +22,13 @@ export async function requireAccess(db: D1Database, uid: string, groupId: unknow
 }
 
 // Re-asserts, inside a write's batch, the access row `requireAccess` read. Every change to an access row
-// (revoke, re-grant) bumps its revision, so if one committed in between, the SET yields NULL into a NOT NULL
+// (revoke, re-grant) bumps its revision, so if one committed in between, the INSERT proposes NULL for a NOT NULL
 // column and the whole batch aborts; the retry's `requireAccess` then gives the real answer. Put it first in the
-// batch, before anything else touches the same row.
+// batch, before anything else touches the same row. It is an INSERT, not an UPDATE, so it fails closed when the row
+// is gone too (group deleted in between): an UPDATE would match zero rows and pass, letting the batch write orphans.
+// When the row is as expected the insert collides with it on the primary key and the no-op upsert leaves it unchanged.
 export const accessGuard = (db: D1Database, groupId: string, uid: string, revision: number) =>
-  db.prepare('UPDATE access SET revision = CASE WHEN revision = ? AND revoked_at IS NULL THEN revision ELSE NULL END WHERE group_id = ? AND uid = ?')
-    .bind(revision, groupId, uid);
+  db.prepare(`INSERT INTO access (group_id, uid, role, joined_at, revision, updated_at, updated_by)
+    SELECT ?1, ?2, 'viewer', 0, CASE WHEN EXISTS (SELECT 1 FROM access WHERE group_id = ?1 AND uid = ?2 AND revision = ?3 AND revoked_at IS NULL) THEN ?3 ELSE NULL END, 0, ?2
+    WHERE true ON CONFLICT (group_id, uid) DO UPDATE SET revision = revision`)
+    .bind(groupId, uid, revision);

@@ -1,9 +1,9 @@
 // W3: web sign-in against local mocks only (console email sender). No real accounts or network.
 import { createExecutionContext, env, SELF } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import worker from '../src/index';
 import { b64url, sha256Hex } from '../src/crypto';
-import { outbox } from '../src/webauth/email';
+import { MAX_ATTEMPTS, outbox } from '../src/webauth/email';
 import { verifyGoogleIdToken, type Jwk } from '../src/webauth/googleOidc';
 
 const ORIGIN = 'https://app.test';
@@ -81,6 +81,29 @@ describe('email code sign-in', () => {
     const code3 = outbox.at(-1)!.code;
     await env.DB.prepare('UPDATE email_codes SET expires_at = ? WHERE email_hash = ?').bind(Date.now() - 1, await sha256Hex(email.toLowerCase())).run();
     expect((await api('POST', '/api/v1/auth/email/verify', { email, code: code3 }, { ip })).status).toBe(401);
+  });
+
+  it('daily failure cap locks the address across several codes, rejecting even a correct code, and logs without the address', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { ip, email } = fresh();
+    const verify = (code: string) => api('POST', '/api/v1/auth/email/verify', { email, code }, { ip });
+    let code = '';
+    for (let c = 0; c < 3; c++) { // three codes, five wrong guesses each: 15 failures in all
+      await api('POST', '/api/v1/auth/email/start', { email }, { ip });
+      code = outbox.at(-1)!.code;
+      const wrong = code === '000000' ? '111111' : '000000';
+      for (let i = 0; i < MAX_ATTEMPTS; i++) expect((await verify(wrong)).status).toBe(401);
+    }
+    await api('POST', '/api/v1/auth/email/start', { email }, { ip }); // a fresh code is still delivered, but the address is locked
+    expect((await verify(outbox.at(-1)!.code)).status).toBe(401);
+    const printed = JSON.stringify(spy.mock.calls);
+    expect(printed).toContain('email-lockout');
+    expect(printed).not.toMatch(new RegExp(`${email.toLowerCase()}|${code}`));
+    expect(spy.mock.calls.filter((c) => c[0] === 'email-lockout')).toHaveLength(1);
+    // Past the window the lock is gone.
+    await env.DB.prepare('UPDATE rate_limits SET window_start = ? WHERE key = ?').bind(Date.now() - 25 * 3_600_000, `email-fail:${await sha256Hex(email.toLowerCase())}`).run();
+    expect((await verify(outbox.at(-1)!.code)).status).toBe(200);
+    spy.mockRestore();
   });
 
   it('the code is not stored in clear and the same address reaches the same uid', async () => {

@@ -1,6 +1,7 @@
 import { sha256Hex, timingSafeEqual } from '../crypto';
 import type { Env } from '../env';
 import { commandError } from '../errors';
+import { log } from '../log';
 import { rateLimit } from '../ratelimit';
 import { mockAuthEnabled } from './mock';
 import { upsertIdentity } from './identity';
@@ -9,6 +10,9 @@ import { createSession, hmacWithSecret } from './session';
 export const CODE_TTL_MS = 10 * 60_000;
 export const MAX_ATTEMPTS = 5;
 const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/** Wrong guesses per address per day before it is locked for the rest of that day (three codes' worth of guesses). */
+export const MAX_FAILED_PER_DAY = 15;
 
 export interface EmailSender { sendCode(to: string, code: string): Promise<void> }
 
@@ -106,12 +110,28 @@ export async function verifyEmailCode(env: Env, body: unknown, ip: string, now: 
   if (typeof b?.code !== 'string' || !/^\d{6}$/.test(b.code)) throw invalid();
   const emailHash = await sha256Hex(email);
   await rateLimit(env.DB, `email-verify-ip:${ip}`, 60, HOUR, now);
+  // Each code allows 5 guesses and an address gets 5 codes an hour, so without a daily cap a 6-digit code is guessable over
+  // time. Past the cap the address is locked until its window turns, correct codes included, with the same answer as a wrong code.
+  const failKey = `email-fail:${emailHash}`;
+  const fails = await env.DB.prepare('SELECT count FROM rate_limits WHERE key = ? AND ? - window_start < ?').bind(failKey, now, DAY).first<{ count: number }>();
+  if ((fails?.count ?? 0) >= MAX_FAILED_PER_DAY) throw invalid();
   // Count the attempt first and in the same statement that checks it, so parallel guesses can't exceed MAX_ATTEMPTS.
   const row = await env.DB.prepare(
     `UPDATE email_codes SET attempts = attempts + 1 WHERE email_hash = ? AND used_at IS NULL AND expires_at > ? AND attempts < ? RETURNING code_hash`,
   ).bind(emailHash, now, MAX_ATTEMPTS).first<{ code_hash: string }>();
   if (!row) throw invalid();
-  if (!timingSafeEqual(row.code_hash, await hmacWithSecret(env, 'email-code', `${emailHash}:${b.code}`))) throw invalid();
+  if (!timingSafeEqual(row.code_hash, await hmacWithSecret(env, 'email-code', `${emailHash}:${b.code}`))) {
+    // Only a wrong guess against a live code counts (same fixed-window upsert as rateLimit, but it records instead of throwing).
+    const n = await env.DB.prepare(
+      `INSERT INTO rate_limits (key, window_start, count) VALUES (?1, ?2, 1)
+       ON CONFLICT (key) DO UPDATE SET
+         count = CASE WHEN ?2 - window_start >= ?3 THEN 1 ELSE count + 1 END,
+         window_start = CASE WHEN ?2 - window_start >= ?3 THEN ?2 ELSE window_start END
+       RETURNING count`,
+    ).bind(failKey, now, DAY).first<{ count: number }>();
+    if (n?.count === MAX_FAILED_PER_DAY) log('email-lockout', { count: n.count }); // no address, hash or code in the event
+    throw invalid();
+  }
   // Consume exactly the code that was checked: a newer code inserted since the read has a different hash and stays usable.
   const used = await env.DB.prepare('UPDATE email_codes SET used_at = ? WHERE email_hash = ? AND code_hash = ? AND used_at IS NULL')
     .bind(now, emailHash, row.code_hash).run();

@@ -39,3 +39,11 @@ export const identityInUse = (message: string) => () => commandError('failed-pre
  * turns: the accepted cost until challenge-based proofs replace these codes.
  */
 export const CODE_REDEEM_BUDGET = { limit: 120, windowMs: 3600_000 };
+
+/**
+ * Per calling account, a day at a time, charged BEFORE the shared budget so a throttled account never spends it. The
+ * per-10-minute limits alone let one account take the whole hourly budget for itself; this caps what one account can burn at
+ * 20 attempts a day (a person mistyping a code needs a handful). It does not stop an attacker who mints many accounts and
+ * IPs: only challenge-based proofs do (see above).
+ */
+export const CODE_REDEEM_ACCOUNT_BUDGET = { limit: 20, windowMs: 24 * 3600_000 };

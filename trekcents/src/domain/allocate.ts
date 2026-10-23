@@ -52,7 +52,9 @@ export type AllocationError =
   // splitShares that do not add up, repeat a person or hold a value its mode does not allow.
   | { code: 'BAD_SHARES'; expenseId: string }
   // payerContributions that do not add up, repeat a person, or leave out payerParticipantId.
-  | { code: 'BAD_PAYERS'; expenseId: string };
+  | { code: 'BAD_PAYERS'; expenseId: string }
+  // A negative amount to split: the leftover loop only hands out units, so the parts would not sum to it.
+  | { code: 'NEGATIVE_AMOUNT' };
 
 export class AllocationFailure extends Error {
   constructor(readonly detail: AllocationError) {
@@ -226,6 +228,7 @@ export function changedAllocations(
 // Integer group-currency minor units by largest remainder: each person gets floor(amount × weight / total), then the
 // leftover units go one each to the largest fractional parts, ties to the lowest ID. The parts always sum to amount.
 export function largestRemainder(amountMinor: number, weights: ReadonlyMap<string, bigint>): Map<string, number> {
+  if (amountMinor < 0) throw new AllocationFailure({ code: 'NEGATIVE_AMOUNT' });
   const amount = BigInt(amountMinor);
   const total = [...weights.values()].reduce((a, b) => a + b, 0n);
   const rows = [...weights].map(([id, w], i) => ({ id, i, share: (amount * w) / total, rest: (amount * w) % total }));

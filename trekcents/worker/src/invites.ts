@@ -233,20 +233,23 @@ export async function redeemLegacyCode(env: Env, uid: string, data: unknown, now
   const db = env.DB;
   const { code } = parse(parseRedeemLegacyCode, data);
   await limitJoins(db, uid, ip, now);
+  // Decided before any lookup so a caller without a sign-in method gets this answer for a valid and an invalid code alike
+  // (no oracle for legacy codes). A caller already in the code's group still gets alreadyMember, as before.
+  const noSignIn = await requireSignInMethod(env, uid).then(() => null, (e: unknown) => e);
 
   const res = await withRetry(async () => {
     const map = await db.prepare('SELECT group_id, revoked_at FROM legacy_map WHERE code = ?').bind(code)
       .first<{ group_id: string; revoked_at: number | null }>();
-    if (!map || map.revoked_at != null) throw invalid();
+    if (!map || map.revoked_at != null) throw noSignIn ?? invalid();
     const groupId = map.group_id;
     const [group, prev] = await Promise.all([
       db.prepare('SELECT 1 AS x FROM groups WHERE group_id = ?').bind(groupId).first(),
       accessOf(db, groupId, uid),
     ]);
-    if (!group) throw invalid();
+    if (!group) throw noSignIn ?? invalid();
     if (prev && prev.revoked_at == null) return { groupId, role: prev.role as Role, alreadyMember: true };
+    if (noSignIn) throw noSignIn;
     if (prev) throw commandError('permission-denied', 'ACCESS_REVOKED', 'Access was removed.');
-    await requireSignInMethod(env, uid);
     await db.batch([
       grant(db, groupId, uid, 'editor', now, null, null),
       auditStmt(db, { groupId, type: 'LEGACY_REDEEMED', actorUid: uid, at: now, subjectId: uid, after: { role: 'editor' } }),
