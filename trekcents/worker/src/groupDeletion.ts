@@ -37,8 +37,8 @@ export async function executeDueGroupDeletions(env: Env, now: number): Promise<{
 /**
  * Owner-only hard delete of a group nobody else is in, for sample groups and throwaway ones. A group with any other
  * member (or a revoked one, whose history others may still care about) is refused: leaving it and the admin console's
- * scheduled deletion are the paths for those. Receipt objects go first, like the cron, so a bucket failure leaves
- * the group intact and the call can be retried. The group's operations rows go with it, so a retry after success
+ * scheduled deletion are the paths for those. Receipt objects go after the guarded delete, so a join racing the delete
+ * can't cost a surviving group its receipts; the daily cleanup sweeps any bytes a bucket failure strands. The group's operations rows go with it, so a retry after success
  * finds no access and fails with ACCESS_DENIED; the caller treats that as already deleted.
  */
 export async function deleteGroup(env: Env, uid: string, data: unknown, now: number): Promise<{ deleted: true }> {
@@ -47,7 +47,6 @@ export async function deleteGroup(env: Env, uid: string, data: unknown, now: num
   const others = await env.DB.prepare('SELECT 1 AS x FROM access WHERE group_id = ?1 AND uid <> ?2 LIMIT 1').bind(req.groupId, uid).first();
   if (others) throw commandError('failed-precondition', 'GROUP_HAS_MEMBERS', 'Only a group with no other members can be deleted.');
   const keys = await env.DB.prepare('SELECT r2_key FROM receipts WHERE group_id = ?1').bind(req.groupId).all<{ r2_key: string }>();
-  for (const k of keys.results) await env.RECEIPTS.delete(k.r2_key);
   const counts = await groupDataCounts(env.DB, req.groupId);
   // The checks above ran outside the batch: someone may have joined since, or the group may already be gone. This aborts the
   // delete (proposing NULL for a NOT NULL column, like accessGuard) unless the owner row is live and nobody else is in.
@@ -62,6 +61,9 @@ export async function deleteGroup(env: Env, uid: string, data: unknown, now: num
     await requireAccess(env.DB, uid, req.groupId, OWNER); // group gone or owner changed: the usual answer
     throw commandError('failed-precondition', 'GROUP_HAS_MEMBERS', 'Only a group with no other members can be deleted.');
   }
+  // Objects go only after the guarded delete committed, so a rejected delete never strips receipts from a surviving group.
+  // A bucket failure here strands bytes nothing can read; the daily receipt cleanup sweeps them.
+  for (const k of keys.results) await env.RECEIPTS.delete(k.r2_key).catch(() => {});
   await writeAudit(env.DB, { adminId: null, role: null, action: 'user.group-delete', targetType: 'group', targetId: req.groupId, after: counts }, now);
   return { deleted: true };
 }
