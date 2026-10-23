@@ -7,6 +7,7 @@ import { sweepReceiptFiles } from '../../data/receipts';
 import type { SqlDb } from '../../data/sql';
 import type { SwitchDeps } from '../../data/wipe';
 import { clearAllItems } from '../expenses/itemStore';
+import { clearPayHandles } from '../settings/payHandles';
 import { clearShareState } from '../../share/state';
 
 // The phone's side of an identity switch (../../data/wipe): its credentials, plus what lives outside SQLite.
@@ -18,6 +19,7 @@ export const nativeSwitchDeps = (db: SqlDb, now: () => number): SwitchDeps => ({
     // Saved-for-later captures belong to the account that saved them: their rows went with the wipe, so every image is an orphan now.
     await createCaptureRepo(db, nativeCaptureFiles, { now, uuid: () => '' }).purgeOrphans(0).catch(() => undefined);
     await clearAllItems().catch(() => undefined);
+    await clearPayHandles().catch(() => undefined); // the person's own payment handles stay on the phone otherwise
     await clearShareState(); // a pending shared item must not outlive the data it was meant for
     await dismissNotifications().catch(() => undefined); // best effort: tray entries hold no data, only a stale ref
   },

@@ -6,7 +6,9 @@ import { router } from 'expo-router';
 import { AppState } from 'react-native';
 import { JoinBanner } from './JoinBanner';
 import { cloudAuthHeaders, cloudCall, cloudPollApi, cloudReleasePush, cloudSessionDeps, getCloud, nativeKillSwitch } from '../../data/cloud';
+import Constants from 'expo-constants';
 import { applyCachedKillList, refreshKillList } from '../../config/killSwitch';
+import { isUpdateRequired } from '../../config/minVersion';
 import { LOCAL_UID } from '../../data/sample';
 import { reportDiagnostic } from '../../data/diagnostics';
 import { recordSync } from '../../data/syncStatus';
@@ -87,8 +89,9 @@ export function useLive<T>(load: (app: AppData) => Promise<T>, deps: readonly un
 
 type Boot = { kind: 'loading' } | { kind: 'failed'; error: Error } | { kind: 'ready'; db: SqlDb; uid: string | null };
 
-export function AppDataProvider({ children, fallback }: { children: ReactNode; fallback: (error: Error | null) => ReactNode }) {
+export function AppDataProvider({ children, fallback, updateRequired }: { children: ReactNode; fallback: (error: Error | null) => ReactNode; updateRequired?: ReactNode }) {
   const [boot, setBoot] = useState<Boot>({ kind: 'loading' });
+  const [mustUpdate, setUpdateRequired] = useState(false);
   const [uid, setUid] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const changed = useCallback(() => setVersion((v) => v + 1), []);
@@ -98,7 +101,7 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     (async () => {
       // Last known remote switch-offs apply before the first screen; the fresh list follows in the background.
       await applyCachedKillList(nativeKillSwitch);
-      void refreshKillList(nativeKillSwitch);
+      void refreshKillList({ ...nativeKillSwitch, onConfig: (data) => { if (live && isUpdateRequired(Constants.expoConfig?.version, data)) setUpdateRequired(true); } });
       const db = await openAppDatabase();
       // A send cut off by the last app exit goes back to the queue.
       await recoverInterrupted(db, nativeDeps.now());
@@ -309,6 +312,7 @@ export function AppDataProvider({ children, fallback }: { children: ReactNode; f
     [core, uid, version, adoptUid, dropUid, notify, sync, withSyncPaused, focusGroup],
   );
 
+  if (mustUpdate && updateRequired) return <>{updateRequired}</>;
   if (!core) return <>{fallback(boot.kind === 'failed' ? boot.error : null)}</>;
   return (
     <Ctx.Provider value={value}>

@@ -15,6 +15,9 @@ Migrations are forward-only, so recovery is a restore, not a down-migration.
 ## Switch a feature off without a release
 Set `FEATURES_OFF` (and remove it from `FEATURES_ON` for server-gated features) in `worker/wrangler.toml`, then `wrangler deploy`. Clients cache `/v1/config` for 5 minutes.
 
+## Require an app update (minimum supported version)
+Set `MIN_APP_VERSION = "x.y.z"` in `worker/wrangler.toml` (empty, the default, means no minimum), then `wrangler deploy`. `GET /v1/config` serves it as `minAppVersion`; a phone whose `expo.version` is lower shows an update-required screen (local data is untouched). Unset, malformed or unreachable config never blocks. The check runs on each app start and is not cached, so an offline phone is not blocked. Web is unaffected. Only raise it after the fixed build is live in both stores; clear it to lift the block (clients see it within 5 minutes).
+
 ## Receipts (R2)
 Deleted receipts are removed by the nightly cron. Enable R2 object versioning or a periodic copy if receipts must be recoverable; none is configured in this repo.
 

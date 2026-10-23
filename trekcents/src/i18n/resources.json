@@ -1659,6 +1659,14 @@
     "hi": "MoniSplit अपना डेटा नहीं खोल सका",
     "te": "MoniSplit తన డేటాను తెరవలేకపోయింది"
   },
+  "Please update MoniSplit": {
+    "hi": "कृपया MoniSplit अपडेट करें",
+    "te": "దయచేసి MoniSplit ను అప్‌డేట్ చేయండి"
+  },
+  "This version is no longer supported. Update from the app store to keep syncing. Nothing on your phone was deleted.": {
+    "hi": "यह संस्करण अब समर्थित नहीं है। सिंक जारी रखने के लिए ऐप स्टोर से अपडेट करें। आपके फ़ोन पर कुछ भी नहीं मिटाया गया।",
+    "te": "ఈ వెర్షన్‌కు ఇకపై మద్దతు లేదు. సింక్ కొనసాగించడానికి యాప్ స్టోర్ నుండి అప్‌డేట్ చేయండి. మీ ఫోన్‌లో ఏదీ తొలగించబడలేదు."
+  },
   "Nothing was deleted. Close the app and open it again.": {
     "hi": "कुछ नहीं मिटा। ऐप बंद करके फिर खोलें।",
     "te": "ఏదీ తొలగించలేదు. యాప్ మూసివేసి మళ్లీ తెరవండి."
