@@ -49,7 +49,7 @@ Home: primary Capture action with 'Scan bill' and 'Paste transaction'; a small I
 | 01 | `PR-01-Share-Scan-Reliability.md` | Current-HEAD tests + targeted fixes, not rework | automated tests + physical device checklist |
 | 02a | `PR-02a-Inbox-Core-Android.md` | `CaptureDraft` repo, Android Save for later, Home Capture menu + Inbox list | kill/restart, owner isolation, double-commit guard |
 | 02b | `PR-02b-iOS-Share-To-Inbox.md` | iOS extension Save to MoniSplit, owner binding, durable handoff | Swift build, crash injection, upgrade with pending envelopes |
-| 03 | `PR-03-Paste-Smart-Defaults.md` | Paste and last-group default only | end-to-end paste and permission tests |
+| 03 | `PR-03-Paste-Smart-Defaults.md` | Paste and last-group default only | end-to-end paste and permission tests. **Shipped** in `d4aa93e` (no PR-03 label in commits); paste verified on an iPhone 13 Pro Max (2026-10-22), iOS paste-denied case and Android clipboard behavior not verified |
 | 04 | `PR-04-Compact-Review.md` | learned merchant→group, compact one-tap review | same EntryCard validations, no silent save |
 | 05 | `PR-05-Web-Capture.md` | web upload/paste and shared pure logic | browser storage/privacy and cross-browser tests |
 | 06 | `PR-06-Optional-Capture.md` | opt-in voice, shortcuts, receipt itemization | separate product approval, not launch-blocking |

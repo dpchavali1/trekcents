@@ -1,4 +1,12 @@
-> **Status note (2026-10-17):** a current-code Android release APK, signed with the upload key (not the debug key), is installed on R3GL70JYLRW (reported by the owner; the build commit, checksum and install time are not recorded here, and no device was attached to re-check). No iOS binary has been built or device-tested from the current code, and no Android AAB has been built since Expo SDK 58 landed on `main`. Rebuild the AAB and run the upgrade matrix before submission.
+> **Status note (2026-10-22):** see the entry below for the latest Android APK (R3GL70JYLRW) and iOS device build (HV). No Android AAB has been built since Expo SDK 58 landed on `main`. Rebuild the AAB and run the upgrade matrix before submission.
+
+# Device builds — October 22, 2026
+
+- **Android:** `scripts/build-android.sh apk --install` from `d96b734` (branch `ci-admin-ui-typecheck`, clean tree), `EXPO_PUBLIC_API_URL=https://monisplit.com`. SHA-256 `4bff88d3cf8994cbccaa78320c9674966eda67598f412adebe177af91b8465c2`. `adb install -r` on R3GL70JYLRW reported Success. Which key signed it was not checked; the app was not launched and no flows were exercised.
+- **iOS (first device build from current code):** `scripts/build-ios.sh device` from `f8766f0` (same branch), Release, installed on HV (iPhone 13 Pro Max, iOS 27.0.1) with `xcrun devicectl device install app` and launched (the script does not install to a device itself). No checksum recorded.
+- **Verified on HV (owner):** Capture > Paste transaction > Paste read the clipboard text from another app, filled the box, and the transaction saved to the Inbox. No "Allow Paste" prompt appeared.
+- **Not verified:** the iOS paste-denied case. Settings had no "Paste from Other Apps" option for the app, so a denial could not be triggered. If a tester reports "clipboard is empty" with text on the clipboard, add a Settings hint for that case. Also untested on iOS: Share Extension, app lock, two-account flows.
+- **Tests:** PR-03 paste tests gained Cancel and two-amount review cases (`tests/share/pasteTransaction.test.tsx`, 31 pass). Still no paste-specific test for a participant who left the group.
 
 # MoniSplit Android: first Play bundle (AAB) and tester APK — October 13, 2026
 
