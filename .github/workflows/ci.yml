@@ -24,9 +24,11 @@ jobs:
             trekcents/package-lock.json
             trekcents/worker/package-lock.json
             trekcents/web/package-lock.json
+            trekcents/admin/ui/package-lock.json
       - run: npm ci
       - run: npm ci --prefix worker
       - run: npm ci --prefix web
+      - run: npm ci --prefix admin/ui
       # Worker/Miniflare loads ../web/dist via wrangler assets, so build the web
       # app before worker tests rather than only at the end of the job.
       - run: npm run build --prefix web
@@ -37,6 +39,7 @@ jobs:
       - run: npm test --prefix worker
       - run: npm run typecheck --prefix web
       - run: npm test --prefix web
+      - run: npm run typecheck --prefix admin/ui
 
   # Spec 38/39: real browsers against the real Worker (local D1/R2, mock sign-in) served over local HTTPS.
   e2e:
