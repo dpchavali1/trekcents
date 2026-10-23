@@ -22,6 +22,8 @@ export interface Env {
   EMAIL_FROM?: string;
   // Comma list of client features to switch off remotely (served by GET /v1/config).
   FEATURES_OFF?: string;
+  // Oldest supported app version, e.g. "1.2.0" (served by GET /v1/config). Unset or malformed: no minimum.
+  MIN_APP_VERSION?: string;
   // Comma list of features whose new data shapes this Worker stores (off unless listed; FEATURES_OFF still wins).
   FEATURES_ON?: string;
   // "on": creating or joining a cloud group needs a sign-in method (identity isolation 2.6). Off until the app release

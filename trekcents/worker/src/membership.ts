@@ -765,6 +765,18 @@ function strandsOthers(ctx: Ctx, uid: string): boolean {
 const ownerlessUnconfirmed = (groups: { groupId: string; name: string }[]) => commandError('failed-precondition', 'OWNERLESS_CONFIRMATION_REQUIRED',
   'Hand these groups to someone else first, or confirm they go on with no owner.', { groups });
 
+// A person who left a group earlier keeps their name on its roster (leaving only unlinks them). Deleting the account
+// erases it too, so "Former member" holds in every group they were ever in, not just the current ones.
+const FORMER_MEMBER = 'Former member';
+function earlierNames(db: D1Database, ctx: Ctx, uid: string, now: number) {
+  const rows = ctx.participants.filter((p) => p.last_claimed_by_uid === uid && p.claimed_by_uid == null && p.display_name !== FORMER_MEMBER);
+  return {
+    stmts: rows.map((p) => guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', p.revision, p.revision + 1,
+      [p.group_id, p.participant_id], 'display_name = ?, updated_at = ?, updated_by = ?', [FORMER_MEMBER, now, uid])),
+    refs: rows.map((p): ChangeRef => ({ entityType: 'participant', entityId: p.participant_id, revision: p.revision + 1 })),
+  };
+}
+
 // Store requirement: the user can erase their account. Groups keep their history, with this person shown as a former
 // member; identity, sessions, devices, push tokens and recovery codes are purged. Balances must be zero everywhere.
 export async function deleteAccount(env: Env, uid: string, data: unknown, now: number) {
@@ -801,10 +813,24 @@ export async function deleteAccount(env: Env, uid: string, data: unknown, now: n
         for (const o of fresh.access.filter((a) => a.role === 'owner' && a.uid !== uid)) extra.push(accessGuard(db, member.group_id, o.uid, o.revision));
       }
       const dep = await departure(env, fresh, self, { by: uid, mode: 'delete', now }, null);
-      stmts.push(...extra, ...dep.stmts, ...finish(db, fresh.group, dep.refs));
+      const earlier = earlierNames(db, fresh, uid, now);
+      stmts.push(...extra, ...dep.stmts, ...earlier.stmts, ...finish(db, fresh.group, [...dep.refs, ...earlier.refs]));
+    }
+    // Groups the user had already left still hold their name.
+    const stillNamed = (await db.prepare(`SELECT DISTINCT group_id FROM participants WHERE last_claimed_by_uid = ? AND claimed_by_uid IS NULL AND display_name != ?`)
+      .bind(uid, FORMER_MEMBER).all<{ group_id: string }>()).results.filter((r) => !current.some((m) => m.group_id === r.group_id));
+    for (const { group_id } of stillNamed) {
+      const fresh = await loadCtx(db, group_id);
+      const earlier = earlierNames(db, fresh, uid, now);
+      stmts.push(...earlier.stmts, ...finish(db, fresh.group, earlier.refs));
     }
     await db.batch([
       ...stmts,
+      // Renames are logged with the old and new name; for this person those are the name being erased.
+      db.prepare(`UPDATE audit SET before_json = NULL, after_json = NULL WHERE type = 'PARTICIPANT_RENAMED' AND EXISTS (
+          SELECT 1 FROM participants p WHERE p.group_id = audit.group_id AND p.participant_id = audit.subject_id
+            AND (p.last_claimed_by_uid = ?1 OR p.claimed_by_uid = ?1))`).bind(uid),
+      db.prepare('DELETE FROM auth_flows WHERE uid = ?').bind(uid),
       // Commit guard: any membership still active after the departures above (one that appeared after the read) trips the
       // NOT NULL on revision, aborting the whole batch so withRetry sees it and starts over with fresh state.
       db.prepare('UPDATE access SET revision = NULL WHERE uid = ? AND revoked_at IS NULL').bind(uid),

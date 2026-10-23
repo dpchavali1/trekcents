@@ -39,6 +39,17 @@ function Boot({ error }: { error: Error | null }) {
   );
 }
 
+// Shown when /v1/config names a minimum app version above this build. Local data is untouched.
+function UpdateRequired() {
+  const t = useTheme();
+  return (
+    <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: 'center', padding: GUTTER, gap: 12 }}>
+      <Heading level={2}>{tr('Please update MoniSplit')}</Heading>
+      <Body muted>{tr('This version is no longer supported. Update from the app store to keep syncing. Nothing on your phone was deleted.')}</Body>
+    </View>
+  );
+}
+
 function Navigator() {
   const t = useTheme();
   return (
@@ -59,7 +70,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ThemeProvider>
         <StatusBar style="auto" />
-        <AppDataProvider fallback={(error) => <Boot error={error} />}>
+        <AppDataProvider fallback={(error) => <Boot error={error} />} updateRequired={<UpdateRequired />}>
           <AppLockGate>
             <SignInGate>
               <Navigator />

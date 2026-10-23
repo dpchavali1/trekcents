@@ -21,12 +21,18 @@ export async function applyCachedKillList(deps: Pick<KillSwitchDeps, 'read'>): P
 }
 
 // Fetches and applies the server list. Offline or a bad reply keeps the last applied list.
-export async function refreshKillList(deps: Pick<KillSwitchDeps, 'write' | 'fetchConfig'>): Promise<void> {
+// `onConfig` sees the raw reply first (the phone reads minAppVersion from it); it never blocks the list.
+export async function refreshKillList(deps: Pick<KillSwitchDeps, 'write' | 'fetchConfig'> & { onConfig?: (data: unknown) => void }): Promise<void> {
   let data: unknown;
   try {
     data = await deps.fetchConfig();
   } catch {
     return;
+  }
+  try {
+    deps.onConfig?.(data);
+  } catch {
+    // a failing observer must not keep the kill list from applying
   }
   const list = (data as { featuresOff?: unknown } | null)?.featuresOff;
   if (!Array.isArray(list)) return;

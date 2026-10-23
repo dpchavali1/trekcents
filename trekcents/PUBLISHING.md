@@ -198,7 +198,7 @@ These answers describe the phone apps. They follow `PRIVACY_POLICY.md`, so re-ch
 
 - **Shared with third parties:** No. Cloudflare, Resend and Google act as service providers, which Play does not count as sharing.
 - **Encrypted in transit:** Yes.
-- **Users can request deletion:** Yes. Deletion is available in the app and on the web, and by email for a whole group.
+- **Users can request deletion:** Yes. Deletion is available in the app and on the web, and by email for a whole group. Deleting an account anonymizes the person's name in every group; the expenses stay so other members' totals remain correct (see "Deleting your account" in the policy).
 - No data is used for advertising, analytics or tracking, and none is sold.
 
 **Apple App Privacy**

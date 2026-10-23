@@ -22,3 +22,8 @@ export async function readPayHandles(): Promise<PayHandles> {
 export async function writePayHandles(handles: PayHandles): Promise<void> {
   await AsyncStorage.setItem(KEY, JSON.stringify(handles));
 }
+
+// Part of "erase this phone": another account on the same phone must not inherit someone's payment handles.
+export async function clearPayHandles(): Promise<void> {
+  await AsyncStorage.removeItem(KEY);
+}
