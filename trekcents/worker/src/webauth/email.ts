@@ -75,13 +75,15 @@ export async function startEmail(env: Env, body: unknown, ip: string, now: numbe
   await rateLimit(env.DB, `email-start-ip:${ip}`, 20, HOUR, now);
   await rateLimit(env.DB, `email-start:${emailHash}`, 5, HOUR, now);
   const code = sixDigits(env);
+  const codeHash = await hmacWithSecret(env, 'email-code', `${emailHash}:${code}`);
   await env.DB.prepare(
     `INSERT INTO email_codes (email_hash, code_hash, attempts, expires_at, used_at) VALUES (?1, ?2, 0, ?3, NULL)
      ON CONFLICT (email_hash) DO UPDATE SET code_hash = ?2, attempts = 0, expires_at = ?3, used_at = NULL`,
-  ).bind(emailHash, await hmacWithSecret(env, 'email-code', `${emailHash}:${code}`), now + CODE_TTL_MS).run();
+  ).bind(emailHash, codeHash, now + CODE_TTL_MS).run();
   try { await sender.sendCode(email, code); } catch {
-    // Don't leave a usable code the person never received; same generic failure whatever the address.
-    await env.DB.prepare('DELETE FROM email_codes WHERE email_hash = ?').bind(emailHash).run();
+    // Don't leave a usable code the person never received; same generic failure whatever the address. Only this request's
+    // code is removed: an overlapping request may have replaced it with one that was delivered.
+    await env.DB.prepare('DELETE FROM email_codes WHERE email_hash = ? AND code_hash = ?').bind(emailHash, codeHash).run();
     throw commandError('internal', 'NOT_CONFIGURED', 'We could not send the code. Try again shortly.');
   }
   return { sent: true };
@@ -110,7 +112,9 @@ export async function verifyEmailCode(env: Env, body: unknown, ip: string, now: 
   ).bind(emailHash, now, MAX_ATTEMPTS).first<{ code_hash: string }>();
   if (!row) throw invalid();
   if (!timingSafeEqual(row.code_hash, await hmacWithSecret(env, 'email-code', `${emailHash}:${b.code}`))) throw invalid();
-  const used = await env.DB.prepare('UPDATE email_codes SET used_at = ? WHERE email_hash = ? AND used_at IS NULL').bind(now, emailHash).run();
+  // Consume exactly the code that was checked: a newer code inserted since the read has a different hash and stays usable.
+  const used = await env.DB.prepare('UPDATE email_codes SET used_at = ? WHERE email_hash = ? AND code_hash = ? AND used_at IS NULL')
+    .bind(now, emailHash, row.code_hash).run();
   if (!used.meta.changes) throw invalid();
   return upsertIdentity(env, 'email', email, email, true, now);
 }

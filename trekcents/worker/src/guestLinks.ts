@@ -35,12 +35,23 @@ export async function createGuestLink(env: Env, uid: string, data: unknown, now:
     const token = randomToken(16);
     const linkId = crypto.randomUUID();
     const expiresAt = now + req.ttlDays * 86_400_000;
-    await db.batch([
+    // The count is part of the insert, so two requests at the limit can't both pass the check above.
+    const results = await db.batch([
       accessGuard(db, req.groupId, uid, access.revision),
-      db.prepare('INSERT INTO guest_links (link_id, group_id, token_hash, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(linkId, req.groupId, await sha256Hex(token), uid, now, expiresAt),
-      auditStmt(db, { groupId: req.groupId, type: 'GUEST_LINK_CREATED', actorUid: uid, at: now, subjectId: linkId, after: { expiresAt } }),
+      db.prepare(
+        `INSERT INTO guest_links (link_id, group_id, token_hash, created_by, created_at, expires_at)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6
+         WHERE (SELECT COUNT(*) FROM guest_links WHERE group_id = ?2 AND revoked_at IS NULL AND expires_at > ?5) < ?7`,
+      ).bind(linkId, req.groupId, await sha256Hex(token), uid, now, expiresAt, GUEST_LINK_LIMITS.maxActive),
+      // Only audit a link that was actually inserted.
+      db.prepare(
+        `INSERT INTO audit (group_id, seq, type, actor_uid, at, subject_id, before_json, after_json)
+         SELECT ?1, NULL, 'GUEST_LINK_CREATED', ?2, ?3, ?4, NULL, ?5 WHERE EXISTS (SELECT 1 FROM guest_links WHERE link_id = ?4)`,
+      ).bind(req.groupId, uid, now, linkId, JSON.stringify({ expiresAt })),
     ]);
+    if (!results[1]?.meta.changes) {
+      throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'This group already has the most guest links allowed. Revoke one first.');
+    }
     return { linkId, token, expiresAt };
   });
 }
