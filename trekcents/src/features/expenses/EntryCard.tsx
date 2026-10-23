@@ -96,6 +96,8 @@ export function EntryCard({
   }, [startScan, visible]);
   // A scanned bill waiting for "keep the photo?"; not part of the expense until attached.
   const [scan, setScan] = useState<LocalReceipt | null>(null);
+  // The scanned photo as picked: the total is read from it, not from the copy compressed for storage.
+  const [scanSource, setScanSource] = useState<string | null>(null);
   // What the user just chose after a scan, so the choice is visible once the card goes away.
   const [scanDone, setScanDone] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -106,7 +108,7 @@ export function EntryCard({
   const duplicate = useDuplicateReceipt(ctx.groupId, receipt?.sha256);
   const possibleDuplicate = useDuplicateExpense(ctx.groupId, state, ctx, expenseId);
   const bill = useBillTotal(receipt?.localUri, paidCurrencyOf(state, ctx));
-  const scanBill = useBillTotal(scan?.localUri, paidCurrencyOf(state, ctx), true);
+  const scanBill = useBillTotal(scan ? scanSource ?? scan.localUri : undefined, paidCurrencyOf(state, ctx), true);
   const [clean, setClean] = useState<EntryState>(initial);
   const dirty = !!receipt || !!scan ||JSON.stringify(state) !== JSON.stringify(clean);
   const close = () => {
@@ -284,9 +286,10 @@ export function EntryCard({
         onClose={() => setSheet('none')}
         testID="more-sheet"
       />
-      <PhotoSheet scan visible={sheet === 'scan'} onClose={() => setSheet('none')} onAttached={(next) => {
+      <PhotoSheet scan visible={sheet === 'scan'} onClose={() => setSheet('none')} onAttached={(next, sourceUri) => {
         if (scan) onReceiptDiscarded?.(scan);
         setScanDone(null);
+        setScanSource(sourceUri);
         setScan(next);
       }} />
       <CurrencySheet

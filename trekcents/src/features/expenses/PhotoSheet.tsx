@@ -12,7 +12,7 @@ import { useAppData } from '../app/AppData';
 import { CameraCapture } from './CameraCapture';
 import { pickFromLibrary, requestCameraAccess } from './receiptPicker';
 
-export function PhotoSheet({ visible, onClose, onAttached, scan = false }: { visible: boolean; onClose: () => void; onAttached: (r: LocalReceipt) => void; /** "Scan bill": read the total first; the photo is kept only if the user says so. */ scan?: boolean }) {
+export function PhotoSheet({ visible, onClose, onAttached, scan = false }: { visible: boolean; onClose: () => void; /** `sourceUri` is the photo as picked, for reading the total before it was shrunk for storage. */ onAttached: (r: LocalReceipt, sourceUri: string) => void; /** "Scan bill": read the total first; the photo is kept only if the user says so. */ scan?: boolean }) {
   useLanguage();
   const app = useAppData();
   const [busy, setBusy] = useState<'camera' | 'library' | null>(null);
@@ -22,7 +22,7 @@ export function PhotoSheet({ visible, onClose, onAttached, scan = false }: { vis
 
   async function attach(uri: string) {
     try {
-      onAttached(await prepareReceipt(uri, app.deps.uuid()));
+      onAttached(await prepareReceipt(uri, app.deps.uuid()), uri);
       onClose();
     } catch (e) {
       setProblem(e instanceof ReceiptTooLargeError ? tr("That photo is too large even after shrinking. Try a closer shot.") : tr("Couldn't read that photo. Try another."));
