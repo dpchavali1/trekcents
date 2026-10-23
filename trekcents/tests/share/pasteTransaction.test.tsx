@@ -178,6 +178,29 @@ describe('Paste: Inbox and review handoff', () => {
     expect(router.replace).toHaveBeenCalledWith('/');
   });
 
+  test('Cancel on the paste view leaves without saving anything or touching the clipboard', async () => {
+    const h = await makeApp();
+    await render(<PasteScreen />, { wrapper: h.wrapper });
+    await fireEvent.changeText(await screen.findByTestId('paste-input'), SMS);
+    (router.back as jest.Mock).mockClear();
+    await fireEvent.press(screen.getByTestId('paste-cancel'));
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(getString).not.toHaveBeenCalled();
+    expect(await h.app.captures.list('u1')).toHaveLength(0);
+    expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(0);
+  });
+
+  test('a message with two plausible amounts in the review offers both and does not pre-pick one-tap', async () => {
+    const h = await makeApp();
+    await render(<PasteScreen />, { wrapper: h.wrapper });
+    await fireEvent.changeText(await screen.findByTestId('paste-input'), 'Paid INR 500 to Ravi. Paid USD 600 to Sita.');
+    await fireEvent.press(screen.getByTestId('paste-review'));
+    expect(await screen.findByTestId('share-alternatives')).toBeTruthy();
+    expect(screen.getByText('INR 500')).toBeTruthy();
+    expect(screen.getByText('USD 600')).toBeTruthy();
+    expect(screen.queryByTestId('share-quick')).toBeNull();
+  });
+
   test('an ambiguous bare "$" asks for confirmation in the review', async () => {
     const h = await makeApp();
     await render(<PasteScreen />, { wrapper: h.wrapper });
