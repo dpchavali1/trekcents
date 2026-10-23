@@ -113,4 +113,27 @@ describe('races with group deletion', () => {
     expect(await count('expenses', g)).toBe(1);
     expect(await count('access', g)).toBe(2);
   });
+
+  it('a rejected delete leaves the surviving group\'s receipt objects in the bucket', async () => {
+    const alice = await user(); const bob = await user();
+    const g = await solo(alice);
+    const key = `receipts/${g}/r1`;
+    await env.DB.prepare(`INSERT INTO receipts (group_id, receipt_id, r2_key, status, doc_json, revision, created_at, updated_at) VALUES (?, 'r1', ?, 'READY', '{}', 1, 1, 1)`).bind(g, key).run();
+    await env.RECEIPTS.put(key, new Uint8Array([1, 2, 3]));
+    const racing = raceBeforeWrite(env, () => env.DB.prepare(
+      "INSERT INTO access (group_id, uid, role, joined_at, revision, updated_at, updated_by) VALUES (?, ?, 'editor', 1, 1, 1, ?)",
+    ).bind(g, bob.uid, bob.uid).run());
+    await expect(deleteGroup(racing, alice.uid, { operationId: op(), groupId: g }, Date.now())).rejects.toMatchObject({ code: 'GROUP_HAS_MEMBERS' });
+    expect(await env.RECEIPTS.get(key)).not.toBeNull();
+  });
+
+  it('a successful delete removes the receipt objects', async () => {
+    const alice = await user();
+    const g = await solo(alice);
+    const key = `receipts/${g}/r1`;
+    await env.DB.prepare(`INSERT INTO receipts (group_id, receipt_id, r2_key, status, doc_json, revision, created_at, updated_at) VALUES (?, 'r1', ?, 'READY', '{}', 1, 1, 1)`).bind(g, key).run();
+    await env.RECEIPTS.put(key, new Uint8Array([1, 2, 3]));
+    await deleteGroup(env, alice.uid, { operationId: op(), groupId: g }, Date.now());
+    expect(await env.RECEIPTS.get(key)).toBeNull();
+  });
 });

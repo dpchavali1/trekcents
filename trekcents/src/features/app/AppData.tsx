@@ -165,7 +165,7 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
   const shutdownRef = useRef<() => Promise<void>>(async () => {});
   const [syncGeneration, setSyncGeneration] = useState(0);
   useEffect(() => {
-    if (!core || !uid) return;
+    if (!core || !uid || mustUpdate) return; // an unsupported build stays quiet: cleanup below stops polling and uploads
     const call = cloudCall();
     const pollApi = cloudPollApi();
     let stopped = false;
@@ -265,7 +265,7 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
       await Promise.allSettled([worker?.settled(), photoWorker?.settled(), poller?.settled(), sweeping]);
     };
     return stop;
-  }, [core, uid, changed, syncGeneration]);
+  }, [core, uid, changed, syncGeneration, mustUpdate]);
 
   // Membership changes (create, join, remove) also re-pick the followed groups.
   const notify = useCallback(() => {
