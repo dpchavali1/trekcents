@@ -3,7 +3,7 @@
 // images live only inside this call and are never uploaded, stored or logged.
 import { mergeTileLines, planTiles } from '../../../src/share/ocrTiles';
 import { ReceiptError, assertSafeImage, browserCodec, tooManyPixels, type Codec } from './process';
-import { readReceiptLines } from './ocr';
+import { createReceiptReader } from './ocr';
 
 /** Longest edge of an ordinary (not tall) photo, and the width a tall one is read at. */
 export const OCR_MAX_EDGE = 3200;
@@ -26,11 +26,14 @@ export function planOcrImage(srcWidth: number, srcHeight: number): OcrPlan {
 export async function readReceiptFile(
   file: Blob,
   codec: Codec = browserCodec,
-  read: (photo: Blob) => Promise<string[] | null> = readReceiptLines,
+  read?: (photo: Blob) => Promise<string[] | null>,
 ): Promise<string[] | null> {
   await assertSafeImage(file);
   let img: Awaited<ReturnType<Codec['decode']>>;
   try { img = await codec.decode(file); } catch { throw new ReceiptError('UNREADABLE'); }
+  // Without an injected reader, one engine serves every band of the receipt.
+  const reader = read ? null : createReceiptReader();
+  const readBand = read ?? reader!.read;
   try {
     if (!(img.width > 0 && img.height > 0)) throw new ReceiptError('UNREADABLE');
     if (tooManyPixels(img.width, img.height)) throw new ReceiptError('TOO_MANY_PIXELS');
@@ -39,12 +42,12 @@ export async function readReceiptFile(
     for (const band of plan.bands) {
       const whole = band.height === plan.height || !img.encodeBand;
       const blob = whole ? await img.encode(plan.width, plan.height, OCR_QUALITY) : await img.encodeBand!(plan.width, plan.height, band.top, band.height, OCR_QUALITY);
-      if (!blob) return null;
-      const lines = await read(blob);
-      if (!lines) return null;
-      bands.push(lines);
+      // A band that cannot be encoded or read costs only its own lines; the rest of the receipt is kept.
+      const lines = blob ? await readBand(blob) : null;
+      if (lines) bands.push(lines);
+      else if (whole) return null;
       if (whole) break;
     }
-    return mergeTileLines(bands);
-  } finally { img.close(); }
+    return bands.length ? mergeTileLines(bands) : null;
+  } finally { img.close(); reader?.close(); }
 }
