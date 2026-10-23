@@ -594,7 +594,8 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
         source: pasted ? 'PASTE' : input.kind === 'image' ? 'SHARE_IMAGE' : 'SHARE_TEXT',
         sourceUri: input.kind === 'image' ? input.uri : undefined,
         candidate: savedCandidate,
-        suggestedGroupId: selectedGroupId ?? rememberedGroupId ?? undefined,
+        // What the screen shows as chosen, if this account can still write to it.
+        suggestedGroupId: effectiveGroupId && writable.some((c) => c.groupId === effectiveGroupId) ? effectiveGroupId : undefined,
         dedupeKey: typeof text === 'string' ? await app.deps.sha256Hex(text) : undefined,
       });
       if (!r.ok) setLaterProblem(saveFailureCopy(r.reason));

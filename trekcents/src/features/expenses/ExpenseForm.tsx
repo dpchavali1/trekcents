@@ -269,10 +269,10 @@ export const ExpenseForm = forwardRef<
       <Row label={tr("Category")} value={categoryLabel(category.categoryId, ctx.categories) + (tags.category ? ` · ${tr("Suggested")}` : '')} action={tr("Change")} onPress={onChangeCategory} testID={`${testID}-category`} />
 
       <View style={{ gap: 6 }}>
-        <View ref={dateRef} accessible accessibilityLabel={tr("Date, {0}", [dayLabel(state.expenseDate, today)])} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
+        <View ref={dateRef} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
           <Text style={[label, { flexGrow: 1 }]}>{equalOnly ? tr("First date") : tr("Date")}</Text>
           <StepButton label={tr("Previous day")} icon="chevronLeft" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, -1) })} testID={`${testID}-date-prev`} />
-          <Pressable onPress={openDatePicker} accessibilityRole="button" accessibilityLabel={tr("Pick a date")} hitSlop={8} testID={`${testID}-date-pick`}>
+          <Pressable onPress={openDatePicker} accessibilityRole="button" accessibilityLabel={tr("Date, {0}", [dayLabel(state.expenseDate, today)])} hitSlop={8} testID={`${testID}-date-pick`}>
             <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', minWidth: 96, textAlign: 'center', textDecorationLine: 'underline' }} testID={`${testID}-date`}>
               {dayLabel(state.expenseDate, today)}
             </Text>

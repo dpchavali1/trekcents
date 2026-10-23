@@ -91,6 +91,8 @@ export const RATES = {
   createGuestLink: { name: 'createGuestLink', limit: 20, windowMs: 24 * 3600_000 },
   // The public page: one address can look at many links, but not forever.
   guestPageIp: { name: 'guestPageIp', limit: 120, windowMs: 3600_000 },
+  ledgerWriteUid: { name: 'ledgerWrite', limit: 600, windowMs: 3600_000 },
+  ledgerWriteGroup: { name: 'ledgerWriteGroup', limit: 2000, windowMs: 3600_000 },
   receiptUpload: { name: 'receiptUpload', limit: 120, windowMs: 3600_000 },
 } as const;
 export interface RateRule { name: string; limit: number; windowMs: number }

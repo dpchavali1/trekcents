@@ -149,7 +149,7 @@ export function AddPersonSheet({
         </ChipRow>
         {policy === 'PROSPECTIVE' ? (
           <View style={{ gap: 6 }}>
-            <View accessible accessibilityLabel={tr("Joining day, {0}", [dayLabel(from, today)])} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
               <Text style={[label, { flexGrow: 1 }]}>{tr("Joining day")}</Text>
               {compareDates(from, accountingStartDate) > 0 ? (
                 <StepButton label={tr("Previous day")} icon="chevronLeft" onPress={() => setFrom(shiftDate(from, -1))} testID="add-person-date-prev" />

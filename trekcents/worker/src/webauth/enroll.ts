@@ -56,12 +56,13 @@ export async function startEmailEnroll(env: Env, uid: string, data: unknown, now
   await rateLimit(env.DB, `email-start:${await sha256Hex(email)}`, 5, HOUR, now);
   const key = await enrollKey(uid, email);
   const code = sixDigits(env);
+  const codeHash = await hmacWithSecret(env, 'email-enroll', `${key}:${code}`);
   await env.DB.prepare(
     `INSERT INTO email_codes (email_hash, code_hash, attempts, expires_at, used_at) VALUES (?1, ?2, 0, ?3, NULL)
      ON CONFLICT (email_hash) DO UPDATE SET code_hash = ?2, attempts = 0, expires_at = ?3, used_at = NULL`,
-  ).bind(key, await hmacWithSecret(env, 'email-enroll', `${key}:${code}`), now + CODE_TTL_MS).run();
+  ).bind(key, codeHash, now + CODE_TTL_MS).run();
   try { await sender.sendCode(email, code); } catch {
-    await env.DB.prepare('DELETE FROM email_codes WHERE email_hash = ?').bind(key).run();
+    await env.DB.prepare('DELETE FROM email_codes WHERE email_hash = ? AND code_hash = ?').bind(key, codeHash).run();
     throw commandError('internal', 'NOT_CONFIGURED', 'We could not send the code. Try again shortly.');
   }
   return { sent: true };
@@ -81,7 +82,8 @@ export async function verifyEmailEnroll(env: Env, uid: string, data: unknown, no
   ).bind(key, now, MAX_ATTEMPTS).first<{ code_hash: string }>();
   if (!row) throw invalid();
   if (!timingSafeEqual(row.code_hash, await hmacWithSecret(env, 'email-enroll', `${key}:${b.code}`))) throw invalid();
-  const used = await env.DB.prepare('UPDATE email_codes SET used_at = ? WHERE email_hash = ? AND used_at IS NULL').bind(now, key).run();
+  const used = await env.DB.prepare('UPDATE email_codes SET used_at = ? WHERE email_hash = ? AND code_hash = ? AND used_at IS NULL')
+    .bind(now, key, row.code_hash).run();
   if (!used.meta.changes) throw invalid();
   // One statement: the (provider, subject) uniqueness picks one owner for the address under a race, and the NOT EXISTS
   // keeps one email method per account even if two different addresses are verified at once.

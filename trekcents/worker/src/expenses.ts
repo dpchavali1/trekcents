@@ -13,6 +13,7 @@ import {
 } from './approvals';
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type Finalize, type Versioned,
+  RATES, consumeRate,
 } from './command';
 import { serverAccepts } from './config';
 import { participantDoc, type GroupRow, type ParticipantRow } from './docs';
@@ -142,11 +143,19 @@ function closeMatchingRequests(db: Env['DB'], groupId: string, doc: ExpenseDoc, 
     .bind(now, groupId, doc.payerParticipantId, doc.explicitParticipantIds[0], doc.convertedGroupAmountMinor)];
 }
 
+// Budgets for ordinary ledger writes, per account and per group, so one compromised editor can't flood D1, the audit
+// log and notifications. Approved change requests were already counted when they were filed.
+async function consumeLedgerRate(db: Env['DB'], uid: string, groupId: string, now: number) {
+  await consumeRate(db, RATES.ledgerWriteUid, uid, now);
+  await consumeRate(db, RATES.ledgerWriteGroup, groupId, now);
+}
+
 export async function createExpense(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer, approved = false, bound?: string, fin?: Finalize): Promise<Versioned<ExpenseDoc>> {
   const db = env.DB;
   const req = parse(parseCreateExpense, data);
   assertShapeAccepted(env, req.expense);
   await requireAccess(db, uid, req.groupId, WRITE);
+  if (!approved) await consumeLedgerRate(db, uid, req.groupId, now);
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'createExpense', request: req };
 
   return withRetry(async () => {
@@ -189,6 +198,7 @@ export async function updateExpense(env: Env, uid: string, data: unknown, now: n
   const req = parse(parseUpdateExpense, data);
   assertShapeAccepted(env, req.expense);
   await requireAccess(db, uid, req.groupId, WRITE);
+  if (!approved) await consumeLedgerRate(db, uid, req.groupId, now);
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'updateExpense', request: req };
 
   return withRetry(async () => {
@@ -234,6 +244,7 @@ export async function deleteExpense(env: Env, uid: string, data: unknown, now: n
   const db = env.DB;
   const req = parse(parseDeleteExpense, data);
   await requireAccess(db, uid, req.groupId, WRITE);
+  if (!approved) await consumeLedgerRate(db, uid, req.groupId, now);
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'deleteExpense', request: req };
 
   return withRetry(async () => {
@@ -285,6 +296,7 @@ export async function restoreExpense(env: Env, uid: string, data: unknown, now: 
   const db = env.DB;
   const req = parse(parseDeleteExpense, data);
   await requireAccess(db, uid, req.groupId, WRITE);
+  if (!approved) await consumeLedgerRate(db, uid, req.groupId, now);
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'restoreExpense', request: req };
 
   return withRetry(async () => {
