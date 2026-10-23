@@ -4,7 +4,7 @@ Status: Phases 1, 2 and 3 built; remaining work is rollout (see below). Update t
 
 ## Where things stand (2026-10-22)
 
-- Branch `admin-v2-metrics` (3 commits ahead of main, not pushed, not merged). Latest: `aee79e8`.
+- Merged to `main` (checked 2026-10-22: `aee79e8` and the production deploy commit `eb5909f` are ancestors of `main`); branch `admin-v2-metrics` deleted. Still open: owner click-through under lower roles, production sign-in check, confirming the first cron run.
 - Staging: migration 0023 applied to `trekcents-staging`; admin Worker deployed as `monisplit-admin-staging` (version `270f6835`) with the dashboard at `/app/`. Nothing seen against a real Access/Google session yet; the metrics cron first runs 03:37 UTC and backfills history.
 - Production (2026-10-22): migration 0023 applied to `trekcents`; admin Worker `monisplit-admin` deployed (version `e3cc216a`, `admin.monisplit.com`). The Worker went out minutes before the migration, so the dashboard briefly errored. Branch pushed to origin, not merged to main. Privacy policy reworded in `05447f6`; confirm it is published wherever it is hosted. Not yet checked: signing in to the production dashboard, and the first cron run (03:37 UTC, backfills history; see Operations > jobs). `metrics_daily` and `job_runs` are never purged (the policy says so).
 - Worker suite: 476 tests green. Dashboard: `admin/ui` (React + Vite, hash routes, inline-SVG charts); `npm --prefix admin/ui run build` writes gitignored `admin/public/app/`, so build before every deploy.

@@ -57,7 +57,7 @@ const rejected = (text: string): SharedExpenseCandidate['rejectedReason'] | unde
   if (/\b(?:failed|unsuccessful)\b/.test(t) && /\bcredited\b/.test(t)) return 'REVERSAL';
   if (/\b(?:failed|declined|unsuccessful|cancelled|canceled)\b/.test(t)) return 'FAILED';
   // Money coming in, a reminder that something is due, or a card bill being paid: none is a new expense.
-  if (/\b(?:is|are)\s+due\s+(?:on|by)\b|\bmin(?:imum)?\.?\s+(?:amount\s+)?due\b|\bpayment\s+(?:is\s+)?due\b|\bbill\s+alert\b/.test(t)) return 'NON_EXPENSE';
+  if (/\b(?:is|are)\s+due\s+(?:on|by)\b|\bmin(?:imum)?\.?\s+(?:amount\s+)?due\b|\bpayment\s+(?:is\s+)?due\b|\bamount\s+due\b|\bbill\s+alert\b/.test(t)) return 'NON_EXPENSE';
   if (
     new RegExp(
       `\\bpaid\\b${GAP}\\bto your\\b[^.]*\\bcard\\b|\\bpayment\\b${GAP}\\b(?:posted|applied|credited|received)\\s+(?:to|on)\\s+your\\b` +

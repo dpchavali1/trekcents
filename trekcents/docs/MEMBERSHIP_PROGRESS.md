@@ -1,6 +1,6 @@
 # Membership plan: implementation progress (2026-10-11)
 
-Plan: MEMBERSHIP_AND_CONFLICT_RESOLUTION_PLAN.md. Nothing committed yet.
+Plan: MEMBERSHIP_AND_CONFLICT_RESOLUTION_PLAN.md. The work is committed on `main` (migrations run to 0023 now). **Historical note, not re-verified on 2026-10-22:** the "not yet migrated/deployed" line below predates the later production deploys; check `wrangler d1 migrations list` for whether 0007 is applied in each environment before relying on it. Later identity work supersedes parts of this (see IDENTITY_ISOLATION_PROGRESS.md).
 
 - Worker DONE and tested: migration 0007, src/membership.ts, src/approvals.ts, src/domain/membershipCommands.ts, test/membership.test.ts. Not yet migrated/deployed to staging or production.
 - Web UI DONE (web/ tests and tsc pass; e2e not run). Hi/te strings need review. Home badge only for groups opened this session.

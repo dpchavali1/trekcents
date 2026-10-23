@@ -69,11 +69,14 @@ const SYM: Record<string, string> = { '₹': 'INR', '€': 'EUR', '£': 'GBP' };
 export function receiptCurrency(text: string): { code: string; assumed: boolean } | null {
   const counts = new Map<string, number>();
   const bump = (k: string) => counts.set(k, (counts.get(k) ?? 0) + 1);
-  for (const m of text.matchAll(new RegExp(`\\b(${ISO_CODES.join('|')})\\b|([₹€£])|\\bRs\\.?(?=\\s*\\d)|(R\\$)|(\\$)`, 'gi'))) {
+  for (const m of text.matchAll(new RegExp(`\\b(${ISO_CODES.join('|')})\\b|([₹€£])|\\bRs\\.?(?=\\s*\\d)|(R\\$)|(\\$)|(¥|円)|(원)|(\\bRM(?=\\s*\\d))`, 'gi'))) {
     if (m[1]) bump(m[1].toUpperCase());
     else if (m[2]) bump(SYM[m[2]]);
     else if (m[3]) bump('BRL');
     else if (m[4]) bump('$');
+    else if (m[5]) bump('JPY');
+    else if (m[6]) bump('KRW');
+    else if (m[7]) bump('MYR');
     else bump('INR');
   }
   const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);

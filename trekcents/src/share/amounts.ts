@@ -61,7 +61,11 @@ const MENTION = new RegExp(
     `|([₹€£])\\s*${NUM}` + // ₹500
     `|\\bRs\\.?\\s*${NUM}` + // Rs.500
     `|\\b(S|US|A|C|HK|NZ)\\$\\s*${NUM}` + // S$500
-    `|\\$\\s*${NUM}`, // $500
+    `|\\$\\s*${NUM}` + // $500
+    `|¥\\s*${NUM}` + // ¥500 (yen)
+    `|(?<![A-Za-z0-9.])${NUM}\\s*円` + // 500円
+    `|(?<![A-Za-z0-9.])${NUM}\\s*원` + // 3,500원 (won)
+    `|\\bRM\\s*${NUM}`, // RM 23.50 (ringgit)
   'gi',
 );
 
@@ -107,6 +111,10 @@ function collect(text: string): Mention[] {
     else if (m[7]) [code, raw] = ['INR', m[7]];
     else if (m[8]) [code, raw] = [DOLLARS[m[8].toUpperCase()], m[9]];
     else if (m[10]) [code, raw, assumed] = ['USD', m[10], true];
+    else if (m[11]) [code, raw] = ['JPY', m[11]];
+    else if (m[12]) [code, raw] = ['JPY', m[12]];
+    else if (m[13]) [code, raw] = ['KRW', m[13]];
+    else if (m[14]) [code, raw] = ['MYR', m[14]];
     const amountText = raw ? cleanAmount(raw) : null;
     if (!code || !amountText || !isCurrencyCode(code)) continue;
     found.push({ amountText, currencyCode: code, ...(assumed && { assumed: true }), start: m.index, end: m.index + m[0].length });

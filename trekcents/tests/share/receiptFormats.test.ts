@@ -45,3 +45,21 @@ describe('decimal comma needs a currency marker', () => {
     expect(p('Paid USD 1.234,56').amountText).not.toBe('1.23456');
   });
 });
+
+describe('local currency markers and amount-due reminders', () => {
+  const p = (text: string) => parseSharedText(text, 'c', 1, { sourceKind: 'IMAGE' });
+  it.each([
+    ['yen sign', 'Paid ¥1,200 at Lawson', '1200', 'JPY'],
+    ['yen kanji', 'Total 2,500円', '2500', 'JPY'],
+    ['won', 'Paid 12,000원 at CU', '12000', 'KRW'],
+    ['ringgit', 'Paid RM 45.90 at Tealive', '45.90', 'MYR'],
+  ])('reads %s', (_n, text, amount, cur) => {
+    expect(p(text)).toMatchObject({ amountText: amount, currencyCode: cur });
+  });
+  it('does not read RM inside a word', () => {
+    expect(p('Paid for FARM 45.90').currencyCode).not.toBe('MYR');
+  });
+  it.each(['Your bill is ready\nAmount due $50.00\nDue Nov 3', 'Amount due: Rs 1,200 by 5 Nov'])('ignores amount due: %s', (text) => {
+    expect(p(text)).toMatchObject({ rejectedReason: 'NON_EXPENSE' });
+  });
+});

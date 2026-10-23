@@ -1,5 +1,5 @@
 {
- "_note": "SYNTHETIC receipt texts modelled on common formats worldwide, not copied from real receipts. 'supported' must keep passing; 'known_gaps' are documented failures (local currency markers such as yen/won/RM, merchant filler words).",
+ "_note": "SYNTHETIC receipt texts modelled on common formats worldwide, not copied from real receipts. 'supported' must keep passing; 'known_gaps' are documented failures (merchant filler words, locale-specific total labels).",
  "supported": [
   {
    "id": "uber-us",
@@ -294,9 +294,7 @@
    "amountText": "22.50",
    "currencyCode": "EUR",
    "merchant": "Plaza"
-  }
- ],
- "known_gaps": [
+  },
   {
    "id": "grab-myr",
    "text": "GrabCar receipt\nTotal RM 23.50\nRide fare RM 21.00\nPlatform fee RM 2.50\nPaid by Visa 4455",
@@ -304,6 +302,36 @@
    "currencyCode": "MYR",
    "merchant": "Grab"
   },
+  {
+   "id": "jp-yen",
+   "text": "ファミリーマート\n2026年10月12日 18:32\nおにぎり 150\nコーヒー 180\n小計 330\n合計 ¥330\n(内消費税 30)\nお預り ¥500\nお釣り ¥170",
+   "amountText": "330",
+   "currencyCode": "JPY",
+   "merchant": "ファミリーマート"
+  },
+  {
+   "id": "jp-zeikomi",
+   "text": "ラーメン一番\nラーメン 980\n餃子 450\n合計(税込) 1,430円\nクレジット 1,430\n領収書",
+   "amountText": "1430",
+   "currencyCode": "JPY",
+   "merchant": "ラーメン"
+  },
+  {
+   "id": "kr-krw",
+   "text": "GS25\n2026-10-12 21:10\n삼각김밥 1,500\n음료 2,000\n합계 3,500원\n카드결제 3,500",
+   "amountText": "3500",
+   "currencyCode": "KRW",
+   "merchant": "GS25"
+  },
+  {
+   "id": "amount-due-us",
+   "text": "Verizon\nYour bill is ready\nAmount due $84.17\nDue Oct 25, 2026\nAutopay on\nAccount ending 4412",
+   "amountText": null,
+   "currencyCode": null,
+   "merchant": null
+  }
+ ],
+ "known_gaps": [
   {
    "id": "didi-mxn",
    "text": "DiDi\nResumen de viaje\nTarifa $ 96.50\nTotal a pagar $ 96.50 MXN\nTarjeta terminación 1177",
@@ -326,20 +354,6 @@
    "merchant": "Olive Garden"
   },
   {
-   "id": "jp-yen",
-   "text": "ファミリーマート\n2026年10月12日 18:32\nおにぎり 150\nコーヒー 180\n小計 330\n合計 ¥330\n(内消費税 30)\nお預り ¥500\nお釣り ¥170",
-   "amountText": "330",
-   "currencyCode": "JPY",
-   "merchant": "ファミリーマート"
-  },
-  {
-   "id": "jp-zeikomi",
-   "text": "ラーメン一番\nラーメン 980\n餃子 450\n合計(税込) 1,430円\nクレジット 1,430\n領収書",
-   "amountText": "1430",
-   "currencyCode": "JPY",
-   "merchant": "ラーメン"
-  },
-  {
    "id": "in-gst-restaurant",
    "text": "Hotel Saravana Bhavan\nGSTIN 33AABCS1234F1Z5\nBill No 1042\nDosa 90.00\nCoffee 40.00\nSub Total 130.00\nCGST 2.5% 3.25\nSGST 2.5% 3.25\nRound off 0.50\nNet Amount 137.00\nThank you visit again",
    "amountText": "137.00",
@@ -351,20 +365,6 @@
    "text": "Chai Point\nBill No 551\nMasala Chai 2 x 60  120.00\nSamosa 40.00\nTotal 160.00\nPaid by cash",
    "amountText": "160.00",
    "currencyCode": "INR",
-   "merchant": null
-  },
-  {
-   "id": "kr-krw",
-   "text": "GS25\n2026-10-12 21:10\n삼각김밥 1,500\n음료 2,000\n합계 3,500원\n카드결제 3,500",
-   "amountText": "3500",
-   "currencyCode": "KRW",
-   "merchant": "GS25"
-  },
-  {
-   "id": "amount-due-us",
-   "text": "Verizon\nYour bill is ready\nAmount due $84.17\nDue Oct 25, 2026\nAutopay on\nAccount ending 4412",
-   "amountText": null,
-   "currencyCode": null,
    "merchant": null
   }
  ]
