@@ -1,6 +1,10 @@
 // v2DeleteGroup: an owner can hard-delete a group nobody else is in (sample and throwaway groups).
 import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { createExpense } from '../src/expenses';
+import { deleteGroup } from '../src/groupDeletion';
+import { deleteGroupRows, GROUP_TABLES } from '../src/groupData';
+import { raceBeforeWrite } from './race';
 
 let n = Math.floor(Math.random() * 1e7);
 const next = () => ++n;
@@ -77,5 +81,36 @@ describe('v2DeleteGroup', () => {
     const id = op();
     expect((await call(alice, 'v2DeleteGroup', { operationId: id, groupId: g })).status).toBe(200);
     expect((await call(alice, 'v2DeleteGroup', { operationId: id, groupId: g })).code).toBe('ACCESS_DENIED');
+  });
+});
+
+describe('races with group deletion', () => {
+  const expenseBody = (g: string) => ({
+    operationId: op(), groupId: g, expense: {
+      expenseId: `e${next()}`, description: 'Late', expenseDate: '2026-02-01', payerParticipantId: 'pA', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['pA', 'pB'],
+      originalCurrencyCode: 'INR', originalAmountMinor: 100, originalCurrencyExponent: 2, rateToGroupCurrency: '1', rateSource: 'SAME_CURRENCY',
+      rateEnteredAt: 1700000000000, convertedGroupAmountMinor: 100, categoryId: 'food', categorySource: 'AUTO',
+    },
+  });
+
+  it('a write that loses to the group being deleted leaves no orphan rows', async () => {
+    const alice = await user();
+    const g = await solo(alice);
+    const racing = raceBeforeWrite(env, () => deleteGroupRows(env.DB, g)); // the delete commits after the write's reads, before its batch
+    await expect(createExpense(racing, alice.uid, expenseBody(g), Date.now())).rejects.toBeDefined();
+    for (const t of GROUP_TABLES) expect(await count(t, g)).toBe(0);
+    expect(await count('groups', g)).toBe(0);
+  });
+
+  it('a join that lands between the member check and the delete stops the delete', async () => {
+    const alice = await user(); const bob = await user();
+    const g = await solo(alice);
+    const racing = raceBeforeWrite(env, () => env.DB.prepare(
+      "INSERT INTO access (group_id, uid, role, joined_at, revision, updated_at, updated_by) VALUES (?, ?, 'editor', 1, 1, 1, ?)",
+    ).bind(g, bob.uid, bob.uid).run());
+    await expect(deleteGroup(racing, alice.uid, { operationId: op(), groupId: g }, Date.now())).rejects.toMatchObject({ code: 'GROUP_HAS_MEMBERS' });
+    expect(await count('groups', g)).toBe(1);
+    expect(await count('expenses', g)).toBe(1);
+    expect(await count('access', g)).toBe(2);
   });
 });

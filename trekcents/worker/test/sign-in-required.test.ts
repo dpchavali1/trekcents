@@ -83,3 +83,21 @@ describe('verified sign-in for new cloud use (2.6)', () => {
     expect(await redeemInvite(on, alice.uid, { token }, Date.now(), alice.ip)).toMatchObject({ groupId: theirs, alreadyMember: false });
   });
 });
+
+describe('legacy code gives no oracle before sign-in', () => {
+  it('a caller without a sign-in method gets SIGN_IN_REQUIRED for a valid, revoked, unknown and orphaned code alike', async () => {
+    const alice = await user(); const bob = await user(); const theirs = `sr-${++n}`;
+    await createGroup(env, bob.uid, group(theirs), Date.now());
+    const mk = async (g: string, revoked: number | null) => {
+      const code = `SR${String(++n).padStart(6, '0').slice(-6)}`;
+      await env.DB.prepare('INSERT INTO legacy_map (code, group_id, revoked_at) VALUES (?, ?, ?)').bind(code, g, revoked).run();
+      return code;
+    };
+    const codes = [await mk(theirs, null), await mk(theirs, Date.now()), await mk(`gone-${++n}`, null), 'ZZ999999'];
+    for (const code of codes) {
+      expect(await errorCode(redeemLegacyCode(on, alice.uid, { code, confirmed: true }, Date.now(), alice.ip))).toBe('SIGN_IN_REQUIRED');
+    }
+    // With the switch off the invalid code is invalid again, so the order change only matters when sign-in is required.
+    expect(await errorCode(redeemLegacyCode(env, alice.uid, { code: 'ZZ999999', confirmed: true }, Date.now(), alice.ip))).toBe('INVITE_INVALID');
+  });
+});

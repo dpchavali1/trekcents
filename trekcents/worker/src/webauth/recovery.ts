@@ -6,7 +6,7 @@ import { commandError } from '../errors';
 import { signToken } from '../jwt';
 import { rateLimit } from '../ratelimit';
 import { refuseRetiredCodes } from './enroll';
-import { CODE_REDEEM_BUDGET, hasHistory, identityInUse, retryRedeem } from './fresh';
+import { CODE_REDEEM_ACCOUNT_BUDGET, CODE_REDEEM_BUDGET,hasHistory, identityInUse, retryRedeem } from './fresh';
 
 const CODE_TTL_MS = 5 * 60_000;
 const invalidCode = () => commandError('not-found', 'RECOVERY_CODE_INVALID', 'That code is not valid. Make a new one on the web.');
@@ -42,7 +42,8 @@ export async function recoverAccount(env: Env, callerUid: string, data: unknown,
   if (ip) await rateLimit(db, `recoverRedeemIp:${ip}`, 30, 3600_000, now);
   const code = (data as { code?: unknown } | null)?.code;
   if (typeof code !== 'string' || !/^\d{8}$/.test(code)) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Enter the 8-digit code.');
-  await rateLimit(db, 'recoverRedeemAll', CODE_REDEEM_BUDGET.limit, CODE_REDEEM_BUDGET.windowMs, now);
+  await rateLimit(db, `recoverRedeemDay:${callerUid}`, CODE_REDEEM_ACCOUNT_BUDGET.limit, CODE_REDEEM_ACCOUNT_BUDGET.windowMs, now);
+  await rateLimit(db, 'recoverRedeemAll',CODE_REDEEM_BUDGET.limit, CODE_REDEEM_BUDGET.windowMs, now);
   const codeHash = await sha256Hex(code);
   const deviceSecret = randomToken(32);
   const secretHash = await sha256Hex(deviceSecret);

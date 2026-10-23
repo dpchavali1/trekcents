@@ -21,9 +21,11 @@ export async function groupDataCounts(db: D1Database, groupId: string): Promise<
   return out;
 }
 
-/** Deletes every row of the group in one atomic batch (votes first: they are found through change_requests). */
-export async function deleteGroupRows(db: D1Database, groupId: string): Promise<void> {
+/** Deletes every row of the group in one atomic batch (votes first: they are found through change_requests). `guards` run
+ *  first in that batch and abort it by failing a constraint, so a precondition checked earlier is re-checked atomically. */
+export async function deleteGroupRows(db: D1Database, groupId: string, guards: D1PreparedStatement[] = []): Promise<void> {
   await db.batch([
+    ...guards,
     db.prepare(`DELETE FROM change_request_votes WHERE request_id IN (${VOTES})`).bind(groupId),
     ...GROUP_TABLES.map((t) => db.prepare(`DELETE FROM ${t} WHERE group_id = ?1`).bind(groupId)),
     db.prepare('DELETE FROM groups WHERE group_id = ?1').bind(groupId),

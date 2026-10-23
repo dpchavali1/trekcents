@@ -6,6 +6,9 @@ import { log } from './log';
 import { rateLimit } from './ratelimit';
 
 export const NATIVE_IDLE_MS = 90 * 24 * 3600_000;
+// Sliding refresh never ends a session by itself; this does. Measured from created_at (NOT NULL since 0015, so every
+// existing session already has a start and simply ages from it: one older than a year signs in again once on deploy).
+export const NATIVE_MAX_MS = 365 * 24 * 3600_000;
 const HOUR = 3600_000;
 
 export interface NativeCredentials { uid: string; sessionId: string; refreshToken: string; accessToken: string; expiresAt: number }
@@ -38,8 +41,8 @@ export async function refreshNativeSession(env: Env, body: unknown, ip: string, 
   const next = randomToken(32);
   const rotated = await env.DB.prepare(
     `UPDATE native_sessions SET prev_refresh_hash = refresh_hash, refresh_hash = ?, last_used_at = ?, idle_expires_at = ?
-     WHERE session_id = ? AND refresh_hash = ? AND revoked_at IS NULL AND idle_expires_at > ? RETURNING uid`,
-  ).bind(await sha256Hex(next), now, now + NATIVE_IDLE_MS, b.sessionId, given, now).first<{ uid: string }>();
+     WHERE session_id = ? AND refresh_hash = ? AND revoked_at IS NULL AND idle_expires_at > ? AND created_at + ? > ? RETURNING uid`,
+  ).bind(await sha256Hex(next), now, now + NATIVE_IDLE_MS, b.sessionId, given, now, NATIVE_MAX_MS, now).first<{ uid: string }>();
   if (rotated) {
     const { token, expiresAt } = await signToken(rotated.uid, tokenKeys(env), now, 0, b.sessionId);
     return { uid: rotated.uid, sessionId: b.sessionId, refreshToken: next, accessToken: token, expiresAt };
@@ -59,7 +62,7 @@ export async function revokeNativeSession(env: Env, sessionId: string, now: numb
 
 /** Throws unless the session is live and belongs to `uid`. Checked on every request, so revocation is immediate. */
 export async function requireLiveNativeSession(env: Env, sessionId: string, uid: string, now: number) {
-  const row = await env.DB.prepare('SELECT uid FROM native_sessions WHERE session_id = ? AND revoked_at IS NULL AND idle_expires_at > ?')
-    .bind(sessionId, now).first<{ uid: string }>();
+  const row = await env.DB.prepare('SELECT uid FROM native_sessions WHERE session_id = ? AND revoked_at IS NULL AND idle_expires_at > ? AND created_at + ? > ?')
+    .bind(sessionId, now, NATIVE_MAX_MS, now).first<{ uid: string }>();
   if (!row || row.uid !== uid) throw denied();
 }

@@ -240,3 +240,20 @@ describe('2.7 recovery codes only for accounts without email sign-in', () => {
     expect(await errorCode(recoverAccount(on, fresh.uid, { code }, Date.now()))).toBe('USE_EMAIL_SIGN_IN');
   });
 });
+
+describe('per-account daily budget for 8-digit codes', () => {
+  const errorCode = (p: Promise<unknown>) => p.then(() => 'OK', (e: any) => e?.details?.code ?? e?.code ?? String(e));
+  const globalCount = async () => (await env.DB.prepare("SELECT count FROM rate_limits WHERE key = 'recoverRedeemAll'").first<{ count: number }>())?.count ?? 0;
+
+  it('one account stops after its daily cap without spending the shared budget, and other accounts are unaffected', async () => {
+    const hog = await phone(); const other = await phone();
+    const t0 = Date.now();
+    // Spaced past the 10-minute per-account window, so only the daily cap can stop it.
+    for (let i = 0; i < 20; i++) expect(await errorCode(recoverAccount(env, hog.uid, { code: '12345678' }, t0 + i * 11 * 60_000))).toBe('RECOVERY_CODE_INVALID');
+    const at = t0 + 20 * 11 * 60_000;
+    const before = await globalCount();
+    expect(await errorCode(recoverAccount(env, hog.uid, { code: '12345678' }, at))).toBe('RATE_LIMITED');
+    expect(await globalCount()).toBe(before);
+    expect(await errorCode(recoverAccount(env, other.uid, { code: '12345678' }, at))).toBe('RECOVERY_CODE_INVALID');
+  });
+});
