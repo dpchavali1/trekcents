@@ -2,6 +2,7 @@
 
 # Device builds — October 22, 2026
 
+- **Production deploy (2026-10-22):** `scripts/deploy.sh production` of `2b81b57`: all app, Worker and web tests passed, D1 backup `backups/trekcents-20261023T011635Z.sql` (git-ignored), no migrations to apply, Worker `trekcents-api` version `199859fd`, smoke ok. The shell ran Node 22.22.2 though `package.json` asks for `>=24.12` (only warned); `~/.zshrc` forces `nvm use 22`.
 - **Android (latest, supersedes the entry below):** `scripts/build-android.sh apk --install` from `8737a14` (`main`, includes the ¥/円/원/RM and "Amount due" parser changes), `EXPO_PUBLIC_API_URL=https://monisplit.com`. SHA-256 `2cc302d5d6f7b81bf607e568cf98d18a3945361443b1f3e5d0dc1b31da4e8cd8`. `adb install -r` on R3GL70JYLRW reported Success. Signing key not checked, app not launched, no flows exercised.
 - **Android (earlier today):** `scripts/build-android.sh apk --install` from `d96b734` (branch `ci-admin-ui-typecheck`, clean tree), `EXPO_PUBLIC_API_URL=https://monisplit.com`. SHA-256 `4bff88d3cf8994cbccaa78320c9674966eda67598f412adebe177af91b8465c2`. `adb install -r` on R3GL70JYLRW reported Success. Which key signed it was not checked; the app was not launched and no flows were exercised.
 - **iOS (first device build from current code):** `scripts/build-ios.sh device` from `f8766f0` (same branch), Release, installed on HV (iPhone 13 Pro Max, iOS 27.0.1) with `xcrun devicectl device install app` and launched (the script does not install to a device itself). No checksum recorded.
