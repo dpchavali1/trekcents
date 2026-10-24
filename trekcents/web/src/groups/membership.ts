@@ -31,6 +31,7 @@ export const listRequests = (groupId: string) => call<RequestList>('v2ListReques
 export const transferOwnership = (groupId: string, successorUid: string) => call('v2TransferOwnership', { operationId: newId(), groupId, successorUid });
 export const claimOwnership = (groupId: string) => call('v2ClaimOwnership', { operationId: newId(), groupId });
 export const setApprovalRequired = (groupId: string, enabled: boolean) => call('v2SetApprovalRequired', { groupId, enabled });
+export const renameGroup = (groupId: string, name: string) => call<{ name: string }>('v2RenameGroup', { groupId, name });
 export const requestExpenseChange = (groupId: string, kind: 'delete' | 'update', expenseId: string, expectedRevision: number, expense?: Record<string, unknown>) =>
   call('v2RequestExpenseChange', { operationId: newId(), groupId, kind, expenseId, expectedRevision, ...(expense && { expense }) });
 export const deleteAccount = (ownerlessGroupIds: string[] = []) => call<{ deleted: true }>('v2DeleteAccount', { confirm: true, ...(ownerlessGroupIds.length && { ownerlessGroupIds }) });
