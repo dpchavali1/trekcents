@@ -102,6 +102,7 @@ export function Layout() {
         <nav aria-label={t('Footer')}>
           <Link className="link" to="/help">{t('Help')}</Link>
           <a className="link" href="/privacy">{t('Privacy policy')}</a>
+          <a className="link" href="/get">{t('Get the app')}</a>
           <a className="link" href="mailto:support@monisplit.com">{t('Contact us')}</a>
         </nav>
         <p>{t('MoniSplit never moves money; it only keeps the record.')}</p>

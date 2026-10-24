@@ -22,3 +22,10 @@ export const MONISPLIT_COPY = {
 } as const;
 
 export const SUPPORT_EMAIL = 'support@monisplit.com';
+
+// Store listings and the smart link (monisplit.com/get opens the right store for the visitor's phone).
+export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.trekcents.app';
+// TODO(owner): PLACEHOLDER. Replace id0000000000 with the real numeric App Store ID once the app is live
+// (App Store Connect > App Information > Apple ID). The web copy in web/src/brand.ts must match.
+export const APP_STORE_URL = 'https://apps.apple.com/app/monisplit/id0000000000';
+export const GET_APP_URL = 'https://monisplit.com/get';
