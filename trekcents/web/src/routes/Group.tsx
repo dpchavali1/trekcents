@@ -18,6 +18,7 @@ import { newId } from '../groups/api';
 import { getStore } from '../groups/store';
 import { RECEIPT_UPLOADED } from '../receipts/upload';
 import { ExpenseDialog, awaitingMessage, serverMessage } from './ExpenseDialog';
+import { RenameGroup } from './RenameGroup';
 import { CapturePanel, type CaptureMode } from '../capture/CapturePanel';
 import { emptyEntry, type EntryState } from '../../../src/features/expenses/entryForm';
 import { Members } from './Members';
@@ -390,6 +391,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         <Link className="back-link" to="/"><Icon name="arrow-left" size={16} /> {t('Back to groups')}</Link>
         <span className="eyebrow">{t('Group overview')}</span>
         <h1>{g.name}</h1>
+        {role === 'owner' && <RenameGroup groupId={groupId} name={g.name} onRenamed={(m) => { setNotice(m); void store.sync().catch(() => undefined); }} />}
         <div className="group-meta">
           {role && <span className="chip">{t('Your role: {0}', [roleLabel(role)])}</span>}
           {(updatedAt || !online || snap.status === 'OFFLINE_STALE') && (

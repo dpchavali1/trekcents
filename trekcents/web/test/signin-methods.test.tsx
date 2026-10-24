@@ -38,6 +38,7 @@ describe('sign-in method availability', () => {
     const footer = (await screen.findByRole('contentinfo'));
     expect(within(footer).getByRole('link', { name: 'Help' })).toHaveAttribute('href', '/help');
     expect(within(footer).getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy');
+    expect(within(footer).getByRole('link', { name: 'Get the app' })).toHaveAttribute('href', '/get');
     expect(within(footer).getByRole('link', { name: 'Contact us' })).toHaveAttribute('href', 'mailto:support@monisplit.com');
   });
   it('shows the email form if the methods fetch fails', async () => {

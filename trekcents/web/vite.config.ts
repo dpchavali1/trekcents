@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { getPage } from './build/getPage';
 import { privacyPage } from './build/privacyPage';
 import { tokensCss } from './src/theme/cssVars';
 
@@ -17,7 +18,7 @@ const tokens = (): Plugin => ({
 });
 
 export default defineConfig({
-  plugins: [react(), tokens(), privacyPage(fileURLToPath(new URL('../PRIVACY_POLICY.md', import.meta.url)))],
+  plugins: [react(), tokens(), privacyPage(fileURLToPath(new URL('../PRIVACY_POLICY.md', import.meta.url))), getPage()],
   resolve: { alias: { '@shared': shared } },
   // The same per-build feature list as the app (src/config/features.ts), e.g. EXPO_PUBLIC_FEATURES=advancedSplits.
   define: { 'process.env.EXPO_PUBLIC_FEATURES': JSON.stringify(process.env.EXPO_PUBLIC_FEATURES ?? '') },

@@ -52,3 +52,20 @@ test('default currency initializes a new group without changing existing group d
   await waitFor(() => expect(screen.getByTestId('currency-USD')).toBeSelected());
   expect((await h.app.groups.groupDetail('u1', 'g1'))?.group.groupCurrencyCode).toBe('INR');
 });
+
+test('Help and about can share MoniSplit with the smart link and both store links', async () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { Share } = require('react-native');
+  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
+  const h = await makeApp();
+  const user = userEvent.setup();
+  await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
+  await user.press(screen.getByRole('button', { name: 'Help and about' }));
+  await user.press(screen.getByTestId('help-share-app'));
+  expect(share).toHaveBeenCalledTimes(1);
+  const { message } = share.mock.calls[0][0] as { message: string };
+  expect(message).toContain('https://monisplit.com/get');
+  expect(message).toContain('Android: https://play.google.com/store/apps/details?id=com.trekcents.app');
+  expect(message).toMatch(/iPhone: https:\/\/apps\.apple\.com\/app\/monisplit\/id\d+/);
+  share.mockRestore();
+});

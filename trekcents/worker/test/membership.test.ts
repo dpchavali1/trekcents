@@ -213,6 +213,20 @@ describe('removal with a balance', () => {
 });
 
 describe('expense approval', () => {
+  it('the owner switches approval on then off and the list follows each time', async () => {
+    const { g, alice, bob } = await trip();
+    const flag = async (who: typeof alice) => (await call(who, 'v2ListRequests', { groupId: g })).data.approvalRequired;
+    expect(await flag(alice)).toBe(false);
+    await call(alice, 'v2SetApprovalRequired', { groupId: g, enabled: true });
+    expect(await flag(alice)).toBe(true);
+    expect(await flag(bob)).toBe(true);
+    expect((await call(alice, 'v2SetApprovalRequired', { groupId: g, enabled: false })).data.approvalRequired).toBe(false);
+    expect(await flag(alice)).toBe(false);
+    expect(await flag(bob)).toBe(false);
+    await call(alice, 'v2SetApprovalRequired', { groupId: g, enabled: true });
+    expect(await flag(alice)).toBe(true);
+  });
+
   it('with approval on, deleting a shared expense asks the people it affects; one rejection keeps it', async () => {
     const { g, alice, bob } = await trip();
     const e = await spend(alice, g, exp('e6'));

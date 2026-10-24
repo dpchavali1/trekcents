@@ -7,7 +7,7 @@ import { changedAllocations, participationBoundary, type Expense } from '../../s
 import { parseRevokeAccess } from '../../src/domain/groupCommands';
 import {
   OWNER_INACTIVE_MS, REMINDER_AFTER_MS, REQUEST_EXPIRY_MS, parseCancel, parseDeleteAccount, parseGroupOnly,
-  parseLeaveGroup, parsePreviewMembership, parseProposeResolution, parseRequestExpenseChange, parseRequestParticipantChange, parseRespond, parseSetApprovalRequired,
+  parseLeaveGroup, parsePreviewMembership, parseProposeResolution, parseRenameGroup, parseRequestExpenseChange, parseRequestParticipantChange, parseRespond, parseSetApprovalRequired,
   parseTransferOwnership, resolutionEntries, type AdjustmentEntry, type RequestKind, type RequestStatus, type ResolutionMethod,
 } from '../../src/domain/membershipCommands';
 import { repaymentFields } from '../../src/domain/repayment';
@@ -25,7 +25,7 @@ import { commandError } from './errors';
 import { addParticipant, previewParticipantChange, updateParticipant } from './groups';
 import { assertShapeAccepted, buildDoc, createExpense, deleteExpense, insertExpenseStmt, restoreExpense, snapshot, updateExpense } from './expenses';
 import { errorName, log } from './log';
-import { sendPush, uidTokens, type Recipient } from './push';
+import { memberTokens, sendPush, uidTokens, type Recipient } from './push';
 
 type Defer = (p: Promise<unknown>) => void;
 
@@ -662,6 +662,33 @@ export async function setApprovalRequired(env: Env, uid: string, data: unknown, 
     }
     return { approvalRequired: req.enabled };
   });
+}
+
+// Owner-only. The same name (after trimming) is a successful no-op: no revision, audit or push.
+export async function renameGroup(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer) {
+  const db = env.DB;
+  const req = parse(parseRenameGroup, data);
+  const renamed = await withRetry(async () => {
+    const me = await requireAccess(db, uid, req.groupId, OWNER);
+    const g = await db.prepare('SELECT name, next_seq, revision FROM groups WHERE group_id = ?').bind(req.groupId)
+      .first<{ name: string; next_seq: number; revision: number }>();
+    if (!g || g.name.trim() === req.name) return null;
+    await db.batch([accessGuard(db, req.groupId, uid, me.revision),
+      db.prepare('UPDATE groups SET name = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE group_id = ?').bind(req.name, now, uid, req.groupId),
+      ...changeStmts(db, req.groupId, g.next_seq, [{ entityType: 'group', entityId: req.groupId, revision: g.revision + 1 }]),
+      auditStmt(db, { groupId: req.groupId, type: 'GROUP_RENAMED', actorUid: uid, at: now, subjectId: req.groupId,
+        before: { name: g.name }, after: { name: req.name } }, g.next_seq)]);
+    return { from: g.name };
+  });
+  if (renamed) {
+    // The one push that names things (docs/IDENTITY_ISOLATION_DESIGN.md, push privacy): old and new title, live members only.
+    const task = (async () => {
+      const short = (s: string) => { const c = Array.from(s); return c.length > 40 ? `${c.slice(0, 39).join('')}…` : s; };
+      await sendPush(env, await memberTokens(env, req.groupId, uid), { body: `"${short(renamed.from.trim())}" is now "${short(req.name)}"`, kind: 'renamed', groupId: req.groupId }, now);
+    })().catch((e) => log('rename-push-failed', { name: errorName(e) }));
+    if (defer) defer(task); else await task;
+  }
+  return { name: req.name };
 }
 
 // ---------------------------------------------------------------- expense approval

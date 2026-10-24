@@ -21,7 +21,7 @@ import { joinPage } from './joinPage';
 import { createGuestLink, guestPage, listGuestLinks, revokeGuestLink } from './guestLinks';
 import {
   cancelRequest, claimOwnership, deleteAccount, leaveGroup, listRequests, previewMembership, proposeResolution, requestExpenseChange, requestParticipantChange,
-  respondToRequest, revokeAccess, setApprovalRequired, sweepRequests, transferOwnership,
+  renameGroup, respondToRequest, revokeAccess, setApprovalRequired, sweepRequests, transferOwnership,
 } from './membership';
 import { resolvePrincipal } from './webauth/principal';
 import { webAuthRoute } from './webauth/routes';
@@ -48,7 +48,7 @@ export const CALLS: Record<string, Handler> = {
   v2RegisterPushToken: registerPushToken, v2UnregisterPushToken: unregisterPushToken, v2OpenPushRef: openPushRef,
   v2PreviewMembership: previewMembership, v2LeaveGroup: leaveGroup, v2DeleteGroup: deleteGroup, v2RemoveMember: revokeAccess, v2ProposeResolution: proposeResolution,
   v2RespondToRequest: respondToRequest, v2CancelRequest: cancelRequest, v2ListRequests: listRequests, v2TransferOwnership: transferOwnership,
-  v2ClaimOwnership: claimOwnership, v2SetApprovalRequired: setApprovalRequired, v2RequestExpenseChange: requestExpenseChange, v2RequestParticipantChange: requestParticipantChange, v2DeleteAccount: deleteAccount,
+  v2ClaimOwnership: claimOwnership, v2SetApprovalRequired: setApprovalRequired, v2RenameGroup: renameGroup, v2RequestExpenseChange: requestExpenseChange, v2RequestParticipantChange: requestParticipantChange, v2DeleteAccount: deleteAccount,
   v2CreateGuestLink: createGuestLink, v2ListGuestLinks: listGuestLinks, v2RevokeGuestLink: revokeGuestLink,
   v2CreateInvite: createInvite, v2ListInvites: listInvites, v2RevokeInvite: revokeInvite, v2PreviewInvite: previewInvite, v2RedeemInvite: redeemInvite, v2RedeemLegacyCode: redeemLegacyCode,
 };

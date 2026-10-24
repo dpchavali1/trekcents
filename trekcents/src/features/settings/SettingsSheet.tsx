@@ -1,6 +1,6 @@
 import { errorMessage, rememberMessage, tr, useLanguage } from '../../i18n/index';
 import React, { useEffect, useState } from 'react';
-import { Linking, Platform } from 'react-native';
+import { Linking, Platform, Share } from 'react-native';
 import { LIMITS } from '../../domain/groupCommands';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { Body, Button, Chip, ChipRow, ErrorText, Field, Heading, Notice } from '../../components/ui';
@@ -19,7 +19,7 @@ import { sweepReceiptFiles } from '../../data/receipts';
 import { useAppLock } from '../../security/AppLockGate';
 import { useAppData, useLive } from '../app/AppData';
 import { plural } from '../format';
-import { SUPPORT_EMAIL } from '../../brand';
+import { APP_STORE_URL, GET_APP_URL, PLAY_STORE_URL, SUPPORT_EMAIL } from '../../brand';
 import { FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice } from '../../theme';
 import { HelpList } from './HelpList';
 import { nativePush } from '../../data/pushNative';
@@ -36,6 +36,12 @@ import { buildSupportInfo, featureConfigHash } from './supportInfo';
 // Published from PRIVACY_POLICY.md by the web build; the same page the store listings link to.
 const PRIVACY_URL = 'https://monisplit.com/privacy';
 const CONTACT_URL = `mailto:${SUPPORT_EMAIL}?subject=MoniSplit%20support`;
+
+// The smart link opens the right store for whoever taps it; both direct links follow for chats that don't open it.
+async function shareApp() {
+  const message = `${tr("Try MoniSplit, shared expenses without the work.")}\n${GET_APP_URL}\nAndroid: ${PLAY_STORE_URL}\niPhone: ${APP_STORE_URL}`;
+  try { await Share.share({ message }); } catch { /* the share sheet failed to open; nothing was sent */ }
+}
 
 type Section ='home' | 'account' | 'appearance' | 'expense' | 'notifications' | 'security' | 'data' | 'help';
 
@@ -451,6 +457,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           <Heading level={3}>{tr("Help and about")}</Heading>
           <HelpList />
           <Button title={tr("Privacy policy")} tone="quiet" onPress={() => { void Linking.openURL(PRIVACY_URL).catch(() => undefined); }} testID="help-privacy-policy" />
+          <Button title={tr("Share MoniSplit")} tone="quiet" onPress={() => { void shareApp(); }} testID="help-share-app" />
           <Button title={tr("Contact us")} tone="quiet" onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="help-contact" />
           <Body muted small>{SUPPORT_EMAIL} · monisplit.com</Body>
           <Body>{tr("Expenses are saved on this phone first. When cloud sharing is available, changes upload when the app is online.")}</Body>
