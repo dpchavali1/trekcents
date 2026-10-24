@@ -10,6 +10,8 @@ Screenshots are real captures of the staging build with the demo groups "Goa Tri
 | `play-icon-512.png` | Play > App icon | 512 x 512 | 1 |
 | `play-feature-graphic-1024x500.png` | Play > Feature graphic | 1024 x 500 | 1 |
 
+`assets/share-card.png` (1080 x 1350, English only) is the image behind Settings > Help and about > Share MoniSplit. Its source is `src/share-card.svg` here; rebuild with `node scripts/make-share-card.mjs` (needs Brave/Chrome and Pillow; it generates the QR with `toqr` and re-decodes the PNG with `zxing-wasm` to prove it scans). Change the links in the SVG and `GET_APP_URL` together.
+
 The App Store icon is `assets/icon.png` (1024 x 1024, no transparency); Xcode uploads it with the build.
 There is no iPad set because `supportsTablet` is false; Play tablet screenshots are optional.
 

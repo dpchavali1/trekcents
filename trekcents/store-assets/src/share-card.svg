@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif">
+  <!-- Source for assets/share-card.png. The WORDMARK and QR placeholders below are filled by scripts/make-share-card.mjs. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2648E2"/>
+      <stop offset="1" stop-color="#0E24B0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.95" cy="0.02" r="0.7">
+      <stop offset="0" stop-color="#60CDD6" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#60CDD6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1080" height="1350" fill="url(#bg)"/>
+  <rect width="1080" height="1350" fill="url(#glow)"/>
+
+  <!-- wordmark (reversed: white + cyan) -->
+  <svg x="80" y="84" width="470" height="103" viewBox="0 0 4250 930">@WORDMARK@</svg>
+
+  <!-- headline -->
+  <g font-weight="800" font-size="100" letter-spacing="-2">
+    <text x="80" y="340" fill="#F7F8FC">Stop entering</text>
+    <text x="80" y="450" fill="#F7F8FC">expenses.</text>
+    <text x="80" y="560" fill="#60CDD6">Just share them.</text>
+  </g>
+
+  <!-- benefits -->
+  <g font-size="38" font-weight="600" fill="#F7F8FC">
+    <g transform="translate(80 640)">
+      <circle cx="30" cy="30" r="30" fill="#60CDD6"/>
+      <path d="M16 31 L26 41 L45 20" fill="none" stroke="#0E1436" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="86" y="43">Share a bank or UPI message, expense filled in</text>
+    </g>
+    <g transform="translate(80 730)">
+      <circle cx="30" cy="30" r="30" fill="#60CDD6"/>
+      <path d="M16 31 L26 41 L45 20" fill="none" stroke="#0E1436" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="86" y="43">See who owes whom, clearly</text>
+    </g>
+    <g transform="translate(80 820)">
+      <circle cx="30" cy="30" r="30" fill="#60CDD6"/>
+      <path d="M16 31 L26 41 L45 20" fill="none" stroke="#0E1436" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="86" y="43">Works offline, saved on your phone</text>
+    </g>
+  </g>
+
+  <!-- get the app panel -->
+  <rect x="60" y="940" width="960" height="350" rx="44" fill="#F4F7FE"/>
+  <text x="104" y="1016" font-size="28" font-weight="800" letter-spacing="4" fill="#1330D4">GET THE APP</text>
+  <text x="104" y="1100" font-size="62" font-weight="800" letter-spacing="-1" fill="#0E1436">monisplit.com/get</text>
+  <g font-size="30" font-weight="700" fill="#1330D4">
+    <rect x="104" y="1148" width="236" height="72" rx="36" fill="none" stroke="#1330D4" stroke-width="4"/>
+    <text x="222" y="1195" text-anchor="middle">Google Play</text>
+    <rect x="364" y="1148" width="236" height="72" rx="36" fill="none" stroke="#1330D4" stroke-width="4"/>
+    <text x="482" y="1195" text-anchor="middle">App Store</text>
+  </g>
+  <text x="104" y="1262" font-size="26" font-weight="500" fill="#3A4468">For Android and iPhone.</text>
+
+  <!-- QR (25x25 modules, 10px each, quiet zone from panel) -->
+  <g transform="translate(730 990)" fill="#0E1436" shape-rendering="crispEdges">@QR@</g>
+  <text x="855" y="1272" font-size="26" font-weight="700" text-anchor="middle" fill="#0E1436">Scan to install</text>
+</svg>
