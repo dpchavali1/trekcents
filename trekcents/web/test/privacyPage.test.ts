@@ -9,7 +9,7 @@ test('the published policy carries every section of PRIVACY_POLICY.md', () => {
   const html = renderPrivacyHtml(policy);
   expect(html).toContain('<title>Privacy Policy for MoniSplit</title>');
   for (const [, heading] of policy.matchAll(/^## (.+)$/gm)) expect(html).toContain(`<h2>${heading}</h2>`);
-  expect(html).toContain('<a href="mailto:trekcents.contact@gmail.com">trekcents.contact@gmail.com</a>');
+  expect(html).toContain('<a href="mailto:support@monisplit.com">support@monisplit.com</a>');
   expect(html).toContain('<link rel="stylesheet" href="/privacy.css">');
   expect(html).not.toMatch(/style=|<script/); // CSP: style-src 'self', script-src 'self'
   expect(html).not.toMatch(/\*\*|^- /m);

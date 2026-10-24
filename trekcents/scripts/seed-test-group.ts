@@ -7,7 +7,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { formatMoney } from '../src/domain/money';
 import {
-  buildPlans, expectedBalances, personId, replay, type Feature, type Plan, type Step,
+  buildMarketingPlans, buildPlans, expectedBalances, personId, replay, type Feature, type Plan, type Step,
 } from '../src/domain/seedScenarios';
 import { allowedTarget, STAGING, verifyTarget } from './seedTarget';
 
@@ -21,7 +21,7 @@ class SeedError extends Error {}
 
 interface Args {
   api: string; extra: ('jpy' | 'approval')[]; phoneName?: string; unbound: boolean;
-  inviteHours: number; waitMinutes: number; dryRun: boolean; delayMs: number; help: boolean;
+  inviteHours: number; waitMinutes: number; marketing: boolean; dryRun: boolean; delayMs: number; help: boolean;
 }
 
 const HELP = `Usage: npm run seed:test-group -- [options]
@@ -34,12 +34,13 @@ const HELP = `Usage: npm run seed:test-group -- [options]
   --wait-minutes N     Stay running this long to approve your phone's claim as the group owner (default 15; 0 = don't wait).
                        Joining only asks to be that person; nobody else can approve it once the script exits.
   --delay-ms N         Pause between calls (default 150).
+  --marketing          Seed two tidy store-screenshot groups (Goa Trip, Flat 4B) instead of the QA scenarios.
   --dry-run            Print the plan and expected balances; no network.
   --help
 `;
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { api: STAGING, extra: [], unbound: false, inviteHours: 168, waitMinutes: 15, dryRun: false, delayMs: 150, help: false };
+  const a: Args = { api: STAGING, extra: [], unbound: false, inviteHours: 168, waitMinutes: 15, marketing: false, dryRun: false, delayMs: 150, help: false };
   const value = (i: number, flag: string) => {
     const v = argv[i + 1];
     if (v === undefined || v.startsWith('--')) throw new SeedError(`${flag} needs a value.`);
@@ -56,6 +57,7 @@ function parseArgs(argv: string[]): Args {
     else if (f === '--invite-hours') a.inviteHours = Number(value(i++, f));
     else if (f === '--wait-minutes') a.waitMinutes = Number(value(i++, f));
     else if (f === '--delay-ms') a.delayMs = Number(value(i++, f));
+    else if (f === '--marketing') a.marketing = true;
     else if (f === '--extra-groups') {
       for (const g of value(i++, f).split(',').map((s) => s.trim()).filter(Boolean)) {
         if (g === 'all') a.extra.push('jpy', 'approval');
@@ -293,7 +295,8 @@ async function main() {
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const runId = `s${now.toString(36).slice(-5)}${randomBytes(1).toString('hex')}`;
-  const plans = buildPlans({ runId, now, stamp, extraGroups: args.extra, phoneName: args.phoneName });
+  const opts = { runId, now, stamp, extraGroups: args.extra, phoneName: args.phoneName };
+  const plans = args.marketing ? buildMarketingPlans(opts) : buildPlans(opts);
   const bad = plans.flatMap((p) => replay(p).problems.map((m) => `${p.key}/${m}`));
   if (bad.length) throw new SeedError(`The scenario plan is invalid (a bug in the script): ${bad.join('; ')}`);
 

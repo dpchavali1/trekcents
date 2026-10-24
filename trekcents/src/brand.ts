@@ -20,3 +20,5 @@ export const MONISPLIT_COPY = {
   hero: 'Stop entering expenses. Just share them.',
   payoff: 'Spend together. Settle clearly.',
 } as const;
+
+export const SUPPORT_EMAIL = 'support@monisplit.com';

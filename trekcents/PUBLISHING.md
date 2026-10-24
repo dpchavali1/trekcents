@@ -179,7 +179,7 @@ This copy describes the 1.0 production build, where `advancedSplits`, `multipleP
 
 1. Review it and update the date at the top.
 2. It is published at **`https://monisplit.com/privacy`** (staging: `https://staging.monisplit.com/privacy`). The web build turns `PRIVACY_POLICY.md` into that page (`web/build/privacyPage.ts`), so edit only the markdown and deploy. Paste that address into both stores.
-3. Google Play also asks for an **account deletion URL**: a page that explains how to delete an account and its data without installing the app. The "Keeping and deleting data" section of the hosted policy covers it. It explains in-app deletion (Settings > Delete my account), web deletion, and email requests to trekcents.contact@gmail.com.
+3. Google Play also asks for an **account deletion URL**: a page that explains how to delete an account and its data without installing the app. The "Keeping and deleting data" section of the hosted policy covers it. It explains in-app deletion (Settings > Delete my account), web deletion, and email requests to support@monisplit.com.
 
 ## Data safety and App Privacy answers
 

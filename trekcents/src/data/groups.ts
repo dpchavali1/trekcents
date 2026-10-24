@@ -152,9 +152,16 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
         let myBalanceMinor: number | null = null;
         let settlement: HomeGroupCard['settlement'] = null;
         const me = everyone.find((p) => p.claimedByUid === uid);
-        if (me && r.state !== 'REVOKED') {
+        // The card's total is the group screen's "Total spent": repayments are not spending, so use the summary's total.
+        let totalMinor = live.reduce((s, v) => s + v.expense.convertedGroupAmountMinor, 0);
+        let summary: ReturnType<typeof summarize> | null = null;
+        try {
+          summary = summarize(live.map((v) => v.expense), everyone, group.accountingStartDate);
+          totalMinor = summary.totalMinor;
+        } catch { /* an expense the summary cannot read: fall back to the plain sum */ }
+        if (me && summary && r.state !== 'REVOKED') {
           try {
-            const { people: totals } = summarize(live.map((v) => v.expense), everyone, group.accountingStartDate);
+            const { people: totals } = summary;
             const transfers = suggestTransfers(totals);
             myBalanceMinor = totals.get(me.participantId)?.balanceMinor ?? 0;
             settlement = {
@@ -173,7 +180,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
           pinned: r.pinned_at != null,
           addedAt: r.added_at,
           peopleCount: people.length,
-          totalMinor: live.reduce((s, v) => s + v.expense.convertedGroupAmountMinor, 0),
+          totalMinor,
           latest: last ? { description: last.expense.description, expenseDate: last.expense.expenseDate } : null,
           myBalanceMinor,
           settlement,

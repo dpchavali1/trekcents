@@ -39,7 +39,7 @@ export type Step =
 
 export interface Plan {
   runId: string;
-  key: 'main' | 'jpy' | 'approval' | 'sample';
+  key: 'main' | 'jpy' | 'approval' | 'sample' | 'goa' | 'flat';
   groupId: string;
   name: string;
   description: string;
@@ -283,6 +283,45 @@ export function buildSamplePlan(o: SampleOptions): Plan {
     runId: o.runId, key: 'sample', groupId: `sample-${o.runId}`, name: o.groupName, description: 'A sample group to try the app. Delete it any time.',
     currency: o.currency, timeZone: o.timeZone, startDate: d(10), today, people, ownerKey: 'you', phoneKey: 'you', steps,
   };
+}
+
+/** Store-listing screenshots: two believable groups with round amounts, no QA wording, nothing behind a server flag. */
+export function buildMarketingPlans(o: SeedOptions): Plan[] {
+  const you = o.phoneName ?? 'Arjun';
+  const make = (key: 'goa' | 'flat', name: string, description: string, people: PersonSpec[], startOffset: number, build: (add: AddFn, d: (n: number) => LocalDate, c: Ctx, steps: Step[]) => void): Plan => {
+    const h = { ...header(o, key, '', 'INR', 'Asia/Kolkata', startOffset, people), name, description };
+    const c: Ctx = { runId: o.runId, now: o.now, currency: 'INR', planKey: key };
+    const steps: Step[] = [];
+    const add: AddFn = (id, desc, daysAgo, payer, rupees, cat, ids) =>
+      steps.push({ t: 'expense', id, scenario: desc, fields: mk(c, { id, desc, date: shiftDate(h.today, -daysAgo), payer, amount: rupees * 100, cat, ...(ids && { mode: 'EXPLICIT_EQUAL' as const, ids }) }) });
+    build(add, (n) => shiftDate(h.today, -n), c, steps);
+    return { ...h, ownerKey: 'priya', phoneKey: 'you', steps };
+  };
+  type AddFn = (id: string, desc: string, daysAgo: number, payer: string, rupees: number, cat: string, ids?: string[]) => void;
+  const goa = make('goa', 'Goa Trip', 'Long weekend in Goa', [
+    { key: 'priya', name: 'Priya' }, { key: 'you', name: you }, { key: 'asha', name: 'Asha' }, { key: 'ravi', name: 'Ravi' }, { key: 'meera', name: 'Meera' },
+  ], 9, (add, d, c, steps) => {
+    add('stay', 'Beach villa, 3 nights', 8, 'priya', 18000, 'stay');
+    add('cab', 'Airport cab', 8, 'asha', 1800, 'travel');
+    add('dinner1', 'Dinner at the beach shack', 7, 'ravi', 3600, 'food');
+    add('scooters', 'Scooter rentals', 6, 'you', 2400, 'travel', ['you', 'priya', 'asha']);
+    add('fuel', 'Petrol', 6, 'you', 800, 'fuel');
+    add('boat', 'Dolphin boat ride', 5, 'meera', 4000, 'entertainment');
+    add('brunch', 'Brunch at the cafe', 4, 'priya', 2750, 'food');
+    add('market', 'Flea market gifts', 3, 'asha', 1500, 'gifts', ['asha', 'meera']);
+    add('dinner2', 'Farewell dinner', 2, 'you', 4200, 'food');
+    steps.push({ t: 'expense', id: 'repay', scenario: 'Ravi paid back', fields: repayment(c, 'repay', 'Ravi paid Priya back', d(1), 'ravi', 'priya', 100000) });
+  });
+  const flat = make('flat', 'Flat 4B', 'Shared home costs', [
+    { key: 'priya', name: 'Priya' }, { key: 'you', name: you }, { key: 'sam', name: 'Sam' },
+  ], 20, (add) => {
+    add('rent', 'October rent', 18, 'priya', 36000, 'stay');
+    add('wifi', 'WiFi bill', 14, 'you', 1200, 'utilities');
+    add('power', 'Electricity bill', 10, 'sam', 2850, 'utilities');
+    add('veg', 'Groceries', 5, 'you', 1640, 'groceries');
+    add('clean', 'Cleaning supplies', 2, 'priya', 780, 'groceries');
+  });
+  return [goa, flat];
 }
 
 export function buildPlans(o: SeedOptions): Plan[] {

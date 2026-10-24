@@ -1,0 +1,30 @@
+# Store assets
+
+Screenshots are real captures of the staging build with the demo groups "Goa Trip" and "Flat 4B" (`npm run seed:test-group -- --marketing --invite-hours 72`). Amounts, names and totals agree between screens. Only 1.0 features are shown (no unequal splits, itemizing, recurring, settlement requests or Splitwise import).
+
+| Folder | Store slot | Size | Count |
+|---|---|---|---|
+| `app-store-iphone-6.9/` | App Store Connect > iPhone 6.9" Display (also scales to the smaller iPhone sizes) | 1320 x 2868 | 10 (the maximum) |
+| `play-phone/` | Play Console > Phone screenshots | 1080 x 2160 (2:1, the Play limit) | 8 (the maximum) |
+| `extras-ios/`, `extras-android/` | spare shots: expense detail, settings, appearance and language, dark and Hindi/Telugu Home | same | not for upload by default |
+| `play-icon-512.png` | Play > App icon | 512 x 512 | 1 |
+| `play-feature-graphic-1024x500.png` | Play > Feature graphic | 1024 x 500 | 1 |
+
+The App Store icon is `assets/icon.png` (1024 x 1024, no transparency); Xcode uploads it with the build.
+There is no iPad set because `supportsTablet` is false; Play tablet screenshots are optional.
+
+## Order (first three show in search results)
+1. Home: all your groups and what you owe
+2. Group overview: who pays whom
+3. All expenses
+4. Where the money went
+5. Add an expense
+6. Capture: bank/UPI message or bill scan
+7. Privacy and security (iPhone) / dark mode (Play)
+8. Help (iPhone) / Hindi (Play)
+9-10. iPhone only: dark mode, Hindi
+
+## Retaking
+Both builds point at staging. Rebuild with `scripts/build-ios.sh simulator --api-url https://staging.monisplit.com --install` and `scripts/build-android.sh apk --api-url https://staging.monisplit.com --install`, run the seed, join the groups with the invite links it prints, then use `xcrun simctl io booted screenshot` and `adb exec-out screencap -p`. For Play, set `adb shell wm size 1080x2160` first (the phone is 1080x2340, taller than 2:1) and `adb shell wm size reset` afterwards. On the simulator, `xcrun simctl status_bar booted override --time 9:41 ...` gives a clean status bar.
+
+The Android shots keep the phone's real clock and status icons (Samsung ignores system UI demo mode).
