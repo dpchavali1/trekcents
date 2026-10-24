@@ -6,12 +6,11 @@ import { SettingsSheet } from '../../src/features/settings/SettingsSheet';
 import { CreateGroupSheet } from '../../src/features/groups/CreateGroupSheet';
 
 jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(), shareAsync: jest.fn(), clearSharedPayloads: jest.fn() }));
-const mockCopy = jest.fn();
+const mockWrite = jest.fn();
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
-jest.mock('expo-asset', () => ({ Asset: { fromModule: () => ({ downloadAsync: async () => ({ localUri: 'file:///cache/ExponentAsset-abc.png' }) }) } }));
 jest.mock('expo-file-system', () => ({
   Paths: { cache: 'file:///cache/' },
-  File: class { uri: string; constructor(...parts: string[]) { this.uri = parts.join(''); } copy = (...a: unknown[]) => mockCopy(...a); },
+  File: class { uri: string; constructor(...parts: string[]) { this.uri = parts.join(''); } write = (...a: unknown[]) => mockWrite(...a); },
 }));
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -79,7 +78,7 @@ describe('Share MoniSplit', () => {
   const mockSharing = require('expo-sharing');
   beforeEach(() => {
     jest.clearAllMocks();
-    mockCopy.mockResolvedValue(undefined);
+    mockWrite.mockReset();
     mockSharing.isAvailableAsync.mockResolvedValue(true);
     mockSharing.shareAsync.mockResolvedValue(undefined);
   });
@@ -113,14 +112,38 @@ describe('Share MoniSplit', () => {
     share.mockRestore();
   });
 
-  test('falls back to the text share when the image share fails, and uses the asset file if the copy fails', async () => {
-    mockCopy.mockRejectedValue(new Error('disk'));
-    mockSharing.shareAsync.mockRejectedValueOnce(new Error('no sheet'));
+  test('writes the embedded card as a real PNG to the cache before sharing', async () => {
+    const user = await openHelp();
+    await user.press(screen.getByTestId('help-share-app'));
+    await waitFor(() => expect(mockSharing.shareAsync).toHaveBeenCalledTimes(1));
+    const [data, opts] = mockWrite.mock.calls[0];
+    expect(opts).toEqual({ encoding: 'base64' });
+    expect(Buffer.from(data as string, 'base64').subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+  });
+
+  test('falls back to the text share and reports the failing step when the card cannot be written', async () => {
+    mockWrite.mockImplementation(() => { throw new Error('URI is not absolute'); });
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
     const user = await openHelp();
     await user.press(screen.getByTestId('help-share-app'));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
-    expect(mockSharing.shareAsync).toHaveBeenCalledWith('file:///cache/ExponentAsset-abc.png', expect.anything());
+    expect(mockSharing.shareAsync).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith('[trekcents] share_app_failed', 'prepare_card', 'unknown');
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('not absolute');
+    warn.mockRestore();
+    share.mockRestore();
+  });
+
+  test('falls back to the text share and reports the step when the image share sheet fails', async () => {
+    mockSharing.shareAsync.mockRejectedValueOnce(new Error('no sheet'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
+    const user = await openHelp();
+    await user.press(screen.getByTestId('help-share-app'));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(warn).toHaveBeenCalledWith('[trekcents] share_app_failed', 'share_image', 'unknown');
+    warn.mockRestore();
     share.mockRestore();
   });
 });
