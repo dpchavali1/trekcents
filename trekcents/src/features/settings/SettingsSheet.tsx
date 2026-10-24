@@ -19,6 +19,7 @@ import { sweepReceiptFiles } from '../../data/receipts';
 import { useAppLock } from '../../security/AppLockGate';
 import { useAppData, useLive } from '../app/AppData';
 import { plural } from '../format';
+import { SUPPORT_EMAIL } from '../../brand';
 import { FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice } from '../../theme';
 import { HelpList } from './HelpList';
 import { nativePush } from '../../data/pushNative';
@@ -34,6 +35,7 @@ import { buildSupportInfo, featureConfigHash } from './supportInfo';
 
 // Published from PRIVACY_POLICY.md by the web build; the same page the store listings link to.
 const PRIVACY_URL = 'https://monisplit.com/privacy';
+const CONTACT_URL = `mailto:${SUPPORT_EMAIL}?subject=MoniSplit%20support`;
 
 type Section ='home' | 'account' | 'appearance' | 'expense' | 'notifications' | 'security' | 'data' | 'help';
 
@@ -449,6 +451,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           <Heading level={3}>{tr("Help and about")}</Heading>
           <HelpList />
           <Button title={tr("Privacy policy")} tone="quiet" onPress={() => { void Linking.openURL(PRIVACY_URL).catch(() => undefined); }} testID="help-privacy-policy" />
+          <Button title={tr("Contact us")} tone="quiet" onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="help-contact" />
+          <Body muted small>{SUPPORT_EMAIL} · monisplit.com</Body>
           <Body>{tr("Expenses are saved on this phone first. When cloud sharing is available, changes upload when the app is online.")}</Body>
           <Body>{tr("Suggested payments are records for your group. MoniSplit does not transfer money.")}</Body>
           <Body>{tr("For a copy of a group's expenses, open that group and choose Export from its More menu. CSV export is not a complete restorable backup.")}</Body>

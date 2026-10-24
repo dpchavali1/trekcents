@@ -64,6 +64,7 @@ export function SignIn() {
           </form>
         )}
         <a className="link" href="/privacy">{t('Privacy policy')}</a>
+        <a className="link" href="mailto:support@monisplit.com">{t('Contact us')}</a>
       </section>
     </div>
   );
