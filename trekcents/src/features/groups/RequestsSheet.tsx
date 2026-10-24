@@ -19,22 +19,29 @@ export function useRequests(groupId: string, enabled: boolean) {
   const [list, setList] = useState<RequestList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { actions, uid } = app;
+  // Responses can arrive out of order (a slow poll vs. the reload after the owner flips approval): only a response to
+  // a request issued after the last one applied may replace the list, so an older read never undoes a newer one.
+  const issued = useRef(0);
+  const applied = useRef(0);
+  const fetchList = useCallback(async (isLive: () => boolean = () => true) => {
+    const mine = ++issued.current;
+    const r = await actions.listRequests(groupId);
+    if (!isLive() || mine < applied.current) return;
+    applied.current = mine;
+    if (r.ok) { setList(r.value); setError(null); } else setError(cloudErrorMessage(r.code));
+  }, [actions, groupId]);
   const reload = useCallback(async () => {
     if (!enabled || !uid) return;
-    const r = await actions.listRequests(groupId);
-    if (r.ok) { setList(r.value); setError(null); } else setError(cloudErrorMessage(r.code));
-  }, [actions, uid, groupId, enabled]);
+    await fetchList();
+  }, [fetchList, uid, enabled]);
   useEffect(() => {
     if (!enabled || !uid) return;
     let live = true;
-    const pull = () => actions.listRequests(groupId).then((r) => {
-      if (!live) return;
-      if (r.ok) { setList(r.value); setError(null); } else setError(cloudErrorMessage(r.code));
-    });
+    const pull = () => fetchList(() => live);
     void pull();
     const timer = setInterval(() => void pull(), POLL_MS);
     return () => { live = false; clearInterval(timer); };
-  }, [actions, uid, groupId, enabled]);
+  }, [fetchList, uid, enabled]);
   // A request that was waiting and no longer is (confirmed, declined, cancelled, expired) may have changed the ledger: refresh.
   const waiting = useRef<Set<string>>(new Set());
   const { changed } = app;
