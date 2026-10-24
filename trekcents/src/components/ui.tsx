@@ -98,7 +98,7 @@ export function Button({
               <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: RADIUS, backgroundColor: 'rgba(0,0,0,0.14)' }} />
             ) : null}
             {busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={small ? 18 : 20} color={fg} strokeWidth={2.2} /> : null}
-            <Text style={{ color: fg, fontSize: small ? fontSize.small : fontSize.body, lineHeight: small ? leading.small : leading.body, fontWeight: weight.semibold, textAlign: 'center' }}>{title}</Text>
+            <Text style={{ color: fg, fontSize: small ? fontSize.small : fontSize.body, lineHeight: small ? leading.small : leading.body, fontWeight: weight.semibold, textAlign: 'center', flexShrink: 1 }}>{title}</Text>
           </>
         )}
       </Pressable>
