@@ -1,5 +1,11 @@
 > **Status note (2026-10-22):** see the entry below for the latest Android APK (R3GL70JYLRW) and iOS device build (HV). No Android AAB has been built since Expo SDK 58 landed on `main`. Rebuild the AAB and run the upgrade matrix before submission.
 
+# Android AAB for Play internal testing — October 24, 2026
+
+- **AAB:** `scripts/build-android.sh aab` from `main` (smart-link share + Show QR), version 1.0.0, **versionCode 2**, `EXPO_PUBLIC_API_URL=https://monisplit.com`. Signed with the upload key (`CN=MoniSplit`). SHA-256 `878efa7c8d29e2ffd01b74b9f668acb68c933fc27b359d53dc71e73d5151d955`, 66 MB. Copied to `dist/MoniSplit-1.0.0-vc2-2026-10-24.aab` (git-ignored). Upload to Play Console > Testing > Internal testing is manual (66 MB is over the browser tool's upload limit; no Play API key set up).
+- **APK:** same code installed on R3GL70JYLRW with `scripts/build-android.sh apk --install`.
+- **Web:** deployed to staging; production deploy pending (`scripts/deploy.sh production`).
+
 # Device builds — October 22, 2026
 
 - **Production deploy (2026-10-22):** `scripts/deploy.sh production` of `2b81b57`: all app, Worker and web tests passed, D1 backup `backups/trekcents-20261023T011635Z.sql` (git-ignored), no migrations to apply, Worker `trekcents-api` version `199859fd`, smoke ok. The shell ran Node 22.22.2 though `package.json` asks for `>=24.12` (only warned); `~/.zshrc` forces `nvm use 22`.
