@@ -17,9 +17,12 @@
     <meta property="og:site_name" content="MoniSplit" />
     <meta property="og:title" content="MoniSplit: stop entering expenses. Just share them." />
     <meta property="og:description" content="Share a payment, screenshot or receipt. MoniSplit prepares the expense, and you decide what gets added." />
-    <meta property="og:image" content="/og-image.png" />
+    <!-- Absolute: WhatsApp and Facebook drop a relative og:image, and the link preview then has no picture. -->
+    <meta property="og:image" content="https://monisplit.com/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="/og-image.png" />
+    <meta name="twitter:image" content="https://monisplit.com/og-image.png" />
   </head>
   <body>
     <div id="root"></div>

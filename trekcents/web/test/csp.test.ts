@@ -28,7 +28,10 @@ describe('production CSP', () => {
     const html = readFileSync(join(__dirname, '../index.html'), 'utf8');
     expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>\s*\S/);
     expect(html).not.toMatch(/<style|style="|\son\w+=/);
-    expect(html).not.toMatch(/https?:\/\//);
+    // Link-preview tags must be absolute (chat apps drop a relative og:image); the page itself never loads them.
+    const previews = /<meta (?:property|name)="(?:og|twitter):[a-z:]+" content="https:\/\/monisplit\.com\/[^"]*" \/>/g;
+    expect(html.match(previews)?.length).toBe(2);
+    expect(html.replace(previews, '')).not.toMatch(/https?:\/\//);
   });
 
   it('source never uses eval, Function() or dangerouslySetInnerHTML', () => {

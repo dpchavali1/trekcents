@@ -58,9 +58,8 @@ export function reportDiagnostic(event: DiagnosticEvent, error: unknown): void {
   console.warn('[trekcents]', event, diagnosticCode(error));
 }
 
-export type ShareAppStep = 'prepare_card' | 'share_image';
-// Which step of Share MoniSplit made it fall back to plain text. Fixed step names and error codes only, never the
-// raw message (it can carry file paths).
+export type ShareAppStep = 'share_text';
+// Which step of Share MoniSplit failed. Fixed step names and error codes only, never the raw message.
 export function reportShareAppFailure(step: ShareAppStep, error: unknown): void {
   console.warn('[trekcents] share_app_failed', step, diagnosticCode(error));
 }

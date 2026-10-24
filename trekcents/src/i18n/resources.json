@@ -399,10 +399,6 @@
     "hi": "कॉपी किया गया",
     "te": "కాపీ అయింది"
   },
-  "Link copied. Paste it into the chat if it isn't included.": {
-    "hi": "लिंक कॉपी हो गया। अगर चैट में शामिल न हो, तो उसे वहाँ पेस्ट करें।",
-    "te": "లింక్ కాపీ అయింది. చాట్‌లో చేరకపోతే అక్కడ పేస్ట్ చేయండి."
-  },
   "Copy summary for WhatsApp": {
     "hi": "WhatsApp के लिए सारांश कॉपी करें",
     "te": "WhatsApp కోసం సారాంశం కాపీ చేయండి"
@@ -4762,5 +4758,33 @@
   "Try MoniSplit, shared expenses without the work.": {
     "hi": "MoniSplit आज़माएँ, साझा खर्च बिना झंझट के।",
     "te": "MoniSplit ప్రయత్నించండి, షేర్డ్ ఖర్చులు ఇబ్బంది లేకుండా."
+  },
+  "Couldn't open sharing. Send this link instead: {0}": {
+    "hi": "शेयर नहीं खुल सका। इसके बजाय यह लिंक भेजें: {0}",
+    "te": "షేర్ చేయడం తెరవలేకపోయాం. బదులుగా ఈ లింక్ పంపండి: {0}"
+  },
+  "Show QR code": {
+    "hi": "QR कोड दिखाएँ",
+    "te": "QR కోడ్ చూపించండి"
+  },
+  "Back to help": {
+    "hi": "सहायता पर वापस जाएँ",
+    "te": "సహాయానికి తిరిగి వెళ్ళండి"
+  },
+  "Scan to get MoniSplit": {
+    "hi": "MoniSplit पाने के लिए स्कैन करें",
+    "te": "MoniSplit పొందడానికి స్కాన్ చేయండి"
+  },
+  "QR code for {0}": {
+    "hi": "{0} का QR कोड",
+    "te": "{0} కోసం QR కోడ్"
+  },
+  "Ask your friend to point their phone camera at this code. It opens MoniSplit in their app store.": {
+    "hi": "अपने दोस्त से इस कोड पर फ़ोन का कैमरा रखने को कहें। इससे उनके ऐप स्टोर में MoniSplit खुल जाएगा।",
+    "te": "మీ స్నేహితుడిని ఈ కోడ్ వైపు ఫోన్ కెమెరా చూపించమని చెప్పండి. అది వారి యాప్ స్టోర్‌లో MoniSplit ను తెరుస్తుంది."
+  },
+  "Hard to scan? Turn your screen brightness up.": {
+    "hi": "स्कैन नहीं हो रहा? स्क्रीन की ब्राइटनेस बढ़ाएँ।",
+    "te": "స్కాన్ కావడం లేదా? స్క్రీన్ బ్రైట్‌నెస్ పెంచండి."
   }
 }
