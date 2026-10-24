@@ -19,8 +19,9 @@ import { sweepReceiptFiles } from '../../data/receipts';
 import { useAppLock } from '../../security/AppLockGate';
 import { useAppData, useLive } from '../app/AppData';
 import { plural } from '../format';
-import { SUPPORT_EMAIL } from '../../brand';
+import { GET_APP_URL, SUPPORT_EMAIL } from '../../brand';
 import { shareApp } from './shareApp';
+import { AppQr } from './AppQr';
 import { FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice } from '../../theme';
 import { HelpList } from './HelpList';
 import { nativePush } from '../../data/pushNative';
@@ -38,7 +39,7 @@ import { buildSupportInfo, featureConfigHash } from './supportInfo';
 const PRIVACY_URL = 'https://monisplit.com/privacy';
 const CONTACT_URL = `mailto:${SUPPORT_EMAIL}?subject=MoniSplit%20support`;
 
-type Section ='home' | 'account' | 'appearance' | 'expense' | 'notifications' | 'security' | 'data' | 'help';
+type Section ='home' | 'account' | 'appearance' | 'expense' | 'notifications' | 'security' | 'data' | 'help' | 'qr';
 
 // Recovery never merges: if this phone's current account already has trips the server refuses, and the code is not used
 // up, so the same code works after resetting the phone.
@@ -66,7 +67,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const pending = useLive((a) => (a.uid ? a.repo.pendingOperationCount(a.uid) : Promise.resolve(0)), []);
   const [busy, setBusy] = useState(false);
   const [supportCopy, setSupportCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const [shareCopied, setShareCopied] = useState(false);
+  const [shareFailed, setShareFailed] = useState(false);
   const [lockMessage, setLockMessage] = useState<string | null>(null);
   const [confirmWipe, setConfirmWipe] = useState<'data' | 'reset' | 'signout' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -293,8 +294,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <Sheet visible={!confirmWipe && !deleteOpen && !recoverConfirm && !currencyPicker} title={section === 'home' ? tr("Settings") : tr(({ account: 'Account and recovery', appearance: 'Appearance and language', expense: 'Expense preferences', notifications: 'Notifications', security: 'Privacy and security', data: 'Data and sync', help: 'Help and about' } as const)[section])} onClose={section === 'home' ? onClose : () => setSection('home')} testID="settings-sheet">
-        {section !== 'home' ? <Button title={tr("Back to settings")} tone="quiet" onPress={() => setSection('home')} testID="settings-back" /> : null}
+      <Sheet visible={!confirmWipe && !deleteOpen && !recoverConfirm && !currencyPicker} title={section === 'home' ? tr("Settings") : tr(({ account: 'Account and recovery', appearance: 'Appearance and language', expense: 'Expense preferences', notifications: 'Notifications', security: 'Privacy and security', data: 'Data and sync', help: 'Help and about', qr: 'Scan to get MoniSplit' } as const)[section])} onClose={section === 'home' ? onClose : () => setSection(section === 'qr' ? 'help' : 'home')} testID="settings-sheet">
+        {section === 'qr' ? <Button title={tr("Back to help")} tone="quiet" onPress={() => setSection('help')} testID="settings-back" /> : section !== 'home' ? <Button title={tr("Back to settings")} tone="quiet" onPress={() => setSection('home')} testID="settings-back" /> : null}
         {section === 'home' ? (
           <>
             <Body muted>{tr("Manage your account, appearance, security, and data on this phone.")}</Body>
@@ -453,14 +454,16 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           <Heading level={3}>{tr("Help and about")}</Heading>
           <HelpList />
           <Button title={tr("Privacy policy")} tone="quiet" onPress={() => { void Linking.openURL(PRIVACY_URL).catch(() => undefined); }} testID="help-privacy-policy" />
-          <Button title={tr("Share MoniSplit")} tone="quiet" onPress={() => { void shareApp().then((r) => setShareCopied(r.copied)); }} testID="help-share-app" />
-          {shareCopied ? <Body muted small>{tr("Link copied. Paste it into the chat if it isn't included.")}</Body> : null}
+          <Button title={tr("Share MoniSplit")} tone="quiet" onPress={() => { void shareApp().then((ok) => setShareFailed(!ok)); }} testID="help-share-app" />
+          {shareFailed ? <Body muted small>{tr("Couldn't open sharing. Send this link instead: {0}", [GET_APP_URL])}</Body> : null}
+          <Button title={tr("Show QR code")} tone="quiet" onPress={() => setSection('qr')} testID="help-show-qr" />
           <Button title={tr("Contact us")} tone="quiet" onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="help-contact" />
           <Body muted small>{SUPPORT_EMAIL} · monisplit.com</Body>
           <Body>{tr("Expenses are saved on this phone first. When cloud sharing is available, changes upload when the app is online.")}</Body>
           <Body>{tr("Suggested payments are records for your group. MoniSplit does not transfer money.")}</Body>
           <Body>{tr("For a copy of a group's expenses, open that group and choose Export from its More menu. CSV export is not a complete restorable backup.")}</Body>
         </> : null}
+        {section === 'qr' ? <AppQr /> : null}
       </Sheet>
       <CurrencySheet visible={currencyPicker} title={tr("Default currency for new groups")} selected={defaultCurrency} onPick={chooseDefaultCurrency} onClose={() => setCurrencyPicker(false)} testID="default-currency-sheet" />
       <ConfirmSheet
