@@ -18,6 +18,7 @@ export const MEMBERSHIP_CALLABLES = {
   transfer: 'v2TransferOwnership',
   claim: 'v2ClaimOwnership',
   approval: 'v2SetApprovalRequired',
+  rename: 'v2RenameGroup',
   requestChange: 'v2RequestExpenseChange',
   deleteAccount: 'v2DeleteAccount',
 } as const;
@@ -116,6 +117,10 @@ export function createMembershipActions(d: { session: SessionDeps | null; call: 
 
     setApprovalRequired: (groupId: string, enabled: boolean) =>
       run(groupId, async (call) => { await call(MEMBERSHIP_CALLABLES.approval, { groupId, enabled }); }),
+
+    // Owner only. The new name reaches this phone through the group feed; the server trims and bounds it.
+    renameGroup: (groupId: string, name: string) =>
+      run(groupId, async (call) => { await call(MEMBERSHIP_CALLABLES.rename, { groupId, name }); }),
 
     // The server deletes the account; the caller wipes this phone afterwards. When this is the last owner of groups other
     // people are in, nothing is deleted and `ownerless` names them: the caller asks, then retries with their IDs.

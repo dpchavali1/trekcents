@@ -46,6 +46,7 @@ import { hasLeftGroup } from './membershipModel';
 import { RemoveFromPhone } from './RemoveFromPhone';
 import { RequestsSheet, useRequests } from './RequestsSheet';
 import { useClaims } from './useClaims';
+import { RenameGroupSheet } from './RenameGroupSheet';
 import { TransferOwnerSheet } from './TransferOwnerSheet';
 import { ShareEarlierSheet } from './ShareEarlierSheet';
 import { isEnabled } from '../../config/features';
@@ -79,7 +80,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   const keyboard = useKeyboardHeight();
   // The suggested payment a reminder is being written for; the sheet offers a few tones.
   const [remindFor, setRemindFor] = useState<TransferRow | null>(null);
-  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'recurring' | 'guest-links'>('none');
+  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'rename' | 'recurring' | 'guest-links'>('none');
   // Recurring expenses (roadmap G4): the template being edited (doc null = new) and the occurrence being added.
   const [template, setTemplate] = useState<{ view: RecurringView | null; seed?: EntryState } | null>(null);
   const [occurrence, setOccurrence] = useState<{ view: RecurringView; date: string } | null>(null);
@@ -524,6 +525,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
                   tone="secondary" busy={optionBusy} testID="approval-toggle" onPress={() => void toggleApproval()}
                 />
                 <Body small muted>{tr("When on, deleting or changing an expense asks everyone else to approve first.")}</Body>
+                <Button title={tr("Rename group")} tone="secondary" testID="rename-group-open" onPress={() => setSheet('rename')} />
                 <Button title={tr("Make someone else owner")} tone="secondary" testID="transfer-owner-open" onPress={() => setSheet('transfer-owner')} />
               </>
             ) : (
@@ -534,6 +536,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
         ) : null}
       </Sheet>
       {sheet === 'requests' ? <RequestsSheet requests={requests} currencyCode={g.groupCurrencyCode} onClose={() => setSheet('none')} onChanged={() => void requests.reload()} /> : null}
+      {sheet === 'rename' ? <RenameGroupSheet groupId={groupId} currentName={g.name} onClose={() => setSheet('none')} onDone={(m) => { setSheet('none'); setNotice(m); }} /> : null}
       {sheet === 'transfer-owner' ? <TransferOwnerSheet groupId={groupId} people={detail.participants} onClose={() => setSheet('none')} onDone={(m) => { setSheet('none'); setNotice(m); app.changed(); }} /> : null}
       {membership ? (
         <MembershipSheet

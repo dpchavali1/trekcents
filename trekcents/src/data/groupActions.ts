@@ -276,7 +276,8 @@ export function createGroupActions(d: GroupActionDeps) {
       if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
       const call = d.call;
       if (!call) return notConfigured;
-      return runCloudCommand(d.session, async () => (await call(GROUP_CALLABLES.history, { groupId, ...opts })) as HistoryPage);
+      // The whole group's activity also lists group-level events (renames); one expense's history never does.
+      return runCloudCommand(d.session, async () => (await call(GROUP_CALLABLES.history, { groupId, ...opts, ...(!opts.expenseId && { groupEvents: true }) })) as HistoryPage);
     },
 
     // "This is me" (null: "I'm not in this list"). The person's new claimedByUid arrives through the feed; a member's
