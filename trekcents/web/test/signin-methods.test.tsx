@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../src/i18n';
@@ -28,7 +28,17 @@ describe('sign-in method availability', () => {
   it('links to the published privacy policy', async () => {
     stub(() => json({ email: true }));
     app();
-    expect(await screen.findByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy');
+    const links = await screen.findAllByRole('link', { name: 'Privacy policy' });
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link).toHaveAttribute('href', '/privacy');
+  });
+  it('has a footer on every page with help, privacy and contact links', async () => {
+    stub(() => json({ email: true }));
+    app();
+    const footer = (await screen.findByRole('contentinfo'));
+    expect(within(footer).getByRole('link', { name: 'Help' })).toHaveAttribute('href', '/help');
+    expect(within(footer).getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy');
+    expect(within(footer).getByRole('link', { name: 'Contact us' })).toHaveAttribute('href', 'mailto:support@monisplit.com');
   });
   it('shows the email form if the methods fetch fails', async () => {
     stub(() => { throw new TypeError('network'); });
