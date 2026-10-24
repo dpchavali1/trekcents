@@ -7,6 +7,7 @@ import {
   parseRedeemLegacyCode,
   parseUpdateParticipant,
 } from '../../src/domain/groupCommands';
+import { parseRenameGroup } from '../../src/domain/membershipCommands';
 
 const add = {
   operationId: 'op1',
@@ -59,4 +60,11 @@ test('join dates: retroactive uses the trip start; prospective cannot precede it
   expect(nextEffectiveFrom('RETROACTIVE', '2026-11-09', '2026-11-01')).toBe('2026-11-01');
   expect(nextEffectiveFrom('PROSPECTIVE', '2026-11-01', '2026-11-01')).toBe('2026-11-01');
   expect(nextEffectiveFrom('PROSPECTIVE', '2026-10-31', '2026-11-01')).toBeNull();
+});
+
+test('rename group: trims, bounds the name to 1..60 and rejects unknown fields', () => {
+  expect(parseRenameGroup({ groupId: 'g1', name: '  Goa 2026 ' })).toEqual({ groupId: 'g1', name: 'Goa 2026' });
+  expect(parseRenameGroup({ groupId: 'g1', name: 'x'.repeat(60) }).name).toHaveLength(60);
+  for (const name of ['', '   ', 'x'.repeat(61), 5, undefined]) expect(() => parseRenameGroup({ groupId: 'g1', name })).toThrow(ValidationError);
+  expect(() => parseRenameGroup({ groupId: 'g1', name: 'ok', extra: 1 })).toThrow(ValidationError);
 });

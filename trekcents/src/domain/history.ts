@@ -1,11 +1,13 @@
 // Expense history: who added, changed, deleted or restored an expense, read from the server's audit log.
 // Entries written since full snapshots carry the whole expense before/after; older ones carry only the
 // revision and amount, so every field here is optional and diffs skip what one side lacks.
-import { id, int, optional, record } from './groupCommands';
+import { ValidationError, id, int, optional, record } from './groupCommands';
 import type { ExpenseDoc } from './schema';
 
 export const HISTORY_TYPES = ['EXPENSE_CREATED', 'EXPENSE_UPDATED', 'EXPENSE_DELETED', 'EXPENSE_RESTORED'] as const;
-export type HistoryType = (typeof HISTORY_TYPES)[number];
+// Group-level events, sent only to clients that ask (`groupEvents`), so older apps never see a type they cannot render.
+export const GROUP_HISTORY_TYPES = ['GROUP_RENAMED'] as const;
+export type HistoryType = (typeof HISTORY_TYPES)[number] | (typeof GROUP_HISTORY_TYPES)[number];
 export const HISTORY_LIMITS = { page: 50 } as const;
 
 export interface HistoryEntry {
@@ -13,19 +15,21 @@ export interface HistoryEntry {
   type: HistoryType;
   actorUid: string;
   at: number;
-  expenseId: string;
-  before?: Partial<ExpenseDoc>;
-  after?: Partial<ExpenseDoc>;
+  expenseId: string; // for group events: the group id
+  before?: Partial<ExpenseDoc> & { name?: string };
+  after?: Partial<ExpenseDoc> & { name?: string };
 }
 
 export interface HistoryPage { entries: HistoryEntry[]; hasMore: boolean }
 
 // One expense's history when expenseId is set, otherwise the whole group's; `beforeId` pages to older entries.
-export interface GetHistoryRequest { groupId: string; expenseId?: string; beforeId?: number; limit?: number }
+export interface GetHistoryRequest { groupId: string; expenseId?: string; beforeId?: number; limit?: number; groupEvents?: boolean }
 
 export function parseGetHistory(v: unknown): GetHistoryRequest {
-  const r = record(v, ['groupId', 'expenseId', 'beforeId', 'limit']);
+  const r = record(v, ['groupId', 'expenseId', 'beforeId', 'limit', 'groupEvents']);
+  if (r.groupEvents !== undefined && typeof r.groupEvents !== 'boolean') throw new ValidationError('groupEvents');
   return {
+    ...(r.groupEvents === true && { groupEvents: true }),
     groupId: id(r, 'groupId'),
     expenseId: optional(r, 'expenseId', id),
     beforeId: optional(r, 'beforeId', (o, k) => int(o, k, 1, Number.MAX_SAFE_INTEGER)),

@@ -39,8 +39,10 @@ async function accessToken(sa: ServiceAccount, now: number): Promise<string> {
   return cached.token;
 }
 
-// What a lock screen shows. Always generic (identity isolation, "Push and notification privacy"): no names, amounts,
+// What a lock screen shows. Generic (identity isolation, "Push and notification privacy"): no names, amounts,
 // group titles or IDs, because a phone reset offline can still receive pushes meant for its previous account.
+// One deliberate exception, chosen by the owner: a group rename (kind 'renamed', membership.ts renameGroup) names the
+// old and new group title, only to tokens bound to a live member of that group. Every other push stays generic.
 // `groupId` never leaves the server; each recipient gets it sealed in an opaque `ref` (see openPushRef).
 export interface PushMessage { body: string; kind: string; groupId?: string }
 export interface Recipient { token: string; uid: string }
