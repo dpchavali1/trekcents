@@ -37,6 +37,12 @@ step() { printf '\n==> %s\n' "$*"; }
 
 # --- preflight -------------------------------------------------------------
 step "Preflight ($ENV_NAME -> $URL)"
+# Same Node as CI (.nvmrc); the minimum comes from "engines.node" (">=X.Y") in package.json.
+node -e '
+  const want = require("./package.json").engines.node.replace(/^>=\s*/, "").split(".").map(Number);
+  const have = process.versions.node.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((have[i] || 0) !== (want[i] || 0)) process.exit((have[i] || 0) > (want[i] || 0) ? 0 : 1);
+' || { echo "Node $(node -v) is too old; this repo needs $(node -p 'require("./package.json").engines.node'). Run: nvm use" >&2; exit 1; }
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "Uncommitted changes in tracked files. Commit or stash first." >&2; exit 1
