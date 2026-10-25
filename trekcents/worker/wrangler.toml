@@ -52,7 +52,7 @@ crons = ["17 3 * * *"]
 
 # Web app (Vite build in ../web/dist) is served from this same Worker so the browser stays same-origin.
 # API and legacy invite routes run the Worker first; everything else is a static asset, with SPA fallback.
-# `npm run build` in ../web must run before `wrangler dev`/deploy (CI does this).
+# `pnpm run build` in ../web must run before `wrangler dev`/deploy (CI does this).
 [assets]
 directory = "../web/dist"
 binding = "ASSETS"

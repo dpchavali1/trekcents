@@ -1,6 +1,6 @@
 # Device QA checklist (real phones)
 
-Context: follows the 2026-10-11 review (docs/APP_REVIEW_2026-10-11.md). All 11 findings are fixed, deployed to staging and production, and covered by automated tests. Automated mocks do not establish the results below; run them on real hardware with a release or preview build (not Expo Go). Prefer staging (https://staging.monisplit.com) with a preview build pointed at it.
+Context: follows the 2026-10-11 app review (removed from docs/; in git history). All 11 findings are fixed, deployed to staging and production, and covered by automated tests. Automated mocks do not establish the results below; run them on real hardware with a release or preview build (not Expo Go). Prefer staging (https://staging.monisplit.com) with a preview build pointed at it.
 
 Setup: one iPhone and one Android phone (A, B), plus the web app in a browser (W). Record pass/fail and notes next to each item.
 
@@ -30,7 +30,7 @@ Setup: one iPhone and one Android phone (A, B), plus the web app in a browser (W
 - [ ] Voice Control (iOS): "tap A plus" style commands activate the text-size buttons.
 - [ ] Hindi and Telugu: spot-check new approval/review strings with a native speaker.
 
-### 4a. UX 9+ Gate P1 pass (docs/UX_9PLUS_PHASE0_AUDIT.md, slice 1h)
+### 4a. UX 9+ Gate P1 pass (UX 9+ Phase 0 audit, slice 1h)
 Devices: one low-end Android (smallest screen you have, 360x640 if possible) and one iPhone. Run each row at default text, then at max OS text. Screenshot only failures. Fixes go in as small patches.
 - [ ] Home, empty: "Create your first group" button is inside the empty card and reachable without clipping at max text.
 - [ ] Home, with a group: first-group coach line wraps, close button (44pt target) works, and it never pushes New group / Join below the fold on 360x640.

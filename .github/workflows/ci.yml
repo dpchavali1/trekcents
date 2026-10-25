@@ -16,30 +16,34 @@ jobs:
         working-directory: trekcents
     steps:
       - uses: actions/checkout@v4
+      # Version comes from "packageManager" in trekcents/package.json.
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: trekcents/package.json
       - uses: actions/setup-node@v4
         with:
           node-version-file: trekcents/.nvmrc
-          cache: npm
+          cache: pnpm
           cache-dependency-path: |
-            trekcents/package-lock.json
-            trekcents/worker/package-lock.json
-            trekcents/web/package-lock.json
-            trekcents/admin/ui/package-lock.json
-      - run: npm ci
-      - run: npm ci --prefix worker
-      - run: npm ci --prefix web
-      - run: npm ci --prefix admin/ui
+            trekcents/pnpm-lock.yaml
+            trekcents/worker/pnpm-lock.yaml
+            trekcents/web/pnpm-lock.yaml
+            trekcents/admin/ui/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile -C worker
+      - run: pnpm install --frozen-lockfile -C web
+      - run: pnpm install --frozen-lockfile -C admin/ui
       # Worker/Miniflare loads ../web/dist via wrangler assets, so build the web
       # app before worker tests rather than only at the end of the job.
-      - run: npm run build --prefix web
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
-      - run: npm run typecheck --prefix worker
-      - run: npm test --prefix worker
-      - run: npm run typecheck --prefix web
-      - run: npm test --prefix web
-      - run: npm run typecheck --prefix admin/ui
+      - run: pnpm -C web run build
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm test
+      - run: pnpm -C worker run typecheck
+      - run: pnpm -C worker test
+      - run: pnpm -C web run typecheck
+      - run: pnpm -C web test
+      - run: pnpm -C admin/ui run typecheck
 
   # Spec 38/39: real browsers against the real Worker (local D1/R2, mock sign-in) served over local HTTPS.
   e2e:
@@ -54,22 +58,25 @@ jobs:
         working-directory: trekcents
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: trekcents/package.json
       - uses: actions/setup-node@v4
         with:
           node-version-file: trekcents/.nvmrc
-          cache: npm
+          cache: pnpm
           cache-dependency-path: |
-            trekcents/package-lock.json
-            trekcents/worker/package-lock.json
-            trekcents/web/package-lock.json
+            trekcents/pnpm-lock.yaml
+            trekcents/worker/pnpm-lock.yaml
+            trekcents/web/pnpm-lock.yaml
       # Vite imports shared TypeScript from ../src; that root tsconfig extends
       # expo/tsconfig.base, so E2E needs the root dependencies as well.
-      - run: npm ci
-      - run: npm ci --prefix worker
-      - run: npm ci --prefix web
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile -C worker
+      - run: pnpm install --frozen-lockfile -C web
+      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
         working-directory: trekcents/web
-      - run: npm run e2e -- --project=${{ matrix.browser }}
+      - run: pnpm run e2e --project=${{ matrix.browser }}
         working-directory: trekcents/web
       - uses: actions/upload-artifact@v4
         if: failure()

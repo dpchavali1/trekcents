@@ -2,7 +2,7 @@
 
 # High-value features: Phase 0 audit
 
-Date: 2026-10-13. Baseline: `main` at `902dbfd`. Roadmap: `../MoniSplit_High_Value_Features_Claude_Master_Spec.md`.
+Date: 2026-10-13. Baseline: `main` at `902dbfd`. Roadmap: `MoniSplit_High_Value_Features_Claude_Master_Spec.md`.
 This is an audit only. No feature code was written. Waiting for owner approval before Phase 1.
 
 Checked with: a read of the files cited below, plus `jest tests/share` (18 suites, 310 tests passing). The

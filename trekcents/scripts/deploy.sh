@@ -5,7 +5,7 @@
 #
 # Steps: checks -> build web -> D1 migrations -> wrangler deploy -> smoke test.
 # Production refuses a commit without a successful GitHub Actions run (ALLOW_UNVERIFIED_CI=1 overrides).
-# Stops on the first failure. Requires: `npx wrangler login` once (or CLOUDFLARE_API_TOKEN set).
+# Stops on the first failure. Requires: `pnpm exec wrangler login` (in worker/) once (or CLOUDFLARE_API_TOKEN set).
 set -euo pipefail
 
 ENV_NAME="${1:-}"; shift || true
@@ -54,9 +54,9 @@ if [ "$ENV_NAME" = production ] && [ "${ALLOW_UNVERIFIED_CI:-0}" != 1 ]; then
   fi
 fi
 if grep -q 'REPLACE_WITH_STAGING_D1_ID' worker/wrangler.toml && [ "$ENV_NAME" = staging ]; then
-  echo "Staging D1 id not set in worker/wrangler.toml. Run: (cd worker && npx wrangler d1 create trekcents-staging)" >&2; exit 1
+  echo "Staging D1 id not set in worker/wrangler.toml. Run: (cd worker && pnpm exec wrangler d1 create trekcents-staging)" >&2; exit 1
 fi
-( cd worker && npx wrangler whoami ) >/dev/null 2>&1 || { echo "Not logged in to Cloudflare. Run: (cd worker && npx wrangler login)" >&2; exit 1; }
+( cd worker && pnpm exec wrangler whoami ) >/dev/null 2>&1 || { echo "Not logged in to Cloudflare. Run: (cd worker && pnpm exec wrangler login)" >&2; exit 1; }
 
 if [ "$ENV_NAME" = production ] && [ "$YES" -ne 1 ]; then
   read -r -p "Deploy $(git rev-parse --short HEAD) ($BRANCH) to PRODUCTION $URL? [y/N] " ans
@@ -65,48 +65,48 @@ fi
 
 # --- install + checks ------------------------------------------------------
 step "Install dependencies"
-# Gradle compiles React Native's plugin inside node_modules; npm ci cannot clear it mid-build (ENOTEMPTY)
-# and would leave node_modules half-deleted under the build.
+# Gradle compiles React Native's plugin inside node_modules; reinstalling under a running build
+# would leave node_modules half-replaced under the build.
 if pgrep -f 'GradleWrapperMain|gradlew' >/dev/null; then
   echo "An Android build is running. Wait for scripts/build-android.sh to finish, then re-run." >&2
   exit 1
 fi
 [ -x android/gradlew ] && (cd android && ./gradlew --stop >/dev/null 2>&1 || true)
-npm ci --no-audit --no-fund
-npm ci --no-audit --no-fund --prefix worker
-npm ci --no-audit --no-fund --prefix web
+pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile -C worker
+pnpm install --frozen-lockfile -C web
 
 if [ "$SKIP_CHECKS" -ne 1 ]; then
   step "Typecheck + tests"
   # Tests assert the default (production) flags; the staging feature list applies to the web build only.
-  npm run typecheck
-  env -u EXPO_PUBLIC_FEATURES npm test
-  npm run typecheck --prefix worker
-  env -u EXPO_PUBLIC_FEATURES npm test --prefix worker
-  npm run typecheck --prefix web
-  env -u EXPO_PUBLIC_FEATURES npm test --prefix web
+  pnpm run typecheck
+  env -u EXPO_PUBLIC_FEATURES pnpm test
+  pnpm -C worker run typecheck
+  env -u EXPO_PUBLIC_FEATURES pnpm -C worker test
+  pnpm -C web run typecheck
+  env -u EXPO_PUBLIC_FEATURES pnpm -C web test
 else
   echo "(checks skipped)"
 fi
 
 # --- build web (served by the Worker as static assets) ---------------------
 step "Build web"
-npm run build --prefix web
+pnpm -C web run build
 
 # --- database + worker -----------------------------------------------------
 step "Back up $DB before migrating"
 # Migrations are forward-only; this dump is the way back. Restore: docs/RUNBOOK_BACKUP_ROLLBACK.md.
 mkdir -p "$ROOT/backups"
 BACKUP="$ROOT/backups/$DB-$(date -u +%Y%m%dT%H%M%SZ).sql"
-( cd worker && npx wrangler d1 export "$DB" "${WRANGLER_ENV[@]}" --remote --output "$BACKUP" )
+( cd worker && pnpm exec wrangler d1 export "$DB" "${WRANGLER_ENV[@]}" --remote --output "$BACKUP" )
 [ -s "$BACKUP" ] || { echo "backup is empty: $BACKUP" >&2; exit 1; }
 echo "backup: $BACKUP"
 
 step "Apply D1 migrations to $DB"
-( cd worker && npx wrangler d1 migrations apply "$DB" "${WRANGLER_ENV[@]}" --remote )
+( cd worker && pnpm exec wrangler d1 migrations apply "$DB" "${WRANGLER_ENV[@]}" --remote )
 
 step "Deploy Worker"
-( cd worker && npx wrangler deploy "${WRANGLER_ENV[@]}" )
+( cd worker && pnpm exec wrangler deploy "${WRANGLER_ENV[@]}" )
 
 # --- verify ----------------------------------------------------------------
 step "Smoke test $URL"

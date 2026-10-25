@@ -22,7 +22,7 @@ let dir: string;
 let proj: any;
 
 function prebuild() {
-  execFileSync('npx', ['expo', 'prebuild', '--platform', 'ios', '--no-install'], { cwd: dir, env: { ...process.env, CI: '1' }, stdio: 'pipe', timeout: 150_000 });
+  execFileSync('pnpm', ['exec', 'expo', 'prebuild', '--platform', 'ios', '--no-install'], { cwd: dir, env: { ...process.env, CI: '1' }, stdio: 'pipe', timeout: 150_000 });
 }
 
 beforeAll(() => {

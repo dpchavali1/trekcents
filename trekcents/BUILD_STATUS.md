@@ -31,7 +31,7 @@ Built from `23a23fa` plus this commit's `AppDelegate.swift` change, with `script
 
 - Fixed: invite links did nothing on iOS. With the UIScene lifecycle, iOS hands URLs to `SceneDelegate`, which ignored them, so `monisplit://join/<token>` (and the web join page that forwards to it) only opened Home. `SceneDelegate` now forwards launch URLs (`options.urlContexts`) and URLs opened while running (`scene(_:openURLContexts:)`) to the app delegate, and passes the launch URL in `launchOptions`. Checked on the production build: a cold and a warm link both open the Join sheet, and the server answered "This invite has expired or was turned off" for a made-up token.
 - Production build (`EXPO_PUBLIC_API_URL=https://monisplit.com` in `main.jsbundle`, no staging string): installs, launches, Home renders, Share Extension embedded. No crash reports.
-- New `tests/maestro/smoke.yaml` and `scripts/maestro-smoke.sh` (see `docs/TEST_GUIDE.md`). Passed 3 runs in a row against a staging build: sample trip (₹8,500.00, 2 payments), cold and warm invite links, creating a cloud group, adding ₹1,000 split two ways ("You get back ₹500.00", "Bala pays Asha"), and Settings > Privacy and security > Privacy policy opening monisplit.com/privacy in Safari.
+- New `tests/maestro/smoke.yaml` and `scripts/maestro-smoke.sh` (setup in the script header). Passed 3 runs in a row against a staging build: sample trip (₹8,500.00, 2 payments), cold and warm invite links, creating a cloud group, adding ₹1,000 split two ways ("You get back ₹500.00", "Bala pays Asha"), and Settings > Privacy and security > Privacy policy opening monisplit.com/privacy in Safari.
 - Not tested: the Share Extension, app lock, push (iOS has none), two-account flows, and a real iPhone. Apple Developer portal setup and a TestFlight build are still needed.
 - The simulator is left with the staging build installed.
 
@@ -90,7 +90,7 @@ Built from `56b39e6` (`main`), release APK with the JS bundle embedded, `EXPO_PU
   - Privacy policy rewritten against the code (accounts, web sign-in, FCM, providers, retention, deletion).
 - Not done: Apple Developer portal setup (App Group `group.com.trekcents.app`, App ID `com.trekcents.app.ShareExtension`) and a TestFlight device test (checklist in `docs/SHARE_TO_MONISPLIT_TESTING.md`); Play Data Safety form; Hindi/Telugu native review; OCR reads English month names only.
 - Open bug, cause unknown: a tester saw "Couldn't read your groups: NativeDatabase.prepareAsync rejected (NullPointerException)" after upgrading an existing install (screenshot of 11 Oct, before the share code). It comes from expo-sqlite 57.0.4 native code. The Java stack trace from `adb logcat` is needed to find the cause; no workaround was added on purpose.
-- Before building again on this machine: `npx expo prebuild --platform android --no-install` (the `android/` folder is generated, not committed) and keep disk space free.
+- Before building again on this machine: `pnpm exec expo prebuild --platform android --no-install` (the `android/` folder is generated, not committed) and keep disk space free.
 
 ---- Previous build (kept for history) ----
 
