@@ -1,6 +1,6 @@
 # TrekCents Web V1 — Phase 0 audit and plan
 
-Spec: `../TrekCents_Web_V1.1_Claude_Master_Spec.md` (repo root, untracked). Audit of HEAD `60d749e` on
+Spec: `TrekCents_Web_V1.1_Claude_Master_Spec.md` (this folder). Audit of HEAD `60d749e` on
 `feat/expense-history`, 2026-10-09. **No product code changed in Phase 0.** Items marked **OWNER** need
 approval before the phase that depends on them starts.
 
