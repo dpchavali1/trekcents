@@ -7,14 +7,16 @@ const json = async (relative) => JSON.parse(await readFile(new URL(relative, imp
 test('MoniSplit app metadata matches on Android and iOS', async () => {
   const app = (await json('../app.json')).expo;
   const pkg = await json('../package.json');
-  const lock = await json('../package-lock.json');
+  const lock = await readFile(new URL('../pnpm-lock.yaml', import.meta.url), 'utf8');
   assert.equal(app.name, 'MoniSplit');
   assert.equal(app.slug, 'trekcents');
   assert.equal(app.android.package, 'com.trekcents.app');
   assert.equal(app.ios.bundleIdentifier, 'com.trekcents.app');
   assert.equal(pkg.name, 'trekcents');
-  assert.equal(lock.name, 'trekcents');
-  assert.equal(lock.packages[''].name, 'trekcents');
+  // pnpm is the package manager (pkg.packageManager); an npm lockfile here means someone ran `npm install`.
+  assert.match(pkg.packageManager, /^pnpm@/);
+  assert.match(lock, /^lockfileVersion: /);
+  await assert.rejects(readFile(new URL('../package-lock.json', import.meta.url)), { code: 'ENOENT' });
 });
 
 test('existing groups and payer names migrate from legacy Expo Go keys', async () => {

@@ -2,6 +2,12 @@
   "name": "trekcents-web",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@10.34.8",
+  "pnpm": {
+    "ignoredBuiltDependencies": [
+      "tesseract.js"
+    ]
+  },
   "scripts": {
     "predev": "node scripts/copy-ocr.mjs",
     "dev": "vite --configLoader runner",

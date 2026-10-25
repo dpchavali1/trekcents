@@ -90,7 +90,7 @@ Built from `56b39e6` (`main`), release APK with the JS bundle embedded, `EXPO_PU
   - Privacy policy rewritten against the code (accounts, web sign-in, FCM, providers, retention, deletion).
 - Not done: Apple Developer portal setup (App Group `group.com.trekcents.app`, App ID `com.trekcents.app.ShareExtension`) and a TestFlight device test (checklist in `docs/SHARE_TO_MONISPLIT_TESTING.md`); Play Data Safety form; Hindi/Telugu native review; OCR reads English month names only.
 - Open bug, cause unknown: a tester saw "Couldn't read your groups: NativeDatabase.prepareAsync rejected (NullPointerException)" after upgrading an existing install (screenshot of 11 Oct, before the share code). It comes from expo-sqlite 57.0.4 native code. The Java stack trace from `adb logcat` is needed to find the cause; no workaround was added on purpose.
-- Before building again on this machine: `npx expo prebuild --platform android --no-install` (the `android/` folder is generated, not committed) and keep disk space free.
+- Before building again on this machine: `pnpm exec expo prebuild --platform android --no-install` (the `android/` folder is generated, not committed) and keep disk space free.
 
 ---- Previous build (kept for history) ----
 

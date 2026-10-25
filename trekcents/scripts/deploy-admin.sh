@@ -35,11 +35,11 @@ if [ "$ENV_NAME" = production ]; then
     [ "$ans" = y ] || [ "$ans" = Y ] || { echo "Aborted."; exit 1; }
   fi
 fi
-( cd worker && npx wrangler whoami ) >/dev/null 2>&1 || { echo "Not logged in to Cloudflare. Run: (cd worker && npx wrangler login)" >&2; exit 1; }
+( cd worker && pnpm exec wrangler whoami ) >/dev/null 2>&1 || { echo "Not logged in to Cloudflare. Run: (cd worker && pnpm exec wrangler login)" >&2; exit 1; }
 
-npm ci --no-audit --no-fund --prefix worker
-npm run typecheck --prefix worker
-npm test --prefix worker
-( cd worker && npx wrangler d1 migrations apply "$DB" "${WRANGLER_ENV[@]}" --remote )
-( cd worker && npx wrangler deploy -c wrangler.admin.toml "${WRANGLER_ENV[@]}" )
+pnpm install --frozen-lockfile -C worker
+pnpm -C worker run typecheck
+pnpm -C worker test
+( cd worker && pnpm exec wrangler d1 migrations apply "$DB" "${WRANGLER_ENV[@]}" --remote )
+( cd worker && pnpm exec wrangler deploy -c wrangler.admin.toml "${WRANGLER_ENV[@]}" )
 echo "Deployed admin ($ENV_NAME). Sign in once to bind your Google account to your seeded admin_users row."

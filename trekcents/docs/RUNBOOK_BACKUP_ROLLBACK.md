@@ -5,12 +5,12 @@
 
 ## Restore D1
 Migrations are forward-only, so recovery is a restore, not a down-migration.
-1. D1 Time Travel (preferred, point in time): `npx wrangler d1 time-travel restore <db> --timestamp=<ISO time> [--env staging]`. Use `time-travel info` first to see the retention window and current bookmark.
-2. From a dump: create a fresh database, `npx wrangler d1 execute <new-db> --remote --file backups/<dump>.sql`, then point `database_id` in `worker/wrangler.toml` at it and redeploy.
+1. D1 Time Travel (preferred, point in time): `pnpm exec wrangler d1 time-travel restore <db> --timestamp=<ISO time> [--env staging]`. Use `time-travel info` first to see the retention window and current bookmark.
+2. From a dump: create a fresh database, `pnpm exec wrangler d1 execute <new-db> --remote --file backups/<dump>.sql`, then point `database_id` in `worker/wrangler.toml` at it and redeploy.
 3. Rehearse on staging (`trekcents-staging`) before the first production release.
 
 ## Roll back the Worker
-`cd worker && npx wrangler rollback [version-id]` reverts code only. If the bad release applied a migration, restore the database as above first or confirm the previous Worker tolerates the new schema.
+`cd worker && pnpm exec wrangler rollback [version-id]` reverts code only. If the bad release applied a migration, restore the database as above first or confirm the previous Worker tolerates the new schema.
 
 ## Switch a feature off without a release
 Set `FEATURES_OFF` (and remove it from `FEATURES_ON` for server-gated features) in `worker/wrangler.toml`, then `wrangler deploy`. Clients cache `/v1/config` for 5 minutes.
@@ -22,7 +22,7 @@ Set `MIN_APP_VERSION = "x.y.z"` in `worker/wrangler.toml` (empty, the default, m
 Deleted receipts are removed by the nightly cron. Enable R2 object versioning or a periodic copy if receipts must be recoverable; none is configured in this repo.
 
 ## Logs
-Workers Logs are on (`[observability]`); live view: `npx wrangler tail`.
+Workers Logs are on (`[observability]`); live view: `pnpm exec wrangler tail`.
 
 ## Crash reporting (Sentry, optional)
 Off everywhere until a DSN is set; nothing is sent and no network call is made without one. All three share `src/security/sentryScrub.ts`:
@@ -33,5 +33,5 @@ errors are reported (Worker: the `unhandled` 500 path only, never `AppError` 4xx
 Create three Sentry projects (React Native, Browser JavaScript, Cloudflare Workers); each has its own DSN.
 - App: set `EXPO_PUBLIC_SENTRY_DSN` in the shell before `scripts/build-android.sh` / `scripts/build-ios.sh`. The config plugin is deliberately NOT used (it adds source-map upload that needs `SENTRY_AUTH_TOKEN`), so stack traces are unsymbolicated unless you upload source maps yourself. After the first install, `pod install` in `ios/` is needed (see below).
 - Web: set `VITE_SENTRY_DSN` when running `npm run build` in `web/`, AND add the DSN's exact ingest host to `connect-src` in `web/public/_headers`, e.g. `connect-src 'self' https://o123456.ingest.us.sentry.io` (host is the part of the DSN after `@`; `*.ingest.sentry.io` does not match the regional `ingest.us.` / `ingest.de.` hosts). Without that edit the browser blocks the report and the CSP stays strict.
-- Worker: `npx wrangler secret put SENTRY_DSN` (add `--env staging` for staging).
+- Worker: `pnpm exec wrangler secret put SENTRY_DSN` (add `--env staging` for staging).
 

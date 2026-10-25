@@ -7,10 +7,13 @@ import { dirname, join } from 'node:path';
 const require = createRequire(import.meta.url);
 const out = new URL('../public/ocr/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
-const pkg = (name) => dirname(require.resolve(`${name}/package.json`));
+const pkg = (name, req = require) => dirname(req.resolve(`${name}/package.json`));
 
-cpSync(join(pkg('tesseract.js'), 'dist/worker.min.js'), join(out, 'worker.min.js'));
-for (const core of ['tesseract-core-lstm', 'tesseract-core-simd-lstm', 'tesseract-core-relaxedsimd-lstm']) {
-  for (const ext of ['js', 'wasm']) cpSync(join(pkg('tesseract.js-core'), `${core}.${ext}`), join(out, `${core}.${ext}`));
+const tesseract = pkg('tesseract.js');
+// tesseract.js-core is tesseract.js's dependency, not ours: resolve it from there (pnpm does not hoist it).
+const core = pkg('tesseract.js-core', createRequire(join(tesseract, 'package.json')));
+cpSync(join(tesseract, 'dist/worker.min.js'), join(out, 'worker.min.js'));
+for (const name of ['tesseract-core-lstm', 'tesseract-core-simd-lstm', 'tesseract-core-relaxedsimd-lstm']) {
+  for (const ext of ['js', 'wasm']) cpSync(join(core, `${name}.${ext}`), join(out, `${name}.${ext}`));
 }
 cpSync(join(pkg('@tesseract.js-data/eng'), '4.0.0_best_int/eng.traineddata.gz'), join(out, 'eng.traineddata.gz'));

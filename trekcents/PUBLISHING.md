@@ -31,9 +31,9 @@ One Cloudflare Worker serves both the API and the web app. Its configuration is 
 | Receipt photos (R2) | `trekcents-receipts` | `trekcents-receipts-staging` |
 | Daily cleanup | cron `17 3 * * *` (UTC) | same |
 
-**Secrets** (set once per environment with `npx wrangler secret put <NAME>`, adding `--env staging` for staging): `JWT_SECRET`, `SESSION_SECRET`, `RECEIPT_SECRET`, `RESEND_API_KEY`, `FCM_SERVICE_ACCOUNT` (the Firebase service-account JSON). `JWT_SECRET_PREVIOUS` is only needed while rotating `JWT_SECRET`.
+**Secrets** (set once per environment from `worker/` with `pnpm exec wrangler secret put <NAME>`, adding `--env staging` for staging): `JWT_SECRET`, `SESSION_SECRET`, `RECEIPT_SECRET`, `RESEND_API_KEY`, `FCM_SERVICE_ACCOUNT` (the Firebase service-account JSON). `JWT_SECRET_PREVIOUS` is only needed while rotating `JWT_SECRET`.
 
-**Deploy** (from `trekcents/`, after `npx wrangler login` once):
+**Deploy** (from `trekcents/`, after `cd worker && pnpm exec wrangler login` once; needs [pnpm](https://pnpm.io/installation), version in `package.json` `packageManager`):
 
 ```
 scripts/deploy.sh staging
@@ -50,8 +50,8 @@ The app uses native modules and an iOS Share Extension, so **Expo Go does not wo
 
 ```
 cd trekcents
-npm install
-npx expo run:android        # Android phone over USB, or an emulator
+pnpm install
+pnpm exec expo run:android  # Android phone over USB, or an emulator
 scripts/build-ios.sh simulator --install   # iOS Simulator
 ```
 
