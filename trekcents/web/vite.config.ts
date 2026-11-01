@@ -18,7 +18,15 @@ const tokens = (): Plugin => ({
 });
 
 export default defineConfig({
-  plugins: [react(), tokens(), privacyPage(fileURLToPath(new URL('../PRIVACY_POLICY.md', import.meta.url))), getPage()],
+  plugins: [
+    react(),
+    tokens(),
+    privacyPage({
+      'privacy.html': fileURLToPath(new URL('../PRIVACY_POLICY.md', import.meta.url)),
+      'support.html': fileURLToPath(new URL('../SUPPORT.md', import.meta.url)),
+    }),
+    getPage(),
+  ],
   resolve: { alias: { '@shared': shared } },
   // The same per-build feature list as the app (src/config/features.ts), e.g. EXPO_PUBLIC_FEATURES=advancedSplits.
   define: { 'process.env.EXPO_PUBLIC_FEATURES': JSON.stringify(process.env.EXPO_PUBLIC_FEATURES ?? '') },

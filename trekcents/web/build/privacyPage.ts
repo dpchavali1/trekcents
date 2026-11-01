@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 
-// PRIVACY_POLICY.md is the single source; the build turns it into /privacy (privacy.html) so the
-// store listings can link to monisplit.com/privacy. The policy uses only headings, paragraphs,
-// "- " lists and **bold**, so a small converter is enough. Styles are a separate file because
-// the CSP is style-src 'self'.
+// PRIVACY_POLICY.md and SUPPORT.md are the single sources; the build turns them into /privacy
+// (privacy.html) and /support (support.html) so the store listings can link to them. They use only
+// headings, paragraphs, "- " lists, **bold** and [links](/path), so a small converter is enough.
+// Styles are a separate file because the CSP is style-src 'self'.
 
 const escape = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -12,6 +12,7 @@ const escape = (s: string) =>
 const inline = (s: string) =>
   escape(s)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\[([^\]]+)\]\((\/[\w/-]*|https:\/\/[^\s()]+)\)/g, '<a href="$2">$1</a>')
     .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, (m) => `<a href="mailto:${m}">${m}</a>`);
 
 export function renderPrivacyHtml(md: string): string {
@@ -71,14 +72,16 @@ li { margin: 0.25rem 0; }
 .home { margin-top: 3rem; color: var(--muted); }
 `;
 
-export const privacyPage = (source: string): Plugin => ({
+/** `pages` maps an output file (e.g. `privacy.html`) to its markdown source. */
+export const privacyPage = (pages: Record<string, string>): Plugin => ({
   name: 'monisplit-privacy-page',
   apply: 'build',
   buildStart() {
-    this.addWatchFile(source);
+    for (const source of Object.values(pages)) this.addWatchFile(source);
   },
   generateBundle() {
-    this.emitFile({ type: 'asset', fileName: 'privacy.html', source: renderPrivacyHtml(readFileSync(source, 'utf8')) });
+    for (const [fileName, source] of Object.entries(pages))
+      this.emitFile({ type: 'asset', fileName, source: renderPrivacyHtml(readFileSync(source, 'utf8')) });
     this.emitFile({ type: 'asset', fileName: 'privacy.css', source: PRIVACY_CSS });
   },
 });

@@ -12,7 +12,7 @@ Screenshots are real captures of the staging build with the demo groups "Goa Tri
 
 `share-card.png` (1080 x 1350, English only) is a printable or postable MoniSplit card (QR + links) for social posts and posters. The app no longer ships it: Share MoniSplit sends the `monisplit.com/get` link, and the in-app Show QR screen draws its QR live. Its source is `src/share-card.svg` here; rebuild with `node scripts/make-share-card.mjs` (needs Brave/Chrome and Pillow; it generates the QR with `toqr` and re-decodes the PNG with `zxing-wasm` to prove it scans). Change the links in the SVG and `GET_APP_URL` together.
 
-The App Store icon is `assets/icon.png` (1024 x 1024, no transparency); Xcode uploads it with the build.
+The App Store icon is `assets/icon.png` (1024 x 1024, no transparency); Xcode uploads it with the build. The iPhone screenshots are flattened (no alpha channel), as App Store Connect expects; flatten any retaken ones the same way.
 There is no iPad set because `supportsTablet` is false; Play tablet screenshots are optional.
 
 ## Order (first three show in search results)

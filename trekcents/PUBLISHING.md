@@ -132,7 +132,7 @@ Source: [Google Play testing requirements for new personal accounts](https://sup
 2. In App Store Connect > Apps > New app: platform iOS, name, language, bundle ID (`com.trekcents.app`, or the one you chose), SKU (any text, such as `monisplit1`).
 3. Upload the build: in Xcode's Organizer (Window > Organizer), select the archive from step 4 and click **Distribute App > App Store Connect**.
 4. Wait for the build to finish processing, then use TestFlight to try it on your own iPhone.
-5. Fill in the version page: description, keywords, support URL, privacy policy URL, screenshots (App Store Connect shows the exact sizes it needs), category, age rating questionnaire, and App Privacy answers (below).
+5. Fill in the version page: description, keywords, support URL (`https://monisplit.com/support`, built from `SUPPORT.md`), privacy policy URL, screenshots (App Store Connect shows the exact sizes it needs), category, age rating questionnaire, and App Privacy answers (below).
 6. In **App Review Information** add notes for the reviewer, for example:
    > The app requires signing in with an email address. Sign in with the demo account below: enter the email, and the one-time 6-digit code is sent to that inbox (login details for the inbox: DEMO_INBOX_LOGIN). To see a group with data, open this invite link on the device and choose Join: https://monisplit.com/join/XXXX. Add an expense with "Add expense". To try sharing, share any text containing an amount (for example "Paid Rs 450 to Cafe Coffee") from Notes to MoniSplit. The camera and photo library are used only when attaching a bill photo.
    >

@@ -15,6 +15,15 @@ test('the published policy carries every section of PRIVACY_POLICY.md', () => {
   expect(html).not.toMatch(/\*\*|^- /m);
 });
 
+test('the support page carries the contact address and links to the policy', () => {
+  const support = readFileSync(new URL('../../SUPPORT.md', import.meta.url), 'utf8');
+  const html = renderPrivacyHtml(support);
+  expect(html).toContain('<title>MoniSplit Support</title>');
+  expect(html).toContain('<a href="mailto:support@monisplit.com">support@monisplit.com</a>');
+  expect(html).toContain('<a href="/privacy">privacy policy</a>');
+  expect(html).not.toMatch(/style=|<script|\]\(/);
+});
+
 test('markdown is escaped, bold and lists convert', () => {
   const html = renderPrivacyHtml('# T\n\nA <b>x</b> & **y**\nwraps.\n\n- one\n- two\n  more\n\nEnd');
   expect(html).toContain('<p>A &lt;b&gt;x&lt;/b&gt; &amp; <strong>y</strong> wraps.</p>');
