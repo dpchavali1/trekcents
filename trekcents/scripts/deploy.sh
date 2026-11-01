@@ -43,6 +43,9 @@ node -e '
   const have = process.versions.node.split(".").map(Number);
   for (let i = 0; i < 3; i++) if ((have[i] || 0) !== (want[i] || 0)) process.exit((have[i] || 0) > (want[i] || 0) ? 0 : 1);
 ' || { echo "Node $(node -v) is too old; this repo needs $(node -p 'require("./package.json").engines.node'). Run: nvm use" >&2; exit 1; }
+# nvm keeps global tools per Node version, so switching Node can leave pnpm behind; without this check the
+# Cloudflare login check below fails and wrongly reports "Not logged in".
+command -v pnpm >/dev/null || { echo "pnpm not found for Node $(node -v). Run: corepack enable pnpm (installs the version pinned in packageManager)" >&2; exit 1; }
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "Uncommitted changes in tracked files. Commit or stash first." >&2; exit 1
