@@ -47,7 +47,8 @@ jobs:
 
   # Spec 38/39: real browsers against the real Worker (local D1/R2, mock sign-in) served over local HTTPS.
   e2e:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, which Playwright's browser install does not support yet.
+    runs-on: ubuntu-24.04
     needs: app
     strategy:
       fail-fast: false
