@@ -67,9 +67,14 @@ target 'MoniSplit' do
     )
     # Match the app target (SWIFT_ENABLE_EXPLICIT_MODULES = NO): Xcode 27's explicit modules can't build ExpoSQLite's
     # module map ("_Builtin_stdarg is needed but has not been provided").
+    # Some pods (e.g. RNCAsyncStorage's resource bundle) still declare iOS 13.4, below what the Xcode 27 SDK supports
+    # (15.0+). Raise any pod under the app's own minimum to it; the app never runs below that anyway.
+    app_min = podfile_properties['ios.deploymentTarget'] || '16.4'
     installer.pods_project.targets.each do |target|
       target.build_configurations.each do |bc|
         bc.build_settings['SWIFT_ENABLE_EXPLICIT_MODULES'] = 'NO'
+        current = bc.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+        bc.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = app_min if current && Gem::Version.new(current) < Gem::Version.new(app_min)
       end
     end
     installer.pods_project.build_configurations.each do |bc|
