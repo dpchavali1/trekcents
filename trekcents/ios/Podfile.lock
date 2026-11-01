@@ -3,7 +3,7 @@ PODS:
     - ReactNativeDependencies
   - DoubleConversion (1.1.6):
     - ReactNativeDependencies
-  - EXConstants (58.0.12):
+  - EXConstants (58.0.13):
     - ExpoModulesCore
   - Expo (58.0.16):
     - ExpoModulesCore
@@ -34,7 +34,7 @@ PODS:
     - Yoga
   - ExpoApplication (58.1.2):
     - ExpoModulesCore
-  - ExpoAsset (58.0.17):
+  - ExpoAsset (58.0.18):
     - ExpoModulesCore
   - ExpoCamera (58.0.12):
     - ExpoModulesCore
@@ -2714,10 +2714,10 @@ EXTERNAL SOURCES:
 SPEC CHECKSUMS:
   boost: 2a9d6e1d9873337543f08d9dbc007b288f4e113b
   DoubleConversion: e85e4faac763226bfd1cc4c6a98d8355149b27a5
-  EXConstants: 8d855ca919f1ff90af258a07e9d5c2135b5bdc7c
+  EXConstants: a6e10fd0a72b5c0b049bf1e0bba69507217e054d
   Expo: c3495ab2f582b3341f9942a8a4217d236ff20dca
   ExpoApplication: 0f358e306bea681cbf806219f1753d05c3702a5e
-  ExpoAsset: f930b122529db9160ab42bff03dc1f0ea8d63a93
+  ExpoAsset: a55b363281b2815f058ac04d551bb1da4d4c3451
   ExpoCamera: 136dc6e6bed325b40eed60265ae8a7539d5fbdd1
   ExpoCameraBarcodeScanning: 874db4afcd88f211b27b5d82700668de8b674df8
   ExpoClipboard: a66fbac6346126a7b93c73a0433b89798edfe342
