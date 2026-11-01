@@ -1,5 +1,10 @@
 > **Status note (2026-10-22):** see the entry below for the latest Android APK (R3GL70JYLRW) and iOS device build (HV). No Android AAB has been built since Expo SDK 58 landed on `main`. Rebuild the AAB and run the upgrade matrix before submission.
 
+# Android AAB for Play internal testing — November 1, 2026
+
+- **AAB:** `scripts/build-android.sh aab` (Node 24.21.0) from `main` at `9f4fbf1` plus the versionCode bump committed as `be986eb`: includes the PR #19 review fixes (receipt cleanup/upload races, reserved category ids, editor participants, spending labels). Version 1.0.0, **versionCode 3**, `EXPO_PUBLIC_API_URL=https://monisplit.com`. Signed with the upload key (`CN=MoniSplit`). SHA-256 `bdd935d209422ac6ca3515c9c0b6288104836f2c835f9cf9846bd6db7a0692b9`, 63 MB. Copied to `dist/MoniSplit-1.0.0-vc3-2026-11-01.aab` (git-ignored). Upload to Play Console > Testing > Internal testing is manual.
+- **Web/Worker:** production deploy of these fixes pending (`scripts/deploy.sh production`, after CI passes on `main`).
+
 # Android AAB for Play internal testing — October 24, 2026
 
 - **AAB:** `scripts/build-android.sh aab` from `main` (smart-link share + Show QR), version 1.0.0, **versionCode 2**, `EXPO_PUBLIC_API_URL=https://monisplit.com`. Signed with the upload key (`CN=MoniSplit`). SHA-256 `878efa7c8d29e2ffd01b74b9f668acb68c933fc27b359d53dc71e73d5151d955`, 66 MB. Copied to `dist/MoniSplit-1.0.0-vc2-2026-10-24.aab` (git-ignored). Upload to Play Console > Testing > Internal testing is manual (66 MB is over the browser tool's upload limit; no Play API key set up).
