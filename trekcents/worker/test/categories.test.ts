@@ -95,6 +95,14 @@ describe('categories', () => {
   });
 });
 
+describe('reserved category ids', () => {
+  it('a custom category cannot take the settlement id, so archiving can never turn repayments into spending', async () => {
+    const { alice, g } = await trip();
+    expect((await mk(alice, g, 'settlement', 'Payback')).code).toBe('INVALID_ARGUMENT');
+    expect((await call(alice, 'v2UpdateCategory', { operationId: op(), groupId: g, categoryId: 'settlement', expectedRevision: 1, archive: true })).code).toBe('INVALID_ARGUMENT');
+  });
+});
+
 describe('category overrides', () => {
   const ov = (u: User, g: string, more: object, phrase = 'Taxi ') => sha(phrase.trim().toLowerCase())
     .then((overrideId) => call(u, 'v2SetCategoryOverride', { operationId: op(), groupId: g, overrideId, phrase, ...more }));

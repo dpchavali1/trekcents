@@ -2,7 +2,7 @@
 // Every write takes the group's next change seq (see command.ts), which serializes it against expense writes and
 // other category writes. Read `next_seq` BEFORE the rows it protects: a writer that lands in between bumps the
 // counter, so our batch collides on `changes (group_id, seq)` instead of committing against stale state.
-import { builtInCategories, MAX_CUSTOM_CATEGORIES, normalize, type Category } from '../../src/domain/categories';
+import { builtInCategories, MAX_CUSTOM_CATEGORIES, normalize, SETTLEMENT_CATEGORY, type Category } from '../../src/domain/categories';
 import { categoryLabelTaken, parseCategoryOverride, parseCreateCategory, parseUpdateCategory } from '../../src/domain/categoryCommands';
 import type { CategoryDoc, CategoryOverrideDoc } from '../../src/domain/schema';
 import { WRITE, accessGuard, requireAccess } from './access';
@@ -97,9 +97,11 @@ export async function updateCategory(env: Env, uid: string, data: unknown, now: 
     // expenses take seq+1.. in expense_id order.
     let moved = 0;
     if (req.archive) {
-      moved = (await db.prepare('SELECT COUNT(*) AS n FROM expenses WHERE group_id = ? AND category_id = ?')
+      // A repayment is never reclassified as spending here (that has its own approval path), even if a legacy
+      // custom category somehow shares the settlement id.
+      const touched = `group_id = ? AND category_id = ? AND category_id != '${SETTLEMENT_CATEGORY}'`;
+      moved = (await db.prepare(`SELECT COUNT(*) AS n FROM expenses WHERE ${touched}`)
         .bind(req.groupId, req.categoryId).first<{ n: number }>())!.n;
-      const touched = 'group_id = ? AND category_id = ?';
       stmts.push(db.prepare(`UPDATE expenses SET category_id = 'other', revision = revision + 1, updated_at = ?, updated_by = ?, client_operation_id = ?,
           doc_json = json_set(doc_json, '$.categoryId', 'other', '$.categorySource', 'USER', '$.revision', revision + 1,
             '$.updatedAt', ?, '$.updatedByUid', ?, '$.clientOperationId', ?) WHERE ${touched}`)

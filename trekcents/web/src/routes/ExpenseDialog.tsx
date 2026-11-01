@@ -10,7 +10,7 @@ import { useFeatures } from '../useFeatures';
 import { parseAmountToMinor } from '../../../src/domain/money';
 import { recurringSeedOf, type RecurringSeed } from '../../../src/domain/recurringSeed';
 import { findPossibleDuplicate } from '../../../src/domain/duplicateExpense';
-import { effectiveFrom, isShareMode, type ShareMode } from '../../../src/domain/allocate';
+import { editorParticipants, effectiveFrom, isShareMode, type ShareMode } from '../../../src/domain/allocate';
 import { computeDraft, emptyItemDraft, itemizeErrorText, newItemRow, type ItemDraft } from '../../../src/features/expenses/itemizeForm';
 import { formatMoney } from '../../../src/domain/money';
 import { compareDates, todayIn } from '../../../src/domain/dates';
@@ -167,7 +167,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDel
   const preview = conversionPreview(form, ctx);
   const late = lateInSplit(form, ctx);
   const key = preJoinKey(form, ctx);
-  const sharing = snap.participants.filter((p) => p.isActive && !p.leftDate);
+  const sharing = editorParticipants(snap.participants, form.expenseDate, g.accountingStartDate, expense);
   // Amounts, percentages and shares are behind advancedSplits; an expense already saved that way stays editable.
   useFeatures();
   const advanced = isEnabled('advancedSplits') || (!!expense && isShareMode(expense.splitMode));

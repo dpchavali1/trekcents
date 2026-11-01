@@ -15,6 +15,9 @@ export interface PersonalGroupInput {
   myParticipantId: string | null;
   participants: readonly Participant[];
   expenses: readonly Expense[];
+  /** Custom category id -> label. A custom id is group-specific, so its label is what adds up across groups.
+   *  Kept apart from the expenses: rewriting `categoryId` to a label would let a label like "settlement" read as a repayment. */
+  categoryLabels?: ReadonlyMap<string, string>;
 }
 
 export interface MonthTotal { month: string; minor: number }
@@ -62,7 +65,8 @@ export function personalSpending(groups: readonly PersonalGroupInput[]): Persona
         if (!mine) continue;
         total += mine;
         add(months, monthOf(e.expenseDate), mine);
-        add(categories, e.categoryId ?? 'other', mine);
+        const id = e.categoryId ?? 'other';
+        add(categories, g.categoryLabels?.get(id) ?? id, mine);
       }
     } catch {
       skipped.push(g.name);

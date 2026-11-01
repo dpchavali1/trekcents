@@ -1,5 +1,5 @@
 // Shared strict request parsing for trip-scoped categories and remembered phrases.
-import { normalize, BUILT_IN_CATEGORIES, MAX_CUSTOM_CATEGORIES, type Category } from './categories';
+import { normalize, BUILT_IN_CATEGORIES, MAX_CUSTOM_CATEGORIES, SETTLEMENT_CATEGORY, type Category } from './categories';
 import { id, int, record, text, ValidationError } from './groupCommands';
 
 export const CATEGORY_LABEL_MAX = 40;
@@ -13,9 +13,11 @@ export function checkNewCategory(label: string, categories: readonly Category[],
   if (!exceptId && categories.filter((c) => !c.isBuiltIn && !c.archived).length >= MAX_CUSTOM_CATEGORIES) throw new Error(`A group can have at most ${MAX_CUSTOM_CATEGORIES} custom categories. Archive one first.`);
 }
 const base = (r: Record<string, unknown>) => ({ operationId: id(r, 'operationId'), groupId: id(r, 'groupId') });
+// System ids carry meaning (`settlement` marks a repayment), so a custom category may never take one.
+export const isReservedCategoryId = (value: string) => value === SETTLEMENT_CATEGORY || BUILT_IN_CATEGORIES.some((c) => c.id === value);
 function customId(r: Record<string, unknown>) {
   const value = id(r, 'categoryId');
-  if (BUILT_IN_CATEGORIES.some((c) => c.id === value)) throw new ValidationError('categoryId');
+  if (isReservedCategoryId(value)) throw new ValidationError('categoryId');
   return value;
 }
 export function parseCreateCategory(v: unknown) {

@@ -204,7 +204,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
       for (const r of rows) {
         const group = JSON.parse(r.server_json) as GroupDoc;
         const participants = await participantsOf(r.group_id, uid);
-        const custom = new Map((await readCategories(db, uid, r.group_id)).map((c) => [c.categoryId, c.label]));
+        const categoryLabels = new Map((await readCategories(db, uid, r.group_id)).map((c) => [c.categoryId, c.label]));
         const views = await repo.listExpenses(uid, r.group_id);
         inputs.push({
           groupId: r.group_id,
@@ -213,7 +213,8 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
           accountingStartDate: group.accountingStartDate,
           myParticipantId: participants.find((p) => p.claimedByUid === uid)?.participantId ?? null,
           participants,
-          expenses: views.filter((v) => !v.deleted).map((v) => (v.expense.categoryId && custom.has(v.expense.categoryId) ? { ...v.expense, categoryId: custom.get(v.expense.categoryId) } : v.expense)),
+          expenses: views.filter((v) => !v.deleted).map((v) => v.expense),
+          categoryLabels,
         });
       }
       return inputs;

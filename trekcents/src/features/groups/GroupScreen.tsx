@@ -21,7 +21,7 @@ import { todayIn } from '../../domain/dates';
 import { GUTTER, TOUCH, type as fontSize, leading, space, useTheme, weight } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
 import { buildDashboard, reminderMessage, reminderToneLabel, REMINDER_TONES, type ReminderTone, type TransferRow } from '../dashboard/dashboardModel';
-import { AllocationFailure } from '../../domain/allocate';
+import { AllocationFailure, editorParticipants } from '../../domain/allocate';
 import { Dashboard } from '../dashboard/Dashboard';
 import { EntryCard } from '../expenses/EntryCard';
 import { CoachHint } from '../app/CoachHint';
@@ -489,7 +489,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
           key={selected.expense.expenseId}
           view={selected}
           ctx={ctx}
-          payers={active}
+          payers={editorParticipants(detail.participants, selected.expense.expenseDate, g.accountingStartDate, selected.expense)}
           today={today}
           readOnly={readOnly}
           onClose={() => setOpenExpense(null)}
