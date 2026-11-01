@@ -97,6 +97,22 @@ export const eligibilityDate = (expenseDate: LocalDate, accountingStartDate: Loc
 
 export const hasLeft =(p: Participant, date: LocalDate) => p.leftDate != null && compareDates(date, p.leftDate) >= 0;
 
+// The people an expense editor lists: everyone still in the group on the expense's date, plus anyone the saved expense
+// already names (payer, chosen people, shares, contributions). Filtering by today's membership would hide a departed
+// person's saved amount on an older expense, leaving it in the form with no field to change it.
+export function editorParticipants<P extends Participant & { isActive?: boolean }>(
+  participants: readonly P[], date: LocalDate, accountingStartDate: LocalDate, saved?: Partial<Expense> | null,
+): P[] {
+  const named = new Set<string>([
+    ...(saved?.payerParticipantId ? [saved.payerParticipantId] : []),
+    ...(saved?.explicitParticipantIds ?? []),
+    ...(saved?.splitShares ?? []).map((s) => s.participantId),
+    ...(saved?.payerContributions ?? []).map((c) => c.participantId),
+  ]);
+  const on = eligibilityDate(date, accountingStartDate);
+  return participants.filter((p) => named.has(p.participantId) || (p.isActive !== false && !hasLeft(p, on)));
+}
+
 // Code-unit order, never locale order, so every platform agrees.
 const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 

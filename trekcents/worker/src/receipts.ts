@@ -21,6 +21,8 @@ interface ReceiptRow {
   group_id: string; receipt_id: string; expense_id: string; r2_key: string; status: 'PENDING' | 'READY' | 'FAILED';
   byte_size: number; sha256: string; failure_code: string | null; doc_json: string; revision: number; created_at: number; updated_at: number;
 }
+const sha256Hex = async (b: Uint8Array) =>
+  [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('');
 const readDoc = (r: ReceiptRow) => JSON.parse(r.doc_json) as ReceiptDoc;
 const loadReceipt = (db: D1Database, groupId: string, receiptId: string) =>
   db.prepare('SELECT * FROM receipts WHERE group_id = ? AND receipt_id = ?').bind(groupId, receiptId).first<ReceiptRow>();
@@ -137,8 +139,21 @@ export async function uploadReceipt(env: Env, request: Request, token: string, n
     throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt is not awaiting an upload.');
   }
   const key = row.r2_key;
+  // Bytes already at this attempt's key mean an earlier PUT stored them but did not get to mark the receipt READY.
+  // They were verified before they were written; check they still are, then resume finalizing instead of refusing forever.
+  const resume = async () => {
+    const obj = await env.RECEIPTS.get(key);
+    if (!obj || obj.size !== cap.s) return false;
+    const stored = new Uint8Array(await obj.arrayBuffer());
+    if (!looksLikeJpeg(stored) || await sha256Hex(stored) !== cap.h) return false;
+    // Only the request that flips it wins; a concurrent duplicate of a PUT that is finishing still gets "already uploaded".
+    return await settle(env, cap.g, cap.r, row.revision, null, now, SYSTEM) === 'done';
+  };
   // Create-only: a second PUT never overwrites verified bytes.
-  if (await env.RECEIPTS.head(key)) throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt already uploaded.');
+  if (await env.RECEIPTS.head(key)) {
+    if (await resume()) return { ok: true };
+    throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt already uploaded.');
+  }
 
   const declared = Number(request.headers.get('Content-Length'));
   if (!Number.isSafeInteger(declared) || declared !== cap.s || declared > RECEIPT_LIMITS.maxBytes) {
@@ -152,8 +167,7 @@ export async function uploadReceipt(env: Env, request: Request, token: string, n
   const bytes = await readCapped(request.body, cap.s);
   if (!bytes || bytes.length !== cap.s) return reject('SIZE');
   if (!looksLikeJpeg(bytes)) return reject('TYPE');
-  const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((x) => x.toString(16).padStart(2, '0')).join('');
-  if (digest !== cap.h) return reject('HASH');
+  if (await sha256Hex(bytes) !== cap.h) return reject('HASH');
 
   const put = await env.RECEIPTS.put(key, bytes, { httpMetadata: { contentType: RECEIPT_CONTENT_TYPE }, onlyIf: { etagDoesNotMatch: '*' } });
   if (!put) throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt already uploaded.');
@@ -182,23 +196,37 @@ export async function cleanupReceipts(env: Env, now: number): Promise<CleanupRep
   const db = env.DB;
   const report: CleanupReport = { purged: 0, expired: 0, strays: 0 };
   const keep = new Set<string>();
-  const { results } = await db.prepare(`SELECT r.*, e.receipt_id AS e_receipt, e.deleted_at AS e_deleted FROM receipts r
-    LEFT JOIN expenses e ON e.group_id = r.group_id AND e.expense_id = r.expense_id`).all<ReceiptRow & { e_receipt: string | null; e_deleted: number | null }>();
+  type Joined = ReceiptRow & { e_receipt: string | null; e_deleted: number | null };
+  const JOIN = `SELECT r.*, e.receipt_id AS e_receipt, e.deleted_at AS e_deleted FROM receipts r
+    LEFT JOIN expenses e ON e.group_id = r.group_id AND e.expense_id = r.expense_id`;
+  // Held = an expense names this receipt and is live or still inside its tombstone window. Such a receipt is never purged.
+  const heldCutoff = now - RECEIPT_RETENTION.deletedExpenseMs;
+  const purgeable = (r: Joined) => {
+    const referenced = r.e_receipt === r.receipt_id;
+    const tombstoneOver = r.e_deleted != null && r.e_deleted < heldCutoff;
+    return (!referenced && now - r.updated_at > RECEIPT_RETENTION.unreferencedGraceMs) || (referenced && tombstoneOver);
+  };
+  const { results } = await db.prepare(JOIN).all<Joined>();
 
   for (const r of results) {
-    const referenced = r.e_receipt === r.receipt_id;
-    const tombstoneOver = r.e_deleted != null && now - r.e_deleted > RECEIPT_RETENTION.deletedExpenseMs;
     const idle = now - r.updated_at;
-    if ((!referenced && idle > RECEIPT_RETENTION.unreferencedGraceMs) || (referenced && tombstoneOver)) {
+    if (purgeable(r)) {
       const purged = await withRetry(async () => {
+        // The snapshot is stale by now (an expense may have been restored), so decide again from live rows...
+        const live = await db.prepare(`${JOIN} WHERE r.group_id = ? AND r.receipt_id = ?`).bind(r.group_id, r.receipt_id).first<Joined>();
+        if (!live || live.revision !== r.revision || !purgeable(live)) return false;
         const seq = (await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(r.group_id).first<{ next_seq: number }>())?.next_seq;
         if (seq === undefined) return false;
         const res = await db.batch([
+          // ...and abort the batch if an expense takes the receipt back between that read and this write (the retry then sees it).
+          db.prepare(`UPDATE receipts SET revision = CASE WHEN EXISTS (SELECT 1 FROM expenses e WHERE e.group_id = ?1 AND e.expense_id = receipts.expense_id
+              AND e.receipt_id = ?2 AND (e.deleted_at IS NULL OR e.deleted_at >= ?3)) THEN NULL ELSE revision END WHERE group_id = ?1 AND receipt_id = ?2`)
+            .bind(r.group_id, r.receipt_id, heldCutoff),
           db.prepare('DELETE FROM receipts WHERE group_id = ? AND receipt_id = ? AND revision = ?').bind(r.group_id, r.receipt_id, r.revision),
           ...changeStmts(db, r.group_id, seq, [{ entityType: 'receipt', entityId: r.receipt_id, revision: r.revision + 1 }]),
           auditStmt(db, { groupId: r.group_id, type: 'RECEIPT_PURGED', actorUid: SYSTEM, at: now, subjectId: r.receipt_id }, seq),
         ]);
-        return res[0].meta.changes === 1;
+        return res[1].meta.changes === 1;
       });
       if (purged) { report.purged++; await env.RECEIPTS.delete(r.r2_key); } else keep.add(r.r2_key);
     } else if (r.status === 'PENDING' && idle > RECEIPT_RETENTION.pendingTtlMs) {

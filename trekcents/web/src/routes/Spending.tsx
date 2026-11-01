@@ -24,7 +24,6 @@ async function loadInputs(uid: string, signal: AbortSignal): Promise<{ inputs: P
     try { await store.sync(); } catch { /* judged by the snapshot below */ }
     const s = store.getSnapshot();
     if (!s.group || (s.status !== 'COMPLETE' && s.status !== 'OFFLINE_STALE')) { failed.push(g.group.name); return; }
-    const custom = new Map(s.categories.map((c) => [c.categoryId, c.label]));
     inputs.push({
       groupId: g.groupId,
       name: s.group.name,
@@ -33,7 +32,8 @@ async function loadInputs(uid: string, signal: AbortSignal): Promise<{ inputs: P
       myParticipantId: s.participants.find((p) => p.claimedByUid === uid)?.participantId ?? null,
       participants: s.participants,
       // A custom category's id is group-specific; its label lets the same name add up across groups.
-      expenses: s.expenses.filter((e) => !e.deletedAt).map((e) => (e.categoryId && custom.has(e.categoryId) ? { ...e, categoryId: custom.get(e.categoryId) } : e)),
+      expenses: s.expenses.filter((e) => !e.deletedAt),
+      categoryLabels: new Map(s.categories.map((c) => [c.categoryId, c.label])),
     });
   }));
   return { inputs, failed };

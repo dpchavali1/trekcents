@@ -163,6 +163,24 @@ describe('issue + upload + read', () => {
   });
 });
 
+describe('upload recovery', () => {
+  it('bytes stored but READY not recorded: a retried PUT finishes the receipt instead of failing forever', async () => {
+    const { alice, g } = await withExpense(); const bytes = jpeg(256);
+    const a = await issue(alice, g, bytes);
+    await env.RECEIPTS.put(await keyOf(g, 'r1'), bytes); // the first PUT wrote R2, then died before settling
+    expect(await rec(g, 'r1')).toMatchObject({ status: 'PENDING' });
+    expect((await put(a.data.target.url, bytes)).status).toBe(200);
+    expect(await rec(g, 'r1')).toMatchObject({ status: 'READY' });
+  });
+  it('bytes at the key that do not match the declared hash are not finalized', async () => {
+    const { alice, g } = await withExpense(); const bytes = jpeg(256);
+    const a = await issue(alice, g, bytes);
+    await env.RECEIPTS.put(await keyOf(g, 'r1'), jpeg(256, 9));
+    expect((await put(a.data.target.url, bytes)).status).toBe(412);
+    expect(await rec(g, 'r1')).toMatchObject({ status: 'PENDING' });
+  });
+});
+
 describe('cleanupReceipts (cron)', () => {
   const DAY = 24 * 3600_000;
   it('purges unreferenced receipts (row + bytes + feed removal), expires stale PENDING, sweeps strays, keeps live ones', async () => {
@@ -225,6 +243,20 @@ describe('cleanupReceipts (cron)', () => {
     expect(fired).toBe(true);
     expect(await rec(g, 'r1')).toMatchObject({ status: 'READY' });
     expect((await env.RECEIPTS.head(await keyOf(g, 'r1')))?.size).toBe(160);
+  });
+
+  it('an expense restored after cleanup took its snapshot keeps its receipt row and bytes', async () => {
+    const { alice, g } = await withExpense(); const bytes = jpeg(130);
+    const a = await issue(alice, g, bytes); await put(a.data.target.url, bytes);
+    const gone = await call(alice, 'v2DeleteExpense', { operationId: op(), groupId: g, expenseId: 'e1', expectedRevision: 1 });
+    const key = await keyOf(g, 'r1');
+    // Restored between cleanup's snapshot (tombstone expired) and its delete.
+    const raced = raceBeforeWrite(env, async () =>
+      expect((await call(alice, 'v2RestoreExpense', { operationId: op(), groupId: g, expenseId: 'e1', expectedRevision: gone.data.revision })).status).toBe(200));
+    await env.DB.prepare('UPDATE expenses SET deleted_at = 1 WHERE group_id = ?').bind(g).run();
+    await cleanupReceipts(raced, Date.now() + 31 * DAY);
+    expect(await rec(g, 'r1')).toMatchObject({ status: 'READY' });
+    expect((await env.RECEIPTS.head(key))?.size).toBe(130);
   });
 
   it('keeps a deleted expense photo until the 30-day tombstone passes', async () => {

@@ -1,4 +1,4 @@
-import type { Expense, Participant } from '../../src/domain/allocate';
+import { editorParticipants, type Expense, type Participant } from '../../src/domain/allocate';
 import { personalSpending, type PersonalGroupInput } from '../../src/domain/personalSpending';
 
 const person = (id: string): Participant => ({ participantId: id, displayName: id, effectiveFromDate: '2026-01-01', joiningPolicy: 'RETROACTIVE' });
@@ -41,4 +41,23 @@ test('a group whose expenses cannot be allocated is skipped, not half counted', 
 
 test('no groups gives nothing', () => {
   expect(personalSpending([])).toEqual({ currencies: [], skipped: [] });
+});
+
+test('a custom category labelled "settlement" is still spending; custom labels add up across groups by name', () => {
+  const r = personalSpending([
+    group({ expenses: [exp('1', '2026-02-01', 1000, { categoryId: 'c-x' })], categoryLabels: new Map([['c-x', 'settlement']]) }),
+    group({ groupId: 'g2', expenses: [exp('2', '2026-02-01', 200, { categoryId: 'c-y' })], categoryLabels: new Map([['c-y', 'settlement']]) }),
+  ]);
+  expect(r.currencies[0].totalMinor).toBe(600);
+  expect(r.currencies[0].byCategory).toEqual([{ categoryId: 'settlement', minor: 600 }]);
+});
+
+test('editorParticipants keeps people in the group on the expense date and anyone the saved expense names', () => {
+  const left = (id: string, leftDate: string) => ({ ...person(id), leftDate });
+  const people = [person('a'), left('b', '2026-03-01'), left('c', '2026-02-01'), { ...person('d'), isActive: false }];
+  const ids = (xs: readonly { participantId: string }[]) => xs.map((p) => p.participantId);
+  expect(ids(editorParticipants(people, '2026-04-01', '2026-01-01'))).toEqual(['a']);
+  expect(ids(editorParticipants(people, '2026-02-15', '2026-01-01'))).toEqual(['a', 'b']);
+  const saved = { payerParticipantId: 'a', splitShares: [{ participantId: 'c', value: 1 }], payerContributions: [{ participantId: 'b', amountMinor: 5 }] } as unknown as Partial<Expense>;
+  expect(ids(editorParticipants(people, '2026-04-01', '2026-01-01', saved))).toEqual(['a', 'b', 'c']);
 });
