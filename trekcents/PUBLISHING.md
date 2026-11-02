@@ -134,12 +134,12 @@ Source: [Google Play testing requirements for new personal accounts](https://sup
 4. Wait for the build to finish processing, then use TestFlight to try it on your own iPhone.
 5. Fill in the version page: description, keywords, support URL (`https://monisplit.com/support`, built from `SUPPORT.md`), privacy policy URL, screenshots (App Store Connect shows the exact sizes it needs), category, age rating questionnaire, and App Privacy answers (below).
 6. In **App Review Information** add notes for the reviewer, for example:
-   > The app requires signing in with an email address. Sign in with the demo account below: enter the email, and the one-time 6-digit code is sent to that inbox (login details for the inbox: DEMO_INBOX_LOGIN). To see a group with data, open this invite link on the device and choose Join: https://monisplit.com/join/XXXX. Add an expense with "Add expense". To try sharing, share any text containing an amount (for example "Paid Rs 450 to Cafe Coffee") from Notes to MoniSplit. The camera and photo library are used only when attaching a bill photo.
+   > The app requires signing in with an email address; there is no password. Enter the demo email below, tap the button to send a code, then enter the fixed code given in the Password field. To see a group with data, open this invite link on the device and choose Join: https://monisplit.com/join/XXXX. Add an expense with "Add expense". To try sharing, share any text containing an amount (for example "Paid Rs 450 to Cafe Coffee") from Notes to MoniSplit. The camera and photo library are used only when attaching a bill photo.
    >
-   > Demo account: DEMO_EMAIL
+   In the sign-in fields: **User name** `reviewdpapps@proton.me`, **Password** the fixed code (6 digits).
 
    Before submitting:
-   - The app has no built-in reviewer login, and sign-in codes go to the email inbox. Create a dedicated demo inbox, put its address and the way to read it in the notes (Apple's review team needs to receive the code), and check that a code arrives and works on a fresh install.
+   - Reviewer sign-in: set the two worker secrets so that address always gets one fixed code instead of a random one (`worker/src/webauth/email.ts`, `reviewCode`): `cd worker && pnpm exec wrangler secret put REVIEW_LOGIN_EMAIL` (the address) and `... secret put REVIEW_LOGIN_CODE` (6 digits, not a guessable pattern like 123456). Normal limits still apply: the code works once per request, for 10 minutes, and 15 wrong guesses in a day lock the address until the next day. Test it on a fresh install. Keep only demo data in that account, and after approval change the code or delete both secrets.
    - Create a demo group with a few expenses and put a real invite link in. Invite links expire, so make one shortly before submitting and send a new one if the review is delayed.
    - The old "Try a sample trip locally" button is gone; new installs are not offered a sample trip, so do not mention one.
    - Rebuild the Android AAB and the iOS archive from the current `main`, so the reviewed binary has email sign-in and iOS text recognition.

@@ -69,6 +69,16 @@ export function sixDigits(env?: Env): string {
   return String(buf[0] % 1_000_000).padStart(6, '0');
 }
 
+/**
+ * The fixed App Review code, only for REVIEW_LOGIN_EMAIL and only when both secrets are set and the code is 6 digits;
+ * otherwise null and the address gets a random code like everyone else.
+ */
+export function reviewCode(env: Env, email: string): string | null {
+  const reviewEmail = env.REVIEW_LOGIN_EMAIL?.trim().toLowerCase();
+  const code = env.REVIEW_LOGIN_CODE?.trim();
+  return reviewEmail && email === reviewEmail && code && /^\d{6}$/.test(code) ? code : null;
+}
+
 // All addresses get the same response when delivery is configured. Without a sender,
 // reject every address before creating a code that nobody can receive.
 export async function startEmail(env: Env, body: unknown, ip: string, now: number): Promise<{ sent: true }> {
@@ -78,7 +88,7 @@ export async function startEmail(env: Env, body: unknown, ip: string, now: numbe
   const emailHash = await sha256Hex(email);
   await rateLimit(env.DB, `email-start-ip:${ip}`, 20, HOUR, now);
   await rateLimit(env.DB, `email-start:${emailHash}`, 5, HOUR, now);
-  const code = sixDigits(env);
+  const code = reviewCode(env, email) ?? sixDigits(env);
   const codeHash = await hmacWithSecret(env, 'email-code', `${emailHash}:${code}`);
   await env.DB.prepare(
     `INSERT INTO email_codes (email_hash, code_hash, attempts, expires_at, used_at) VALUES (?1, ?2, 0, ?3, NULL)

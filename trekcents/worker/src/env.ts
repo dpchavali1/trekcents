@@ -20,6 +20,10 @@ export interface Env {
   // Resend API key (secret) enables email-code sign-in in live mode; EMAIL_FROM overrides the default sender address.
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
+  // App Review sign-in (secrets, both optional): REVIEW_LOGIN_EMAIL is given REVIEW_LOGIN_CODE (6 digits) instead of a random
+  // code, so a store reviewer can sign in without reading that inbox. Same limits, attempts, expiry and single use as any code.
+  REVIEW_LOGIN_EMAIL?: string;
+  REVIEW_LOGIN_CODE?: string;
   // Comma list of client features to switch off remotely (served by GET /v1/config).
   FEATURES_OFF?: string;
   // Oldest supported app version, e.g. "1.2.0" (served by GET /v1/config). Unset or malformed: no minimum.

@@ -303,6 +303,33 @@ describe('GET /v1/auth/methods', () => {
   });
 });
 
+describe('App Review sign-in code', () => {
+  const review = (email: string, code = '135790') => ({ ...env, REVIEW_LOGIN_EMAIL: ` ${email.toUpperCase()} `, REVIEW_LOGIN_CODE: code }) as typeof env;
+
+  it('gives only the review address the fixed code, and it signs in once', async () => {
+    const { startEmail, verifyEmailCode } = await import('../src/webauth/email');
+    const r = fresh(); const other = fresh(); const now = Date.now();
+    const e = review(r.email);
+    await startEmail(e, { email: r.email }, r.ip, now);
+    expect(outbox.at(-1)).toEqual({ to: r.email.toLowerCase(), code: '135790' });
+    await startEmail(e, { email: other.email }, other.ip, now);
+    expect(outbox.at(-1)!.code).not.toBe('135790');
+    await expect(verifyEmailCode(e, { email: other.email, code: '135790' }, other.ip, now)).rejects.toThrow();
+    expect(await verifyEmailCode(e, { email: r.email, code: '135790' }, r.ip, now)).toMatch(/.+/);
+    await expect(verifyEmailCode(e, { email: r.email, code: '135790' }, r.ip, now)).rejects.toThrow(); // single use
+  });
+
+  it('is off unless both secrets are set and the code is 6 digits', async () => {
+    const { reviewCode } = await import('../src/webauth/email');
+    const email = 'review@example.test';
+    expect(reviewCode(review(email), email)).toBe('135790');
+    expect(reviewCode({ ...env, REVIEW_LOGIN_EMAIL: email } as typeof env, email)).toBeNull();
+    expect(reviewCode({ ...env, REVIEW_LOGIN_CODE: '135790' } as typeof env, email)).toBeNull();
+    expect(reviewCode(review(email, '12345'), email)).toBeNull();
+    expect(reviewCode(review(email, 'abcdef'), email)).toBeNull();
+  });
+});
+
 describe('Resend email sender', () => {
   const live = { ...env, WEB_AUTH_MODE: 'live', RESEND_API_KEY: 're_secret_key' } as typeof env;
   const withFetch = async (impl: (u: any, i: any) => Promise<Response>, fn: (calls: any[]) => Promise<void>) => {
