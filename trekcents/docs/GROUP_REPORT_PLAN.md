@@ -1,0 +1,59 @@
+# Group report (in-app) — plan and progress
+
+Branch: `tester-fixes-and-report`. Started 2026-11-02.
+
+Goal: an interactive per-group expense report in the app, modelled on a hand-made HTML trip report
+(Bapatla weekend, 24 Oct – 1 Nov 2026) the user liked. App is not public yet (3 testers), so this ships
+in the app directly, not only on the guest page.
+
+## Reference report (what to match)
+- KPIs: total spent (+ category split).
+- **Summary**: per-person table Name / Spent / Share / Final ("Pay ₹X" red, "Get ₹X" green, "Settled"),
+  sorted most-owing first; "Who pays whom" (minimal transfers).
+- **Good to know**: each expense split among only some members — amount, payer, who shared it
+  (₹ each), who was *not* charged; "everything else (N expenses) split equally among all"; highest
+  spender with % of total; members who paid nothing.
+- **By person**: chip per member (sorted by paid); list of expenses that person paid + total.
+- **Charts** (all tappable → bottom sheet listing the matching expenses): category doughnut with %,
+  paid-vs-share grouped bar per person, daily spend bar.
+- **Expenses**: list with category filter chips; "N people" chip on partial splits.
+- **Sheets**: expense → split per person (and who was not charged); person → "share − spent = final"
+  explainer, expenses they paid, their share of each expense.
+
+## Decisions
+- No cash tile / payment-method field (no data in schema; add later if wanted).
+- No WhatsApp "ask a question" box.
+- Charts hand-drawn with `react-native-svg` (already a dependency); no chart library. Each chart has a
+  text equivalent (master spec §12 requires it).
+- Shares come from the real split engine (`src/domain/allocate.ts`: equal/exact/percent/weighted),
+  not equal-split math like the HTML.
+
+## Existing code to build on (paths relative to `trekcents/`)
+- `src/domain/settle.ts` — `summarize()` (per-person paid/share/balance, by category, by date),
+  `suggestTransfers()`.
+- `src/domain/insights.ts` — `buildInsights` (top merchants, largest, per day/person, priciest day).
+- `src/features/dashboard/dashboardModel.ts` + `Dashboard.tsx` (custom `Bars` ~line 223) — phone
+  group dashboard; `src/features/groups/GroupScreen.tsx` hosts it.
+- `src/domain/categories.ts` (`categoryId` on expenses), `src/domain/expenseFilter.ts`.
+- Web: `web/src/routes/Group.tsx`, `Highlights.tsx`, `Spending.tsx`, `ExpenseDetail.tsx`.
+- Guest page: `worker/src/guestLinks.ts` (`renderGuestPage`), CSP `default-src 'none'` blocks scripts.
+- Docs: `docs/MoniSplit_High_Value_Features_Claude_Master_Spec.md` §12 (line ~738), Phase 9.
+  `docs/HIGH_VALUE_FEATURES_PHASE0.md`: do not build on V1 `src/charts.js` / `InsightsTab.js`.
+- Architecture rule AT-045: no `console.*` outside `src/data/diagnostics.ts`.
+
+## Steps
+1. [ ] `src/domain/report.ts` — pure `buildGroupReport(group, expenses, members)`: person rows
+   (paid, share, net, final label), transfers, partial-split callouts (shared-by / not-charged),
+   highest spender, non-payers, paid-by-person lists, category + day totals, per-expense split rows.
+   Unit tests in `tests/domain/report.test.ts` (partial splits, non-equal split modes, settled member,
+   multi-currency group behaviour = follow `summarize`).
+2. [ ] Phone: `src/features/report/` — `ReportScreen` (tabs Summary / By person / Charts / Expenses),
+   SVG `Doughnut`, `GroupedBars`, `DayBars` with tap → sheet; `PersonSheet`, `ExpenseSplitSheet`,
+   `ListSheet`. Entry point from the group dashboard. Component tests.
+3. [ ] Web: same views from the same model (reuse `Highlights`/`Spending` routes where they fit).
+4. [ ] Guest page: render the report server-side; tabs/sheets need a CSP script nonce.
+5. [ ] Update `docs/PROGRESS.md`; remove this file's open items as they land.
+
+## Separate fix on this branch (done)
+- 2f3ae22 Share: PhonePe detail-screen amount/payee (tester bug). Confirm on device with a debug
+  build: logcat shows `[trekcents] share_ocr_text` with the recognized text.
