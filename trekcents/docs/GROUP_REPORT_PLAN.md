@@ -42,11 +42,14 @@ in the app directly, not only on the guest page.
 - Architecture rule AT-045: no `console.*` outside `src/data/diagnostics.ts`.
 
 ## Steps
-1. [ ] `src/domain/report.ts` — pure `buildGroupReport(group, expenses, members)`: person rows
-   (paid, share, net, final label), transfers, partial-split callouts (shared-by / not-charged),
-   highest spender, non-payers, paid-by-person lists, category + day totals, per-expense split rows.
-   Unit tests in `tests/domain/report.test.ts` (partial splits, non-equal split modes, settled member,
-   multi-currency group behaviour = follow `summarize`).
+1. [x] `src/domain/report.ts` — `buildGroupReport(expenses, participants, accountingStartDate)`, built
+   on `summarize`/`allocate`; tests in `tests/domain/report.test.ts`. Model notes for the UI:
+   - `final` is `'pay' | 'get' | 'settled'` from `balanceMinor`; labels/names/"(left)" are the UI's job.
+   - An expense is a callout (`special`) when someone in the group that day was not charged
+     (`notCharged`) or shares differ by more than 1 minor unit (`unequal`). Late joiners left out by
+     AUTO_ELIGIBLE are *not* callouts. `equalCount` = the "everything else split equally" number.
+   - Buckets (`byCategory`, `byDay`) carry `expenseIds` for the tap → list sheet; per-person `paid` and
+     `shares` lists feed `PersonSheet`. Repayments only affect balances (`settledMinor`).
 2. [ ] Phone: `src/features/report/` — `ReportScreen` (tabs Summary / By person / Charts / Expenses),
    SVG `Doughnut`, `GroupedBars`, `DayBars` with tap → sheet; `PersonSheet`, `ExpenseSplitSheet`,
    `ListSheet`. Entry point from the group dashboard. Component tests.
