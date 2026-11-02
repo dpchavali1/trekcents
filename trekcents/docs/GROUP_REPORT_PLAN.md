@@ -59,7 +59,13 @@ in the app directly, not only on the guest page.
      a second native Modal can land behind the first on Android (`Sheet` `takeover` comment).
    - Entry: "Open group report" button on the dashboard (`onOpenReport`, shown when total > 0).
    - Not yet checked on a device (layout at 320 dp, SVG tap on segments, dark mode).
-3. [ ] Web: same views from the same model (reuse `Highlights`/`Spending` routes where they fit).
+3. [x] Web: `web/src/routes/GroupReport.tsx` (props-only), shown at the top of the group's Insights tab
+   when total > 0; styles under "Group report" at the end of `web/src/styles.css`; tests
+   `web/test/report.test.tsx` (incl. axe). `Highlights.tsx` is the public marketing tiles and
+   `Spending.tsx` is cross-group personal spending, so neither was reused. Sub-views are `aria-pressed`
+   toggle buttons (not a nested tablist); details open in place with Back, like the phone. Strings come
+   from the shared mobile table (web `t()` falls back to it), so no `webResources.json` changes.
+   Not yet checked in a real browser (narrow widths, dark mode).
 4. [ ] Guest page: render the report server-side; tabs/sheets need a CSP script nonce.
 5. [ ] Update `docs/PROGRESS.md`; remove this file's open items as they land.
 
