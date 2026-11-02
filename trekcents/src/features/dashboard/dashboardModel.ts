@@ -57,7 +57,7 @@ export const reminderMessage = (transfer: TransferRow, amount: string, groupName
   return [body, ...payLines].join('\n');
 };
 
-const categoryLabel = (id: string, custom: ReadonlyMap<string, string>) =>
+export const categoryLabel = (id: string, custom: ReadonlyMap<string, string>) =>
   (BUILT_IN_CATEGORIES.find((c) => c.id === id) ? tr(BUILT_IN_CATEGORIES.find((c) => c.id === id)!.label) : custom.get(id) ?? id);
 
 function bars(entries: [string, string, number][]): BarRow[] {

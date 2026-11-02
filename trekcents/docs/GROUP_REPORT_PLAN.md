@@ -50,9 +50,15 @@ in the app directly, not only on the guest page.
      AUTO_ELIGIBLE are *not* callouts. `equalCount` = the "everything else split equally" number.
    - Buckets (`byCategory`, `byDay`) carry `expenseIds` for the tap → list sheet; per-person `paid` and
      `shares` lists feed `PersonSheet`. Repayments only affect balances (`settledMinor`).
-2. [ ] Phone: `src/features/report/` — `ReportScreen` (tabs Summary / By person / Charts / Expenses),
-   SVG `Doughnut`, `GroupedBars`, `DayBars` with tap → sheet; `PersonSheet`, `ExpenseSplitSheet`,
-   `ListSheet`. Entry point from the group dashboard. Component tests.
+2. [x] Phone: `src/features/report/ReportSheet.tsx` + `charts.tsx` (SVG `Doughnut`, `GroupedBars`,
+   `DayBars`, each with tappable text rows as its text equivalent). Tests: `tests/ui/report.test.tsx`.
+   Changed from the first plan:
+   - A **sheet**, not a route: T09 (`tests/architecture.test.ts`) fixes the route list and bans `Tabs`.
+     Sections are chips (Summary / By person / Charts / Expenses).
+   - Person / expense / list "sheets" are **detail views inside the report sheet** with a Back stack:
+     a second native Modal can land behind the first on Android (`Sheet` `takeover` comment).
+   - Entry: "Open group report" button on the dashboard (`onOpenReport`, shown when total > 0).
+   - Not yet checked on a device (layout at 320 dp, SVG tap on segments, dark mode).
 3. [ ] Web: same views from the same model (reuse `Highlights`/`Spending` routes where they fit).
 4. [ ] Guest page: render the report server-side; tabs/sheets need a CSP script nonce.
 5. [ ] Update `docs/PROGRESS.md`; remove this file's open items as they land.
