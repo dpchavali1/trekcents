@@ -8,7 +8,7 @@ import { Body, Button, Heading, Notice } from '../../components/ui';
 import { formatMoney, parseAmountToMinor } from '../../domain/money';
 import { prepareOcrImage } from '../../data/ocrImage';
 import { nativeReceiptFiles, prepareReceipt } from '../../data/receiptFiles';
-import { reportShareEvent } from '../../data/diagnostics';
+import { debugOcrText, reportShareEvent } from '../../data/diagnostics';
 import { todayIn, isLocalDate } from '../../domain/dates';
 import { GUTTER, space, useTheme } from '../../theme';
 import { tr, useLanguage } from '../../i18n';
@@ -415,6 +415,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
           setAttach(true); // couldn't read the bill: offer to keep the image, pre-selected
           return;
         }
+        debugOcrText(r.text);
         const parsed = parseSharedText(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
         const found = multi ? segmentTransactions(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' }) : null;
         const ok = !!found || !!parsed.amountText || !!parsed.descriptionSuggestion || !!parsed.rejectedReason;

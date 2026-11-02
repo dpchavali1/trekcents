@@ -20,6 +20,9 @@ const DATE_LINE = new RegExp(
 const STATUS_LINE = /^(?:pending|posted|completed|successful|processing|declined|failed|authori[sz]ed|in progress)\.?$/i;
 const CREDIT = /\+\s*(?:[₹€£$]|rs\b|[a-z]{3}\s*\d)|\d\s*cr\b/i;
 const BREAKDOWN = /^\s*(?:grand\s+)?(?:sub\s?total|total|tax|vat|gst|tip|gratuity)\b/i;
+// Labels only a single payment's detail view has (PhonePe/GPay/Paytm receipt screens): the amount there
+// repeats under "Debited from", which is not a second transaction.
+const DETAIL_VIEW = /^(?:debited from|paid from|paid to|sent to)$|^utr\b|\btransaction id\b/i;
 const AMOUNT_TOKENS = /[-+−–]?\s*(?:\b[A-Z]{3}\b\s*)?[₹€£$]\s*[0-9][0-9,.]*|\bRs\.?\s*[0-9][0-9,.]*|[0-9][0-9,.]*\s*\b(?:INR|USD|EUR|GBP|AED|SGD|CAD|AUD|JPY|KWD)\b|\b(?:INR|USD|EUR|GBP|AED|SGD|CAD|AUD|JPY|KWD)\s*[0-9][0-9,.]*/gi;
 
 type Tag = 'amount' | 'date' | 'status' | 'text';
@@ -83,7 +86,7 @@ export function segmentTransactions(
   opts: { sourceKind?: ShareSourceKind } = {},
 ): SharedExpenseCandidate[] | null {
   const lines = raw.slice(0, MAX_SEGMENT_TEXT).split(/\r?\n/).map((l) => l.normalize('NFKC').replace(/\s+/g, ' ').trim()).filter(Boolean);
-  if (lines.length < 2 || looksLikeReceipt(lines)) return null;
+  if (lines.length < 2 || looksLikeReceipt(lines) || lines.some((l) => DETAIL_VIEW.test(l))) return null;
   if (lines.filter((l) => hasAmount(l) && BREAKDOWN.test(l)).length > 0) return null;
 
   const out: SharedExpenseCandidate[] = [];

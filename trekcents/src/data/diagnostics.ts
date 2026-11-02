@@ -54,6 +54,12 @@ export function reportShareEvent(event: ShareEvent, dims: ShareDimensions = {}):
   console.warn('[trekcents]', event, JSON.stringify(safe));
 }
 
+// Debug builds only: the full OCR text of a shared image, for matching a failing screenshot against the
+// parser fixtures. A no-op in release builds, where the text (which can hold account details) is never logged.
+export function debugOcrText(text: string): void {
+  if (__DEV__) console.log('[trekcents] share_ocr_text\n' + text);
+}
+
 export function reportDiagnostic(event: DiagnosticEvent, error: unknown): void {
   console.warn('[trekcents]', event, diagnosticCode(error));
 }
