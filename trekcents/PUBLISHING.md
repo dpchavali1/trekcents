@@ -148,10 +148,12 @@ Source: [Google Play testing requirements for new personal accounts](https://sup
 ## Store listing copy
 
 - **Name:** MoniSplit
-- **iOS subtitle (30 characters):** Shared expenses, less work
+- **iOS subtitle (30 characters):** Split bills from UPI messages
+- **iOS promotional text (170 characters, editable without review):** Stop entering expenses. Just share them. Share a bank or UPI message or screenshot, MoniSplit fills in the expense, and your group sees who owes whom.
 - **Play short description (80 characters):** Stop entering expenses. Just share them. See who owes whom and settle up.
-- **iOS keywords (100 characters):** expense,split,trip,group,bill,travel,settle,friends,upi,roommates,household,receipt
-- **Category:** Finance (secondary: Travel)
+- **iOS keywords (100 characters, no spaces; don't repeat subtitle words):** expense,trip,travel,roommate,flat,friends,settle,owe,tracker,group,receipt,hisab,kharcha,share
+- **iOS URLs:** support `https://monisplit.com/support`, marketing `https://monisplit.com`, privacy `https://monisplit.com/privacy`.
+- **Category:** Finance (secondary: Lifestyle)
 - **Long description:**
 
 > Stop entering expenses. Just share them. MoniSplit keeps track of shared costs for trips, shared homes and any group: share a bank or UPI message or screenshot, MoniSplit prepares the expense for you to review, and everyone gets a clear record of who owes whom.
@@ -206,7 +208,7 @@ These answers describe the phone apps. They follow `PRIVACY_POLICY.md`, so re-ch
 | Data type | Linked to the user | Purpose |
 |---|---|---|
 | Financial Info > Other Financial Info | Yes | App Functionality |
-| Contact Info > Email Address (sign-in and account) | Yes | App Functionality, Account Management |
+| Contact Info > Email Address (sign-in and account) | Yes | App Functionality |
 | Contact Info > Name (names typed for group members) | Yes | App Functionality |
 | User Content > Photos or Videos (bill photos) | Yes | App Functionality |
 | User Content > Other User Content | Yes | App Functionality |
