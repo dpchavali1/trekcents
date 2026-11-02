@@ -18,9 +18,9 @@ Status as of 2026-11-01. Listing copy and App Privacy answers live in `PUBLISHIN
 2. Archive in Xcode and upload. The app icon on the Connect page only appears after the first build is processed.
 3. Apple Developer portal: App ID `com.trekcents.app.ShareExtension` and App Group `group.com.trekcents.app` (`docs/SHARE_TO_MONISPLIT_TESTING.md`), needed to sign the archive.
 4. TestFlight on a real iPhone, especially Share to MoniSplit (never run on a device) and app lock (does it fall back to the passcode? adjust the description).
-5. Sign in as the reviewer account, create a demo group with expenses, and put a fresh invite link in the review notes just before submitting.
+5. Done 2026-11-02: demo group "Goa Trip" with expenses in the reviewer account.
 6. Optional: replace `LICENSE` (it is Expo's MIT template naming 650 Industries); have Hindi/Telugu strings reviewed by native speakers.
 
 ## Review history
 
-- 2026-11-02: first submission returned under Guideline 2.1 (Information Needed): Apple wants a device screen recording plus six answers in the Notes field. Draft answers: `docs/APP_REVIEW_NOTES.md` (paste it, after replacing INVITE_LINK).
+- 2026-11-02: first submission returned under Guideline 2.1 (Information Needed): Apple wants a device screen recording plus six answers in the Notes field. Draft answers: `docs/APP_REVIEW_NOTES.md` (paste as is). Demo group "Goa Trip" created by hand in the reviewer account (production seeding is blocked by design), so no invite link is needed.

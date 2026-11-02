@@ -1,12 +1,13 @@
 1. SCREEN RECORDING
-Attached (recorded on iPhone, iOS 27). It starts at app launch and shows: sign-in with email and one-time code, joining a group by invite link, adding an expense, sharing a payment message to MoniSplit, balances and suggested payments, and account deletion (Settings > Delete account). The app has no paid content.
+Attached (recorded on iPhone, iOS 27). It starts at app launch and shows: sign-in with email and one-time code, the demo group, adding an expense, sharing a payment message to MoniSplit, balances and suggested payments, and account deletion (Settings > Delete account). The app has no paid content.
 
 2. PURPOSE AND AUDIENCE
 MoniSplit keeps track of shared costs for friends on a trip, flatmates and any small group (adults, mainly in India). Instead of typing every expense, a user can share a bank or UPI payment message, or a screenshot of one, to MoniSplit; the app reads it on the device and prepares the expense for review. Everyone in the group sees who paid, who owes whom, and suggested payments to settle up. MoniSplit never moves money; it only keeps the record.
 
 3. HOW TO USE IT
 Sign-in: there is no password. Enter the demo email reviewdpapps@proton.me, tap to send a code, then enter the fixed code given in the Password field.
-Demo group: open this invite link on the device and choose Join: INVITE_LINK
+Demo data: the demo account already has a group, "Goa Trip", with members and expenses. Open it from Home.
+Invite: in a group, use Invite to share a link; the person opens it and chooses Join.
 Add expense: in a group, tap Add expense; enter amount, description, who paid and who shares it.
 Share to MoniSplit: in Notes, type "Paid Rs 450 to Cafe Coffee", select it, tap Share > MoniSplit, choose the group and review the expense.
 Bill photo: when adding an expense, attach a photo from the camera or photo library.
