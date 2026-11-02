@@ -5,6 +5,7 @@ Screenshots are real captures of the staging build with the demo groups "Goa Tri
 | Folder | Store slot | Size | Count |
 |---|---|---|---|
 | `app-store-iphone-6.9/` | App Store Connect > iPhone 6.9" Display (also scales to the smaller iPhone sizes) | 1320 x 2868 | 10 (the maximum) |
+| `app-store-iphone-6.3/` | App Store Connect > iPhone 6.3" Display. Use this if Connect shows a 6.3" slot (newer Connect versions require it; 1320 x 2868 there fails with "File dimensions are invalid"). Resized from the 6.9" set | 1206 x 2622 | 10 |
 | `play-phone/` | Play Console > Phone screenshots | 1080 x 2160 (2:1, the Play limit) | 8 (the maximum) |
 | `extras-ios/`, `extras-android/` | spare shots: expense detail, settings, appearance and language, dark and Hindi/Telugu Home | same | not for upload by default |
 | `play-icon-512.png` | Play > App icon | 512 x 512 | 1 |
