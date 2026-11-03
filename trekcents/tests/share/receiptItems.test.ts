@@ -2,6 +2,7 @@
 // read from OCR lines, plus the "totals don't match" check. Pure; nothing here is stored.
 import type { RecognizedLine } from '../../src/share/ocr';
 import { mergeLayoutRows, parseReceiptItems } from '../../src/share/receiptItems';
+import { draftFromReceipt } from '../../src/features/expenses/itemizeForm';
 
 const us = [
   'LUIGI\'S TRATTORIA',
@@ -103,4 +104,23 @@ test('iOS layout: a name and its price on the same row become one line', () => {
     at('Pasta', 0.1, 0.330), at('16.00', 0.8, 0.329),
     at('TOTAL', 0.1, 0.400), at('34.00', 0.8, 0.401),
   ])).toEqual(['Pizza  18.00', 'Pasta  16.00', 'TOTAL  34.00']);
+});
+
+describe('signed adjustments', () => {
+  it.each([
+    ['Tax -5.00'],
+    ['Tax (5.00)'],
+    ['Service charge -5.00'],
+    ['Tip -5.00'],
+  ])('a printed reduction "%s" stays a reduction', (line) => {
+    const r = parseReceiptItems(['DINER', 'Food 100.00', line, 'Total 95.00'], 'USD');
+    expect(r?.extras).toEqual([{ kind: 'DISCOUNT', label: line.replace(/\s*[-(].*$/, ''), amountMinor: -500 }]);
+    expect(r?.mismatchMinor).toBe(0);
+  });
+  it('the draft subtracts it instead of adding a positive charge', () => {
+    const r = parseReceiptItems(['DINER', 'Food 100.00', 'Tax -5.00', 'Total 95.00'], 'USD')!;
+    const d = draftFromReceipt(r, 'USD');
+    expect(d.extras.TAX.amountText).toBe('');
+    expect(d.extras.DISCOUNT.amountText).toBe('5.00');
+  });
 });
