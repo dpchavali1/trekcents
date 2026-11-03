@@ -188,7 +188,7 @@ details[open] > summary { margin-bottom: 12px; }
 .accent-tile span, .accent-tile strong { color: var(--accent); }
 .group-overview > h2 { margin-top: 9px; font-size: 1.16rem; }
 .group-overview .list li { padding: 3px 0; }
-.scroll-x { overflow-x: auto; }
+.scroll-x { overflow-x: auto; min-width: 0; max-width: 100%; }
 table { width: 100%; min-width: 480px; border-collapse: collapse; }
 th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: .86rem; font-variant-numeric: tabular-nums; }
 th { color: var(--ink2); font-weight: 750; }
