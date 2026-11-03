@@ -80,3 +80,59 @@ describe.each([['line by line', LINES], ['rows joined', ROWS]])('PhonePe detail 
     expect(read(screen).segments).toBeNull();
   });
 });
+
+// A person-to-person PhonePe transfer (Nov 2026 tester report). Its transaction ID is "T" plus 21 digits on a
+// line of its own, which the misread-rupee repair turned into "₹2611011251187962545932" and picked as the amount.
+const TRANSFER = `Transaction Successful
+12:51 PM on 01 Nov 2026
+Paid to
+SA
+SHAIK GOUS AREEF
+vyapar.178284823742@hdfcbank
+₹4,600
+Transfer Details
+PhonePe Transaction ID
+T2611011251187962545932
+Debited from
+XXXX1301
+₹4,600
+UTR: 078417626726`;
+
+describe('PhonePe transfer with a T-prefixed transaction ID', () => {
+  test.each([['₹'], ['T'], ['Z'], ['']])('rupee sign read as "%s": amount is 4600, never the transaction ID', (glyph) => {
+    const t = repairOcrText(TRANSFER.split('₹4,600').join(`${glyph}4,600`));
+    expect(t).toContain('T2611011251187962545932');
+    const parsed = parseSharedText(t, 'c1', NOW, { sourceKind: 'IMAGE' });
+    expect(parsed.amountText).toBe('4600');
+    expect(parsed.currencyCode).toBe('INR');
+  });
+
+  test('a 22-digit number after a real rupee sign is never taken as an amount', () => {
+    const parsed = parseSharedText(TRANSFER.replace('T2611', '₹2611'), 'c1', NOW, { sourceKind: 'IMAGE' });
+    expect(parsed.amountText).toBe('4600');
+  });
+});
+
+// Exact ML Kit output from the tester's phone (Samsung S948U1, Nov 2026): the rupee sign came out as "F" on the
+// payee row and as "7" under "Debited from".
+const TRANSFER_DEVICE = `Transaction Successful
+12:51 PM on 01 Nov 2026
+Paid to
+SHAIK GOUS AREEF  F4,600
+SA
+vyapar.178284823742 @hdfcbank
+Transfer Details
+PhonePe Transaction ID
+T2611011251187962545932
+Debited from
+XXXX1301  74,600
+UTR: 078417626726
+Powered by
+UPIAXIS BANK`;
+
+test('PhonePe transfer as read on device: ₹ misread as "F" still gives 4600 INR, not 74,600 or the ID', () => {
+  const parsed = parseSharedText(repairOcrText(TRANSFER_DEVICE), 'c1', NOW, { sourceKind: 'IMAGE' });
+  expect(parsed.amountText).toBe('4600');
+  expect(parsed.currencyCode).toBe('INR');
+  expect(parsed.descriptionSuggestion).toBe('Shaik Gous Areef');
+});

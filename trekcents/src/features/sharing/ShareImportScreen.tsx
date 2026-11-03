@@ -894,7 +894,13 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
       {ocr.status === 'reading' ? <Notice tone="info">{tr("Reading image…")}</Notice> : null}
       {ocr.failed ? <Notice tone="info">{tr("We couldn't read details from this image. You can enter them manually.")}</Notice> : null}
       {ocr.inferred ? <Notice tone="warn">{tr("We read the currency symbol as ₹ from the image. Check the amount before adding.")}</Notice> : null}
-      {cand.currencyAssumed ? <Notice tone="warn">{tr("We assumed US dollars ($). Check the currency before adding.")}</Notice> : null}
+      {cand.currencyAssumed ? (
+        <Notice tone="warn">
+          {cand.currencyCode === 'USD'
+            ? tr("We assumed US dollars ($). Check the currency before adding.")
+            : tr("We guessed the currency. Check it before adding.")}
+        </Notice>
+      ) : null}
       {receiptBusy ? <Notice tone="info">{tr("Preparing the shared image…")}</Notice> : null}
       {receiptProblem ? <Notice tone="warn">{receiptProblem}</Notice> : null}
 

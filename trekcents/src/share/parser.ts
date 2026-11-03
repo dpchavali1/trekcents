@@ -1,6 +1,7 @@
 import { parseAmountToMinor } from '../domain/money';
 import { chooseAmount, cleanAmount, type AmountChoice } from './amounts';
 import { normalizeMerchant } from './merchants';
+import { upiDetailAmount } from './upiAmount';
 import { looksLikeReceipt, receiptCurrency, receiptMerchantLine, receiptTotal } from './receipt';
 import { dateOrderHint, detectProfile, type ShareProfile } from './profiles';
 
@@ -258,18 +259,6 @@ function merchantFromLines(lines: readonly string[]): { merchant?: string; confi
 
 // Indian UPI apps only (Google Pay is global, so it is not a rupee cue by itself).
 const UPI_APP = /\b(?:UPI|PhonePe|Paytm|BHIM)\b/i;
-// Within three lines after a bare "Paid to": a line that is only a number, or a payee row ending in one.
-// Masked accounts, IDs and anything over 7 digits are never amounts.
-function upiPayeeAmount(lines: readonly string[]): string | null {
-  const at = lines.findIndex((l) => /^(?:paid|sent)\s+to\s*:?$/i.test(l));
-  if (at < 0) return null;
-  for (const l of lines.slice(at + 1, at + 4)) {
-    if (/x{2,}/i.test(l)) return null;
-    const m = /(?:^|\s)(\d{1,3}(?:,\d{2,3})*|\d{1,7})(\.\d{1,2})?$/.exec(l);
-    if (m) return cleanAmount(m[1] + (m[2] ?? ''));
-  }
-  return null;
-}
 
 export function parseSharedText(
   raw: string,
@@ -304,9 +293,12 @@ export function parseSharedText(
   });
   const total = isReceipt ? receiptTotal(lines) : null;
   const cur = total ? receiptCurrency(text) : null;
+  // A UPI app's payment detail screen is read by its layout (payee row + debited-from row), not by symbol
+  // search: the recognizer misreads or drops its rupee sign too often (see upiAmount.ts).
+  const upi = !isReceipt && UPI_APP.test(text) ? upiDetailAmount(lines) : null;
   let amount: ReturnType<typeof chooseAmount> = total
     ? { amountText: total, ...(cur && { currencyCode: cur.code }), ...(cur?.assumed && { assumed: true }), confidence: cur?.assumed ? 'LOW' : cur ? 'HIGH' : 'MEDIUM', alternatives: [] }
-    : chooseAmount(lines.join('\n')); // keep line breaks so each label scores only its own line's amount
+    : upi ?? chooseAmount(lines.join('\n')); // keep line breaks so each label scores only its own line's amount
   const profile = detectProfile(text);
   // A balance or an "insufficient funds" notice with no purchase amount is not an expense.
   if (!isReceipt && !amount.amountText && /\b(?:available|avl|current|closing)\s+bal(?:ance)?\b|\binsufficient\b/i.test(text)) return reject2('NON_EXPENSE');
@@ -315,11 +307,6 @@ export function parseSharedText(
     const bare = /\b(?:debited|spent|paid|sent|withdrawn)\s+(?:by|for|with|of)?\s*(\d[\d,]*(?:\.\d+)?)(?![\d:/-])/i.exec(text);
     const value = bare ? cleanAmount(bare[1]) : null;
     if (value) amount = { amountText: value, currencyCode: profile.currency, assumed: true, confidence: 'LOW', alternatives: [] };
-  }
-  // A UPI detail screen whose rupee sign the recognizer dropped: the bare number closing the payee block.
-  if (!isReceipt && !amount.amountText && UPI_APP.test(text)) {
-    const value = upiPayeeAmount(lines);
-    if (value) amount = { amountText: value, currencyCode: 'INR', assumed: true, confidence: 'LOW', alternatives: [] };
   }
   const lined = lines.length > 1 ? merchantFromLines(lines) : { confidence: 'NONE' as ShareConfidence };
   const header = isReceipt ? receiptMerchantLine(lines) : undefined;

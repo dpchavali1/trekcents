@@ -1,6 +1,7 @@
 // Picks the transaction amount out of text that may mention several money values
 // (purchase, balance, tip, cashback, ...). Each mention is scored from the words around it.
 import { isCurrencyCode } from '../domain/currencies';
+import { MAX_EXPENSE_MAJOR } from '../domain/money';
 
 export type AmountConfidence = 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
 
@@ -117,6 +118,8 @@ function collect(text: string): Mention[] {
     else if (m[14]) [code, raw] = ['MYR', m[14]];
     const amountText = raw ? cleanAmount(raw) : null;
     if (!code || !amountText || !isCurrencyCode(code)) continue;
+    // Past the expense limit it is an ID or account number next to a (possibly misread) sign, not a price.
+    if (Number(amountText) > MAX_EXPENSE_MAJOR) continue;
     found.push({ amountText, currencyCode: code, ...(assumed && { assumed: true }), start: m.index, end: m.index + m[0].length });
   }
   COMMA_MENTION.lastIndex = 0;

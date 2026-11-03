@@ -37,7 +37,9 @@ const INDIA_PLACE = /\b(?:India|GST|GSTIN|Telangana|Karnataka|Maharashtra|Tamil 
 const RUPEE_MISREAD = /(^|\s)[₴₨₱₮₺₼₸·•?ZT]\s?(?=\d[\d,]*\.\d{2}(?!\d))/gm;
 // UPI apps show whole rupees ("₹139"). A misread sign before a whole number is fixed only when that number
 // ends the line (PhonePe's amount closes its row), so ordinary words and codes mid-line are left alone.
-const RUPEE_MISREAD_WHOLE = /(^|\s)[₴₨₱₮₺₼₸·•?%ZT]\s?(?=\d[\d,]{1,}$)/gm;
+// The number must look like an amount (2-7 digits, or comma-grouped): PhonePe transaction IDs are "T" plus
+// 21 digits on a line of their own and must stay IDs. "F" is how ML Kit read PhonePe's ₹ on a Samsung S948U1.
+const RUPEE_MISREAD_WHOLE = /(^|\s)[₴₨₱₮₺₼₸·•?%ZTF]\s?(?=(?:\d{2,7}|\d{1,3}(?:,\d{2,3})+)$)/gm;
 const UPI_CONTEXT = /\b(?:UPI|PhonePe|Paytm|BHIM)\b/i;
 
 /**
