@@ -54,10 +54,32 @@ export function reportShareEvent(event: ShareEvent, dims: ShareDimensions = {}):
   console.warn('[trekcents]', event, JSON.stringify(safe));
 }
 
-// Debug builds only: the full OCR text of a shared image, for matching a failing screenshot against the
-// parser fixtures. A no-op in release builds, where the text (which can hold account details) is never logged.
-export function debugOcrText(text: string): void {
-  if (__DEV__) console.log('[trekcents] share_ocr_text\n' + text);
+// Six or more digits in a row (single spaces allowed, as on a card number) that are not part of an amount:
+// account, card, phone, UTR and transaction-reference numbers.
+const LONG_NUMBER = /(?<![\d.,])\d(?: ?\d){5,}(?!\d|[.,]\d)/g;
+// UPI handles and email addresses.
+const HANDLE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*/g;
+
+/**
+ * Removes identifiers from recognized text while keeping what parser debugging needs: amounts, dates, times,
+ * short numbers and words. Long numbers keep their last two digits, so lines stay distinguishable.
+ */
+export function redactOcrText(text: string): string {
+  return text
+    .replace(HANDLE, '[handle]')
+    .replace(LONG_NUMBER, (run) => {
+      let keep = 2;
+      return [...run].reverse().map((c) => (/\d/.test(c) ? (keep-- > 0 ? c : '•') : c)).reverse().join('');
+    });
+}
+
+// Opt-in, development builds only: start Metro with EXPO_PUBLIC_DEBUG_OCR_TEXT=1 to log the recognized text of
+// a shared image, for matching a failing screenshot against the parser fixtures. Off by default even in __DEV__,
+// because tester and developer logs get shared; never on in release builds.
+const OCR_TEXT_OPT_IN = __DEV__ && process.env.EXPO_PUBLIC_DEBUG_OCR_TEXT === '1';
+
+export function debugOcrText(text: string, enabled: boolean = OCR_TEXT_OPT_IN): void {
+  if (enabled) console.log('[trekcents] share_ocr_text (redacted)\n' + redactOcrText(text));
 }
 
 export function reportDiagnostic(event: DiagnosticEvent, error: unknown): void {
