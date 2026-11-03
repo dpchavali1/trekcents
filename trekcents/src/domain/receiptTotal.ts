@@ -17,8 +17,10 @@ const NOT_TOTAL = /\b(?:sub\s*-?\s*total|tax(?:es)?|vat|gst|cgst|sgst|tip|gratui
 // Card-slip lines carry long digit runs (card number, AID, auth/trace codes) that are never money.
 const CARD_LINE = /\b(?:aid|auth(?:orization)?|approval|card|acct|account|trace|terminal|tid|mid|rrn|ref(?:erence)?|invoice|batch)\b|[x*•#]{3,}\s*\d{2,}|\b\d{4}[\s-]\d{4}[\s-]\d{4}/i;
 
-// An amount token, optionally behind a currency symbol. Group-separated or plain digits.
-const AMOUNT = /(?:[₹€£$]|Rs\.?)?\s*(\d[\d,]*(?:\.\d{1,2})?)(?!\d)/g;
+// A complete amount token, optionally behind a currency symbol. Group-separated or plain digits, any
+// number of decimals: the currency's exponent decides later whether they are valid. The boundaries stop a
+// match from starting or ending inside a longer number, so "12.345" is never read as "12" and "345".
+const AMOUNT = /(?:[₹€£$]|Rs\.?)?\s*(?<!\d|\d[.,])(\d[\d,]*(?:\.\d+)?)(?![.,]?\d)/g;
 
 function amountsIn(line: string): string[] {
   const out: string[] = [];
