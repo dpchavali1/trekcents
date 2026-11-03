@@ -36,6 +36,13 @@ describe('richer filters', () => {
     expect(matchesFilters(coffee, { ...NO_FILTERS, text: '42.1' }, facts)).toBe(false);
     expect(matchesFilters(coffee, { ...NO_FILTERS, text: '3,500' }, facts)).toBe(true);
     expect(matchesFilters(coffee, { ...NO_FILTERS, text: '43' }, facts)).toBe(false);
+    // Malformed grouping is not read as 3500 (or 4218): "35,00" must not become 3500.
+    expect(matchesFilters(coffee, { ...NO_FILTERS, text: '35,00' }, facts)).toBe(false);
+    expect(matchesFilters(coffee, { ...NO_FILTERS, text: '3,5,00' }, facts)).toBe(false);
+  });
+  test('a malformed amount bound is ignored instead of being read 100x larger', () => {
+    expect(matchesFilters(coffee, { ...NO_FILTERS, maxAmount: '34,00' }, facts)).toBe(true); // was read as 3400, hiding the 3500 coffee
+    expect(matchesFilters(coffee, { ...NO_FILTERS, minAmount: '3,000.50', maxAmount: '3,500' }, facts)).toBe(true);
   });
   test('involves matches the payer or anyone sharing the cost', () => {
     expect(matchesFilters(coffee, { ...NO_FILTERS, involvesId: 'b' }, facts)).toBe(true);
