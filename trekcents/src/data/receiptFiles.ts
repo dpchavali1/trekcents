@@ -46,16 +46,28 @@ export async function prepareReceipt(pickedUri: string, receiptId: string): Prom
   if (size) image = await ImageManipulator.manipulate(image).resize(size).renderAsync();
   for (const compress of QUALITIES) {
     const saved = new File((await image.saveAsync({ format: SaveFormat.JPEG, compress })).uri);
-    const bytes = await saved.bytes();
-    if (bytes.length > RECEIPT_LIMITS.maxBytes) {
-      saved.delete();
-      continue;
+    let bytes: Awaited<ReturnType<File["bytes"]>>;
+    try {
+      bytes = await saved.bytes();
+      if (bytes.length > RECEIPT_LIMITS.maxBytes) {
+        saved.delete();
+        continue;
+      }
+      const dir = receiptsDir();
+      if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+      const dest = new File(dir, `${receiptId}.jpg`);
+      if (dest.exists) dest.delete();
+      await saved.move(dest);
+    } catch (e) {
+      // Not moved into app storage, so the encoded copy (receipt content) is still in cache: remove it.
+      try {
+        if (saved.exists) saved.delete();
+      } catch {
+        // Already gone.
+      }
+      throw e;
     }
-    const dir = receiptsDir();
-    if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-    const dest = new File(dir, `${receiptId}.jpg`);
-    if (dest.exists) dest.delete();
-    await saved.move(dest);
+    const dest = saved; // move repointed it at the stored file
     return {
       receiptId,
       localUri: dest.uri,
