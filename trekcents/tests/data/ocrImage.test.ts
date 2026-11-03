@@ -44,7 +44,7 @@ describe('prepareOcrImage', () => {
 
   it('keeps the full width of a long screenshot', async () => {
     const img = await prepareOcrImage('file:///picked.jpg', 'a');
-    expect(img.uri).toContain('ocr-a.jpg');
+    expect(img.uri).toMatch(/ocr-a-\w+\.jpg$/);
     img.cleanup();
   });
 
@@ -56,6 +56,18 @@ describe('prepareOcrImage', () => {
   it('cleanup deletes every file it created', async () => {
     const img = await prepareOcrImage('file:///picked.jpg', 'c');
     img.cleanup();
-    expect(mockDeleted.some((u) => u.includes('ocr-c.jpg'))).toBe(true);
+    expect(mockDeleted.some((u) => /ocr-c-\w+\.jpg$/.test(u))).toBe(true);
+  });
+
+  it('two jobs for the same id never share or delete each other\'s files', async () => {
+    const first = await prepareOcrImage('file:///picked.jpg', 'scan');
+    const second = await prepareOcrImage('file:///other.jpg', 'scan');
+    expect(second.uri).not.toBe(first.uri);
+    const [t1, t2] = [await first.tiles(), await second.tiles()];
+    expect(t2.filter((u) => t1.includes(u))).toEqual([]);
+    mockDeleted.length = 0;
+    first.cleanup();
+    expect(mockDeleted.filter((u) => u === second.uri || t2.includes(u))).toEqual([]);
+    second.cleanup();
   });
 });
