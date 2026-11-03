@@ -107,6 +107,9 @@ export function parseReceiptItems(lines: readonly string[], currencyCode: string
     }
     if (totalLine(line)) continue;
     if (SUBTOTAL.test(line)) subtotalMinor ??= parsed.value;
+    // A printed minus on a tax, service or tip line ("Tax -5.00", an exemption or refund) lowers the bill.
+    // Keep that sign: record it as a reduction, never as a positive charge.
+    else if (negative && (TIP.test(label) || SERVICE.test(label) || TAX.test(label))) extras.push({ kind: 'DISCOUNT', label, amountMinor: -parsed.value });
     else if (TIP.test(label)) extras.push({ kind: 'TIP', label, amountMinor: parsed.value });
     else if (SERVICE.test(label)) extras.push({ kind: 'SERVICE', label, amountMinor: parsed.value });
     else if (TAX.test(label)) extras.push({ kind: 'TAX', label, amountMinor: parsed.value });
