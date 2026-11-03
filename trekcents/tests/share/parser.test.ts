@@ -188,6 +188,26 @@ describe('Share to MoniSplit parser', () => {
     });
   });
 
+  describe('ISO dates', () => {
+    const iso = (date: string) => parseSharedText(`INR 500 paid to Cafe on ${date}`, `iso-${date}`);
+    test.each(['2026-02-30', '2026-02-29', '2025-02-29', '2026-04-31', '2026-06-31', '2026-01-00', '2026-11-31'])(
+      'impossible %s is dropped, not claimed at high confidence',
+      (date) => {
+        const c = iso(date);
+        expect(c.transactionDate).toBeUndefined();
+        expect(c.confidence.date).toBe('NONE');
+      },
+    );
+    test.each(['2028-02-29', '2024-02-29', '2026-01-31', '2026-03-31', '2026-04-30', '2026-12-31'])('real %s is kept', (date) => {
+      const c = iso(date);
+      expect(c.transactionDate).toBe(date);
+      expect(c.confidence.date).toBe('HIGH');
+    });
+    test('slashes are normalised', () => {
+      expect(iso('2026/10/11').transactionDate).toBe('2026-10-11');
+    });
+  });
+
   describe('provider profiles', () => {
     test('HDFC card alert', () => {
       const c = parseSharedText('Spent Rs.500.00 On HDFC Bank Card x1234 At ZOMATO On 2026-10-11:12:30:00', 'p1');
