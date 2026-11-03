@@ -66,7 +66,17 @@ in the app directly, not only on the guest page.
    toggle buttons (not a nested tablist); details open in place with Back, like the phone. Strings come
    from the shared mobile table (web `t()` falls back to it), so no `webResources.json` changes.
    Not yet checked in a real browser (narrow widths, dark mode).
-4. [ ] Guest page: render the report server-side; tabs/sheets need a CSP script nonce.
+4. [x] Guest page: `worker/src/guestReport.ts` (`renderGuestPage`) renders the full report server-side; tests in
+   `worker/test/guest-links.test.ts`. Decided 2026-11-02:
+   - **Full report on the public link**, including expense descriptions, payers and splits (it was balances
+     only before; the old "never show the expense" test was rewritten). Repayment notes still never appear.
+   - **No JavaScript**: CSP stays `default-src 'none'; style-src 'unsafe-inline'` (no nonce). Sections are
+     anchor links in a sticky nav; person, expense and chart-row details are `<details>`; the Expenses
+     category filter is radio inputs + one generated CSS rule per category; a linked (`:target`) row stays
+     visible under any filter. SVG colours come from CSS classes, not attributes.
+   - Category labels: the group's `categories` rows, then built-in labels, then the id. Strings are English
+     (the worker has no i18n table).
+   Not yet checked in a real browser (narrow widths, dark mode, `<details>` opening on fragment links in Safari).
 5. [ ] Update `docs/PROGRESS.md`; remove this file's open items as they land.
 
 ## Separate fix on this branch (done)
