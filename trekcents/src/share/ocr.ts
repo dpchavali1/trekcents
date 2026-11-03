@@ -106,6 +106,17 @@ export async function recognizeImageText(
 // Native reads cannot be cancelled. A read stuck longer than this has its temp files deleted under it; the
 // resulting native error is discarded, so the cost is a failed read nobody is waiting on.
 const MAX_SETTLE_WAIT_MS = 3_000;
+// One OCR job (whole image plus bands) never runs longer than this, so a stuck read cannot hold the user for
+// a whole-image timeout plus eight band timeouts (about two minutes).
+export const OCR_JOB_DEADLINE_MS = 30_000;
+const MIN_BAND_READ_MS = 2_000;
+
+/** `p`, or null once `ms` has passed. `p` keeps running: only its result is dropped. */
+function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const bound = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), Math.max(0, ms)); });
+  return Promise.race([p, bound]).finally(() => { if (timer) clearTimeout(timer); });
+}
 
 // Resolves when every tracked read has settled, or after `ms`, whichever is first.
 function settled(stale: Set<Promise<unknown>>, ms: number): Promise<void> {
@@ -134,12 +145,15 @@ export async function recognizeWithFallback(
     accept?: (text: string) => boolean;
     timeoutMs?: number;
     settleWaitMs?: number;
+    /** Budget for the whole job: preparing bands, every read and every settle wait. */
+    deadlineMs?: number;
   } = {},
 ): Promise<OcrResult> {
   const stale = new Set<Promise<unknown>>();
   const wait = opts.settleWaitMs ?? Math.min(opts.timeoutMs ?? OCR_TIMEOUT_MS, MAX_SETTLE_WAIT_MS);
+  const end = Date.now() + (opts.deadlineMs ?? OCR_JOB_DEADLINE_MS);
   try {
-    return await readWithBands(recognizer, imageUri, opts, stale, wait);
+    return await readWithBands(recognizer, imageUri, opts, stale, wait, end);
   } finally {
     await settled(stale, wait);
   }
@@ -151,22 +165,29 @@ async function readWithBands(
   opts: { layoutRows?: (lines: RecognizedLine[]) => string[]; loadTiles?: () => Promise<string[]>; accept?: (text: string) => boolean; timeoutMs?: number },
   stale: Set<Promise<unknown>>,
   wait: number,
+  end: number,
 ): Promise<OcrResult> {
-  const whole = await recognizeImageText(recognizer, imageUri, opts.timeoutMs, opts.layoutRows, stale);
+  const left = () => end - Date.now();
+  const timeout = opts.timeoutMs ?? OCR_TIMEOUT_MS;
+  // A band read with less time than this left would only time out; stop and use what was read.
+  const minRead = Math.min(timeout, MIN_BAND_READ_MS);
+  const whole = await recognizeImageText(recognizer, imageUri, Math.max(1, Math.min(timeout, left())), opts.layoutRows, stale);
   const good = whole.ok && (!opts.accept || opts.accept(whole.text));
   if (good || !opts.loadTiles || (!whole.ok && whole.reason === 'UNAVAILABLE')) return whole;
-  let uris: string[];
+  let uris: string[] | null;
   try {
-    uris = await opts.loadTiles();
+    uris = await within(opts.loadTiles(), left());
   } catch {
     return whole;
   }
-  if (!uris.length) return whole;
+  if (!uris?.length) return whole;
   const bands: string[][] = [];
   let inferred = false;
   for (const uri of uris) {
-    await settled(stale, wait);
-    const r = await recognizeImageText(recognizer, uri, opts.timeoutMs, opts.layoutRows, stale);
+    if (left() < minRead) break;
+    await settled(stale, Math.min(wait, left()));
+    if (left() < minRead) break;
+    const r = await recognizeImageText(recognizer, uri, Math.min(timeout, left()), opts.layoutRows, stale);
     if (r.ok) {
       bands.push(r.text.split('\n'));
       inferred ||= !!r.currencyInferred;
