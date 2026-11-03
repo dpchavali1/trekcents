@@ -511,7 +511,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
         ) : null}
         <Button title={tr("Share and export")} icon="share" tone="secondary" testID="export-open" onPress={() => setSheet('export')} />
         {guestLinksOn && !readOnly ? (
-          <Button title={tr("View-only balance links")} icon="share" tone="secondary" testID="guest-links-open" onPress={() => setSheet('guest-links')} />
+          <Button title={tr("View-only report links")} icon="share" tone="secondary" testID="guest-links-open" onPress={() => setSheet('guest-links')} />
         ) : null}
         <Button title={tr("Manage categories")} icon="tag" tone="secondary" testID="manage-categories-open" onPress={() => setSheet('categories')} />
         {recurringOn && !sample ? (
