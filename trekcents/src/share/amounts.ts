@@ -22,7 +22,7 @@ export interface AmountResult {
 export const ISO_CODES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'CAD', 'AUD', 'JPY', 'KWD', 'THB', 'CHF', 'CNY', 'HKD', 'NZD', 'MYR', 'SAR', 'QAR', 'OMR', 'BHD', 'ZAR', 'LKR', 'NPR', 'BDT', 'BRL', 'MXN', 'KRW', 'PLN', 'SEK', 'NOK', 'DKK', 'CZK'] as const;
 const SYMBOLS: Record<string, string> = { '₹': 'INR', '€': 'EUR', '£': 'GBP' };
 // Prefixed dollar signs name their country: "S$1,000" is Singapore, not a bare "$".
-const DOLLARS: Record<string, string> = { S: 'SGD', US: 'USD', A: 'AUD', C: 'CAD', HK: 'HKD', NZ: 'NZD' };
+export const DOLLARS: Record<string, string> = { S: 'SGD', US: 'USD', A: 'AUD', C: 'CAD', HK: 'HKD', NZ: 'NZD' };
 
 export const cleanAmount = (raw: string): string | null => {
   let v = raw.replace(/\s/g, '').replace(/[.,]+$/, ''); // sentence punctuation, e.g. "Rs.500."
