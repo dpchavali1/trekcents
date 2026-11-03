@@ -6,6 +6,7 @@
 // keeps table numbers, dates, phone numbers and IDs out. Lines after the total (payment, change) are ignored.
 import { currencyExponent } from '../domain/currencies';
 import { parseAmountToMinor } from '../domain/money';
+import { cleanAmount, cleanCommaAmount, hasCommaMarker } from './amounts';
 import { finalTotalRow, receiptMerchantLine, totalLine } from './receipt';
 
 export const MAX_RECEIPT_ITEMS = 100;
@@ -45,10 +46,14 @@ const DISCOUNT = /\b(?:discount|disc\.?|savings?|coupon|promo|offer)\b/i;
 const SKIP = /\b(?:total|change|cash|tendered|card|visa|mastercard|amex|rupay|upi|balance|paid|round(?:ing|ed)?\s*off|points?|items?\s*sold|amount)\b/i;
 
 // The price at the end of a line: an optional minus or bracket, currency sign or code, the number with the
-// currency's decimals, then an optional one-letter tax flag ("4.99 F").
-function priceAtEnd(exp: number): RegExp {
-  const num = exp > 0 ? `\\d[\\d,]*\\.\\d{${exp}}` : '\\d[\\d,]*';
-  return new RegExp(`(?:^|\\s)(-|\\()?\\s*(?:[₹$€£¥]|Rs\\.?|[A-Z]{3})?\\s*(-)?(${num})\\)?(?:\\s+[A-Z])?\\s*$`);
+// currency's decimals, then an optional one-letter tax flag ("4.99 F"). Swiss apostrophe groups (1’234.50)
+// always; decimal commas (8,10 / 1.234,56) only when `eu`, the same rule sharing and the bill checker use.
+function priceAtEnd(exp: number, eu: boolean): RegExp {
+  const dec = exp > 0 ? `\\.\\d{${exp}}` : '';
+  const comma = eu && exp === 2 ? '\\d{1,3}(?:\\.\\d{3})+,\\d{2}|\\d+,\\d{2}|' : '';
+  const num = `${comma}\\d{1,3}(?:['’]\\d{3})+${dec}|\\d[\\d,]*${dec}`;
+  // A three-letter code is a currency unless it is a charge label printed in capitals ("VAT 34.50").
+  return new RegExp(`(?:^|\\s)(-|\\()?\\s*(?:[₹$€£¥]|Rs\\.?|(?!(?:VAT|GST|TAX|HST|PST|TIP)\\b)[A-Z]{3})?\\s*(-)?(${num})\\)?(?:\\s+[A-Z])?\\s*$`);
 }
 
 // "2 x Beer", "Beer x2", "Masala Dosa 2 90.00" (quantity then unit rate) → name and quantity.
@@ -76,7 +81,8 @@ function nameAndQuantity(rest: string, amountMinor: number, currencyCode: string
 
 export function parseReceiptItems(lines: readonly string[], currencyCode: string): ParsedReceipt | null {
   const exp = currencyExponent(currencyCode);
-  const price = priceAtEnd(exp);
+  const eu = hasCommaMarker(lines.join('\n'));
+  const price = priceAtEnd(exp, eu);
   const items: ParsedItem[] = [];
   const extras: ParsedExtra[] = [];
   let subtotalMinor: number | undefined;
@@ -90,8 +96,9 @@ export function parseReceiptItems(lines: readonly string[], currencyCode: string
     if (finalRow >= 0 && row > finalRow) break;
     const m = price.exec(line);
     if (!m) continue;
-    const parsed = parseAmountToMinor(m[3], currencyCode);
-    if (!parsed.ok) continue;
+    const amountText = eu && /,\d{2}$/.test(m[3]) ? cleanCommaAmount(m[3]) : cleanAmount(m[3]);
+    const parsed = amountText ? parseAmountToMinor(amountText, currencyCode) : null;
+    if (!parsed?.ok) continue;
     const negative = Boolean(m[1] || m[2]);
     const label = line.slice(0, m.index).replace(/[\s:]+$/, '').trim();
     if (row === finalRow) {

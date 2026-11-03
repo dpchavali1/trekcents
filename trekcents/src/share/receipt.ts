@@ -10,15 +10,21 @@ const GRAND = /^(?:grand\s+total|total(?:\s+(?:amount|due|paid|sale|charge|usd|i
 const SOFT = /^(?:amount\s+due|balance\s+due|total\s+due)\b/i;
 const CUES = [/\bsub\s?-?total\b/i, /\b(?:sales\s+)?tax\w*|\bvat\b|\b[cs]?i?gst\b|\btva\b|\bmwst\b/i, /\b(?:delivery|platform|packaging|service)\s+(?:fee|charge)s?\b/i, /\b(?:tip|gratuity)\b/i, /\bchange(?:\s+due)?\b/i, /\bthank\s+you\b/i, /\b(?:cashier|server|items?\s+sold|receipt|invoice|order\s*#|table)\b/i];
 
-const MONEY_TOKEN = /(?<![\w.])[0-9][0-9,]*(?:['’][0-9]{3})*(?:\.\d{1,3})?(?![\w])/g;
+// A whole number only: never starting or ending inside a longer one ("12’34.50" is not 34.50 or 12).
+const MONEY_TOKEN = /(?<![\w.,'’])[0-9][0-9,]*(?:['’][0-9]{3})*(?:\.\d{1,3})?(?![\w]|[.,'’]\d)/g;
 
 const COMMA_TOKEN = /(?<![\w.,])(?:\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?![\w,])/g;
+
+/** The last decimal-comma amount on a line ("1.234,56" -> "1234.56"). Only for a receipt with a comma marker. */
+export function lastCommaAmount(line: string): string | null {
+  const c = line.match(COMMA_TOKEN);
+  return c ? cleanCommaAmount(c[c.length - 1]) : null;
+}
 
 // `eu`: the receipt names a decimal-comma currency (€, CHF, R$ ...), so "8,10" is read as 8.10.
 function lastMoney(line: string, eu = false): string | null {
   if (eu) {
-    const c = line.match(COMMA_TOKEN);
-    const v = c ? cleanCommaAmount(c[c.length - 1]) : null;
+    const v = lastCommaAmount(line);
     if (v) return v;
   }
   const found = line.match(MONEY_TOKEN) ?? [];
