@@ -6,7 +6,7 @@
 // keeps table numbers, dates, phone numbers and IDs out. Lines after the total (payment, change) are ignored.
 import { currencyExponent } from '../domain/currencies';
 import { parseAmountToMinor } from '../domain/money';
-import { receiptMerchantLine, totalLine } from './receipt';
+import { finalTotalRow, receiptMerchantLine, totalLine } from './receipt';
 
 export const MAX_RECEIPT_ITEMS = 100;
 
@@ -82,18 +82,23 @@ export function parseReceiptItems(lines: readonly string[], currencyCode: string
   let subtotalMinor: number | undefined;
   let totalMinor: number | undefined;
 
-  for (const raw of lines) {
-    const line = raw.replace(/\s+/g, ' ').trim();
+  const text = lines.map((raw) => raw.replace(/\s+/g, ' ').trim());
+  // The same final total sharing reads. Intermediate totals before it are skipped, so a tip or fee printed
+  // between "Total" and "Total including tip" is still counted; nothing after the final total is.
+  const finalRow = finalTotalRow(text);
+  for (const [row, line] of text.entries()) {
+    if (finalRow >= 0 && row > finalRow) break;
     const m = price.exec(line);
     if (!m) continue;
     const parsed = parseAmountToMinor(m[3], currencyCode);
     if (!parsed.ok) continue;
     const negative = Boolean(m[1] || m[2]);
     const label = line.slice(0, m.index).replace(/[\s:]+$/, '').trim();
-    if (totalLine(line)) {
+    if (row === finalRow) {
       totalMinor = parsed.value;
       break;
     }
+    if (totalLine(line)) continue;
     if (SUBTOTAL.test(line)) subtotalMinor ??= parsed.value;
     else if (TIP.test(label)) extras.push({ kind: 'TIP', label, amountMinor: parsed.value });
     else if (SERVICE.test(label)) extras.push({ kind: 'SERVICE', label, amountMinor: parsed.value });
