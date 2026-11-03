@@ -1,6 +1,7 @@
 // Exact money: integer minor units, decimal-string rates, BigInt for the one
 // multiplication that converts currencies. No floating point touches money.
 import { currencyExponent } from './currencies';
+import { normalizeDecimalInput } from './decimalInput';
 
 // Largest single expense, in major units of the group currency (spec 5.1).
 export const MAX_EXPENSE_MAJOR = 1_000_000_000;
@@ -23,10 +24,10 @@ export function maxMinor(exponent: number): number {
   return MAX_EXPENSE_MAJOR * 10 ** exponent;
 }
 
-// Splits "1,234.50" into digit strings. Commas are accepted as grouping in any
-// position (Western or Indian lakh grouping); only "." is a decimal separator.
+// Splits "1,234.50" into digit strings after validating comma grouping.
 function splitDecimal(input: string): { int: string; frac: string } | MoneyError {
-  const s = String(input).trim().replace(/,/g, '');
+  const s = normalizeDecimalInput(String(input));
+  if (s === null) return 'INVALID_FORMAT';
   if (!s) return 'EMPTY';
   const m = /^(\d*)(?:\.(\d*))?$/.exec(s);
   if (!m || (!m[1] && !m[2])) return 'INVALID_FORMAT';

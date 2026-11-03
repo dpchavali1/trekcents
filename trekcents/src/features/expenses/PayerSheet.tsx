@@ -1,6 +1,6 @@
 import { tr, useLanguage } from '../../i18n/index';
 // "Who paid: several people" (roadmap E4c, behind advancedSplits): one amount per person in the paid currency and a
-// live line saying what is still unpaid. Validation stays in ./entryForm; a mismatch is shown again on save.
+// live line saying what is still unpaid. Only valid contributions can be accepted; the form also validates on save.
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
@@ -38,7 +38,9 @@ export function PayerSheet({
 
   const amount = parseAmountToMinor(state.amountText, code);
   const summary = summarizeShares('EXACT', texts, amount.ok ? amount.value : null, code);
+  const invalid = summary.bad.length > 0 || summary.shares.length === 0 || (summary.remaining !== null && summary.remaining !== 0n);
   const done = () => {
+    if (invalid) return;
     onDone({ payerTexts: texts });
     onClose();
   };
@@ -49,7 +51,7 @@ export function PayerSheet({
       title={tr("Who paid")}
       onClose={onClose}
       testID="payer-sheet"
-      footer={<Button title={tr("Done")} onPress={done} testID="payer-done" />}
+      footer={<Button title={tr("Done")} onPress={done} disabled={invalid} testID="payer-done" />}
     >
       <View style={{ gap: 10 }}>
         <Body small muted>{tr("Type what each person paid, in {0}. Leave anyone out with 0.", [code])}</Body>
@@ -65,7 +67,7 @@ export function PayerSheet({
             testID={`payer-amount-${p.participantId}`}
           />
         ))}
-        {summary.remaining !== null ? (
+        {summary.bad.length === 0 && summary.remaining !== null ? (
           <Notice tone={summary.remaining === 0n ? 'good' : 'warn'}>{payerRemainderText(summary.remaining, code)}</Notice>
         ) : null}
         {summary.bad.length ? (

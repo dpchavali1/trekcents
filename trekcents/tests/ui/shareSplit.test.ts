@@ -98,3 +98,8 @@ test('labels show each person\'s part', () => {
   expect(splitLabelOf({ splitMode: 'WEIGHTED', splitShares: [{ participantId: 'a', value: 1 }, { participantId: 'b', value: 2 }] }, people)).toBe('Asha 1 share, Balu 2 shares');
   expect(splitLabelOf({ splitMode: 'AUTO_ELIGIBLE' }, people)).toBe('Everyone sharing on this date');
 });
+
+test.each(['EXACT', 'PERCENT', 'WEIGHTED'] as const)('%s rejects malformed grouping rather than increasing a typed value', (mode) => {
+  expect(parseShare(mode, '1,5', 'INR')).toBeNull();
+  expect(parseShare(mode, '1,,000', 'INR')).toBeNull();
+});

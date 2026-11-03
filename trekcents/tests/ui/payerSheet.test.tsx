@@ -53,3 +53,17 @@ test('"Several people" is hidden with the flag off, and shown for an expense alr
   expect(screen.getByText('Asha ₹400.00, Balu ₹600.00')).toBeTruthy();
   mockAdvanced = true;
 });
+
+test('invalid contributions never show a success message or allow Done', async () => {
+  const onDone = jest.fn();
+  await render(<PayerSheet visible state={state} ctx={ctx} people={people} onDone={onDone} onClose={() => {}} />);
+  const user = userEvent.setup();
+  await user.type(screen.getByTestId('payer-amount-b'), '1,5');
+  expect(screen.queryByText('All of it is paid.')).toBeNull();
+  expect(screen.getByText('Check the amount Balu paid.')).toBeTruthy();
+  expect(screen.getByTestId('payer-done')).toBeDisabled();
+  await user.press(screen.getByTestId('payer-done'));
+  expect(onDone).not.toHaveBeenCalled();
+  await user.clear(screen.getByTestId('payer-amount-b'));
+  expect(screen.getByTestId('payer-done')).toBeEnabled();
+});

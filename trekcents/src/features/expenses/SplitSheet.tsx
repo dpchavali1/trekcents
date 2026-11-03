@@ -8,7 +8,7 @@ import { Sheet } from '../../components/Sheet';
 import { Body, Button, Chip, ChipRow, Field, Notice } from '../../components/ui';
 import { isEnabled } from '../../config/features';
 import { useFeatures } from '../../config/useFeatures';
-import { effectiveFrom, type ShareMode } from '../../domain/allocate';
+import { automaticallyShares, eligibilityDate, effectiveFrom, type ShareMode } from '../../domain/allocate';
 import { compareDates } from '../../domain/dates';
 import { parseAmountToMinor } from '../../domain/money';
 import type { ParticipantDoc } from '../../domain/schema';
@@ -62,16 +62,18 @@ export function SplitSheet({
   const advanced = !equalOnly && (isEnabled('advancedSplits') || state.shareMode !== null);
   const code = paidCurrencyOf(state, ctx);
   const everyone = people
-    .filter((p) => compareDates(effectiveFrom(p, ctx.accountingStartDate), state.expenseDate) <= 0)
+    .filter((p) => automaticallyShares(p, state.expenseDate, ctx.accountingStartDate))
     .map((p) => p.participantId);
   const itemized = items ? computeDraft(items, everyone, code) : null;
   const draft = itemized
     ? { splitIds: null, shareMode: 'EXACT' as const, shareTexts: itemized.ok ? itemized.patch.shareTexts : {}, expenseDate: state.expenseDate }
     : { splitIds: ids, shareMode: mode, shareTexts: texts, expenseDate: state.expenseDate };
   const late = lateInSplit(draft, ctx);
-  const empty = itemized ? !itemized.ok || itemized.needsCheck :!mode && ids !== null && ids.length === 0;
   const amount = parseAmountToMinor(state.amountText, code);
   const summary = mode ? summarizeShares(mode, texts, amount.ok ? amount.value : null, code) : null;
+  const empty = itemized ? !itemized.ok || itemized.needsCheck
+    : summary ? summary.bad.length > 0 || summary.shares.length === 0 || (summary.remaining !== null && summary.remaining !== 0n)
+    : ids !== null && ids.length === 0;
   const toggle = (id: string) => {
     const cur = ids ?? [];
     setIds(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
@@ -91,6 +93,7 @@ export function SplitSheet({
   };
   const pickItems = () => setItems(items ?? { ...emptyItemDraft(), items: [newItemRow()] });
   const done = () => {
+    if (empty) return;
     if (itemized) {
       if (itemized.ok) onDone({ ...itemized.patch, itemDraft: items, preJoinOk: preJoinKey(draft, ctx) });
     } else {
@@ -100,7 +103,7 @@ export function SplitSheet({
   };
   const joinLabel = (p: ParticipantDoc) => {
     const from = effectiveFrom(p, ctx.accountingStartDate);
-    return compareDates(from, state.expenseDate) > 0 ? tr("{0} (joins {1})", [p.displayName, dateLabel(from)]) : p.displayName;
+    return compareDates(from, eligibilityDate(state.expenseDate, ctx.accountingStartDate)) > 0 ? tr("{0} (joins {1})", [p.displayName, dateLabel(from)]) : p.displayName;
   };
 
   return (
@@ -162,7 +165,7 @@ export function SplitSheet({
               testID={`split-share-${p.participantId}`}
             />
           ))}
-          {summary && mode !== 'WEIGHTED' && summary.remaining !== null ? (
+          {summary && summary.bad.length === 0 && mode !== 'WEIGHTED' && summary.remaining !== null ? (
             <Notice tone={summary.remaining === 0n ? 'good' : 'warn'}>{shareRemainderText(mode, summary.remaining, code)}</Notice>
           ) : null}
           {summary?.bad.length ? (

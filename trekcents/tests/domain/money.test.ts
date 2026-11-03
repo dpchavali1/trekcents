@@ -132,3 +132,14 @@ describe('invertRate (the rate as the other currency quotes it)', () => {
     expect(invertRate('999999999999').ok).toBe(false);
   });
 });
+
+describe('comma grouping never changes a mistyped decimal into a larger amount', () => {
+  test.each(['12,50', '1,5', ',100', '100,', '1,,000', '1.2,3', '1234,567', '1,234,56'])('rejects %s for amounts and rates', (text) => {
+    expect(parseAmountToMinor(text, 'USD')).toEqual({ ok: false, error: 'INVALID_FORMAT' });
+    expect(parseRate(text)).toEqual({ ok: false, error: 'INVALID_FORMAT' });
+  });
+  test.each(['1,234,567.89', '12,34,567.89'])('preserves valid grouping %s', (text) => {
+    expect(parseAmountToMinor(text, 'USD')).toEqual({ ok: true, value: 123456789 });
+    expect(parseRate(text)).toEqual({ ok: true, value: '1234567.89' });
+  });
+});

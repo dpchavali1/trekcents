@@ -97,6 +97,12 @@ export const eligibilityDate = (expenseDate: LocalDate, accountingStartDate: Loc
 
 export const hasLeft =(p: Participant, date: LocalDate) => p.leftDate != null && compareDates(date, p.leftDate) >= 0;
 
+// Use the same membership rules in the editor, receipt itemization and balances.
+export function automaticallyShares(p: Participant, expenseDate: LocalDate, accountingStartDate: LocalDate): boolean {
+  const on = eligibilityDate(expenseDate, accountingStartDate);
+  return compareDates(effectiveFrom(p, accountingStartDate), on) <= 0 && !hasLeft(p, on);
+}
+
 // The people an expense editor lists: everyone still in the group on the expense's date, plus anyone the saved expense
 // already names (payer, chosen people, shares, contributions). Filtering by today's membership would hide a departed
 // person's saved amount on an older expense, leaving it in the form with no field to change it.
@@ -166,9 +172,8 @@ function splitWeights(
     const unknown = ids.find((id) => !known.has(id));
     if (unknown) throw new AllocationFailure({ code: 'UNKNOWN_PARTICIPANT', participantId: unknown });
   } else {
-    const on = eligibilityDate(expense.expenseDate, accountingStartDate);
     ids = participants
-      .filter((p) => compareDates(effectiveFrom(p, accountingStartDate), on) <= 0 && !hasLeft(p, on))
+      .filter((p) => automaticallyShares(p, expense.expenseDate, accountingStartDate))
       .map((p) => p.participantId);
   }
   if (!ids.length) throw new AllocationFailure({ code: 'EMPTY_SPLIT' });

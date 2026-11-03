@@ -4,6 +4,7 @@
 import type { ShareMode, SplitShare } from '../../domain/allocate';
 import { currencyExponent } from '../../domain/currencies';
 import { maxMinor, minorToDecimalString } from '../../domain/money';
+import { normalizeDecimalInput } from '../../domain/decimalInput';
 
 export const MAX_WEIGHT = 1_000_000;
 const PERCENT_PLACES = 8;
@@ -11,7 +12,8 @@ const HUNDRED = 100n * 10n ** BigInt(PERCENT_PLACES);
 
 // One typed value → its stored form; 0 (or "0") when blank. null when it can't be read.
 export function parseShare(mode: ShareMode, text: string, currencyCode: string): number | string | null {
-  const s = text.trim().replace(/,/g, '');
+  const s = normalizeDecimalInput(text);
+  if (s === null) return null;
   if (!s) return mode === 'PERCENT' ? '0' : 0;
   if (mode === 'WEIGHTED') {
     if (!/^\d+$/.test(s)) return null;

@@ -23,8 +23,8 @@ import { entryFromExpense, paidCurrencyOf, validateEntry, type EntryContext, typ
 import { categoryLabel, ExpenseForm, payerLabelOf, splitLabelOf, type ExpenseFormHandle } from './ExpenseForm';
 import { forgetItems, recallItems, rememberItems } from './itemMemory';
 import { phoneItemStore } from './itemStore';
-import { effectiveFrom, isSupportedShape } from '../../domain/allocate';
-import { addedOnIfLate, compareDates } from '../../domain/dates';
+import { automaticallyShares, isSupportedShape } from '../../domain/allocate';
+import { addedOnIfLate } from '../../domain/dates';
 import { PhotoSheet } from './PhotoSheet';
 import { PhotoZoomModal } from './PhotoZoomModal';
 import { SplitSheet } from './SplitSheet';
@@ -81,7 +81,7 @@ export function ExpenseSheet({
     let live = true;
     const base = { ...entryFromExpense(e, ctx), chosenCategoryId: e.categoryId };
     const everyone = ctx.participants
-      .filter((p) => compareDates(effectiveFrom(p, ctx.accountingStartDate), base.expenseDate) <= 0)
+      .filter((p) => automaticallyShares(p, base.expenseDate, ctx.accountingStartDate))
       .map((p) => p.participantId);
     void recallItems(phoneItemStore, e.expenseId, base, everyone, e.originalCurrencyCode).then((r) => {
       if (!live) return;

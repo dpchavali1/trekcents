@@ -123,3 +123,48 @@ it('shows the subtotal and total mismatch and accepts them on Continue anyway', 
   fireEvent.click(screen.getByRole('button', { name: 'Continue anyway' }));
   expect(onChange).toHaveBeenCalledWith({ ...base, acceptedMismatch: '1000|1000' });
 });
+
+it('itemizes a pre-start expense using the same founding members as balances', async () => {
+  const calls = serve({ ...lunch, expenseDate: '2025-12-31' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Lunch' }));
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.change(dialog.getByLabelText('Split between'), { target: { value: 'ITEMS' } });
+  fireEvent.change(dialog.getAllByLabelText('Price (INR)')[0], { target: { value: '100' } });
+  fireEvent.click(dialog.getAllByLabelText('Everyone')[0]);
+  expect(dialog.getByText('Total ₹100.00')).toBeTruthy();
+  expect(dialog.queryByLabelText('Include people who had not joined by this date anyway')).toBeNull();
+  fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0].body.expense).toMatchObject({
+    expenseDate: '2025-12-31', originalAmountMinor: 10000,
+    splitShares: [{ participantId: 'a', value: 5000 }, { participantId: 'b', value: 5000 }],
+  });
+});
+
+it('keeps a mistyped decimal comma visible and prevents saving a larger amount', async () => {
+  const calls = serve();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Lunch' }));
+  const dialog = within(screen.getByRole('dialog'));
+  const amount = dialog.getByLabelText(/^Amount/);
+  fireEvent.change(amount, { target: { value: '12,50' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+  expect(dialog.getAllByText('Use digits, with a point for decimals, like 450 or 1,250.50.').length).toBeGreaterThan(0);
+  expect((amount as HTMLInputElement).value).toBe('12,50');
+  expect(calls).toHaveLength(0);
+  fireEvent.change(amount, { target: { value: '12.50' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0].body.expense.originalAmountMinor).toBe(1250);
+});
+
+it('shows invalid split amounts immediately without also claiming the split is complete', async () => {
+  serve();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Lunch' }));
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.change(dialog.getByLabelText('Split between'), { target: { value: 'EXACT' } });
+  fireEvent.change(dialog.getByLabelText('A (INR)'), { target: { value: '10' } });
+  expect(dialog.getByText('All of it is split.')).toBeTruthy();
+  fireEvent.change(dialog.getByLabelText('B (INR)'), { target: { value: '1,5' } });
+  expect(dialog.queryByText('All of it is split.')).toBeNull();
+  expect(dialog.getByText('Check the amount for B.')).toBeTruthy();
+});

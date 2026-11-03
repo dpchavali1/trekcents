@@ -44,7 +44,7 @@ test('a later field is focused when earlier ones are fine', () => {
 test.each([
   ['12.345', 'TOO_MANY_DECIMALS', 'INR allows at most 2 digits after the point.'],
   ['0', 'NOT_POSITIVE', 'The amount must be more than zero.'],
-  ['12a', 'INVALID_FORMAT', 'Use digits only, like 450 or 450.50.'],
+  ['12a', 'INVALID_FORMAT', 'Use digits, with a point for decimals, like 450 or 1,250.50.'],
 ])('amount %s gives %s', (amountText, code, message) => {
   const r = validateEntry({ ...emptyEntry('2026-10-08', 'a'), amountText, description: 'x' }, ctx, 0);
   if (r.ok) throw new Error('expected errors');
@@ -221,4 +221,12 @@ test('the Suggested tag shows only while the field still holds the remembered va
   expect(suggestedTags({ ...base, splitIds: null })).toEqual({ category: true, split: false });
   expect(suggestedTags({ ...base, shareMode: 'EXACT' })).toMatchObject({ split: false });
   expect(suggestedTags(emptyEntry('2026-10-02', 'a'))).toEqual({ category: false, split: false });
+});
+
+test('explicit splits before the group start do not ask for consent from founding members', () => {
+  const state = { ...emptyEntry('2026-09-30', 'a'), amountText: '100', description: 'Booking', splitIds: ['a'] };
+  expect(preJoinKey(state, ctx)).toBeNull();
+  expect(validateEntry(state, ctx, 0).ok).toBe(true);
+  // Someone joining after the accounting start still needs explicit confirmation.
+  expect(preJoinKey({ ...state, splitIds: ['a', 'b'] }, ctx)).toBe('2026-09-30|b');
 });

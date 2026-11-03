@@ -10,10 +10,10 @@ import { useFeatures } from '../useFeatures';
 import { parseAmountToMinor } from '../../../src/domain/money';
 import { recurringSeedOf, type RecurringSeed } from '../../../src/domain/recurringSeed';
 import { findPossibleDuplicate } from '../../../src/domain/duplicateExpense';
-import { editorParticipants, effectiveFrom, isShareMode, type ShareMode } from '../../../src/domain/allocate';
+import { automaticallyShares, editorParticipants, isShareMode, type ShareMode } from '../../../src/domain/allocate';
 import { computeDraft, emptyItemDraft, itemizeErrorText, newItemRow, type ItemDraft } from '../../../src/features/expenses/itemizeForm';
 import { formatMoney } from '../../../src/domain/money';
-import { compareDates, todayIn } from '../../../src/domain/dates';
+import { todayIn } from '../../../src/domain/dates';
 import type { ApiError } from '../auth/api';
 import { newId } from '../groups/api';
 import { requestExpenseChange } from '../groups/membership';
@@ -173,7 +173,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDel
   const advanced = isEnabled('advancedSplits') || (!!expense && isShareMode(expense.splitMode));
   const choice = form.itemDraft ? 'ITEMS' : form.shareMode ?? (form.splitIds ? 'SOME' : 'EVERYONE');
   // "By item" makes an EXACT split from item rows (offered with advancedSplits + receiptItemization; item rows already open stay editable). "Everyone" on a row means people who had joined by the date.
-  const everyone = sharing.filter((p) => compareDates(effectiveFrom(p, g.accountingStartDate), form.expenseDate) <= 0).map((p) => p.participantId);
+  const everyone = sharing.filter((p) => automaticallyShares(p, form.expenseDate, g.accountingStartDate)).map((p) => p.participantId);
   const itemized = form.itemDraft ? computeDraft(form.itemDraft, everyone, code) : null;
   // The amount and shares follow the rows as they are typed; Save computes them once more for the current date and currency.
   // Item rows remembered in this browser reopen "By item"; if they no longer match the saved split, the split wins.
@@ -310,7 +310,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDel
     : form.shareMode === 'WEIGHTED' ? t('Shares: 2 shares costs twice as much as 1.')
     : form.splitIds ? t('Only the people you tick share this equally.')
     : t('Everyone who has joined by the date shares this equally.');
-  const remaining = shares && !form.itemDraft && form.shareMode !== 'WEIGHTED' && shares.remaining !== null ? shares.remaining : null;
+  const remaining = shares && shares.bad.length === 0 && !form.itemDraft && form.shareMode !== 'WEIGHTED' && shares.remaining !== null ? shares.remaining : null;
   const typedAmount = itemized?.ok ? itemized.patch.amountText : form.amountText;
 
   return (
@@ -377,7 +377,7 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDel
                   onChange={(e) => patch({ payerTexts: { ...form.payerTexts, [p.participantId]: e.target.value } })} />
               </label>
             ))}
-            {payments && payments.remaining !== null && <p className={`chip ${payments.remaining === 0n ? 'good' : 'warn'}`} aria-live="polite"><Icon name={payments.remaining === 0n ? 'check' : 'alert'} size={16} /> {payerRemainderText(payments.remaining, code)}</p>}
+            {payments && payments.bad.length === 0 && payments.remaining !== null && <p className={`chip ${payments.remaining === 0n ? 'good' : 'warn'}`} aria-live="polite"><Icon name={payments.remaining === 0n ? 'check' : 'alert'} size={16} /> {payerRemainderText(payments.remaining, code)}</p>}
             {payments && payments.bad.length > 0 && <p aria-live="polite">{t('Check the amount {0} paid.', [listNames(payments.bad.map((id) => sharing.find((p) => p.participantId === id)?.displayName ?? ''))])}</p>}
           </fieldset>
         )}
@@ -405,6 +405,9 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDel
                 onChange={(e) => patch({ shareTexts: { ...form.shareTexts, [p.participantId]: e.target.value } })} />
             </label>
           ))}
+          {shares && shares.bad.length > 0 && form.shareMode && !form.itemDraft && (
+            <p className="notice warn" role="status">{entryErrorMessage({ field: 'split', code: 'BAD_SHARES', mode: form.shareMode, participantIds: shares.bad }, ctx)}</p>
+          )}
           {remaining !== null && (
             <p className={`chip ${remaining === 0n ? 'good' : 'warn'}`} aria-live="polite"><Icon name={remaining === 0n ? 'check' : 'alert'} size={16} /> {shareRemainderText(form.shareMode as 'EXACT' | 'PERCENT', remaining, code)}</p>
           )}

@@ -5,6 +5,7 @@
 import { isShareMode, payerIds, splitParticipantIds, type Expense, type Participant, type PayerContribution, type SplitShare } from './allocate';
 import { currencyExponent } from './currencies';
 import type { LocalDate } from './dates';
+import { normalizeDecimalInput } from './decimalInput';
 
 export type DatePeriod = '' | 'last7' | 'thisMonth' | 'lastMonth';
 export type RowFlag = '' | 'receipt' | 'unsynced' | 'attention';
@@ -36,8 +37,8 @@ export const filtersActive = (f: ExpenseFilters) =>
 
 // "10", "10.5", "1,000.25" -> number; anything else (incl. empty) -> null, which means "no bound".
 export function parseAmountBound(s: string): number | null {
-  const n = s.trim().replace(/,/g, '');
-  return /^\d+(?:\.\d+)?$/.test(n) ? Number(n) : null;
+  const n = normalizeDecimalInput(s);
+  return n !== null && /^\d+(?:\.\d+)?$/.test(n) ? Number(n) : null;
 }
 
 // Who a split names. An everyone-split names nobody in particular (undefined); use `involvedIds` for the real members.
@@ -78,8 +79,8 @@ interface FilterableExpense {
 const major = (minor: number, code: string) => minor / 10 ** currencyExponent(code);
 
 function amountMatches(q: string, e: FilterableExpense, groupCurrencyCode?: string): boolean {
-  const n = q.replace(/,/g, '');
-  if (!/^\d+(?:\.\d+)?$/.test(n)) return false;
+  const n = normalizeDecimalInput(q);
+  if (n === null || !/^\d+(?:\.\d+)?$/.test(n)) return false;
   const want = Number(n);
   const exact = n.includes('.');
   const amounts: number[] = [];
