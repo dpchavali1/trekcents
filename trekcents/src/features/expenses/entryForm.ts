@@ -3,7 +3,7 @@ import { tr } from '../../i18n/core';
 // The "Add an expense" card as pure data (spec 2.4, 2.5, 12.1): the screen
 // keeps this state, this module validates it and builds the expense. No
 // financial arithmetic happens in components.
-import { effectiveFrom, isShareMode, payerError, splitParticipantIds, AllocationFailure, type Participant, type PayerContribution, type ShareMode, type SplitMode } from '../../domain/allocate';
+import { eligibilityDate, effectiveFrom, isShareMode, payerError, splitParticipantIds, AllocationFailure, type Participant, type PayerContribution, type ShareMode, type SplitMode } from '../../domain/allocate';
 import { classify, type Category, type CategoryOverride } from '../../domain/categories';
 import { currencyExponent } from '../../domain/currencies';
 import { compareDates, isLocalDate, type LocalDate } from '../../domain/dates';
@@ -164,7 +164,7 @@ export function lateInSplit(state: SplitDraft, ctx: EntryContext): string[] {
   if (!named || !isLocalDate(state.expenseDate)) return [];
   return ctx.participants
     .filter((p) => named.includes(p.participantId))
-    .filter((p) => compareDates(effectiveFrom(p, ctx.accountingStartDate), state.expenseDate) > 0)
+    .filter((p) => compareDates(effectiveFrom(p, ctx.accountingStartDate), eligibilityDate(state.expenseDate, ctx.accountingStartDate)) > 0)
     .map((p) => p.participantId)
     .sort();
 }
@@ -359,7 +359,7 @@ export function entryErrorMessage(e: EntryError, ctx: Pick<EntryContext, 'curren
         case 'EMPTY':
           return tr("Enter how much was paid.");
         case 'INVALID_FORMAT':
-          return tr("Use digits only, like 450 or 450.50.");
+          return tr("Use digits, with a point for decimals, like 450 or 1,250.50.");
         case 'NOT_POSITIVE':
           return tr("The amount must be more than zero.");
         case 'TOO_MANY_DECIMALS': {

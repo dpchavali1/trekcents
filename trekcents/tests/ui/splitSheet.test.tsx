@@ -80,3 +80,32 @@ test('splitting by item sets the amount and an exact split, and keeps the rows f
     itemDraft: expect.objectContaining({ items: expect.any(Array) }),
   }));
 });
+
+test('Done stays disabled until typed shares are valid and cover the full amount', async () => {
+  mockAdvanced = true;
+  const onDone = jest.fn();
+  await render(<SplitSheet visible state={state} ctx={ctx} people={people} onDone={onDone} onClose={() => {}} />);
+  const user = userEvent.setup();
+  await user.press(screen.getByTestId('split-exact'));
+  expect(screen.getByTestId('split-done')).toBeDisabled();
+  await user.type(screen.getByTestId('split-share-a'), '300');
+  expect(screen.getByTestId('split-done')).toBeDisabled();
+  await user.press(screen.getByTestId('split-done'));
+  expect(onDone).not.toHaveBeenCalled();
+  await user.type(screen.getByTestId('split-share-b'), '150');
+  expect(screen.getByTestId('split-done')).toBeEnabled();
+});
+
+test('itemization includes founding members for an expense before the accounting start', async () => {
+  mockAdvanced = true;
+  mockItemization = true;
+  const onDone = jest.fn();
+  await render(<SplitSheet visible state={{ ...state, expenseDate: '2026-09-30' }} ctx={ctx} people={people} onDone={onDone} onClose={() => {}} />);
+  const user = userEvent.setup();
+  await user.press(screen.getByTestId('split-items'));
+  const key = screen.getAllByTestId(/^itemize-name-/)[0].props.testID.replace('itemize-name-', '');
+  await user.type(screen.getByTestId(`itemize-price-${key}`), '100');
+  await user.press(screen.getByTestId(`itemize-everyone-${key}`));
+  await user.press(screen.getByTestId('split-done'));
+  expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ shareTexts: { a: '50.00', b: '50.00' }, preJoinOk: null }));
+});
