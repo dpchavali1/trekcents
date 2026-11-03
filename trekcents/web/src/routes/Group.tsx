@@ -25,6 +25,7 @@ import { Members } from './Members';
 import { ExportPanel } from './ExportPanel';
 import { tripWrapUpText } from '../../../src/domain/tripWrapUp';
 import { printableHtml } from '../../../src/domain/printableHtml';
+import { GroupReport } from './GroupReport';
 import { tripSummaryDoc } from '../../../src/domain/tripSummaryDoc';
 import { printHtml } from '../groups/printHtml';
 import { GuestLinkPanel } from './GuestLinkPanel';
@@ -331,6 +332,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
       hasReceipt: !!e.receiptId,
     }));
   }, [snap, filters, names]);
+  const reportExpenses = useMemo(() => liveExpenses(snap), [snap]);
   const usedCurrencies = useMemo(() => [...new Set(liveExpenses(snap).map((e) => e.originalCurrencyCode).filter(Boolean))].sort(), [snap]);
   const catLabels = useMemo(() => {
     const m = new Map<string, string>(BUILT_IN_CATEGORIES.map((c) => [c.id, c.label]));
@@ -712,6 +714,15 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
       </div>
 
       <div role="tabpanel" id="panel-insights" aria-labelledby="tab-insights" className="stack full" hidden={tab !== 'insights'}>
+        {dash && dash !== 'ERROR' && dash.totalMinor > 0 && (
+          <GroupReport
+            participants={snap.participants}
+            expenses={reportExpenses}
+            accountingStartDate={g.accountingStartDate}
+            money={money}
+            category={(id) => BUILT_IN_CATEGORIES.some((b) => b.id === id) ? t(catLabels.get(id) ?? id) : catLabels.get(id) ?? id}
+          />
+        )}
         {dash && dash !== 'ERROR' ? (
           <section className="card stack full lower-area" aria-label={t('Insights')}>
         <h2 className="section">{t('By category')}</h2>

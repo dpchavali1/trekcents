@@ -8,7 +8,7 @@ import { useOnline } from '../components/useOnline';
 interface GuestLinkInfo { linkId: string; mine: boolean; createdAt: number; expiresAt: number; revokedAt: number | null }
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-/** View-only balance link for people without the app. The token is shown once; the list never has it. */
+/** View-only report link for people without the app. The token is shown once; the list never has it. */
 export function GuestLinkPanel({ groupId }: { groupId: string }) {
   const online = useOnline();
   const [links, setLinks] = useState<GuestLinkInfo[] | null>(null);
@@ -44,7 +44,7 @@ export function GuestLinkPanel({ groupId }: { groupId: string }) {
     <div id="view-only-link" className="stack">
       <h3>{t('View-only link')}</h3>
       <div className="notice row warn" role="note">
-        <p>{t('Anyone with this link can see the group\'s current balances (names and amounts, not individual expenses) until it expires or you turn it off.')}</p>
+        <p>{t('Anyone with this link can see the group\'s full report: balances and every expense, with its description, who paid and how it was split, until it expires or you turn it off.')}</p>
       </div>
       <button type="button" className="btn secondary" disabled={busy} {...offlineProps(online, 'guest-link-offline')} onClick={() => { if (online) void create(); }}>{t('Create view-only link (30 days)')}</button>
       <OfflineReason id="guest-link-offline" />

@@ -1,5 +1,5 @@
 import { makeApp } from './testApp';
-// View-only balance links: gated by the flag and role, create shows the URL once with a warning, revoke asks first.
+// View-only report links: gated by the flag and role, create shows the URL once with a warning, revoke asks first.
 import React from 'react';
 import { Share } from 'react-native';
 import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
@@ -49,7 +49,7 @@ test('an editor creates a link, sees the warning and URL, and shares it', async 
   const { user, cloud } = await open('editor');
   await openMore(user);
   await user.press(await screen.findByTestId('guest-links-open'));
-  expect(await screen.findByText(/names and amounts, not individual expenses/)).toBeTruthy();
+  expect(await screen.findByText(/full report: balances and every expense/)).toBeTruthy();
   await user.press(await screen.findByTestId('guest-link-create'));
   expect((await screen.findByTestId('guest-link-url')).props.children).toBe(`https://api.example.test/g/${TOKEN}`);
   expect(cloud.calls).toContainEqual(['v2CreateGuestLink', { groupId: 'g1', ttlDays: 30 }]);

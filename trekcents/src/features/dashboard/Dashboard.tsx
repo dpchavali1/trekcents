@@ -28,6 +28,7 @@ export function Dashboard({
   onRemind,
   onRequest,
   myParticipantId,
+  onOpenReport,
 }: {
   model: Model;
   groupName: string;
@@ -46,6 +47,8 @@ export function Dashboard({
   // settlementRequests: asks the person in the app (informational; only a recorded payment changes balances). Offered only on money owed to me.
   onRequest?: (transfer: TransferRow) => void;
   myParticipantId?: string | null;
+  // Opens the full group report (tabs of summary, people, charts, expenses).
+  onOpenReport?: () => void;
 }) {
   const t = useTheme();
   const money = (m: number) => formatMoney(m, currencyCode);
@@ -100,6 +103,10 @@ export function Dashboard({
       </Card>
 
       {actions}
+
+      {onOpenReport && model.totalMinor > 0 ? (
+        <Button title={tr("Open group report")} icon="receipt" tone="secondary" onPress={onOpenReport} testID="open-report" />
+      ) : null}
 
       <Collapsible title={tr("Who pays whom")} summary={model.transfers.length ? plural(model.transfers.length, 'payment') : tr("Everyone is even")} initiallyOpen testID="section-settle">
         {model.transfers.length ? (

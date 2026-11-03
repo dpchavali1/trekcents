@@ -221,12 +221,31 @@ export const cleanMerchant = (value: string): string | undefined => {
   return v.length >= 2 && v.length <= 60 && /[A-Za-z\u0900-\u0DFF]{2}/.test(v) ? v : undefined;
 };
 
+// A UPI payee row: optional avatar initial ("S"), the name, then the amount ("S SPOTIFY ₹139"). The amount
+// token is any short glyph plus digits so a misread rupee sign is dropped too.
+const PAYEE_AMOUNT_TAIL = /\s+\S?\s?\d[\d,]*(?:\.\d{1,2})?$/;
+const payeeName = (line: string): string => {
+  const v = line.replace(PAYEE_AMOUNT_TAIL, '').trim();
+  const avatar = /^([A-Za-z])\s+(\S.*)$/.exec(v);
+  return avatar && avatar[2][0].toUpperCase() === avatar[1].toUpperCase() ? avatar[2] : v;
+};
+
 function merchantFromLines(lines: readonly string[]): { merchant?: string; confidence: ShareConfidence } {
   for (let i = 0; i < lines.length; i++) {
     const m = /^(?:paid|sent|paying|payment)\s+to\s*:?\s*(.*)$/i.exec(lines[i]);
     if (!m) continue;
-    const merchant = cleanMerchant(m[1] || lines[i + 1] || '');
-    if (merchant) return { merchant, confidence: 'HIGH' };
+    if (m[1]) {
+      const merchant = cleanMerchant(m[1]);
+      if (merchant) return { merchant, confidence: 'HIGH' };
+      continue;
+    }
+    // The name is on a following line; a lone avatar letter may come first.
+    for (const next of lines.slice(i + 1, i + 4)) {
+      if (next.length === 1) continue;
+      const merchant = cleanMerchant(payeeName(next));
+      if (merchant) return { merchant, confidence: 'HIGH' };
+      break;
+    }
   }
   const at = lines.findIndex((l) => AMOUNT_LINE.test(l) && /\d/.test(l));
   const next = at >= 0 ? lines[at + 1] : undefined;
@@ -235,6 +254,21 @@ function merchantFromLines(lines: readonly string[]): { merchant?: string; confi
     if (merchant) return { merchant, confidence: 'MEDIUM' };
   }
   return { confidence: 'NONE' };
+}
+
+// Indian UPI apps only (Google Pay is global, so it is not a rupee cue by itself).
+const UPI_APP = /\b(?:UPI|PhonePe|Paytm|BHIM)\b/i;
+// Within three lines after a bare "Paid to": a line that is only a number, or a payee row ending in one.
+// Masked accounts, IDs and anything over 7 digits are never amounts.
+function upiPayeeAmount(lines: readonly string[]): string | null {
+  const at = lines.findIndex((l) => /^(?:paid|sent)\s+to\s*:?$/i.test(l));
+  if (at < 0) return null;
+  for (const l of lines.slice(at + 1, at + 4)) {
+    if (/x{2,}/i.test(l)) return null;
+    const m = /(?:^|\s)(\d{1,3}(?:,\d{2,3})*|\d{1,7})(\.\d{1,2})?$/.exec(l);
+    if (m) return cleanAmount(m[1] + (m[2] ?? ''));
+  }
+  return null;
 }
 
 export function parseSharedText(
@@ -281,6 +315,11 @@ export function parseSharedText(
     const bare = /\b(?:debited|spent|paid|sent|withdrawn)\s+(?:by|for|with|of)?\s*(\d[\d,]*(?:\.\d+)?)(?![\d:/-])/i.exec(text);
     const value = bare ? cleanAmount(bare[1]) : null;
     if (value) amount = { amountText: value, currencyCode: profile.currency, assumed: true, confidence: 'LOW', alternatives: [] };
+  }
+  // A UPI detail screen whose rupee sign the recognizer dropped: the bare number closing the payee block.
+  if (!isReceipt && !amount.amountText && UPI_APP.test(text)) {
+    const value = upiPayeeAmount(lines);
+    if (value) amount = { amountText: value, currencyCode: 'INR', assumed: true, confidence: 'LOW', alternatives: [] };
   }
   const lined = lines.length > 1 ? merchantFromLines(lines) : { confidence: 'NONE' as ShareConfidence };
   const header = isReceipt ? receiptMerchantLine(lines) : undefined;

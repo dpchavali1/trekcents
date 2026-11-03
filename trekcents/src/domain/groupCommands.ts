@@ -311,7 +311,7 @@ export function parseRevokeInvite(v: unknown): RevokeInviteRequest {
   return { groupId: id(r, 'groupId'), inviteId: id(r, 'inviteId') };
 }
 
-// Guest balance links (read-only page for people without the app).
+// Guest report links (read-only page for people without the app).
 export const GUEST_LINK_LIMITS = { defaultTtlDays: 30, maxTtlDays: 90, maxActive: 5 } as const;
 
 export function parseCreateGuestLink(v: unknown): { groupId: string; ttlDays: number } {

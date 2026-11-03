@@ -1,5 +1,5 @@
 import { errorMessage, tr, useLanguage, locale } from '../../i18n/index';
-// View-only balance links. The token is only returned when the link is made (the server keeps a hash), so a link
+// View-only report links. The token is only returned when the link is made (the server keeps a hash), so a link
 // cannot be shown again later: the list shows expiry and Revoke only.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Share } from 'react-native';
@@ -68,11 +68,11 @@ export function GuestLinkSheet({ visible, groupId, groupName, onClose }: { visib
 
   const now = app.deps.now();
   const live = links.filter((l) => !l.revokedAt && l.expiresAt > now);
-  const message = created ? tr("Current balances for “{0}” on MoniSplit (view only): {1}", [groupName, created.url]) : '';
+  const message = created ? tr("Group report for “{0}” on MoniSplit (view only): {1}", [groupName, created.url]) : '';
   return (
-    <Sheet visible={visible} title={tr("View-only balance links")} onClose={onClose} testID="guest-link-sheet">
+    <Sheet visible={visible} title={tr("View-only report links")} onClose={onClose} testID="guest-link-sheet">
       <Notice tone="warn">
-        <Body small>{tr("Anyone with the link sees this group's current balances (names and amounts, not individual expenses) until it expires or you revoke it. Share it only with people you trust.")}</Body>
+        <Body small>{tr("Anyone with the link sees this group's full report: balances and every expense, with its description, who paid and how it was split. It works until it expires or you revoke it. Share it only with people you trust.")}</Body>
       </Notice>
       {created ? (
         <>
@@ -84,7 +84,7 @@ export function GuestLinkSheet({ visible, groupId, groupName, onClose }: { visib
           <Button title={tr("Share link")} onPress={() => Share.share({ message })} testID="guest-link-share" />
         </>
       ) : null}
-      <Button title={created ? tr("Make another link") : tr("Share view-only balances")} tone={created ? 'secondary' : 'primary'} onPress={create} busy={busy} testID="guest-link-create" />
+      <Button title={created ? tr("Make another link") : tr("Share view-only report")} tone={created ? 'secondary' : 'primary'} onPress={create} busy={busy} testID="guest-link-create" />
       {live.length ? <Body muted>{tr("Active links ({0}). A link cannot be shown again after it is made.", [live.length])}</Body> : null}
       {live.map((l) => (
         <Notice key={l.linkId} tone="info">

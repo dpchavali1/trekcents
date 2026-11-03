@@ -56,6 +56,7 @@ import type { SettlementRequestView } from '../../domain/settlementRequestComman
 import { RecurringSheet } from '../recurring/RecurringSheet';
 import { TemplateSheet } from '../recurring/TemplateSheet';
 import { entryFromTemplate } from '../recurring/recurringModel';
+import { ReportSheet } from '../report/ReportSheet';
 
 export function goHome() {
   if (router.canGoBack()) router.back();
@@ -80,7 +81,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   const keyboard = useKeyboardHeight();
   // The suggested payment a reminder is being written for; the sheet offers a few tones.
   const [remindFor, setRemindFor] = useState<TransferRow | null>(null);
-  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'rename' | 'recurring' | 'guest-links'>('none');
+  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'rename' | 'recurring' | 'guest-links' | 'report'>('none');
   // Recurring expenses (roadmap G4): the template being edited (doc null = new) and the occurrence being added.
   const [template, setTemplate] = useState<{ view: RecurringView | null; seed?: EntryState } | null>(null);
   const [occurrence, setOccurrence] = useState<{ view: RecurringView; date: string } | null>(null);
@@ -429,6 +430,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
             }
             expenses={expenseList}
             actions={actionStrip}
+            onOpenReport={() => setSheet('report')}
           />
         ) : d.needsUpdate ? (
           <View style={{ gap: 12 }}>
@@ -509,7 +511,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
         ) : null}
         <Button title={tr("Share and export")} icon="share" tone="secondary" testID="export-open" onPress={() => setSheet('export')} />
         {guestLinksOn && !readOnly ? (
-          <Button title={tr("View-only balance links")} icon="share" tone="secondary" testID="guest-links-open" onPress={() => setSheet('guest-links')} />
+          <Button title={tr("View-only report links")} icon="share" tone="secondary" testID="guest-links-open" onPress={() => setSheet('guest-links')} />
         ) : null}
         <Button title={tr("Manage categories")} icon="tag" tone="secondary" testID="manage-categories-open" onPress={() => setSheet('categories')} />
         {recurringOn && !sample ? (
@@ -552,6 +554,18 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
         />
       ) : null}
       {sheet === 'export' ? <ExportSheet snapshot={{ detail, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample }} guestGroupId={guestLinksOn && !readOnly ? groupId : undefined} onClose={() => setSheet('none')} /> : null}
+      {dashboard ? (
+        <ReportSheet
+          visible={sheet === 'report'}
+          onClose={() => setSheet('none')}
+          currencyCode={g.groupCurrencyCode}
+          accountingStartDate={g.accountingStartDate}
+          today={today}
+          participants={detail.participants}
+          expenses={liveExpenses}
+          customCategories={new Map(d.categoryContext.categories.map((c) => [c.categoryId, c.label]))}
+        />
+      ) : null}
       <ManageCategoriesSheet visible={sheet === 'categories'} groupId={groupId} settings={d.categorySettings} expenses={expenses} readOnly={readOnly} onClose={() => setSheet('none')} />
       {shared ? (
         <HistorySheet

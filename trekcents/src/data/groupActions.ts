@@ -221,7 +221,7 @@ export function createGroupActions(d: GroupActionDeps) {
       });
     },
 
-    // View-only balance links. Like invites, the token exists only in the create response.
+    // View-only report links. Like invites, the token exists only in the create response.
     async createGuestLink(groupId: string, ttlDays?: number): Promise<CloudResult<{ linkId: string; token: string; expiresAt: number }>> {
       if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
       const call = d.call;

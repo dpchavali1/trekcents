@@ -1,4 +1,4 @@
-// Guest balance links: owner/editor create, a public read-only page serves balances, revoke/expiry/flag turn it off.
+// Guest links: owner/editor create, a public read-only page serves the group report, revoke/expiry/flag turn it off.
 import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { createExpense } from '../src/expenses';
@@ -39,7 +39,7 @@ describe('guest links', () => {
     expect((await page('AbCdEfGhIjKlMnOpQrStUv')).status).toBe(404);
   });
 
-  it('serve balances only, escaped, uncached and unindexed, and never show the expense or the token store', async () => {
+  it('are escaped, uncached, unindexed and script-free, and never show repayment notes or the token store', async () => {
     const { alice, g } = await trip();
     const link = await createGuestLink(on, alice.uid, { groupId: g }, NOW);
     expect(link.token).toMatch(/^[A-Za-z0-9_-]{22}$/);
@@ -56,6 +56,36 @@ describe('guest links', () => {
     expect(html).toContain('Bo &amp; Co');
     expect(html).toContain('42.50');
     expect(html).not.toContain('Repayment');
+  });
+
+  it('serve the group report: partial splits, per-person detail, category labels, no script', async () => {
+    const alice = await user(); const g = `gl-${++n}`;
+    await call(alice, 'v2CreateGroup', { operationId: op(), groupId: g, name: 'Bapatla', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-10-24',
+      participants: [{ participantId: 'pA', displayName: 'Asha' }, { participantId: 'pB', displayName: 'Bo' }, { participantId: 'pC', displayName: 'Chitra' }], creatorParticipantId: 'pA' });
+    await env.DB.prepare("INSERT INTO categories (group_id, category_id, label, label_norm, doc_json, revision, updated_at, updated_by) VALUES (?, 'boat', 'Boat & <ride>', 'boat ride', '{}', 1, 1, ?)")
+      .bind(g, alice.uid).run();
+    const exp = (more: object) => ({ originalCurrencyCode: 'INR', originalCurrencyExponent: 2, rateToGroupCurrency: '1', rateSource: 'SAME_CURRENCY', rateEnteredAt: 1,
+      categorySource: 'AUTO', expenseDate: '2026-10-25', ...more });
+    await createExpense(on, alice.uid, { operationId: op(), groupId: g, expense: exp({ expenseId: 'e1', description: 'Toddy <script>alert(1)</script>', payerParticipantId: 'pB',
+      splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['pA', 'pB'], originalAmountMinor: 30000, convertedGroupAmountMinor: 30000, categoryId: 'food' }) }, 10);
+    await createExpense(on, alice.uid, { operationId: op(), groupId: g, expense: exp({ expenseId: 'e2', description: 'Boat', payerParticipantId: 'pA',
+      splitMode: 'AUTO_ELIGIBLE', originalAmountMinor: 90000, convertedGroupAmountMinor: 90000, categoryId: 'boat', expenseDate: '2026-10-26' }) }, 20);
+    const link = await createGuestLink(on, alice.uid, { groupId: g }, NOW);
+    const r = await guestPage(on, link.token, NOW + 1000, '198.51.100.3');
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'");
+    const html = await r.text();
+    expect(html).not.toMatch(/<script/i);
+    expect(html).toContain('Toddy &lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).toContain('1,200.00'); // total
+    expect(html).toContain('Not charged: Chitra');
+    expect(html).toContain('2 people');
+    expect(html).toContain('Everything else (1 expense) was split equally among everyone.');
+    expect(html).toContain('Food &amp; drinks'); // built-in label
+    expect(html).toContain('Boat &amp; &lt;ride&gt;'); // the group's own label, escaped
+    expect(html).toContain('Pay ₹300.00'); // Chitra: share of the boat only
+    for (const id of ['summary', 'people', 'charts', 'expenses', 'p-0', 'e-0', 'e-1', 'f-all', 'f-1']) expect(html).toContain(`id="${id}"`);
+    expect(html).toMatch(/#f-0:checked ~ \.ex > li:not\(\.k0\)/);
   });
 
   it('look the same as "not found" when unknown, malformed, expired or revoked', async () => {
