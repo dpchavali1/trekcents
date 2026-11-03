@@ -60,19 +60,3 @@ test('typing an amount finds the expense; "With receipt" hides rows without one'
   await user.press(screen.getByTestId('expense-filter-flag-receipt'));
   expect(screen.getByText('No expenses match these filters.')).toBeOnTheScreen();
 });
-
-test('a long history mounts one page of rows; "Show more" adds older ones and search still reaches all of them', async () => {
-  const h = await makeApp();
-  for (let i = 1; i <= 60; i++) await h.app.repo.addExpense('u1', expenseInput(`x${i}`, 100 * i, { description: `Item ${i}`, payerParticipantId: 'a' }), `op${i}`);
-  const user = userEvent.setup();
-  await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
-  await screen.findByTestId('expense-x60'); // latest first
-  expect(screen.getAllByTestId(/^expense-x\d+$/)).toHaveLength(50);
-  expect(screen.queryByTestId('expense-x1')).not.toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Show more (10 older)' }));
-  expect(screen.getAllByTestId(/^expense-x\d+$/)).toHaveLength(60);
-  expect(screen.queryByTestId('expense-list-more')).not.toBeOnTheScreen();
-  await user.type(screen.getByLabelText('Search by name or amount'), 'Item 1'); // a new filter starts from one page again
-  expect(screen.getByTestId('expense-x1')).toBeOnTheScreen();
-  expect(screen.getByTestId('expense-x10')).toBeOnTheScreen();
-});

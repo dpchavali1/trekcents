@@ -21,7 +21,7 @@ export function Dashboard({
   currencyCode,
   today,
   pendingCount,
-  expenses,
+  part,
   actions,
   onShareEarlier,
   onMarkPaid,
@@ -35,7 +35,9 @@ export function Dashboard({
   currencyCode: string;
   today: string;
   pendingCount: number;
-  expenses: ReactNode;
+  // The expense rows sit between the two parts, as a virtualized list owned by the screen: 'top' ends with the
+  // "All expenses" heading, 'bottom' is everything after the rows.
+  part: 'top' | 'bottom';
   // Group shortcuts (invite, people, requests, activity), shown right under the balance.
   actions?: ReactNode;
   // Editors only (spec 3.5): offered on the "People who joined later" card.
@@ -72,7 +74,7 @@ export function Dashboard({
     void shareTripPdf(html).catch(() => undefined);
   };
   const me = model.people.find((person) => person.participantId === myParticipantId);
-  return (
+  if (part === 'top') return (
     <View style={{ gap: 12 }}>
       <Heading level={2}>{tr("Overview")}</Heading>
       <Card>
@@ -150,8 +152,10 @@ export function Dashboard({
       </Collapsible>
 
       <Heading level={2}>{tr("All expenses")}</Heading>
-      {expenses}
-
+    </View>
+  );
+  return (
+    <View style={{ gap: 12 }}>
       <Collapsible title={tr("Paid / Share / Balance")} summary={tr("By person")} testID="section-people">
         {model.people.map((p) => (
           <View key={p.participantId} style={{ gap: 2, paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: t.line }}>
