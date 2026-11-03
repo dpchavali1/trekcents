@@ -1,30 +1,47 @@
-// prepareOcrImage must not leave partial temp files behind when a save fails midway.
+// prepareOcrImage must not leave temp files behind: not partial results when a save fails midway, and not the
+// freshly encoded source when moving it into place fails.
 const mockDeleted: string[] = [];
-let mockMoveFails = false;
+const mockDirsDeleted: string[] = [];
+let mockMoveFailsAt = -1; // fail the nth move (0-based); -1 never
+let mockMoves = 0;
+let mockSaves = 0;
 
 jest.mock('expo-file-system', () => {
+  const path = (parts: Array<string | { uri?: string }>) =>
+    parts.map((p) => (typeof p === 'string' ? p : (p.uri ?? '/cache'))).join('/');
+  class Directory {
+    uri: string;
+    exists = true;
+    constructor(...parts: Array<string | { uri?: string }>) {
+      this.uri = path(parts);
+    }
+    create() {}
+    delete() {
+      mockDirsDeleted.push(this.uri);
+    }
+  }
   class File {
     uri: string;
     exists = true;
     constructor(...parts: Array<string | { uri?: string }>) {
-      this.uri = parts.map((p) => (typeof p === 'string' ? p : '/cache')).join('/');
+      this.uri = path(parts);
     }
     delete() {
       mockDeleted.push(this.uri);
     }
     async move(dest: File) {
-      if (mockMoveFails) throw new Error('disk full');
+      if (mockMoves++ === mockMoveFailsAt) throw new Error('disk full');
       this.uri = dest.uri;
     }
   }
-  return { File, Paths: { cache: 'cache' } };
+  return { File, Directory, Paths: { cache: 'cache' } };
 });
 
 jest.mock('expo-image-manipulator', () => {
   const image = {
     width: 1080,
     height: 5500,
-    saveAsync: async () => ({ uri: 'file:///tmp/raw.jpg' }),
+    saveAsync: async () => ({ uri: `file:///tmp/raw-${mockSaves++}.jpg` }),
     resize: () => ({ renderAsync: async () => image }),
     crop: () => ({ renderAsync: async () => image }),
   };
@@ -34,12 +51,15 @@ jest.mock('expo-image-manipulator', () => {
   };
 });
 
-import { prepareOcrImage } from '../../src/data/ocrImage';
+import { prepareOcrImage, sweepOcrTemps } from '../../src/data/ocrImage';
 
 describe('prepareOcrImage', () => {
   beforeEach(() => {
     mockDeleted.length = 0;
-    mockMoveFails = false;
+    mockDirsDeleted.length = 0;
+    mockMoveFailsAt = -1;
+    mockMoves = 0;
+    mockSaves = 0;
   });
 
   it('keeps the full width of a long screenshot', async () => {
@@ -48,9 +68,21 @@ describe('prepareOcrImage', () => {
     img.cleanup();
   });
 
-  it('cleans up and rethrows when the first save fails', async () => {
-    mockMoveFails = true;
+  it('deletes the encoded source and rethrows when moving the first copy fails', async () => {
+    mockMoveFailsAt = 0;
     await expect(prepareOcrImage('file:///picked.jpg', 'b')).rejects.toThrow('disk full');
+    expect(mockDeleted).toContain('file:///tmp/raw-0.jpg');
+  });
+
+  it('cleanup deletes the encoded source of a tile whose move failed', async () => {
+    const img = await prepareOcrImage('file:///picked.jpg', 'm');
+    mockMoveFailsAt = mockMoves + 1; // second tile
+    await expect(img.tiles()).rejects.toThrow('disk full');
+    mockDeleted.length = 0;
+    img.cleanup();
+    expect(mockDeleted).toContain('file:///tmp/raw-2.jpg'); // second tile's source, never moved
+    expect(mockDeleted.some((u) => /ocr-m-\w+-t0\.jpg$/.test(u))).toBe(true); // first tile, moved
+    expect(mockDeleted.some((u) => /ocr-m-\w+\.jpg$/.test(u))).toBe(true); // main copy
   });
 
   it('cleanup deletes every file it created', async () => {
@@ -69,5 +101,12 @@ describe('prepareOcrImage', () => {
     first.cleanup();
     expect(mockDeleted.filter((u) => u === second.uri || t2.includes(u))).toEqual([]);
     second.cleanup();
+  });
+
+  it('keeps OCR copies in one folder that the launch sweep removes', async () => {
+    const img = await prepareOcrImage('file:///picked.jpg', 'd');
+    const folder = img.uri.slice(0, img.uri.lastIndexOf('/'));
+    sweepOcrTemps();
+    expect(mockDirsDeleted).toEqual([folder]);
   });
 });

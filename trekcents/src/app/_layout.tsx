@@ -1,5 +1,6 @@
 import { initSentry } from '../observability/sentry';
 import { tr } from '../i18n';
+import { sweepOcrTemps } from '../data/ocrImage';
 // Two top-level screens, Home and Group, in one stack (spec 2.2). No tabs;
 // supporting actions are sheets inside those screens. `join/[token]` is
 // only the invite deep link.
@@ -19,6 +20,7 @@ import { BrandMark } from '../components/BrandMark';
 import { GUTTER, ThemeProvider, useTheme } from '../theme';
 
 initSentry(); // no-op unless EXPO_PUBLIC_SENTRY_DSN is set
+sweepOcrTemps(); // OCR copies a killed or crashed scan left in cache; no scan can be running yet
 
 function Boot({ error }: { error: Error | null }) {
   const t = useTheme();
