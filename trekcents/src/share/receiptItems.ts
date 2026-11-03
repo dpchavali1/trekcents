@@ -53,7 +53,7 @@ function priceAtEnd(exp: number, eu: boolean): RegExp {
   const comma = eu && exp === 2 ? '\\d{1,3}(?:\\.\\d{3})+,\\d{2}|\\d+,\\d{2}|' : '';
   const num = `${comma}\\d{1,3}(?:['’]\\d{3})+${dec}|\\d[\\d,]*${dec}`;
   // A three-letter code is a currency unless it is a charge label printed in capitals ("VAT 34.50").
-  return new RegExp(`(?:^|\\s)(-|\\()?\\s*(?:[₹$€£¥]|Rs\\.?|(?!(?:VAT|GST|TAX|HST|PST|TIP)\\b)[A-Z]{3})?\\s*(-)?(${num})\\)?(?:\\s+[A-Z])?\\s*$`);
+  return new RegExp(`(?:^|\\s)(-|\\()?\\s*(?:[₹€£¥]|(?:S|US|A|C|HK|NZ)?\\$|Rs\\.?|(?!(?:VAT|GST|TAX|HST|PST|TIP)\\b)[A-Z]{3})?\\s*(-)?(${num})\\)?(?:\\s+[A-Z])?\\s*$`);
 }
 
 // "2 x Beer", "Beer x2", "Masala Dosa 2 90.00" (quantity then unit rate) → name and quantity.

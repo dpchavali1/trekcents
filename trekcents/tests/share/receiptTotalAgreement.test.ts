@@ -1,7 +1,7 @@
 // One fixture set, three readers: sharing (receiptTotal), bill check/scan (findReceiptTotal) and itemization
 // (parseReceiptItems) must agree on which printed amount is the bill's final total.
 import { findReceiptTotal } from '../../src/domain/receiptTotal';
-import { receiptTotal } from '../../src/share/receipt';
+import { receiptCurrency, receiptTotal } from '../../src/share/receipt';
 import { parseReceiptItems } from '../../src/share/receiptItems';
 
 const FIXTURES: { name: string; lines: string[]; currency?: string; total?: string; totalMinor: number; mismatchMinor: number }[] = [
@@ -108,4 +108,25 @@ test('itemization counts a capitalised charge label, not as a currency code', ()
   const r = parseReceiptItems(['DINER', 'Burger 10.00', 'VAT 2.00', 'TIP 1.00', 'Total 13.00'], 'USD');
   expect(r?.extras.map((x) => [x.kind, x.amountMinor])).toEqual([['TAX', 200], ['TIP', 100]]);
   expect(r?.mismatchMinor).toBe(0);
+});
+
+describe('country-prefixed dollars', () => {
+  const sgd = ['CAFE', 'Coffee S$8.00', 'Subtotal S$8.00', 'Tax S$1.00', 'Total S$9.00'];
+  test('the receipt currency is the named dollar, not assumed USD', () => {
+    expect(receiptCurrency(sgd.join('\n'))).toEqual({ code: 'SGD', assumed: false });
+    expect(receiptCurrency('Flat white A$5.50\nTotal A$5.50')).toEqual({ code: 'AUD', assumed: false });
+    expect(receiptCurrency('Dim sum HK$88.00\nTotal HK$88.00')).toEqual({ code: 'HKD', assumed: false });
+  });
+  test('an explicit prefix outranks bare dollar signs on the same receipt', () => {
+    expect(receiptCurrency('Coffee $8.00\nTax $1.00\nTotal S$9.00')).toEqual({ code: 'SGD', assumed: false });
+  });
+  test('bare dollars alone are still assumed USD', () => {
+    expect(receiptCurrency('Coffee $8.00\nTotal $8.00')).toEqual({ code: 'USD', assumed: true });
+  });
+  test('itemization reads the S$ item syntax', () => {
+    const r = parseReceiptItems(sgd, 'SGD');
+    expect(r?.items).toEqual([{ name: 'Coffee', quantity: 1, amountMinor: 800 }]);
+    expect(r?.totalMinor).toBe(900);
+    expect(r?.mismatchMinor).toBe(0);
+  });
 });

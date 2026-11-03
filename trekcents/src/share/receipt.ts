@@ -1,7 +1,7 @@
 // Receipt mode: a photographed or pasted till receipt lists many amounts (items, subtotal, tax, tip).
 // The expense is the Total line; the merchant is the store header at the top. Pure and text-only.
 import { isCurrencyCode } from '../domain/currencies';
-import { cleanAmount, cleanCommaAmount, hasCommaMarker, ISO_CODES } from './amounts';
+import { cleanAmount, cleanCommaAmount, DOLLARS, hasCommaMarker, ISO_CODES } from './amounts';
 
 // Lines that are the amount to pay. "Total savings", "total tendered" and similar are not.
 const NOT_TOTAL = /\b(?:savings?|saved|discount|tendered|items?|qty|quantity|points?|tax|tip|rewards?|cashback)\b/i;
@@ -94,15 +94,22 @@ const SYM: Record<string, string> = { '₹': 'INR', '€': 'EUR', '£': 'GBP' };
 export function receiptCurrency(text: string): { code: string; assumed: boolean } | null {
   const counts = new Map<string, number>();
   const bump = (k: string) => counts.set(k, (counts.get(k) ?? 0) + 1);
-  for (const m of text.matchAll(new RegExp(`\\b(${ISO_CODES.join('|')})\\b|([₹€£])|\\bRs\\.?(?=\\s*\\d)|(R\\$)|(\\$)|(¥|円)|(원)|(\\bRM(?=\\s*\\d))`, 'gi'))) {
+  for (const m of text.matchAll(new RegExp(`\\b(${ISO_CODES.join('|')})\\b|([₹€£])|\\bRs\\.?(?=\\s*\\d)|(R\\$)|\\b(${Object.keys(DOLLARS).join('|')})\\$|(\\$)|(¥|円)|(원)|(\\bRM(?=\\s*\\d))`, 'gi'))) {
     if (m[1]) bump(m[1].toUpperCase());
     else if (m[2]) bump(SYM[m[2]]);
     else if (m[3]) bump('BRL');
-    else if (m[4]) bump('$');
-    else if (m[5]) bump('JPY');
-    else if (m[6]) bump('KRW');
-    else if (m[7]) bump('MYR');
+    else if (m[4]) bump(DOLLARS[m[4].toUpperCase()]);
+    else if (m[5]) bump('$');
+    else if (m[6]) bump('JPY');
+    else if (m[7]) bump('KRW');
+    else if (m[8]) bump('MYR');
     else bump('INR');
+  }
+  // "S$9.00" names its dollar; bare "$" signs on the same receipt are that dollar too, unless two are named.
+  const named = Object.values(DOLLARS).filter((c) => counts.has(c));
+  if (counts.has('$') && named.length === 1) {
+    counts.set(named[0], (counts.get(named[0]) ?? 0) + (counts.get('$') ?? 0));
+    counts.delete('$');
   }
   const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
   const top = ranked[0]?.[0];
