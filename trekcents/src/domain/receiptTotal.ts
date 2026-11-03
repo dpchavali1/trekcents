@@ -3,6 +3,7 @@
 // a wrong one erodes trust, so anything without a total label returns null.
 import { cleanAmount } from '../share/amounts';
 import { repairOcrText } from '../share/ocr';
+import { FINAL } from '../share/receipt';
 import { parseAmountToMinor } from './money';
 
 export interface ReceiptTotal {
@@ -14,6 +15,8 @@ const STRONG = /\b(?:grand\s*total|total\s*due|amount\s*due|balance\s*due|amount
 const PLAIN = /\btotal\b/i;
 // Lines whose amount is a part of the bill, or money handed over, never the total.
 const NOT_TOTAL = /\b(?:sub\s*-?\s*total|tax(?:es)?|vat|gst|cgst|sgst|tip|gratuity|change|cash|tendered|discount|savings?|items?|qty|quantity|points?|round(?:ing)?)\b/i;
+// After a final-payable label, the words that still mean "not the total" ("Grand Total 3 items 84.20").
+const NOT_IN_FINAL = /\b(?:change|cash|tendered|discount|savings?|items?|qty|quantity|points?)\b/i;
 // Card-slip lines carry long digit runs (card number, AID, auth/trace codes) that are never money.
 const CARD_LINE = /\b(?:aid|auth(?:orization)?|approval|card|acct|account|trace|terminal|tid|mid|rrn|ref(?:erence)?|invoice|batch)\b|[x*•#]{3,}\s*\d{2,}|\b\d{4}[\s-]\d{4}[\s-]\d{4}/i;
 
@@ -49,8 +52,12 @@ export function findReceiptTotal(lines: readonly string[], currencyCode: string)
   };
 
   text.forEach((line, row) => {
-    if (!line || NOT_TOTAL.test(line) || CARD_LINE.test(line)) return;
-    const score = STRONG.test(line) ? 10 : PLAIN.test(line) ? 6 : 0;
+    if (!line || CARD_LINE.test(line)) return;
+    // A final-payable label ("Total including tip", "Grand Total (incl. tax)") outranks every other total and
+    // may name the tip or tax it includes; sharing and itemization read the same line (see finalTotalRow).
+    const final = FINAL.test(line);
+    if (final ? NOT_IN_FINAL.test(line.replace(FINAL, '')) : NOT_TOTAL.test(line)) return;
+    const score = final ? 12 : STRONG.test(line) ? 10 : PLAIN.test(line) ? 6 : 0;
     if (score === 0) return;
     let amounts = amountsIn(line);
     // The label sat alone on its line and the figure is on the next one.

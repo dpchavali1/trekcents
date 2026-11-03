@@ -44,23 +44,30 @@ export function looksLikeReceipt(lines: readonly string[]): boolean {
 }
 
 // Lines that are the final amount even when an earlier "Total" / "Bill total" is a partial one (before fees
-// or tip). The last of these wins.
-const FINAL = /^(?:grand\s+total|total\s+(?:with|incl\.?|including)\s+tip|to\s+pay|net\s+payable|amount\s+payable|total\s+payable)\b/i;
+// or tip). The last of these wins. Shared with the bill checker so both read the same line.
+export const FINAL = /^(?:grand\s+total|total\s+(?:with|incl\.?|including)\s+tip|to\s+pay|net\s+payable|amount\s+payable|total\s+payable)\b/i;
+// Money handed over, printed after the total: "Amount paid 100.00 / Change 20.00". A last resort only.
+const TENDER = /^(?:amount|total)\s+paid\b/i;
+
+/**
+ * The row holding the bill's final total, or -1. The last final-payable line wins; otherwise the last plain
+ * total, so a total re-printed after a fee or tip beats the intermediate one. "Balance due" and tendered
+ * rows count only when nothing else does. Sharing, the bill checker and itemization all follow this order.
+ */
+export function finalTotalRow(lines: readonly string[]): number {
+  const eu = hasCommaMarker(lines.join('\n'));
+  const rows: number[] = [];
+  lines.forEach((l, i) => {
+    const v = totalLine(l) ? lastMoney(l, eu) : null;
+    if (v !== null && Number(v) > 0) rows.unshift(i); // last row first
+  });
+  const plain = (i: number) => !SOFT.test(lines[i]) && !TENDER.test(lines[i]);
+  return rows.find((i) => FINAL.test(lines[i])) ?? rows.find(plain) ?? rows.find((i) => !TENDER.test(lines[i])) ?? rows[0] ?? -1;
+}
 
 export function receiptTotal(lines: readonly string[]): string | null {
-  const eu = hasCommaMarker(lines.join('\n'));
-  const totals = lines.filter((l) => totalLine(l));
-  const final = totals.filter((l) => FINAL.test(l)).reverse();
-  const last = final.map((l) => lastMoney(l, eu)).find((v) => v !== null && Number(v) > 0);
-  if (last) return last;
-  const pick = (list: string[]) => {
-    for (const l of list) {
-      const v = lastMoney(l, eu);
-      if (v !== null && Number(v) > 0) return v;
-    }
-    return null;
-  };
-  return pick(totals.filter((l) => !SOFT.test(l))) ?? pick(totals);
+  const row = finalTotalRow(lines);
+  return row < 0 ? null : lastMoney(lines[row], hasCommaMarker(lines.join('\n')));
 }
 
 const SYM: Record<string, string> = { '₹': 'INR', '€': 'EUR', '£': 'GBP' };
