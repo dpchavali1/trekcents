@@ -186,7 +186,11 @@ function numericDate(text: string, hint: { dayFirst: boolean; confidence: 'HIGH'
 
 function dateOf(text: string, hint: { dayFirst: boolean; confidence: 'HIGH' | 'MEDIUM' } | null = null): { transactionDate?: string; confidence: ShareConfidence } {
   const iso = /\b(20\d{2})[-/](0[1-9]|1[0-2])[-/]([0-2]\d|3[01])\b/.exec(text);
-  if (iso) return { transactionDate: iso[0].replace(/\//g, '-'), confidence: 'HIGH' };
+  if (iso) {
+    // A printed but impossible date (2026-02-30) is no date: don't fall through and guess another one.
+    const out = isoDate(Number(iso[1]), Number(iso[2]), Number(iso[3]));
+    return out ? { transactionDate: out, confidence: 'HIGH' } : { confidence: 'NONE' };
+  }
   // "Oct 11, 2026" and "18 Sep 2026": month names are English only; the year is required.
   const monthFirst = new RegExp(`\\b${MONTH_RE}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(20\\d{2})\\b`, 'i').exec(text);
   // "18 Sep 2026", "06-Mar-16", "03Apr18", "05/JAN/2016": a month name makes a two-digit year unambiguous.
