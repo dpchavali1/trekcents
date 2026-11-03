@@ -22,6 +22,22 @@ test('zero-decimal currency', () => {
   expect(total(['Ramen 900', 'Total 1,800'], 'JPY')?.amountMinor).toBe(1800);
 });
 
+test('three-decimal currencies read the whole number, not its tail', () => {
+  expect(total(['Grand Total KWD 12.345'], 'KWD')).toEqual({ amountMinor: 12345, confidence: 'HIGH' });
+  expect(total(['Total BHD 1,234.500'], 'BHD')?.amountMinor).toBe(1234500);
+  expect(total(['Amount Due OMR 7.250'], 'OMR')?.amountMinor).toBe(7250);
+  expect(total(['Total 5.5'], 'KWD')?.amountMinor).toBe(5500);
+});
+
+test('a number with more decimals than the currency allows is rejected, not split', () => {
+  // Previously "12.345" in USD read as 12 then 345, and 345.00 won.
+  expect(total(['Total USD 12.345'])).toBeNull();
+  expect(total(['Total 9.99', 'Grand Total 12.3456'], 'KWD')?.amountMinor).toBe(9990);
+  expect(total(['Total 1.2.3'])).toBeNull();
+  expect(total(['Total 12.34.'])?.amountMinor).toBe(1234); // sentence punctuation still allowed
+  expect(total(['Total Rs.500'], 'INR')?.amountMinor).toBe(50000);
+});
+
 test('label alone on a line takes the figure from the next line', () => {
   expect(total(['Subtotal', '40.00', 'Total', '43.20'])?.amountMinor).toBe(4320);
 });
