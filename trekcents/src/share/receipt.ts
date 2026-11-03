@@ -65,6 +65,18 @@ export function finalTotalRow(lines: readonly string[]): number {
   return rows.find((i) => FINAL.test(lines[i])) ?? rows.find(plain) ?? rows.find((i) => !TENDER.test(lines[i])) ?? rows[0] ?? -1;
 }
 
+// Parts of a bill (subtotal, tax, fees, tip): when one is printed, the bill's total is printed too.
+const BILL_PARTS = CUES.slice(0, 4);
+
+/**
+ * True when the text shows parts of a bill but no total: an OCR read that stopped short (the total is lower
+ * on the page or was missed). Callers retry the read in bands rather than accept the subtotal as the bill.
+ */
+export function billMissingTotal(lines: readonly string[]): boolean {
+  const text = lines.map((l) => l.trim()).filter(Boolean);
+  return text.some((l) => BILL_PARTS.some((c) => c.test(l))) && finalTotalRow(text) < 0;
+}
+
 export function receiptTotal(lines: readonly string[]): string | null {
   const row = finalTotalRow(lines);
   return row < 0 ? null : lastMoney(lines[row], hasCommaMarker(lines.join('\n')));

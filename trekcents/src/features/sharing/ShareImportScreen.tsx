@@ -41,6 +41,7 @@ import {
   writeMerchantSplit,
   writeRecentGroup,
 } from '../../share/state';
+import { shareReadUseful } from '../../share/ocrAccept';
 import { segmentTransactions } from '../../share/segment';
 import { mergeLayoutRows } from '../../share/rows';
 import type { ExpenseInput } from '../../data/repo';
@@ -389,10 +390,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
     setOcr({ status: 'reading', candidate: null, list: null, failed: false });
     reportShareEvent('share_ocr_started', { sourceKind: 'IMAGE' });
     const multi = isEnabled('multiTransactionScreenshot');
-    const useful = (text: string) => {
-      const p = parseSharedText(text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
-      return !!p.amountText || !!p.descriptionSuggestion || !!p.rejectedReason || (multi && !!segmentTransactions(text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' }));
-    };
+    const useful = (text: string) => shareReadUseful(text, base.candidateId, base.createdAt, multi);
     let copy: Awaited<ReturnType<typeof prepareOcrImage>> | null = null;
     void (async () => {
       const problem = checkSharedImage(imageUri);

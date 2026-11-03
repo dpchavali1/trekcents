@@ -5,6 +5,7 @@ import { prepareOcrImage } from '../../data/ocrImage';
 import { parseAmountToMinor } from '../../domain/money';
 import { findReceiptTotal } from '../../domain/receiptTotal';
 import { recognizeImageText, recognizeWithFallback } from '../../share/ocr';
+import { scanReadsAmount } from '../../share/ocrAccept';
 import { nativeTextRecognizer } from '../../share/ocrNative';
 import { parseSharedText } from '../../share/parser';
 
@@ -15,14 +16,15 @@ export interface BillCheck {
   onKeep: () => void;
 }
 
-const readsAmount = (text: string) => !!parseSharedText(text, 'scan', undefined, { sourceKind: 'IMAGE' }).amountText;
-
-/** Same read as a shared screenshot: a high-quality OCR copy, re-read in bands if the first pass finds no amount. */
+/**
+ * Same read as a shared screenshot: a high-quality OCR copy, re-read in bands if the first pass finds no amount
+ * or shows a bill without its total.
+ */
 async function recognizeLikeShare(uri: string): Promise<string[]> {
   let copy: Awaited<ReturnType<typeof prepareOcrImage>> | null = null;
   try {
     copy = await prepareOcrImage(uri, 'scan');
-    const r = await recognizeWithFallback(nativeTextRecognizer, copy.uri, { loadTiles: copy.tiles, accept: readsAmount });
+    const r = await recognizeWithFallback(nativeTextRecognizer, copy.uri, { loadTiles: copy.tiles, accept: scanReadsAmount });
     return r.ok ? r.text.split('\n') : [];
   } catch {
     return [];
