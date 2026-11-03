@@ -9,48 +9,48 @@ const NOW = Date.UTC(2026, 10, 3);
 const parse = (text: string) => parseSharedText(repairOcrText(text), 'c1', NOW, { sourceKind: 'IMAGE' });
 
 // Exact ML Kit output from the tester's phone.
-const BILAL = `Transaction Successful
+const SHOP_DEVICE = `Transaction Successful
 12:47 PM on 01 Nov 2026
 Paid to
-Bilal pan shop  7102
-Q359287384@ybl
+Corner tea stall  7102
+Q100000002@ybl
 Payment Details  <
 PhonePe Transaction ID
-T2611011247314034630708
+T2611011247100000000002
 Debited from
-XXXX1301  102
-UTR: 618357426540
+XXXX4321  102
+UTR: 000000000002
 Powered by
 UPIAXIS BANK`;
 
-const SHAIK = `Transaction Successful
+const TRANSFER_DEVICE = `Transaction Successful
 12:51 PM on 01 Nov 2026
 Paid to
-SHAIK GOUS AREEF  F4,600
+RAVI KUMAR REDDY  F4,600
 SA
-vyapar.178284823742 @hdfcbank
+vyapar.100000000001 @hdfcbank
 Transfer Details
 PhonePe Transaction ID
-T2611011251187962545932
+T2611011251100000000001
 Debited from
-XXXX1301  74,600
-UTR: 078417626726
+XXXX4321  74,600
+UTR: 000000000001
 Powered by
 UPIAXIS BANK`;
 
 describe('device OCR of PhonePe receipts', () => {
   test('"7102" on the payee row and "102" under Debited from: 102 INR, currency not assumed', () => {
-    const p = parse(BILAL);
+    const p = parse(SHOP_DEVICE);
     expect(p.amountText).toBe('102');
     expect(p.currencyCode).toBe('INR');
     expect(p.currencyAssumed).toBeUndefined();
-    expect(p.descriptionSuggestion).toBe('Bilal pan shop');
+    expect(p.descriptionSuggestion).toBe('Corner tea stall');
     // No ₹ was read on either row, so the image flow sends it to review rather than claiming certainty.
     expect(p.confidence.amount).toBe('MEDIUM');
   });
 
   test('"F4,600" on the payee row and "74,600" under Debited from: 4600 INR, not 74,600', () => {
-    const p = parse(SHAIK);
+    const p = parse(TRANSFER_DEVICE);
     expect(p.amountText).toBe('4600');
     expect(p.currencyCode).toBe('INR');
     expect(p.amountAlternatives).toBeUndefined();
@@ -59,13 +59,13 @@ describe('device OCR of PhonePe receipts', () => {
 
 describe('readingsOf', () => {
   test.each([
-    ['Bilal pan shop  ₹102', [['102', 'rupee']]],
-    ['Bilal pan shop  F4,600', [['4,600'.replace(',', ''), 'glyph']]],
-    ['Bilal pan shop  102', [['102', 'none']]],
-    ['Bilal pan shop  7102', [['7102', 'none'], ['102', 'seven']]],
+    ['Corner tea stall  ₹102', [['102', 'rupee']]],
+    ['Corner tea stall  F4,600', [['4,600'.replace(',', ''), 'glyph']]],
+    ['Corner tea stall  102', [['102', 'none']]],
+    ['Corner tea stall  7102', [['7102', 'none'], ['102', 'seven']]],
     ['XXXX  7,500', [['7500', 'none']]], // ",500" is not a number: a real 7 stays
     ['Shop 70', [['70', 'none']]], // "0" is not an amount
-    ['T2611011251187962545932', []], // over the expense limit
+    ['T2611011251100000000001', []], // over the expense limit
   ])('%s', (line, want) => {
     expect(readingsOf(line).map((r) => [r.value, r.sign])).toEqual(want);
   });
@@ -83,8 +83,8 @@ describe('every way the sign is read, on both rows', () => {
   const DEBIT_SIGNS = ['₹', '7', '', '%'];
   const screen = (amount: string, ps: string, ds: string, joined: boolean) =>
     joined
-      ? `Transaction Successful\nPaid to\nAB Some Merchant  ${ps}${amount}\nmerchant@ybl\nPayment Details\nPhonePe Transaction ID\nT2611011247314034630708\nDebited from\nXXXX1301  ${ds}${amount}\nUTR: 618357426540\nPowered by\nUPI`
-      : `Transaction Successful\nPaid to\nAB\nSome Merchant\nmerchant@ybl\n${ps}${amount}\nPayment Details\nPhonePe Transaction ID\nT2611011247314034630708\nDebited from\nXXXX1301\n${ds}${amount}\nUTR: 618357426540\nPowered by\nUPI`;
+      ? `Transaction Successful\nPaid to\nAB Some Merchant  ${ps}${amount}\nmerchant@ybl\nPayment Details\nPhonePe Transaction ID\nT2611011247100000000002\nDebited from\nXXXX4321  ${ds}${amount}\nUTR: 000000000002\nPowered by\nUPI`
+      : `Transaction Successful\nPaid to\nAB\nSome Merchant\nmerchant@ybl\n${ps}${amount}\nPayment Details\nPhonePe Transaction ID\nT2611011247100000000002\nDebited from\nXXXX4321\n${ds}${amount}\nUTR: 000000000002\nPowered by\nUPI`;
 
   const cases = AMOUNTS.flatMap((a) => PAYEE_SIGNS.flatMap((ps) => DEBIT_SIGNS.flatMap((ds) => [true, false].map((j) => [a, ps, ds, j] as const))));
   test.each(cases)('%s with payee sign "%s", debit sign "%s", rows joined %s', (amount, ps, ds, joined) => {
@@ -107,12 +107,12 @@ describe('upiDetailAmount', () => {
   });
 
   test('the two rows disagree with no common reading: low confidence, both offered, payee first', () => {
-    const r = upiDetailAmount(['Paid to', 'Shop  ₹250', 'Debited from', 'XXXX1301  ₹300']);
+    const r = upiDetailAmount(['Paid to', 'Shop  ₹250', 'Debited from', 'XXXX4321  ₹300']);
     expect(r).toMatchObject({ amountText: '250', confidence: 'LOW', alternatives: [{ amountText: '300' }] });
   });
 
   test('UTR, transaction ID, UPI ID and phone lines are never the amount', () => {
-    const r = upiDetailAmount(['Paid to', 'Ravi', '+91 98765 43210', 'ravi@okaxis', 'Transaction ID', '123456', 'Debited from', 'UTR: 618357426540']);
+    const r = upiDetailAmount(['Paid to', 'Ravi', '+91 98765 43210', 'ravi@okaxis', 'Transaction ID', '123456', 'Debited from', 'UTR: 000000000002']);
     expect(r).toBeNull();
   });
 });

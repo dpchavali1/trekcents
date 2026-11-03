@@ -82,26 +82,26 @@ describe.each([['line by line', LINES], ['rows joined', ROWS]])('PhonePe detail 
 });
 
 // A person-to-person PhonePe transfer (Nov 2026 tester report). Its transaction ID is "T" plus 21 digits on a
-// line of its own, which the misread-rupee repair turned into "₹2611011251187962545932" and picked as the amount.
+// line of its own, which the misread-rupee repair turned into "₹2611011251100000000001" and picked as the amount.
 const TRANSFER = `Transaction Successful
 12:51 PM on 01 Nov 2026
 Paid to
 SA
-SHAIK GOUS AREEF
-vyapar.178284823742@hdfcbank
+RAVI KUMAR REDDY
+vyapar.100000000001@hdfcbank
 ₹4,600
 Transfer Details
 PhonePe Transaction ID
-T2611011251187962545932
+T2611011251100000000001
 Debited from
-XXXX1301
+XXXX4321
 ₹4,600
-UTR: 078417626726`;
+UTR: 000000000001`;
 
 describe('PhonePe transfer with a T-prefixed transaction ID', () => {
   test.each([['₹'], ['T'], ['Z'], ['']])('rupee sign read as "%s": amount is 4600, never the transaction ID', (glyph) => {
     const t = repairOcrText(TRANSFER.split('₹4,600').join(`${glyph}4,600`));
-    expect(t).toContain('T2611011251187962545932');
+    expect(t).toContain('T2611011251100000000001');
     const parsed = parseSharedText(t, 'c1', NOW, { sourceKind: 'IMAGE' });
     expect(parsed.amountText).toBe('4600');
     expect(parsed.currencyCode).toBe('INR');
@@ -118,15 +118,15 @@ describe('PhonePe transfer with a T-prefixed transaction ID', () => {
 const TRANSFER_DEVICE = `Transaction Successful
 12:51 PM on 01 Nov 2026
 Paid to
-SHAIK GOUS AREEF  F4,600
+RAVI KUMAR REDDY  F4,600
 SA
-vyapar.178284823742 @hdfcbank
+vyapar.100000000001 @hdfcbank
 Transfer Details
 PhonePe Transaction ID
-T2611011251187962545932
+T2611011251100000000001
 Debited from
-XXXX1301  74,600
-UTR: 078417626726
+XXXX4321  74,600
+UTR: 000000000001
 Powered by
 UPIAXIS BANK`;
 
@@ -134,5 +134,5 @@ test('PhonePe transfer as read on device: ₹ misread as "F" still gives 4600 IN
   const parsed = parseSharedText(repairOcrText(TRANSFER_DEVICE), 'c1', NOW, { sourceKind: 'IMAGE' });
   expect(parsed.amountText).toBe('4600');
   expect(parsed.currencyCode).toBe('INR');
-  expect(parsed.descriptionSuggestion).toBe('Shaik Gous Areef');
+  expect(parsed.descriptionSuggestion).toBe('Ravi Kumar Reddy');
 });
