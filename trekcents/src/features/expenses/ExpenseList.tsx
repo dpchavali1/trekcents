@@ -1,8 +1,12 @@
 import { tr } from '../../i18n/index';
 // "All expenses", latest first (spec 2.4). Each row shows its own sync
 // state; deletions still waiting to upload stay visible as such.
-import React, { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+// The rows are the bulk of a group screen, so the feed is the screen's scroller: one virtualized list whose
+// header and footer carry the rest of the screen. Only rows near the viewport are mounted, and a row re-renders
+// only when its own expense changes, not on every keystroke in the search field.
+import React, { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Pressable, Text, View, type FlatListProps, type ListRenderItem } from 'react-native';
+import { KeyboardAwareList } from '../../components/keyboard';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Body, Button, Chip, ChipRow, Field, Heading } from '../../components/ui';
 import type { ExpenseView } from '../../data/repo';
@@ -40,19 +44,24 @@ export function visibleExpenses(views: readonly ExpenseView[]): ExpenseView[] {
 const PERIODS: readonly [DatePeriod, string][] = [['', 'Any time'], ['last7', 'Last 7 days'], ['thisMonth', 'This month'], ['lastMonth', 'Last month']];
 const FLAGS: readonly [RowFlag, string][] = [['', 'All'], ['receipt', 'With receipt'], ['unsynced', 'Not synced yet'], ['attention', 'Needs attention']];
 
-export function ExpenseList({
-  views,
-  participants,
-  currencyCode,
-  accountingStartDate,
-  timeZone,
-  today,
-  me,
-  categories,
-  onOpen,
-  onAdd,
-}: {
-  views: readonly ExpenseView[];
+// What every row needs besides its own expense; stable while the group's data is, so memoized rows skip.
+interface RowContext {
+  participants: readonly ParticipantDoc[];
+  name: (id?: string) => string;
+  currencyCode: string;
+  accountingStartDate: string;
+  timeZone: string;
+  today: string;
+  me: string | null;
+  onOpen: (v: ExpenseView) => void;
+}
+
+const Gap = () => <View style={{ height: 8 }} />;
+const keyOf = (v: ExpenseView) => v.expense.expenseId;
+
+export interface ExpenseFeedProps {
+  // Null while the group's people are still arriving: the header and footer show, with no expense section.
+  views: readonly ExpenseView[] | null;
   participants: readonly ParticipantDoc[];
   currencyCode: string;
   accountingStartDate: string;
@@ -63,15 +72,42 @@ export function ExpenseList({
   onOpen: (v: ExpenseView) => void;
   // Editors only: the empty state's one next action.
   onAdd?: () => void;
-}) {
-  const t = useTheme();
+  // Everything above the search field, and below the last row.
+  header: ReactNode;
+  footer?: ReactNode;
+  // Scroller props (padding, testID, keyboard taps). The feed owns data, rows, header and footer.
+  listProps?: Omit<FlatListProps<ExpenseView>, 'data' | 'renderItem' | 'keyExtractor' | 'ListHeaderComponent' | 'ListFooterComponent' | 'ItemSeparatorComponent'>;
+}
+
+export function ExpenseFeed({
+  views,
+  participants,
+  currencyCode,
+  accountingStartDate,
+  timeZone,
+  today,
+  me,
+  categories,
+  onOpen,
+  onAdd,
+  header,
+  footer,
+  listProps,
+}: ExpenseFeedProps) {
   const [filters, setFilters] = useState(NO_FILTERS);
   const [open, setOpen] = useState(false);
-  const all = useMemo(() => visibleExpenses(views), [views]);
-  const name = (id?: string) => participants.find((p) => p.participantId === id)?.displayName ?? '?';
-  // "Asha" or "Asha and Balu" when several paid.
-  const paidBy = (e: ExpenseView['expense']) => listNames(payerIds(e).map((id) => name(id)));
+  const all = useMemo(() => (views ? visibleExpenses(views) : []), [views]);
+  const names = useMemo(() => new Map(participants.map((p) => [p.participantId, p.displayName])), [participants]);
+  const name = useCallback((id?: string) => (id && names.get(id)) || '?', [names]);
   const label = (e: ExpenseView['expense']) => (isSettlement(e) ? tr("{0} paid {1}", [name(e.payerParticipantId), name(e.explicitParticipantIds?.[0])]) : '');
+  // The screen passes a fresh closure each render; read it through a ref so the row context stays stable.
+  const openRef = useRef(onOpen);
+  useLayoutEffect(() => { openRef.current = onOpen; });
+  const openRow = useCallback((v: ExpenseView) => openRef.current(v), []);
+  const ctx = useMemo<RowContext>(
+    () => ({ participants, name, currencyCode, accountingStartDate, timeZone, today, me, onOpen: openRow }),
+    [participants, name, currencyCode, accountingStartDate, timeZone, today, me, openRow],
+  );
   const rows = useMemo(
     () => {
       const test = compileFilters(filters);
@@ -93,17 +129,18 @@ export function ExpenseList({
   const usedCategories = useMemo(() => [...new Set(all.map((v) => v.expense.categoryId))], [all]);
   const usedCurrencies = useMemo(() => [...new Set(all.map((v) => v.expense.originalCurrencyCode).filter(Boolean))].sort(), [all]);
   const usedPayers = useMemo(() => [...new Set(all.flatMap((v) => payerIds(v.expense)))], [all]);
-  if (!all.length) {
-    return (
-      <View style={{ gap: 8 }}>
-        <Body muted>{onAdd ? tr("No expenses yet. Add the first one, or share a payment confirmation to MoniSplit.") : tr("No expenses yet.")}</Body>
-        {onAdd ? <Button title={tr("Add the first expense")} icon="plus" tone="secondary" onPress={onAdd} testID="empty-add-expense" /> : null}
-      </View>
-    );
-  }
+  const renderRow = useCallback<ListRenderItem<ExpenseView>>(
+    ({ item }) => <ExpenseRow v={item} animate={fresh.has(item.expense.expenseId)} ctx={ctx} />,
+    [fresh, ctx],
+  );
   const active = filtersActive(filters);
-  return (
-    <View style={{ gap: 8 }}>
+  const controls = !views ? null : !all.length ? (
+    <View style={{ gap: 8, marginTop: 12 }}>
+      <Body muted>{onAdd ? tr("No expenses yet. Add the first one, or share a payment confirmation to MoniSplit.") : tr("No expenses yet.")}</Body>
+      {onAdd ? <Button title={tr("Add the first expense")} icon="plus" tone="secondary" onPress={onAdd} testID="empty-add-expense" /> : null}
+    </View>
+  ) : (
+    <View style={{ gap: 8, marginTop: 12, marginBottom: rows.length ? 8 : 0 }}>
       <Field
         label={tr("Search by name or amount")} testID="expense-search" value={filters.text} returnKeyType="search"
         onChangeText={(text) => setFilters((f) => ({ ...f, text }))}
@@ -180,15 +217,37 @@ export function ExpenseList({
         </View>
       ) : null}
       {active && !rows.length ? <Body muted>{tr("No expenses match these filters.")}</Body> : null}
-      {rows.map((v) => {
-        const e = v.expense;
-        const repaid = isSettlement(e);
-        const title = repaid ? tr("{0} paid {1}", [name(e.payerParticipantId), name(e.explicitParticipantIds?.[0])]) : e.description;
-        const addedOn = addedOnIfLate(v.authorship?.createdAt, e.expenseDate, accountingStartDate, timeZone);
-        const late = addedOn ? ` · ${tr('added {0}', [dayLabel(addedOn, today)])}` : '';
-        const editedBy = v.authorship && isEdited(v.authorship) ? whoName(v.authorship.updatedByUid, { me, people: participants }) : null;
-        return (
-          <FadeIn key={e.expenseId} animate={fresh.has(e.expenseId)}>
+    </View>
+  );
+  return (
+    <KeyboardAwareList
+      initialNumToRender={12}
+      {...listProps}
+      data={views ? rows : []}
+      keyExtractor={keyOf}
+      renderItem={renderRow}
+      ItemSeparatorComponent={Gap}
+      // Elements, not component types: a component type defined here would remount the search field on every
+      // keystroke and drop its focus.
+      ListHeaderComponent={<View><View style={{ gap: 16 }}>{header}</View>{controls}</View>}
+      ListFooterComponent={footer ? <View style={{ marginTop: 12 }}>{footer}</View> : undefined}
+    />
+  );
+}
+
+const ExpenseRow = memo(function ExpenseRow({ v, animate, ctx }: { v: ExpenseView; animate: boolean; ctx: RowContext }) {
+  const t = useTheme();
+  const { name, participants, currencyCode, accountingStartDate, timeZone, today, me, onOpen } = ctx;
+  // "Asha" or "Asha and Balu" when several paid.
+  const paidBy = (e: ExpenseView['expense']) => listNames(payerIds(e).map((id) => name(id)));
+  const e = v.expense;
+  const repaid = isSettlement(e);
+  const title = repaid ? tr("{0} paid {1}", [name(e.payerParticipantId), name(e.explicitParticipantIds?.[0])]) : e.description;
+  const addedOn = addedOnIfLate(v.authorship?.createdAt, e.expenseDate, accountingStartDate, timeZone);
+  const late = addedOn ? ` · ${tr('added {0}', [dayLabel(addedOn, today)])}` : '';
+  const editedBy = v.authorship && isEdited(v.authorship) ? whoName(v.authorship.updatedByUid, { me, people: participants }) : null;
+  return (
+          <FadeIn animate={animate}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={tr(repaid ? "{0}, {1}, payment, {3}{4}" : "{0}, {1}, paid by {2}, {3}{4}", [title, formatMoney(e.convertedGroupAmountMinor, currencyCode), paidBy(e), dayLabel(e.expenseDate, today), v.deleted ? tr(', deleted') : ''])
@@ -232,8 +291,5 @@ export function ExpenseList({
             {v.status !== 'SYNCED' ? <StatusBadge status={v.status} /> : null}
           </Pressable>
           </FadeIn>
-        );
-      })}
-    </View>
   );
-}
+});
