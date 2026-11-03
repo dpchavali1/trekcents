@@ -111,6 +111,7 @@ function Summary({ c }: { c: Ctx }) {
         <strong data-testid="report-total">{c.money(r.totalMinor)}</strong>
         {r.byCategory.length > 0 && <small>{r.byCategory.map((b) => `${c.category(b.key)} ${percent(b.fraction)}`).join(' · ')}</small>}
       </div>
+      <div className="scroll-x" role="region" aria-label={t('Summary')} tabIndex={0}>
       <table className="report-table">
         <thead><tr><th scope="col">{t('Name')}</th><th scope="col">{t('Paid')}</th><th scope="col">{t('Share')}</th><th scope="col">{t('Balance')}</th></tr></thead>
         <tbody>
@@ -124,6 +125,7 @@ function Summary({ c }: { c: Ctx }) {
           ))}
         </tbody>
       </table>
+      </div>
       <h3>{t('Who pays whom')}</h3>
       {r.transfers.length ? (
         <ul className="list">{r.transfers.map((x) => <li key={`${x.fromParticipantId}-${x.toParticipantId}`}>{t('{0} pays {1}', [c.name(x.fromParticipantId), c.name(x.toParticipantId)])}: <strong>{c.money(x.amountMinor)}</strong></li>)}</ul>
