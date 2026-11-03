@@ -57,8 +57,9 @@ export function reportShareEvent(event: ShareEvent, dims: ShareDimensions = {}):
 // Six or more digits in a row (single spaces allowed, as on a card number) that are not part of an amount:
 // account, card, phone, UTR and transaction-reference numbers.
 const LONG_NUMBER = /(?<![\d.,])\d(?: ?\d){5,}(?!\d|[.,]\d)/g;
-// UPI handles and email addresses.
-const HANDLE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*/g;
+// UPI handles and email addresses. OCR often splits one around the @ ("vyapar.100000000001 @hdfcbank"), so
+// spaces or tabs (not line breaks) may sit on either side of it.
+const HANDLE = /[\w.+-]+[ \t]*@[ \t]*[\w-]+(?:\.[\w-]+)*/g;
 
 /**
  * Removes identifiers from recognized text while keeping what parser debugging needs: amounts, dates, times,

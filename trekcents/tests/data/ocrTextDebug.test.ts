@@ -12,6 +12,11 @@ describe('redactOcrText', () => {
     expect(redactOcrText('Paid to asha.k@okhdfcbank')).toBe('Paid to [handle]');
     expect(redactOcrText('From someone@example.com.')).toBe('From [handle].');
   });
+  test('masks handles OCR split around the @ (device fixture from tests/share/upiAmount.test.ts)', () => {
+    expect(redactOcrText('vyapar.100000000001 @hdfcbank')).toBe('[handle]');
+    expect(redactOcrText('To asha.k@ okaxis\nRef 1')).toBe('To [handle]\nRef 1');
+    expect(redactOcrText('asha.k @ okaxis')).toBe('[handle]');
+  });
   test('keeps what parser debugging needs: amounts, dates, short numbers, words', () => {
     const text = 'Total ₹1,23,456.00\nSubtotal 123456.78\nAmount 12,345\n2026-11-03 14:05\nTable 12 Qty 3\nXXXX1234\nKWD 12.345';
     expect(redactOcrText(text)).toBe(text);
