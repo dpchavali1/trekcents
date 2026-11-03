@@ -114,3 +114,34 @@ describe('recognizeWithFallback: timed-out native reads', () => {
 function byHang(): TextRecognizer {
   return { recognizeLines: (u) => (u === 'w' ? new Promise(() => undefined) : Promise.resolve(['Total 9.00'])) };
 }
+
+describe('recognizeWithFallback: overall job deadline', () => {
+  const hanging = (calls: string[]): TextRecognizer => ({
+    recognizeLines: (u) => (calls.push(u), new Promise(() => undefined)),
+  });
+  const tiles = Array.from({ length: 8 }, (_, i) => `t${i}`);
+
+  it('stops starting bands once the job budget is spent', async () => {
+    const calls: string[] = [];
+    const started = Date.now();
+    const r = await recognizeWithFallback(hanging(calls), 'w', { timeoutMs: 40, settleWaitMs: 5, deadlineMs: 120, loadTiles: async () => tiles });
+    expect(r).toMatchObject({ ok: false, reason: 'TIMEOUT' });
+    expect(calls.length).toBeLessThan(1 + tiles.length);
+    expect(Date.now() - started).toBeLessThan(400);
+  });
+
+  it('bounds band preparation by the remaining budget', async () => {
+    const started = Date.now();
+    const r = await recognizeWithFallback(hanging([]), 'w', { timeoutMs: 20, settleWaitMs: 5, deadlineMs: 80, loadTiles: () => new Promise(() => undefined) });
+    expect(r).toMatchObject({ ok: false, reason: 'TIMEOUT' });
+    expect(Date.now() - started).toBeLessThan(300);
+  });
+
+  it('keeps the bands read before the deadline', async () => {
+    const rec: TextRecognizer = {
+      recognizeLines: (u) => (u === 't0' ? Promise.resolve(['Total 9.00']) : new Promise(() => undefined)),
+    };
+    const r = await recognizeWithFallback(rec, 'w', { timeoutMs: 30, settleWaitMs: 5, deadlineMs: 100, loadTiles: async () => tiles });
+    expect(r).toMatchObject({ ok: true, text: 'Total 9.00' });
+  });
+});
