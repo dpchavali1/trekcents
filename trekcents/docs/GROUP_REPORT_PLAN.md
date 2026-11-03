@@ -77,7 +77,8 @@ in the app directly, not only on the guest page.
    - Category labels: the group's `categories` rows, then built-in labels, then the id. Strings are English
      (the worker has no i18n table).
    Not yet checked in a real browser (narrow widths, dark mode, `<details>` opening on fragment links in Safari).
-5. [ ] Update `docs/PROGRESS.md`; remove this file's open items as they land.
+5. [x] `docs/PROGRESS.md` section "Group report and tester fixes". All build steps are done; the only open
+   items are the device/browser checks, tracked there (one combined session with the PhonePe share fix).
 
 ## Separate fix on this branch (done)
 - 2f3ae22 Share: PhonePe detail-screen amount/payee (tester bug). Confirm on device with a debug

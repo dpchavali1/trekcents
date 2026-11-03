@@ -351,3 +351,27 @@ Pin and search groups, Pay Me links, guest links and the features below, from th
 **Personal spending dashboard:** "My spending" shows this account's own share (not group totals) by month, category and group, one block per currency. Pure logic in `src/domain/personalSpending.ts` (tested); mobile `PersonalSpendingSheet` opened from Home, web `/spending` (hydrates every group, so it is slower with many groups). Groups the account isn't linked to, or whose numbers can't be computed, are left out and named. Not covered by tests: the mobile sheet and the web page UI.
 
 **Not built:** scheduled reminders and quiet mode (need server-side sending), expense discussion comments, group kitty.
+
+## Group report and tester fixes (2026-11-02, branch `tester-fixes-and-report`)
+
+Plan and decisions: `GROUP_REPORT_PLAN.md`. A per-group expense report modelled on a hand-made trip report,
+shipped in the app directly (only 3 testers, not public).
+
+- Model: `src/domain/report.ts` `buildGroupReport` on top of `summarize`/`allocate` (real splits, not equal-split
+  math). Per person paid / share / final (pay, get, settled), who pays whom, "Good to know" callouts for expenses
+  where someone present was not charged or shares differ, highest spender, non-payers, category and day buckets.
+- Phone: `src/features/report/ReportSheet.tsx` + `charts.tsx` (hand-drawn SVG, each chart with tappable text rows),
+  opened from "Open group report" on the group dashboard. A sheet with section chips and an in-sheet Back stack
+  (T09 fixes the route list; a second native Modal can land behind the first on Android).
+- Web: `web/src/routes/GroupReport.tsx` at the top of the group's Insights tab.
+- Guest link page: `worker/src/guestReport.ts`. **The public link now shows the full report**, including expense
+  descriptions, payers and splits (it was balances only); repayment notes never appear. No JavaScript: the CSP
+  stays `default-src 'none'`; anchors, `<details>` and a radio + CSS category filter.
+- Share fix (`2f3ae22`): PhonePe payment-detail screenshots gave the payee but no amount; the parser now reads the
+  dark detail layout.
+
+**Not yet checked on a device or in a browser** (one combined test session):
+- Phone report: layout at 320 dp, tapping SVG segments, dark mode.
+- Web report and guest page: narrow widths, dark mode; whether Safari opens a `<details>` reached by a fragment link.
+- PhonePe share: the real ML Kit text is unknown. Use a debug build (uninstall the Play build first, same app id
+  `com.trekcents.app`); logcat shows `[trekcents] share_ocr_text`.
