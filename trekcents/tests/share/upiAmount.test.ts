@@ -111,6 +111,18 @@ describe('upiDetailAmount', () => {
     expect(r).toMatchObject({ amountText: '250', confidence: 'LOW', alternatives: [{ amountText: '300' }] });
   });
 
+  test.each([
+    ['explicit amount after a name ending in digits', ['Paid to', 'Apollo Pharmacy 24', '₹150'], '150'],
+    ['bare amount line after a name ending in digits', ['Paid to', 'Apollo Pharmacy 24', 'F150'], '150'],
+    ['sign dropped on its own line', ['Paid to', 'Apollo Pharmacy 24', '150'], '150'],
+    ['amount line before the name (OCR order)', ['Paid to', '₹150', 'Apollo Pharmacy 24'], '150'],
+    ['name with digits, amount joined on the same row', ['Paid to', 'Apollo Pharmacy 24  ₹150'], '150'],
+  ])('payee name ending in digits is not the amount: %s', (_label, payee, want) => {
+    expect(upiDetailAmount(payee)?.amountText).toBe(want);
+    // With the "Debited from" row too, still the amount and not the name's number.
+    expect(upiDetailAmount([...payee, 'Debited from', 'XXXX4321  150'])).toMatchObject({ amountText: want });
+  });
+
   test('UTR, transaction ID, UPI ID and phone lines are never the amount', () => {
     const r = upiDetailAmount(['Paid to', 'Ravi', '+91 98765 43210', 'ravi@okaxis', 'Transaction ID', '123456', 'Debited from', 'UTR: 000000000002']);
     expect(r).toBeNull();

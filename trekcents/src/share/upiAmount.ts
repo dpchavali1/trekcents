@@ -66,14 +66,25 @@ const plausible = (rs: Reading[]): Reading[] => {
   return f.length > 0 ? f : rs;
 };
 
+// How sure a payee-block line is to be the amount rather than a name that ends in digits ("Apollo Pharmacy 24"):
+// a real rupee sign, then a line that is only the amount ("102", "F4,600"), then a number after other text.
+const lineRank = (line: string, rs: Reading[]): number =>
+  rs.some((r) => r.sign === 'rupee') ? 0 : TOKEN.exec(line)?.index === 0 ? 1 : 2;
+
+// Every line of the payee block is weighed, not the first with a number: OCR line order is not reliable (the
+// avatar initials can follow the name), and a payee name may itself end in digits. Ties go to the later line,
+// since the amount closes the block.
 function payeeReadings(lines: readonly string[], at: number): Reading[] {
+  let pick: { rank: number; rs: Reading[] } | null = null;
   for (const l of lines.slice(at + 1, at + 1 + PAYEE_LINES)) {
     if (SECTION.test(l)) break;
     if (/x{2,}/i.test(l) || NOT_AMOUNT_LINE.test(l)) continue;
     const rs = readingsOf(l);
-    if (rs.length > 0) return rs;
+    if (rs.length === 0) continue;
+    const rank = lineRank(l, rs);
+    if (!pick || rank <= pick.rank) pick = { rank, rs };
   }
-  return [];
+  return pick?.rs ?? [];
 }
 
 function debitReadings(lines: readonly string[]): Reading[] {
