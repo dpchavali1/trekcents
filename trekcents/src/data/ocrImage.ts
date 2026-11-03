@@ -14,8 +14,14 @@ export interface OcrImage {
 }
 
 const tmp = (name: string) => new File(Paths.cache, `ocr-${name}.jpg`);
+let jobSeq = 0;
 
-export async function prepareOcrImage(pickedUri: string, id: string): Promise<OcrImage> {
+/**
+ * Every call is its own job with its own file names, so a scan started while an earlier one is still reading
+ * (the user switched images) never replaces or deletes the earlier job's files, nor they its.
+ */
+export async function prepareOcrImage(pickedUri: string, callerId: string): Promise<OcrImage> {
+  const id = `${callerId}-${Date.now().toString(36)}${(jobSeq++).toString(36)}`;
   let image = await ImageManipulator.manipulate(pickedUri).renderAsync();
   const size = receiptTargetSize(image.width, image.height);
   if (size) image = await ImageManipulator.manipulate(image).resize(size).renderAsync();
