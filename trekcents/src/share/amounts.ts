@@ -1,6 +1,7 @@
 // Picks the transaction amount out of text that may mention several money values
 // (purchase, balance, tip, cashback, ...). Each mention is scored from the words around it.
 import { isCurrencyCode } from '../domain/currencies';
+import { normalizeDecimalInput } from '../domain/decimalInput';
 import { MAX_EXPENSE_MAJOR } from '../domain/money';
 
 export type AmountConfidence = 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
@@ -32,8 +33,12 @@ export const cleanAmount = (raw: string): string | null => {
   if (v.startsWith('.')) v = `0${v}`; // "USD .28"
   // "1.234,56" (comma last) is a European decimal, not 1.23456: only the marker-guarded path below reads it.
   if (v.includes('.') && v.includes(',') && v.lastIndexOf(',') > v.lastIndexOf('.')) return null;
-  if (v.includes('.') && v.includes(',')) v = v.replace(/,/g, '');
-  else if (v.includes(',')) {
+  if (v.includes('.') && v.includes(',')) {
+    // Only Western (1,234.56) or Indian (1,23,456.78) groups: "1,23.45" is a misread, not 123.45.
+    const grouped = normalizeDecimalInput(v);
+    if (grouped === null) return null;
+    v = grouped;
+  } else if (v.includes(',')) {
     // Treat comma as a thousands separator only when every trailing group is 3 digits (or Indian
     // lakh grouping: 1,50,000).
     if (/^\d{1,3}(,\d{3})+$/.test(v) || /^\d{1,2}(,\d{2})+,\d{3}$/.test(v)) v = v.replace(/,/g, '');

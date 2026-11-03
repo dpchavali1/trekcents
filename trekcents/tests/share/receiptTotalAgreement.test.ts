@@ -76,6 +76,12 @@ const FIXTURES: { name: string; lines: string[]; currency?: string; total?: stri
     totalMinor: 8000,
     mismatchMinor: 0,
   },
+  {
+    name: 'a tax summary printed after the total is not the total',
+    lines: ['BISTRO', 'Food 100.00', 'Total 120.00', 'Total VAT 20.00'],
+    totalMinor: 12000,
+    mismatchMinor: 2000,
+  },
 ];
 
 describe.each(FIXTURES)('$name', ({ lines, currency = 'USD', total, totalMinor, mismatchMinor }) => {
@@ -95,6 +101,7 @@ describe.each(FIXTURES)('$name', ({ lines, currency = 'USD', total, totalMinor, 
 // A format no reader supports must fail everywhere, never become a fragment of the number.
 describe.each([
   { name: 'comma decimals without a decimal-comma currency', lines: ['CAFE', 'Coffee 8,10', 'Tax 0,90', 'Total 9,00'], currency: 'USD' },
+  { name: 'broken comma grouping', lines: ['STORE', 'Product 1,23.45', 'Total 1,23.45'], currency: 'USD' },
   { name: 'broken apostrophe grouping', lines: ['SHOP', 'Item CHF 12’34.50', 'VAT 1.00', 'Total CHF 12’34.50'], currency: 'CHF' },
 ])('unsupported: $name', ({ lines, currency }) => {
   test('no reader returns a total', () => {
