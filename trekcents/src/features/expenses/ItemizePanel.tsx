@@ -1,13 +1,14 @@
 // "By item" inside the split sheet (roadmap F3, spec 6): one row per receipt item with who had it, then tax, service
 // charge, tip and discount shared in proportion or equally. Items can be read from the attached receipt photo on the
 // phone. Item names stay in this form; only each person's amount is saved (decision 5).
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Body, Button, Chip, ChipRow, Field, Notice } from '../../components/ui';
+import { runOcrJob } from '../../data/ocrJob';
 import { tr } from '../../i18n/index';
 import { formatMoney } from '../../i18n/money';
 import type { ParticipantDoc } from '../../domain/schema';
-import { recognizeImageText } from '../../share/ocr';
+import type { OcrProgress } from '../../share/ocr';
 import { nativeTextRecognizer } from '../../share/ocrNative';
 import { mergeLayoutRows, parseReceiptItems } from '../../share/receiptItems';
 import { draftFromReceipt, EXTRA_KINDS, EXTRA_LABEL, itemizeErrorText, newItemRow, type DraftResult, type ItemDraft, type ItemRow } from './itemizeForm';
@@ -27,8 +28,23 @@ export function ItemizePanel({
   code: string;
   receiptUri?: string | null;
 }) {
-  const [reading, setReading] = useState(false);
-  const [readProblem, setReadProblem] = useState(false);
+  // The read of `uri`; once the photo changes it no longer applies, so nothing shows for it.
+  const [read, setRead] = useState<{ uri: string; state: 'reading' | 'stopped' | 'problem'; progress: OcrProgress | null } | null>(null);
+  const shown = read && read.uri === receiptUri ? read : null;
+  const reading = shown?.state === 'reading';
+  const stopped = shown?.state === 'stopped';
+  const readProblem = shown?.state === 'problem';
+  const progress = shown?.progress ?? null;
+  // The running read. Aborted by Stop reading, by a different photo, or by closing the panel: no further native
+  // read or band starts, and its result is dropped.
+  const job = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      job.current?.abort();
+      job.current = null;
+    },
+    [receiptUri],
+  );
   const setRow = (key: string, patch: Partial<ItemRow>) =>
     onChange({ ...draft, items: draft.items.map((r) => (r.key === key ? { ...r, ...patch } : r)) });
   const toggle = (row: ItemRow, id: string) => {
@@ -36,14 +52,29 @@ export function ItemizePanel({
     setRow(row.key, { ids: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });
   };
   const scan = async () => {
-    if (!receiptUri) return;
-    setReading(true);
-    setReadProblem(false);
-    const r = await recognizeImageText(nativeTextRecognizer, receiptUri, undefined, mergeLayoutRows);
-    const parsed = r.ok ? parseReceiptItems(r.text.split('\n'), code) : null;
-    setReading(false);
+    if (!receiptUri || job.current) return;
+    const uri = receiptUri;
+    const ac = new AbortController();
+    job.current = ac;
+    setRead({ uri, state: 'reading', progress: null });
+    const items = (text: string) => parseReceiptItems(text.split('\n'), code);
+    const r = await runOcrJob(uri, 'itemize', {
+      layoutRows: mergeLayoutRows,
+      accept: (text) => items(text) !== null,
+      signal: ac.signal,
+      onProgress: (p) => { if (!ac.signal.aborted) setRead({ uri, state: 'reading', progress: p }); },
+    });
+    if (job.current === ac) job.current = null;
+    // Stopped (the panel already says so), given another photo, or closed: the result is not wanted.
+    if (ac.signal.aborted) return;
+    const parsed = r.ok ? items(r.text) : null;
+    setRead(parsed ? null : { uri, state: 'problem', progress: null });
     if (parsed) onChange(draftFromReceipt(parsed, code));
-    else setReadProblem(true);
+  };
+  const stop = () => {
+    job.current?.abort();
+    job.current = null;
+    if (receiptUri) setRead({ uri: receiptUri, state: 'stopped', progress: null });
   };
 
   return (
@@ -52,7 +83,16 @@ export function ItemizePanel({
       {receiptUri && nativeTextRecognizer ? (
         <Button title={tr("Read items from the receipt photo")} tone="secondary" size="sm" icon="receipt" busy={reading} onPress={() => void scan()} testID="itemize-scan" />
       ) : null}
-      {readProblem ? <Notice tone="warn">{tr("No item lines found on the photo. Add them by hand.")}</Notice> : null}
+      {reading ? (
+        <View style={{ gap: 6 }}>
+          <Body small muted>
+            {progress?.phase === 'band' ? tr("Reading the bill… part {0} of {1}", [String(progress.index), String(progress.count)]) : tr("Reading the bill…")}
+          </Body>
+          <Button title={tr("Stop reading")} tone="quiet" size="sm" onPress={stop} testID="itemize-cancel" />
+        </View>
+      ) : null}
+      {stopped ? <Notice tone="info">{tr("Stopped reading. You can enter the details manually.")}</Notice> : null}
+      {readProblem ?<Notice tone="warn">{tr("No item lines found on the photo. Add them by hand.")}</Notice> : null}
       {draft.items.map((row) => (
         <View key={row.key} style={{ gap: 6 }}>
           <Field
