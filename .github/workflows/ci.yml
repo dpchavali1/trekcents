@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push (or base change) to a PR cancels that PR's older run. Pushes to
+# main group by commit, so every merge still gets its own full run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
