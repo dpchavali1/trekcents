@@ -1,5 +1,7 @@
-import { recognizeWithFallback, type TextRecognizer } from '../../src/share/ocr';
+import { recognizeWithFallback, resetOcrGateForTests, type TextRecognizer } from '../../src/share/ocr';
 import { mergeTileLines, planTiles } from '../../src/share/ocrTiles';
+
+afterEach(() => resetOcrGateForTests());
 
 describe('planTiles', () => {
   it('does not tile ordinary screenshots', () => {

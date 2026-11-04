@@ -60,7 +60,57 @@ export function repairOcrText(text: string): string {
 export type OcrResult =
   // currencyInferred: a ₹ was put in by repairOcrText, so the currency is a guess the user should confirm.
   | { ok: true; text: string; currencyInferred?: boolean }
-  | { ok: false; reason: 'EMPTY' | 'TIMEOUT' | 'ERROR' | 'UNAVAILABLE' };
+  // BUSY: too many earlier native reads timed out and are still running, so no new one was started.
+  | { ok: false; reason: 'EMPTY' | 'TIMEOUT' | 'ERROR' | 'UNAVAILABLE' | 'BUSY' };
+
+// Native reads that timed out but have not settled, across every job. They cannot be cancelled and keep the
+// recognizer busy, so once this many are outstanding new reads fail fast (BUSY) instead of piling up behind them.
+export const MAX_ABANDONED_READS = 2;
+const abandoned = new Set<Promise<unknown>>();
+
+// One native read at a time across all jobs (the user can start a scan while a share is still reading). A read
+// holds the turn until it returns or times out; a timed-out read is then counted in `abandoned` instead.
+let turnHeld = false;
+const turnQueue: (() => void)[] = [];
+
+function passTurn(): void {
+  const next = turnQueue.shift();
+  if (next) next();
+  else turnHeld = false;
+}
+
+/** Waits for the single native-read turn. `leave` must always be called: it gives the turn back, or stops waiting. */
+function takeTurn(): { ready: Promise<void>; leave: () => void } {
+  if (!turnHeld) {
+    turnHeld = true;
+    let left = false;
+    return { ready: Promise.resolve(), leave: () => { if (!left) { left = true; passTurn(); } } };
+  }
+  let granted = false;
+  let left = false;
+  let grant!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    grant = () => { granted = true; resolve(); };
+  });
+  turnQueue.push(grant);
+  return {
+    ready,
+    leave: () => {
+      if (left) return;
+      left = true;
+      const i = turnQueue.indexOf(grant);
+      if (i >= 0) turnQueue.splice(i, 1);
+      else if (granted) passTurn();
+    },
+  };
+}
+
+/** Tests only: module state outlives a test whose native reads never settle. */
+export function resetOcrGateForTests(): void {
+  abandoned.clear();
+  turnQueue.length = 0;
+  turnHeld = false;
+}
 
 export async function recognizeImageText(
   recognizer: TextRecognizer | null,
@@ -73,22 +123,30 @@ export async function recognizeImageText(
   stale?: Set<Promise<unknown>>,
 ): Promise<OcrResult> {
   if (!recognizer) return { ok: false, reason: 'UNAVAILABLE' };
+  if (abandoned.size >= MAX_ABANDONED_READS) return { ok: false, reason: 'BUSY' };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<'TIMEOUT'>((resolve) => {
     timer = setTimeout(() => resolve('TIMEOUT'), timeoutMs);
   });
+  // Waiting for the turn counts against this read's timeout, so a queued job still ends on time.
+  const turn = takeTurn();
   try {
+    if ((await Promise.race([turn.ready, timeout])) === 'TIMEOUT') return { ok: false, reason: 'TIMEOUT' };
+    if (abandoned.size >= MAX_ABANDONED_READS) return { ok: false, reason: 'BUSY' };
     const read = layoutRows && recognizer.recognizeLayout
       ? recognizer.recognizeLayout(imageUri).then(layoutRows)
       : recognizer.recognizeLines(imageUri);
     const out = await Promise.race([read, timeout]);
     if (out === 'TIMEOUT') {
-      if (stale) {
-        // The native read cannot be cancelled. Keep track of it; its late result (or rejection) is dropped.
-        const done = () => { stale.delete(read); };
-        stale.add(read);
-        read.then(done, done);
-      }
+      // The native read cannot be cancelled. Keep track of it until it settles; its late result (or rejection)
+      // is dropped.
+      const done = () => {
+        abandoned.delete(read);
+        stale?.delete(read);
+      };
+      abandoned.add(read);
+      stale?.add(read);
+      read.then(done, done);
       return { ok: false, reason: 'TIMEOUT' };
     }
     const raw = (Array.isArray(out) ? out : []).filter((l): l is string => typeof l === 'string').join('\n');
@@ -100,6 +158,7 @@ export async function recognizeImageText(
     return { ok: false, reason: 'ERROR' };
   } finally {
     if (timer) clearTimeout(timer);
+    turn.leave();
   }
 }
 
@@ -174,7 +233,7 @@ async function readWithBands(
   const minRead = Math.min(timeout, MIN_BAND_READ_MS);
   const whole = await recognizeImageText(recognizer, imageUri, Math.max(1, Math.min(timeout, left())), opts.layoutRows, stale);
   const good = whole.ok && (!opts.accept || opts.accept(whole.text));
-  if (good || !opts.loadTiles || (!whole.ok && whole.reason === 'UNAVAILABLE')) return whole;
+  if (good || !opts.loadTiles || (!whole.ok && (whole.reason === 'UNAVAILABLE' || whole.reason === 'BUSY'))) return whole;
   let uris: string[] | null;
   try {
     uris = await within(opts.loadTiles(), left());
@@ -189,6 +248,7 @@ async function readWithBands(
     await settled(stale, Math.min(wait, left()));
     if (left() < minRead) break;
     const r = await recognizeImageText(recognizer, uri, Math.min(timeout, left()), opts.layoutRows, stale);
+    if (!r.ok && r.reason === 'BUSY') break; // the recognizer is backed up: more bands would fail the same way
     if (r.ok) {
       bands.push(r.text.split('\n'));
       inferred ||= !!r.currencyInferred;

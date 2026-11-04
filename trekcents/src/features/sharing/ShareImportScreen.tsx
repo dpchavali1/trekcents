@@ -101,6 +101,8 @@ function readSharedInput(payloads: Sharing.SharePayload[], candidateId: string, 
 const confidenceOf = (c: SharedExpenseCandidate) =>
   c.rejectedReason || !c.amountMinor ? 'NONE' : c.confidence.amount;
 
+const OCR_FAILURE_CODE = { TIMEOUT: 'OCR_TIMEOUT', ERROR: 'OCR_ERROR', UNAVAILABLE: 'OCR_UNAVAILABLE', BUSY: 'OCR_BUSY' } as const;
+
 export function ShareImportScreen() {
   useLanguage();
   const app = useAppData();
@@ -408,7 +410,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
         if (!mounted.current) return;
         if (!r.ok) {
           if (r.reason === 'EMPTY') reportShareEvent('share_ocr_empty', { sourceKind: 'IMAGE' });
-          else reportShareEvent('share_ocr_failed', { sourceKind: 'IMAGE', failureCode: r.reason === 'TIMEOUT' ? 'OCR_TIMEOUT' : r.reason === 'ERROR' ? 'OCR_ERROR' : 'OCR_UNAVAILABLE' });
+          else reportShareEvent('share_ocr_failed', { sourceKind: 'IMAGE', failureCode: OCR_FAILURE_CODE[r.reason] });
           setOcr({ status: 'done', candidate: null, list: null, failed: true });
           setAttach(true); // couldn't read the bill: offer to keep the image, pre-selected
           return;
