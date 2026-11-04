@@ -194,7 +194,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
   const [receiptProblem, setReceiptProblem] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   // OCR text is parsed into this candidate and dropped; the raw text is never kept in state.
-  const [ocr, setOcr] = useState<{ status: 'idle' | 'reading' | 'done'; candidate: SharedExpenseCandidate | null; list: SharedExpenseCandidate[] | null; failed: boolean; inferred?: boolean; cancelled?: boolean }>({ status: 'idle', candidate: null, list: null, failed: false });
+  const [ocr, setOcr] = useState<{ status: 'idle' | 'reading' | 'done'; candidate: SharedExpenseCandidate | null; list: SharedExpenseCandidate[] | null; failed: boolean; inferred?: boolean; cancelled?: boolean; busy?: boolean }>({ status: 'idle', candidate: null, list: null, failed: false });
   const [ocrProgress, setOcrProgress] = useState<OcrProgress | null>(null);
   const receiptRef = useRef(receipt);
   useEffect(() => {
@@ -418,7 +418,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
         if (!r.ok) {
           if (r.reason === 'EMPTY') reportShareEvent('share_ocr_empty', { sourceKind: 'IMAGE' });
           else if (r.reason !== 'CANCELLED') reportShareEvent('share_ocr_failed', { sourceKind: 'IMAGE', failureCode: OCR_FAILURE_CODE[r.reason] });
-          setOcr({ status: 'done', candidate: null, list: null, failed: true });
+          setOcr({ status: 'done', candidate: null, list: null, failed: true, busy: r.reason === 'BUSY' });
           setAttach(true); // couldn't read the bill: offer to keep the image, pre-selected
           return;
         }
@@ -910,7 +910,13 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
           <Button title={tr("Stop reading")} tone="quiet" size="sm" onPress={stopReading} testID="share-ocr-cancel" />
         </Notice>
       ) : null}
-      {ocr.failed ? <Notice tone="info">{tr("We couldn't read details from this image. You can enter them manually.")}</Notice> : null}
+      {ocr.failed ? (
+        <Notice tone="info">
+          {ocr.busy
+            ? tr("Another read is still finishing, so this image wasn't read. You can enter the details manually.")
+            : tr("We couldn't read details from this image. You can enter them manually.")}
+        </Notice>
+      ) : null}
       {ocr.cancelled ? <Notice tone="info">{tr("Stopped reading. You can enter the details manually.")}</Notice> : null}
       {ocr.inferred ? <Notice tone="warn">{tr("We read the currency symbol as ₹ from the image. Check the amount before adding.")}</Notice> : null}
       {cand.currencyAssumed ? (

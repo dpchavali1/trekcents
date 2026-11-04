@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ShareImportScreen } from '../../src/features/sharing/ShareImportScreen';
 import { prepareReceipt } from '../../src/data/receiptFiles';
+import * as ocrJob from '../../src/data/ocrJob';
 
 const mockPayloads = jest.fn();
 const mockRecognize = jest.fn();
@@ -67,6 +68,16 @@ test('OCR failure falls back to the manual form with a notice', async () => {
   expect(await screen.findByText("We couldn't read details from this image. You can enter them manually.")).toBeTruthy();
   await waitFor(() => expect(screen.getByTestId('share-review').props.accessibilityState.disabled).toBe(false));
   expect(warn.mock.calls.map((c) => c.join(' ')).join('\n')).not.toMatch(/boom|4197/);
+});
+
+test('a read refused while earlier reads finish (BUSY) says so, and reports OCR_BUSY', async () => {
+  const run = jest.spyOn(ocrJob, 'runOcrJob').mockResolvedValueOnce({ ok: false, reason: 'BUSY' });
+  const h = await makeApp();
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  expect(await screen.findByText("Another read is still finishing, so this image wasn't read. You can enter the details manually.")).toBeTruthy();
+  expect(screen.queryByText("We couldn't read details from this image. You can enter them manually.")).toBeNull();
+  expect(warn.mock.calls.map((c) => c.join(' ')).join('\n')).toMatch(/OCR_BUSY/);
+  run.mockRestore();
 });
 
 test('leaving mid-read: the OCR copy is removed once, only after the native read finishes, and nothing updates', async () => {
