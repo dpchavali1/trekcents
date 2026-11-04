@@ -26,11 +26,18 @@ describe('billArithmeticOff', () => {
     expect(billArithmeticOff(['Subtotal 100.00', 'Tax 10.00', 'Total 11.00'])).toBe(true);
     expect(billArithmeticOff(['Subtotal 100.00', 'Service charge 5.00', 'Total 100.00'])).toBe(true);
   });
+  it('keeps a mismatch found before an intermediate total', () => {
+    expect(billArithmeticOff(['Subtotal 100.00', 'Tax 10.00', 'Total 11.00', 'Grand Total 11.00'])).toBe(true);
+  });
   it.each([
     ['tax and fees', ['Subtotal 100.00', 'Tax 8.25', 'Delivery fee 2.00', 'Total 110.25']],
     ['a discount', ['Subtotal 100.00', 'Discount 10.00', 'Tax 9.00', 'Total 99.00']],
     ['a printed negative', ['Subtotal 100.00', 'Promo -5.00', 'Total 95.00']],
     ['percentages on tax lines', ['Sub Total 200.00', 'CGST 2.5% 5.00', 'SGST 2.5% 5.00', 'Round off 0.00', 'Grand Total 210.00']],
+    ['a positive round-off', ['Subtotal 130.00', 'CGST 2.5% 3.25', 'SGST 2.5% 3.25', 'Round off 0.50', 'Total 137.00']],
+    ['a negative round-off', ['Subtotal 130.00', 'CGST 2.5% 3.30', 'SGST 2.5% 3.30', 'Round off -0.60', 'Total 136.00']],
+    ['a rounding line', ['Subtotal 9.98', 'Rounding 0.02', 'Total 10.00']],
+    ['unlabelled included tax', ['Subtotal 22,50 €', 'IVA 10% 2,05', 'Total a pagar 22,50 €']],
     ['tax already included', ['Subtotal 120.00', 'VAT included 20.00', 'Total 120.00']],
     ['a tip after an intermediate total', ['Subtotal 50.00', 'Tax 5.00', 'Total 55.00', 'Tip 10.00', 'Total with tip 65.00']],
     ['one-cent rounding per line', ['Subtotal 10.00', 'CGST 0.25', 'SGST 0.25', 'Total 10.51']],
@@ -40,6 +47,11 @@ describe('billArithmeticOff', () => {
   ])('is false with %s', (_name, lines) => {
     expect(billArithmeticOff(lines)).toBe(false);
   });
+  it.each((require('./fixtures/receipt-formats.json') as { supported: { id: string; text: string }[] }).supported.map((r) => [r.id, r.text]))(
+    'a correct receipt (%s) is never flagged', (_id, text) => {
+      expect(billArithmeticOff(text.split('\n'))).toBe(false);
+    },
+  );
 });
 
 describe('acceptance: a subtotal-only read is not a finished bill', () => {
