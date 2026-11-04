@@ -431,7 +431,9 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
         const parsed = parseSharedText(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
         const found = multi ? segmentTransactions(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' }) : null;
         const ok = !!found || !!parsed.amountText || !!parsed.descriptionSuggestion || !!parsed.rejectedReason;
-        reportShareEvent(ok ? 'share_ocr_success' : 'share_ocr_empty', { sourceKind: 'IMAGE', parserVersion: parsed.parserVersion, confidenceBucket: confidenceOf(parsed), ...jobDims });
+        // finalTotal only for a bill: a payment screen's amount is neither a printed nor a guessed total.
+        const bill = parsed.isReceipt || parsed.amountGuessed;
+        reportShareEvent(ok ? 'share_ocr_success' : 'share_ocr_empty', { sourceKind: 'IMAGE', parserVersion: parsed.parserVersion, confidenceBucket: confidenceOf(parsed), ...(bill && { finalTotal: parsed.amountGuessed ? 'GUESSED' : 'PRINTED' }), ...jobDims });
         setOcr({ status: 'done', candidate: ok ? parsed : null, list: found, failed: !ok, inferred: !!r.currencyInferred });
         if (!ok) setAttach(true);
       });
@@ -499,7 +501,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
   // The user may switch to another amount found in the same message; currency follows it.
   const altMinor = altChoice ? parseAmountToMinor(altChoice.amountText, altChoice.currencyCode) : null;
   const cand: SharedExpenseCandidate = altChoice
-    ? { ...base, amountText: altChoice.amountText, currencyCode: altChoice.currencyCode, amountMinor: altMinor?.ok ? altMinor.value : undefined, currencyAssumed: altChoice.assumed, amountAlternatives: undefined, confidence: { ...base.confidence, amount: altChoice.assumed ? 'LOW' : 'MEDIUM' } }
+    ? { ...base, amountText: altChoice.amountText, currencyCode: altChoice.currencyCode, amountMinor: altMinor?.ok ? altMinor.value : undefined, currencyAssumed: altChoice.assumed, amountAlternatives: undefined, amountGuessed: undefined, confidence: { ...base.confidence, amount: altChoice.assumed ? 'LOW' : 'MEDIUM' } }
     : base;
   const d = selected.value;
   const detail = d?.detail;
@@ -885,7 +887,13 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
 
       {rejectedCopy ? <Notice tone="warn">{rejectedCopy}</Notice> : null}
       {kindCopy ? <Notice tone="info">{kindCopy}</Notice> : null}
-      {cand.isReceipt ? <Notice tone="info">{tr("Using the receipt total. Line items are not split.")}</Notice> : null}
+      {cand.amountGuessed && cand.amountText ? (
+        <View testID="share-possible-amount">
+          <Notice tone="warn">
+            {tr("Possible amount: {0}. No total that adds up was found, so check it against the bill.", [cand.currencyCode ? `${cand.currencyCode} ${cand.amountText}` : cand.amountText])}
+          </Notice>
+        </View>
+      ) : cand.isReceipt ? <Notice tone="info">{tr("Using the receipt total. Line items are not split.")}</Notice> : null}
       {alternatives.length > 0 || altChoice ? (
         <View style={{ gap: 8 }} testID="share-alternatives">
           <Body muted>{tr("We found more than one amount. Tap the one that was paid.")}</Body>
