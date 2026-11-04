@@ -108,11 +108,18 @@ describe('Android: Save for later', () => {
     const h = await makeApp();
     h.captureFiles.sources.set(SHOT, { bytes: 1000, digest: 'd1' });
     mockPayloads.mockReturnValue([{ value: SHOT, shareType: 'image', mimeType: 'image/png' }]);
-    mockRecognize.mockReturnValue(new Promise(() => undefined)); // never finishes
+    let finish: (lines: string[]) => void = () => undefined;
+    mockRecognize.mockReturnValue(new Promise<string[]>((resolve) => { finish = resolve; })); // held open
     await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
     await fireEvent.press(await screen.findByTestId('share-save-later'));
     await screen.findByTestId('share-saved-later');
     expect(await h.app.captures.list('u1')).toHaveLength(1);
+    // Leaving the screen cancels the read, which reports share_ocr_cancelled. Wait for that here:
+    // if it lands after this file's teardown, Jest 30 prints "Cannot log after tests are done"
+    // and fails the run.
+    await act(async () => { await screen.unmount(); });
+    finish([]);
+    await waitFor(() => expect(console.warn).toHaveBeenCalledWith('[trekcents]', 'share_ocr_cancelled', expect.any(String)), { timeout: 15000 });
   });
 
   test('a full Inbox says so, keeps the share on screen and deletes nothing', async () => {
