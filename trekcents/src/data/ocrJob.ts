@@ -20,7 +20,9 @@ export interface OcrJobOptions {
 /** The outcome plus content-free stats for diagnostics (see `ocrJobDims`). */
 export type OcrJobResult = OcrResult & { stats: OcrJobStats };
 
-const engine = (): OcrEngine => (!nativeTextRecognizer ? 'NONE' : Platform.OS === 'ios' ? 'VISION' : 'MLKIT');
+// Fixed for the process; read once so a job finishing after its screen is gone does no lazy module lookup.
+const ENGINE: OcrEngine = !nativeTextRecognizer ? 'NONE' : Platform.OS === 'ios' ? 'VISION' : 'MLKIT';
+const engine = (): OcrEngine => ENGINE;
 
 /**
  * Reads the image at `uri`. `callerId` names the job's temp files so concurrent jobs never share them.

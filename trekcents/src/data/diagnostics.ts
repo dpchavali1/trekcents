@@ -78,9 +78,13 @@ export function ocrJobDims(stats: OcrJobStats | undefined, timedOut: boolean, de
   return { durationBucket, engine: stats.engine, usedBands: stats.usedBands ? 'YES' : 'NO' };
 }
 
+// Read once: a read stopped by leaving the screen reports after the screen is gone, and a lazy
+// Platform lookup at that point can outlive its module environment (seen as Jest teardown errors).
+const PLATFORM = Platform.OS;
+
 export function reportShareEvent(event: ShareEvent, dims: ShareDimensions = {}): void {
   if (!(SHARE_EVENTS as readonly string[]).includes(event)) return;
-  const safe: Record<string, string> = { platform: Platform.OS };
+  const safe: Record<string, string> = { platform: PLATFORM };
   for (const k of SHARE_DIMENSION_KEYS) {
     const v = dims[k];
     // Dimension values are short fixed tokens; anything else is dropped rather than logged.
