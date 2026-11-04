@@ -39,7 +39,7 @@ export interface ShareDimensions {
   confidenceBucket?: 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
   // share_added_expense only: whether the saved amount differs from the one we read. The key accuracy metric.
   amountEdited?: 'YES' | 'NO' | 'NA';
-  failureCode?: 'NONE' | 'MULTIPLE' | 'UNSUPPORTED' | 'TOO_LARGE' | 'UNSAFE' | 'IMAGE_UNREADABLE' | 'IMAGE_TOO_LARGE' | 'OCR_TIMEOUT' | 'OCR_ERROR' | 'OCR_UNAVAILABLE';
+  failureCode?: 'NONE' | 'MULTIPLE' | 'UNSUPPORTED' | 'TOO_LARGE' | 'UNSAFE' | 'IMAGE_UNREADABLE' | 'IMAGE_TOO_LARGE' | 'OCR_TIMEOUT' | 'OCR_ERROR' | 'OCR_UNAVAILABLE' | 'OCR_BUSY';
 }
 const SHARE_DIMENSION_KEYS = ['sourceKind', 'parserVersion', 'confidenceBucket', 'failureCode', 'amountEdited'] as const;
 
