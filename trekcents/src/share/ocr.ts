@@ -154,6 +154,8 @@ export async function recognizeImageText(
   try {
     const waited = await Promise.race([turn.ready, timeout, aborted.promise]);
     if (waited) return { ok: false, reason: waited };
+    // A free turn is already resolved, so it can win the race against an abort made right after the call.
+    if (signal?.aborted) return { ok: false, reason: 'CANCELLED' };
     if (abandoned.size >= MAX_ABANDONED_READS) return { ok: false, reason: 'BUSY' };
     const read = layoutRows && recognizer.recognizeLayout
       ? recognizer.recognizeLayout(imageUri).then(layoutRows)
