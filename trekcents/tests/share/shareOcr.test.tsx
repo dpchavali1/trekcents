@@ -71,7 +71,7 @@ test('OCR failure falls back to the manual form with a notice', async () => {
 });
 
 test('a read refused while earlier reads finish (BUSY) says so, and reports OCR_BUSY', async () => {
-  const run = jest.spyOn(ocrJob, 'runOcrJob').mockResolvedValueOnce({ ok: false, reason: 'BUSY' });
+  const run = jest.spyOn(ocrJob, 'runOcrJob').mockResolvedValueOnce({ ok: false, reason: 'BUSY', stats: { durationMs: 5, usedBands: false, engine: 'MLKIT' as const } });
   const h = await makeApp();
   await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
   expect(await screen.findByText("Another read is still finishing, so this image wasn't read. You can enter the details manually.")).toBeTruthy();
@@ -125,6 +125,8 @@ test('a long read shows which part it is on, and Stop reading ends it without re
   expect(mockRecognize).not.toHaveBeenCalledWith('t1');
   const logged = warn.mock.calls.map((c) => c.join(' ')).join('\n');
   expect(logged).not.toMatch(/share_ocr_failed|share_ocr_empty|share_ocr_success/);
+  // Counted as a cancel, with the job dimensions.
+  expect(logged).toMatch(/share_ocr_cancelled .*"failureCode":"OCR_CANCELLED".*"usedBands":"YES"/);
 });
 
 test('leaving mid-read stops the job: no band is read after the screen is gone', async () => {
