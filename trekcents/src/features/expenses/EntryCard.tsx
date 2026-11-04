@@ -124,6 +124,7 @@ export function EntryCard({
     if (scan) onReceiptDiscarded?.(scan);
     setReceipt(null);
     setScan(null);
+    scanUsed.current = null; // the card stays mounted: a later, unrelated save must not count as a scan
     setErrors([]);
     setSaveError(null);
     setConfirmDiscard(false);
