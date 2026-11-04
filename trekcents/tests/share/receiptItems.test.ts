@@ -1,6 +1,8 @@
 // Receipt line items (roadmap F2): item lines, quantities, subtotal, tax / service / tip / discount and the total,
 // read from OCR lines, plus the "totals don't match" check. Pure; nothing here is stored.
+import { cleanAmount } from '../../src/share/amounts';
 import type { RecognizedLine } from '../../src/share/ocr';
+import { finalTotalRow, receiptTotal } from '../../src/share/receipt';
 import { mergeLayoutRows, parseReceiptItems } from '../../src/share/receiptItems';
 import { draftFromReceipt } from '../../src/features/expenses/itemizeForm';
 
@@ -123,4 +125,25 @@ describe('signed adjustments', () => {
     expect(d.extras.TAX.amountText).toBe('');
     expect(d.extras.DISCOUNT.amountText).toBe('5.00');
   });
+});
+
+test('a dot-decimal price keeps Western and Indian comma grouping, and rejects any other', () => {
+  expect(cleanAmount('1,234.56')).toBe('1234.56');
+  expect(cleanAmount('1,23,456.78')).toBe('123456.78');
+  expect(cleanAmount('1,23.45')).toBeNull();
+  const ok = parseReceiptItems(['STORE', 'Product 1,234.56', 'Gift 1,23,456.78', 'Total 1,24,691.34'], 'INR');
+  expect(ok?.items.map((i) => i.amountMinor)).toEqual([123456, 12345678]);
+  expect(ok?.totalMinor).toBe(12469134);
+  expect(parseReceiptItems(['STORE', 'Product 1,23.45', 'Total 1,23.45'], 'USD')).toBeNull();
+});
+
+test.each(['VAT', 'GST', 'Tax', 'CGST', 'SGST', 'IGST', 'HST'])('a trailing "Total %s" summary is not the bill total', (tax) => {
+  const lines = ['BISTRO', 'Food 100.00', 'Total 120.00', `Total ${tax} 20.00`];
+  expect(finalTotalRow(lines)).toBe(2);
+  expect(receiptTotal(lines)).toBe('120.00');
+  expect(parseReceiptItems(lines, 'USD')?.totalMinor).toBe(12000);
+});
+
+test('"Total incl. VAT" is still the bill total', () => {
+  expect(receiptTotal(['CAFE', 'Food 100.00', 'VAT 20.00', 'Total incl. VAT 120.00'])).toBe('120.00');
 });

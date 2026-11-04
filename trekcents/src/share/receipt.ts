@@ -35,7 +35,11 @@ function lastMoney(line: string, eu = false): string | null {
   return null;
 }
 
-export const totalLine = (l: string) => FINAL.test(l) || GRAND.test(l) && !(NOT_TOTAL.test(l.replace(GRAND, '')) || /^total\s+(?:savings?|saved)/i.test(l));
+// A tax component's own total ("Total VAT", "Total CGST"), often printed after the payable total as a summary.
+// "Total incl. VAT" is still the bill total.
+const TAX_TOTAL = /^total\s+(?:sales\s+)?(?:tax(?:es)?|vat|gst|cgst|sgst|igst|utgst|cess|hst|pst|qst)\b/i;
+
+export const totalLine = (l: string) => FINAL.test(l) || GRAND.test(l) && !(NOT_TOTAL.test(l.replace(GRAND, '')) || /^total\s+(?:savings?|saved)/i.test(l) || TAX_TOTAL.test(l));
 
 export function looksLikeReceipt(lines: readonly string[]): boolean {
   if (lines.length < 4) return false;
