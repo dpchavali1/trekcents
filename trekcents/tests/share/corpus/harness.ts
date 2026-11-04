@@ -44,7 +44,7 @@ export interface CorpusCase {
     currencyCode?: string | null;
     merchant?: string | null;
     transactionDate?: string | null;
-    items?: CorpusItem[];
+    items?: CorpusItem[] | null;
   };
   /** Fields the parser is known to get wrong for this case. The test fails once one starts matching. */
   gaps?: Partial<Record<Engine, Field[]>>;
@@ -59,13 +59,16 @@ export interface Replayed {
   actual: { amountText: string | null; currencyCode: string | null; merchant: string | null; transactionDate: string | null; items: CorpusItem[] | null };
 }
 
+const itemOf = ({ name, quantity, amountMinor }: CorpusItem): CorpusItem => ({ name, quantity, amountMinor });
+
 /** The scan text path: rows (layout reads only), join, `repairOcrText`, cap, then the parser and item reader. */
 export function replay(c: CorpusCase, read: CorpusRead): Replayed {
   const lines = read.layout ? mergeLayoutRows(read.layout) : (read.lines ?? []);
   const text = repairOcrText(lines.join('\n')).slice(0, MAX_SEGMENT_TEXT).trim();
   const p = parseSharedText(text, c.id, c.capturedAt ?? CORPUS_NOW, { sourceKind: 'IMAGE' });
   const currency = p.currencyCode ?? c.expected.currencyCode ?? null;
-  const receipt = c.expected.items && currency ? parseReceiptItems(text.split('\n'), currency) : null;
+  // Read items whenever they are scored, `null` ("must not be read") included, so a false positive shows.
+  const receipt = c.expected.items !== undefined && currency ? parseReceiptItems(text.split('\n'), currency) : null;
   return {
     text,
     actual: {
@@ -73,7 +76,7 @@ export function replay(c: CorpusCase, read: CorpusRead): Replayed {
       currencyCode: p.currencyCode ?? null,
       merchant: p.merchant ?? null,
       transactionDate: p.transactionDate ?? null,
-      items: receipt ? receipt.items.map(({ name, quantity, amountMinor }) => ({ name, quantity, amountMinor })) : null,
+      items: receipt?.items.length ? receipt.items.map(itemOf) : null,
     },
   };
 }
@@ -82,7 +85,8 @@ export function replay(c: CorpusCase, read: CorpusRead): Replayed {
 export const expectedFields = (c: CorpusCase): Field[] => FIELDS.filter((f) => c.expected[f] !== undefined);
 
 export function fieldMatches(c: CorpusCase, f: Field, r: Replayed): boolean {
-  if (f === 'items') return JSON.stringify(r.actual.items ?? []) === JSON.stringify(c.expected.items ?? []);
+  // Rebuild both sides in one key order, so a manifest that lists item keys differently still compares equal.
+  if (f === 'items') return JSON.stringify((r.actual.items ?? []).map(itemOf)) === JSON.stringify((c.expected.items ?? []).map(itemOf));
   return r.actual[f] === (c.expected[f] ?? null);
 }
 

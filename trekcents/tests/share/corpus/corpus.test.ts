@@ -59,6 +59,22 @@ describe('scorecard', () => {
   });
 });
 
+describe('item scoring', () => {
+  const restaurant = pub.cases.find((c) => c.id === 'us-restaurant-items')!;
+  const read = restaurant.reads.synthetic!;
+  it('a null items expectation still runs the item reader, so false positives fail', () => {
+    const c: CorpusCase = { ...restaurant, expected: { ...restaurant.expected, items: null } };
+    expect(fieldMatches(c, 'items', replay(c, read))).toBe(false);
+    const plain: CorpusCase = { id: 'p', source: 'synthetic', reads: { synthetic: { lines: ['Paid $5.00 at Cafe'] } }, expected: { currencyCode: 'USD', items: null } };
+    expect(fieldMatches(plain, 'items', replay(plain, plain.reads.synthetic!))).toBe(true);
+  });
+  it('item key order in the manifest does not matter', () => {
+    const items = restaurant.expected.items!.map(({ name, quantity, amountMinor }) => ({ amountMinor, name, quantity }));
+    const c: CorpusCase = { ...restaurant, expected: { ...restaurant.expected, items } };
+    expect(fieldMatches(c, 'items', replay(c, read))).toBe(true);
+  });
+});
+
 describe('validateManifest', () => {
   const ok: CorpusCase = { id: 'a', source: 'synthetic', reads: { synthetic: { lines: ['Total $1.00'] } }, expected: { amountText: '1.00' } };
   const v = (cases: CorpusCase[], isPublic = true) => validateManifest({ version: 1, cases }, isPublic);
