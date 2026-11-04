@@ -4902,5 +4902,13 @@
   "Stopped reading. You can enter the details manually.": {
     "hi": "पढ़ना रोक दिया। आप विवरण खुद भर सकते हैं।",
     "te": "చదవడం ఆపాం. మీరే వివరాలు నమోదు చేయవచ్చు."
+  },
+  "Another read is still finishing. Try again in a moment.": {
+    "hi": "पिछली पढ़ाई अभी पूरी हो रही है। थोड़ी देर में फिर कोशिश करें।",
+    "te": "మునుపటి చదవడం ఇంకా పూర్తవుతోంది. కాసేపట్లో మళ్లీ ప్రయత్నించండి."
+  },
+  "Another read is still finishing, so this image wasn't read. You can enter the details manually.": {
+    "hi": "पिछली पढ़ाई अभी पूरी हो रही है, इसलिए यह इमेज नहीं पढ़ी गई। आप विवरण खुद भर सकते हैं।",
+    "te": "మునుపటి చదవడం ఇంకా పూర్తవుతోంది, అందుకే ఈ చిత్రాన్ని చదవలేదు. మీరే వివరాలు నమోదు చేయవచ్చు."
   }
 }

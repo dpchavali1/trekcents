@@ -9,8 +9,19 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 let mockText = 'Burger 12.00\nTotal 84.20';
+const mockReadUris: string[] = [];
+const mockCleanup = jest.fn();
+// The attach-time check reads its own OCR copy of the attachment (runOcrJob), never the stored file.
+jest.mock('../../src/data/ocrImage', () => ({
+  prepareOcrImage: async (picked: string) => ({ uri: `${picked}#copy`, tiles: async () => [], cleanup: mockCleanup }),
+}));
 jest.mock('../../src/share/ocrNative', () => ({
-  nativeTextRecognizer: { recognizeLines: async () => (mockText ? mockText.split('\n') : []) },
+  nativeTextRecognizer: {
+    recognizeLines: async (u: string) => {
+      mockReadUris.push(u);
+      return mockText ? mockText.split('\n') : [];
+    },
+  },
 }));
 
 function Harness({ uri = 'file:///bill.jpg', start = '48.20' }: { uri?: string; start?: string }) {
@@ -25,7 +36,18 @@ function Harness({ uri = 'file:///bill.jpg', start = '48.20' }: { uri?: string; 
   );
 }
 
-beforeEach(() => { mockText = 'Burger 12.00\nTotal 84.20'; });
+beforeEach(() => {
+  mockText = 'Burger 12.00\nTotal 84.20';
+  mockReadUris.length = 0;
+  mockCleanup.mockClear();
+});
+
+test('reads the OCR copy, not the stored attachment, and deletes the copy', async () => {
+  await render(<Harness />);
+  expect(await screen.findByText(/The bill looks like USD 84\.20/)).toBeTruthy();
+  expect(mockReadUris).toEqual(['file:///bill.jpg#copy']);
+  expect(mockCleanup).toHaveBeenCalledTimes(1);
+});
 
 test('warns, notes swapped digits, and Use fills the bill total', async () => {
   await render(<Harness />);

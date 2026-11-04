@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { runOcrJob } from '../../data/ocrJob';
 import { parseAmountToMinor } from '../../domain/money';
 import { findReceiptTotal } from '../../domain/receiptTotal';
-import { recognizeImageText, type OcrProgress } from '../../share/ocr';
+import type { OcrProgress, OcrResult } from '../../share/ocr';
 import { scanReadsAmount } from '../../share/ocrAccept';
-import { nativeTextRecognizer } from '../../share/ocrNative';
 import { billArithmeticOff } from '../../share/receipt';
 import { parseSharedText } from '../../share/parser';
 
@@ -22,15 +21,34 @@ export interface BillCheck {
   /** Scan only, while `checking`: stop reading. The result is then `cancelled`, with no total. */
   onCancel?: () => void;
   cancelled?: boolean;
+  /** Scan only: not read because earlier reads are still finishing; pick the photo again in a moment. */
+  busy?: boolean;
 }
 
 /**
  * Same read as a shared screenshot: a high-quality OCR copy, re-read in bands if the first pass finds no amount
  * or shows a bill without its total.
  */
-async function recognizeLikeShare(uri: string, signal: AbortSignal, onProgress: (p: OcrProgress) => void): Promise<string[]> {
-  const r = await runOcrJob(uri, 'scan', { accept: scanReadsAmount, signal, onProgress });
-  return r.ok ? r.text.split('\n') : [];
+async function recognizeLikeShare(uri: string, signal: AbortSignal, onProgress: (p: OcrProgress) => void): Promise<BillRead> {
+  return linesOf(await runOcrJob(uri, 'scan', { accept: scanReadsAmount, signal, onProgress }));
+}
+
+/**
+ * The attach-time read: the same OCR copy and bands, but only a printed total that `findReceiptTotal` finds counts
+ * (no share-parser fallback), so the warning stays strict.
+ */
+async function recognizeStrict(uri: string, currency: () => string, signal: AbortSignal): Promise<BillRead> {
+  return linesOf(await runOcrJob(uri, 'attach', { accept: (text) => findReceiptTotal(text.split('\n'), currency()) !== null, signal }));
+}
+
+interface BillRead {
+  lines: string[];
+  /** Refused because earlier reads are still finishing (OCR BUSY): worth trying again shortly. */
+  busy?: boolean;
+}
+
+function linesOf(r: OcrResult): BillRead {
+  return r.ok ? { lines: r.text.split('\n') } : { lines: [], busy: r.reason === 'BUSY' };
 }
 
 /**
@@ -39,21 +57,24 @@ async function recognizeLikeShare(uri: string, signal: AbortSignal, onProgress: 
  * warning costs more trust than a missed one.
  */
 export function useBillTotal(receiptUri: string | undefined, currency: string, scan = false): BillCheck | undefined {
-  const [read, setRead] = useState<{ uri: string; lines: string[]; cancelled?: boolean } | null>(null);
+  const [read, setRead] = useState<({ uri: string; cancelled?: boolean } & BillRead) | null>(null);
   const [kept, setKept] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ uri: string; p: OcrProgress } | null>(null);
   const job = useRef<AbortController | null>(null);
+  // Read by the strict check's `accept` while it runs; a currency change does not start a new read.
+  const currencyRef = useRef(currency);
+  useEffect(() => { currencyRef.current = currency; });
 
   useEffect(() => {
     if (!receiptUri) return;
     // A new photo, or leaving, aborts this read: no further native read or band starts for it.
     const ac = new AbortController();
     job.current = ac;
-    const lines = scan
+    const result = scan
       ? recognizeLikeShare(receiptUri, ac.signal, (p) => { if (!ac.signal.aborted) setProgress({ uri: receiptUri, p }); })
-      : recognizeImageText(nativeTextRecognizer, receiptUri, undefined, undefined, undefined, ac.signal).then((r) => (r.ok ? r.text.split('\n') : []));
-    void lines.then((l) => {
-      if (!ac.signal.aborted) setRead({ uri: receiptUri, lines: l });
+      : recognizeStrict(receiptUri, () => currencyRef.current, ac.signal);
+    void result.then((r) => {
+      if (!ac.signal.aborted) setRead({ uri: receiptUri, ...r });
     });
     return () => { ac.abort(); };
   }, [receiptUri, scan]);
@@ -70,7 +91,7 @@ export function useBillTotal(receiptUri: string | undefined, currency: string, s
     checking: !done,
     ...bill,
     onKeep: () => setKept(receiptUri),
-    ...(scan ? { progress: progress?.uri === receiptUri ? progress.p : null, onCancel: cancel, cancelled: done && !!read.cancelled } : {}),
+    ...(scan ? { progress: progress?.uri === receiptUri ? progress.p : null, onCancel: cancel, cancelled: done && !!read.cancelled, busy: done && !!read.busy } : {}),
   };
 }
 

@@ -35,7 +35,9 @@ export function ScanResult({ check, currency, onChoose }: {
             : tr("Bill total: {0}", [total])
           : check.cancelled
             ? tr("Stopped reading. You can still type the total and keep the photo.")
-            : tr("Couldn't find a total on that bill. You can still type it and keep the photo.")}
+            : check.busy
+              ? tr("Another read is still finishing. Try again in a moment.")
+              : tr("Couldn't find a total on that bill. You can still type it and keep the photo.")}
       </Body>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {total ? <Button title={tr("Use {0} and keep photo", [total])} onPress={() => onChoose(amount, true, total)} testID="scan-use-attach" /> : <Button title={tr("Keep photo")} onPress={() => onChoose(null, true, total)} testID="scan-attach" />}

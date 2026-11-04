@@ -29,11 +29,12 @@ export function ItemizePanel({
   receiptUri?: string | null;
 }) {
   // The read of `uri`; once the photo changes it no longer applies, so nothing shows for it.
-  const [read, setRead] = useState<{ uri: string; state: 'reading' | 'stopped' | 'problem'; progress: OcrProgress | null } | null>(null);
+  const [read, setRead] = useState<{ uri: string; state: 'reading' | 'stopped' | 'problem' | 'busy'; progress: OcrProgress | null } | null>(null);
   const shown = read && read.uri === receiptUri ? read : null;
   const reading = shown?.state === 'reading';
   const stopped = shown?.state === 'stopped';
   const readProblem = shown?.state === 'problem';
+  const busy = shown?.state === 'busy';
   const progress = shown?.progress ?? null;
   // The running read. Aborted by Stop reading, by a different photo, or by closing the panel: no further native
   // read or band starts, and its result is dropped.
@@ -68,7 +69,7 @@ export function ItemizePanel({
     // Stopped (the panel already says so), given another photo, or closed: the result is not wanted.
     if (ac.signal.aborted) return;
     const parsed = r.ok ? items(r.text) : null;
-    setRead(parsed ? null : { uri, state: 'problem', progress: null });
+    setRead(parsed ? null : { uri, state: !r.ok && r.reason === 'BUSY' ? 'busy' : 'problem', progress: null });
     if (parsed) onChange(draftFromReceipt(parsed, code));
   };
   const stop = () => {
@@ -92,7 +93,8 @@ export function ItemizePanel({
         </View>
       ) : null}
       {stopped ? <Notice tone="info">{tr("Stopped reading. You can enter the details manually.")}</Notice> : null}
-      {readProblem ?<Notice tone="warn">{tr("No item lines found on the photo. Add them by hand.")}</Notice> : null}
+      {busy ? <Notice tone="info">{tr("Another read is still finishing. Try again in a moment.")}</Notice> : null}
+      {readProblem ? <Notice tone="warn">{tr("No item lines found on the photo. Add them by hand.")}</Notice> : null}
       {draft.items.map((row) => (
         <View key={row.key} style={{ gap: 6 }}>
           <Field
