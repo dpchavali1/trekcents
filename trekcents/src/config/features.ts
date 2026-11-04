@@ -6,17 +6,17 @@
 export const FEATURE_DEFAULTS = {
   smartParserV2: true, // already shipped: one-tap card for high-confidence shares
   multiTransactionScreenshot: true,
-  receiptItemization: false,
-  advancedSplits: false,
-  multiplePayers: false,
-  recurringExpenses: false,
+  receiptItemization: true,
+  advancedSplits: true,
+  multiplePayers: true,
+  recurringExpenses: true,
   expenseSearch: true,
   merchantMemory: true,
-  settlementRequests: false,
+  settlementRequests: true,
   groupInsights: true,
-  splitwiseImport: false,
-  guestLinks: false, // read-only balance page for people without the app; needs the Worker's FEATURES_ON guestLinks
-  sampleGroup: false, // "Try with a sample group": a cloud group filled from the scenario plan, deletable with v2DeleteGroup
+  splitwiseImport: true,
+  guestLinks: true, // read-only balance page for people without the app; needs the Worker's FEATURES_ON guestLinks
+  sampleGroup: true, // "Try with a sample group": a cloud group filled from the scenario plan, deletable with v2DeleteGroup
 } as const;
 
 export type Feature = keyof typeof FEATURE_DEFAULTS;

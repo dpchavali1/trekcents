@@ -27,6 +27,7 @@ function mockApi(role: string, onCall: (c: Call, n: number) => Response | Promis
     const m = /\/v1\/call\/(\w+)/.exec(url);
     if (m && m[1] === 'v2ListInvites') return ok(listResponse);
     if (m && m[1] === 'v2ListRequests') return requestsResponse ? ok(requestsResponse) : json(403, { error: { details: {} } });
+    if (m && ['v2ListGuestLinks', 'v2ListSettlementRequests'].includes(m[1])) return json(403, { error: { details: {} } });
     if (m && m[1] === 'v2ListMembers') return membersResponse ? ok(membersResponse) : json(403, { error: { details: {} } });
     if (m) { const c = { name: m[1], body: JSON.parse(init!.body as string) }; calls.push(c); return onCall(c, calls.length); }
     return json(404, {});

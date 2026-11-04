@@ -10,6 +10,7 @@ test('owner turns approval on then off; the label follows, also after the sheet 
   const h = await makeApp({ role: 'owner', call: async (name, data: any) => {
     calls.push(name);
     if (name === 'v2SetApprovalRequired') { approval = data.enabled; return { approvalRequired: approval }; }
+    if (name === 'v2ListSettlementRequests') return { incoming: [], sent: [] }; // settlementRequests is on: the group reads its incoming requests
     return name === 'v2ListRequests' ? { approvalRequired: approval, requests: [] } : {};
   } });
   const user = userEvent.setup();
@@ -33,6 +34,7 @@ test('a slower, older poll response never overwrites the newer list that follows
     let lists = 0;
     const h = await makeApp({ role: 'owner', call: async (name, data: any) => {
       if (name === 'v2SetApprovalRequired') { approval = data.enabled; return { approvalRequired: approval }; }
+      if (name === 'v2ListSettlementRequests') return { incoming: [], sent: [] };
       if (name !== 'v2ListRequests') return {};
       const snapshot = approval;
       if (++lists === 2) await new Promise<void>((resolve) => slow.push(resolve)); // the poll tick: answers late

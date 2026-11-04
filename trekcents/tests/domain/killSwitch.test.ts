@@ -18,10 +18,25 @@ test('the server can switch a feature off but never on', () => {
   expect(isEnabled('smartParserV2')).toBe(true);
   setRemoteOff(['smartParserV2', 'recurringExpenses']);
   expect(isEnabled('smartParserV2')).toBe(false);
-  expect(isEnabled('recurringExpenses')).toBe(false); // off in the build stays off
+  expect(isEnabled('recurringExpenses')).toBe(false);
   setRemoteOff([]);
   expect(isEnabled('smartParserV2')).toBe(true);
-  expect(isEnabled('recurringExpenses')).toBe(false); // an empty list enables nothing
+  expect(isEnabled('recurringExpenses')).toBe(true);
+});
+
+test('a feature off in the build stays off whatever the server sends', () => {
+  jest.isolateModules(() => {
+    process.env.EXPO_PUBLIC_FEATURES = '-recurringExpenses';
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- fresh module per env
+    const f = require('../../src/config/features') as typeof import('../../src/config/features');
+    delete process.env.EXPO_PUBLIC_FEATURES;
+    expect(f.isEnabled('recurringExpenses')).toBe(false);
+    f.setRemoteOff(['smartParserV2']);
+    expect(f.isEnabled('recurringExpenses')).toBe(false);
+    f.setRemoteOff([]);
+    expect(f.isEnabled('recurringExpenses')).toBe(false); // an empty list enables nothing
+    expect(f.isEnabled('smartParserV2')).toBe(true);
+  });
 });
 
 test('a fetched list is applied and cached; the cache is applied on the next start', async () => {

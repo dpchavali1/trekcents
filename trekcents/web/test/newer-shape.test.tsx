@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { setRemoteOff } from '../../src/config/features';
 import { SessionProvider } from '../src/auth/session';
 import { clearStores } from '../src/groups/store';
 import { setLanguage } from '../src/i18n';
@@ -25,7 +26,7 @@ const serve = (hotel: object) => {
 };
 
 beforeEach(() => { setLanguage('en'); clearStores(); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); setRemoteOff([]); });
 
 it('asks for a reload instead of showing balances, and offers no Edit for the newer expense', async () => {
   serve({ ...lunch, expenseId: 'e2', description: 'Hotel', splitMode: 'FUTURE_MODE' });
@@ -50,6 +51,7 @@ it('reads an exact split into balances and edits it with its amounts', async () 
 });
 
 it('offers only the equal split for an equal expense while advancedSplits is off', async () => {
+  setRemoteOff(['advancedSplits']);
   serve({ ...lunch, expenseId: 'e2', description: 'Hotel' });
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Hotel' }));
   expect(screen.queryByRole('combobox', { name: 'Split between' })).toBeNull();
@@ -72,6 +74,7 @@ it('edits an expense several people paid, with each payment', async () => {
 });
 
 it('offers several payers only with advancedSplits on', async () => {
+  setRemoteOff(['advancedSplits']);
   serve({ ...lunch, expenseId: 'e2', description: 'Hotel' });
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Hotel' }));
   expect(screen.queryByRole('option', { name: 'Several people' })).toBeNull();
