@@ -1,10 +1,10 @@
 // Reads the total off an attached bill on this device (ML Kit / Apple Vision) so the form can warn when the typed
 // amount differs. The recognized lines live only in this component's state: never stored, logged or sent.
 import { useEffect, useRef, useState } from 'react';
-import { prepareOcrImage } from '../../data/ocrImage';
+import { runOcrJob } from '../../data/ocrJob';
 import { parseAmountToMinor } from '../../domain/money';
 import { findReceiptTotal } from '../../domain/receiptTotal';
-import { recognizeImageText, recognizeWithFallback, type OcrProgress } from '../../share/ocr';
+import { recognizeImageText, type OcrProgress } from '../../share/ocr';
 import { scanReadsAmount } from '../../share/ocrAccept';
 import { nativeTextRecognizer } from '../../share/ocrNative';
 import { billArithmeticOff } from '../../share/receipt';
@@ -29,16 +29,8 @@ export interface BillCheck {
  * or shows a bill without its total.
  */
 async function recognizeLikeShare(uri: string, signal: AbortSignal, onProgress: (p: OcrProgress) => void): Promise<string[]> {
-  let copy: Awaited<ReturnType<typeof prepareOcrImage>> | null = null;
-  try {
-    copy = await prepareOcrImage(uri, 'scan');
-    const r = await recognizeWithFallback(nativeTextRecognizer, copy.uri, { loadTiles: copy.tiles, accept: scanReadsAmount, signal, onProgress });
-    return r.ok ? r.text.split('\n') : [];
-  } catch {
-    return [];
-  } finally {
-    copy?.cleanup();
-  }
+  const r = await runOcrJob(uri, 'scan', { accept: scanReadsAmount, signal, onProgress });
+  return r.ok ? r.text.split('\n') : [];
 }
 
 /**

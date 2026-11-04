@@ -6,7 +6,7 @@ import { File, Paths } from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body, Button, Heading, Notice } from '../../components/ui';
 import { formatMoney, parseAmountToMinor } from '../../domain/money';
-import { prepareOcrImage } from '../../data/ocrImage';
+import { runOcrJob } from '../../data/ocrJob';
 import { nativeReceiptFiles, prepareReceipt } from '../../data/receiptFiles';
 import { debugOcrText, reportShareEvent } from '../../data/diagnostics';
 import { todayIn, isLocalDate } from '../../domain/dates';
@@ -21,8 +21,7 @@ import { findDuplicate, type DuplicateLevel } from '../../share/duplicate';
 import { merchantKey } from '../../share/merchants';
 import type { AmountChoice } from '../../share/amounts';
 import { builtInCategories } from '../../domain/categories';
-import { recognizeWithFallback, type OcrProgress } from '../../share/ocr';
-import { nativeTextRecognizer } from '../../share/ocrNative';
+import { type OcrProgress } from '../../share/ocr';
 import { candidateFromImage, parseSharedText, type SharedExpenseCandidate } from '../../share/parser';
 import { isExpired } from '../../share/retention';
 import { MAX_SHARED_IMAGE_BYTES, sniffImageMime, validateSharedPayloads, type ShareFailure } from '../../share/sanitize';
@@ -379,7 +378,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
     };
   }, [app.deps, imageUri, attach]);
 
-  // Reading uses its own full-quality, app-owned copy (prepareOcrImage), independent of whether the
+  // Reading uses its own full-quality, app-owned copy (runOcrJob), independent of whether the
   // image is attached; it is read once, fully on this device, then deleted.
   const ocrStarted = useRef(false);
   const mounted = useRef(true);
@@ -400,7 +399,6 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
     reportShareEvent('share_ocr_started', { sourceKind: 'IMAGE' });
     const multi = isEnabled('multiTransactionScreenshot');
     const useful = (text: string) => shareReadUseful(text, base.candidateId, base.createdAt, multi);
-    let copy: Awaited<ReturnType<typeof prepareOcrImage>> | null = null;
     const job = new AbortController();
     ocrJob.current = job;
     const onProgress = (p: OcrProgress) => { if (mounted.current && !job.signal.aborted) setOcrProgress(p); };
@@ -411,13 +409,10 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
         if (mounted.current) setReceiptProblem(problem);
         return { ok: false as const, reason: 'ERROR' as const };
       }
-      copy = await prepareOcrImage(imageUri, base.candidateId);
-      if (job.signal.aborted) return { ok: false as const, reason: 'CANCELLED' as const };
-      return recognizeWithFallback(nativeTextRecognizer, copy.uri, { layoutRows: multi ? mergeLayoutRows : undefined, loadTiles: copy.tiles, accept: useful, signal: job.signal, onProgress });
+      return runOcrJob(imageUri, base.candidateId, { layoutRows: multi ? mergeLayoutRows : undefined, accept: useful, signal: job.signal, onProgress });
     })()
       .catch(() => ({ ok: false as const, reason: 'ERROR' as const }))
       .then((r) => {
-        copy?.cleanup();
         // Stopped by the user (the screen already says so) or by leaving: not an OCR failure, nothing to report.
         if (!mounted.current || job.signal.aborted) return;
         if (!r.ok) {
