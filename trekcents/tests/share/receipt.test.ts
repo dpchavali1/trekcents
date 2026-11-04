@@ -94,3 +94,40 @@ test('a receipt without a recognizable store header leaves the merchant empty ra
   expect(c.amountText).toBe('11.00');
   expect(c.merchant ?? '').not.toMatch(/High Street|555/);
 });
+
+describe('a bill whose total is missing or does not add up (plan PR 5)', () => {
+  it('marks a printed total that does not add up as guessed and offers the sum and other totals', () => {
+    // "Total 11.00" is a misread 110.00: subtotal plus tax says 110.00.
+    const c = parse(`CAFE ROMA\nThank you\nSubtotal INR 100.00\nTax 10.00\nTotal INR 11.00`);
+    expect(c.amountText).toBe('11.00');
+    expect(c.amountGuessed).toBe(true);
+    expect(c.confidence.amount).toBe('LOW');
+    expect(c.amountAlternatives).toEqual([{ amountText: '110.00', currencyCode: 'INR' }]);
+  });
+
+  it('offers at most two alternatives, the sum first, never the tendered amount', () => {
+    const c = parse(`CAFE ROMA\nSubtotal INR 50.00\nTax 5.00\nTotal 55.00\nTip 10.00\nTotal with tip 6.50\nAmount paid INR 100.00`);
+    expect(c.amountText).toBe('6.50');
+    expect(c.amountGuessed).toBe(true);
+    expect(c.amountAlternatives?.map((a) => a.amountText)).toEqual(['65.00', '55.00']);
+  });
+
+  it('keeps a total that adds up as printed, with no alternatives', () => {
+    const c = parse(`CAFE ROMA\nSubtotal INR 100.00\nTax 10.00\nTotal INR 110.00`);
+    expect(c.amountText).toBe('110.00');
+    expect(c.amountGuessed).toBeUndefined();
+    expect(c.amountAlternatives).toBeUndefined();
+    expect(c.confidence.amount).toBe('HIGH');
+  });
+
+  it('marks the best amount from a bill with parts but no total as guessed', () => {
+    const c = parse(`CAFE ROMA\nCoffee INR 4.00\nCake INR 6.00\nSubtotal INR 10.00`);
+    expect(c.amountText).toBeTruthy();
+    expect(c.amountGuessed).toBe(true);
+  });
+
+  it('never marks a bank message or a short text as a guessed bill amount', () => {
+    expect(parse('Rs 500 debited from A/c XX1234 incl. GST for Swiggy').amountGuessed).toBeUndefined();
+    expect(parse('Paid to Cafe\n₹500\nUPI transaction ID 123456789012').amountGuessed).toBeUndefined();
+  });
+});

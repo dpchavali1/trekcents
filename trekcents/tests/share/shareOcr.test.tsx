@@ -145,3 +145,19 @@ test('leaving mid-read stops the job: no band is read after the screen is gone',
   expect(tiles).not.toHaveBeenCalled();
   expect(mockRecognize).toHaveBeenCalledTimes(1);
 });
+
+test('a bill total that does not add up shows as a possible amount, with its sum as a chip', async () => {
+  // "Total INR 11.00" is a misread 110.00. With no tiles the band re-read has nothing to add.
+  mockRecognize.mockResolvedValue(['CAFE ROMA', 'Thank you', 'Subtotal INR 100.00', 'Tax 10.00', 'Total INR 11.00']);
+  const h = await makeApp();
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  expect(await screen.findByText('Possible amount: INR 11.00. No total that adds up was found, so check it against the bill.')).toBeTruthy();
+  expect(screen.queryByText('Using the receipt total. Line items are not split.')).toBeNull();
+  expect(warn.mock.calls.map((c) => c.join(' ')).join('\n')).toMatch(/finalTotal[^\n]*GUESSED/);
+  await fireEvent.press(screen.getByText('INR 110.00'));
+  // The user's pick is no longer a guess.
+  expect(screen.queryByTestId('share-possible-amount')).toBeNull();
+  // The heading shows the pick, and the read total stays a chip to switch back to.
+  expect(screen.getAllByText('INR 110.00').length).toBeGreaterThan(0);
+  expect(screen.getByText('INR 11.00')).toBeTruthy();
+});

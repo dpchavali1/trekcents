@@ -2,7 +2,7 @@ import { parseAmountToMinor } from '../domain/money';
 import { chooseAmount, cleanAmount, type AmountChoice } from './amounts';
 import { normalizeMerchant } from './merchants';
 import { upiDetailAmount } from './upiAmount';
-import { looksLikeReceipt, receiptCurrency, receiptMerchantLine, receiptTotal } from './receipt';
+import { billArithmeticOff, billMissingTotal, looksLikeReceipt, receiptCurrency, receiptMerchantLine, receiptTotal, receiptTotalAlternatives } from './receipt';
 import { dateOrderHint, detectProfile, type ShareProfile } from './profiles';
 
 export type ShareConfidence = 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
@@ -18,6 +18,7 @@ export interface SharedExpenseCandidate {
   amountAlternatives?: AmountChoice[]; // other plausible amounts when the choice was close; the user can switch
   kind?: ShareTransactionKind; // what sort of transaction, when it is not a plain purchase
   isReceipt?: boolean; // looks like a till receipt: the amount is its Total line and line items are not split
+  amountGuessed?: boolean; // a bill with no total, or one that does not add up: the amount is only a possible one
   currencyAssumed?: boolean; // a bare "$" was read as USD; the user must confirm the currency before adding
   merchant?: string;
   descriptionSuggestion?: string;
@@ -303,6 +304,13 @@ export function parseSharedText(
   let amount: ReturnType<typeof chooseAmount> = total
     ? { amountText: total, ...(cur && { currencyCode: cur.code }), ...(cur?.assumed && { assumed: true }), confidence: cur?.assumed ? 'LOW' : cur ? 'HIGH' : 'MEDIUM', alternatives: [] }
     : upi ?? chooseAmount(lines.join('\n')); // keep line breaks so each label scores only its own line's amount
+  // A bill whose total does not add up, or that shows parts of a bill but no total, gives only a possible amount
+  // (the test that makes OCR re-read in bands). When the printed total misses, its sum and other totals are offered.
+  const guessed = !!amount.amountText && !upi && (total ? billArithmeticOff(lines) : lines.length >= 4 && billMissingTotal(lines));
+  if (guessed && total && cur) {
+    const others = receiptTotalAlternatives(lines).map((a): AmountChoice => ({ amountText: a, currencyCode: cur.code, ...(cur.assumed && { assumed: true }) }));
+    amount = { ...amount, confidence: 'LOW', alternatives: others };
+  } else if (guessed) amount = { ...amount, confidence: 'LOW' };
   const profile = detectProfile(text);
   // A balance or an "insufficient funds" notice with no purchase amount is not an expense.
   if (!isReceipt && !amount.amountText && /\b(?:available|avl|current|closing)\s+bal(?:ance)?\b|\binsufficient\b/i.test(text)) return reject2('NON_EXPENSE');
@@ -332,6 +340,7 @@ export function parseSharedText(
     ...(amount.alternatives.length > 0 && { amountAlternatives: amount.alternatives }),
     ...(txKind && { kind: txKind }),
     ...(isReceipt && total && { isReceipt: true }),
+    ...(guessed && { amountGuessed: true }),
     ...(merchant.merchant && { merchant: merchant.merchant, descriptionSuggestion: merchant.merchant }),
     ...(date.transactionDate && { transactionDate: date.transactionDate }),
     confidence: {

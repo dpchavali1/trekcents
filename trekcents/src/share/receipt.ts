@@ -103,12 +103,20 @@ const NEGATIVE = /(?:^|\s)[-–]\s*(?:[₹€£$]|rs\.?)?\s*\d|\(\s*(?:[₹€£
  * no charge line between them: false.
  */
 export function billArithmeticOff(lines: readonly string[]): boolean {
-  const text = lines.map((l) => l.trim()).filter(Boolean);
+  return billArithmetic(lines.map((l) => l.trim()).filter(Boolean)).off;
+}
+
+/**
+ * The check behind billArithmeticOff. `sum` (thousandths) is what the parts add up to when the final total is
+ * the row that misses; null when it adds up or an intermediate total missed first.
+ */
+function billArithmetic(text: readonly string[]): { off: boolean; sum: number | null } {
+  const ok = { off: false, sum: null };
   const end = finalTotalRow(text);
-  if (end < 0) return false;
+  if (end < 0) return ok;
   let start = -1;
   for (let i = end - 1; i >= 0 && start < 0; i--) if (CUES[0].test(text[i])) start = i;
-  if (start < 0) return false;
+  if (start < 0) return ok;
   const eu = hasCommaMarker(text.join('\n'));
   const money = (l: string) => {
     const v = lastMoney(l.replace(PERCENT, ' '), eu);
@@ -116,7 +124,7 @@ export function billArithmeticOff(lines: readonly string[]): boolean {
   };
   let sum = money(text[start]);
   const total = money(text[end]);
-  if (sum === null || total === null) return false;
+  if (sum === null || total === null) return ok;
   // Subtotal straight to total: the tax is often printed elsewhere (a VAT summary), so nothing to check.
   // Tax already in the prices is often printed without saying so ("Subtotal 22,50 / IVA 10% 2,05 / Total 22,50"),
   // so a total matching the sum without its tax lines adds up too.
@@ -129,7 +137,7 @@ export function billArithmeticOff(lines: readonly string[]): boolean {
     if (v === null || INCLUDED.test(l)) continue;
     if (totalLine(l)) {
       // An intermediate total is checked too, then the sum restarts from it (a tip follows).
-      if (misses(v)) return true;
+      if (misses(v)) return { off: true, sum: null };
       sum = v; parts = 0; tax = 0; continue;
     }
     const signed = NEGATIVE.test(l) || (!ROUNDING.test(l) && REDUCES.test(l)) ? -v : v;
@@ -137,7 +145,29 @@ export function billArithmeticOff(lines: readonly string[]): boolean {
     if (TAX_PART.test(l)) tax += signed;
     parts++;
   }
-  return misses(total);
+  return misses(total) ? { off: true, sum } : ok;
+}
+
+/**
+ * Other amounts a bill's total could be when it does not add up: what its parts sum to, then the other total
+ * rows (last first). Never the chosen total, money tendered, or a repeat; at most two.
+ */
+export function receiptTotalAlternatives(lines: readonly string[]): string[] {
+  const text = lines.map((l) => l.trim()).filter(Boolean);
+  const end = finalTotalRow(text);
+  if (end < 0) return [];
+  const eu = hasCommaMarker(text.join('\n'));
+  const seen = [Number(lastMoney(text[end], eu))];
+  const out: string[] = [];
+  const add = (v: string | null) => {
+    if (v === null || !(Number(v) > 0) || seen.includes(Number(v))) return;
+    seen.push(Number(v));
+    out.push(v);
+  };
+  const { sum } = billArithmetic(text);
+  if (sum !== null) add((sum / 1000).toFixed(sum % 10 === 0 ? 2 : 3));
+  for (let i = text.length - 1; i >= 0; i--) if (i !== end && totalLine(text[i]) && !TENDER.test(text[i])) add(lastMoney(text[i], eu));
+  return out.slice(0, 2);
 }
 
 export function receiptTotal(lines: readonly string[]): string | null {
