@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setRemoteOff } from '../../src/config/features';
 import { SessionProvider } from '../src/auth/session';
 import { clearStores } from '../src/groups/store';
 import { setLanguage } from '../src/i18n';
@@ -39,7 +40,7 @@ const openDialog = async () => {
   return { opener, dialog: await screen.findByRole('dialog') };
 };
 beforeEach(() => { setLanguage('en'); clearStores(); mockApi(); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); setRemoteOff([]); });
 
 describe('expense sheet: required and invalid states', () => {
   it('marks Description, Amount and Paid by as required with a visible hint', async () => {
@@ -120,6 +121,7 @@ describe('expense sheet: layout', () => {
   });
 
   it('explains what the split means in words', async () => {
+    setRemoteOff(['advancedSplits']); // the equal-split checkbox is the advancedSplits-off sheet
     const { dialog } = await openDialog();
     expect(dialog).toHaveTextContent('Everyone who has joined by the date shares this equally.');
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Everyone sharing on this date' }));

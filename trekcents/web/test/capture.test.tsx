@@ -157,7 +157,7 @@ function mockApi(role: string) {
     if (url.includes('/changes')) return ok(feed);
     const m = /\/v1\/call\/(\w+)/.exec(url);
     if (m && m[1] === 'v2ListInvites') return ok([]);
-    if (m && (m[1] === 'v2ListRequests' || m[1] === 'v2ListMembers')) return json(403, { error: { details: {} } });
+    if (m && (['v2ListRequests', 'v2ListMembers', 'v2ListGuestLinks', 'v2ListSettlementRequests'].includes(m[1]))) return json(403, { error: { details: {} } });
     if (m) { calls.push(m[1]); return ok({}); }
     return json(404, {});
   }));

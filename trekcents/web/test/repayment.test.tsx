@@ -24,7 +24,7 @@ function mockApi(role: string, onCall: (c: Call) => Response = () => ok({ revisi
     if (url === '/api/v1/me/groups') return ok([{ groupId: 'g1', role, revoked: false, members: 2 }]);
     if (url.includes('/changes')) return ok(feed);
     const m = /\/v1\/call\/(\w+)/.exec(url);
-    if (m && ['v2ListInvites', 'v2ListMembers', 'v2ListRequests'].includes(m[1])) return json(403, { error: { details: {} } });
+    if (m && ['v2ListInvites', 'v2ListMembers', 'v2ListRequests', 'v2ListGuestLinks', 'v2ListSettlementRequests'].includes(m[1])) return json(403, { error: { details: {} } });
     if (m) { const c = { name: m[1], body: JSON.parse(init!.body as string) }; calls.push(c); return onCall(c); }
     return json(404, {});
   }));
