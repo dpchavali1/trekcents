@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import { Button, Notice } from '../../components/ui';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { newExpenseDraftIds, type ExpenseInput, type ExpenseView, type LocalReceipt } from '../../data/repo';
-import { reportDiagnostic } from '../../data/diagnostics';
+import { reportDiagnostic, reportShareEvent } from '../../data/diagnostics';
 import { CategoryPicker } from '../categories/CategoryPicker';
 import { CategorySuggestion } from '../categories/CategorySuggestion';
 import { BUILT_IN_CATEGORIES, builtInCategories } from '../../domain/categories';
@@ -18,7 +18,7 @@ import { useAppData } from '../app/AppData';
 import { CurrencySheet } from './CurrencySheet';
 import { rememberItems } from './itemMemory';
 import { phoneItemStore } from './itemStore';
-import { useBillTotal } from './useBillTotal';
+import { finalTotalOf, useBillTotal } from './useBillTotal';
 import { useDuplicateReceipt } from './useDuplicateReceipt';
 import { useDuplicateExpense } from './useDuplicateExpense';
 import { emptyEntry, fieldsTouchedBy, paidCurrencyOf, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
@@ -98,6 +98,8 @@ export function EntryCard({
   const [scan, setScan] = useState<LocalReceipt | null>(null);
   // The scanned photo as picked: the total is read from it, not from the copy compressed for storage.
   const [scanSource, setScanSource] = useState<string | null>(null);
+  // The scanned amount the user chose to use, for scan_added_expense: saved unedited is Scan bill's success.
+  const scanUsed = useRef<{ minor: number; currency: string } | null>(null);
   // What the user just chose after a scan, so the choice is visible once the card goes away.
   const [scanDone, setScanDone] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -175,6 +177,7 @@ export function EntryCard({
     setBusy(true);
     try {
       const expense = { ...r.expense, expenseId: draft.current.expenseId };
+      const used = scanUsed.current;
       await app.repo.addExpense(app.uid, expense, draft.current.clientOperationId, receipt ?? undefined);
       if (state.itemDraft) await rememberItems(phoneItemStore, expense.expenseId, state.itemDraft);
       try {
@@ -185,6 +188,11 @@ export function EntryCard({
       } catch (error) {
         reportDiagnostic('expense_preferences_failed', error);
       }
+      if (used) {
+        const edited = expense.originalAmountMinor !== used.minor || expense.originalCurrencyCode !== used.currency;
+        reportShareEvent('scan_added_expense', { sourceKind: 'IMAGE', amountEdited: edited ? 'YES' : 'NO' });
+      }
+      scanUsed.current = null;
       setSaved(rememberMessage("Added “{0}”, {1}. Saved on this phone; it uploads when you're online.", [expense.description, formatMoney(expense.convertedGroupAmountMinor, ctx.currencyCode)]));
       draft.current = newExpenseDraftIds(app.deps);
       setReceipt(null);
@@ -231,6 +239,8 @@ export function EntryCard({
               check={scanBill}
               currency={paidCurrencyOf(state, ctx)}
               onChoose={(amountText, keep, total) => {
+                reportShareEvent(keep ? 'scan_kept' : 'scan_discarded', { sourceKind: 'IMAGE', finalTotal: finalTotalOf(scanBill) });
+                scanUsed.current = amountText && scanBill.minor !== null ? { minor: scanBill.minor, currency: paidCurrencyOf(state, ctx) } : null;
                 if (amountText) change({ amountText });
                 if (keep) {
                   if (receipt) onReceiptDiscarded?.(receipt);

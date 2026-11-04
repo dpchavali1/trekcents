@@ -30,7 +30,11 @@ export function diagnosticCode(error: unknown): string {
 export const SHARE_EVENTS = [
   'share_received_text', 'share_received_image', 'share_parse_success', 'share_parse_ambiguous',
   'share_cancelled', 'share_candidate_expired', 'share_import_failed', 'share_added_expense',
-  'share_ocr_started', 'share_ocr_success', 'share_ocr_empty', 'share_ocr_failed',
+  'share_ocr_started', 'share_ocr_success', 'share_ocr_empty', 'share_ocr_failed', 'share_ocr_cancelled',
+  // Scan bill in the expense form. Success = the scanned amount saved unedited (scan_added_expense amountEdited NO),
+  // not merely a total being found.
+  'scan_ocr_started', 'scan_ocr_success', 'scan_ocr_empty', 'scan_ocr_failed', 'scan_ocr_cancelled',
+  'scan_kept', 'scan_discarded', 'scan_added_expense',
 ] as const;
 export type ShareEvent = (typeof SHARE_EVENTS)[number];
 export interface ShareDimensions {
@@ -39,9 +43,40 @@ export interface ShareDimensions {
   confidenceBucket?: 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
   // share_added_expense only: whether the saved amount differs from the one we read. The key accuracy metric.
   amountEdited?: 'YES' | 'NO' | 'NA';
-  failureCode?: 'NONE' | 'MULTIPLE' | 'UNSUPPORTED' | 'TOO_LARGE' | 'UNSAFE' | 'IMAGE_UNREADABLE' | 'IMAGE_TOO_LARGE' | 'OCR_TIMEOUT' | 'OCR_ERROR' | 'OCR_UNAVAILABLE' | 'OCR_BUSY';
+  failureCode?: 'NONE' | 'MULTIPLE' | 'UNSUPPORTED' | 'TOO_LARGE' | 'UNSAFE' | 'IMAGE_UNREADABLE' | 'IMAGE_TOO_LARGE' | 'OCR_TIMEOUT' | 'OCR_ERROR' | 'OCR_UNAVAILABLE' | 'OCR_BUSY' | 'OCR_CANCELLED';
+  // OCR job outcome (from runOcrJob's stats): how long it took, which engine read it, whether it re-read in bands.
+  durationBucket?: 'LT_2S' | '2_5S' | '5_10S' | '10_30S' | 'DEADLINE';
+  engine?: OcrEngine;
+  usedBands?: 'YES' | 'NO';
+  // Scan bill: a printed total that adds up, the reader's guess, or nothing.
+  finalTotal?: 'PRINTED' | 'GUESSED' | 'NONE';
 }
-const SHARE_DIMENSION_KEYS = ['sourceKind', 'parserVersion', 'confidenceBucket', 'failureCode', 'amountEdited'] as const;
+const SHARE_DIMENSION_KEYS = ['sourceKind', 'parserVersion', 'confidenceBucket', 'failureCode', 'amountEdited', 'durationBucket', 'engine', 'usedBands', 'finalTotal'] as const;
+
+export type OcrEngine = 'MLKIT' | 'VISION' | 'NONE';
+/** Content-free facts about one OCR job. */
+export interface OcrJobStats {
+  durationMs: number;
+  usedBands: boolean;
+  engine: OcrEngine;
+}
+type OcrReason = 'EMPTY' | 'TIMEOUT' | 'ERROR' | 'UNAVAILABLE' | 'BUSY' | 'CANCELLED';
+const OCR_FAILURE: Record<Exclude<OcrReason, 'EMPTY'>, NonNullable<ShareDimensions['failureCode']>> = {
+  TIMEOUT: 'OCR_TIMEOUT', ERROR: 'OCR_ERROR', UNAVAILABLE: 'OCR_UNAVAILABLE', BUSY: 'OCR_BUSY', CANCELLED: 'OCR_CANCELLED',
+};
+
+/** The failure code for an OCR outcome; undefined for EMPTY (reported as an `_empty` event, not a failure). */
+export function ocrFailureCode(reason: OcrReason): ShareDimensions['failureCode'] {
+  return reason === 'EMPTY' ? undefined : OCR_FAILURE[reason];
+}
+
+/** The job dimensions for an OCR event. `deadlineMs`: the job's budget; a job that used it all is DEADLINE. */
+export function ocrJobDims(stats: OcrJobStats | undefined, timedOut: boolean, deadlineMs: number): Pick<ShareDimensions, 'durationBucket' | 'engine' | 'usedBands'> {
+  if (!stats) return {};
+  const ms = stats.durationMs;
+  const durationBucket = timedOut || ms >= deadlineMs ? 'DEADLINE' : ms < 2_000 ? 'LT_2S' : ms < 5_000 ? '2_5S' : ms < 10_000 ? '5_10S' : '10_30S';
+  return { durationBucket, engine: stats.engine, usedBands: stats.usedBands ? 'YES' : 'NO' };
+}
 
 export function reportShareEvent(event: ShareEvent, dims: ShareDimensions = {}): void {
   if (!(SHARE_EVENTS as readonly string[]).includes(event)) return;

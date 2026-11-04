@@ -1,10 +1,11 @@
 // Reads the total off an attached bill on this device (ML Kit / Apple Vision) so the form can warn when the typed
 // amount differs. The recognized lines live only in this component's state: never stored, logged or sent.
 import { useEffect, useRef, useState } from 'react';
-import { runOcrJob } from '../../data/ocrJob';
+import { ocrFailureCode, ocrJobDims, reportShareEvent } from '../../data/diagnostics';
+import { runOcrJob, type OcrJobResult } from '../../data/ocrJob';
 import { parseAmountToMinor } from '../../domain/money';
 import { findReceiptTotal } from '../../domain/receiptTotal';
-import type { OcrProgress, OcrResult } from '../../share/ocr';
+import { OCR_JOB_DEADLINE_MS, type OcrProgress, type OcrResult } from '../../share/ocr';
 import { scanReadsAmount } from '../../share/ocrAccept';
 import { billArithmeticOff } from '../../share/receipt';
 import { parseSharedText } from '../../share/parser';
@@ -29,8 +30,26 @@ export interface BillCheck {
  * Same read as a shared screenshot: a high-quality OCR copy, re-read in bands if the first pass finds no amount
  * or shows a bill without its total.
  */
-async function recognizeLikeShare(uri: string, signal: AbortSignal, onProgress: (p: OcrProgress) => void): Promise<BillRead> {
-  return linesOf(await runOcrJob(uri, 'scan', { accept: scanReadsAmount, signal, onProgress }));
+async function recognizeLikeShare(uri: string, signal: AbortSignal, onProgress: (p: OcrProgress) => void, currency: () => string): Promise<BillRead> {
+  reportShareEvent('scan_ocr_started', { sourceKind: 'IMAGE' });
+  const r = await runOcrJob(uri, 'scan', { accept: scanReadsAmount, signal, onProgress });
+  const read = linesOf(r);
+  reportScanRead(r, signal.aborted ? null : billFromLines(read.lines, currency(), true));
+  return read;
+}
+
+/** One scan_ocr_* event per job, content-free. `bill` null: stopped, by the user or by leaving. */
+function reportScanRead(r: OcrJobResult, bill: { minor: number | null; guessed: boolean } | null): void {
+  const dims = { sourceKind: 'IMAGE' as const, ...ocrJobDims(r.stats, !r.ok && r.reason === 'TIMEOUT', OCR_JOB_DEADLINE_MS) };
+  if (!bill || (!r.ok && r.reason === 'CANCELLED')) reportShareEvent('scan_ocr_cancelled', { ...dims, failureCode: 'OCR_CANCELLED' });
+  else if (!r.ok && r.reason !== 'EMPTY') reportShareEvent('scan_ocr_failed', { ...dims, failureCode: ocrFailureCode(r.reason) });
+  else if (bill.minor === null) reportShareEvent('scan_ocr_empty', { ...dims, finalTotal: 'NONE' });
+  else reportShareEvent('scan_ocr_success', { ...dims, finalTotal: finalTotalOf(bill) });
+}
+
+/** PRINTED: a printed total that adds up; GUESSED: the reader's best guess; NONE: no amount. */
+export function finalTotalOf(bill: { minor: number | null; guessed: boolean }): 'PRINTED' | 'GUESSED' | 'NONE' {
+  return bill.minor === null ? 'NONE' : bill.guessed ? 'GUESSED' : 'PRINTED';
 }
 
 /**
@@ -71,7 +90,7 @@ export function useBillTotal(receiptUri: string | undefined, currency: string, s
     const ac = new AbortController();
     job.current = ac;
     const result = scan
-      ? recognizeLikeShare(receiptUri, ac.signal, (p) => { if (!ac.signal.aborted) setProgress({ uri: receiptUri, p }); })
+      ? recognizeLikeShare(receiptUri, ac.signal, (p) => { if (!ac.signal.aborted) setProgress({ uri: receiptUri, p }); }, () => currencyRef.current)
       : recognizeStrict(receiptUri, () => currencyRef.current, ac.signal);
     void result.then((r) => {
       if (!ac.signal.aborted) setRead({ uri: receiptUri, ...r });

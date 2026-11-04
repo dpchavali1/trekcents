@@ -22,12 +22,12 @@ it('Scan bill: a busy read asks to try again, not that no total was found', asyn
 });
 
 it('Itemize: a busy read asks to try again, and trying again reads', async () => {
-  const run = jest.spyOn(ocrJob, 'runOcrJob').mockResolvedValueOnce({ ok: false, reason: 'BUSY' });
+  const run = jest.spyOn(ocrJob, 'runOcrJob').mockResolvedValueOnce({ ok: false, reason: 'BUSY', stats: { durationMs: 5, usedBands: false, engine: 'MLKIT' as const } });
   await render(<ItemizePanel draft={emptyItemDraft()} onChange={() => undefined} result={{ ok: false } as never} people={[]} code="USD" receiptUri="photo" />);
   await fireEvent.press(screen.getByTestId('itemize-scan'));
   expect(await screen.findByText(BUSY)).toBeTruthy();
   expect(screen.queryByText('No item lines found on the photo. Add them by hand.')).toBeNull();
-  run.mockResolvedValueOnce({ ok: false, reason: 'EMPTY' });
+  run.mockResolvedValueOnce({ ok: false, reason: 'EMPTY', stats: { durationMs: 5, usedBands: false, engine: 'MLKIT' as const } });
   await fireEvent.press(screen.getByTestId('itemize-scan'));
   expect(await screen.findByText('No item lines found on the photo. Add them by hand.')).toBeTruthy();
   expect(screen.queryByText(BUSY)).toBeNull();

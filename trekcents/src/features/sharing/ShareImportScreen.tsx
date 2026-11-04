@@ -8,7 +8,7 @@ import { Body, Button, Heading, Notice } from '../../components/ui';
 import { formatMoney, parseAmountToMinor } from '../../domain/money';
 import { runOcrJob } from '../../data/ocrJob';
 import { nativeReceiptFiles, prepareReceipt } from '../../data/receiptFiles';
-import { debugOcrText, reportShareEvent } from '../../data/diagnostics';
+import { debugOcrText, ocrFailureCode, ocrJobDims, reportShareEvent } from '../../data/diagnostics';
 import { todayIn, isLocalDate } from '../../domain/dates';
 import { GUTTER, space, useTheme } from '../../theme';
 import { tr, useLanguage } from '../../i18n';
@@ -21,7 +21,7 @@ import { findDuplicate, type DuplicateLevel } from '../../share/duplicate';
 import { merchantKey } from '../../share/merchants';
 import type { AmountChoice } from '../../share/amounts';
 import { builtInCategories } from '../../domain/categories';
-import { type OcrProgress } from '../../share/ocr';
+import { OCR_JOB_DEADLINE_MS, type OcrProgress } from '../../share/ocr';
 import { candidateFromImage, parseSharedText, type SharedExpenseCandidate } from '../../share/parser';
 import { isExpired } from '../../share/retention';
 import { MAX_SHARED_IMAGE_BYTES, sniffImageMime, validateSharedPayloads, type ShareFailure } from '../../share/sanitize';
@@ -100,7 +100,6 @@ function readSharedInput(payloads: Sharing.SharePayload[], candidateId: string, 
 const confidenceOf = (c: SharedExpenseCandidate) =>
   c.rejectedReason || !c.amountMinor ? 'NONE' : c.confidence.amount;
 
-const OCR_FAILURE_CODE = { TIMEOUT: 'OCR_TIMEOUT', ERROR: 'OCR_ERROR', UNAVAILABLE: 'OCR_UNAVAILABLE', BUSY: 'OCR_BUSY' } as const;
 
 const readingCopy = (p: OcrProgress | null) =>
   p?.phase === 'band' ? tr("Reading image… part {0} of {1}", [String(p.index), String(p.count)]) : tr("Reading image…");
@@ -413,11 +412,17 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
     })()
       .catch(() => ({ ok: false as const, reason: 'ERROR' as const }))
       .then((r) => {
-        // Stopped by the user (the screen already says so) or by leaving: not an OCR failure, nothing to report.
-        if (!mounted.current || job.signal.aborted) return;
+        const stats = 'stats' in r ? r.stats : undefined;
+        const jobDims = ocrJobDims(stats, !r.ok && r.reason === 'TIMEOUT', OCR_JOB_DEADLINE_MS);
+        // Stopped by the user (the screen already says so) or by leaving: counted apart, never as an OCR failure.
+        if (job.signal.aborted) {
+          reportShareEvent('share_ocr_cancelled', { sourceKind: 'IMAGE', failureCode: 'OCR_CANCELLED', ...jobDims });
+          return;
+        }
+        if (!mounted.current) return;
         if (!r.ok) {
-          if (r.reason === 'EMPTY') reportShareEvent('share_ocr_empty', { sourceKind: 'IMAGE' });
-          else if (r.reason !== 'CANCELLED') reportShareEvent('share_ocr_failed', { sourceKind: 'IMAGE', failureCode: OCR_FAILURE_CODE[r.reason] });
+          if (r.reason === 'EMPTY') reportShareEvent('share_ocr_empty', { sourceKind: 'IMAGE', ...jobDims });
+          else reportShareEvent(r.reason === 'CANCELLED' ? 'share_ocr_cancelled' : 'share_ocr_failed', { sourceKind: 'IMAGE', failureCode: ocrFailureCode(r.reason), ...jobDims });
           setOcr({ status: 'done', candidate: null, list: null, failed: true, busy: r.reason === 'BUSY' });
           setAttach(true); // couldn't read the bill: offer to keep the image, pre-selected
           return;
@@ -426,7 +431,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
         const parsed = parseSharedText(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' });
         const found = multi ? segmentTransactions(r.text, base.candidateId, base.createdAt, { sourceKind: 'IMAGE' }) : null;
         const ok = !!found || !!parsed.amountText || !!parsed.descriptionSuggestion || !!parsed.rejectedReason;
-        reportShareEvent(ok ? 'share_ocr_success' : 'share_ocr_empty', { sourceKind: 'IMAGE', parserVersion: parsed.parserVersion, confidenceBucket: confidenceOf(parsed) });
+        reportShareEvent(ok ? 'share_ocr_success' : 'share_ocr_empty', { sourceKind: 'IMAGE', parserVersion: parsed.parserVersion, confidenceBucket: confidenceOf(parsed), ...jobDims });
         setOcr({ status: 'done', candidate: ok ? parsed : null, list: found, failed: !ok, inferred: !!r.currencyInferred });
         if (!ok) setAttach(true);
       });
