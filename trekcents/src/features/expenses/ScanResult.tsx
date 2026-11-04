@@ -18,7 +18,7 @@ export function ScanResult({ check, currency, onChoose }: {
   const amount = check.minor === null ? null : minorToDecimalString(check.minor, currency);
   return (
     <Notice tone="info">
-      <Body small>{total ? tr("Bill total: {0}", [total]) : tr("Couldn't find a total on that bill. You can still type it and keep the photo.")}</Body>
+      <Body small>{total ? (check.guessed ? tr("Possible amount: {0}. No total that adds up was found, so check it against the bill.", [total]) : tr("Bill total: {0}", [total])) : tr("Couldn't find a total on that bill. You can still type it and keep the photo.")}</Body>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {total ? <Button title={tr("Use {0} and keep photo", [total])} onPress={() => onChoose(amount, true, total)} testID="scan-use-attach" /> : <Button title={tr("Keep photo")} onPress={() => onChoose(null, true, total)} testID="scan-attach" />}
         {total ? <Button title={tr("Use {0} only", [total])} tone="secondary" onPress={() => onChoose(amount, false, total)} testID="scan-use-only" /> : null}

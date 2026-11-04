@@ -87,6 +87,46 @@ export function billMissingTotal(lines: readonly string[]): boolean {
   return text.some((l) => BILL_PARTS.some((c) => c.test(l))) && finalTotalRow(text) < 0;
 }
 
+// Between the subtotal and the total: lines that reduce the bill, and lines that only restate a tax already in it.
+const REDUCES = /\b(?:discount|savings?|promo|coupon|voucher|off|less)\b/i;
+const INCLUDED = /\b(?:incl(?:uded|\.)?|inclusive|included)\b/i;
+const PERCENT = /\d+(?:[.,]\d+)?\s*%/g;
+const NEGATIVE = /(?:^|\s)[-–]\s*(?:[₹€£$]|rs\.?)?\s*\d|\(\s*(?:[₹€£$]|rs\.?)?\s*\d[\d.,]*\s*\)/i;
+
+/**
+ * True when a bill prints a subtotal and a total, and the lines between them do not add up: subtotal plus
+ * charges minus reductions misses the total by more than a cent per line. Usually a misread digit, so callers
+ * re-read the image in bands. A "Total" printed before a tip restarts the sum. Without both rows, or with
+ * no charge line between them: false.
+ */
+export function billArithmeticOff(lines: readonly string[]): boolean {
+  const text = lines.map((l) => l.trim()).filter(Boolean);
+  const end = finalTotalRow(text);
+  if (end < 0) return false;
+  let start = -1;
+  for (let i = end - 1; i >= 0 && start < 0; i--) if (CUES[0].test(text[i])) start = i;
+  if (start < 0) return false;
+  const eu = hasCommaMarker(text.join('\n'));
+  const money = (l: string) => {
+    const v = lastMoney(l.replace(PERCENT, ' '), eu);
+    return v === null ? null : Math.round(Number(v) * 1000);
+  };
+  let sum = money(text[start]);
+  const total = money(text[end]);
+  if (sum === null || total === null) return false;
+  let parts = 0;
+  for (let i = start + 1; i < end; i++) {
+    const l = text[i];
+    const v = money(l);
+    if (v === null || INCLUDED.test(l)) continue;
+    if (totalLine(l)) { sum = v; parts = 0; continue; }
+    sum += NEGATIVE.test(l) || REDUCES.test(l) ? -v : v;
+    parts++;
+  }
+  // Subtotal straight to total: the tax is often printed elsewhere (a VAT summary), so nothing to check.
+  return parts > 0 && Math.abs(sum - total) > 10 * parts;
+}
+
 export function receiptTotal(lines: readonly string[]): string | null {
   const row = finalTotalRow(lines);
   return row < 0 ? null : lastMoney(lines[row], hasCommaMarker(lines.join('\n')));

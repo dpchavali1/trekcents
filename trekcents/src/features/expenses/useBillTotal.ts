@@ -7,12 +7,15 @@ import { findReceiptTotal } from '../../domain/receiptTotal';
 import { recognizeImageText, recognizeWithFallback } from '../../share/ocr';
 import { scanReadsAmount } from '../../share/ocrAccept';
 import { nativeTextRecognizer } from '../../share/ocrNative';
+import { billArithmeticOff } from '../../share/receipt';
 import { parseSharedText } from '../../share/parser';
 
 export interface BillCheck {
   checking: boolean;
   /** Bill total in minor units of `currency`, or null when none was found (or no recognizer on this device). */
   minor: number | null;
+  /** `minor` is the reader's best guess, not a printed total that adds up: show it as a possible amount. */
+  guessed: boolean;
   onKeep: () => void;
 }
 
@@ -57,8 +60,18 @@ export function useBillTotal(receiptUri: string | undefined, currency: string, s
   if (!receiptUri || kept === receiptUri) return undefined;
   const done = read?.uri === receiptUri;
   // Re-evaluated on a currency change; the photo is never read twice.
-  const minor = done ? findReceiptTotal(read.lines, currency)?.amountMinor ?? (scan ? lenientMinor(read.lines, currency) : null) : null;
-  return { checking: !done, minor, onKeep: () => setKept(receiptUri) };
+  const bill = done ? billFromLines(read.lines, currency, scan) : { minor: null, guessed: false };
+  return { checking: !done, ...bill, onKeep: () => setKept(receiptUri) };
+}
+
+/**
+ * The bill's amount from its recognized lines. A labelled total wins; when scanning, the share parser's best amount
+ * stands in for a missing one. Either is `guessed` unless a total was printed and the bill's parts add up to it.
+ */
+export function billFromLines(lines: string[], currency: string, scan: boolean): { minor: number | null; guessed: boolean } {
+  const printed = findReceiptTotal(lines, currency)?.amountMinor ?? null;
+  const minor = printed ?? (scan ? lenientMinor(lines, currency) : null);
+  return { minor, guessed: minor !== null && (printed === null || billArithmeticOff(lines)) };
 }
 
 function lenientMinor(lines: string[], currency: string): number | null {
