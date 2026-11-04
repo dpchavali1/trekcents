@@ -21,7 +21,7 @@ import { findDuplicate, type DuplicateLevel } from '../../share/duplicate';
 import { merchantKey } from '../../share/merchants';
 import type { AmountChoice } from '../../share/amounts';
 import { builtInCategories } from '../../domain/categories';
-import { recognizeWithFallback } from '../../share/ocr';
+import { recognizeWithFallback, type OcrProgress } from '../../share/ocr';
 import { nativeTextRecognizer } from '../../share/ocrNative';
 import { candidateFromImage, parseSharedText, type SharedExpenseCandidate } from '../../share/parser';
 import { isExpired } from '../../share/retention';
@@ -102,6 +102,9 @@ const confidenceOf = (c: SharedExpenseCandidate) =>
   c.rejectedReason || !c.amountMinor ? 'NONE' : c.confidence.amount;
 
 const OCR_FAILURE_CODE = { TIMEOUT: 'OCR_TIMEOUT', ERROR: 'OCR_ERROR', UNAVAILABLE: 'OCR_UNAVAILABLE', BUSY: 'OCR_BUSY' } as const;
+
+const readingCopy = (p: OcrProgress | null) =>
+  p?.phase === 'band' ? tr("Reading image… part {0} of {1}", [String(p.index), String(p.count)]) : tr("Reading image…");
 
 export function ShareImportScreen() {
   useLanguage();
@@ -192,7 +195,8 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
   const [receiptProblem, setReceiptProblem] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   // OCR text is parsed into this candidate and dropped; the raw text is never kept in state.
-  const [ocr, setOcr] = useState<{ status: 'idle' | 'reading' | 'done'; candidate: SharedExpenseCandidate | null; list: SharedExpenseCandidate[] | null; failed: boolean; inferred?: boolean }>({ status: 'idle', candidate: null, list: null, failed: false });
+  const [ocr, setOcr] = useState<{ status: 'idle' | 'reading' | 'done'; candidate: SharedExpenseCandidate | null; list: SharedExpenseCandidate[] | null; failed: boolean; inferred?: boolean; cancelled?: boolean }>({ status: 'idle', candidate: null, list: null, failed: false });
+  const [ocrProgress, setOcrProgress] = useState<OcrProgress | null>(null);
   const receiptRef = useRef(receipt);
   useEffect(() => {
     receiptRef.current = receipt;
@@ -379,10 +383,13 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
   // image is attached; it is read once, fully on this device, then deleted.
   const ocrStarted = useRef(false);
   const mounted = useRef(true);
+  // Aborted by Stop reading or by leaving the screen: no further native read or band starts.
+  const ocrJob = useRef<AbortController | null>(null);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      ocrJob.current?.abort();
     };
   }, []);
   useEffect(() => {
@@ -394,6 +401,9 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
     const multi = isEnabled('multiTransactionScreenshot');
     const useful = (text: string) => shareReadUseful(text, base.candidateId, base.createdAt, multi);
     let copy: Awaited<ReturnType<typeof prepareOcrImage>> | null = null;
+    const job = new AbortController();
+    ocrJob.current = job;
+    const onProgress = (p: OcrProgress) => { if (mounted.current && !job.signal.aborted) setOcrProgress(p); };
     void (async () => {
       const problem = checkSharedImage(imageUri);
       if (problem) {
@@ -402,15 +412,17 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
         return { ok: false as const, reason: 'ERROR' as const };
       }
       copy = await prepareOcrImage(imageUri, base.candidateId);
-      return recognizeWithFallback(nativeTextRecognizer, copy.uri, { layoutRows: multi ? mergeLayoutRows : undefined, loadTiles: copy.tiles, accept: useful });
+      if (job.signal.aborted) return { ok: false as const, reason: 'CANCELLED' as const };
+      return recognizeWithFallback(nativeTextRecognizer, copy.uri, { layoutRows: multi ? mergeLayoutRows : undefined, loadTiles: copy.tiles, accept: useful, signal: job.signal, onProgress });
     })()
       .catch(() => ({ ok: false as const, reason: 'ERROR' as const }))
       .then((r) => {
         copy?.cleanup();
-        if (!mounted.current) return;
+        // Stopped by the user (the screen already says so) or by leaving: not an OCR failure, nothing to report.
+        if (!mounted.current || job.signal.aborted) return;
         if (!r.ok) {
           if (r.reason === 'EMPTY') reportShareEvent('share_ocr_empty', { sourceKind: 'IMAGE' });
-          else reportShareEvent('share_ocr_failed', { sourceKind: 'IMAGE', failureCode: OCR_FAILURE_CODE[r.reason] });
+          else if (r.reason !== 'CANCELLED') reportShareEvent('share_ocr_failed', { sourceKind: 'IMAGE', failureCode: OCR_FAILURE_CODE[r.reason] });
           setOcr({ status: 'done', candidate: null, list: null, failed: true });
           setAttach(true); // couldn't read the bill: offer to keep the image, pre-selected
           return;
@@ -425,6 +437,12 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [imageUri]);
+
+  const stopReading = () => {
+    ocrJob.current?.abort();
+    setOcr({ status: 'done', candidate: null, list: null, failed: false, cancelled: true });
+    setAttach(true); // as when the read fails: nothing was read, so offer to keep the image, pre-selected
+  };
 
   const toggleAttach = (on: boolean) => {
     setAttach(on);
@@ -879,7 +897,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
         </View>
       ) : null}
       {unreadable ? <Notice tone="info">{tr("We couldn't read the transaction details. You can still enter them manually.")}</Notice> : null}
-      {input.kind === 'image' && ocr.failed ? (
+      {input.kind === 'image' && (ocr.failed || ocr.cancelled) ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48 }}>
           <Body style={{ flex: 1 }}>{tr("Attach shared image as receipt")}</Body>
           <Switch
@@ -891,8 +909,14 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
           />
         </View>
       ) : null}
-      {ocr.status === 'reading' ? <Notice tone="info">{tr("Reading image…")}</Notice> : null}
+      {ocr.status === 'reading' ? (
+        <Notice tone="info">
+          <Body small>{readingCopy(ocrProgress)}</Body>
+          <Button title={tr("Stop reading")} tone="quiet" size="sm" onPress={stopReading} testID="share-ocr-cancel" />
+        </Notice>
+      ) : null}
       {ocr.failed ? <Notice tone="info">{tr("We couldn't read details from this image. You can enter them manually.")}</Notice> : null}
+      {ocr.cancelled ? <Notice tone="info">{tr("Stopped reading. You can enter the details manually.")}</Notice> : null}
       {ocr.inferred ? <Notice tone="warn">{tr("We read the currency symbol as ₹ from the image. Check the amount before adding.")}</Notice> : null}
       {cand.currencyAssumed ? (
         <Notice tone="warn">

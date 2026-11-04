@@ -1,10 +1,10 @@
 // Reads the total off an attached bill on this device (ML Kit / Apple Vision) so the form can warn when the typed
 // amount differs. The recognized lines live only in this component's state: never stored, logged or sent.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { prepareOcrImage } from '../../data/ocrImage';
 import { parseAmountToMinor } from '../../domain/money';
 import { findReceiptTotal } from '../../domain/receiptTotal';
-import { recognizeImageText, recognizeWithFallback } from '../../share/ocr';
+import { recognizeImageText, recognizeWithFallback, type OcrProgress } from '../../share/ocr';
 import { scanReadsAmount } from '../../share/ocrAccept';
 import { nativeTextRecognizer } from '../../share/ocrNative';
 import { billArithmeticOff } from '../../share/receipt';
@@ -17,17 +17,22 @@ export interface BillCheck {
   /** `minor` is the reader's best guess, not a printed total that adds up: show it as a possible amount. */
   guessed: boolean;
   onKeep: () => void;
+  /** Scan only: which part of the bill is being read while `checking`. */
+  progress?: OcrProgress | null;
+  /** Scan only, while `checking`: stop reading. The result is then `cancelled`, with no total. */
+  onCancel?: () => void;
+  cancelled?: boolean;
 }
 
 /**
  * Same read as a shared screenshot: a high-quality OCR copy, re-read in bands if the first pass finds no amount
  * or shows a bill without its total.
  */
-async function recognizeLikeShare(uri: string): Promise<string[]> {
+async function recognizeLikeShare(uri: string, signal: AbortSignal, onProgress: (p: OcrProgress) => void): Promise<string[]> {
   let copy: Awaited<ReturnType<typeof prepareOcrImage>> | null = null;
   try {
     copy = await prepareOcrImage(uri, 'scan');
-    const r = await recognizeWithFallback(nativeTextRecognizer, copy.uri, { loadTiles: copy.tiles, accept: scanReadsAmount });
+    const r = await recognizeWithFallback(nativeTextRecognizer, copy.uri, { loadTiles: copy.tiles, accept: scanReadsAmount, signal, onProgress });
     return r.ok ? r.text.split('\n') : [];
   } catch {
     return [];
@@ -42,26 +47,39 @@ async function recognizeLikeShare(uri: string): Promise<string[]> {
  * warning costs more trust than a missed one.
  */
 export function useBillTotal(receiptUri: string | undefined, currency: string, scan = false): BillCheck | undefined {
-  const [read, setRead] = useState<{ uri: string; lines: string[] } | null>(null);
+  const [read, setRead] = useState<{ uri: string; lines: string[]; cancelled?: boolean } | null>(null);
   const [kept, setKept] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ uri: string; p: OcrProgress } | null>(null);
+  const job = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!receiptUri) return;
-    let live = true;
+    // A new photo, or leaving, aborts this read: no further native read or band starts for it.
+    const ac = new AbortController();
+    job.current = ac;
     const lines = scan
-      ? recognizeLikeShare(receiptUri)
-      : recognizeImageText(nativeTextRecognizer, receiptUri).then((r) => (r.ok ? r.text.split('\n') : []));
+      ? recognizeLikeShare(receiptUri, ac.signal, (p) => { if (!ac.signal.aborted) setProgress({ uri: receiptUri, p }); })
+      : recognizeImageText(nativeTextRecognizer, receiptUri, undefined, undefined, undefined, ac.signal).then((r) => (r.ok ? r.text.split('\n') : []));
     void lines.then((l) => {
-      if (live) setRead({ uri: receiptUri, lines: l });
+      if (!ac.signal.aborted) setRead({ uri: receiptUri, lines: l });
     });
-    return () => { live = false; };
+    return () => { ac.abort(); };
   }, [receiptUri, scan]);
 
   if (!receiptUri || kept === receiptUri) return undefined;
   const done = read?.uri === receiptUri;
+  const cancel = () => {
+    job.current?.abort();
+    setRead({ uri: receiptUri, lines: [], cancelled: true });
+  };
   // Re-evaluated on a currency change; the photo is never read twice.
   const bill = done ? billFromLines(read.lines, currency, scan) : { minor: null, guessed: false };
-  return { checking: !done, ...bill, onKeep: () => setKept(receiptUri) };
+  return {
+    checking: !done,
+    ...bill,
+    onKeep: () => setKept(receiptUri),
+    ...(scan ? { progress: progress?.uri === receiptUri ? progress.p : null, onCancel: cancel, cancelled: done && !!read.cancelled } : {}),
+  };
 }
 
 /**

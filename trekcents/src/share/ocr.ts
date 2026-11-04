@@ -61,7 +61,24 @@ export type OcrResult =
   // currencyInferred: a ₹ was put in by repairOcrText, so the currency is a guess the user should confirm.
   | { ok: true; text: string; currencyInferred?: boolean }
   // BUSY: too many earlier native reads timed out and are still running, so no new one was started.
-  | { ok: false; reason: 'EMPTY' | 'TIMEOUT' | 'ERROR' | 'UNAVAILABLE' | 'BUSY' };
+  // CANCELLED: the caller aborted (the user pressed Cancel, picked another image or left the screen).
+  | { ok: false; reason: 'EMPTY' | 'TIMEOUT' | 'ERROR' | 'UNAVAILABLE' | 'BUSY' | 'CANCELLED' };
+
+/** Which read a job is on, for the "Reading… part 2 of 5" text. `index` counts from 1. */
+export type OcrProgress = { phase: 'whole' } | { phase: 'band'; index: number; count: number };
+
+/** Resolves when `signal` aborts (never, without one). `off` drops the listener. */
+function whenAborted(signal?: AbortSignal): { promise: Promise<'CANCELLED'>; off: () => void } {
+  if (!signal) return { promise: new Promise(() => undefined), off: () => undefined };
+  let off = () => undefined as void;
+  const promise = new Promise<'CANCELLED'>((resolve) => {
+    const on = () => resolve('CANCELLED');
+    if (signal.aborted) return on();
+    signal.addEventListener('abort', on, { once: true });
+    off = () => signal.removeEventListener('abort', on);
+  });
+  return { promise, off };
+}
 
 // Native reads that timed out but have not settled, across every job. They cannot be cancelled and keep the
 // recognizer busy, so once this many are outstanding new reads fail fast (BUSY) instead of piling up behind them.
@@ -121,8 +138,11 @@ export async function recognizeImageText(
   layoutRows?: (lines: RecognizedLine[]) => string[],
   // Native reads that outlived the timeout are added here until they settle (see recognizeWithFallback).
   stale?: Set<Promise<unknown>>,
+  // Aborting stops waiting: a read not yet started never starts, a running one is dropped like a timed-out one.
+  signal?: AbortSignal,
 ): Promise<OcrResult> {
   if (!recognizer) return { ok: false, reason: 'UNAVAILABLE' };
+  if (signal?.aborted) return { ok: false, reason: 'CANCELLED' };
   if (abandoned.size >= MAX_ABANDONED_READS) return { ok: false, reason: 'BUSY' };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<'TIMEOUT'>((resolve) => {
@@ -130,14 +150,16 @@ export async function recognizeImageText(
   });
   // Waiting for the turn counts against this read's timeout, so a queued job still ends on time.
   const turn = takeTurn();
+  const aborted = whenAborted(signal);
   try {
-    if ((await Promise.race([turn.ready, timeout])) === 'TIMEOUT') return { ok: false, reason: 'TIMEOUT' };
+    const waited = await Promise.race([turn.ready, timeout, aborted.promise]);
+    if (waited) return { ok: false, reason: waited };
     if (abandoned.size >= MAX_ABANDONED_READS) return { ok: false, reason: 'BUSY' };
     const read = layoutRows && recognizer.recognizeLayout
       ? recognizer.recognizeLayout(imageUri).then(layoutRows)
       : recognizer.recognizeLines(imageUri);
-    const out = await Promise.race([read, timeout]);
-    if (out === 'TIMEOUT') {
+    const out = await Promise.race([read, timeout, aborted.promise]);
+    if (out === 'TIMEOUT' || out === 'CANCELLED') {
       // The native read cannot be cancelled. Keep track of it until it settles; its late result (or rejection)
       // is dropped.
       const done = () => {
@@ -147,7 +169,7 @@ export async function recognizeImageText(
       abandoned.add(read);
       stale?.add(read);
       read.then(done, done);
-      return { ok: false, reason: 'TIMEOUT' };
+      return { ok: false, reason: out };
     }
     const raw = (Array.isArray(out) ? out : []).filter((l): l is string => typeof l === 'string').join('\n');
     const text = repairOcrText(raw).slice(0, MAX_SEGMENT_TEXT).trim();
@@ -158,6 +180,7 @@ export async function recognizeImageText(
     return { ok: false, reason: 'ERROR' };
   } finally {
     if (timer) clearTimeout(timer);
+    aborted.off();
     turn.leave();
   }
 }
@@ -194,6 +217,10 @@ function settled(stale: Set<Promise<unknown>>, ms: number): Promise<void> {
  * 3s) for it to finish, so at most one stale read overlaps a band and the caller does not delete the image
  * files under a read that is still running. A read that never returns is abandoned after that bound
  * (documented limitation: no native cancellation).
+ *
+ * `signal`: aborting starts no further read or band and resolves CANCELLED, still after the same bounded wait
+ * for a read that was running, so the caller's cleanup never deletes files under it. `onProgress` is called as
+ * each read starts.
  */
 export async function recognizeWithFallback(
   recognizer: TextRecognizer | null,
@@ -206,6 +233,8 @@ export async function recognizeWithFallback(
     settleWaitMs?: number;
     /** Budget for the whole job: preparing bands, every read and every settle wait. */
     deadlineMs?: number;
+    signal?: AbortSignal;
+    onProgress?: (p: OcrProgress) => void;
   } = {},
 ): Promise<OcrResult> {
   const stale = new Set<Promise<unknown>>();
@@ -222,7 +251,14 @@ export async function recognizeWithFallback(
 async function readWithBands(
   recognizer: TextRecognizer | null,
   imageUri: string,
-  opts: { layoutRows?: (lines: RecognizedLine[]) => string[]; loadTiles?: () => Promise<string[]>; accept?: (text: string) => boolean; timeoutMs?: number },
+  opts: {
+    layoutRows?: (lines: RecognizedLine[]) => string[];
+    loadTiles?: () => Promise<string[]>;
+    accept?: (text: string) => boolean;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    onProgress?: (p: OcrProgress) => void;
+  },
   stale: Set<Promise<unknown>>,
   wait: number,
   end: number,
@@ -231,23 +267,36 @@ async function readWithBands(
   const timeout = opts.timeoutMs ?? OCR_TIMEOUT_MS;
   // A band read with less time than this left would only time out; stop and use what was read.
   const minRead = Math.min(timeout, MIN_BAND_READ_MS);
-  const whole = await recognizeImageText(recognizer, imageUri, Math.max(1, Math.min(timeout, left())), opts.layoutRows, stale);
+  const { signal } = opts;
+  const cancelled: OcrResult = { ok: false, reason: 'CANCELLED' };
+  if (signal?.aborted) return cancelled;
+  opts.onProgress?.({ phase: 'whole' });
+  const whole = await recognizeImageText(recognizer, imageUri, Math.max(1, Math.min(timeout, left())), opts.layoutRows, stale, signal);
+  if (signal?.aborted) return cancelled;
   const good = whole.ok && (!opts.accept || opts.accept(whole.text));
   if (good || !opts.loadTiles || (!whole.ok && (whole.reason === 'UNAVAILABLE' || whole.reason === 'BUSY'))) return whole;
-  let uris: string[] | null;
+  let uris: string[] | null | 'CANCELLED';
+  const aborted = whenAborted(signal);
   try {
-    uris = await within(opts.loadTiles(), left());
+    // An abort stops waiting for the crops; the caller's cleanup then stops making them.
+    uris = await within(Promise.race([opts.loadTiles(), aborted.promise]), left());
   } catch {
     return whole;
+  } finally {
+    aborted.off();
   }
+  if (uris === 'CANCELLED' || signal?.aborted) return cancelled;
   if (!uris?.length) return whole;
   const bands: string[][] = [];
   let inferred = false;
-  for (const uri of uris) {
+  for (const [i, uri] of uris.entries()) {
     if (left() < minRead) break;
     await settled(stale, Math.min(wait, left()));
+    if (signal?.aborted) return cancelled;
     if (left() < minRead) break;
-    const r = await recognizeImageText(recognizer, uri, Math.min(timeout, left()), opts.layoutRows, stale);
+    opts.onProgress?.({ phase: 'band', index: i + 1, count: uris.length });
+    const r = await recognizeImageText(recognizer, uri, Math.min(timeout, left()), opts.layoutRows, stale, signal);
+    if (signal?.aborted) return cancelled;
     if (!r.ok && r.reason === 'BUSY') break; // the recognizer is backed up: more bands would fail the same way
     if (r.ok) {
       bands.push(r.text.split('\n'));
