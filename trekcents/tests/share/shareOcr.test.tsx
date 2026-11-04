@@ -94,3 +94,41 @@ test('the attach toggle is OFF by default and OCR still reads; stored receipt is
   expect(screen.queryByTestId('share-attach')).toBeNull();
   expect(prepareReceipt).not.toHaveBeenCalled();
 });
+
+test('a long read shows which part it is on, and Stop reading ends it without reporting an OCR failure', async () => {
+  const { prepareOcrImage } = jest.requireMock('../../src/data/ocrImage') as { prepareOcrImage: jest.Mock };
+  const cleanup = jest.fn();
+  prepareOcrImage.mockResolvedValueOnce({ uri: 'file:///cache/ocr-copy.jpg', tiles: async () => ['t0', 't1'], cleanup });
+  let release: (v: string[]) => void = () => undefined;
+  mockRecognize.mockImplementation((uri: string) => (uri === 't0' ? new Promise<string[]>((r) => { release = r; }) : Promise.resolve(['noise'])));
+  warn.mockClear();
+  const h = await makeApp();
+  await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  expect(await screen.findByText('Reading image… part 1 of 2')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('share-ocr-cancel'));
+  expect(await screen.findByText('Stopped reading. You can enter the details manually.')).toBeTruthy();
+  expect(screen.queryByText("We couldn't read details from this image. You can enter them manually.")).toBeNull();
+  expect(screen.queryByTestId('share-ocr-cancel')).toBeNull();
+  await act(async () => { release(['Total 9.00']); });
+  await waitFor(() => expect(cleanup).toHaveBeenCalledTimes(1));
+  expect(mockRecognize).not.toHaveBeenCalledWith('t1');
+  const logged = warn.mock.calls.map((c) => c.join(' ')).join('\n');
+  expect(logged).not.toMatch(/share_ocr_failed|share_ocr_empty|share_ocr_success/);
+});
+
+test('leaving mid-read stops the job: no band is read after the screen is gone', async () => {
+  const { prepareOcrImage } = jest.requireMock('../../src/data/ocrImage') as { prepareOcrImage: jest.Mock };
+  const cleanup = jest.fn();
+  const tiles = jest.fn(async () => ['t0']);
+  prepareOcrImage.mockResolvedValueOnce({ uri: 'file:///cache/ocr-copy.jpg', tiles, cleanup });
+  let release: (v: string[]) => void = () => undefined;
+  mockRecognize.mockReturnValue(new Promise<string[]>((r) => { release = r; }));
+  const h = await makeApp();
+  const view = await render(<h.wrapper><ShareImportScreen /></h.wrapper>);
+  await waitFor(() => expect(mockRecognize).toHaveBeenCalled());
+  await view.unmount();
+  await act(async () => { release(['noise']); });
+  await waitFor(() => expect(cleanup).toHaveBeenCalledTimes(1));
+  expect(tiles).not.toHaveBeenCalled();
+  expect(mockRecognize).toHaveBeenCalledTimes(1);
+});
