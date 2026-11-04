@@ -92,7 +92,10 @@ Current: `src/config/features.ts` has `receiptItemization`, `advancedSplits`, `m
 4. OCR telemetry dimensions and scan-bill events (items 6.1–6.2).
 5. "Possible amount" on the share card and alternative totals (items 4.1–4.2).
 6. Corpus manifest and recognized-lines harness (item 1.1). Done: `tests/share/corpus/`.
-7. Camera framing overlay and preview/retake (item 3.1); receipt-language note (item 5.1).
+7. Camera framing overlay and preview/retake (item 3.1); receipt-language note (item 5.1). Done: `CameraCapture`
+   framing guide + Retake / Use photo (owner approved, question 6), `tests/ui/cameraCapture.test.tsx`;
+   English-letters note on the camera, Capture and share-image help, and the store long description.
+   New hi/te strings are drafts awaiting the owner's wording check. Not verified on a device.
 8. Then needs-owner work: corpus collection and device runs (p95), capture processing, languages, flags.
 
 ## Questions for the owner
