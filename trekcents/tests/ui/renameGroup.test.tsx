@@ -10,6 +10,7 @@ async function open(role: 'owner' | 'editor' | 'viewer', fail = false) {
   const h = await makeApp({ role, call: async (name, data) => {
     calls.push([name, data]);
     if (name === 'v2RenameGroup' && fail) throw Object.assign(new Error('x'), { code: 'permission-denied', details: { code: 'ROLE_FORBIDDEN' } });
+    if (name === 'v2ListSettlementRequests') return { incoming: [], sent: [] }; // settlementRequests is on: the group reads its incoming requests
     return name === 'v2ListRequests' ? { approvalRequired: false, requests: [] } : {};
   } });
   const user = userEvent.setup();

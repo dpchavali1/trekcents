@@ -27,6 +27,7 @@ function fakeServer(history: HistoryEntry[] = [], restored?: ExpenseDoc, onCall?
     const answer = await onCall?.(name, data);
     if (answer !== undefined) return answer;
     if (name === 'v2ListMembers') return { claimApproval: true, members };
+    if (name === 'v2ListSettlementRequests') return { incoming: [], sent: [] }; // settlementRequests is on: the group reads its incoming requests
     if (name === 'v2GetHistory') return { entries: history, hasMore: false };
     if (name === 'v2RestoreExpense') return { revision: restored!.revision, doc: restored };
     return { revision: 2, doc: {} };
@@ -47,7 +48,7 @@ describe('Which one is you?', () => {
 
     expect(await screen.findByText('Which one is you?')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'I’m B' }));
-    expect(server.calls.filter((c) => c.name !== 'v2ListRequests' && c.name !== 'v2ListMembers')).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ groupId: 'g1', participantId: 'b' }) }]);
+    expect(server.calls.filter((c) => !['v2ListRequests', 'v2ListMembers', 'v2ListSettlementRequests'].includes(c.name))).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ groupId: 'g1', participantId: 'b' }) }]);
     // B is now this account: the question goes away and People says "(you)".
     await user.press(screen.getByRole('button', { name: 'View people (2)' }));
     expect(await screen.findByText('B (you)')).toBeOnTheScreen();
