@@ -1,5 +1,10 @@
 > **Status note (2026-10-22):** see the entry below for the latest Android APK (R3GL70JYLRW) and iOS device build (HV). No Android AAB has been built since Expo SDK 58 landed on `main`. Rebuild the AAB and run the upgrade matrix before submission.
 
+# Android AAB for Play internal testing — November 4, 2026
+
+- **AAB:** `scripts/build-android.sh aab` (Node 24.21.0) from branch `release-vc6` (off `main` at `5cc9bbb`, #50): versionCode 6 bump. Adds everything since vc5: the shared OCR job (#44–#46: cancel/Stop reading, part i of n, one-native-read gate, BUSY notices), OCR telemetry (#47), "Possible amount" + alternative-total chips on the share card (#48), and **every feature flag on by default** (#49). Version 1.0.0, **versionCode 6** (checked with `bundletool dump manifest`), `https://monisplit.com` in the Hermes bundle. Signed with the upload key (`CN=MoniSplit`). SHA-256 `159367d8590c22d201591334534ac21db49dccc96862f87597809fafa318fb79`, 63 MB. Copied to `dist/MoniSplit-1.0.0-vc6-2026-11-04.aab` (git-ignored). vc5 may never have been uploaded; vc6 supersedes it. Upload to Play Console > Testing > Internal testing is manual.
+- **Device:** release APK of the same code installed on R3GL70JYLRW (locally signed).
+
 # Android AAB for Play internal testing — November 3, 2026
 
 - **AAB:** `scripts/build-android.sh aab` (Node 24.21.0) from `main` at `66f9373` (PR #24 squash-merged as `b8d28e0`): versionCode 5 bump (versionCode 4 was already uploaded to Play) plus the UPI share-amount fix (`src/share/upiAmount.ts`, including the review fix that prefers explicit amounts over digits in payee names). Version 1.0.0, **versionCode 5**, `EXPO_PUBLIC_API_URL=https://monisplit.com` (confirmed in the Hermes bundle). Signed with the upload key (`CN=MoniSplit`). SHA-256 `77c877c3030567274750e1dbfe01f1cdb56db9255861dda9b804678217fab337`, 66 MB. Copied to `dist/MoniSplit-1.0.0-vc5-2026-11-03.aab` (git-ignored). Upload to Play Console > Testing > Internal testing is manual.
