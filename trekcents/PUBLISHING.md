@@ -160,7 +160,7 @@ Source: [Google Play testing requirements for new personal accounts](https://sup
 >
 > - Invite people with a link. They see the group name and who invited them before joining. You can also add people by name who have no account; they can claim their name later.
 > - Add an expense in seconds: amount, what it was for, who paid, and who shared it (everyone or only some people, always split equally). Categories are suggested from what you type.
-> - Share a bank or UPI message, or a screenshot of one, to MoniSplit on Android or iPhone. It fills in the amount, description and date for you, with text recognition on your phone. Nothing is uploaded for this.
+> - Share a bank or UPI message, or a screenshot of one, to MoniSplit on Android or iPhone. It fills in the amount, description and date for you, with text recognition on your phone. Nothing is uploaded for this. Text recognition reads English letters; Hindi and Telugu script can't be read yet.
 > - Attach a bill photo from your camera or gallery.
 > - See each person's balance and clear suggested payments to settle up. Record repayments when you pay each other.
 > - Charts show total spending, spending by day, by category and by person.
