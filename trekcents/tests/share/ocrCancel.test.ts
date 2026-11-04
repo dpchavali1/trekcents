@@ -102,6 +102,18 @@ describe('recognizeWithFallback: cancel', () => {
   });
 });
 
+describe('recognizeImageText: abort right after the call', () => {
+  it('a free turn does not let the native read start once the signal is aborted', async () => {
+    const calls: string[] = [];
+    const rec: TextRecognizer = { recognizeLines: (u) => (calls.push(u), Promise.resolve(['Total 9.00'])) };
+    const ac = new AbortController();
+    const pending = recognizeImageText(rec, 'w', 1000, undefined, undefined, ac.signal);
+    ac.abort(); // before the call's first await resumes
+    expect(await pending).toEqual({ ok: false, reason: 'CANCELLED' });
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('recognizeWithFallback: progress', () => {
   it('reports the whole-image read, then each band as i of n', async () => {
     const seen: OcrProgress[] = [];
