@@ -85,6 +85,18 @@ describe('prepareOcrImage', () => {
     expect(mockDeleted.some((u) => /ocr-m-\w+\.jpg$/.test(u))).toBe(true); // main copy
   });
 
+  it('tiles still being made when cleanup runs (an abandoned, timed-out preparation) are deleted, not kept', async () => {
+    const img = await prepareOcrImage('file:///picked.jpg', 'late');
+    const movesBefore = mockMoves;
+    const pending = img.tiles(); // the reader gave up waiting for this
+    img.cleanup();
+    await expect(pending).rejects.toThrow('cleaned up');
+    expect(mockDeleted).toContain('file:///tmp/raw-1.jpg'); // encoded after cleanup, deleted right away
+    expect(mockMoves).toBe(movesBefore); // never moved into the cache folder
+    expect(mockSaves).toBe(2); // and no further tiles were made
+    await expect(img.tiles()).rejects.toThrow('cleaned up');
+  });
+
   it('cleanup deletes every file it created', async () => {
     const img = await prepareOcrImage('file:///picked.jpg', 'c');
     img.cleanup();

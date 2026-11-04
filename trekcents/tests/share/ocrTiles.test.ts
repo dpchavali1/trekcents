@@ -137,6 +137,14 @@ describe('recognizeWithFallback: overall job deadline', () => {
     expect(Date.now() - started).toBeLessThan(300);
   });
 
+  it('the final wait for stale reads stays inside the deadline', async () => {
+    const started = Date.now();
+    // A long settle wait used to run in full after the deadline (~160 ms here).
+    const r = await recognizeWithFallback(hanging([]), 'w', { timeoutMs: 60, settleWaitMs: 400, deadlineMs: 60, loadTiles: () => new Promise(() => undefined) });
+    expect(r).toMatchObject({ ok: false, reason: 'TIMEOUT' });
+    expect(Date.now() - started).toBeLessThan(150);
+  });
+
   it('keeps the bands read before the deadline', async () => {
     const rec: TextRecognizer = {
       recognizeLines: (u) => (u === 't0' ? Promise.resolve(['Total 9.00']) : new Promise(() => undefined)),

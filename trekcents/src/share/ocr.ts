@@ -155,7 +155,8 @@ export async function recognizeWithFallback(
   try {
     return await readWithBands(recognizer, imageUri, opts, stale, wait, end);
   } finally {
-    await settled(stale, wait);
+    // The last wait for abandoned reads is inside the job's budget too.
+    await settled(stale, Math.max(0, Math.min(wait, end - Date.now())));
   }
 }
 
