@@ -49,6 +49,7 @@
     "test": "pnpm run test:node && pnpm run test:jest",
     "test:node": "node --test tests/*.test.mjs",
     "test:jest": "jest --passWithNoTests",
+    "corpus:report": "CORPUS_REPORT=1 jest tests/share/corpus -t scorecard",
     "test:e2e": "scripts/e2e.sh",
     "seed:test-group": "node --experimental-transform-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-ts.mjs scripts/seed-test-group.ts",
     "typecheck": "tsc --noEmit",

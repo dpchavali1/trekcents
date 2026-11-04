@@ -25,7 +25,7 @@ Current: `tests/share/fixtures/receipt-formats.json` and `bank-messages.json` ar
 tests (`ocr.test.ts`, `ocrTiles.test.ts`, `shareOcr.test.tsx`) mock the recognizer. Nothing runs real pixels.
 1. (code-now) Corpus manifest format and a jest "recognized-lines" harness: each case stores the recognized
    lines per engine plus expected amount/currency/merchant/date/items, so parser accuracy is scored separately
-   from recognition quality. Seed it from existing fixtures.
+   from recognition quality. Seed it from existing fixtures. **Done:** `tests/share/corpus/` (README there).
 2. (needs-owner) Collect consented, redacted images (blur, glare, folds, rotation, dark mode, tall screenshots,
    hi/te receipts); store outside the public repo.
 3. (needs-owner) Run ML Kit (Android), Vision (iOS) and web Tesseract on the corpus; record lines into the
@@ -91,7 +91,7 @@ Current: `src/config/features.ts` has `receiptItemization`, `advancedSplits`, `m
 3. Attach-time check on the shared job + BUSY-specific message (item 2.3).
 4. OCR telemetry dimensions and scan-bill events (items 6.1–6.2).
 5. "Possible amount" on the share card and alternative totals (items 4.1–4.2).
-6. Corpus manifest and recognized-lines harness (item 1.1).
+6. Corpus manifest and recognized-lines harness (item 1.1). Done: `tests/share/corpus/`.
 7. Camera framing overlay and preview/retake (item 3.1); receipt-language note (item 5.1).
 8. Then needs-owner work: corpus collection and device runs (p95), capture processing, languages, flags.
 

@@ -1,0 +1,1641 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "id": "uber-us",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Uber",
+      "Thanks for riding, Sam",
+      "Total $49.96",
+      "Trip fare $43.41",
+      "Subtotal $43.41",
+      "Booking Fee $4.30",
+      "Sales Tax $2.25",
+      "Payments",
+      "Visa ••••4242 $49.96",
+      "October 3, 2026"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "49.96",
+    "currencyCode": "USD",
+    "merchant": "Uber"
+   }
+  },
+  {
+   "id": "uber-in-rounding",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Uber",
+      "Total ₹187.00",
+      "Trip Charge ₹204.29",
+      "Subtotal ₹204.29",
+      "Rounding -₹0.46",
+      "Rider Promotion -₹6.96",
+      "Promotion -₹9.87",
+      "The total includes GST",
+      "Payments",
+      "UPI 187.00"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "187.00",
+    "currencyCode": "INR",
+    "merchant": "Uber"
+   }
+  },
+  {
+   "id": "ola",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Ola Cabs",
+      "Ride completed",
+      "Your Ride Receipt",
+      "Ride Fare ₹ 182.00",
+      "Taxes ₹ 9.10",
+      "Rounding off 0.90",
+      "Total Bill ₹ 192.00",
+      "Paid via Ola Money",
+      "CRN 2210984455"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "192.00",
+    "currencyCode": "INR",
+    "merchant": "Ola"
+   }
+  },
+  {
+   "id": "lyft",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Lyft",
+      "Thanks for riding with Lyft",
+      "Ride $18.20",
+      "Service fee $2.10",
+      "Tip $3.00",
+      "Total $23.30",
+      "Visa 1234",
+      "Oct 4 at 9:41 PM"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "23.30",
+    "currencyCode": "USD",
+    "merchant": "Lyft"
+   }
+  },
+  {
+   "id": "grab-sgd",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Grab",
+      "Thanks for riding, Wei",
+      "Total S$ 14.80",
+      "Fare S$ 13.90",
+      "Booking Fee S$ 0.90",
+      "Paid with GrabPay Wallet",
+      "Oct 7 2026"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "14.80",
+    "currencyCode": "SGD",
+    "merchant": "Grab"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "careem-aed",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Careem",
+      "Ride summary",
+      "Trip fare AED 31.00",
+      "Total AED 31.00",
+      "Paid by card **** 9021",
+      "Ref 55892011"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "31.00",
+    "currencyCode": "AED",
+    "merchant": "Careem"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "swiggy",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Swiggy",
+      "Order delivered",
+      "Item Total ₹ 420.00",
+      "Delivery Partner Fee ₹ 35.00",
+      "Platform fee ₹ 5.00",
+      "GST and Restaurant Charges ₹ 38.40",
+      "Discount -₹ 50.00",
+      "Bill Total ₹ 448.40",
+      "You saved ₹ 50 on this order",
+      "Order #1234567890123"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "448.40",
+    "currencyCode": "INR",
+    "merchant": "Swiggy"
+   }
+  },
+  {
+   "id": "swiggy-topay",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Swiggy",
+      "Paneer Tikka x1",
+      "Item Total ₹ 260",
+      "Taxes ₹ 13",
+      "Delivery Fee ₹ 30",
+      "To Pay ₹ 303",
+      "Paid via PhonePe"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "303",
+    "currencyCode": "INR",
+    "merchant": "Swiggy"
+   }
+  },
+  {
+   "id": "zomato-grand",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "zomato",
+      "Order from Behrouz Biryani",
+      "Bill total ₹ 640",
+      "Delivery charge ₹ 40",
+      "Taxes ₹ 32",
+      "Grand Total ₹ 712",
+      "Paid via UPI",
+      "Order ID 8765432101"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "712",
+    "currencyCode": "INR",
+    "merchant": "Behrouz Biryani"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "doordash",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "DoorDash",
+      "Order from Chipotle",
+      "Subtotal $21.40",
+      "Delivery Fee $0.99",
+      "Service Fee $3.21",
+      "Tax $1.93",
+      "Dasher Tip $4.00",
+      "Total $31.53",
+      "Visa ending in 4242",
+      "Oct 9, 2026"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "31.53",
+    "currencyCode": "USD",
+    "merchant": "Chipotle"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "ubereats",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Uber Eats",
+      "Here's your receipt",
+      "Total $27.15",
+      "Subtotal $19.00",
+      "Delivery Fee $2.49",
+      "Service Fee $2.80",
+      "Tax $1.86",
+      "Tip $1.00",
+      "Charged to Mastercard •••• 5521"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "27.15",
+    "currencyCode": "USD",
+    "merchant": "Uber Eats"
+   }
+  },
+  {
+   "id": "deliveroo-gbp",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Deliveroo",
+      "Your order from Wagamama",
+      "Subtotal £18.50",
+      "Delivery fee £1.99",
+      "Service fee £1.50",
+      "Total £21.99",
+      "Paid with Visa 4321"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "21.99",
+    "currencyCode": "GBP",
+    "merchant": "Wagamama"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "justeat-gbp",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Just Eat",
+      "Order confirmation",
+      "Order total £24.80",
+      "Includes delivery £2.00",
+      "Paid by card",
+      "Order number 7721903"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "24.80",
+    "currencyCode": "GBP",
+    "merchant": "Just Eat"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "grubhub",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Grubhub",
+      "Receipt",
+      "Food total $34.00",
+      "Tax $2.89",
+      "Delivery $3.99",
+      "Tip $6.00",
+      "Total charged $46.88",
+      "Paid with Amex 3005"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "46.88",
+    "currencyCode": "USD",
+    "merchant": "Grubhub"
+   }
+  },
+  {
+   "id": "amazon-in",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Amazon.in",
+      "Order Summary",
+      "Order # 407-1234567-8901234",
+      "Item(s) Subtotal: ₹ 1,499.00",
+      "Shipping & Handling: ₹ 40.00",
+      "Promotion Applied: -₹ 40.00",
+      "Order Total: ₹ 1,499.00",
+      "Payment Method: Amazon Pay UPI"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "1499.00",
+    "currencyCode": "INR",
+    "merchant": "Amazon"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "amazon-us",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Amazon.com",
+      "Order Placed: October 2, 2026",
+      "Order # 111-2223334-5556667",
+      "Items: $42.97",
+      "Shipping & handling: $0.00",
+      "Estimated tax to be collected: $3.44",
+      "Grand Total: $46.41"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "46.41",
+    "currencyCode": "USD",
+    "merchant": "Amazon"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "flipkart",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Flipkart",
+      "Order Confirmed",
+      "Listing price ₹ 2,999",
+      "Special price ₹ 1,799",
+      "Total Fees ₹ 40",
+      "Total Amount ₹ 1,839",
+      "Payment: UPI",
+      "Order ID OD330001234567890"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "1839",
+    "currencyCode": "INR",
+    "merchant": "Flipkart"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "gpay",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Google Pay",
+      "Paid to Sharma Sweets",
+      "₹ 450",
+      "Completed",
+      "12 Oct 2026, 7:42 pm",
+      "UPI transaction ID 428836112345",
+      "Paid from HDFC Bank 4321"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "450",
+    "currencyCode": "INR",
+    "merchant": "Sharma Sweets"
+   }
+  },
+  {
+   "id": "phonepe",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "PhonePe",
+      "Payment Successful",
+      "Paid to",
+      "RAJESH KUMAR",
+      "₹1,250",
+      "Oct 11, 2026 at 06:15 PM",
+      "Transaction ID T2610111815123456789",
+      "UTR No: 628812345678",
+      "Debited from XXXXXX4321"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "1250",
+    "currencyCode": "INR",
+    "merchant": "RAJESH KUMAR"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "paytm",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Paytm",
+      "Money Paid Successfully",
+      "Rs. 320",
+      "To: Metro Cash Carry",
+      "Order ID 20261011110000",
+      "Cashback of Rs. 10 will be credited",
+      "Using Paytm Balance"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "320",
+    "currencyCode": "INR",
+    "merchant": "Metro"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "venmo",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Venmo",
+      "You paid Alex Kim",
+      "-$25.00",
+      "Dinner split",
+      "Oct 8",
+      "Standard transfer",
+      "Visa 4242 Funding source"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "25.00",
+    "currencyCode": "USD",
+    "merchant": "Alex Kim"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "cashapp",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Cash App",
+      "You sent $40",
+      "To $jordan92",
+      "For pizza",
+      "Oct 6, 2026",
+      "Payment ID #D8FJ29KQ"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "40",
+    "currencyCode": "USD",
+    "merchant": "jordan92"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "zelle",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Zelle",
+      "You sent $120.00 to Maria Lopez",
+      "Memo: rent share",
+      "Confirmation number: WF8812KQ99",
+      "Oct 1, 2026"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "120.00",
+    "currencyCode": "USD",
+    "merchant": "Maria Lopez"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "paypal",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "PayPal",
+      "You sent a payment of $64.50 USD to Bright Books LLC",
+      "Transaction ID 7HK12345AB678901C",
+      "Oct 5, 2026"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "64.50",
+    "currencyCode": "USD",
+    "merchant": "Bright Books"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "applepay",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Apple Pay",
+      "Whole Foods Market",
+      "$87.32",
+      "Apple Card •••• 1234",
+      "Oct 10, 2026 6:02 PM",
+      "Contactless"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "87.32",
+    "currencyCode": "USD",
+    "merchant": "Whole Foods"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "us-pos-tipfilled",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "CORNER BISTRO",
+      "88 Elm Ave",
+      "Cashier: Tom",
+      "Subtotal $52.00",
+      "Tax $4.16",
+      "Total $56.16",
+      "Tip $11.00",
+      "Total with tip $67.16",
+      "VISA ****1881",
+      "Thank you!"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "67.16",
+    "currencyCode": "USD",
+    "merchant": "Corner Bistro"
+   }
+  },
+  {
+   "id": "uk-vat",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "THE RED LION",
+      "12 High Street, London",
+      "VAT No 123 4567 89",
+      "Fish & Chips £14.50",
+      "Pint £5.80",
+      "Subtotal £20.30",
+      "Service charge 12.5% £2.54",
+      "TOTAL £22.84",
+      "VAT included £3.81",
+      "Card payment",
+      "Thank you"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "22.84",
+    "currencyCode": "GBP",
+    "merchant": "Red Lion"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "ch",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Migros Zürich",
+      "Total CHF 1'234.50",
+      "MWST 8.1% 92.50",
+      "Maestro 1'234.50",
+      "Besten Dank"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "1234.50",
+    "currencyCode": "CHF",
+    "merchant": "Migros"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "ch-small",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Coop Bern",
+      "Brot 3.50",
+      "Milch 1.80",
+      "Total CHF 5.30",
+      "Karte",
+      "Danke"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "5.30",
+    "currencyCode": "CHF",
+    "merchant": "Coop"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "gulf-aed",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Spinneys Dubai",
+      "TRN 100234567800003",
+      "Tax Invoice",
+      "Items 3",
+      "Sub Total AED 76.20",
+      "VAT 5% AED 3.81",
+      "Total Amount AED 80.01",
+      "Card Visa ****5566",
+      "Thank you"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "80.01",
+    "currencyCode": "AED",
+    "merchant": "Spinneys"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "gulf-sar",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Al Baik",
+      "فاتورة ضريبية",
+      "Tax Invoice",
+      "Total SAR 28.75",
+      "VAT 15% SAR 3.75",
+      "Mada 28.75"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "28.75",
+    "currencyCode": "SAR",
+    "merchant": "Baik"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "hindi-in",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "बिग बाज़ार",
+      "बिल नं 4471",
+      "दूध 56.00",
+      "ब्रेड 40.00",
+      "कुल राशि ₹ 96.00",
+      "धन्यवाद",
+      "GST 5.0%"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "96.00",
+    "currencyCode": "INR",
+    "merchant": "बिग"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "in-rs-total",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "DMART",
+      "Invoice",
+      "Items 4",
+      "Gross 842.00",
+      "Discount 20.00",
+      "Net Payable Rs. 822.00",
+      "Cashier 3",
+      "Thank you"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "822.00",
+    "currencyCode": "INR",
+    "merchant": "DMart"
+   }
+  },
+  {
+   "id": "airline",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "IndiGo",
+      "Booking confirmed",
+      "PNR: X7K2PQ",
+      "Delhi to Mumbai",
+      "12 Nov 2026",
+      "Base fare ₹ 4,200",
+      "Taxes and fees ₹ 1,180",
+      "Total fare ₹ 5,380",
+      "Paid via credit card"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "5380",
+    "currencyCode": "INR",
+    "merchant": "IndiGo"
+   }
+  },
+  {
+   "id": "hotel",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Booking.com",
+      "Your booking is confirmed",
+      "Confirmation number 2884771023",
+      "Check-in Nov 3, 2026",
+      "Price €245.00",
+      "Taxes €18.40",
+      "Total price €263.40",
+      "Pay at property"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "263.40",
+    "currencyCode": "EUR",
+    "merchant": "Booking"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "airline-usd",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Delta",
+      "Receipt of purchase",
+      "Ticket 0062345678901",
+      "Fare $312.00",
+      "Taxes & fees $48.60",
+      "Total $360.60 USD",
+      "Frequent flyer earned 1,250 miles"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "360.60",
+    "currencyCode": "USD",
+    "merchant": "Delta"
+   }
+  },
+  {
+   "id": "thb",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "7-Eleven",
+      "Tax Invoice ABB",
+      "Items 3",
+      "Total THB 142.00",
+      "Cash 200.00",
+      "Change 58.00"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "142.00",
+    "currencyCode": "THB",
+    "merchant": "7-Eleven"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "uber-br",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Uber",
+      "Total R$ 35,09",
+      "Tarifa da viagem R$ 32,15",
+      "Taxa de intermediação R$ 1,39",
+      "Subtotal R$ 33,54",
+      "Taxa de reserva R$ 1,55",
+      "Pagamentos",
+      "Cartão final 4821 R$ 35,09"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "35.09",
+    "currencyCode": "BRL",
+    "merchant": "Uber"
+   }
+  },
+  {
+   "id": "bolt-eur",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Bolt",
+      "Trip receipt",
+      "Ride 11,40 €",
+      "Booking fee 0,60 €",
+      "Total 12,00 €",
+      "Card ending 8812"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "12.00",
+    "currencyCode": "EUR",
+    "merchant": "Bolt"
+   }
+  },
+  {
+   "id": "eu-de",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Café Schmidt",
+      "Hauptstraße 5",
+      "10115 Berlin",
+      "Latte Macchiato 4,20",
+      "Kuchen 3,90",
+      "Summe EUR 8,10",
+      "Gesamt 8,10 EUR",
+      "inkl. 19% MwSt 1,29",
+      "Rechnung Nr 5521",
+      "Vielen Dank"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "8.10",
+    "currencyCode": "EUR",
+    "merchant": "Schmidt"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "eu-fr-thousand",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Hôtel Lumière",
+      "Facture 2210",
+      "Chambre 3 nuits",
+      "Total TTC 1.234,56 €",
+      "dont TVA 10% 112,23 €",
+      "Merci"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "1234.56",
+    "currencyCode": "EUR",
+    "merchant": "Lumi"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "es",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Restaurante La Plaza",
+      "Factura simplificada",
+      "Paella 18,50",
+      "Bebida 4,00",
+      "Subtotal 22,50",
+      "IVA 10% 2,05",
+      "Total a pagar 22,50 €",
+      "Gracias"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "22.50",
+    "currencyCode": "EUR",
+    "merchant": "Plaza"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "grab-myr",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "GrabCar receipt",
+      "Total RM 23.50",
+      "Ride fare RM 21.00",
+      "Platform fee RM 2.50",
+      "Paid by Visa 4455"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "23.50",
+    "currencyCode": "MYR",
+    "merchant": "Grab"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "jp-yen",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "ファミリーマート",
+      "2026年10月12日 18:32",
+      "おにぎり 150",
+      "コーヒー 180",
+      "小計 330",
+      "合計 ¥330",
+      "(内消費税 30)",
+      "お預り ¥500",
+      "お釣り ¥170"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "330",
+    "currencyCode": "JPY",
+    "merchant": "ファミリーマート"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "jp-zeikomi",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "ラーメン一番",
+      "ラーメン 980",
+      "餃子 450",
+      "合計(税込) 1,430円",
+      "クレジット 1,430",
+      "領収書"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "1430",
+    "currencyCode": "JPY",
+    "merchant": "ラーメン"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "kr-krw",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "GS25",
+      "2026-10-12 21:10",
+      "삼각김밥 1,500",
+      "음료 2,000",
+      "합계 3,500원",
+      "카드결제 3,500"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "3500",
+    "currencyCode": "KRW",
+    "merchant": "GS25"
+   },
+   "gaps": {
+    "synthetic": [
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "amount-due-us",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#supported",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Verizon",
+      "Your bill is ready",
+      "Amount due $84.17",
+      "Due Oct 25, 2026",
+      "Autopay on",
+      "Account ending 4412"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": null,
+    "currencyCode": null
+   }
+  },
+  {
+   "id": "didi-mxn",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#known_gaps",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "DiDi",
+      "Resumen de viaje",
+      "Tarifa $ 96.50",
+      "Total a pagar $ 96.50 MXN",
+      "Tarjeta terminación 1177"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "96.50",
+    "currencyCode": "MXN",
+    "merchant": "DiDi"
+   },
+   "gaps": {
+    "synthetic": [
+     "currencyCode",
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "zomato-savings",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#known_gaps",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Zomato",
+      "Total savings ₹ 120",
+      "Item total ₹ 800",
+      "Grand Total ₹ 735",
+      "Paid by Zomato Money"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "735",
+    "currencyCode": "INR",
+    "merchant": "Zomato"
+   },
+   "gaps": {
+    "synthetic": [
+     "amountText",
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "us-pos-tip",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#known_gaps",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "OLIVE GARDEN",
+      "1234 Main St",
+      "Springfield IL 62704",
+      "(217) 555-0142",
+      "Server: Dana  Table 12",
+      "Pasta 16.99",
+      "Wine 9.00",
+      "Subtotal 25.99",
+      "Tax 2.08",
+      "Total 28.07",
+      "Tip ______",
+      "Total ______",
+      "Thank you"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "28.07",
+    "currencyCode": "USD",
+    "merchant": "Olive Garden"
+   },
+   "gaps": {
+    "synthetic": [
+     "currencyCode"
+    ]
+   }
+  },
+  {
+   "id": "in-gst-restaurant",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#known_gaps",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Hotel Saravana Bhavan",
+      "GSTIN 33AABCS1234F1Z5",
+      "Bill No 1042",
+      "Dosa 90.00",
+      "Coffee 40.00",
+      "Sub Total 130.00",
+      "CGST 2.5% 3.25",
+      "SGST 2.5% 3.25",
+      "Round off 0.50",
+      "Net Amount 137.00",
+      "Thank you visit again"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "137.00",
+    "currencyCode": "INR",
+    "merchant": "Saravana"
+   },
+   "gaps": {
+    "synthetic": [
+     "currencyCode",
+     "merchant"
+    ]
+   }
+  },
+  {
+   "id": "inr-no-symbol-total",
+   "source": "synthetic",
+   "origin": "receipt-formats.json#known_gaps",
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "Chai Point",
+      "Bill No 551",
+      "Masala Chai 2 x 60  120.00",
+      "Samosa 40.00",
+      "Total 160.00",
+      "Paid by cash"
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "160.00",
+    "currencyCode": "INR"
+   },
+   "gaps": {
+    "synthetic": [
+     "amountText",
+     "currencyCode"
+    ]
+   }
+  },
+  {
+   "id": "us-restaurant-items",
+   "source": "synthetic",
+   "origin": "receiptItems.test.ts",
+   "tags": [
+    "items",
+    "USD"
+   ],
+   "capturedAt": 1793000000000,
+   "reads": {
+    "synthetic": {
+     "lines": [
+      "LUIGI'S TRATTORIA",
+      "123 Main St, Springfield IL 62701",
+      "Table 12   Server: Ann",
+      "10/12/2026 8:14 PM",
+      "Pizza                 18.00",
+      "Pasta                 16.00",
+      "2 x Beer               8.00",
+      "Dessert                7.00",
+      "Subtotal              49.00",
+      "Sales Tax 8.5%         4.20",
+      "Tip                   10.00",
+      "TOTAL                $63.20",
+      "VISA ****1234         63.20",
+      "Thank you!"
+     ]
+    },
+    "mlkit": {
+     "layout": [
+      {
+       "text": "LUIGI'S TRATTORIA",
+       "left": 20,
+       "top": 10,
+       "width": 200,
+       "height": 18
+      },
+      {
+       "text": "123 Main St, Springfield IL 62701",
+       "left": 20,
+       "top": 34,
+       "width": 200,
+       "height": 18
+      },
+      {
+       "text": "Table 12",
+       "left": 20,
+       "top": 58,
+       "width": 200,
+       "height": 18
+      },
+      {
+       "text": "10/12/2026 8:14 PM",
+       "left": 20,
+       "top": 82,
+       "width": 200,
+       "height": 18
+      },
+      {
+       "text": "Pizza",
+       "left": 20,
+       "top": 106,
+       "width": 200,
+       "height": 18
+      },
+      {
+       "text": "Pasta",
+       "left": 20,
+       "top": 130,
+       "width": 200,
+       "height": 18
+      },
+      {
+       "text": "2 x Beer",
+       "left": 20,
+       "top": 154,
+       "width": 200,
+       "height": 18
+      },
+      {
+       "text": "Dessert",
+       "left": 20,
+       "top": 178,
+       "width": 200,
+       "height": 18
+      },
+      {
+       "text": "Subtotal",
+       "left": 20,
+       "top": 202,
+       "width": 200,
+       "height": 18
+      },
+      {
+       "text": "Sales Tax 8.5%",
+       "left": 20,
+       "top": 226,
+       "width": 200,
+       "height": 18
+      },
+      {
+       "text": "Tip",
+       "left": 20,
+       "top": 250,
+       "width": 200,
+       "height": 18
+      },
+      {
+       "text": "TOTAL",
+       "left": 20,
+       "top": 274,
+       "width": 200,
+       "height": 18
+      },
+      {
+       "text": "VISA ****1234",
+       "left": 20,
+       "top": 298,
+       "width": 200,
+       "height": 18
+      },
+      {
+       "text": "Thank you!",
+       "left": 20,
+       "top": 322,
+       "width": 200,
+       "height": 18
+      },
+      {
+       "text": "Server: Ann",
+       "left": 400,
+       "top": 59,
+       "width": 60,
+       "height": 18
+      },
+      {
+       "text": "18.00",
+       "left": 400,
+       "top": 107,
+       "width": 60,
+       "height": 18
+      },
+      {
+       "text": "16.00",
+       "left": 400,
+       "top": 131,
+       "width": 60,
+       "height": 18
+      },
+      {
+       "text": "8.00",
+       "left": 400,
+       "top": 155,
+       "width": 60,
+       "height": 18
+      },
+      {
+       "text": "7.00",
+       "left": 400,
+       "top": 179,
+       "width": 60,
+       "height": 18
+      },
+      {
+       "text": "49.00",
+       "left": 400,
+       "top": 203,
+       "width": 60,
+       "height": 18
+      },
+      {
+       "text": "4.20",
+       "left": 400,
+       "top": 227,
+       "width": 60,
+       "height": 18
+      },
+      {
+       "text": "10.00",
+       "left": 400,
+       "top": 251,
+       "width": 60,
+       "height": 18
+      },
+      {
+       "text": "$63.20",
+       "left": 400,
+       "top": 275,
+       "width": 60,
+       "height": 18
+      },
+      {
+       "text": "63.20",
+       "left": 400,
+       "top": 299,
+       "width": 60,
+       "height": 18
+      }
+     ]
+    }
+   },
+   "expected": {
+    "amountText": "63.20",
+    "currencyCode": "USD",
+    "merchant": "Luigi's Trattoria",
+    "transactionDate": null,
+    "items": [
+     {
+      "name": "Pizza",
+      "quantity": 1,
+      "amountMinor": 1800
+     },
+     {
+      "name": "Pasta",
+      "quantity": 1,
+      "amountMinor": 1600
+     },
+     {
+      "name": "Beer",
+      "quantity": 2,
+      "amountMinor": 800
+     },
+     {
+      "name": "Dessert",
+      "quantity": 1,
+      "amountMinor": 700
+     }
+    ]
+   },
+   "note": "10/12/2026 is ambiguous (day or month first) without a sender hint, so no date is read. The mlkit read holds names and prices as separate column blocks; only row merging pairs them."
+  }
+ ]
+}
