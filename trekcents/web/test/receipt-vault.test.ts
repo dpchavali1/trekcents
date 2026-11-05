@@ -59,3 +59,18 @@ it('drops the vault on sign-out and never restores one account’s photos for an
   m.clearLocalReceipts();
   await vi.waitFor(() => expect(rows.size).toBe(0));
 });
+
+it('an expired session keeps the photos on the device for the same account; a sign-out removes them', async () => {
+  let m = await reload();
+  await m.restoreLocalReceipts('u1');
+  m.holdForApproval({ groupId: 'g1', expenseId: 'e1', receiptId: 'held1', requestId: 'q1', processed });
+
+  m.clearLocalReceipts({ keepVault: true }); // session expired
+  expect(m.heldReceipts()).toHaveLength(0);
+  m = await reload();
+  await m.restoreLocalReceipts('u1');
+  expect(m.heldReceipts().map((h) => h.receiptId)).toEqual(['held1']);
+
+  m.clearLocalReceipts(); // explicit sign-out
+  await vi.waitFor(() => expect(rows.size).toBe(0));
+});

@@ -31,7 +31,15 @@ const listeners = new Set<() => void>();
 const publish = () => { snapshot = [...items.values()]; listeners.forEach((l) => l()); };
 export const subscribeReceipts = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 export const localReceipts = () => snapshot;
-export const clearLocalReceipts = () => { generation++; owner = null; items.clear(); held.clear(); quietly(vault.clear()); publish(); };
+/**
+ * Drops this page's photos. `keepVault` (an expired session, not a sign-out) leaves the on-device copies: they are
+ * filed by uid, so the same account resumes them after signing back in, and another account's first restore deletes them.
+ */
+export const clearLocalReceipts = (opts: { keepVault?: boolean } = {}) => {
+  generation++; owner = null; items.clear(); held.clear();
+  if (!opts.keepVault) quietly(vault.clear());
+  publish();
+};
 
 /** After sign-in: resume this account's unsent photos (once per uid) and re-hold photos still waiting for approval. */
 export async function restoreLocalReceipts(uid: string) {

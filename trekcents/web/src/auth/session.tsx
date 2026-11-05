@@ -15,10 +15,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const generation = useRef(0);
   const uid = useRef<string | null>(null);
 
-  const clearLocal = useCallback(() => {
+  // `expired`: the server dropped the session, the user didn't sign out, so unsent receipt photos stay on the device
+  // for when they sign back in (review finding 8).
+  const clearLocal = useCallback((expired = false) => {
     generation.current++;
     uid.current = null;
-    setCsrf(null); setAccount(null); clearStores(); clearLocalReceipts(); clearAllItems(); setState({ status: 'out' });
+    setCsrf(null); setAccount(null); clearStores(); clearLocalReceipts({ keepVault: expired }); clearAllItems(); setState({ status: 'out' });
   }, []);
 
   const refresh = useCallback(async () => {
@@ -35,7 +37,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       if (current !== generation.current) return;
       // Only a 401 means "signed out"; a network failure must not look like a logout.
-      if ((e as { status?: number })?.status === 401) clearLocal();
+      if ((e as { status?: number })?.status === 401) clearLocal(true);
       else setState((s) => (s.status === 'loading' || s.status === 'unavailable' ? { status: 'unavailable' } : s));
     }
   }, [clearLocal]);
@@ -66,7 +68,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch { /* BroadcastChannel unavailable */ }
     // Back/forward cache can show a signed-in page after logout; re-check before trusting it.
     const onShow = (e: PageTransitionEvent) => { if (e.persisted) void refresh(); };
-    const onExpired = () => clearLocal();
+    const onExpired = () => clearLocal(true);
     // The cookie now belongs to another account (signed in from another tab): show whichever account it really is.
     const onAccountChanged = () => void refresh();
     addEventListener('pageshow', onShow);
