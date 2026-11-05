@@ -162,6 +162,6 @@ test('without a cloud account a group is created on this phone and read back und
   const detail = await h.app.groups.groupDetail(LOCAL_UID, 'lg1');
   expect(detail?.group.name).toBe('Goa'); expect(detail?.role).toBe('owner');
   expect(await h.app.repo.listParticipants(LOCAL_UID, 'lg1')).toHaveLength(2);
-  expect(await syncPass(h.db, { uid: LOCAL_UID } as never)).toEqual({ synced: 0, failed: 0, waiting: 0 });
+  expect(await syncPass(h.db, { uid: LOCAL_UID } as never)).toEqual({ synced: 0, failed: 0, waiting: 0, offline: 0 });
   h.db.kill();
 });

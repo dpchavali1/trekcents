@@ -76,14 +76,14 @@ test('the serialized photo worker recovers after a database failure and cancels 
   const onError = jest.fn();
   const worker = createReceiptWorker(t.db, { uid: U1, transport: t.receipts, now: t.deps.now, random: () => 0.5 }, onError, () => active);
   jest.spyOn(t.db, 'getAllAsync').mockRejectedValueOnce(new Error('SQLite busy'));
-  await worker.trigger();
+  expect(await worker.trigger()).toBeNull(); // the diagnostics record a thrown pass as failed
   expect(onError).toHaveBeenCalledTimes(1);
   expect(t.receipts.uploads).toHaveLength(0);
-  await worker.trigger();
+  expect(await worker.trigger()).toMatchObject({ uploaded: 1 });
   expect(t.receipts.uploads).toHaveLength(1);
   const pending = worker.trigger();
   active = false;
-  await pending;
+  expect(await pending).toBeUndefined();
   expect(t.receipts.issued).toHaveLength(1);
   t.db.kill();
 });

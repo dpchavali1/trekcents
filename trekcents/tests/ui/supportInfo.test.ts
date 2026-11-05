@@ -41,6 +41,8 @@ test('bad numbers and missing values degrade to fixed words, and the uid is trun
   expect(out).toContain('Last sync result: none yet');
   expect(out).toContain('Account: none');
   expect(truncatedUid('abcdefghij')).toBe('abcdef…');
+  for (const r of ['pending', 'offline', 'failed'] as const) expect(buildSupportInfo({ ...base, lastSyncResult: r })).toContain(`Last sync result: ${r}`);
+  expect(buildSupportInfo({ ...base, lastSyncResult: 'Priya' as never })).toContain('Last sync result: none yet');
 });
 
 test('feature hash is stable, order-independent and differs when a flag flips', () => {

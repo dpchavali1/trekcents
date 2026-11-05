@@ -48,14 +48,17 @@ export interface ReceiptPassResult {
 
 // Serialize photo passes and recover the retained queue after an exception.
 // `active` also cancels passes queued before the account/provider stopped.
+// A trigger resolves to its pass result, undefined when cancelled, or null when the pass threw (already sent to onError).
 export function createReceiptWorker(db: SqlDb, opts: ReceiptSyncOptions, onError: (error: unknown) => void, active = () => true) {
   let queue: Promise<void> = Promise.resolve();
   return {
-    trigger(): Promise<void> {
-      queue = queue.then(async () => {
-        if (active()) await syncReceipts(db, opts, active);
-      }).catch(onError);
-      return queue;
+    trigger(): Promise<ReceiptPassResult | null | undefined> {
+      const pass = queue.then(async () => (active() ? await syncReceipts(db, opts, active) : undefined)).catch((e: unknown) => {
+        onError(e);
+        return null;
+      });
+      queue = pass.then(() => undefined);
+      return pass;
     },
     settled(): Promise<void> { return queue; },
   };

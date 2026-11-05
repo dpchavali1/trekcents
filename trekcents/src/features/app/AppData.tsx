@@ -11,7 +11,7 @@ import { applyCachedKillList, keepKillListFresh } from '../../config/killSwitch'
 import { isUpdateRequired } from '../../config/minVersion';
 import { LOCAL_UID } from '../../data/sample';
 import { reportDiagnostic } from '../../data/diagnostics';
-import { recordSync } from '../../data/syncStatus';
+import { recordSync, syncOutcome } from '../../data/syncStatus';
 import { createOutboxSend } from '../../data/expenseTransport';
 import { createGroupActions, type GroupActions } from '../../data/groupActions';
 import { createGroupStore, type GroupStore } from '../../data/groups';
@@ -193,11 +193,11 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
       if (!active() || !worker) return;
       worker
         .trigger()
-        .then(() => {
+        .then(async (ops) => {
           // Photos only upload once their expense is on the server.
-          return active() ? photoWorker?.trigger() : undefined;
+          const photos = active() ? await photoWorker?.trigger() : undefined;
+          recordSync(syncOutcome(ops, photos), nativeDeps.now());
         })
-        .then(() => recordSync('ok', nativeDeps.now()))
         .catch((e: unknown) => { recordSync('failed', nativeDeps.now()); reportDiagnostic('sync_failed', e); })
         .finally(() => {
           if (stopped) return;
