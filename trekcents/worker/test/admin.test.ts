@@ -697,14 +697,14 @@ describe('maintenance: scheduled group deletion and account lock (Phase 6)', () 
     const early = await executeDueGroupDeletions(consumerEnv(), NOW + 6 * 86_400_000);
     expect(early.deleted).toBe(0);
     expect(await n('SELECT COUNT(*) AS n FROM groups WHERE group_id = ?', G)).toBe(1);
-    expect(await executeDueGroupDeletions(consumerEnv(), NOW + 7 * 86_400_000)).toEqual({ deleted: 1, failed: 0 });
+    expect(await executeDueGroupDeletions(consumerEnv(), NOW + 7 * 86_400_000)).toEqual({ deleted: 1, failed: 0, skipped: 0 });
     for (const t of [...GROUP_TABLES, 'groups']) expect(await n(`SELECT COUNT(*) AS n FROM ${t} WHERE group_id = ?`, G), t).toBe(0);
     expect(await env.RECEIPTS.get(`receipts/${G}/r1`)).toBeNull();
     expect(await n('SELECT COUNT(*) AS n FROM groups WHERE group_id = ?', KEEP)).toBe(1);
     expect(await env.RECEIPTS.get(`receipts/${KEEP}/r1`)).not.toBeNull();
     expect(await env.DB.prepare("SELECT status FROM group_deletions WHERE group_id = ?").bind(G).first()).toMatchObject({ status: 'done' });
     expect(await auditActions()).toContain('maintenance.group-delete');
-    expect(await executeDueGroupDeletions(consumerEnv(), NOW + 8 * 86_400_000)).toEqual({ deleted: 0, failed: 0 }); // runs once
+    expect(await executeDueGroupDeletions(consumerEnv(), NOW + 8 * 86_400_000)).toEqual({ deleted: 0, failed: 0, skipped: 0 }); // runs once
   });
 
   it('a cancelled deletion is never executed', async () => {
@@ -713,6 +713,55 @@ describe('maintenance: scheduled group deletion and account lock (Phase 6)', () 
     await send(who, '/groups/deletion/cancel', act({ groupId: G, confirm: 'CANCEL' }));
     expect((await executeDueGroupDeletions(consumerEnv(), NOW + 30 * 86_400_000)).deleted).toBe(0);
     expect(await n('SELECT COUNT(*) AS n FROM groups WHERE group_id = ?', G)).toBe(1);
+  });
+
+  // The cron reads the due list, then works group by group; an admin action can land in between. `during` runs just before
+  // the cron's first destructive batch, which is the latest point such an action could commit.
+  const racingEnv = (during: () => Promise<unknown>) => {
+    const base = consumerEnv();
+    let fired = false;
+    const DB = new Proxy(base.DB, { get: (t, k) => k === 'batch'
+      ? async (s: D1PreparedStatement[]) => { if (!fired) { fired = true; await during(); } return t.batch(s); }
+      : (Reflect.get(t, k) as (...a: unknown[]) => unknown).bind(t) });
+    return { ...base, DB } as typeof base;
+  };
+
+  it('a cancellation that lands while the cron is running keeps the group, its receipts and the cancelled status', async () => {
+    const who = await ops();
+    await send(who, '/groups/deletion/schedule', act({ groupId: G, confirm: G }));
+    const out = await executeDueGroupDeletions(racingEnv(async () => {
+      expect((await send(who, '/groups/deletion/cancel', act({ groupId: G, confirm: 'CANCEL' }))).status).toBe(200);
+    }), NOW + 7 * 86_400_000);
+    expect(out).toEqual({ deleted: 0, failed: 0, skipped: 1 });
+    for (const t of ['groups', 'access', 'participants', 'receipts']) expect(await n(`SELECT COUNT(*) AS n FROM ${t} WHERE group_id = ?`, G), t).toBe(1);
+    expect(await env.RECEIPTS.get(`receipts/${G}/r1`)).not.toBeNull();
+    expect(await env.DB.prepare('SELECT status FROM group_deletions WHERE group_id = ?').bind(G).first()).toMatchObject({ status: 'cancelled' });
+  });
+
+  it('a cancel-and-reschedule that lands while the cron is running waits for the new date', async () => {
+    const who = await ops();
+    await send(who, '/groups/deletion/schedule', act({ groupId: G, confirm: G }));
+    const at = NOW + 7 * 86_400_000;
+    const out = await executeDueGroupDeletions(racingEnv(async () => {
+      await send(who, '/groups/deletion/cancel', act({ groupId: G, confirm: 'CANCEL' }));
+      now = NOW + 60_000; // rescheduled a minute later, so it falls due a minute after this run
+      expect((await send(who, '/groups/deletion/schedule', act({ groupId: G, confirm: G }))).status).toBe(200);
+      now = NOW;
+    }), at);
+    expect(out.skipped).toBe(1);
+    expect(await n('SELECT COUNT(*) AS n FROM groups WHERE group_id = ?', G)).toBe(1);
+    expect(await env.DB.prepare('SELECT status, execute_after FROM group_deletions WHERE group_id = ?').bind(G).first()).toMatchObject({ status: 'scheduled', execute_after: at + 60_000 });
+  });
+
+  it('a bucket failure never leaves a live group with missing photos: the rows go first, the stranded bytes are swept later', async () => {
+    const who = await ops();
+    await send(who, '/groups/deletion/schedule', act({ groupId: G, confirm: G }));
+    const base = consumerEnv();
+    const RECEIPTS = { ...base.RECEIPTS, delete: async () => { throw new Error('bucket down'); } } as typeof base.RECEIPTS;
+    expect(await executeDueGroupDeletions({ ...base, RECEIPTS }, NOW + 7 * 86_400_000)).toEqual({ deleted: 1, failed: 0, skipped: 0 });
+    expect(await n('SELECT COUNT(*) AS n FROM groups WHERE group_id = ?', G)).toBe(0);
+    expect(await env.DB.prepare('SELECT status FROM group_deletions WHERE group_id = ?').bind(G).first()).toMatchObject({ status: 'done' });
+    expect((await send(who, '/groups/deletion/cancel', act({ groupId: G, confirm: 'CANCEL' }))).status).toBe(412);
   });
 
   it('a locked account is refused on the consumer API, its sessions are revoked, and unlock restores it', async () => {

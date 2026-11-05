@@ -10,28 +10,41 @@ import { isConstraintError } from './webauth/fresh';
 const MAX_PER_RUN = 5;
 
 /**
- * Daily cron: deletes groups whose scheduled deletion (admin console, Phase 6) is due. Receipt objects go first; if
- * the bucket fails the group stays scheduled and the next run retries, so no object is ever orphaned by a half-done delete.
+ * Daily cron: deletes groups whose scheduled deletion (admin console, Phase 6) is due.
+ *
+ * The schedule is claimed in the same transaction that deletes the rows: the batch's first statement marks the schedule
+ * 'done', and sets NULL instead (aborting the whole batch on NOT NULL) unless it is still 'scheduled' and due. So a
+ * cancellation, or a cancel-and-reschedule, either commits first and the group survives untouched, or finds the schedule
+ * already done and is refused. Nothing destructive runs before that point.
+ *
+ * Receipt objects go only after the rows are gone, so a bucket failure never leaves a live group with missing photos;
+ * the bytes it strands are unreadable and the daily receipt cleanup sweeps them.
  */
-export async function executeDueGroupDeletions(env: Env, now: number): Promise<{ deleted: number; failed: number }> {
+export async function executeDueGroupDeletions(env: Env, now: number): Promise<{ deleted: number; failed: number; skipped: number }> {
   const due = await env.DB.prepare("SELECT group_id FROM group_deletions WHERE status = 'scheduled' AND execute_after <= ?1 ORDER BY execute_after LIMIT ?2")
     .bind(now, MAX_PER_RUN).all<{ group_id: string }>();
-  let deleted = 0, failed = 0;
+  let deleted = 0, failed = 0, skipped = 0;
   for (const { group_id: groupId } of due.results) {
     try {
       const keys = await env.DB.prepare('SELECT r2_key FROM receipts WHERE group_id = ?1').bind(groupId).all<{ r2_key: string }>();
-      for (const k of keys.results) await env.RECEIPTS.delete(k.r2_key);
       const counts = await groupDataCounts(env.DB, groupId);
-      await deleteGroupRows(env.DB, groupId);
-      await env.DB.prepare("UPDATE group_deletions SET status = 'done', done_at = ?2, counts_json = ?3 WHERE group_id = ?1 AND status = 'scheduled'")
-        .bind(groupId, now, JSON.stringify(counts)).run();
+      const claim = env.DB.prepare(`UPDATE group_deletions SET status = CASE WHEN status = 'scheduled' AND execute_after <= ?2 THEN 'done' ELSE NULL END,
+        done_at = ?2, counts_json = ?3 WHERE group_id = ?1`).bind(groupId, now, JSON.stringify(counts));
+      try {
+        await deleteGroupRows(env.DB, groupId, [claim]);
+      } catch (e) {
+        if (!isConstraintError(e)) throw e;
+        skipped++; // cancelled or rescheduled since the select: the group stays
+        continue;
+      }
+      for (const k of keys.results) await env.RECEIPTS.delete(k.r2_key).catch(() => {});
       await writeAudit(env.DB, { adminId: null, role: null, action: 'maintenance.group-delete', targetType: 'group', targetId: groupId, after: counts }, now);
       deleted++;
     } catch {
       failed++;
     }
   }
-  return { deleted, failed };
+  return { deleted, failed, skipped };
 }
 
 /**
