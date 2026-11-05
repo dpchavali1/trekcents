@@ -211,9 +211,9 @@ describe('2.3 adding email sign-in to an existing account', () => {
     const a = await register(); const b = await register();
     const email = `bound${n}@example.test`;
     await nativePost('/v1/auth/email/start', { email }, a.ip);
-    expect((await call(a, 'v2VerifyEmailEnroll', { email, code: lastCode(email) })).code).toBe('AUTH_REQUIRED');
+    expect((await call(a, 'v2VerifyEmailEnroll', { email, code: lastCode(email) })).code).toBe('EMAIL_CODE_INVALID');
     await call(a, 'v2StartEmailEnroll', { email });
-    expect((await call(b, 'v2VerifyEmailEnroll', { email, code: lastCode(email) })).code).toBe('AUTH_REQUIRED');
+    expect((await call(b, 'v2VerifyEmailEnroll', { email, code: lastCode(email) })).code).toBe('EMAIL_CODE_INVALID');
     expect((await call(a, 'v2VerifyEmailEnroll', { email, code: lastCode(email) })).data).toEqual({ email });
   });
 

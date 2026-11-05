@@ -29,7 +29,7 @@ export function EmailSignIn({ methods }: { methods: SignInMethods }) {
       setError(c === 'EMAIL_IN_USE' ? t('That email already signs in to a different account. Nothing was changed.')
         : c === 'EMAIL_ALREADY_ENROLLED' ? t('This account already signs in with an email address.')
         : c === 'NOT_CONFIGURED' ? t("Email sign-in isn't available right now. Try again later.")
-        : c === 'AUTH_REQUIRED' ? t("That code isn't valid or has expired. Request a new one.")
+        : c === 'EMAIL_CODE_INVALID' || c === 'AUTH_REQUIRED' ? t("That code isn't valid or has expired. Request a new one.")
         : status === 429 ? t('Too many tries. Wait a while and try again.')
         : status === 400 ? t('Enter a valid email address.')
         : network);

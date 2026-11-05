@@ -24,7 +24,7 @@ function sendErrorText(e: unknown): string {
 
 function verifyErrorText(e: unknown): string {
   const code = codeOf(e);
-  if (code === 'AUTH_REQUIRED') return tr("That code isn't valid or has expired. Request a new one.");
+  if (code === 'EMAIL_CODE_INVALID' || code === 'AUTH_REQUIRED') return tr("That code isn't valid or has expired. Request a new one.");
   if (code === 'RATE_LIMITED' || code === 'EMAIL_IN_USE' || code === 'EMAIL_ALREADY_ENROLLED') return errorMessage(cloudErrorMessage(code));
   return tr("Couldn't check the code. Check your connection and try again.");
 }
