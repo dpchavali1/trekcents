@@ -1,21 +1,34 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { printableHtml } from '../../src/domain/printableHtml';
 
 const headers = readFileSync(join(__dirname, '../public/_headers'), 'utf8');
 const csp = /Content-Security-Policy:\s*(.+)/.exec(headers)![1];
-const directives = Object.fromEntries(csp.split(';').map((d) => d.trim().split(/\s+/)).filter((d) => d[0]).map(([n, ...v]) => [n, v]));
+const printCss = /<style>([\s\S]*?)<\/style>/.exec(printableHtml({ title: '', subtitle: '', facts: [], sections: [], footer: '' }))![1];
+const printStyleHash = `'sha256-${createHash('sha256').update(printCss, 'utf8').digest('base64')}'`;
+const directives =Object.fromEntries(csp.split(';').map((d) => d.trim().split(/\s+/)).filter((d) => d[0]).map(([n, ...v]) => [n, v]));
 
 describe('production CSP', () => {
   it('is restrictive and has no unsafe-eval or unsafe-inline anywhere (wasm-unsafe-eval is only for the OCR engine)', () => {
     expect(csp).not.toMatch(/(?<!wasm-)unsafe-eval|unsafe-inline|\*/);
     expect(directives['default-src']).toEqual(["'self'"]);
     expect(directives['script-src']).toEqual(["'self'", "'wasm-unsafe-eval'"]); // WASM compile for Tesseract only; JS eval stays blocked
-    expect(directives['style-src']).toEqual(["'self'"]);
+    expect(directives['style-src']).toEqual(["'self'", printStyleHash]); // plus the one static report style, by hash
     expect(directives['connect-src']).toEqual(["'self'"]);
     expect(directives['object-src']).toEqual(["'none'"]);
     expect(directives['frame-ancestors']).toEqual(["'none'"]);
     expect(directives['base-uri']).toEqual(["'none'"]);
+  });
+
+  // The PDF/print iframe (srcdoc) inherits this policy, so its inline <style> only applies if the CSP lists its hash.
+  // Editing the report CSS changes the hash: update public/_headers to the value this test prints.
+  it('authorizes the printable report <style> by its exact hash, and that is its only inline style', () => {
+    const html = printableHtml({ title: 'T', subtitle: 'S', facts: [['k', 'v']], sections: [{ heading: 'H', head: ['a', 'b'], rows: [['1', '2']] }], footer: 'F' });
+    expect(html.match(/<style/g)).toHaveLength(1);
+    expect(html).not.toMatch(/style="|<script|<link/);
+    expect(directives['style-src']).toContain(printStyleHash);
   });
 
   it('also sends the companion hardening headers', () => {
