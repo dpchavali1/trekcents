@@ -10,11 +10,25 @@ export const SYNC_RESULTS: readonly SyncResult[] = ['ok', 'pending', 'offline', 
 let last: { at: number; result: SyncResult } | null = null;
 
 const reconnectListeners = new Set<() => void>();
+// Set by an offline pass; cleared only by a pass that got an answer from the server. A pass that sent nothing
+// (every change still in backoff) says nothing about the network, so it neither clears this nor signals a reconnect.
+let unreachable = false;
 
-export function recordSync(result: SyncResult, at: number): void {
-  const wasOffline = last?.result === 'offline';
-  last = { at, result };
-  if (wasOffline && result !== 'offline') reconnectListeners.forEach((l) => l());
+/** `reached`: this pass got a response from the server (see `reachedServer`). */
+export function recordSync(result: SyncResult, at: number, reached = false): void {
+  if (result === 'offline') unreachable = true;
+  else if (unreachable && reached) {
+    unreachable = false;
+    reconnectListeners.forEach((l) => l());
+  }
+  // Until the server answers, a quiet "pending" pass still reads as offline in the diagnostics.
+  last = { at, result: unreachable && result === 'pending' ? 'offline' : result };
+}
+
+// A send that was applied or rejected, or a photo the server took, proves the server answered. Skipped (backoff)
+// and unreachable sends don't; nor does a failed photo, which may not have got through.
+export function reachedServer(ops: PassResult, photos?: ReceiptPassResult | null): boolean {
+  return ops.synced > 0 || ops.failed > ops.offline || (photos?.uploaded ?? 0) > 0 || (photos?.ready ?? 0) > 0;
 }
 
 /** Called when a sync pass reaches the server after one that could not: the app's stand-in for an "online" event. */

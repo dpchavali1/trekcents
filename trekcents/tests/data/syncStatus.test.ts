@@ -3,7 +3,7 @@
 import { syncReceipts } from '../../src/data/receipts';
 import { createRepo } from '../../src/data/repo';
 import { syncPass } from '../../src/data/sync';
-import { onReconnect, recordSync, syncOutcome } from '../../src/data/syncStatus';
+import { lastSync, onReconnect, reachedServer, recordSync, syncOutcome } from '../../src/data/syncStatus';
 import type { ReceiptDoc } from '../../src/domain/schema';
 import { expenseInput, FakeServer, GROUP, localReceipt, openTestDb, seedGroup, testDeps } from './harness';
 
@@ -76,14 +76,52 @@ test('a photo in backoff or awaiting its verdict keeps the result pending on pas
 test('a pass that reaches the server after an offline one signals a reconnect, once', () => {
   const seen: number[] = [];
   const stop = onReconnect(() => seen.push(1));
-  recordSync('ok', 1);
+  recordSync('ok', 1, true);
   recordSync('offline', 2);
   recordSync('offline', 3);
-  recordSync('pending', 4); // back
-  recordSync('ok', 5);
+  recordSync('pending', 4, true); // back
+  recordSync('ok', 5, true);
   expect(seen).toHaveLength(1);
   stop();
   recordSync('offline', 6);
-  recordSync('ok', 7);
+  recordSync('ok', 7, true);
   expect(seen).toHaveLength(1);
+});
+
+test('a pass that sends nothing (backoff) after an offline one is not a reconnect; the next real answer is', async () => {
+  const { db, deps, repo, server, opts } = await setup();
+  const seen: number[] = [];
+  const stop = onReconnect(() => seen.push(1));
+  const pass = async () => {
+    const ops = await syncPass(db, opts);
+    recordSync(syncOutcome(ops), deps.now(), reachedServer(ops));
+  };
+  await repo.addExpense(U1, expenseInput('e1', 100), 'op1');
+
+  server.mode = 'offline';
+  await pass();
+  expect(lastSync()?.result).toBe('offline');
+  server.mode = 'up';
+  await pass(); // still in backoff: no request made
+  expect(seen).toHaveLength(0);
+  expect(lastSync()?.result).toBe('offline');
+  deps.clock.t += 60 * 60_000;
+  await pass(); // the send goes through
+  expect(seen).toHaveLength(1);
+  expect(lastSync()?.result).toBe('ok');
+  stop();
+  db.kill();
+});
+
+test('only applied or rejected sends and photos the server took count as reaching it', () => {
+  const none = { synced: 0, failed: 0, waiting: 0, offline: 0 };
+  const photos = { uploaded: 0, ready: 0, failed: 0, waiting: 0, outstanding: 0 };
+  expect(reachedServer(none)).toBe(false);
+  expect(reachedServer({ ...none, waiting: 3 })).toBe(false);
+  expect(reachedServer({ ...none, failed: 1, offline: 1 })).toBe(false);
+  expect(reachedServer({ ...none, failed: 1 })).toBe(true); // rejected: the server answered
+  expect(reachedServer({ ...none, synced: 1 })).toBe(true);
+  expect(reachedServer(none, { ...photos, failed: 1 })).toBe(false);
+  expect(reachedServer(none, { ...photos, uploaded: 1 })).toBe(true);
+  expect(reachedServer(none, null)).toBe(false);
 });
