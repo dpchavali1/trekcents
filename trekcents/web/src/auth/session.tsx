@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clearPayHandles } from '../groups/localPrefs';
 import { clearStores } from '../groups/store';
-import { clearLocalReceipts } from '../receipts/upload';
+import { clearLocalReceipts, restoreLocalReceipts } from '../receipts/upload';
 import { clearAllItems } from '../routes/itemStore';
 import { getSession, logoutRequest, setAccount, setCsrf, type SessionInfo } from './api';
 
@@ -29,6 +29,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (uid.current && uid.current !== session.uid) { clearStores(); clearLocalReceipts(); clearAllItems(); }
       uid.current = session.uid;
       setAccount(session.uid);
+      void restoreLocalReceipts(session.uid);
       setCsrf(session.csrfToken);
       setState({ status: 'in', session });
     } catch (e) {
