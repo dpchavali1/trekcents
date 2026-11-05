@@ -106,7 +106,9 @@ export function RecurringPanel({ groupId, snap, canWrite, seed, onSeedDone, onAd
         <button type="button" className="btn secondary" disabled={live.length >= MAX_RECURRING} onClick={() => { setProblem(null); setEditing('new'); }}>{t('New recurring expense')}</button>
       )}
       {(editing !== null || (canWrite && seed)) && (
-        <TemplateForm key={seed ? `seed-${seed.startDate}-${seed.description}` : 'form'} groupId={groupId} snap={snap} template={editing === 'new' || editing === null ? null : editing} seed={editing === null ? seed : null} today={today}
+        // Keyed by what the form edits, so switching from Edit A to Edit B remounts it: its fields, recurringId and
+        // operation id must never carry over to another template.
+        <TemplateForm key={editing === 'new' ? 'new' : editing ? `edit-${editing.recurringId}` : seed ? `seed-${seed.startDate}-${seed.description}` : 'form'} groupId={groupId} snap={snap} template={editing === 'new' || editing === null ? null : editing} seed={editing === null ? seed : null} today={today}
           onCancel={() => { setEditing(null); onSeedDone?.(); }} onSaved={(m) => { setEditing(null); onSeedDone?.(); onNotice(m); }} />
       )}
     </section>
