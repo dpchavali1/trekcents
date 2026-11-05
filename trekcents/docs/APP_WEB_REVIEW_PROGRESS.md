@@ -16,7 +16,7 @@ Source: `docs/APP_WEB_REVIEW_2026-11-04.md`. One branch and PR per finding, work
 
 ## Remaining, in order
 
-Status as of 2026-11-04. Every open PR below is mergeable; CI is green on #57–#62, and #63–#69 were still running at this check.
+Status as of 2026-11-04. Every open PR below is mergeable; CI is green on #57–#62, and #63–#70 were still running at this check.
 
 | # | Pri | Finding | Status |
 |---|---|---|---|
@@ -32,5 +32,5 @@ Status as of 2026-11-04. Every open PR below is mergeable; CI is green on #57–
 | 17 | P2 | Dependency security advisories | PR #68 open. App audit down from 18 to 6; the remaining 6 are in dev tooling. |
 | 4 | P2 | iOS APNs tokens sent through FCM | PR #65 open (plan only: `docs/IOS_PUSH_PLAN.md`). Five decisions for the user are listed in the PR. |
 | 14 | P3 | Kill switches refresh only at startup | PR #67 open. A lowered minimum version still needs a restart to clear the update gate. |
-| 15 | P3 | Sync diagnostics report success despite failures | PR #69 open |
-| 16 | P3 | Web eagerly loads all translations | Not done. Branch `fix/web-lazy-translations` exists with no commits and was never pushed. |
+| 15 | P3 | Sync diagnostics report success despite failures | PR #69 open. Unsent edits in the local sample group make diagnostics read "pending"; that's accurate, but sample rows might be worth leaving out. |
+| 16 | P3 | Web eagerly loads all translations | PR #70 open. Startup JS 872 kB → 455 kB (235 → 151 kB gzip); chunk-size warning gone. A returning hi/te user waits one extra request before first render (preloading would need an inline script, which the CSP blocks). The new "Couldn't load that language…" string needs a hi/te wording check. Touches lines near #67's in `web/src/main.tsx`, so whichever merges second may need a rebase. Playwright e2e not run. |
