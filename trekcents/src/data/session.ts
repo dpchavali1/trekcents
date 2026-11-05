@@ -143,6 +143,8 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return 'This phone is signed in to a different account now. Nothing was changed.';
     case 'EMAIL_IN_USE':
       return 'That email already signs in to a different account. Nothing was changed.';
+    case 'EMAIL_CODE_INVALID':
+      return "That code isn't valid or has expired. Request a new one.";
     case 'EMAIL_ALREADY_ENROLLED':
       return 'This account already signs in with an email address.';
     case 'SIGN_IN_REQUIRED':

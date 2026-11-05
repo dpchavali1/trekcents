@@ -68,7 +68,8 @@ export async function startEmailEnroll(env: Env, uid: string, data: unknown, now
   return { sent: true };
 }
 
-const invalid = () => commandError('unauthenticated', 'AUTH_REQUIRED', 'That code is not valid. Request a new one.');
+// A bad code is a failed proof, not a failed sign-in: 401/AUTH_REQUIRED would make clients treat the session as expired.
+const invalid = () => commandError('invalid-argument', 'EMAIL_CODE_INVALID', 'That code is not valid. Request a new one.');
 
 /** v2VerifyEmailEnroll { email, code }: on success the address signs in to this account from now on. */
 export async function verifyEmailEnroll(env: Env, uid: string, data: unknown, now: number, ip: string): Promise<{ email: string }> {

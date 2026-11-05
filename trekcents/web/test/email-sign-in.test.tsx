@@ -58,6 +58,26 @@ describe('also sign in with email (web)', () => {
     expect(screen.queryByText(/Signs in with:/)).toBeNull();
   });
 
+  it('a mistyped code says so and keeps you signed in (review finding 5)', async () => {
+    mockApi((url) => {
+      if (url === '/api/v1/auth/session') return session(none);
+      if (url === '/api/v1/call/v2StartEmailEnroll') return json(200, { data: { sent: true } });
+      if (url === '/api/v1/call/v2VerifyEmailEnroll') return json(400, { error: { details: { code: 'EMAIL_CODE_INVALID' } } });
+    });
+    const expired = vi.fn();
+    addEventListener('trekcents:session-expired', expired);
+    app();
+    await userEvent.click(await screen.findByRole('button', { name: 'Also sign in with email' }));
+    await userEvent.type(screen.getByLabelText('Email address'), 'gina@b.co');
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await userEvent.type(await screen.findByLabelText(/6-digit code/), '000000');
+    await userEvent.click(screen.getByRole('button', { name: 'Add this email' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("That code isn't valid or has expired.");
+    expect(expired).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Add this email' })).toBeInTheDocument();
+    removeEventListener('trekcents:session-expired', expired);
+  });
+
   it('an email account sees its address and no offer', async () => {
     mockApi((url) => (url === '/api/v1/auth/session' ? session({ email: 'a@b.co', providers: ['email'] }) : undefined));
     app();
