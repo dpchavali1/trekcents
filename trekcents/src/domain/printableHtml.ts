@@ -1,5 +1,7 @@
 // A self-contained, print-friendly HTML page for the trip summary PDF. Text only (the OS print engine supplies the
 // fonts, so rupee signs, Hindi and Telugu print correctly); every value is escaped. Pure.
+// The <style> block must stay static: the web prints it in a srcdoc iframe under the production CSP, which allows it
+// only by its sha256 in web/public/_headers (web/test/csp.test.ts fails with the new hash whenever this CSS changes).
 export interface PrintableSection { heading: string; head?: string[]; rows: string[][] }
 export interface PrintableDoc { title: string; subtitle: string; facts: [string, string][]; sections: PrintableSection[]; footer: string }
 
