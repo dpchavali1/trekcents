@@ -14,7 +14,7 @@ import { groupStatus, StatusBadge } from '../../components/StatusBadge';
 import { Icon } from '../../components/Icon';
 import { cloudErrorMessage } from '../../data/session';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
-import { KeyboardAwareScroll, useKeyboardHeight } from '../../components/keyboard';
+import { useKeyboardHeight } from '../../components/keyboard';
 import { Body, Button, Heading, IconButton, Notice } from '../../components/ui';
 import type { ExpenseView, RecurringView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
@@ -25,7 +25,7 @@ import { AllocationFailure, editorParticipants } from '../../domain/allocate';
 import { Dashboard } from '../dashboard/Dashboard';
 import { EntryCard } from '../expenses/EntryCard';
 import { CoachHint } from '../app/CoachHint';
-import { ExpenseList } from '../expenses/ExpenseList';
+import { ExpenseFeed } from '../expenses/ExpenseList';
 import { ExpenseSheet } from '../expenses/ExpenseSheet';
 import { RepaymentSheet } from '../expenses/RepaymentSheet';
 import { newExpenseDraftIds } from '../../data/repo';
@@ -192,18 +192,40 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   const g = detail.group;
   const active = detail.participants.filter((p) => p.isActive && !hasLeftGroup(p));
   const readOnly = detail.revoked || detail.role === 'viewer' || sample;
-  const expenseList = (
-    <ExpenseList
-      views={expenses}
-      participants={detail.participants}
+  const feed = {
+    participants: detail.participants,
+    currencyCode: g.groupCurrencyCode,
+    accountingStartDate: g.accountingStartDate,
+    timeZone: g.accountingTimeZone,
+    today,
+    me: sample ? SAMPLE_UID : app.uid,
+    categories: d.categoryContext.categories,
+    onOpen: (v: ExpenseView) => setOpenExpense(v.expense.expenseId),
+    onAdd: readOnly ? undefined : () => setEntryOpen(true),
+  };
+  // The overview above the expense rows ('top') and below them ('bottom'); only called once `dashboard` is set.
+  const dashboardModel = dashboard
+    ? buildDashboard(dashboard.summary, detail.participants, g.accountingStartDate, new Map(d.categoryContext.categories.map((c) => [c.categoryId, c.label])), d.expenses.filter((v) => !v.deleted).map((v) => v.expense))
+    : null;
+  const dashboardPart = (part: 'top' | 'bottom') => (
+    <Dashboard
+      part={part}
+      groupName={g.name}
+      model={dashboardModel!}
       currencyCode={g.groupCurrencyCode}
-      accountingStartDate={g.accountingStartDate}
-      timeZone={g.accountingTimeZone}
       today={today}
-      me={sample ? SAMPLE_UID : app.uid}
-      categories={d.categoryContext.categories}
-      onOpen={(v) => setOpenExpense(v.expense.expenseId)}
-      onAdd={readOnly ? undefined : () => setEntryOpen(true)}
+      pendingCount={dashboard!.pendingCount}
+      onMarkPaid={readOnly || sample ? undefined : setRepay}
+      onRequest={settlementOn && !readOnly ? sendRequest : undefined}
+      onRemind={sample ? undefined : (x) => setRemindFor(x)}
+      myParticipantId={detail.participants.find((p) => p.claimedByUid === app.uid)?.participantId ?? null}
+      onShareEarlier={
+        readOnly
+          ? undefined
+          : (id) => setShareEarlier(detail.participants.find((p) => p.participantId === id) ?? null)
+      }
+      actions={actionStrip}
+      onOpenReport={() => setSheet('report')}
     />
   );
   const status = dashboard ? groupStatus(d.pendingChanges.pendingCount, d.pendingChanges.attentionCount) : null;
@@ -320,11 +342,17 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <KeyboardAwareScroll
-        contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + 8, paddingBottom: insets.bottom + (readOnly ? 40 : 112) + keyboard, gap: 16 }}
-        keyboardShouldPersistTaps="handled"
-        testID="group"
-      >
+      <ExpenseFeed
+        {...feed}
+        // Until the people arrive there is no overview and no expense section, as before.
+        views={dashboard || d.needsUpdate ? expenses : null}
+        listProps={{
+          contentContainerStyle: { padding: GUTTER, paddingTop: insets.top + 8, paddingBottom: insets.bottom + (readOnly ? 40 : 112) + keyboard },
+          keyboardShouldPersistTaps: 'handled',
+          testID: 'group',
+        }}
+        footer={dashboard ? dashboardPart('bottom') : null}
+        header={<>
         <View style={{ gap: space.sm }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginLeft: -space.sm }}>
             <Pressable
@@ -413,30 +441,11 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
         />
 
         {dashboard ? (
-          <Dashboard
-            groupName={g.name}
-            model={buildDashboard(dashboard.summary, detail.participants, g.accountingStartDate, new Map(d.categoryContext.categories.map((c) => [c.categoryId, c.label])), d.expenses.filter((v) => !v.deleted).map((v) => v.expense))}
-            currencyCode={g.groupCurrencyCode}
-            today={today}
-            pendingCount={dashboard.pendingCount}
-            onMarkPaid={readOnly || sample ? undefined : setRepay}
-            onRequest={settlementOn && !readOnly ? sendRequest : undefined}
-            onRemind={sample ? undefined : (x) => setRemindFor(x)}
-            myParticipantId={detail.participants.find((p) => p.claimedByUid === app.uid)?.participantId ?? null}
-            onShareEarlier={
-              readOnly
-                ? undefined
-                : (id) => setShareEarlier(detail.participants.find((p) => p.participantId === id) ?? null)
-            }
-            expenses={expenseList}
-            actions={actionStrip}
-            onOpenReport={() => setSheet('report')}
-          />
+          dashboardPart('top')
         ) : d.needsUpdate ? (
           <View style={{ gap: 12 }}>
             {actionStrip}
             <Notice tone="warn">{tr("This group has an expense from a newer version of MoniSplit. Update MoniSplit to see this group's balances.")}</Notice>
-            {expenseList}
           </View>
         ) : (
           <>
@@ -444,7 +453,8 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
             <Notice tone="info">{tr("Getting the latest people for this group… The overview appears once they arrive.")}</Notice>
           </>
         )}
-      </KeyboardAwareScroll>
+        </>}
+      />
       {!readOnly && !entryOpen ? (
         <View style={{ paddingHorizontal: GUTTER, paddingTop: space.sm, paddingBottom: insets.bottom + space.sm, backgroundColor: t.bg, borderTopWidth: 1, borderTopColor: t.line }}>
           <Button title={tr("Add expense")} icon="plus" onPress={() => setEntryOpen(true)} testID="open-entry" />
