@@ -66,3 +66,28 @@ test('a failed verify clears an abandoned staged credential so no later switch c
   await expect(c.emailSignIn.verify('a@example.test', '000000')).rejects.toMatchObject({ details: { code: 'AUTH_REQUIRED' } });
   expect(staged.value).toBeNull();
 });
+
+test('revokeSession posts the live token to the logout route', async () => {
+  const store = slot(JSON.stringify({ uid: 'acct', sessionId: 's1', refreshToken: 'r1' }));
+  const c = createClient('https://api.test', store, slot());
+  fetchMock.mockResolvedValueOnce(ok(session('r2'))).mockResolvedValueOnce(ok({ signedOut: true }));
+  await c.revokeSession();
+  expect(fetchMock.mock.calls[1][0]).toBe('https://api.test/v1/auth/session/logout');
+  expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe('Bearer at-r2');
+});
+
+test('revokeSession is a no-op for a device credential and for a session the server already ended', async () => {
+  await createClient('https://api.test', slot(JSON.stringify({ uid: 'dev', deviceSecret: 'ds' })), slot()).revokeSession();
+  expect(fetchMock).not.toHaveBeenCalled();
+  fetchMock.mockResolvedValue(fail(401, 'AUTH_REQUIRED'));
+  await createClient('https://api.test', slot(JSON.stringify({ uid: 'acct', sessionId: 's1', refreshToken: 'r1' })), slot()).revokeSession();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test('revokeSession throws when the server cannot be reached, so the caller keeps the credential', async () => {
+  const store = slot(JSON.stringify({ uid: 'acct', sessionId: 's1', refreshToken: 'r1' }));
+  const c = createClient('https://api.test', store, slot());
+  fetchMock.mockRejectedValue(new TypeError('Network request failed'));
+  await expect(c.revokeSession()).rejects.toBeDefined();
+  expect(store.value).not.toBeNull();
+});

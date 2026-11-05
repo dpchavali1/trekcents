@@ -231,6 +231,22 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
     } finally { session = null; resetting = false; }
   }
 
+  // Ends this phone's native session on the server, so a copied access or refresh credential stops working. Call it before
+  // forget(): the logout route needs a live token naming the session. A device-secret identity has no session to end, and
+  // a session the server already refuses is already over. Anything else (offline, server down) throws: the caller keeps
+  // the credential rather than discarding one that is still valid server-side.
+  async function revokeSession(): Promise<void> {
+    const id = await readIdentity(store);
+    if (!id || !('sessionId' in id)) return;
+    let token: string;
+    try { token = (await ensureSession(false)).token; } catch (e) {
+      if ((e as CloudError).code === 'unauthenticated') return;
+      throw e;
+    }
+    await send(baseUrl, '/v1/auth/session/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+    session = null;
+  }
+
   const credentials: Credentials = {
     currentUid: async () => (await readIdentity(store))?.uid ?? null,
     stagedUid: async () => (await readIdentity(staged))?.uid ?? null,
@@ -243,6 +259,7 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
     recover,
     emailSignIn,
     credentials,
+    revokeSession,
     call: ((name, data, expectedAccount) => authed(`/v1/call/${name}`, {
       method: 'POST', body: JSON.stringify(data ?? {}),
       headers: { 'Content-Type': 'application/json', ...(expectedAccount ? { 'X-Expected-Account': expectedAccount } : {}) },
@@ -270,6 +287,8 @@ export const recoverCloudAccount = (code: string): Promise<string> | null => get
 export const cloudEmailSignIn = (): EmailSignInClient | null => getClient()?.emailSignIn ?? null;
 // forget() deletes the stored identity. Any cloud group this phone belonged to becomes unreachable from it.
 export const cloudCredentials = (): Credentials | null => getClient()?.credentials ?? null;
+// Ends the native session server-side before Sign out discards it; throws when the server could not be reached.
+export const cloudRevokeSession = (): (() => Promise<void>) | null => getClient()?.revokeSession ?? null;
 export const cloudSessionDeps = (): SessionDeps | null => getClient()?.session ?? null;
 // Transport for the sync worker (./expenseTransport): never registers, only runs for a stored identity.
 export const cloudCall = (): Call | null => getClient()?.call ?? null;

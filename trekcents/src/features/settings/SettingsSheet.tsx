@@ -7,7 +7,7 @@ import { Body, Button, Chip, ChipRow, ErrorText, Field, Heading, Notice } from '
 import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { clearAllItems } from '../expenses/itemStore';
 import { clearShareState } from '../../share/state';
-import { apiBaseUrl, cloudCall, recoverCloudAccount } from '../../data/cloud';
+import { apiBaseUrl, cloudCall, cloudRevokeSession, recoverCloudAccount } from '../../data/cloud';
 import { cloudErrorMessage } from '../../data/session';
 import { formatLinkCode, requestWebLinkCode } from '../../data/webLink';
 import { getSignInMethods, type SignInMethods } from '../../data/emailAuth';
@@ -242,9 +242,19 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   // 'data' keeps the cloud identity, so groups can sync back down. 'reset' also deletes the identity.
   async function wipe(mode: 'data' | 'reset' | 'signout') {
     setBusy(true); setError(null);
+    let revokeFailed = false;
     try {
       await app.withSyncPaused(async () => {
         if (mode !== 'data') {
+          // End the session on the server before discarding it here, so a copied credential stops working. Sign out
+          // waits for that (offline, it fails and keeps you signed in, like the web); Reset must work offline, so it tries
+          // and goes on regardless, leaving the session to expire.
+          const revoke = cloudRevokeSession();
+          if (revoke) {
+            try { await revoke(); } catch (e) {
+              if (mode === 'signout') { revokeFailed = true; throw e; }
+            }
+          }
           await resetSwitch();
           await lock.clear();
           app.dropUid();
@@ -260,7 +270,9 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       setConfirmWipe(null);
       onClose();
     } catch (e) {
-      setError(rememberMessage("Couldn't delete: {0}", [errorMessage((e as Error).message)]));
+      setError(revokeFailed
+        ? rememberMessage("Couldn't sign out. Check your connection and try again.")
+        : rememberMessage("Couldn't delete: {0}", [errorMessage((e as Error).message)]));
     } finally { setBusy(false); }
   }
 
