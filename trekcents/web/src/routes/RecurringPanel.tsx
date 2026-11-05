@@ -2,7 +2,7 @@
 // templates with the dates waiting to be added; Add opens the normal add-expense form for that date (the amount can be
 // changed there: this is "Edit this occurrence"), Skip / Stop / Remove are template changes, and New / Edit make the
 // template. Nothing is added to the group without the person pressing Save in the add-expense form (spec 8.3).
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { BUILT_IN_CATEGORIES } from '../../../src/domain/categories';
 import { isLocalDate, todayIn, type LocalDate } from '../../../src/domain/dates';
 import { parseAmountToMinor, formatMoney, minorToDecimalString } from '../../../src/domain/money';
@@ -134,8 +134,13 @@ function TemplateForm({ groupId, snap, template, seed, today, onCancel, onSaved 
   const [start, setStart] = useState<string>(base?.startDate ?? today);
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [opId] = useState(() => newId());
   const [recurringId] = useState(() => template?.recurringId ?? newId());
+  // One operationId per distinct submission: a retry of the same content reuses it (the server replays a send whose
+  // answer was lost); changed content gets a new one, which the server would otherwise refuse as OPERATION_REUSED.
+  const attempt = useRef<{ key: string; opId: string } | null>(null);
+  // A create answering CONFLICT for this form's own recurringId means an earlier, unacknowledged attempt landed:
+  // later saves update that template at the revision the server reported instead of creating it again.
+  const landed = useRef<number | null>(null);
 
   async function submit(ev: FormEvent) {
     ev.preventDefault();
@@ -159,12 +164,23 @@ function TemplateForm({ groupId, snap, template, seed, today, onCancel, onSaved 
       endDate: template?.endDate && template.endDate >= startDate ? template.endDate : null,
       doneThrough: template?.doneThrough ?? null,
     };
+    const revision = template?.revision ?? landed.current;
+    const key = JSON.stringify([revision, fields]);
+    if (attempt.current?.key !== key) attempt.current = { key, opId: newId() };
+    const { opId } = attempt.current;
     setBusy(true);
     try {
-      if (template) await updateRecurring(opId, groupId, template.recurringId, template.revision, { recurring: fields });
+      if (revision !== null) await updateRecurring(opId, groupId, recurringId, revision, { recurring: fields });
       else await createRecurring(opId, groupId, fields);
+      attempt.current = null;
       onSaved(t('Saved “{0}”: {1}.', [fields.description, scheduleLabel({ frequency, interval: n })]));
-    } catch (e) { setErrors([serverMessage(e)]); }
+    } catch (e) {
+      const err = e as { code?: string; server?: { revision?: number; doc?: { recurringId?: string } } };
+      if (!template && err?.code === 'CONFLICT' && err.server?.doc?.recurringId === recurringId && typeof err.server.revision === 'number') {
+        landed.current = err.server.revision;
+        setErrors([serverMessage({ code: 'OPERATION_REUSED' })]); // "Something changed while sending. Press Save again."
+      } else setErrors([serverMessage(e)]);
+    }
     finally { setBusy(false); }
   }
 

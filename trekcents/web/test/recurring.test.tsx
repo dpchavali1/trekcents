@@ -20,7 +20,7 @@ const tmpl = (more: object = {}) => ({
   frequency: 'MONTHLY', interval: 1, startDate: '2026-01-01', endDate: null, doneThrough: null, revision: 3, updatedAt: 1, updatedByUid: 'u1', createdByUid: 'u1', ...more,
 });
 type Call = { name: string; body: any };
-function serve(templates: object[], expenses: object[] = []) {
+function serve(templates: object[], expenses: object[] = [], reply?: (call: Call, n: number) => Response | Promise<Response> | undefined) {
   const calls: Call[] = [];
   const docs = [grp, person('a', 'u1'), person('b'), ...templates];
   const items = [...docs.map((doc, i) => ({ seq: i + 1, entityType: i === 0 ? 'group' : i < 3 ? 'participant' : 'recurring', doc })),
@@ -31,7 +31,12 @@ function serve(templates: object[], expenses: object[] = []) {
     if (url === '/api/v1/me/groups') return ok([{ groupId: 'g1', role: 'owner', revoked: false, members: 2 }]);
     if (url.includes('/changes')) return ok(feed);
     const m = /\/v1\/call\/(\w+)/.exec(url);
-    if (m) { if (/Recurring|CreateExpense/.test(m[1])) calls.push({ name: m[1], body: JSON.parse(init!.body as string) }); return ok({ revision: 4 }); }
+    if (m) {
+      if (!/Recurring|CreateExpense/.test(m[1])) return ok({ revision: 4 });
+      const c = { name: m[1], body: JSON.parse(init!.body as string) };
+      calls.push(c);
+      return (await reply?.(c, calls.length)) ?? ok({ revision: 4 });
+    }
     return new Response(JSON.stringify({ error: { details: {} } }), { status: 403 });
   }));
   render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g1')} /></SessionProvider>);
@@ -102,4 +107,33 @@ it('Repeat monthly opens the recurring form from an expense, a month later, and 
   fireEvent.click(form.getByRole('button', { name: 'Create recurring expense' }));
   await vi.waitFor(() => expect(calls.some((c) => c.name === 'v2CreateRecurring')).toBe(true));
   expect(calls.find((c) => c.name === 'v2CreateRecurring')!.body.recurring).toMatchObject({ description: 'Rent', originalAmountMinor: 1000, startDate: '2026-03-10', frequency: 'MONTHLY' });
+});
+
+it('a retry keeps the operation id only for the same content, and a create that already landed is saved as an update', async () => {
+  // Attempts 1 and 2 land on the server but their answers are lost; attempt 3 changed the amount, so its new id finds the template.
+  let landed: object | null = null;
+  const calls = serve([], [], (c, n) => {
+    if (n <= 2) { landed = { ...c.body.recurring, revision: 1 }; return Promise.reject(new TypeError('Failed to fetch')); }
+    if (c.name === 'v2CreateRecurring') return new Response(JSON.stringify({ error: { details: { code: 'CONFLICT', server: { revision: 1, doc: landed } } } }), { status: 409 });
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'New recurring expense' }));
+  const form = within(screen.getByRole('form', { name: 'New recurring expense' }));
+  fireEvent.change(form.getByLabelText('Description'), { target: { value: 'Rent' } });
+  fireEvent.change(form.getByLabelText(/^Amount/), { target: { value: '1200' } });
+  const save = () => fireEvent.click(form.getByRole('button', { name: 'Create recurring expense' }));
+  save(); await vi.waitFor(() => expect(calls).toHaveLength(1));
+  await form.findByRole('alert');
+  save(); await vi.waitFor(() => expect(calls).toHaveLength(2));
+  expect(calls[1].body.operationId).toBe(calls[0].body.operationId); // same content: the server can replay it
+  await vi.waitFor(() => expect((form.getByRole('button', { name: 'Create recurring expense' }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.change(form.getByLabelText(/^Amount/), { target: { value: '1300' } });
+  save(); await vi.waitFor(() => expect(calls).toHaveLength(3));
+  expect(calls[2].name).toBe('v2CreateRecurring');
+  expect(calls[2].body.operationId).not.toBe(calls[0].body.operationId); // changed content: never OPERATION_REUSED
+  expect(await form.findByText('Something changed while sending. Press Save again.')).toBeTruthy();
+  await vi.waitFor(() => expect((form.getByRole('button', { name: 'Create recurring expense' }) as HTMLButtonElement).disabled).toBe(false));
+  save(); await vi.waitFor(() => expect(calls).toHaveLength(4));
+  expect(calls[3]).toMatchObject({ name: 'v2UpdateRecurring', body: { recurringId: calls[0].body.recurring.recurringId, expectedRevision: 1, recurring: { originalAmountMinor: 130000 } } });
+  expect(calls[3].body.operationId).not.toBe(calls[2].body.operationId);
+  await screen.findByText(/Saved “Rent”/);
 });

@@ -39,8 +39,11 @@ export function TemplateSheet({ ctx, payers, today, initialPayerId, template, se
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<'none' | 'category' | 'split'>('none');
   const form = useRef<ExpenseFormHandle>(null);
-  // One template id and one operation id per open sheet: a double tap or retry can't make a second one.
-  const ids = useRef({ recurringId: template?.recurringId ?? app.deps.uuid(), operationId: app.deps.uuid() });
+  // One template id per open sheet, so a double tap or retry can't make a second one. One operation id per distinct
+  // submission: the same content reuses it (a replay), changed content gets a new one instead of being refused as reused.
+  const ids = useRef({ recurringId: template?.recurringId ?? app.deps.uuid(), key: '', operationId: '' });
+  // Set when a create of this sheet's own template turns out to have been saved already: later saves edit it.
+  const landed = useRef(false);
 
   const change = (patch: Partial<EntryState>) => {
     setState((s) => ({ ...s, ...patch }));
@@ -60,10 +63,20 @@ export function TemplateSheet({ ctx, payers, today, initialPayerId, template, se
     const kept = template ? { endDate: template.endDate, doneThrough: template.doneThrough } : undefined;
     const fields = templateFromEntry(r.expense, schedule, ids.current.recurringId, kept);
     if (!fields) return setProblem(tr("A recurring expense has one payer and splits equally."));
+    const uid = app.uid;
+    const send = (operationId: string) => template || landed.current
+      ? app.repo.updateRecurring(uid, ctx.groupId, { recurring: template ? { ...fieldsOf(template), ...fields } : fields }, operationId)
+      : app.repo.addRecurring(uid, ctx.groupId, fields, operationId);
+    const key = JSON.stringify([landed.current, fields]);
+    if (ids.current.key !== key) ids.current = { ...ids.current, key, operationId: app.deps.uuid() };
     setBusy(true);
     try {
-      if (template) await app.repo.updateRecurring(app.uid, ctx.groupId, { recurring: { ...fieldsOf(template), ...fields } }, ids.current.operationId);
-      else await app.repo.addRecurring(app.uid, ctx.groupId, fields, ids.current.operationId);
+      try { await send(ids.current.operationId); }
+      catch (e) {
+        // The id is this sheet's own, so it exists only if this save reported failure after committing: the next one edits it.
+        if (!template && !landed.current) landed.current = (await app.repo.listRecurring(uid, ctx.groupId).catch(() => [])).some((v) => v.doc.recurringId === fields.recurringId);
+        throw e;
+      }
       app.changed();
       app.sync();
       onSaved(rememberMessage("Saved “{0}”: {1}.", [fields.description, scheduleLabel(schedule)]));
