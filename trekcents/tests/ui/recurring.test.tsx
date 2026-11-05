@@ -96,6 +96,30 @@ test('a viewer sees templates but no due banner or changes', async () => {
   expect(screen.queryByTestId('recurring-new')).not.toBeOnTheScreen();
 });
 
+test('a save that committed but reported failure can be retried with changed content and edits that template', async () => {
+  const { h, user } = await open();
+  const real = h.app.repo.addRecurring.bind(h.app.repo);
+  const add = jest.spyOn(h.app.repo, 'addRecurring').mockImplementationOnce(async (...args) => { await real(...args); throw new Error('database is locked'); });
+  const update = jest.spyOn(h.app.repo, 'updateRecurring');
+  await user.press(screen.getByTestId('group-more'));
+  await user.press(screen.getByTestId('recurring-open'));
+  await user.press(await screen.findByTestId('recurring-new'));
+  await user.type(await screen.findByTestId('template-amount'), '1200');
+  await user.type(screen.getByTestId('template-description'), 'Internet');
+  await user.press(screen.getByTestId('template-payer-b'));
+  await user.press(screen.getByTestId('template-save'));
+  await waitFor(async () => expect((await doc(h))?.doc.originalAmountMinor).toBe(120000));
+  await user.type(screen.getByTestId('template-amount'), '5');
+  await user.press(screen.getByTestId('template-save'));
+  await waitFor(async () => expect((await doc(h))?.doc.originalAmountMinor).toBe(1200500));
+  // The landed template is edited, under a new operation id for the changed content.
+  expect(add).toHaveBeenCalledTimes(1);
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(update.mock.calls[0][3]).not.toBe(add.mock.calls[0][3]);
+  expect(await screen.findByText(/Saved “Internet”/)).toBeOnTheScreen();
+  expect(await h.app.repo.listRecurring('u1', 'g1')).toHaveLength(1);
+});
+
 test('model: equal splits only, Skip never moves back, Stop only once started, next date after skips', () => {
   const { canStop, nextOccurrence, skipThrough, templateFromEntry } = jest.requireActual('../../src/features/recurring/recurringModel') as typeof import('../../src/features/recurring/recurringModel');
   const e = { description: 'Rent', originalAmountMinor: 100, originalCurrencyCode: 'INR', payerParticipantId: 'a', splitMode: 'EXACT', categoryId: 'other', expenseDate: '2026-10-01' } as never;
