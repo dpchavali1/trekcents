@@ -91,3 +91,16 @@ test('revokeSession throws when the server cannot be reached, so the caller keep
   await expect(c.revokeSession()).rejects.toBeDefined();
   expect(store.value).not.toBeNull();
 });
+
+test('the request timeout covers a stalled response body, so a refresh stuck after headers fails as a retryable timeout', async () => {
+  jest.useFakeTimers();
+  try {
+    const c = createClient('https://api.test', slot(JSON.stringify({ uid: 'dev', deviceSecret: 'ds' })), slot());
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: () => new Promise(() => {}) }); // headers, then nothing
+    const settled = expect(c.call('v2ListMembers', {})).rejects.toMatchObject({ code: 'timeout' });
+    await jest.advanceTimersByTimeAsync(20_000);
+    await settled;
+  } finally {
+    jest.useRealTimers();
+  }
+});
