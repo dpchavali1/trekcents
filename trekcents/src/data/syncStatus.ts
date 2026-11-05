@@ -22,6 +22,7 @@ export function lastSync(): { at: number; result: SyncResult } | null {
 export function syncOutcome(ops: PassResult, photos?: ReceiptPassResult | null): SyncResult {
   if (photos === null || ops.failed > ops.offline || (photos?.failed ?? 0) > 0) return 'failed';
   if (ops.offline > 0) return 'offline';
-  if (ops.waiting > 0 || (photos?.waiting ?? 0) > 0) return 'pending';
+  // `outstanding`, not this pass's counts: a photo in backoff or awaiting its verdict does nothing in a pass.
+  if (ops.waiting > 0 || (photos?.outstanding ?? 0) > 0) return 'pending';
   return 'ok';
 }

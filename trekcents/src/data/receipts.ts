@@ -44,6 +44,9 @@ export interface ReceiptPassResult {
   ready: number;
   failed: number;
   waiting: number;
+  // Photos still queued after the pass (backing off, or uploaded and awaiting the server's verdict),
+  // counted whether or not they were due this pass: the per-pass counts above are zero for those.
+  outstanding: number;
 }
 
 // Serialize photo passes and recover the retained queue after an exception.
@@ -72,8 +75,21 @@ const DUE = `
     AND ((r.state = 'PENDING' AND r.next_attempt_at <= ?) OR (r.state = 'UPLOADED' AND r.updated_at <= ?))
   ORDER BY r.created_at`;
 
+// Every queued photo the server has authorized, due or not (DUE without the time filter).
+const OUTSTANDING = `
+  SELECT COUNT(*) AS n FROM receipt_local r
+  JOIN expenses e ON e.group_id = r.group_id AND e.expense_id = r.expense_id
+  WHERE r.uid = ? AND json_extract(e.server_json, '$.receiptId') = r.receipt_id
+    AND r.state IN ('PENDING', 'UPLOADED')`;
+
 export async function syncReceipts(db: SqlDb, opts: ReceiptSyncOptions, active = () => true): Promise<ReceiptPassResult> {
-  const result: ReceiptPassResult = { uploaded: 0, ready: 0, failed: 0, waiting: 0 };
+  const result = await sendDueReceipts(db, opts, active);
+  const left = await db.getFirstAsync<{ n: number }>(OUTSTANDING, [opts.uid]);
+  return { ...result, outstanding: left?.n ?? 0 };
+}
+
+async function sendDueReceipts(db: SqlDb, opts: ReceiptSyncOptions, active: () => boolean): Promise<Omit<ReceiptPassResult, 'outstanding'>> {
+  const result = { uploaded: 0, ready: 0, failed: 0, waiting: 0 };
   const now = opts.now();
   const rows = await db.getAllAsync<ReceiptLocalRow>(DUE, [opts.uid, now, now - UPLOAD_VERDICT_WAIT_MS]);
   for (const [i, row] of rows.entries()) {

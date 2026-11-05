@@ -1,9 +1,11 @@
 // Review finding 15: the support diagnostics' "Last sync result" comes from what the pass did, not from whether its
 // promise resolved. Rejected and unreachable sends resolve normally, with counts.
+import { syncReceipts } from '../../src/data/receipts';
 import { createRepo } from '../../src/data/repo';
 import { syncPass } from '../../src/data/sync';
 import { syncOutcome } from '../../src/data/syncStatus';
-import { expenseInput, FakeServer, openTestDb, seedGroup, testDeps } from './harness';
+import type { ReceiptDoc } from '../../src/domain/schema';
+import { expenseInput, FakeServer, GROUP, localReceipt, openTestDb, seedGroup, testDeps } from './harness';
 
 const U1 = 'uid-1';
 
@@ -36,11 +38,37 @@ test('a pass that resolves with offline, waiting or rejected sends is not report
 
 test('the photo pass counts too: a thrown or failed photo pass is failed, waiting photos are pending', () => {
   const clean = { synced: 1, failed: 0, waiting: 0, offline: 0 };
-  const photos = { uploaded: 0, ready: 0, failed: 0, waiting: 0 };
+  const photos = { uploaded: 0, ready: 0, failed: 0, waiting: 0, outstanding: 0 };
   expect(syncOutcome(clean, undefined)).toBe('ok');
-  expect(syncOutcome(clean, { ...photos, uploaded: 1 })).toBe('ok');
+  expect(syncOutcome(clean, photos)).toBe('ok');
+  expect(syncOutcome(clean, { ...photos, ready: 1 })).toBe('ok');
   expect(syncOutcome(clean, null)).toBe('failed');
   expect(syncOutcome(clean, { ...photos, failed: 1 })).toBe('failed');
-  expect(syncOutcome(clean, { ...photos, waiting: 1 })).toBe('pending');
+  expect(syncOutcome(clean, { ...photos, waiting: 1, outstanding: 1 })).toBe('pending');
+  expect(syncOutcome(clean, { ...photos, uploaded: 1, outstanding: 1 })).toBe('pending'); // awaiting the verdict
+  expect(syncOutcome(clean, { ...photos, outstanding: 1 })).toBe('pending'); // nothing was due this pass
   expect(syncOutcome({ ...clean, failed: 2, offline: 1 })).toBe('failed'); // a rejection before the connection dropped
+});
+
+test('a photo in backoff or awaiting its verdict keeps the result pending on passes that do nothing', async () => {
+  const { db, deps, repo, opts } = await setup();
+  let upload: () => number = () => { throw new TypeError('Network request failed'); };
+  const transport = {
+    issue: async () => ({ status: 'UPLOAD' as const, revision: 1, target: { url: 'u', method: 'PUT' as const, headers: {}, expiresAt: 0 } }),
+    upload: async () => upload(),
+  };
+  const photoPass = () => syncReceipts(db, { uid: U1, transport, now: deps.now, random: () => 0.5 });
+  await repo.addExpense(U1, expenseInput('e1', 100, { receiptId: 'r1' }), 'op1', localReceipt('r1'));
+  const ops = await syncPass(db, opts);
+
+  expect(syncOutcome(ops, await photoPass())).toBe('pending'); // upload failed: backing off
+  expect(syncOutcome(ops, await photoPass())).toBe('pending'); // still backing off: the pass did nothing
+  deps.clock.t += 10 * 60_000;
+  upload = () => 200;
+  expect(syncOutcome(ops, await photoPass())).toBe('pending'); // uploaded, awaiting the server's verdict
+  expect(syncOutcome(ops, await photoPass())).toBe('pending'); // verdict not in yet: nothing due
+
+  await repo.upsertServerReceipt(GROUP, { receiptId: 'r1', expenseId: 'e1', status: 'READY', revision: 2, sha256: localReceipt('r1').sha256 } as ReceiptDoc);
+  expect(syncOutcome(ops, await photoPass())).toBe('ok');
+  db.kill();
 });

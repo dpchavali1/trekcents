@@ -137,3 +137,17 @@ it('a retry keeps the operation id only for the same content, and a create that 
   expect(calls[3].body.operationId).not.toBe(calls[2].body.operationId);
   await screen.findByText(/Saved “Rent”/);
 });
+
+it('Edit on a second template while the form is open edits that template, not the first', async () => {
+  // Same revision on both, so a stale recurringId would not be caught by the revision lock.
+  const calls = serve([tmpl(), tmpl({ recurringId: 'wifi', description: 'Wifi', originalAmountMinor: 9900 })]);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Rent' }));
+  expect((within(screen.getByRole('form', { name: 'Edit recurring expense' })).getByLabelText('Description') as HTMLInputElement).value).toBe('Rent');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Wifi' }));
+  const form = within(screen.getByRole('form', { name: 'Edit recurring expense' }));
+  expect((form.getByLabelText('Description') as HTMLInputElement).value).toBe('Wifi');
+  fireEvent.change(form.getByLabelText('Description'), { target: { value: 'Fibre' } });
+  fireEvent.click(form.getByRole('button', { name: 'Save recurring expense' }));
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0]).toMatchObject({ name: 'v2UpdateRecurring', body: { recurringId: 'wifi', expectedRevision: 3, recurring: { recurringId: 'wifi', description: 'Fibre' } } });
+});
