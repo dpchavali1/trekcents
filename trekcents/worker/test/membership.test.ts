@@ -376,3 +376,25 @@ describe('after leaving', () => {
     expect(later.code).toBe('INVALID_ARGUMENT');
   });
 });
+
+describe('request listing (review finding 6)', () => {
+  it('an older open request is listed even behind more than 50 newer closed ones', async () => {
+    const alice = await user(); const g = `mem-${next()}`;
+    expect((await call(alice, 'v2CreateGroup', {
+      operationId: op(), groupId: g, name: 'Goa', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-01-01',
+      participants: [{ participantId: 'pA', displayName: 'Asha' }], creatorParticipantId: 'pA',
+    })).status).toBe(200);
+    const now = Date.now();
+    const row = (id: string, status: string, created: number) => env.DB.prepare(`INSERT INTO change_requests (request_id, group_id, kind, subject_id, requested_by, status,
+      expires_at, payload_json, created_at, resolved_at) VALUES (?, ?, 'REMOVE_PARTICIPANT', 'pA', ?, ?, ?, '{}', ?, ?)`)
+      .bind(id, g, alice.uid, status, now + 86_400_000, created, status === 'pending' ? null : created + 1);
+    await env.DB.batch([row(`old-open-${g}`, 'pending', now - 3_600_000),
+      ...Array.from({ length: 55 }, (_, i) => row(`closed-${i}-${g}`, 'rejected', now - 60_000 + i))]);
+    const out = await call(alice, 'v2ListRequests', { groupId: g });
+    expect(out.status).toBe(200);
+    const ids = out.data.requests.map((r: { requestId: string }) => r.requestId);
+    expect(ids).toContain(`old-open-${g}`);
+    expect(ids.filter((id: string) => id.startsWith('closed-'))).toHaveLength(50);
+    expect(ids.at(-1)).toBe(`old-open-${g}`); // still newest first
+  });
+});
