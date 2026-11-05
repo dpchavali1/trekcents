@@ -47,6 +47,8 @@ export interface ReceiptPassResult {
   // Photos still queued after the pass (backing off, or uploaded and awaiting the server's verdict),
   // counted whether or not they were due this pass: the per-pass counts above are zero for those.
   outstanding: number;
+  // Photos that gave up (FAILED) and wait for the user, whichever pass failed them.
+  stuck: number;
 }
 
 // Serialize photo passes and recover the retained queue after an exception.
@@ -82,13 +84,16 @@ const OUTSTANDING = `
   WHERE r.uid = ? AND json_extract(e.server_json, '$.receiptId') = r.receipt_id
     AND r.state IN ('PENDING', 'UPLOADED')`;
 
+const STUCK = OUTSTANDING.replace("IN ('PENDING', 'UPLOADED')", "= 'FAILED'");
+
 export async function syncReceipts(db: SqlDb, opts: ReceiptSyncOptions, active = () => true): Promise<ReceiptPassResult> {
   const result = await sendDueReceipts(db, opts, active);
   const left = await db.getFirstAsync<{ n: number }>(OUTSTANDING, [opts.uid]);
-  return { ...result, outstanding: left?.n ?? 0 };
+  const stuck = await db.getFirstAsync<{ n: number }>(STUCK, [opts.uid]);
+  return { ...result, outstanding: left?.n ?? 0, stuck: stuck?.n ?? 0 };
 }
 
-async function sendDueReceipts(db: SqlDb, opts: ReceiptSyncOptions, active: () => boolean): Promise<Omit<ReceiptPassResult, 'outstanding'>> {
+async function sendDueReceipts(db: SqlDb, opts: ReceiptSyncOptions, active: () => boolean): Promise<Omit<ReceiptPassResult, 'outstanding' | 'stuck'>> {
   const result = { uploaded: 0, ready: 0, failed: 0, waiting: 0 };
   const now = opts.now();
   const rows = await db.getAllAsync<ReceiptLocalRow>(DUE, [opts.uid, now, now - UPLOAD_VERDICT_WAIT_MS]);

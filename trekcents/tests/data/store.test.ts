@@ -322,7 +322,7 @@ describe('sync worker', () => {
       [U1, GROUP],
     );
     const res = await syncPass(db, opts());
-    expect(res).toMatchObject({ synced: 0, waiting: 2 });
+    expect(res).toMatchObject({ synced: 0, waiting: 1, stuck: 1 });
     expect(server.calls).toHaveLength(0);
   });
 

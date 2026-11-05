@@ -52,7 +52,7 @@ test('a photo uploads only after its expense is on the server, then READY clears
   await t.repo.addExpense(U1, expenseInput('e1', 500_00, { receiptId: 'r1' }), 'op1', localReceipt('r1'));
   expect(await t.photo()).toEqual({ receiptId: 'r1', status: 'WAITING', onThisPhone: true, reason: null });
 
-  expect(await t.syncPhotos()).toEqual({ uploaded: 0, ready: 0, failed: 0, waiting: 0, outstanding: 0 }); // not authorized yet
+  expect(await t.syncPhotos()).toEqual({ uploaded: 0, ready: 0, failed: 0, waiting: 0, outstanding: 0, stuck: 0 }); // not authorized yet
   expect(t.receipts.issued).toHaveLength(0);
 
   await t.syncExpenses();
