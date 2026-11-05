@@ -7,7 +7,8 @@
 import * as SecureStore from 'expo-secure-store';
 import type { GuestLinkInfo } from './groupActions';
 
-export interface StoredGuestLink { linkId: string; url: string; expiresAt: number }
+// `savedAt`: when this phone stored it. A server list requested before then can't know about the link yet.
+export interface StoredGuestLink { linkId: string; url: string; expiresAt: number; savedAt?: number }
 
 const OPTS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 const INDEX = 'guestlinks.index';
@@ -35,21 +36,24 @@ async function write(uid: string, groupId: string, links: StoredGuestLink[]): Pr
 }
 
 /** Keep a link this phone just made. */
-export async function rememberGuestLink(uid: string, groupId: string, link: StoredGuestLink): Promise<void> {
+export async function rememberGuestLink(uid: string, groupId: string, link: Omit<StoredGuestLink, 'savedAt'>, savedAt: number): Promise<void> {
   const links = await readJson<StoredGuestLink[]>(keyOf(uid, groupId), []);
-  await write(uid, groupId, [...links.filter((l) => l.linkId !== link.linkId), link]);
+  await write(uid, groupId, [...links.filter((l) => l.linkId !== link.linkId), { ...link, savedAt }]);
 }
 
 /**
- * The stored links that the server still lists as live (`server`: listGuestLinks for this group), newest expiry
- * first. Anything else is dropped from storage.
+ * The stored links that the server still lists as live (`server`: listGuestLinks for this group, requested at
+ * `listedAt`), newest expiry first. Links the list should know about but doesn't are dropped from storage; a link
+ * saved after the list was requested is kept (not returned), so a slow, older list can't delete a new link.
  */
-export async function liveStoredLinks(uid: string, groupId: string, server: readonly GuestLinkInfo[], now: number): Promise<StoredGuestLink[]> {
+export async function liveStoredLinks(uid: string, groupId: string, server: readonly GuestLinkInfo[], now: number, listedAt: number): Promise<StoredGuestLink[]> {
   const live = new Map(server.filter((l) => l.mine && l.revokedAt == null && l.expiresAt > now).map((l) => [l.linkId, l]));
+  const listed = new Set(server.map((l) => l.linkId));
   const links = await readJson<StoredGuestLink[]>(keyOf(uid, groupId), []);
   // The server's expiry wins over what was stored.
   const kept = links.filter((l) => live.has(l.linkId)).map((l) => ({ ...l, expiresAt: live.get(l.linkId)!.expiresAt }));
-  if (kept.length !== links.length) await write(uid, groupId, kept);
+  const newer = links.filter((l) => !listed.has(l.linkId) && (l.savedAt ?? 0) >= listedAt);
+  if (kept.length + newer.length !== links.length) await write(uid, groupId, [...kept, ...newer]);
   return kept.sort((a, b) => b.expiresAt - a.expiresAt);
 }
 

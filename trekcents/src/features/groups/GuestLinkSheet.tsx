@@ -47,9 +47,10 @@ export function GuestLinkSheet({ visible, groupId, groupName, isOwner, onClose }
 
   // The server's list, and which of those links this phone holds (pruning the rest from storage).
   const fetchLinks = useCallback(async (): Promise<Loaded> => {
+    const listedAt = app.deps.now(); // a link saved after this isn't in the reply yet, so it mustn't be pruned
     const r = await app.actions.listGuestLinks(groupId);
     if (!r.ok) return { ok: false, failure: cloudErrorMessage(r.code) };
-    const mine = uid ? await liveStoredLinks(uid, groupId, r.value, app.deps.now()) : [];
+    const mine = uid ? await liveStoredLinks(uid, groupId, r.value, app.deps.now(), listedAt) : [];
     return { ok: true, links: r.value, mine };
   }, [app, groupId, uid]);
   const apply = (x: Loaded) => {
@@ -79,7 +80,7 @@ export function GuestLinkSheet({ visible, groupId, groupName, isOwner, onClose }
       const url = guestLinkUrl(r.value.token, apiBaseUrl());
       if (url) {
         setCreated({ url, expiresAt: r.value.expiresAt });
-        if (uid) await rememberGuestLink(uid, groupId, { linkId: r.value.linkId, url, expiresAt: r.value.expiresAt });
+        if (uid) await rememberGuestLink(uid, groupId, { linkId: r.value.linkId, url, expiresAt: r.value.expiresAt }, app.deps.now());
       } else setFailure(cloudErrorMessage('INVALID_ARGUMENT'));
       await load();
     } else setFailure(guestLinkError(r.code, isOwner));

@@ -46,14 +46,14 @@ export function ExportSheet({ snapshot, onClose, guestGroupId, isOwner = false }
       const now = app.deps.now();
       const listed = await app.actions.listGuestLinks(guestGroupId);
       if (!listed.ok) { setError(cloudErrorMessage(listed.code)); return; }
-      const held = app.uid ? reusableLink(await liveStoredLinks(app.uid, guestGroupId, listed.value, now), now) : null;
+      const held = app.uid ? reusableLink(await liveStoredLinks(app.uid, guestGroupId, listed.value, app.deps.now(), now), now) : null;
       if (held) link = held.url;
       else {
         const r = await app.actions.createGuestLink(guestGroupId, GUEST_LINK_DAYS);
         if (!r.ok) { setError(guestLinkError(r.code, isOwner)); return; }
         link = guestLinkUrl(r.value.token, apiBaseUrl());
         if (!link) { setError(cloudErrorMessage('INVALID_ARGUMENT')); return; }
-        if (app.uid) await rememberGuestLink(app.uid, guestGroupId, { linkId: r.value.linkId, url: link, expiresAt: r.value.expiresAt });
+        if (app.uid) await rememberGuestLink(app.uid, guestGroupId, { linkId: r.value.linkId, url: link, expiresAt: r.value.expiresAt }, app.deps.now());
       }
     }
     await Share.share({ message: settlementShareText(snapshot!, {
