@@ -5,27 +5,13 @@
 import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat, type ImageRef } from 'expo-image-manipulator';
-import { RECEIPT_LIMITS } from '../domain/receipts';
+import { RECEIPT_LIMITS, receiptTargetSize } from '../domain/receipts';
 import type { ReceiptFiles, UploadFile } from './receipts';
 import type { LocalReceipt } from './repo';
 
-// Long edge in px: keeps till slips legible at well under 1 MB.
-const MAX_EDGE = 2000;
-// Long scrolling screenshots (a ride receipt is ~1080x5500) would shrink to an unreadable width at
-// MAX_EDGE, so they keep up to this short edge, up to MAX_LONG_EDGE. maxBytes still bounds the result.
-const MIN_LEGIBLE_SHORT_EDGE = 1080;
-const MAX_LONG_EDGE = 8000;
+// The resize policy lives in the domain so the web applies the same one.
+export { receiptTargetSize };
 const QUALITIES = [0.7, 0.5, 0.35];
-
-// The size to resize to, or null to keep the image as is.
-export function receiptTargetSize(width: number, height: number): { width: number } | { height: number } | null {
-  const long = Math.max(width, height);
-  const short = Math.min(width, height);
-  if (long <= MAX_EDGE) return null;
-  const scale = Math.min(1, Math.max(MAX_EDGE / long, MIN_LEGIBLE_SHORT_EDGE / short), MAX_LONG_EDGE / long);
-  if (scale >= 1) return null;
-  return width >= height ? { width: Math.round(width * scale) } : { height: Math.round(height * scale) };
-}
 
 export class ReceiptTooLargeError extends Error {
   constructor() {

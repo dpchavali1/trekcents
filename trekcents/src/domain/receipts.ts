@@ -10,6 +10,24 @@ export const RECEIPT_LIMITS = {
   urlTtlMs: 10 * 60_000,
 } as const;
 
+// Resize policy shared by the app and the web so a receipt is equally legible to every member.
+// Long edge in px: keeps till slips legible at well under 1 MB.
+export const RECEIPT_MAX_EDGE = 2000;
+// Long scrolling screenshots (a ride receipt is ~1080x5500) would shrink to an unreadable width at
+// RECEIPT_MAX_EDGE, so they keep up to this short edge, up to RECEIPT_MAX_LONG_EDGE. maxBytes still bounds the result.
+const MIN_LEGIBLE_SHORT_EDGE = 1080;
+export const RECEIPT_MAX_LONG_EDGE = 8000;
+
+// The size to resize to (the other edge follows the aspect ratio), or null to keep the image as is.
+export function receiptTargetSize(width: number, height: number): { width: number } | { height: number } | null {
+  const long = Math.max(width, height);
+  const short = Math.min(width, height);
+  if (long <= RECEIPT_MAX_EDGE) return null;
+  const scale = Math.min(1, Math.max(RECEIPT_MAX_EDGE / long, MIN_LEGIBLE_SHORT_EDGE / short), RECEIPT_MAX_LONG_EDGE / long);
+  if (scale >= 1) return null;
+  return width >= height ? { width: Math.round(width * scale) } : { height: Math.round(height * scale) };
+}
+
 // Retention (spec 9.2 asks for a schedule before production; these are the
 // proposed values, owner to confirm). Cleanup runs daily.
 export const RECEIPT_RETENTION = {
