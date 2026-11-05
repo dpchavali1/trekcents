@@ -248,6 +248,7 @@ th { color: var(--ink2); font-weight: 750; }
 .font-steps { display: flex; gap: var(--space-xs); }
 .font-steps .btn { min-height: 44px; min-width: 44px; padding: 0 10px; }
 .prefs { flex-wrap: wrap; align-items: center; }
+.prefs-note { flex-basis: 100%; font-size: var(--text-xs); color: var(--bad); }
 .help-item { border-top: 1px solid var(--line); padding: 4px 0; }
 .help-item summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
 .help-item p { padding: 4px 0 12px; }

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { getPage } from './build/getPage';
+import { i18nChunks } from './build/i18nChunks';
 import { privacyPage } from './build/privacyPage';
 import { tokensCss } from './src/theme/cssVars';
 
@@ -21,6 +22,7 @@ export default defineConfig({
   plugins: [
     react(),
     tokens(),
+    i18nChunks(),
     privacyPage({
       'privacy.html': fileURLToPath(new URL('../PRIVACY_POLICY.md', import.meta.url)),
       'support.html': fileURLToPath(new URL('../SUPPORT.md', import.meta.url)),

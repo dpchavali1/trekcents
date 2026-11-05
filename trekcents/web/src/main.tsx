@@ -12,7 +12,8 @@ import { applyFontPercent, applyTheme, readFontPercent, readTheme } from './them
 initSentry();
 applyTheme(readTheme());
 applyFontPercent(readFontPercent());
-initLanguage();
+// A saved Hindi/Telugu choice fetches its strings chunk first, so the first render is already translated.
+const language = initLanguage();
 // Remote kill switch: the last list received applies before the first render, then a fresh one (screens that read
 // a flag re-render through useFeatures). An open tab keeps re-reading it: every 15 minutes, and when it becomes
 // visible or comes back online unless fetched in the last minute.
@@ -22,7 +23,7 @@ const killSwitch: KillSwitchDeps = {
   write: async (v) => localStorage.setItem(KILL_LIST_KEY, v),
   fetchConfig: getConfig,
 };
-void applyCachedKillList(killSwitch).then(() => {
+void Promise.all([language, applyCachedKillList(killSwitch)]).then(() => {
   createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
   keepKillListFresh(killSwitch, {
     intervalMs: 15 * 60_000,
