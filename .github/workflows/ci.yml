@@ -1,14 +1,30 @@
 name: CI
 
 on:
+  # main always runs, with no path filter: scripts/deploy.sh and deploy-admin.sh
+  # refuse a production deploy unless `gh run list --workflow ci.yml --commit
+  # <HEAD>` is completed/success, so every commit on main needs its own run --
+  # docs-only ones included.
   push:
     branches: [main]
+  # PRs skip docs-only changes. `paths` (not paths-ignore) so the two Markdown
+  # files the web build turns into pages (and web/test/privacyPage.test.ts
+  # checks) still trigger CI. Later patterns override earlier ones.
   pull_request:
+    paths:
+      - '**'
+      - '!**/*.md'
+      - '!**/docs/**'
+      - 'trekcents/PRIVACY_POLICY.md'
+      - 'trekcents/SUPPORT.md'
+  # Manual run of the full matrix (all three browsers) on any branch.
+  workflow_dispatch:
 
 # A newer push (or base change) to a PR cancels that PR's older run. Pushes to
-# main group by commit, so every merge still gets its own full run.
+# main group by commit, so every merge still gets its own full run. The event
+# name keeps a manual run from cancelling main's push run for the same commit.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -59,7 +75,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        # PRs: chromium only. Push to main and workflow_dispatch: all three.
+        browser: ${{ fromJSON(github.event_name == 'pull_request' && '["chromium"]' || '["chromium","firefox","webkit"]') }}
     defaults:
       run:
         working-directory: trekcents
@@ -81,7 +98,21 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm install --frozen-lockfile -C worker
       - run: pnpm install --frozen-lockfile -C web
-      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      # Browser binaries are cached per Playwright version and browser; the OS
+      # packages they need are not cacheable, so a hit still runs install-deps.
+      - id: pw
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+        working-directory: trekcents/web
+      - id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-ubuntu-24.04-${{ steps.pw.outputs.version }}-${{ matrix.browser }}
+      - if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+        working-directory: trekcents/web
+      - if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps ${{ matrix.browser }}
         working-directory: trekcents/web
       - run: pnpm run e2e --project=${{ matrix.browser }}
         working-directory: trekcents/web
