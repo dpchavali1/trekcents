@@ -1,6 +1,7 @@
 // "Copy support diagnostics" (UX 9+ spec 28): a short block a tester can paste into a bug report. Every line comes
 // from a fixed allowlist of fields with a fixed shape; nothing is copied from user data. Amounts, descriptions,
 // names, email, receipt content and invite tokens are never read here, so they cannot leak by accident.
+import { SYNC_RESULTS, type SyncResult } from '../../data/syncStatus';
 
 export interface SupportInfoInput {
   appVersion: string;
@@ -11,7 +12,7 @@ export interface SupportInfoInput {
   groupCount: number;
   pendingOps: number;
   lastSyncAt: number | null;
-  lastSyncResult: 'ok' | 'failed' | null;
+  lastSyncResult: SyncResult | null;
   pushRegistered: boolean;
   featureHash: string;
   uid: string | null;
@@ -49,7 +50,7 @@ export function buildSupportInfo(i: SupportInfoInput): string {
     'Groups': safeCount(i.groupCount),
     'Pending changes': safeCount(i.pendingOps),
     'Last sync': lastSyncAt,
-    'Last sync result': i.lastSyncResult === 'ok' || i.lastSyncResult === 'failed' ? i.lastSyncResult : 'none yet',
+    'Last sync result': i.lastSyncResult !== null && SYNC_RESULTS.includes(i.lastSyncResult) ? i.lastSyncResult : 'none yet',
     'Push registered': i.pushRegistered ? 'yes' : 'no',
     'Feature config': safeText(i.featureHash, 8),
     'Account': truncatedUid(i.uid),
