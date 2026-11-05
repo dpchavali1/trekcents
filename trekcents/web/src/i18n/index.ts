@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { applyLanguage, currentLanguage, languageVersion, subscribe, tr, type Language } from '@shared/i18n/core';
-import webResources from './webResources.json';
+import { addTranslations, applyLanguage, currentLanguage, languageVersion, subscribe, tr, type Language } from '@shared/i18n/core';
 
 export type { Language };
 export const LANGUAGES: readonly { code: Language; label: string }[] = [
@@ -9,32 +8,63 @@ export const LANGUAGES: readonly { code: Language; label: string }[] = [
   { code: 'te', label: 'తెలుగు' },
 ];
 const KEY = 'trekcents.lang';
-const table = webResources as Record<string, { hi: string; te: string }>;
+// Filled per language by loadLanguage; English needs no table (the key is the text).
+const tables: Partial<Record<Language, Record<string, string | undefined>>> = {};
 
 /** Web-only strings first, then the shared mobile table; unknown keys render as `[lang: key]` so gaps are visible. */
 export function t(key: string, params: readonly unknown[] = []): string {
   const lang = currentLanguage();
-  const own = table[key];
-  if (!own) return tr(key, params);
-  const template = lang === 'en' ? key : own[lang];
+  // English needs no table: tr() renders the key itself, as the web table would.
+  const template = lang === 'en' ? undefined : tables[lang]?.[key];
+  if (template === undefined) return tr(key, params);
   return template.replace(/\{(\d+)\}/g, (_, i) => String(params[Number(i)] ?? ''));
 }
 
 /** Group roles print translated everywhere; an unknown role from a newer server prints as it came. */
 export const roleLabel = (role: string): string => (role === 'owner' || role === 'editor' || role === 'viewer' ? t(role) : role);
 
-export function setLanguage(lang: Language) {
-  applyLanguage(lang);
-  document.documentElement.lang = lang;
-  try { localStorage.setItem(KEY, lang); } catch { /* storage unavailable */ }
+// Each language's strings are a separate chunk (web/build/i18nChunks.ts), fetched the first time it is chosen.
+const loading = new Map<Language, Promise<void>>();
+export function loadLanguage(lang: Language): Promise<void> {
+  if (lang === 'en' || tables[lang]) return Promise.resolve();
+  let pending = loading.get(lang);
+  if (!pending) {
+    pending = (lang === 'hi' ? import('virtual:i18n/hi') : import('virtual:i18n/te'))
+      .then(({ default: strings }) => {
+        addTranslations(lang, strings.shared);
+        tables[lang] = strings.web;
+      })
+      .finally(() => loading.delete(lang)); // a failed fetch can be retried
+    loading.set(lang, pending);
+  }
+  return pending;
 }
 
-export function initLanguage() {
+function apply(lang: Language, save: boolean) {
+  applyLanguage(lang);
+  document.documentElement.lang = lang;
+  if (save) try { localStorage.setItem(KEY, lang); } catch { /* storage unavailable */ }
+}
+
+let wanted: Language | null = null;
+/** Switches once the language's strings are in, so nothing renders as `[hi: key]`; synchronous when already loaded.
+ *  Rejects (keeping the current language) when the strings can't be fetched. */
+export function setLanguage(lang: Language): Promise<void> {
+  wanted = lang;
+  if (lang === 'en' || tables[lang]) {
+    apply(lang, true);
+    return Promise.resolve();
+  }
+  return loadLanguage(lang).then(() => { if (wanted === lang) apply(lang, true); });
+}
+
+/** Before the first render. Never rejects: if the saved language can't load, this visit is in English. */
+export function initLanguage(): Promise<void> {
   let saved: string | null = null;
   try { saved = localStorage.getItem(KEY); } catch { /* storage unavailable */ }
   const fromBrowser = navigator.language?.slice(0, 2);
   const pick = [saved, fromBrowser].find((c): c is Language => c === 'en' || c === 'hi' || c === 'te') ?? 'en';
-  setLanguage(pick);
+  return setLanguage(pick).catch(() => apply('en', false));
 }
 
 /** Re-renders on language change; returns the active language. */
