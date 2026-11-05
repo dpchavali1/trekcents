@@ -10,15 +10,22 @@ jest.mock('../../src/config/features', () => ({
   ...jest.requireActual('../../src/config/features'),
   isEnabled: (f: string) => f === 'guestLinks' && mockFlag,
 }));
-
+const mockSecure = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'this-device-only',
+  getItemAsync: async (k: string) => mockSecure.get(k) ?? null,
+  setItemAsync: async (k: string, v: string) => void mockSecure.set(k, v),
+  deleteItemAsync: async (k: string) => void mockSecure.delete(k),
+}));
 
 const TOKEN = 'abcdefghijklmnopqrstuv';
 
-function fakeCloud() {
+function fakeCloud({ full = false } = {}) {
   const calls: Array<[string, unknown]> = [];
   let links: Array<{ linkId: string; mine: boolean; createdAt: number; expiresAt: number; revokedAt: number | null }> = [];
   const call = async (name: string, data: unknown) => {
     calls.push([name, data]);
+    if (name === 'v2CreateGuestLink' && full) throw Object.assign(new Error('x'), { code: 'resource-exhausted', details: { code: 'LIMIT_REACHED' } });
     if (name === 'v2CreateGuestLink') {
       links = [{ linkId: 'L1', mine: true, createdAt: Date.now(), expiresAt: Date.now() + 30 * 864e5, revokedAt: null }];
       return { linkId: 'L1', token: TOKEN, expiresAt: links[0].expiresAt };
@@ -42,7 +49,52 @@ async function openMore(user: ReturnType<typeof userEvent.setup>) {
   await user.press(await screen.findByTestId('group-more'));
 }
 
-beforeEach(() => { mockFlag = true; });
+beforeEach(() => { mockFlag = true; mockSecure.clear(); });
+afterEach(() => { jest.restoreAllMocks(); });
+
+test('the phone that made a link can share it again after reopening the sheet', async () => {
+  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+  const { user } = await open('editor');
+  await openMore(user);
+  await user.press(await screen.findByTestId('guest-links-open'));
+  await user.press(await screen.findByTestId('guest-link-create'));
+  await user.press(await screen.findByTestId('guest-link-reshare-L1'));
+  expect(share).toHaveBeenLastCalledWith({ message: expect.stringContaining(`/g/${TOKEN}`) });
+});
+
+test('another phone (nothing stored) sees the link without "Share again"', async () => {
+  const cloud = fakeCloud();
+  await cloud.call('v2CreateGuestLink', {}); // made elsewhere
+  const { user } = await open('editor', cloud);
+  await openMore(user);
+  await user.press(await screen.findByTestId('guest-links-open'));
+  expect(await screen.findByTestId('guest-link-revoke-L1')).toBeTruthy();
+  expect(screen.queryByTestId('guest-link-reshare-L1')).toBeNull();
+});
+
+test('at the limit, a member is told to ask the owner and the owner to revoke one', async () => {
+  for (const [role, text] of [['editor', /Ask the group owner to revoke one/], ['owner', /Revoke one to make another/]] as const) {
+    const { user } = await open(role, fakeCloud({ full: true }));
+    await openMore(user);
+    await user.press(await screen.findByTestId('guest-links-open'));
+    await user.press(await screen.findByTestId('guest-link-create'));
+    expect(await screen.findByText(text)).toBeTruthy();
+    screen.unmount();
+  }
+});
+
+test('"Share with view-only link" reuses the link this phone made instead of making one per share', async () => {
+  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+  const { user, cloud } = await open('editor');
+  await openMore(user);
+  await user.press(await screen.findByTestId('export-open'));
+  await user.press(await screen.findByTestId('share-settlement-link'));
+  await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+  await user.press(await screen.findByTestId('share-settlement-link'));
+  await waitFor(() => expect(share).toHaveBeenCalledTimes(2));
+  expect(cloud.calls.filter(([n]) => n === 'v2CreateGuestLink')).toHaveLength(1);
+  expect(share).toHaveBeenLastCalledWith({ message: expect.stringContaining(`/g/${TOKEN}`) });
+});
 
 test('an editor creates a link, sees the warning and URL, and shares it', async () => {
   const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });

@@ -157,6 +157,10 @@ async function departure(env: Env, ctx: Ctx, member: AccessRow, how: { by: strin
     guardedBump(db, 'access', 'revision', 'group_id = ? AND uid = ?', member.revision, member.revision + 1, [group.group_id, member.uid],
       'revoked_at = ?, left_at = ?, removed_by = ?, linked_participant_id = NULL, pending_participant_id = NULL, pending_proposed_by = NULL, updated_at = ?, updated_by = ?',
       [how.now, how.mode === 'remove' ? null : how.now, how.mode === 'remove' ? how.by : null, how.now, how.by]),
+    // Their view-only links already stop opening with their access; revoke them so they stop counting toward the
+    // group's limit and don't come back if the member is invited again.
+    db.prepare('UPDATE guest_links SET revoked_at = ? WHERE group_id = ? AND created_by = ? AND revoked_at IS NULL')
+      .bind(how.now, group.group_id, member.uid),
     // A request that member started, or was still to answer, can't be completed any more (status quo wins).
     db.prepare(`UPDATE change_requests SET status = 'cancelled', resolved_at = ? WHERE group_id = ? AND status = 'pending'
         AND (requested_by = ? OR request_id IN (SELECT request_id FROM change_request_votes WHERE uid = ? AND vote IS NULL))`)

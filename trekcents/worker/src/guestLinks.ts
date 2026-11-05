@@ -19,6 +19,15 @@ const gate = (env: Env) => {
 
 interface LinkRow { link_id: string; group_id: string; created_by: string; created_at: number; expires_at: number; revoked_at: number | null }
 
+// Links that still work: not revoked, not expired, and made by someone who still has access (guestPage refuses the
+// rest). Departure revokes a member's links; the join also covers links left by members who departed before that.
+const liveLinks = (group: string, now: string) =>
+  `SELECT COUNT(*) FROM guest_links l JOIN access a ON a.group_id = l.group_id AND a.uid = l.created_by AND a.revoked_at IS NULL
+   WHERE l.group_id = ${group} AND l.revoked_at IS NULL AND l.expires_at > ${now}`;
+// LIMIT_REACHED (not INVALID_ARGUMENT) so the clients can say what to do: revoke one, or ask the owner to.
+const limitReached = () =>
+  commandError('resource-exhausted', 'LIMIT_REACHED', 'This group already has the most guest links allowed. Revoke one first.');
+
 export async function createGuestLink(env: Env, uid: string, data: unknown, now: number) {
   gate(env);
   const db = env.DB;
@@ -26,11 +35,8 @@ export async function createGuestLink(env: Env, uid: string, data: unknown, now:
   await consumeRate(db, RATES.createGuestLink, uid, now);
   return withRetry(async () => {
     const access = await requireAccess(db, uid, req.groupId, WRITE);
-    const active = await db.prepare('SELECT COUNT(*) AS n FROM guest_links WHERE group_id = ? AND revoked_at IS NULL AND expires_at > ?')
-      .bind(req.groupId, now).first<{ n: number }>();
-    if ((active?.n ?? 0) >= GUEST_LINK_LIMITS.maxActive) {
-      throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'This group already has the most guest links allowed. Revoke one first.');
-    }
+    const active = await db.prepare(`SELECT (${liveLinks('?1', '?2')}) AS n`).bind(req.groupId, now).first<{ n: number }>();
+    if ((active?.n ?? 0) >= GUEST_LINK_LIMITS.maxActive) throw limitReached();
     const token = randomToken(16);
     const linkId = crypto.randomUUID();
     const expiresAt = now + req.ttlDays * 86_400_000;
@@ -40,7 +46,7 @@ export async function createGuestLink(env: Env, uid: string, data: unknown, now:
       db.prepare(
         `INSERT INTO guest_links (link_id, group_id, token_hash, created_by, created_at, expires_at)
          SELECT ?1, ?2, ?3, ?4, ?5, ?6
-         WHERE (SELECT COUNT(*) FROM guest_links WHERE group_id = ?2 AND revoked_at IS NULL AND expires_at > ?5) < ?7`,
+         WHERE (${liveLinks('?2', '?5')}) < ?7`,
       ).bind(linkId, req.groupId, await sha256Hex(token), uid, now, expiresAt, GUEST_LINK_LIMITS.maxActive),
       // Only audit a link that was actually inserted.
       db.prepare(
@@ -48,9 +54,7 @@ export async function createGuestLink(env: Env, uid: string, data: unknown, now:
          SELECT ?1, NULL, 'GUEST_LINK_CREATED', ?2, ?3, ?4, NULL, ?5 WHERE EXISTS (SELECT 1 FROM guest_links WHERE link_id = ?4)`,
       ).bind(req.groupId, uid, now, linkId, JSON.stringify({ expiresAt })),
     ]);
-    if (!results[1]?.meta.changes) {
-      throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'This group already has the most guest links allowed. Revoke one first.');
-    }
+    if (!results[1]?.meta.changes) throw limitReached();
     return { linkId, token, expiresAt };
   });
 }

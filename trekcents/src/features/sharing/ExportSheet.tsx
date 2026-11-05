@@ -10,13 +10,14 @@ import { shareCsv } from './shareFile';
 import { apiBaseUrl } from '../../data/cloud';
 import { cloudErrorMessage } from '../../data/session';
 import { useAppData } from '../app/AppData';
-import { guestLinkUrl } from '../groups/GuestLinkSheet';
+import { guestLinkError, guestLinkUrl } from '../groups/GuestLinkSheet';
+import { liveStoredLinks, rememberGuestLink, reusableLink } from '../../data/guestLinkStore';
 
 const GUEST_LINK_DAYS = 30;
 
-// `guestGroupId` is set only when the sender may make view-only links; sharing then makes a fresh link, since a
-// link's token cannot be shown again after it is created.
-export function ExportSheet({ snapshot, onClose, guestGroupId }: { snapshot: ExportSnapshot | null; onClose: () => void; guestGroupId?: string }) {
+// `guestGroupId` is set only when the sender may make view-only links; sharing then reuses a link this phone made
+// (guestLinkStore) or makes a new one. `isOwner` picks the wording when the group is at its link limit.
+export function ExportSheet({ snapshot, onClose, guestGroupId, isOwner = false }: { snapshot: ExportSnapshot | null; onClose: () => void; guestGroupId?: string; isOwner?: boolean }) {
   useLanguage();
   const app = useAppData();
   const [busy, setBusy] = useState(false);
@@ -40,10 +41,20 @@ export function ExportSheet({ snapshot, onClose, guestGroupId }: { snapshot: Exp
   async function shareSettlement(withLink: boolean) {
     let link: string | null = null;
     if (withLink && guestGroupId) {
-      const r = await app.actions.createGuestLink(guestGroupId, GUEST_LINK_DAYS);
-      if (!r.ok) { setError(cloudErrorMessage(r.code)); return; }
-      link = guestLinkUrl(r.value.token, apiBaseUrl());
-      if (!link) { setError(cloudErrorMessage('INVALID_ARGUMENT')); return; }
+      // Share again a link this phone made, while it has a week or more left, rather than use up another of the
+      // group's live links on every share.
+      const now = app.deps.now();
+      const listed = await app.actions.listGuestLinks(guestGroupId);
+      if (!listed.ok) { setError(cloudErrorMessage(listed.code)); return; }
+      const held = app.uid ? reusableLink(await liveStoredLinks(app.uid, guestGroupId, listed.value, now), now) : null;
+      if (held) link = held.url;
+      else {
+        const r = await app.actions.createGuestLink(guestGroupId, GUEST_LINK_DAYS);
+        if (!r.ok) { setError(guestLinkError(r.code, isOwner)); return; }
+        link = guestLinkUrl(r.value.token, apiBaseUrl());
+        if (!link) { setError(cloudErrorMessage('INVALID_ARGUMENT')); return; }
+        if (app.uid) await rememberGuestLink(app.uid, guestGroupId, { linkId: r.value.linkId, url: link, expiresAt: r.value.expiresAt });
+      }
     }
     await Share.share({ message: settlementShareText(snapshot!, {
       heading: tr("Settle up: {0}"), total: tr("Total"), paidSuffix: tr("paid {0}"), toSettle: tr("To settle"), allSettled: tr("All settled up"), viewLink: tr("View balances") }, link) });
