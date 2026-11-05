@@ -3,7 +3,7 @@
 import { syncReceipts } from '../../src/data/receipts';
 import { createRepo } from '../../src/data/repo';
 import { syncPass } from '../../src/data/sync';
-import { syncOutcome } from '../../src/data/syncStatus';
+import { onReconnect, recordSync, syncOutcome } from '../../src/data/syncStatus';
 import type { ReceiptDoc } from '../../src/domain/schema';
 import { expenseInput, FakeServer, GROUP, localReceipt, openTestDb, seedGroup, testDeps } from './harness';
 
@@ -71,4 +71,19 @@ test('a photo in backoff or awaiting its verdict keeps the result pending on pas
   await repo.upsertServerReceipt(GROUP, { receiptId: 'r1', expenseId: 'e1', status: 'READY', revision: 2, sha256: localReceipt('r1').sha256 } as ReceiptDoc);
   expect(syncOutcome(ops, await photoPass())).toBe('ok');
   db.kill();
+});
+
+test('a pass that reaches the server after an offline one signals a reconnect, once', () => {
+  const seen: number[] = [];
+  const stop = onReconnect(() => seen.push(1));
+  recordSync('ok', 1);
+  recordSync('offline', 2);
+  recordSync('offline', 3);
+  recordSync('pending', 4); // back
+  recordSync('ok', 5);
+  expect(seen).toHaveLength(1);
+  stop();
+  recordSync('offline', 6);
+  recordSync('ok', 7);
+  expect(seen).toHaveLength(1);
 });

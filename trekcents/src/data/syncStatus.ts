@@ -9,8 +9,18 @@ export type SyncResult = 'ok' | 'pending' | 'offline' | 'failed';
 export const SYNC_RESULTS: readonly SyncResult[] = ['ok', 'pending', 'offline', 'failed'];
 let last: { at: number; result: SyncResult } | null = null;
 
+const reconnectListeners = new Set<() => void>();
+
 export function recordSync(result: SyncResult, at: number): void {
+  const wasOffline = last?.result === 'offline';
   last = { at, result };
+  if (wasOffline && result !== 'offline') reconnectListeners.forEach((l) => l());
+}
+
+/** Called when a sync pass reaches the server after one that could not: the app's stand-in for an "online" event. */
+export function onReconnect(fn: () => void): () => void {
+  reconnectListeners.add(fn);
+  return () => { reconnectListeners.delete(fn); };
 }
 
 export function lastSync(): { at: number; result: SyncResult } | null {
