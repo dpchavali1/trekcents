@@ -115,6 +115,14 @@ export function RecurringPanel({ groupId, snap, canWrite, seed, onSeedDone, onAd
   );
 }
 
+
+// Whether the server's template holds exactly these fields: then the send that put them there was this form's.
+function sameFields(f: RecurringFields, doc: unknown): boolean {
+  if (!doc || typeof doc !== 'object') return false;
+  const d = doc as Record<string, unknown>;
+  const keys = new Set([...Object.keys(f), 'explicitParticipantIds']);
+  return [...keys].every((k) => JSON.stringify((f as unknown as Record<string, unknown>)[k] ?? null) === JSON.stringify(d[k] ?? null));
+}
 function TemplateForm({ groupId, snap, template, seed, today, onCancel, onSaved }: {
   groupId: string; snap: GroupSnapshot; template: RecurringDoc | null; seed?: RecurringSeed | null; today: LocalDate; onCancel: () => void; onSaved: (message: string) => void;
 }) {
@@ -142,7 +150,9 @@ function TemplateForm({ groupId, snap, template, seed, today, onCancel, onSaved 
   const attempt = useRef<{ key: string; opId: string } | null>(null);
   // A create answering CONFLICT for this form's own recurringId means an earlier, unacknowledged attempt landed:
   // later saves update that template at the revision the server reported instead of creating it again.
+  // An edit answering CONFLICT with exactly what an unacknowledged earlier attempt sent landed the same way.
   const landed = useRef<number | null>(null);
+  const sent = useRef<RecurringFields[]>([]);
 
   async function submit(ev: FormEvent) {
     ev.preventDefault();
@@ -166,19 +176,23 @@ function TemplateForm({ groupId, snap, template, seed, today, onCancel, onSaved 
       endDate: template?.endDate && template.endDate >= startDate ? template.endDate : null,
       doneThrough: template?.doneThrough ?? null,
     };
-    const revision = template?.revision ?? landed.current;
+    const revision = landed.current ?? template?.revision ?? null;
     const key = JSON.stringify([revision, fields]);
     if (attempt.current?.key !== key) attempt.current = { key, opId: newId() };
     const { opId } = attempt.current;
+    sent.current.push(fields);
     setBusy(true);
     try {
       if (revision !== null) await updateRecurring(opId, groupId, recurringId, revision, { recurring: fields });
       else await createRecurring(opId, groupId, fields);
       attempt.current = null;
+      sent.current = [];
       onSaved(t('Saved “{0}”: {1}.', [fields.description, scheduleLabel({ frequency, interval: n })]));
     } catch (e) {
       const err = e as { code?: string; server?: { revision?: number; doc?: { recurringId?: string } } };
-      if (!template && err?.code === 'CONFLICT' && err.server?.doc?.recurringId === recurringId && typeof err.server.revision === 'number') {
+      const doc = err?.server?.doc;
+      const ours = !template || sent.current.slice(0, -1).some((f) => sameFields(f, doc));
+      if (err?.code === 'CONFLICT' && doc?.recurringId === recurringId && typeof err.server?.revision === 'number' && ours) {
         landed.current = err.server.revision;
         setErrors([serverMessage({ code: 'OPERATION_REUSED' })]); // "Something changed while sending. Press Save again."
       } else setErrors([serverMessage(e)]);

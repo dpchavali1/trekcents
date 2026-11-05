@@ -151,3 +151,39 @@ it('Edit on a second template while the form is open edits that template, not th
   await vi.waitFor(() => expect(calls).toHaveLength(1));
   expect(calls[0]).toMatchObject({ name: 'v2UpdateRecurring', body: { recurringId: 'wifi', expectedRevision: 3, recurring: { recurringId: 'wifi', description: 'Fibre' } } });
 });
+
+it('an edit whose answer was lost is detected on the next save, which then updates at the server revision', async () => {
+  // Attempt 1 lands (revision 4) but its answer is lost; attempt 2 changed the amount and still carries revision 3.
+  let landed: object | null = null;
+  const conflict = (doc: object | null) => new Response(JSON.stringify({ error: { details: { code: 'CONFLICT', server: { revision: 4, doc } } } }), { status: 409 });
+  const calls = serve([tmpl()], [], (c, n) => {
+    if (n === 1) { landed = { ...tmpl(), ...c.body.recurring, revision: 4 }; return Promise.reject(new TypeError('Failed to fetch')); }
+    if (c.body.expectedRevision === 3) return conflict(landed);
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Rent' }));
+  const form = within(screen.getByRole('form', { name: 'Edit recurring expense' }));
+  const save = () => fireEvent.click(form.getByRole('button', { name: 'Save recurring expense' }));
+  const idle = () => vi.waitFor(() => expect((form.getByRole('button', { name: 'Save recurring expense' }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.change(form.getByLabelText('Description'), { target: { value: 'Rent 2' } });
+  save(); await vi.waitFor(() => expect(calls).toHaveLength(1)); await idle();
+  fireEvent.change(form.getByLabelText(/^Amount/), { target: { value: '600' } });
+  save(); await vi.waitFor(() => expect(calls).toHaveLength(2));
+  expect(await form.findByText('Something changed while sending. Press Save again.')).toBeTruthy();
+  await idle();
+  save(); await vi.waitFor(() => expect(calls).toHaveLength(3));
+  expect(calls[2]).toMatchObject({ name: 'v2UpdateRecurring', body: { expectedRevision: 4, recurring: { description: 'Rent 2', originalAmountMinor: 60000 } } });
+  await screen.findByText(/Saved “Rent 2”/);
+});
+
+it('a conflict with someone else\'s edit is still reported as a conflict, not taken over', async () => {
+  const calls = serve([tmpl()], [], () => new Response(JSON.stringify({ error: { details: { code: 'CONFLICT', server: { revision: 4, doc: tmpl({ description: 'Theirs', revision: 4 }) } } } }), { status: 409 }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Rent' }));
+  const form = within(screen.getByRole('form', { name: 'Edit recurring expense' }));
+  fireEvent.change(form.getByLabelText('Description'), { target: { value: 'Mine' } });
+  for (const n of [1, 2]) {
+    fireEvent.click(form.getByRole('button', { name: 'Save recurring expense' }));
+    await vi.waitFor(() => expect(calls).toHaveLength(n));
+    await vi.waitFor(() => expect((form.getByRole('button', { name: 'Save recurring expense' }) as HTMLButtonElement).disabled).toBe(false));
+  }
+  expect(calls[1].body.expectedRevision).toBe(3);
+});
