@@ -1,6 +1,11 @@
 > **Status note (2026-10-22):** see the entry below for the latest Android APK (R3GL70JYLRW) and iOS device build (HV). No Android AAB has been built since Expo SDK 58 landed on `main`. Rebuild the AAB and run the upgrade matrix before submission.
 
-# Android AAB for Play internal testing — November 5, 2026
+# Android AAB for Play internal testing — November 5, 2026 (vc8)
+
+- **AAB:** `scripts/build-android.sh aab` (Node 24.21.0) from branch `release-vc8` (off `main` at `39cdadc`, #83): versionCode 8 bump. Adds everything since vc7: the review gap fixes #75–#78, #80 (group screen expense rows virtualized with FlatList), #81 (view-only links reused on the phone that made them, link-limit fixes) and #82 (stale link list can't delete a newer link). Version 1.0.0, **versionCode 8** (checked with `bundletool dump manifest`), `https://monisplit.com` in the Hermes bundle. Signed with the upload key (`CN=MoniSplit`, same SHA-256 as vc6/vc7, `54:6A:CF:AB…`). SHA-256 `a33c3ca28072e44008cb4d554c866a1191d6edeaf332044669f765d127410451`, 63 MB. Copied to `dist/MoniSplit-1.0.0-vc8-2026-11-05.aab` (git-ignored). Supersedes vc7.
+- **Not done:** no device install of this code (the #80 and #81 device checks are still open); Play upload is manual.
+
+# Android AAB for Play internal testing — November 5, 2026 (vc7)
 
 - **AAB:** `scripts/build-android.sh aab` (Node 24.21.0) from branch `release-vc7` (off `main` at `bc0e11b`, #71): versionCode 7 bump. Adds everything since vc6: plan PR 6–7 (#52 OCR corpus harness, #53 camera framing guide/preview/retake) and the 2026-11-04 app/web review fixes #54–#70 (`docs/APP_WEB_REVIEW_PROGRESS.md`) plus #72 (review follow-ups on #69 and #66: photo sync outcome, recurring form identity). API `https://monisplit.com`. Signed with the upload key (same SHA-256 as vc6, `54:6A:CF:AB…`). Saved as `dist/MoniSplit-1.0.0-vc7-2026-11-05.aab` (bundle SHA-256 `3328bb30…`).
 - **Not done:** no device install of this code; Play upload is manual.
