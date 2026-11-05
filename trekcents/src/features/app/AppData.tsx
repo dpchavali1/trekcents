@@ -7,7 +7,7 @@ import { AppState } from 'react-native';
 import { JoinBanner } from './JoinBanner';
 import { cloudAuthHeaders, cloudCall, cloudPollApi, cloudReleasePush, cloudSessionDeps, getCloud, nativeKillSwitch } from '../../data/cloud';
 import Constants from 'expo-constants';
-import { applyCachedKillList, refreshKillList } from '../../config/killSwitch';
+import { applyCachedKillList, keepKillListFresh } from '../../config/killSwitch';
 import { isUpdateRequired } from '../../config/minVersion';
 import { LOCAL_UID } from '../../data/sample';
 import { reportDiagnostic } from '../../data/diagnostics';
@@ -33,6 +33,9 @@ import { nativeSwitchDeps } from './switchDeps';
 // Retry cadence while the app is open; the outbox's own backoff decides
 // what is actually due, so most passes send nothing.
 const SYNC_INTERVAL_MS = 15_000;
+// Remote kill list / minimum version: re-read while open, and on foreground unless fetched in the last minute.
+const CONFIG_REFRESH_MS = 15 * 60_000;
+const CONFIG_WAKE_GAP_MS = 60_000;
 
 export interface AppData {
   db: SqlDb;
@@ -98,10 +101,15 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
 
   useEffect(() => {
     let live = true;
+    let stopConfig = () => {};
     (async () => {
       // Last known remote switch-offs apply before the first screen; the fresh list follows in the background.
       await applyCachedKillList(nativeKillSwitch);
-      void refreshKillList({ ...nativeKillSwitch, onConfig: (data) => { if (live && isUpdateRequired(Constants.expoConfig?.version, data)) setUpdateRequired(true); } });
+      stopConfig = keepKillListFresh(
+        { ...nativeKillSwitch, onConfig: (data) => { if (live && isUpdateRequired(Constants.expoConfig?.version, data)) setUpdateRequired(true); } },
+        { intervalMs: CONFIG_REFRESH_MS, minGapMs: CONFIG_WAKE_GAP_MS, onWake: (wake) => { const sub = AppState.addEventListener('change', (s) => { if (s === 'active') wake(); }); return () => sub.remove(); } },
+      );
+      if (!live) stopConfig();
       const db = await openAppDatabase();
       // A send cut off by the last app exit goes back to the queue.
       await recoverInterrupted(db, nativeDeps.now());
@@ -116,6 +124,7 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
     })().catch((error: Error) => live && setBoot({ kind: 'failed', error }));
     return () => {
       live = false;
+      stopConfig();
     };
   }, []);
 

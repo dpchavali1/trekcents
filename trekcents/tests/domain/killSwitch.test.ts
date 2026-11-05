@@ -1,4 +1,4 @@
-import { applyCachedKillList, refreshKillList } from '../../src/config/killSwitch';
+import { applyCachedKillList, keepKillListFresh, refreshKillList } from '../../src/config/killSwitch';
 import { isEnabled, parseKillList, setRemoteOff } from '../../src/config/features';
 
 afterEach(() => setRemoteOff([]));
@@ -70,4 +70,40 @@ test('a corrupt cache or failing storage never throws and switches nothing off',
   expect(isEnabled('smartParserV2')).toBe(true);
   await refreshKillList({ write: async () => { throw new Error('full'); }, fetchConfig: async () => ({ featuresOff: ['smartParserV2'] }) });
   expect(isEnabled('smartParserV2')).toBe(false); // still applied for this run
+});
+
+test('a running client picks up a switch-off on wake and on the interval, without a restart', async () => {
+  jest.useFakeTimers();
+  try {
+    let off: string[] = [];
+    let fetches = 0;
+    let wake = () => {};
+    let clock = 0;
+    const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+    const stop = keepKillListFresh(
+      { write: async () => {}, fetchConfig: async () => { fetches++; return { featuresOff: off }; } },
+      { intervalMs: 900_000, minGapMs: 60_000, now: () => clock, onWake: (w) => { wake = w; return () => { wake = () => {}; }; } },
+    );
+    await flush();
+    expect(fetches).toBe(1);
+    expect(isEnabled('smartParserV2')).toBe(true);
+
+    off = ['smartParserV2']; // the operator switches it off while the app is open
+    clock = 30_000; wake(); await flush();
+    expect(fetches).toBe(1); // a wake right after a fetch is skipped
+    clock = 61_000; wake(); await flush();
+    expect(fetches).toBe(2);
+    expect(isEnabled('smartParserV2')).toBe(false);
+
+    off = [];
+    clock = 961_000; jest.advanceTimersByTime(900_000); await flush();
+    expect(fetches).toBe(3);
+    expect(isEnabled('smartParserV2')).toBe(true);
+
+    stop();
+    jest.advanceTimersByTime(900_000); wake(); await flush();
+    expect(fetches).toBe(3);
+  } finally {
+    jest.useRealTimers();
+  }
 });
