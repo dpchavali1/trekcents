@@ -1,7 +1,7 @@
 import { tr } from '../../i18n/index';
 // "All expenses", latest first (spec 2.4). Each row shows its own sync
 // state; deletions still waiting to upload stay visible as such.
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Body, Button, Chip, ChipRow, Field, Heading } from '../../components/ui';
@@ -39,6 +39,8 @@ export function visibleExpenses(views: readonly ExpenseView[]): ExpenseView[] {
 
 const PERIODS: readonly [DatePeriod, string][] = [['', 'Any time'], ['last7', 'Last 7 days'], ['thisMonth', 'This month'], ['lastMonth', 'Last month']];
 const FLAGS: readonly [RowFlag, string][] = [['', 'All'], ['receipt', 'With receipt'], ['unsynced', 'Not synced yet'], ['attention', 'Needs attention']];
+// Rows mounted per page; latest first, so the expenses people open most are always in the first page.
+export const PAGE = 50;
 
 export function ExpenseList({
   views,
@@ -64,13 +66,19 @@ export function ExpenseList({
   // Editors only: the empty state's one next action.
   onAdd?: () => void;
 }) {
-  const t = useTheme();
   const [filters, setFilters] = useState(NO_FILTERS);
   const [open, setOpen] = useState(false);
+  // How many matching rows are mounted. The list sits inside the group screen's one ScrollView (between dashboard
+  // sections), so a nested FlatList couldn't virtualize; instead it mounts a page and grows on request. Any filter
+  // change starts again from one page (filters is a new object on every change).
+  const [shown, setShown] = useState({ filters, limit: PAGE });
+  const limit = shown.filters === filters ? shown.limit : PAGE;
+  // Stable across parent re-renders so memoized rows stay memoized; GroupScreen passes a fresh arrow each render.
+  const onOpenRef = useRef(onOpen);
+  useEffect(() => { onOpenRef.current = onOpen; });
+  const openRow = useCallback((v: ExpenseView) => onOpenRef.current(v), []);
   const all = useMemo(() => visibleExpenses(views), [views]);
   const name = (id?: string) => participants.find((p) => p.participantId === id)?.displayName ?? '?';
-  // "Asha" or "Asha and Balu" when several paid.
-  const paidBy = (e: ExpenseView['expense']) => listNames(payerIds(e).map((id) => name(id)));
   const label = (e: ExpenseView['expense']) => (isSettlement(e) ? tr("{0} paid {1}", [name(e.payerParticipantId), name(e.explicitParticipantIds?.[0])]) : '');
   const rows = useMemo(
     () => {
@@ -180,60 +188,90 @@ export function ExpenseList({
         </View>
       ) : null}
       {active && !rows.length ? <Body muted>{tr("No expenses match these filters.")}</Body> : null}
-      {rows.map((v) => {
-        const e = v.expense;
-        const repaid = isSettlement(e);
-        const title = repaid ? tr("{0} paid {1}", [name(e.payerParticipantId), name(e.explicitParticipantIds?.[0])]) : e.description;
-        const addedOn = addedOnIfLate(v.authorship?.createdAt, e.expenseDate, accountingStartDate, timeZone);
-        const late = addedOn ? ` · ${tr('added {0}', [dayLabel(addedOn, today)])}` : '';
-        const editedBy = v.authorship && isEdited(v.authorship) ? whoName(v.authorship.updatedByUid, { me, people: participants }) : null;
-        return (
-          <FadeIn key={e.expenseId} animate={fresh.has(e.expenseId)}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={tr(repaid ? "{0}, {1}, payment, {3}{4}" : "{0}, {1}, paid by {2}, {3}{4}", [title, formatMoney(e.convertedGroupAmountMinor, currencyCode), paidBy(e), dayLabel(e.expenseDate, today), v.deleted ? tr(', deleted') : ''])
-              + (editedBy ? `, ${tr('Edited by {0}', [editedBy])}` : '')}
-            onPress={() => onOpen(v)}
-            testID={`expense-${e.expenseId}`}
-            style={({ pressed }) => ({
-              minHeight: TOUCH,
-              padding: 12,
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: v.status === 'NEEDS_ATTENTION' ? t.bad : t.line,
-              backgroundColor: t.surface,
-              gap: 6,
-              opacity: pressed ? 0.85 : 1,
-            })}
-          >
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
-              <Text
-                style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', flexShrink: 1, textDecorationLine: v.deleted ? 'line-through' : 'none' }}
-              >
-                {title}
-              </Text>
-              <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700' }}>{formatMoney(e.convertedGroupAmountMinor, currencyCode)}</Text>
-            </View>
-            {repaid ? (
-              <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{tr("Payment · {0}", [dayLabel(e.expenseDate, today)]) + late}</Text>
-            ) : (
-            <Text style={{ color: t.ink2, fontSize: fontSize.small }}>
-              {tr("{0} paid · {1}{2}{3}", [paidBy(e), dayLabel(e.expenseDate, today), splitHint(e.splitMode), v.receipt ? ' · 📷' : '']) + late}
-            </Text>
-            )}
-            {e.rateSource === 'MANUAL' ? (
-              <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{conversionText(e, currencyCode)}</Text>
-            ) : null}
-            {editedBy ? (
-              <Text style={{ color: t.ink2, fontSize: fontSize.small, fontStyle: 'italic' }} testID={`expense-edited-${e.expenseId}`}>
-                {tr('Edited by {0}', [editedBy])}
-              </Text>
-            ) : null}
-            {v.status !== 'SYNCED' ? <StatusBadge status={v.status} /> : null}
-          </Pressable>
-          </FadeIn>
-        );
-      })}
+      {rows.slice(0, limit).map((v) => (
+        <ExpenseRow
+          key={v.expense.expenseId} v={v} participants={participants} currencyCode={currencyCode} accountingStartDate={accountingStartDate}
+          timeZone={timeZone} today={today} me={me} animate={fresh.has(v.expense.expenseId)} onOpen={openRow}
+        />
+      ))}
+      {rows.length > limit ? (
+        <Button
+          title={tr("Show more ({0} older)", [rows.length - limit])} tone="secondary" size="sm"
+          onPress={() => setShown({ filters, limit: limit + PAGE })} testID="expense-list-more"
+        />
+      ) : null}
     </View>
   );
 }
+
+// Memoized so a parent re-render (a notice, a sheet opening) doesn't re-format every row; a row re-renders only when
+// its own view or the shared context it reads changes.
+const ExpenseRow = React.memo(function ExpenseRow({
+  v, participants, currencyCode, accountingStartDate, timeZone, today, me, animate, onOpen,
+}: {
+  v: ExpenseView;
+  participants: readonly ParticipantDoc[];
+  currencyCode: string;
+  accountingStartDate: string;
+  timeZone: string;
+  today: string;
+  me: string | null;
+  animate: boolean;
+  onOpen: (v: ExpenseView) => void;
+}) {
+  const t = useTheme();
+  const name = (id?: string) => participants.find((p) => p.participantId === id)?.displayName ?? '?';
+  const e = v.expense;
+  const paidBy = listNames(payerIds(e).map((id) => name(id)));
+  const repaid = isSettlement(e);
+  const title = repaid ? tr("{0} paid {1}", [name(e.payerParticipantId), name(e.explicitParticipantIds?.[0])]) : e.description;
+  const addedOn = addedOnIfLate(v.authorship?.createdAt, e.expenseDate, accountingStartDate, timeZone);
+  const late = addedOn ? ` · ${tr('added {0}', [dayLabel(addedOn, today)])}` : '';
+  const editedBy = v.authorship && isEdited(v.authorship) ? whoName(v.authorship.updatedByUid, { me, people: participants }) : null;
+  return (
+    <FadeIn animate={animate}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={tr(repaid ? "{0}, {1}, payment, {3}{4}" : "{0}, {1}, paid by {2}, {3}{4}", [title, formatMoney(e.convertedGroupAmountMinor, currencyCode), paidBy, dayLabel(e.expenseDate, today), v.deleted ? tr(', deleted') : ''])
+        + (editedBy ? `, ${tr('Edited by {0}', [editedBy])}` : '')}
+      onPress={() => onOpen(v)}
+      testID={`expense-${e.expenseId}`}
+      style={({ pressed }) => ({
+        minHeight: TOUCH,
+        padding: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: v.status === 'NEEDS_ATTENTION' ? t.bad : t.line,
+        backgroundColor: t.surface,
+        gap: 6,
+        opacity: pressed ? 0.85 : 1,
+      })}
+    >
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+        <Text
+          style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', flexShrink: 1, textDecorationLine: v.deleted ? 'line-through' : 'none' }}
+        >
+          {title}
+        </Text>
+        <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700' }}>{formatMoney(e.convertedGroupAmountMinor, currencyCode)}</Text>
+      </View>
+      {repaid ? (
+        <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{tr("Payment · {0}", [dayLabel(e.expenseDate, today)]) + late}</Text>
+      ) : (
+      <Text style={{ color: t.ink2, fontSize: fontSize.small }}>
+        {tr("{0} paid · {1}{2}{3}", [paidBy, dayLabel(e.expenseDate, today), splitHint(e.splitMode), v.receipt ? ' · 📷' : '']) + late}
+      </Text>
+      )}
+      {e.rateSource === 'MANUAL' ? (
+        <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{conversionText(e, currencyCode)}</Text>
+      ) : null}
+      {editedBy ? (
+        <Text style={{ color: t.ink2, fontSize: fontSize.small, fontStyle: 'italic' }} testID={`expense-edited-${e.expenseId}`}>
+          {tr('Edited by {0}', [editedBy])}
+        </Text>
+      ) : null}
+      {v.status !== 'SYNCED' ? <StatusBadge status={v.status} /> : null}
+    </Pressable>
+    </FadeIn>
+  );
+});
