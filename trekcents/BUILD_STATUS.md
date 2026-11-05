@@ -1,5 +1,10 @@
 > **Status note (2026-10-22):** see the entry below for the latest Android APK (R3GL70JYLRW) and iOS device build (HV). No Android AAB has been built since Expo SDK 58 landed on `main`. Rebuild the AAB and run the upgrade matrix before submission.
 
+# Android AAB for Play internal testing — November 5, 2026
+
+- **AAB:** `scripts/build-android.sh aab` (Node 24.21.0) from branch `release-vc7` (off `main` at `bc0e11b`, #71): versionCode 7 bump. Adds everything since vc6: plan PR 6–7 (#52 OCR corpus harness, #53 camera framing guide/preview/retake) and the 2026-11-04 app/web review fixes #54–#70 (`docs/APP_WEB_REVIEW_PROGRESS.md`). API `https://monisplit.com`. Signed with the upload key (same SHA-256 as vc6, `54:6A:CF:AB…`). Saved as `dist/MoniSplit-1.0.0-vc7-2026-11-05.aab` (bundle SHA-256 `3328bb30…`).
+- **Not done:** no device install of this code; Play upload is manual.
+
 # Android AAB for Play internal testing — November 4, 2026
 
 - **AAB:** `scripts/build-android.sh aab` (Node 24.21.0) from branch `release-vc6` (off `main` at `5cc9bbb`, #50): versionCode 6 bump. Adds everything since vc5: the shared OCR job (#44–#46: cancel/Stop reading, part i of n, one-native-read gate, BUSY notices), OCR telemetry (#47), "Possible amount" + alternative-total chips on the share card (#48), and **every feature flag on by default** (#49). Version 1.0.0, **versionCode 6** (checked with `bundletool dump manifest`), `https://monisplit.com` in the Hermes bundle. Signed with the upload key (`CN=MoniSplit`). SHA-256 `159367d8590c22d201591334534ac21db49dccc96862f87597809fafa318fb79`, 63 MB. Copied to `dist/MoniSplit-1.0.0-vc6-2026-11-04.aab` (git-ignored). vc5 may never have been uploaded; vc6 supersedes it. Upload to Play Console > Testing > Internal testing is manual.
