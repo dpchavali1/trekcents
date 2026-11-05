@@ -30,6 +30,15 @@ describe('receipt processing', () => {
     expect(seen).toMatchObject({ w: 800, h: 600 });
     expect(MAX_EDGE).toBe(2000);
   });
+  it('keeps a legible width on tall scrolling receipts, using the same policy as mobile', async () => {
+    const seen = { q: [] as number[] } as { w?: number; h?: number; q: number[] };
+    await processReceipt(png(), codec(1080, 5500, {}, seen)); // a ride receipt: kept as is, not 393x2000
+    expect(seen).toMatchObject({ w: 1080, h: 5500 });
+    await processReceipt(png(), codec(1440, 7200, {}, seen)); // short edge brought down to 1080
+    expect(seen).toMatchObject({ w: 1080, h: 5400 });
+    await processReceipt(png(), codec(1080, 11_000, {}, seen)); // long edge still capped at 8000
+    expect(seen).toMatchObject({ w: 785, h: 8000 });
+  });
   it('steps quality down until it fits 5 MB, and refuses if it never does', async () => {
     const big = 5 * 1024 * 1024 + 1;
     const seen = { q: [] as number[] } as { w?: number; h?: number; q: number[] };

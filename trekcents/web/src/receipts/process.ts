@@ -1,7 +1,7 @@
-import { RECEIPT_LIMITS, looksLikeJpeg } from '../../../src/domain/receipts';
+import { RECEIPT_LIMITS, RECEIPT_MAX_EDGE, looksLikeJpeg, receiptTargetSize } from '../../../src/domain/receipts';
 
-/** Longest edge after resizing, and the quality ladder, as on mobile (2000 px, 0.7 then 0.35). */
-export const MAX_EDGE = 2000;
+/** Usual longest edge after resizing (tall receipts keep a legible width, see receiptTargetSize), and the quality ladder, as on mobile. */
+export const MAX_EDGE = RECEIPT_MAX_EDGE;
 export const QUALITIES = [0.7, 0.5, 0.35] as const;
 /** A file this large is refused before decoding so a huge image cannot exhaust memory. */
 export const MAX_INPUT_BYTES = 40 * 1024 * 1024;
@@ -101,7 +101,7 @@ export async function assertSafeImage(file: Blob): Promise<void> {
 }
 
 /**
- * Resize to 2000 px, re-encode as JPEG (which drops EXIF/GPS), keep it under the shared byte limit and hash it.
+ * Resize with the shared policy (2000 px long edge; tall receipts keep a legible width), re-encode as JPEG (which drops EXIF/GPS), keep it under the shared byte limit and hash it.
  * The canvas re-encode is the metadata strip: nothing from the original file is copied into the output.
  */
 export async function processReceipt(file: Blob, codec: Codec = browserCodec): Promise<Processed> {
@@ -111,7 +111,9 @@ export async function processReceipt(file: Blob, codec: Codec = browserCodec): P
   try {
     if (!(img.width > 0 && img.height > 0)) throw new ReceiptError('UNREADABLE');
     if (tooManyPixels(img.width, img.height)) throw new ReceiptError('TOO_MANY_PIXELS');
-    const scale = Math.min(1, MAX_EDGE / Math.max(img.width, img.height));
+    // Mobile's policy: a tall scrolling receipt keeps a ~1080 px width instead of shrinking to ~393 px.
+    const target = receiptTargetSize(img.width, img.height);
+    const scale = !target ? 1 : 'width' in target ? target.width / img.width : target.height / img.height;
     const w = Math.max(1, Math.round(img.width * scale)), h = Math.max(1, Math.round(img.height * scale));
     for (const q of QUALITIES) {
       const blob = await img.encode(w, h, q);
