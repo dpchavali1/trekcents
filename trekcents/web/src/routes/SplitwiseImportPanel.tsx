@@ -111,7 +111,8 @@ export function SplitwiseImportPanel({
             {summary.notImported.MAPPING > 0 && <li>{t('{0} skipped: they involve someone who is not matched', [summary.notImported.MAPPING])}</li>}
             {summary.notImported.MULTI_PAYER + summary.notImported.ALLOCATION > 0 && <li>{t('{0} skipped: split MoniSplit cannot represent exactly', [summary.notImported.MULTI_PAYER + summary.notImported.ALLOCATION])}</li>}
             {summary.skippedRows.PAYMENT > 0 && <li>{t('{0} payments between people are skipped', [summary.skippedRows.PAYMENT])}</li>}
-            {preview.skipped.length - summary.skippedRows.PAYMENT > 0 && <li>{t('{0} unreadable rows are skipped', [preview.skipped.length - summary.skippedRows.PAYMENT])}</li>}
+            {summary.skippedRows.REFUND > 0 && <li>{t('{0} refunds are skipped; add them by hand if needed', [summary.skippedRows.REFUND])}</li>}
+            {preview.skipped.length - summary.skippedRows.PAYMENT - summary.skippedRows.REFUND > 0 && <li>{t('{0} unreadable rows are skipped', [preview.skipped.length - summary.skippedRows.PAYMENT - summary.skippedRows.REFUND])}</li>}
           </ul>
         </div>}
         <h3>{t('Match people')}</h3>
