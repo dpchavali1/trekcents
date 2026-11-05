@@ -4,7 +4,6 @@ import { normalizeHandle, PAY_METHODS, type PayHandles } from '../../../src/doma
 // Nothing here is ever sent to the server.
 
 const pinsKey = (uid: string) => `monisplit.pinnedGroups.v1:${uid}`;
-const HANDLES_KEY = 'monisplit.payHandles.v1';
 
 export function readPins(uid: string): Set<string> {
   try {
@@ -25,9 +24,16 @@ export function setPinned(uid: string, groupId: string, pinned: boolean): Set<st
 export const pinnedFirst = <T extends { groupId: string }>(list: readonly T[], pins: ReadonlySet<string>): T[] =>
   [...list].sort((a, b) => Number(pins.has(b.groupId)) - Number(pins.has(a.groupId)));
 
-export function readPayHandles(): PayHandles {
+// Payment destinations are scoped to the account: a handle saved by one person must never appear in another person's reminders.
+// The old browser-wide key cannot be attributed to any account, so it is dropped rather than migrated.
+const handlesKey = (uid: string) => `monisplit.payHandles.v2:${uid}`;
+const LEGACY_HANDLES_KEY = 'monisplit.payHandles.v1';
+const dropLegacyHandles = () => { try { localStorage.removeItem(LEGACY_HANDLES_KEY); } catch { /* storage unavailable */ } };
+
+export function readPayHandles(uid: string): PayHandles {
+  dropLegacyHandles();
   try {
-    const parsed = JSON.parse(localStorage.getItem(HANDLES_KEY) ?? '{}') as Record<string, unknown>;
+    const parsed = JSON.parse(localStorage.getItem(handlesKey(uid)) ?? '{}') as Record<string, unknown>;
     const out: PayHandles = {};
     for (const m of PAY_METHODS) {
       const v = typeof parsed[m] === 'string' ? normalizeHandle(m, parsed[m] as string) : null;
@@ -38,6 +44,13 @@ export function readPayHandles(): PayHandles {
 }
 
 /** False when the browser would not keep it. */
-export function writePayHandles(handles: PayHandles): boolean {
-  try { localStorage.setItem(HANDLES_KEY, JSON.stringify(handles)); return true; } catch { return false; }
+export function writePayHandles(uid: string, handles: PayHandles): boolean {
+  dropLegacyHandles();
+  try { localStorage.setItem(handlesKey(uid), JSON.stringify(handles)); return true; } catch { return false; }
+}
+
+/** On sign-out or account deletion: leave none of this account's payment destinations in a shared browser. */
+export function clearPayHandles(uid: string): void {
+  dropLegacyHandles();
+  try { localStorage.removeItem(handlesKey(uid)); } catch { /* storage unavailable */ }
 }

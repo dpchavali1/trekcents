@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { clearPayHandles } from '../groups/localPrefs';
 import { clearStores } from '../groups/store';
 import { clearLocalReceipts } from '../receipts/upload';
 import { clearAllItems } from '../routes/itemStore';
@@ -40,13 +41,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   /** The account no longer exists server-side: drop everything local without calling logout. */
   const forget = useCallback(() => {
+    if (uid.current) clearPayHandles(uid.current);
     clearLocal();
     try { const channel = new BroadcastChannel(CHANNEL); channel.postMessage({ type: 'logout' }); channel.close(); } catch { /* BroadcastChannel unavailable */ }
   }, [clearLocal]);
 
   const signOut = useCallback(async () => {
     // Keep the signed-in state if the request failed: the server may still accept the cookie.
+    const signedOut = uid.current;
     await logoutRequest();
+    // Payment destinations are per account already; an explicit sign-out also removes them so a shared browser keeps none.
+    if (signedOut) clearPayHandles(signedOut);
     clearLocal();
     try { const channel = new BroadcastChannel(CHANNEL); channel.postMessage({ type: 'logout' }); channel.close(); } catch { /* BroadcastChannel unavailable */ }
   }, [clearLocal]);

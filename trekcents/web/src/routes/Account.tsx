@@ -76,7 +76,7 @@ export function Account() {
       </section>
       <section className="card stack full" aria-labelledby="acct-pay">
         <h2 id="acct-pay">{t('Get paid back')}</h2>
-        <PayHandlesForm />
+        <PayHandlesForm key={session.uid} uid={session.uid} />
       </section>
       {session.methods && (
         <section className="card stack full" aria-labelledby="acct-methods">

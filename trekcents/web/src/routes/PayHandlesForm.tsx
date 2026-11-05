@@ -6,8 +6,8 @@ import { t } from '../i18n';
 const PLACEHOLDER: Record<PayMethod, string> = { venmo: '@username', paypal: 'paypal.me/username', upi: 'name@bank' };
 
 /** Where the person owed money says how to be paid. Blank clears a handle; a bad one is not saved. Kept in this browser only. */
-export function PayHandlesForm() {
-  const [text, setText] = useState<Record<PayMethod, string>>(() => { const h = readPayHandles(); return { venmo: h.venmo ?? '', paypal: h.paypal ?? '', upi: h.upi ?? '' }; });
+export function PayHandlesForm({ uid }: { uid: string }) {
+  const [text, setText] = useState<Record<PayMethod, string>>(() => { const h = readPayHandles(uid); return { venmo: h.venmo ?? '', paypal: h.paypal ?? '', upi: h.upi ?? '' }; });
   const [bad, setBad] = useState<PayMethod[]>([]);
   const [state, setState] = useState<'idle' | 'saved' | 'failed'>('idle');
   const save = (ev: FormEvent) => {
@@ -22,7 +22,7 @@ export function PayHandlesForm() {
     setBad(invalid);
     if (invalid.length) { setState('idle'); return; }
     setText({ venmo: handles.venmo ?? '', paypal: handles.paypal ?? '', upi: handles.upi ?? '' });
-    setState(writePayHandles(handles) ? 'saved' : 'failed');
+    setState(writePayHandles(uid, handles) ? 'saved' : 'failed');
   };
   return (
     <form className="stack full" onSubmit={save}>
