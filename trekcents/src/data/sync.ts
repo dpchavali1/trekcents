@@ -57,6 +57,8 @@ export interface PassResult {
   waiting: number;
   // Of `failed`, the sends that could not reach the server (the pass stops sending after the first).
   offline: number;
+  // Changes that were rejected earlier and wait for the user (NEEDS_ATTENTION); not retried, so not `failed`.
+  stuck: number;
 }
 
 // Call once at launch: a send that was in flight when the app died may or may
@@ -76,7 +78,7 @@ const entityKey = (r: OutboxRow) => `${r.group_id}\u0000${r.entity_type}\u0000${
 
 export async function syncPass(db: SqlDb, opts: SyncOptions, active = () => true): Promise<PassResult> {
   const { uid } = opts;
-  if (uid === SAMPLE_UID || uid === LOCAL_UID) return { synced: 0, failed: 0, waiting: 0, offline: 0 };
+  if (uid === SAMPLE_UID || uid === LOCAL_UID) return { synced: 0, failed: 0, waiting: 0, offline: 0, stuck: 0 };
   await db.withExclusiveTransactionAsync(async (txn) => {
     const fresh = await txn.getAllAsync<OutboxRow>(`SELECT * FROM sync_outbox WHERE uid = ? AND state = 'LOCAL_SAVED'`, [uid]);
     const now = opts.now();
@@ -87,7 +89,7 @@ export async function syncPass(db: SqlDb, opts: SyncOptions, active = () => true
     `SELECT * FROM sync_outbox WHERE uid = ? AND state != 'SYNCED' ORDER BY local_sequence`,
     [uid],
   );
-  const result: PassResult = { synced: 0, failed: 0, waiting: 0, offline: 0 };
+  const result: PassResult = { synced: 0, failed: 0, waiting: 0, offline: 0, stuck: 0 };
   // Dependencies (spec 6.2): later changes to the same entity wait for earlier
   // ones, and later expenses/overrides wait for queued membership/category changes.
   const blockedEntities = new Set<string>();
@@ -96,7 +98,7 @@ export async function syncPass(db: SqlDb, opts: SyncOptions, active = () => true
 
   for (const snapshot of rows) {
     if (!active()) break;
-    if (isSample(snapshot.group_id)) { result.waiting++; continue; }
+    if (isSample(snapshot.group_id)) continue; // the sample group never syncs, so it is not waiting either
     // Re-read: an ACK earlier in this pass may have chained expected_revision.
     const row = await db.getFirstAsync<OutboxRow>('SELECT * FROM sync_outbox WHERE local_sequence = ?', [snapshot.local_sequence]);
     if (!active()) break;
@@ -114,6 +116,8 @@ export async function syncPass(db: SqlDb, opts: SyncOptions, active = () => true
       result.failed++;
       offline = outcome === 'offline';
       if (offline) result.offline++;
+    } else if (row.state === 'NEEDS_ATTENTION') {
+      result.stuck++;
     } else {
       result.waiting++;
     }
@@ -216,7 +220,7 @@ export function createSyncWorker(db: SqlDb, opts: SyncOptions, active = () => tr
     let last: PassResult;
     do {
       rerun = false;
-      last = active() ? await syncPass(db, opts, active) : { synced: 0, failed: 0, waiting: 0, offline: 0 };
+      last = active() ? await syncPass(db, opts, active) : { synced: 0, failed: 0, waiting: 0, offline: 0, stuck: 0 };
     } while (rerun && active());
     return last;
   }
