@@ -491,7 +491,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 const mine = involvesYou(x);
                 // When you are the one owed, the reminder also carries a pay link per saved handle that fits the group's currency (handles stay in this browser).
                 const payLines = x.toParticipantId === dash.you?.participantId
-                  ? (() => { const h = readPayHandles(); return methodsFor(h, g.groupCurrencyCode).map((m) => t('Pay via {0}: {1}', [payMethodLabel(m), payLink(m, h[m]!, x.amountMinor, g.groupCurrencyCode, g.name, to)])); })()
+                  ? (() => { const h = readPayHandles(uid); return methodsFor(h, g.groupCurrencyCode).map((m) => t('Pay via {0}: {1}', [payMethodLabel(m), payLink(m, h[m]!, x.amountMinor, g.groupCurrencyCode, g.name, to)])); })()
                   : [];
                 const args = [from, to, money(x.amountMinor), g.name];
                 const body = remindTone === 'tripOver' ? t("Hi {0}, “{3}” has wrapped up. Here's what's left to settle: you owe {1} {2}. Whenever you get a chance, thanks!", args)
