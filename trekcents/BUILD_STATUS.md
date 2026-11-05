@@ -2,7 +2,7 @@
 
 # Android AAB for Play internal testing — November 5, 2026
 
-- **AAB:** `scripts/build-android.sh aab` (Node 24.21.0) from branch `release-vc7` (off `main` at `bc0e11b`, #71): versionCode 7 bump. Adds everything since vc6: plan PR 6–7 (#52 OCR corpus harness, #53 camera framing guide/preview/retake) and the 2026-11-04 app/web review fixes #54–#70 (`docs/APP_WEB_REVIEW_PROGRESS.md`). API `https://monisplit.com`. Signed with the upload key (same SHA-256 as vc6, `54:6A:CF:AB…`). Saved as `dist/MoniSplit-1.0.0-vc7-2026-11-05.aab` (bundle SHA-256 `3328bb30…`).
+- **AAB:** `scripts/build-android.sh aab` (Node 24.21.0) from branch `release-vc7` (off `main` at `bc0e11b`, #71): versionCode 7 bump. Adds everything since vc6: plan PR 6–7 (#52 OCR corpus harness, #53 camera framing guide/preview/retake) and the 2026-11-04 app/web review fixes #54–#70 (`docs/APP_WEB_REVIEW_PROGRESS.md`) plus #72 (review follow-ups on #69 and #66: photo sync outcome, recurring form identity). API `https://monisplit.com`. Signed with the upload key (same SHA-256 as vc6, `54:6A:CF:AB…`). Saved as `dist/MoniSplit-1.0.0-vc7-2026-11-05.aab` (bundle SHA-256 `3328bb30…`).
 - **Not done:** no device install of this code; Play upload is manual.
 
 # Android AAB for Play internal testing — November 4, 2026
