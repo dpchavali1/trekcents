@@ -44,3 +44,26 @@ export async function refreshKillList(deps: Pick<KillSwitchDeps, 'write' | 'fetc
     // applied for this run; the next start fetches again
   }
 }
+
+// A long-running app process or browser tab must notice an operator turning a feature off (and the phone a raised
+// minimum version) without a restart: refresh now, every `intervalMs`, and on each wake (foreground, back online).
+// Wakes closer than `minGapMs` to the last fetch are skipped so quick app switches don't hammer /v1/config, and only
+// one fetch runs at a time. Each fetch goes through refreshKillList, so an outage keeps the last list applied.
+export function keepKillListFresh(
+  deps: Parameters<typeof refreshKillList>[0],
+  opts: { intervalMs: number; minGapMs: number; onWake(wake: () => void): () => void; now?: () => number },
+): () => void {
+  const now = opts.now ?? Date.now;
+  let last = -Infinity;
+  let busy = false;
+  const run = (force: boolean) => {
+    if (busy || (!force && now() - last < opts.minGapMs)) return;
+    busy = true;
+    last = now();
+    void refreshKillList(deps).finally(() => { busy = false; });
+  };
+  run(true);
+  const timer = setInterval(() => run(true), opts.intervalMs);
+  const unsubscribe = opts.onWake(() => run(false));
+  return () => { clearInterval(timer); unsubscribe(); };
+}
