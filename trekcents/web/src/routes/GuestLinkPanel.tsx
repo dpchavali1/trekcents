@@ -2,6 +2,16 @@ import { useEffect, useState } from 'react';
 import { call } from '../auth/api';
 import { t } from '../i18n';
 import { serverMessage } from './ExpenseDialog';
+import type { ApiError } from '../auth/api';
+import { GUEST_LINK_LIMITS } from '../../../src/domain/groupCommands';
+
+/** At the group's live-link cap, say what to do: only the owner can revoke other people's links. */
+export function guestLinkError(e: unknown, isOwner: boolean): string {
+  if ((e as ApiError | null)?.code !== 'LIMIT_REACHED') return serverMessage(e);
+  return isOwner
+    ? t('This group already has {0} active view-only links. Revoke one to make another.', [GUEST_LINK_LIMITS.maxActive])
+    : t('This group already has {0} active view-only links. Ask the group owner to revoke one.', [GUEST_LINK_LIMITS.maxActive]);
+}
 import { OfflineReason, offlineProps } from '../components/OfflineHint';
 import { useOnline } from '../components/useOnline';
 
@@ -9,7 +19,7 @@ interface GuestLinkInfo { linkId: string; mine: boolean; createdAt: number; expi
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /** View-only report link for people without the app. The token is shown once; the list never has it. */
-export function GuestLinkPanel({ groupId }: { groupId: string }) {
+export function GuestLinkPanel({ groupId, isOwner = false }: { groupId: string; isOwner?: boolean }) {
   const online = useOnline();
   const [links, setLinks] = useState<GuestLinkInfo[] | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
@@ -28,7 +38,7 @@ export function GuestLinkPanel({ groupId }: { groupId: string }) {
     try {
       const r = await call<{ linkId: string; token: string; expiresAt: number }>('v2CreateGuestLink', { groupId, ttlDays: 30 });
       setFresh(`${location.origin}/g/${r.token}`); void load();
-    } catch (e) { setError(serverMessage(e)); } finally { setBusy(false); }
+    } catch (e) { setError(guestLinkError(e, isOwner)); } finally { setBusy(false); }
   }
   async function copy() {
     try { await navigator.clipboard.writeText(fresh!); setNotice(t('Link copied.')); } catch { setNotice(t('Select the link and copy it.')); }

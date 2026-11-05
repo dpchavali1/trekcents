@@ -7,6 +7,7 @@ import { Body, Button, Chip, ChipRow, ErrorText, Field, Heading, Notice } from '
 import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { clearAllItems } from '../expenses/itemStore';
 import { clearShareState } from '../../share/state';
+import { clearGuestLinks } from '../../data/guestLinkStore';
 import { apiBaseUrl, cloudCall, cloudRevokeSession, recoverCloudAccount } from '../../data/cloud';
 import { cloudErrorMessage } from '../../data/session';
 import { formatLinkCode, requestWebLinkCode } from '../../data/webLink';
@@ -257,6 +258,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           }
           await resetSwitch();
           await lock.clear();
+          await clearGuestLinks(); // view-only links this phone made: the next person here must not be able to re-share them
           app.dropUid();
           return;
         }
@@ -265,6 +267,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         await app.captures.purgeOrphans(0).catch(() => undefined); // the wipe removed the draft rows; their images go too
         await clearAllItems().catch(() => undefined);
         await clearShareState(); // a pending shared item must not outlive the data it was meant for
+        await clearGuestLinks();
       });
       app.changed();
       setConfirmWipe(null);

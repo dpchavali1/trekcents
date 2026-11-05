@@ -563,7 +563,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
           onTransferOwnership={() => { setMembership(null); setSheet('transfer-owner'); }}
         />
       ) : null}
-      {sheet === 'export' ? <ExportSheet snapshot={{ detail, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample }} guestGroupId={guestLinksOn && !readOnly ? groupId : undefined} onClose={() => setSheet('none')} /> : null}
+      {sheet === 'export' ? <ExportSheet snapshot={{ detail, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample }} guestGroupId={guestLinksOn && !readOnly ? groupId : undefined} isOwner={isOwner} onClose={() => setSheet('none')} /> : null}
       {dashboard ? (
         <ReportSheet
           visible={sheet === 'report'}
@@ -627,7 +627,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
           onSaved={() => { setNotice(rememberMessage("Added “{0}” for {1}.", [occurrence.view.doc.description, dateLabel(occurrence.date)])); setOccurrence(null); }}
         />
       ) : null}
-      {guestLinksOn && !readOnly ? <GuestLinkSheet visible={sheet === 'guest-links'} groupId={groupId} groupName={g.name} onClose={() => setSheet('none')} /> : null}
+      {guestLinksOn && !readOnly ? <GuestLinkSheet visible={sheet === 'guest-links'} groupId={groupId} groupName={g.name} isOwner={isOwner} onClose={() => setSheet('none')} /> : null}
       <InviteSheet visible={sheet === 'invite'} groupId={groupId} groupName={g.name} onClose={() => setSheet('none')} />
       <PeopleSheet
         visible={sheet === 'people' && !shareEarlier}

@@ -114,6 +114,35 @@ describe('guest links', () => {
     await expect(createGuestLink(on, stranger.uid, { groupId: g }, NOW)).rejects.toBeTruthy();
   });
 
+  it('say LIMIT_REACHED at the cap; a departed member\'s links are revoked, stop counting, and stay dead on rejoin', async () => {
+    const { alice, g } = await trip();
+    const bob = await user();
+    const invite = async () => (await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' })).data.token as string;
+    expect((await call(bob, 'v2RedeemInvite', { token: await invite() })).status).toBe(200);
+    const bobs = [];
+    for (let i = 0; i < 3; i++) bobs.push(await createGuestLink(on, bob.uid, { groupId: g }, NOW));
+    for (let i = 0; i < 2; i++) await createGuestLink(on, alice.uid, { groupId: g }, NOW);
+    await expect(createGuestLink(on, alice.uid, { groupId: g }, NOW)).rejects.toMatchObject({ code: 'LIMIT_REACHED' });
+
+    expect((await call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: bob.uid })).status).toBe(200);
+    const listed = await listGuestLinks(on, alice.uid, { groupId: g }, NOW);
+    expect(listed.filter((l) => !l.mine).every((l) => l.revokedAt != null)).toBe(true);
+    await createGuestLink(on, alice.uid, { groupId: g }, NOW); // Bob's three no longer count
+
+    expect((await call(bob, 'v2RedeemInvite', { token: await invite() })).status).toBe(200);
+    expect((await guestPage(on, bobs[0]!.token, NOW + 1000, '198.51.100.9')).status).toBe(404);
+  });
+
+  it('leave links made by a member who departed earlier out of the count', async () => {
+    const { alice, g } = await trip();
+    for (let i = 0; i < 5; i++) await createGuestLink(on, alice.uid, { groupId: g }, NOW);
+    // Rows left from before departures revoked links: the creator has no access, the link itself is not revoked.
+    await env.DB.prepare("UPDATE guest_links SET created_by = 'gone-uid' WHERE group_id = ? AND link_id IN (SELECT link_id FROM guest_links WHERE group_id = ? LIMIT 2)").bind(g, g).run();
+    await createGuestLink(on, alice.uid, { groupId: g }, NOW);
+    await createGuestLink(on, alice.uid, { groupId: g }, NOW);
+    await expect(createGuestLink(on, alice.uid, { groupId: g }, NOW)).rejects.toMatchObject({ code: 'LIMIT_REACHED' });
+  });
+
   it('rate limit the public page per address', async () => {
     const r = await guestPage(on, 'AbCdEfGhIjKlMnOpQrStUv', NOW, '203.0.113.9');
     expect(r.status).toBe(404);

@@ -1,0 +1,67 @@
+// View-only report links this phone made. The server keeps only a hash of each token, so the full link exists only in
+// the reply to whoever made it; keeping it here lets the same person share it again instead of making a new one (the
+// group allows 5 live links). Kept in the Keychain/Keystore for this device only (not synced to iCloud Keychain or
+// restored onto another phone; Expo leaves SecureStore out of Android backups), per signed-in uid and group.
+// Every read is pruned to the server's list, so a revoked, expired or unknown link is dropped, never offered.
+// Cleared on Sign out, Reset and Remove data. Failures here never block sharing: they read as "nothing stored".
+import * as SecureStore from 'expo-secure-store';
+import type { GuestLinkInfo } from './groupActions';
+
+export interface StoredGuestLink { linkId: string; url: string; expiresAt: number }
+
+const OPTS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
+const INDEX = 'guestlinks.index';
+// Keys allow letters, digits, ".", "-" and "_".
+const safe = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '_');
+const keyOf = (uid: string, groupId: string) => `guestlinks.${safe(uid)}.${safe(groupId)}`;
+// A link this close to expiry isn't handed out again: the person receiving it would barely get to use it.
+export const MIN_REUSE_MS = 7 * 86_400_000;
+
+async function readJson<T>(key: string, fallback: T): Promise<T> {
+  try {
+    const v = await SecureStore.getItemAsync(key, OPTS);
+    return v ? (JSON.parse(v) as T) : fallback;
+  } catch { return fallback; }
+}
+
+async function write(uid: string, groupId: string, links: StoredGuestLink[]): Promise<void> {
+  const key = keyOf(uid, groupId);
+  try {
+    if (!links.length) { await SecureStore.deleteItemAsync(key, OPTS); return; }
+    await SecureStore.setItemAsync(key, JSON.stringify(links), OPTS);
+    const index = await readJson<string[]>(INDEX, []);
+    if (!index.includes(key)) await SecureStore.setItemAsync(INDEX, JSON.stringify([...index, key]), OPTS);
+  } catch { /* best effort: the link was already shown to the user */ }
+}
+
+/** Keep a link this phone just made. */
+export async function rememberGuestLink(uid: string, groupId: string, link: StoredGuestLink): Promise<void> {
+  const links = await readJson<StoredGuestLink[]>(keyOf(uid, groupId), []);
+  await write(uid, groupId, [...links.filter((l) => l.linkId !== link.linkId), link]);
+}
+
+/**
+ * The stored links that the server still lists as live (`server`: listGuestLinks for this group), newest expiry
+ * first. Anything else is dropped from storage.
+ */
+export async function liveStoredLinks(uid: string, groupId: string, server: readonly GuestLinkInfo[], now: number): Promise<StoredGuestLink[]> {
+  const live = new Map(server.filter((l) => l.mine && l.revokedAt == null && l.expiresAt > now).map((l) => [l.linkId, l]));
+  const links = await readJson<StoredGuestLink[]>(keyOf(uid, groupId), []);
+  // The server's expiry wins over what was stored.
+  const kept = links.filter((l) => live.has(l.linkId)).map((l) => ({ ...l, expiresAt: live.get(l.linkId)!.expiresAt }));
+  if (kept.length !== links.length) await write(uid, groupId, kept);
+  return kept.sort((a, b) => b.expiresAt - a.expiresAt);
+}
+
+/** The stored link to share again, if one has at least MIN_REUSE_MS left. */
+export function reusableLink(links: readonly StoredGuestLink[], now: number): StoredGuestLink | null {
+  return links.find((l) => l.expiresAt - now >= MIN_REUSE_MS) ?? null;
+}
+
+/** Forget every stored link on this phone (Sign out, Reset, Remove data). */
+export async function clearGuestLinks(): Promise<void> {
+  const index = await readJson<string[]>(INDEX, []);
+  for (const key of [...index, INDEX]) {
+    try { await SecureStore.deleteItemAsync(key, OPTS); } catch { /* keep going: clear what we can */ }
+  }
+}

@@ -3,15 +3,19 @@ import { call } from '../auth/api';
 import { buildCsv, buildSettlementText, buildSummary, canExport, csvFileName, downloadCsv } from '../groups/exportFile';
 import type { GroupSnapshot } from '../groups/store';
 import { t } from '../i18n';
+import type { ApiError } from '../auth/api';
+import { guestLinkError } from './GuestLinkPanel';
 
 /** The panel under the toolbar; the toolbar's "Share and export" button opens it. */
-export function ExportPanel({ id, open, groupId, snap, refresh, canLink }: { id: string; open: boolean; groupId: string; snap: GroupSnapshot; refresh: () => Promise<void>; canLink?: boolean }) {
+export function ExportPanel({ id, open, groupId, snap, refresh, canLink, isOwner = false }: { id: string; open: boolean; groupId: string; snap: GroupSnapshot; refresh: () => Promise<void>; canLink?: boolean; isOwner?: boolean }) {
   const [msg, setMsg] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const ready = canExport(snap);
   const guard = async (fn: () => Promise<void> | void) => {
-    setFailed(false); setMsg(null);
-    try { await fn(); } catch { setFailed(true); }
+    setFailed(null); setMsg(null);
+    try { await fn(); } catch (e) {
+      setFailed((e as ApiError | null)?.code === 'LIMIT_REACHED' ? guestLinkError(e, isOwner) : t('Could not share. Your data is unchanged. Try again.'));
+    }
   };
   const labels = () => ({ coverage: t('Complete'), asOf: t('As of'), period: t('Period'), total: t('Total'), paid: t('Paid'), share: t('Share'), balance: t('Balance'), transfers: t('Suggested transfers'), disclaimer: t('Suggested only; no payment has been made.') });
   const summary = () => buildSummary(groupId, snap, Date.now(), labels());
@@ -35,7 +39,7 @@ export function ExportPanel({ id, open, groupId, snap, refresh, canLink }: { id:
           <button type="button" className="btn secondary" disabled={!ready} onClick={() => void guard(async () => { await navigator.share({ text: summary() }); })}>{t('Share summary')}</button>
         )}
         {msg && <p role="status">{msg}</p>}
-        {failed && <p role="alert" className="error">{t('Could not share. Your data is unchanged. Try again.')}</p>}
+        {failed && <p role="alert" className="error">{failed}</p>}
       </div>
     </div>
   );
