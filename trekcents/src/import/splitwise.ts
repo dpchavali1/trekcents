@@ -23,7 +23,7 @@ export interface SplitwiseRow {
 
 export interface SplitwiseSkipped {
   rowIndex: number;
-  reason: 'PAYMENT' | 'BAD_DATE' | 'BAD_CURRENCY' | 'BAD_COST' | 'BAD_NETS' | 'EMPTY';
+  reason: 'PAYMENT' | 'REFUND' | 'BAD_DATE' | 'BAD_CURRENCY' | 'BAD_COST' | 'BAD_NETS' | 'EMPTY';
   description?: string;
 }
 
@@ -99,7 +99,11 @@ export function parseSplitwiseCsv(text: string): SplitwisePreview {
     if (!date) return skipped.push({ rowIndex, reason: 'BAD_DATE', description });
     const currencyCode = (r[curI] ?? '').trim().toUpperCase();
     if (!isCurrencyCode(currencyCode)) return skipped.push({ rowIndex, reason: 'BAD_CURRENCY', description });
-    const cost = parseAmountToMinor((r[costI] ?? '').replace(/^[-+]/, '').trim(), currencyCode);
+    const costRaw = (r[costI] ?? '').trim();
+    // A negative cost is a Splitwise refund. Stripping the sign would book it as ordinary spending paid by the
+    // person refunded (wrong totals and payer history), and signed refunds are not modelled, so it is refused.
+    if (costRaw.startsWith('-') && !/^-0*(\.0*)?$/.test(costRaw)) return skipped.push({ rowIndex, reason: 'REFUND', description });
+    const cost = parseAmountToMinor(costRaw.replace(/^[-+]/, '').trim(), currencyCode);
     if (!cost.ok || cost.value <= 0) return skipped.push({ rowIndex, reason: 'BAD_COST', description });
 
     const netByName: Record<string, number> = {};
@@ -205,7 +209,7 @@ export interface ImportSummary {
 export function summarizeSplitwise(preview: SplitwisePreview, mapping: ImportMapping, groupCurrencyCode: string): ImportSummary {
   const counts = new Map<string, number>();
   const notImported: ImportSummary['notImported'] = { CURRENCY: 0, MAPPING: 0, MULTI_PAYER: 0, ALLOCATION: 0 };
-  const skippedRows: ImportSummary['skippedRows'] = { PAYMENT: 0, BAD_DATE: 0, BAD_CURRENCY: 0, BAD_COST: 0, BAD_NETS: 0, EMPTY: 0 };
+  const skippedRows: ImportSummary['skippedRows'] = { PAYMENT: 0, REFUND: 0, BAD_DATE: 0, BAD_CURRENCY: 0, BAD_COST: 0, BAD_NETS: 0, EMPTY: 0 };
   let willImport = 0, repeatedRows = 0;
   for (const row of preview.rows) {
     if (row.ordinal > 0) repeatedRows++;

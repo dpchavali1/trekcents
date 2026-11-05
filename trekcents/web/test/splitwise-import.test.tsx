@@ -47,6 +47,14 @@ describe('SplitwiseImportPanel', () => {
     expect(createExpense).not.toHaveBeenCalled();
   });
 
+  it('names refunds as skipped rather than unreadable (review finding 7)', async () => {
+    const { input } = mount();
+    await userEvent.upload(input, file([csv, '10/16/2026,Refund,General,-20.00,USD,-10.00,10.00'].join('\n')));
+    const box = await screen.findByTestId('import-summary');
+    expect(box.textContent).toContain('1 refunds are skipped; add them by hand if needed');
+    expect(box.textContent).not.toContain('unreadable');
+  });
+
   it('previews, auto-maps people by name, and imports each expense once with an sw_ id', async () => {
     createExpense.mockResolvedValue({});
     const { input, onImported } = mount();

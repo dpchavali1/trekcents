@@ -1,4 +1,4 @@
-import { buildSplitwiseExpense, parseCsv, parseSplitwiseCsv, splitwiseExpenseId } from '../../src/import/splitwise';
+import { buildSplitwiseExpense, parseCsv, parseSplitwiseCsv, splitwiseExpenseId, summarizeSplitwise } from '../../src/import/splitwise';
 
 describe('Splitwise CSV adapter', () => {
   const csv = [
@@ -113,6 +113,12 @@ describe('explicit zero nets (R03)', () => {
     expect(ok.rows[0].costMinor).toBe(1000);
     const bad = parseSplitwiseCsv(`${head}\n10/12/2026,Ramen,Food,1000,JPY,500.50,-500.50,0`);
     expect(bad.skipped[0].reason).toBe('BAD_NETS');
+  });
+  test('a negative-cost refund is refused, not imported as positive spending (review finding 7)', () => {
+    const p = parseSplitwiseCsv(`${head}\n10/12/2026,Refund,General,-20.00,USD,-10.00,10.00,0.00`);
+    expect(p.rows).toEqual([]);
+    expect(p.skipped).toEqual([{ rowIndex: 2, reason: 'REFUND', description: 'Refund' }]);
+    expect(summarizeSplitwise(p, { Alice: 'a', Bob: 'b', Carol: 'c' }, 'USD').skippedRows.REFUND).toBe(1);
   });
   test('a non-zero sum that is not balanced is still refused', () => {
     const p = parseSplitwiseCsv(`${head}\n10/12/2026,Dinner,Food,60.00,USD,30.00,-20.00,0.00`);
