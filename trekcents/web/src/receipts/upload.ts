@@ -1,6 +1,7 @@
 import type { IssueReceiptUploadResult } from '../../../src/domain/receipts';
 import { accountHeaders, call } from '../auth/api';
 import type { Processed } from './process';
+import { defaultVault, type ReceiptVault } from './vault';
 
 /** Fired when the server has the bytes, so open groups re-read receipt status now instead of showing "unavailable" until the next poll. */
 export const RECEIPT_UPLOADED = 'trekcents:receipt-uploaded';
@@ -11,28 +12,55 @@ export interface LocalReceipt { groupId: string; expenseId: string; receiptId: s
 // A stalled byte transfer must fail (and show Retry) instead of leaving the photo "uploading" forever.
 const BYTES_TIMEOUT_MS = 60_000;
 
-// Bytes live in memory only: a reload drops them, and the expense shows "photo unavailable" until a new one is added.
+// Bytes the server lacks are mirrored to the account's on-device vault, so a reload or a closed tab resumes them
+// instead of leaving the expense "photo unavailable" (review finding 8). Memory stays the source of truth for this page.
+let vault: ReceiptVault = defaultVault();
+/** Tests swap in a vault that outlives a module reload. */
+export const setReceiptVault = (v: ReceiptVault) => { vault = v; };
+const quietly = (p: Promise<void>) => { void p.catch(() => {}); };
+// The uid whose vault records this page restored; writes are filed under it. Bumped generation voids a restore in flight.
+let owner: string | null = null;
+let generation = 0;
+const keep = (kind: 'pending' | 'held', r: { groupId: string; expenseId: string; receiptId: string; requestId?: string; processed: Processed }) => {
+  if (owner) quietly(vault.put({ uid: owner, kind, savedAt: Date.now(), groupId: r.groupId, expenseId: r.expenseId, receiptId: r.receiptId, requestId: r.requestId, processed: r.processed }));
+};
+
 const items = new Map<string, LocalReceipt>();
 let snapshot: LocalReceipt[] = [];
 const listeners = new Set<() => void>();
 const publish = () => { snapshot = [...items.values()]; listeners.forEach((l) => l()); };
 export const subscribeReceipts = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 export const localReceipts = () => snapshot;
-export const clearLocalReceipts = () => { items.clear(); held.clear(); publish(); };
+export const clearLocalReceipts = () => { generation++; owner = null; items.clear(); held.clear(); quietly(vault.clear()); publish(); };
 
-// Photos sent with an approval request. The bytes wait here (memory only, like the rest) until the approved expense
+/** After sign-in: resume this account's unsent photos (once per uid) and re-hold photos still waiting for approval. */
+export async function restoreLocalReceipts(uid: string) {
+  if (owner === uid) return;
+  owner = uid;
+  const g = ++generation;
+  const saved = await vault.load(uid, Date.now()).catch(() => []);
+  if (g !== generation) return;
+  for (const r of saved) {
+    if (r.kind === 'held' && r.requestId && !held.has(r.receiptId)) held.set(r.receiptId, { groupId: r.groupId, expenseId: r.expenseId, receiptId: r.receiptId, requestId: r.requestId, processed: r.processed });
+    else if (r.kind === 'pending' && !items.has(r.receiptId)) void uploadReceipt(r.groupId, r.expenseId, r.receiptId, r.processed);
+  }
+}
+
+// Photos sent with an approval request. The bytes wait here (and in the vault) until the approved expense
 // names the receipt; rejection, cancellation, expiry, staleness and sign-out drop them.
 export interface HeldReceipt { groupId: string; expenseId: string; receiptId: string; requestId: string; processed: Processed }
 const held = new Map<string, HeldReceipt>();
 export const heldReceipts = () => [...held.values()];
-export const holdForApproval = (h: HeldReceipt) => { held.set(h.receiptId, h); };
+export const holdForApproval = (h: HeldReceipt) => { held.set(h.receiptId, h); keep('held', h); };
 export function settleHeldReceipts(groupId: string, requests: { requestId: string; status: string; payload?: { expense?: { receiptId?: string } } }[]) {
   for (const h of [...held.values()]) {
     if (h.groupId !== groupId) continue;
     const r = requests.find((x) => x.requestId === h.requestId);
     if (!r || r.status === 'pending') continue;
     held.delete(h.receiptId);
+    // Approved: uploadReceipt re-files the vault record as pending. Otherwise the bytes are dropped for good.
     if (r.status === 'approved' && r.payload?.expense?.receiptId === h.receiptId) void uploadReceipt(h.groupId, h.expenseId, h.receiptId, h.processed);
+    else quietly(vault.remove(h.receiptId));
   }
 }
 
@@ -56,12 +84,12 @@ async function attempt(r: LocalReceipt): Promise<boolean> {
 /** Start (or retry) the upload for an already-saved expense. The expense is never rolled back if this fails. */
 export async function uploadReceipt(groupId: string, expenseId: string, receiptId: string, processed: Processed): Promise<boolean> {
   const r: LocalReceipt = { groupId, expenseId, receiptId, processed, state: 'UPLOADING' };
-  items.set(receiptId, r); publish();
+  items.set(receiptId, r); keep('pending', r); publish();
   let ok = false;
   try { ok = await attempt(r); } catch { ok = false; }
   // Logout, discard, or a newer retry owns the entry now. Never resurrect its private bytes.
   if (items.get(receiptId) !== r) return false;
-  if (ok) { items.delete(receiptId); window.dispatchEvent(new Event(RECEIPT_UPLOADED)); } else items.set(receiptId, { ...r, state: 'FAILED' });
+  if (ok) { items.delete(receiptId); quietly(vault.remove(receiptId)); window.dispatchEvent(new Event(RECEIPT_UPLOADED)); } else items.set(receiptId, { ...r, state: 'FAILED' });
   publish();
   return ok;
 }
@@ -70,7 +98,7 @@ export const retryUpload = (receiptId: string) => {
   const r = items.get(receiptId);
   return r ? uploadReceipt(r.groupId, r.expenseId, r.receiptId, r.processed) : Promise.resolve(false);
 };
-export const discardLocalReceipt = (receiptId: string) => { items.delete(receiptId); publish(); };
+export const discardLocalReceipt = (receiptId: string) => { items.delete(receiptId); quietly(vault.remove(receiptId)); publish(); };
 
 /**
  * Fetch the bytes with this browser's own session and hand back an object URL for an <img>. The caller must revoke it.
