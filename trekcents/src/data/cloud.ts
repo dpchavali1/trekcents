@@ -91,24 +91,32 @@ async function readIdentity(store: IdentityStore): Promise<Identity | null> {
 async function send(baseUrl: string, path: string, init: RequestInit): Promise<unknown> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
-  let res: Response;
+  // fetch resolves on headers, so the timer must also cover the body: a stalled body would otherwise hold a refresh,
+  // an outbox op and anything single-flighted or withSyncPaused behind it forever. The body read is raced against the
+  // abort too, since not every fetch implementation fails res.json() when the signal fires mid-body.
+  const aborted = new Promise<never>((_, reject) => ctl.signal.addEventListener('abort', () => reject(cloudError('timeout', 'Request timed out.'))));
+  aborted.catch(() => {}); // only observed while a race is pending
   try {
-    res = await fetch(baseUrl + path, { ...init, signal: ctl.signal });
-  } catch (e) {
-    throw cloudError(ctl.signal.aborted ? 'timeout' : 'network-error', e instanceof Error ? e.message : 'Network request failed');
+    let res: Response;
+    try {
+      res = await fetch(baseUrl + path, { ...init, signal: ctl.signal });
+    } catch (e) {
+      throw cloudError(ctl.signal.aborted ? 'timeout' : 'network-error', e instanceof Error ? e.message : 'Network request failed');
+    }
+    let body: { data?: unknown; error?: { status?: string; message?: string; details?: Record<string, unknown> } } | null = null;
+    try {
+      body = await Promise.race([res.json(), aborted]);
+    } catch {
+      if (ctl.signal.aborted) throw cloudError('timeout', 'Request timed out.');
+      // non-JSON (proxy error page): fall through to the status mapping below
+    }
+    if (res.ok) return body?.data;
+    const status = body?.error?.status;
+    const code = status ?? (res.status >= 500 ? 'unavailable' : res.status === 401 ? 'unauthenticated' : 'internal');
+    throw cloudError(code, body?.error?.message ?? `HTTP ${res.status}`, body?.error?.details);
   } finally {
     clearTimeout(timer);
   }
-  let body: { data?: unknown; error?: { status?: string; message?: string; details?: Record<string, unknown> } } | null = null;
-  try {
-    body = await res.json();
-  } catch {
-    // non-JSON (proxy error page): fall through to the status mapping below
-  }
-  if (res.ok) return body?.data;
-  const status = body?.error?.status;
-  const code = status ?? (res.status >= 500 ? 'unavailable' : res.status === 401 ? 'unauthenticated' : 'internal');
-  throw cloudError(code, body?.error?.message ?? `HTTP ${res.status}`, body?.error?.details);
 }
 
 export function createClient(baseUrl: string, store: IdentityStore = secureIdentityStore, staged: IdentityStore = secureStagedIdentityStore) {
