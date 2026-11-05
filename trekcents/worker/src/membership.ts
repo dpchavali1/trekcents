@@ -555,13 +555,19 @@ export async function cancelRequest(env: Env, uid: string, data: unknown, now: n
   return viewOf(db, req.requestId);
 }
 
-// Open requests plus the last month of closed ones. Every member can see them: no silent changes.
+// Every open request plus up to 50 of the last month's closed ones. Every member can see them: no silent changes.
+// Open requests are never cut by the limit: clients vote, cancel and finish held receipts from this list, and an open
+// request can block other changes. The request sweep expires them, so this set stays small.
 export async function listRequests(env: Env, uid: string, data: unknown, now: number) {
   const db = env.DB;
   const req = parse(parseGroupOnly, data);
   await requireAccess(db, uid, req.groupId, READ);
-  const { results } = await db.prepare(`SELECT * FROM change_requests WHERE group_id = ? AND (status = 'pending' OR resolved_at > ?)
-      ORDER BY created_at DESC LIMIT 50`).bind(req.groupId, now - 30 * 24 * 3600_000).all<RequestRow>();
+  const [open, closed] = await db.batch<RequestRow>([
+    db.prepare("SELECT * FROM change_requests WHERE group_id = ? AND status = 'pending'").bind(req.groupId),
+    db.prepare(`SELECT * FROM change_requests WHERE group_id = ? AND status <> 'pending' AND resolved_at > ?
+      ORDER BY created_at DESC LIMIT 50`).bind(req.groupId, now - 30 * 24 * 3600_000),
+  ]);
+  const results = [...open.results, ...closed.results].sort((a, b) => b.created_at - a.created_at);
   const votes = results.length
     ? (await db.prepare(`SELECT * FROM change_request_votes WHERE request_id IN (SELECT value FROM json_each(?))`)
         .bind(JSON.stringify(results.map((r) => r.request_id))).all<VoteRow>()).results
