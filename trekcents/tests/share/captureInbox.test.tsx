@@ -58,7 +58,8 @@ describe('Android: Save for later', () => {
     const drafts = await h.app.captures.list('u1');
     expect(drafts).toHaveLength(1);
     expect(drafts[0]).toMatchObject({ source: 'SHARE_TEXT', status: 'INBOX', candidate: { amountText: '1850.00' } });
-    expect(JSON.stringify(drafts[0])).not.toContain('1234'); // the card digits of the raw text are never stored
+    // The card digits of the raw text are never stored. captureId is a random UUID that can contain "1234" by chance.
+    expect(JSON.stringify({ ...drafts[0], captureId: '' })).not.toContain('1234');
     expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(0);
     await fireEvent.press(screen.getByTestId('share-open-inbox'));
     expect(router.replace).toHaveBeenCalledWith('/inbox');
