@@ -2,6 +2,17 @@
 
 Status 2026-11-04: plan only, nothing implemented. Source finding: `docs/APP_WEB_REVIEW_2026-11-04.md` §4.
 
+Status 2026-11-05: **Option A implemented** on branch `ios-push-apns` (PRs 2–4 below combined; spike result under PR 1).
+Code: `worker/migrations/0024_push_platform.sql`, `worker/src/apns.ts`, `worker/src/push.ts` (dispatch + contract),
+`worker/test/apns.test.ts`, `src/data/pushNative.ts`/`push.ts` (`expo-application` added; same 58.1.2 pod that
+expo-notifications already linked, so `ios/Podfile.lock` is unchanged). Two deliberate changes from the plan below:
+the migration **relabels** existing 64-hex rows as `apns`/`production` instead of deleting them, and a token sent
+without `platform` that is pure hex is taken as APNs/production, so iOS builds already installed start receiving
+pushes as soon as the Worker has the keys; `apnsEnv` is optional (defaults to production; the env retry fixes a
+sandbox token on its first send). Remaining (owner): S1–S3 below (APNs key + three Worker secrets, staging and
+prod), deploy (migration, then Worker, then app builds), App Store Connect App Privacy: add Identifiers > Device ID
+(`PUBLISHING.md`), and the real-device test plan.
+
 ## Current flow and where it breaks
 
 1. `src/data/pushNative.ts` `token()` calls `Notifications.getDevicePushTokenAsync()` and keeps only `t.data`,
@@ -53,7 +64,10 @@ the sandbox with a real device token. If the spike fails (HTTP/1.1 only, or conn
 - Validation: `apns` token = 64+ hex chars; `fcm` = current length check. Unknown values -> `INVALID_ARGUMENT`.
 - `onTokenChange` gets the full `DevicePushToken`, not just `data`. `v2UnregisterPushToken` and
   `/v1/push/release` stay keyed by `token` (unique across providers), so `PushBinding` needs no change.
-- Payload parity: APNs body `{ aps: { alert: { title: 'MoniSplit', body } }, kind, ref }` (no sound, as on Android), with
+- **Corrected 2026-11-05:** `kind`/`ref` must go under a `body` key, not the top level: for remote notifications
+  expo-notifications' iOS `content.data` is `userInfo["body"]` only (`NotificationRecords.swift`
+  `serializedNotificationData`). Implemented payload: `{ aps: { alert: { title, body } }, body: { kind, ref } }`.
+- Payload parity (original, superseded by the line above): APNs body `{ aps: { alert: { title: 'MoniSplit', body } }, kind, ref }` (no sound, as on Android), with
   headers `apns-topic: com.trekcents.app`, `apns-push-type: alert`, `apns-priority: 10`, `apns-expiration`
   = now + 86400 (matches `DELIVERY_TTL`). `ref` at top level so `content.data.ref` is read the same way.
 - Dead tokens: APNs 410 `Unregistered` or 400 `BadDeviceToken` (after the env retry) -> delete the row, like FCM
@@ -97,6 +111,11 @@ DELETE FROM push_tokens WHERE length(token) = 64 AND token NOT GLOB '*[^0-9a-fA-
 
 1. **Spike (throwaway or behind a staging-only admin route):** ES256 JWT + one APNs sandbox send from the
    staging Worker to a token pasted from a dev build. Outcome decides A vs B. Record the result here.
+   **Result 2026-11-05: transport proven, A chosen.** A throwaway Worker (`apns-spike`, deployed then deleted) POSTed
+   to both `api.sandbox.push.apple.com` and `api.push.apple.com` with no provider token and got APNs' own
+   `403 {"reason":"MissingProviderToken"}` with an `apns-id` header, so outbound `fetch` negotiates HTTP/2 with APNs.
+   Not yet exercised: a signed send that returns 200 (needs the .p8 key and a real device token): that is real-device
+   test 1 below. The ES256 JWT is verified against its public key in `worker/test/apns.test.ts`.
 2. **Worker contract + migration:** `0024`, `registerPushToken` accepts `platform`/`apnsEnv`, recipient queries
    return them, FCM sends only `fcm` rows. Tests in `worker/test/push.test.ts` (old shape, new shape, bad values).
 3. **Worker APNs sender:** `worker/src/apns.ts` (JWT cached ~50 min, Apple rejects tokens older than 60 min and

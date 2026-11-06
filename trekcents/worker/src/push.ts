@@ -1,4 +1,6 @@
-// FCM push (HTTP v1) from the Worker. Best effort: a failed push never fails the request that caused it.
+// Push from the Worker: FCM (HTTP v1) for Android tokens, APNs (./apns) for iOS tokens. Best effort: a failed push
+// never fails the request that caused it.
+import { sendApns, type ApnsEnv } from './apns';
 import { b64url, fromB64url } from './crypto';
 import { environmentName, jwtSecrets, type Env } from './env';
 import { commandError } from './errors';
@@ -45,7 +47,9 @@ async function accessToken(sa: ServiceAccount, now: number): Promise<string> {
 // old and new group title, only to tokens bound to a live member of that group. Every other push stays generic.
 // `groupId` never leaves the server; each recipient gets it sealed in an opaque `ref` (see openPushRef).
 export interface PushMessage { body: string; kind: string; groupId?: string }
-export interface Recipient { token: string; uid: string }
+export type PushProvider = 'fcm' | 'apns';
+// `platform`/`apns_env` come from push_tokens (migration 0024); absent means an FCM token.
+export interface Recipient { token: string; uid: string; platform?: PushProvider; apns_env?: ApnsEnv | null }
 
 const REF_TTL_MS = 30 * 24 * 3600 * 1000;
 // Queued deliveries outliving this are dropped by FCM rather than shown long after the fact.
@@ -135,15 +139,33 @@ async function sendAll(env: Env, sa: ServiceAccount, bearer: string, to: Recipie
   return authFailed;
 }
 
-// Sends to every token; tokens FCM says are dead are deleted. An auth rejection drops the cached bearer and retries once. Never throws.
+// Sends every token through its provider; tokens a provider says are dead are deleted. Never throws.
 export async function sendPush(env: Env, to: Recipient[], msg: PushMessage, now: number): Promise<void> {
+  if (to.length === 0) return;
+  // One reference per recipient account: it opens only for that account.
+  const refs = new Map<string, string>();
+  try {
+    if (msg.groupId) for (const uid of new Set(to.map((r) => r.uid))) refs.set(uid, await sealRef(env, uid, msg.groupId, now));
+  } catch (e) {
+    log('push-failed', { name: errorName(e) });
+    return;
+  }
+  const apns = to.filter((r) => r.platform === 'apns');
+  const fcm = to.filter((r) => r.platform !== 'apns');
+  const uidOf = new Map(apns.map((r) => [r.token, r.uid]));
+  await Promise.all([
+    sendFcm(env, fcm, msg, refs, now),
+    sendApns(env, apns.map((r) => ({ token: r.token, env: r.apns_env === 'sandbox' ? 'sandbox' : 'production' })),
+      { title: 'MoniSplit', body: msg.body, kind: msg.kind }, (r) => refs.get(uidOf.get(r.token) ?? '') ?? null, now),
+  ]);
+}
+
+// FCM tokens. An auth rejection drops the cached bearer and retries once. Never throws.
+async function sendFcm(env: Env, to: Recipient[], msg: PushMessage, refs: Map<string, string>, now: number): Promise<void> {
   const sa = account(env);
   if (!sa && env.FCM_SERVICE_ACCOUNT && to.length > 0) log('push-config-invalid', {});
   if (!sa || to.length === 0) return;
   try {
-    // One reference per recipient account: it opens only for that account.
-    const refs = new Map<string, string>();
-    if (msg.groupId) for (const uid of new Set(to.map((r) => r.uid))) refs.set(uid, await sealRef(env, uid, msg.groupId, now));
     const retry = await sendAll(env, sa, await accessToken(sa, now), to, msg, refs);
     if (retry.length > 0) {
       cached = null;
@@ -159,7 +181,7 @@ export async function sendPush(env: Env, to: Recipient[], msg: PushMessage, now:
 // Tokens of the group's other live members.
 export async function memberTokens(env: Env, groupId: string, exceptUid: string): Promise<Recipient[]> {
   const { results } = await env.DB.prepare(
-    `SELECT t.token, t.uid FROM push_tokens t JOIN access a ON a.uid = t.uid
+    `SELECT t.token, t.uid, t.platform, t.apns_env FROM push_tokens t JOIN access a ON a.uid = t.uid
      WHERE a.group_id = ? AND a.revoked_at IS NULL AND a.uid != ?`).bind(groupId, exceptUid).all<Recipient>();
   return results;
 }
@@ -168,7 +190,7 @@ export async function memberTokens(env: Env, groupId: string, exceptUid: string)
 export async function uidTokens(env: Env, groupId: string, uids: string[]): Promise<Recipient[]> {
   if (uids.length === 0) return [];
   const { results } = await env.DB.prepare(
-    `SELECT t.token, t.uid FROM push_tokens t JOIN access a ON a.uid = t.uid
+    `SELECT t.token, t.uid, t.platform, t.apns_env FROM push_tokens t JOIN access a ON a.uid = t.uid
      WHERE a.group_id = ? AND a.revoked_at IS NULL AND a.uid IN (SELECT value FROM json_each(?))`)
     .bind(groupId, JSON.stringify(uids)).all<Recipient>();
   return results;
@@ -176,13 +198,30 @@ export async function uidTokens(env: Env, groupId: string, uids: string[]): Prom
 
 const str = (v: unknown) => (typeof v === 'string' && v.length >= 20 && v.length <= 4096 ? v : null);
 
-export async function registerPushToken(env: Env, uid: string, data: unknown, now: number) {
-  const token = str((data as { token?: unknown } | null)?.token);
+const APNS_TOKEN = /^[0-9a-fA-F]{64,200}$/;
+
+// { token, platform?: 'fcm' | 'apns', apnsEnv?: 'sandbox' | 'production' }. No platform is FCM, except a bare hex
+// token: that is an APNs token from an iOS build that predates the field, taken as production (TestFlight/App
+// Store); a sandbox one is corrected on its first send (apns.ts env retry). apnsEnv defaults the same way.
+function pushTarget(data: unknown): { token: string; platform: PushProvider; apnsEnv: ApnsEnv | null } {
+  const d = data as { token?: unknown; platform?: unknown; apnsEnv?: unknown } | null;
+  const token = str(d?.token);
   if (!token) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'token is required.');
+  if (d?.platform !== undefined && d.platform !== 'fcm' && d.platform !== 'apns') throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'platform is invalid.');
+  if (d?.apnsEnv !== undefined && d.apnsEnv !== null && d.apnsEnv !== 'sandbox' && d.apnsEnv !== 'production') throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'apnsEnv is invalid.');
+  const platform: PushProvider = d?.platform === 'apns' || (d?.platform === undefined && APNS_TOKEN.test(token)) ? 'apns' : 'fcm';
+  if (platform === 'fcm') return { token, platform, apnsEnv: null };
+  if (!APNS_TOKEN.test(token)) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'token is invalid.');
+  return { token, platform, apnsEnv: d?.apnsEnv === 'sandbox' ? 'sandbox' : 'production' };
+}
+
+export async function registerPushToken(env: Env, uid: string, data: unknown, now: number) {
+  const { token, platform, apnsEnv } = pushTarget(data);
   // A token belongs to whoever registered it last (one phone, one signed-in identity).
   await env.DB.prepare(
-    'INSERT INTO push_tokens (token, uid, updated_at) VALUES (?, ?, ?) ON CONFLICT (token) DO UPDATE SET uid = excluded.uid, updated_at = excluded.updated_at')
-    .bind(token, uid, now).run();
+    `INSERT INTO push_tokens (token, uid, updated_at, platform, apns_env) VALUES (?, ?, ?, ?, ?) ON CONFLICT (token) DO UPDATE SET
+       uid = excluded.uid, updated_at = excluded.updated_at, platform = excluded.platform, apns_env = excluded.apns_env`)
+    .bind(token, uid, now, platform, apnsEnv).run();
   // Bound the table: drop long-idle tokens, and keep only a uid's newest few.
   await env.DB.batch([
     env.DB.prepare('DELETE FROM push_tokens WHERE updated_at < ?').bind(now - STALE_MS),

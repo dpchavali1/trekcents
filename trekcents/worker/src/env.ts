@@ -7,6 +7,12 @@ export interface Env {
   RECEIPT_SECRET: string;
   // Firebase service-account JSON for FCM pushes (optional: without it pushes are skipped).
   FCM_SERVICE_ACCOUNT?: string;
+  // APNs token auth for iOS pushes (secrets; all three or iOS pushes are skipped): the .p8 key file's contents, its Key ID,
+  // and the Apple Developer Team ID. APNS_TOPIC (var) is the app's bundle ID, default com.trekcents.app (apns.ts).
+  APNS_KEY_P8?: string;
+  APNS_KEY_ID?: string;
+  APNS_TEAM_ID?: string;
+  APNS_TOPIC?: string;
   // Previous secret kept during rotation (optional).
   JWT_SECRET_PREVIOUS?: string;
   // Web sign-in. SESSION_SECRET keys email-code hashes and CSRF tokens. WEB_AUTH_MODE='mock' enables the

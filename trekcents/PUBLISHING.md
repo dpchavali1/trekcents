@@ -11,7 +11,7 @@ MoniSplit is a React Native app (Android and iOS) with a web app, for sharing th
 | Node.js 24 or newer | free | the app, the web app and the Worker |
 | Cloudflare account with the `monisplit.com` zone | free plan to start; R2 may need a payment method on file. Check the Workers, D1 and R2 limits before launch. | the API, web app, database (D1) and receipt storage (R2) |
 | Resend account | free tier | web sign-in email codes |
-| Firebase project (`google-services.json`) | free | Android push notifications (Firebase Cloud Messaging) only |
+| Firebase project (`google-services.json`) | free | Android push notifications (Firebase Cloud Messaging) only; iPhone pushes go straight to Apple (APNs key, see Secrets) |
 | Android SDK + JDK 17 or newer | free | building Android release files locally |
 | A Mac with Xcode | free | building and uploading the iOS app |
 | Google Play developer account | one-time fee, currently $25 | publishing on Android |
@@ -31,7 +31,7 @@ One Cloudflare Worker serves both the API and the web app. Its configuration is 
 | Receipt photos (R2) | `trekcents-receipts` | `trekcents-receipts-staging` |
 | Daily cleanup | cron `17 3 * * *` (UTC) | same |
 
-**Secrets** (set once per environment from `worker/` with `pnpm exec wrangler secret put <NAME>`, adding `--env staging` for staging): `JWT_SECRET`, `SESSION_SECRET`, `RECEIPT_SECRET`, `RESEND_API_KEY`, `FCM_SERVICE_ACCOUNT` (the Firebase service-account JSON). `JWT_SECRET_PREVIOUS` is only needed while rotating `JWT_SECRET`.
+**Secrets** (set once per environment from `worker/` with `pnpm exec wrangler secret put <NAME>`, adding `--env staging` for staging): `JWT_SECRET`, `SESSION_SECRET`, `RECEIPT_SECRET`, `RESEND_API_KEY`, `FCM_SERVICE_ACCOUNT` (the Firebase service-account JSON, Android pushes), and for iPhone pushes `APNS_KEY_P8` (the contents of the APNs `.p8` key file), `APNS_KEY_ID` (its Key ID) and `APNS_TEAM_ID` (`LKBC2Y856Z`). Without the three APNs secrets, iPhones get no notifications and nothing else breaks. `JWT_SECRET_PREVIOUS` is only needed while rotating `JWT_SECRET`.
 
 **Deploy** (from `trekcents/`, after `cd worker && pnpm exec wrangler login` once; needs [pnpm](https://pnpm.io/installation), version in `package.json` `packageManager`):
 
@@ -213,16 +213,16 @@ These answers describe the phone apps. They follow `PRIVACY_POLICY.md`, so re-ch
 | User Content > Photos or Videos (bill photos) | Yes | App Functionality |
 | User Content > Other User Content | Yes | App Functionality |
 | Identifiers > User ID (random account identifier) | Yes | App Functionality |
+| Identifiers > Device ID (the notification token, only if the person allows notifications) | Yes | App Functionality |
 
 - **Used for tracking:** No.
 - Mark the data as linked, because it is tied to an account that a person can link to their web sign-in.
-- iOS does not register for push notifications yet, so there is no device token to declare. If you add iOS notifications, add Identifiers > Device ID.
+- The iPhone app registers its Apple notification token with the Worker so group activity reaches the phone. The token is deleted when the person signs out, when Apple reports the app uninstalled, or after 90 days unused.
 
 ## Known limits (worth knowing before launch)
 
 - Costs are split equally among the people chosen for each expense, with one payer. There are no shares, percentages or exact amounts. These and the other 1.0-held features (several payers, itemized receipts, recurring expenses, settlement requests, Splitwise import) are off in production.
 - There is no in-app way to delete a whole group for everyone. Owners can ask by email, and you delete the group data from D1/R2 by hand.
-- Push notifications are Android only.
 - Text recognition in shared screenshots runs on the phone on both platforms (Apple Vision on iPhone, ML Kit on Android).
 - The mobile app requires email sign-in. Accounts from older versions that had no email are asked to add one and keep their groups. Until an old account has an email, it can only be recovered with a single-use code from a phone that is still signed in; if that phone is lost first, its groups can only be recovered by being invited again.
 - Changes that have not uploaded yet are lost if the app is reset or recovered onto another account.
@@ -245,5 +245,6 @@ Deploy the Worker first (`scripts/deploy.sh production`), then build and upload 
 - **Deploy stops at the checks or migrations:** read the first error in the `scripts/deploy.sh` output. Nothing after a failed step runs, so the live Worker is unchanged.
 - **Web email codes do not arrive:** check `RESEND_API_KEY` and that the sending domain in `EMAIL_FROM` is verified in Resend.
 - **No Android notifications:** check `FCM_SERVICE_ACCOUNT` on the Worker, that `google-services.json` belongs to the same Firebase project, and the phone's notification permission (Settings > Notifications in the app opens the device settings).
+- **No iPhone notifications:** check the three `APNS_*` secrets on the Worker (a `push-apns-unconfigured` log means they are missing; `push-auth-failed` with provider `apns` means the key, Key ID or Team ID is wrong), that the App ID has the Push Notifications capability, and the phone's notification permission. The Simulator cannot receive remote notifications; use a real iPhone.
 - **An invite link opens the browser instead of the app:** the app is not installed, or the link was opened inside an app that blocks app links. The page shows the link to paste into MoniSplit's Join screen.
 - **Camera does not open:** allow camera access in the phone's Settings for MoniSplit. The app offers an "Open Settings" button when permission is denied.
