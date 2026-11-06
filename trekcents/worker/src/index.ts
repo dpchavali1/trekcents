@@ -31,6 +31,7 @@ import { getSignInMethods, startEmailEnroll, verifyEmailEnroll } from './webauth
 import { withApiHeaders } from './webauth/headers';
 import { configResponse } from './config';
 import { noindexOnStaging } from './noindex';
+import { overEdgeLimit } from './edgeLimit';
 import { getProfile, setProfile } from './profile';
 import { createInvite, listInvites, previewInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
 
@@ -59,7 +60,12 @@ const handler = {
   // `/api/v1/*` is the same-origin mount for the web app: cookie sessions, CSRF and no-store headers. Bare `/v1/*` stays bearer-only for native.
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+    const viaApi = url.pathname === '/api' || url.pathname.startsWith('/api/');
+    if (await overEdgeLimit(env, request)) {
+      const limited = errorResponse(commandError('resource-exhausted', 'RATE_LIMITED', 'Too many requests. Try again later.'));
+      return noindexOnStaging(env, viaApi ? withApiHeaders(limited) : limited);
+    }
+    if (viaApi) {
       url.pathname = url.pathname.slice(4) || '/';
       return noindexOnStaging(env, withApiHeaders(await route(request, env, ctx, url, true)));
     }
