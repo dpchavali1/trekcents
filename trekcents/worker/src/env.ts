@@ -38,6 +38,8 @@ export interface Env {
   ENVIRONMENT?: string;
   // Sentry DSN (secret or var). Unset: error reporting is off and nothing is sent. Only unhandled 500s are reported, scrubbed (sentryScrub.ts).
   SENTRY_DSN?: string;
+  // Per-IP in-memory rate limit binding (wrangler.toml [[ratelimits]]); unset means no edge gate (edgeLimit.ts).
+  EDGE_LIMIT?: RateLimit;
 }
 export const jwtSecrets = (env: Env) => [env.JWT_SECRET, ...(env.JWT_SECRET_PREVIOUS ? [env.JWT_SECRET_PREVIOUS] : [])];
 export const environmentName = (env: Env) => env.ENVIRONMENT?.trim() || 'development';

@@ -46,6 +46,13 @@ migrations_dir = "migrations"
 binding = "RECEIPTS"
 bucket_name = "trekcents-receipts"
 
+# Per-IP flood gate in memory, ahead of the D1 limiters (src/edgeLimit.ts). Counts are per Cloudflare location and
+# approximate. 300/min is ~5 req/s sustained per IP: far above one device, with room for users behind one carrier NAT.
+[[ratelimits]]
+name = "EDGE_LIMIT"
+namespace_id = "1001"
+simple = { limit = 300, period = 60 }
+
 # Daily receipt cleanup (RECEIPT_RETENTION).
 [triggers]
 crons = ["17 3 * * *"]
@@ -94,6 +101,12 @@ migrations_dir = "migrations"
 [[env.staging.r2_buckets]]
 binding = "RECEIPTS"
 bucket_name = "trekcents-receipts-staging"
+
+# Own namespace so staging and production never share counters.
+[[env.staging.ratelimits]]
+name = "EDGE_LIMIT"
+namespace_id = "1002"
+simple = { limit = 300, period = 60 }
 
 [env.staging.triggers]
 crons = ["17 3 * * *"]
