@@ -30,6 +30,7 @@ import { recoverAccount } from './webauth/recovery';
 import { getSignInMethods, startEmailEnroll, verifyEmailEnroll } from './webauth/enroll';
 import { withApiHeaders } from './webauth/headers';
 import { configResponse } from './config';
+import { noindexOnStaging } from './noindex';
 import { getProfile, setProfile } from './profile';
 import { createInvite, listInvites, previewInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
 
@@ -60,9 +61,9 @@ const handler = {
     const url = new URL(request.url);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       url.pathname = url.pathname.slice(4) || '/';
-      return withApiHeaders(await route(request, env, ctx, url, true));
+      return noindexOnStaging(env, withApiHeaders(await route(request, env, ctx, url, true)));
     }
-    return route(request, env, ctx, url, false);
+    return noindexOnStaging(env, await route(request, env, ctx, url, false));
   },
   async scheduled(_event, env, ctx) {
     ctx.waitUntil(cleanupReceipts(env, Date.now()).then((r) => log('receipt-cleanup', { ...r }, 'log')));
