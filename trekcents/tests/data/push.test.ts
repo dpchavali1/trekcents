@@ -1,20 +1,33 @@
-import { rememberPushBinding, releaseStalePushBinding, startPushRegistration, type PushBinding, type PushPlatform } from '../../src/data/push';
+import { rememberPushBinding, releaseStalePushBinding, startPushRegistration, type PushBinding, type PushPlatform, type PushToken } from '../../src/data/push';
 import { wipeAllData } from '../../src/data/wipe';
 import { openTestDb } from './harness';
 
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 function setup(over: Partial<PushPlatform> = {}) {
   const calls: unknown[][] = [];
-  let listener: (t: string) => void = () => {};
+  let listener: (t: PushToken) => void = () => {};
   let unsubscribed = false;
   const platform: PushPlatform = {
-    ensureChannel: async () => undefined, permitted: async () => true, token: async () => 'token-1',
+    ensureChannel: async () => undefined, permitted: async () => true, token: async () => ({ token: 'token-1' }),
     onTokenChange: (cb) => { listener = cb; return () => { unsubscribed = true; }; }, ...over,
   };
   const errors: unknown[] = [];
   const call = async (name: string, data: unknown) => { calls.push([name, data]); };
-  return { platform, calls, errors, call, fire: (t: string) => listener(t), unsubscribed: () => unsubscribed };
+  return { platform, calls, errors, call, fire: (t: string | PushToken) => listener(typeof t === 'string' ? { token: t } : t), unsubscribed: () => unsubscribed };
 }
+
+test('sends the provider and APNs environment with the token, and keys de-duplication by the token alone', async () => {
+  const s = setup({ token: async () => ({ token: 'apns-1', platform: 'apns', apnsEnv: 'sandbox' }) });
+  startPushRegistration(s.call, s.platform, (e) => s.errors.push(e));
+  await flush();
+  s.fire({ token: 'apns-1', platform: 'apns', apnsEnv: 'sandbox' });
+  s.fire({ token: 'fcm-1', platform: 'fcm' });
+  await flush();
+  expect(s.calls).toEqual([
+    ['v2RegisterPushToken', { token: 'apns-1', platform: 'apns', apnsEnv: 'sandbox' }],
+    ['v2RegisterPushToken', { token: 'fcm-1', platform: 'fcm' }],
+  ]);
+});
 
 test('registers the current token, then a changed one, but not the same token twice', async () => {
   const s = setup();

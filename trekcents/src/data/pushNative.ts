@@ -1,7 +1,19 @@
-// expo-notifications wiring for ./push (Android FCM).
+// expo-notifications wiring for ./push (Android FCM, iOS APNs).
+import { getIosPushNotificationServiceEnvironmentAsync } from 'expo-application';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
-import type { PushPlatform } from './push';
+import type { PushPlatform, PushToken } from './push';
+
+// The device token as the Worker needs it. iOS gives a raw APNs token, which only the APNs host matching this build's
+// aps-environment entitlement accepts ('development' for Xcode Run builds; App Store/TestFlight are 'production').
+// An unknown environment is sent as production; the Worker retries the other host once and remembers the answer.
+async function toPushToken(t: Notifications.DevicePushToken): Promise<PushToken | null> {
+  if (typeof t.data !== 'string' || t.data.length === 0) return null;
+  if (t.type === 'android') return { token: t.data, platform: 'fcm' };
+  if (t.type !== 'ios') return null;
+  const env = await getIosPushNotificationServiceEnvironmentAsync().catch(() => null);
+  return { token: t.data, platform: 'apns', apnsEnv: env === 'development' ? 'sandbox' : 'production' };
+}
 
 // The in-app banner covers join events in the foreground, so don't also show a system notification for those; show anything else.
 Notifications.setNotificationHandler({
@@ -21,12 +33,9 @@ export const nativePush: PushPlatform = {
     if (!ask || !cur.canAskAgain) return false;
     return (await Notifications.requestPermissionsAsync()).granted;
   },
-  token: async () => {
-    const t = await Notifications.getDevicePushTokenAsync();
-    return typeof t.data === 'string' ? t.data : null;
-  },
+  token: async () => toPushToken(await Notifications.getDevicePushTokenAsync()),
   onTokenChange: (cb) => {
-    const sub = Notifications.addPushTokenListener((t) => typeof t.data === 'string' && cb(t.data));
+    const sub = Notifications.addPushTokenListener((t) => void toPushToken(t).then((p) => p && cb(p)).catch(() => undefined));
     return () => sub.remove();
   },
 };

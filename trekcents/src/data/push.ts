@@ -1,14 +1,18 @@
-// Registers this phone's FCM token with the Worker so it can send "someone joined" pushes.
+// Registers this phone's push token (FCM on Android, APNs on iOS) with the Worker so it can send group pushes.
 // Platform pieces are injected (./pushNative) so the flow is unit-testable.
 import type { Call } from './expenseTransport';
 import type { SqlDb } from './sql';
+
+// `platform` tells the Worker which provider delivers the token; `apnsEnv` which APNs host (Xcode Run builds are
+// sandbox, TestFlight/App Store production). Both are omitted only by fakes and pre-iOS-push builds.
+export interface PushToken { token: string; platform?: 'fcm' | 'apns'; apnsEnv?: 'sandbox' | 'production' }
 
 export interface PushPlatform {
   ensureChannel(): Promise<void>;
   // ask=true may prompt (once, if the OS still allows it); ask=false only reports the current state.
   permitted(ask: boolean): Promise<boolean>;
-  token(): Promise<string | null>;
-  onTokenChange(cb: (token: string) => void): () => void;
+  token(): Promise<PushToken | null>;
+  onTokenChange(cb: (token: PushToken) => void): () => void;
 }
 
 export type PushRegistration = (() => void) & { retry(): void };
@@ -22,12 +26,13 @@ export function startPushRegistration(call: Call, platform: PushPlatform, report
   let pending: string | null = null;
   let asked = false;
   let running = false;
-  const register = async (token: string) => {
+  const register = async (t: PushToken) => {
+    const { token } = t;
     if (stopped || token === last || token === pending) return;
     pending = token;
     try {
       await remember?.(token);
-      await call('v2RegisterPushToken', { token });
+      await call('v2RegisterPushToken', { token, ...(t.platform ? { platform: t.platform } : {}), ...(t.apnsEnv ? { apnsEnv: t.apnsEnv } : {}) });
       last = token;
     } finally {
       pending = null;
