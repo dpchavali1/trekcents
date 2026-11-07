@@ -4,8 +4,10 @@
 // and "Saved on this phone" (never "Synced") after a save (AT-044).
 import { makeApp } from './testApp';
 import { fireEvent, render, screen, userEvent, within } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import React from 'react';
 import { expenseInput } from '../data/harness';
+import { emptyEntry } from '../../src/features/expenses/entryForm';
 import { GroupScreen } from '../../src/features/groups/GroupScreen';
 import { HomeScreen } from '../../src/features/groups/HomeScreen';
 
@@ -59,22 +61,56 @@ describe('AT-036 Remove from this phone', () => {
 });
 
 describe('Group screen', () => {
-  test('keeps an unfinished draft when closing the composer and discards only after confirmation', async () => {
+  test('UX phase 3b: closing keeps an unfinished draft, says so on reopen, and discards only after confirmation', async () => {
     const h = await makeApp();
     const user = userEvent.setup();
     await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
     await user.press(await screen.findByTestId('open-entry'));
+    expect(screen.queryByTestId('entry-draft-restored')).not.toBeOnTheScreen();
     await user.type(screen.getByLabelText('Amount (INR)'), '42');
     await user.press(screen.getByTestId('entry-sheet-close'));
+    expect(screen.queryByText('Discard this expense draft?')).not.toBeOnTheScreen();
+
+    await user.press(screen.getByTestId('open-entry'));
+    expect(screen.getByLabelText('Amount (INR)')).toHaveDisplayValue('42');
+    expect(screen.getByTestId('entry-draft-restored')).toHaveTextContent(/Your unsaved expense from earlier is still here/);
+    await user.press(screen.getByTestId('entry-draft-discard'));
     expect(screen.getByText('Discard this expense draft?')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Keep editing' }));
     expect(screen.getByLabelText('Amount (INR)')).toHaveDisplayValue('42');
-    await user.press(screen.getByTestId('entry-sheet-close'));
-    await user.press(screen.getByRole('button', { name: 'Discard draft' }));
+    await user.press(screen.getByTestId('entry-draft-discard'));
+    await user.press(screen.getByTestId('discard-entry-yes'));
     await user.press(screen.getByTestId('open-entry'));
     expect(screen.getByLabelText('Amount (INR)')).toHaveDisplayValue('');
+    expect(screen.queryByTestId('entry-draft-restored')).not.toBeOnTheScreen();
     expect(await pendingOps(h)).toBe(0);
   });
+
+  test('UX phase 3b: an unsaved expense kept on the phone comes back in a fresh Group screen, and saving clears it', async () => {
+    const h = await makeApp();
+    // What the card wrote before the group was left or the app was killed in the background (one had a photo).
+    await AsyncStorage.setItem('expense-draft:g1', JSON.stringify({
+      v: 1, hadPhoto: true, savedAt: 0,
+      state: { ...emptyEntry('2026-10-08', null), amountText: '310', description: 'Ferry' },
+    }));
+    const user = userEvent.setup();
+    await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+    await user.press(await screen.findByTestId('open-entry'));
+    expect(await screen.findByTestId('entry-draft-restored')).toHaveTextContent(/The bill photo wasn't kept with the draft/);
+    expect(screen.getByLabelText('Amount (INR)')).toHaveDisplayValue('310');
+    expect(screen.getByLabelText('What was it for?')).toHaveDisplayValue('Ferry');
+
+    // Each change is kept as it is made.
+    await user.type(screen.getByLabelText('What was it for?'), ' tickets');
+    expect(JSON.parse((await AsyncStorage.getItem('expense-draft:g1'))!).state.description).toBe('Ferry tickets');
+
+    await user.press(screen.getByRole('button', { name: 'A' }));
+    await user.press(screen.getByRole('button', { name: 'Add expense' }));
+    expect(await screen.findByText(/Added “Ferry tickets”/)).toBeOnTheScreen();
+    expect(screen.queryByTestId('entry-draft-restored')).not.toBeOnTheScreen();
+    expect(await AsyncStorage.getItem('expense-draft:g1')).toBeNull();
+  });
+
   test.each(['setLastPayer', 'setLastRate'] as const)('a failed %s preference does not report a committed expense as unsaved', async (method) => {
     const h = await makeApp();
     const warning = jest.spyOn(console, 'warn').mockImplementation(() => undefined);

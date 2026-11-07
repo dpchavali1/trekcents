@@ -115,8 +115,14 @@ group currency, then the date, category and photo as compact rows. First-error f
 result above it; the assumed-$ check moved above the amount. Edit uses the same form. Not done in 3a: a separate review
 step (the preview plus persistent Save cover it for now), drafts (3b).
 
-**3b (drafts) still to do:** recoverable drafts across dismissal, app re-lock and interruption; OCR/duplicate flags
-already sit at the field (amount/description hints, duplicate notice under the description) — recheck after 3b.
+**3b (drafts) as built:** the group's Add expense card keeps its unsaved fields on the phone (AsyncStorage
+`expense-draft:<groupId>`, `src/features/expenses/entryDraft.ts`), written on every change and removed on save or
+discard. Closing a filled card no longer asks to discard: it closes, and on reopen (or in a fresh Group screen after
+leaving the group or the app being killed) a notice says the unsaved expense is still here, with Discard draft (still
+confirmed). A bill photo is not kept with the stored draft (unattached files are swept); the restored card says so. App
+re-lock never lost anything: the lock is a cover over the mounted tree. Drafts are wiped with the account's data and on
+account switch. Out of scope: prefilled cards (shared items, recurring occurrences) and the edit sheet, which each have a
+saved source to return to. OCR uncertainty hints and the possible-duplicate notice were already at their fields.
 
 ## Phase 4 — Visual polish
 
@@ -134,6 +140,6 @@ Can be folded into earlier phases where it touches the same screens.
 | 0 Pending payments in balances | #92, #93 | merged (db73b8c, 4dd6472); device check + hi/te wording pending |
 | 1 Group screen | #94 | merged (ee77f7e); device check + hi/te wording pending |
 | 2 Home | #95 | merged (b1b5769); device check + hi/te wording pending |
-| 3a Expense entry layout | #97 | in review; device check + hi/te wording pending |
-| 3b Expense entry drafts | — | not started |
+| 3a Expense entry layout | #97 | merged (77c5bd2); device check + hi/te wording pending |
+| 3b Expense entry drafts | (this PR) | in review; device check + hi/te wording pending |
 | 4 Visual polish | — | not started |

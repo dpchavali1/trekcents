@@ -31,8 +31,11 @@ test('a scan used in a discarded draft is not counted for the next, typed expens
   await user.press(screen.getByTestId('mock-pick'));
   await user.press(screen.getByTestId('scan-use-only'));
   expect(screen.getByLabelText('Amount (INR)')).toHaveDisplayValue('42.00');
+  // Closing keeps the draft; discarding it from the reopened card is what drops the scan.
   await user.press(screen.getByTestId('entry-sheet-close'));
-  await user.press(screen.getByRole('button', { name: 'Discard draft' }));
+  await user.press(screen.getByTestId('open-entry'));
+  await user.press(screen.getByTestId('entry-draft-discard'));
+  await user.press(screen.getByTestId('discard-entry-yes'));
 
   // Same amount and currency, typed by hand: still not a scan.
   await user.press(screen.getByTestId('open-entry'));

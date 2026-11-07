@@ -6,6 +6,7 @@ import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { Body, Button, Chip, ChipRow, ErrorText, Field, Heading, Notice } from '../../components/ui';
 import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { clearAllItems } from '../expenses/itemStore';
+import { clearAllDrafts } from '../expenses/entryDraft';
 import { clearShareState } from '../../share/state';
 import { clearGuestLinks } from '../../data/guestLinkStore';
 import { apiBaseUrl, cloudCall, cloudRevokeSession, recoverCloudAccount } from '../../data/cloud';
@@ -266,6 +267,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         await sweepReceiptFiles(app.db, nativeReceiptFiles, app.deps.now(), 0); // explicit removal: no grace period for recent photos
         await app.captures.purgeOrphans(0).catch(() => undefined); // the wipe removed the draft rows; their images go too
         await clearAllItems().catch(() => undefined);
+        await clearAllDrafts().catch(() => undefined);
         await clearShareState(); // a pending shared item must not outlive the data it was meant for
         await clearGuestLinks();
       });
