@@ -58,6 +58,8 @@ import { RecurringSheet } from '../recurring/RecurringSheet';
 import { TemplateSheet } from '../recurring/TemplateSheet';
 import { entryFromTemplate } from '../recurring/recurringModel';
 import { ReportSheet } from '../report/ReportSheet';
+import { isCloudSample } from '../../data/sampleGroup';
+import { CloudSampleNotice } from './CloudSampleNotice';
 
 export function goHome() {
   if (router.canGoBack()) router.back();
@@ -421,6 +423,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
           </View>
           <Heading level={1}>{g.name}</Heading>
           {sample ? <Notice tone="info">{tr("Local sample trip. Read-only example; nothing is sent to the cloud.")}</Notice> : null}
+          {isCloudSample(groupId) ? <CloudSampleNotice groupId={groupId} onDeleted={goHome} /> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
             <Body muted>{`${plural(active.length, 'person', 'people')} · ${g.groupCurrencyCode}`}</Body>
             {status && status.status !== 'SYNCED' ? <StatusBadge status={status.status} count={status.count} testID="group-status" /> : null}

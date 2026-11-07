@@ -187,6 +187,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           </View>
         ) : null}
         {offerSample && !list.length ? <Button title={tr("Try with a sample group")} tone="secondary" onPress={trySample} busy={sampleBusy} testID="try-sample" /> : null}
+        {sampleBusy && list.length ? <View testID="sample-making"><Notice tone="info">{tr("Making your sample group…")}</Notice></View> : null}
         {sampleError && open.kind !== 'options' ? <Notice tone="bad">{sampleError}</Notice> : null}
         {list.map((card) => (
           <GroupCard
@@ -251,7 +252,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
 
       <RemoveFromPhone group={open.kind === 'remove' ? open.card : null} onRemoved={close} onCancel={close} />
 
-      {open.kind === 'settings' ? <SettingsSheet onClose={close} helpEntry={open.help} /> : null}
+      {open.kind === 'settings' ? <SettingsSheet onClose={close} helpEntry={open.help} onTrySample={offerSample && !sampleBusy ? () => { close(); void trySample(); } : undefined} /> : null}
       {open.kind === 'spending' ? <PersonalSpendingSheet onClose={close} /> : null}
 
       {open.kind === 'capture' ? (

@@ -24,7 +24,13 @@ shows every scenario.
   edited, deleted and recurring steps.
 - The local-only `local:sample-trip` (`src/data/sample.ts`) is legacy: no longer created.
 - Worker and admin have no special case for `sample-*` groups, so cloud samples count in admin metrics.
-- Proposed plan (awaiting owner OK):
+- 2026-11-07: owner approved; steps 1–3 done on branch `sample-group-scenarios` (stacked on `feature-tips`):
+  richer plan (Dev joins late; USD/EUR example only for INR/USD/EUR/GBP groups), flagged steps skipped when the
+  flag is off on the phone or the server answers INVALID_ARGUMENT, Settings > Help "Try a sample group" when
+  none exists, Help entry `sample` + last tip, `CloudSampleNotice` in the group with two-tap Delete sample.
+  Tests: `tests/sampleGroup.test.ts`, `tests/ui/sampleOffer.test.tsx`; full suite, tsc, lint green.
+  Not yet run against a real server (staging) or on a device. Next: step 4 (admin metrics) as its own PR.
+- Plan:
   1. Richer `buildSamplePlan`: add exact, percentage, shares, several payers, itemized bill with tax and tip,
      a foreign-currency expense, a late joiner, one edited and one deleted expense (History), a recurring
      rule, plus the existing repayment. Friendly names, no QA wording. Still skipped: payment request, receipt
