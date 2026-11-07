@@ -1,0 +1,100 @@
+# UX refresh plan
+
+Source: "UI and UX direction" in `docs/APP_REVIEW_2026-11-06.md`. Correctness fixes from the same review are in PR #90
+(findings #1–#2) and PR #91 (findings #3–#6). This plan covers the hierarchy and ease-of-use changes, phased so each
+phase is one reviewable PR with its own device check.
+
+## Goals and targets
+
+Clearer hierarchy and fewer decisions before common tasks. Proposed targets (not yet measured; measure before phase 1 for
+a baseline, and again after each phase, on Android and iOS):
+
+- Create a basic expense in under 15 seconds.
+- Reach scan in at most two taps from a known group.
+- See your own balance and next action without scrolling.
+- Recover from an offline or rejected save without re-entering data.
+
+## Keep as-is
+
+Blue/cyan identity, theme tokens (`src/theme/tokens.ts`), dark mode, readable type, 48 dp touch targets, the sticky Add
+expense button, dynamic type, reduced motion, screen-reader labels, and text alongside every status colour.
+
+## Ground rules for every phase
+
+- One PR per phase; no data-model or worker changes unless the phase says so.
+- Every new `tr()` string gets `hi`/`te` entries in `src/i18n/resources.json` (enforced by `tests/ui/i18nCoverage.test.ts`);
+  flag them for a native-speaker wording check in the PR.
+- Update UI tests in `tests/ui/` for changed copy and layout; add a test per behaviour change.
+- Device check per phase: small screen, largest font size, dark mode, Hindi and Telugu, TalkBack/VoiceOver on the changed
+  screen, app-lock interruption, offline.
+- Before touching any Expo/RN API, read the SDK 58 docs (AGENTS.md).
+
+## Phase 0 — Pending payments in balances (prerequisite for phase 1)
+
+Follow-up left open by PR #91: Overview balances count a locally saved payment before its receiver confirms it, so a
+group can read "Everyone is even" while confirmation is pending.
+
+- Decide the rule: a repayment needing someone else's confirmation (sender ≠ receiver's account) is excluded from
+  balances, or shown as "pending" next to the affected balances, until the server accepts it.
+- Likely touches the dashboard model (`src/features/dashboard/dashboardModel.ts`) and the expense status from the outbox
+  (`APPROVAL_SENT`, `src/data/expenseTransport.ts`, `src/data/repo.ts`).
+- Regression: sender records a payment offline; balances and suggested payments never show it as settled until confirmed.
+
+## Phase 1 — Group screen
+
+The expanded list of everyone else's suggested payments fills the first screen and pushes expenses down.
+
+- Show **your** next settlement first (pay or get paid), then "See all payments" for the rest.
+- Compact balance summary; bring recent expenses higher.
+- People, Invite and Activity as quieter shortcuts; keep reports, categories and admin actions out of the everyday path
+  (More sheet).
+- Role-aware payment actions: "I paid" for the sender, "Confirm received" for the receiver, an explicit
+  request-confirmation flow for other editors. Copy must follow the states from PR #91: saved on this phone → waiting for
+  confirmation → confirmed.
+- Also fix: errors from More-sheet options (approval toggle, ownership claim) render under the sheet; show them in the
+  sheet or close it first.
+- Files: `src/features/groups/GroupScreen.tsx`, `src/features/dashboard/Dashboard.tsx`.
+
+## Phase 2 — Home
+
+Capture, New group, Join and My spending take most of the first screen, at similar emphasis, before the first group.
+Group total is larger than the user's own amount.
+
+- One strong primary **Add** action with Scan, Paste and Manual choices, and a single destination picker (built on the
+  PR #91 rule: destinations never depend on Home search).
+- New group and Join as compact secondary actions; My spending as a lighter summary or link.
+- Group card: "You owe / You get back / Settled" as the primary number, group total as supporting text; group initial,
+  latest activity, visible options button.
+- Never add currencies together in a cross-group summary.
+- Files: `src/features/groups/HomeScreen.tsx` and its card component.
+
+## Phase 3 — Expense entry
+
+Highest risk: touches scan, drafts and validation. Consider splitting into 3a (layout) and 3b (drafts).
+
+- Amount (with currency beside it), description, payer and split first, with defaults visible in compact rows.
+- Date, category, currency conversion, receipt and advanced splits behind progressive disclosure.
+- Short review step with a persistent Save and a readable split preview.
+- Recent payer/group defaults only where visible; never hide an automatically chosen destination.
+- Flag uncertain OCR values and possible duplicates at the exact field; keep explicit confirmation before adding.
+- Recoverable drafts across dismissal, app re-lock and interruption.
+- Files: `src/features/expenses/ExpenseSheet.tsx` and the capture/scan review flow.
+
+## Phase 4 — Visual polish
+
+Can be folded into earlier phases where it touches the same screens.
+
+- Fewer filled blue/lavender buttons; saturated blue only for the current primary action.
+- Quieter surface borders, consistent spacing, restrained elevation, all from existing tokens.
+- Consistent vector icons instead of mixed emoji in capture controls.
+- Skeleton/loading states and inline retry wherever data is not yet available.
+
+## Status
+
+| Phase | PR | State |
+| --- | --- | --- |
+| 0 Pending payments in balances | — | not started |
+| 1 Group screen | — | not started |
+| 2 Home | — | not started |
+| 3 Expense entry | — | not started |
+| 4 Visual polish | — | not started |
