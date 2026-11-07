@@ -86,6 +86,7 @@ export function createSampleGroupActions(d: GroupActionDeps, createGroup: (req: 
         await removeSample(d, made.value.uid, plan.groupId);
         return filled;
       }
+      await rememberItems(d, plan, filled.value.skipped);
       return { ok: true, value: { uid: made.value.uid, groupId: plan.groupId } };
     },
 
@@ -105,6 +106,15 @@ export function createSampleGroupActions(d: GroupActionDeps, createGroup: (req: 
       return { ok: true, value: null };
     },
   };
+}
+
+// Item rows live only on the phone that made the expense, so the sample's creator gets them here.
+async function rememberItems(d: GroupActionDeps, plan: Plan, skipped: readonly string[]) {
+  if (!d.rememberSampleItems) return;
+  for (const step of plan.steps) {
+    if (step.t !== 'expense' || !step.items || skipped.includes(step.scenario)) continue;
+    try { await d.rememberSampleItems(step.fields.expenseId, step.items, plan.currency); } catch { /* reopens as a plain split */ }
+  }
 }
 
 async function removeSample(d: GroupActionDeps, uid: string, groupId: string) {

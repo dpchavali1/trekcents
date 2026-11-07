@@ -25,9 +25,19 @@ export interface PersonSpec {
   lateFrom?: LocalDate;
 }
 
+export type SampleExtraKind = 'TAX' | 'SERVICE' | 'TIP' | 'DISCOUNT';
+/**
+ * How an itemized step was made, for the app to remember on the creating phone (item rows are device-only; see
+ * features/expenses/itemMemory.ts). `ids` are participant ids; `equal: false` splits in proportion to items.
+ */
+export interface SampleItems {
+  items: { name: string; amountMinor: number; ids: string[] }[];
+  extras: Partial<Record<SampleExtraKind, { amountMinor: number; equal: boolean }>>;
+}
+
 interface StepBase { id: string; scenario: string; feature?: Feature }
 export type Step =
-  | (StepBase & { t: 'expense'; fields: ExpenseFields })
+  | (StepBase & { t: 'expense'; fields: ExpenseFields; items?: SampleItems })
   | (StepBase & { t: 'update'; fields: ExpenseFields }) // replaces the expense with the same id (revision +1)
   | (StepBase & { t: 'delete'; expenseId: string })
   | (StepBase & { t: 'addPerson'; personKey: string; effectiveFrom: LocalDate })
@@ -283,8 +293,8 @@ export function buildSamplePlan(o: SampleOptions): Plan {
   const unit = 10 ** currencyExponent(o.currency);
   const amt = (n: number) => n * unit; // whole currency units to minor units
   const steps: Step[] = [];
-  const add = (id: string, desc: string, x: Omit<ExpenseInput, 'id' | 'desc' | 'amount'> & { amount: number }, feature?: Feature) =>
-    steps.push({ t: 'expense', id, scenario: desc, ...(feature && { feature }), fields: mk(c, { ...x, id, desc, amount: amt(x.amount) }) });
+  const add = (id: string, desc: string, x: Omit<ExpenseInput, 'id' | 'desc' | 'amount'> & { amount: number }, feature?: Feature, items?: SampleItems) =>
+    steps.push({ t: 'expense', id, scenario: desc, ...(feature && { feature }), ...(items && { items }), fields: mk(c, { ...x, id, desc, amount: amt(x.amount) }) });
   const P = (k: string) => personId(o.runId, k);
 
   add('stay', 'Beach stay', { date: d(6), payer: 'you', amount: 6000, cat: 'stay' });
@@ -294,16 +304,24 @@ export function buildSamplePlan(o: SampleOptions): Plan {
     const x = { id: 'dutyfree', desc: `Duty-free chocolates (${foreign.cur})`, date: d(6), payer: 'asha', amount: foreign.minor, cur: foreign.cur, rate: foreign.rate, cat: 'shopping' };
     steps.push({ t: 'expense', id: x.id, scenario: x.desc, fields: mk(c, x) });
   }
-  const bill = itemizeShares([
-    { name: 'Fish thali', amountMinor: amt(450), assignees: [{ participantId: P('you'), weight: 1 }] },
-    { name: 'Prawn curry', amountMinor: amt(520), assignees: [{ participantId: P('asha'), weight: 1 }, { participantId: P('ravi'), weight: 1 }] },
-    { name: 'Veg biryani', amountMinor: amt(380), assignees: [{ participantId: P('meera'), weight: 1 }] },
-    { name: 'Fresh juice x4', amountMinor: amt(240), assignees: ['you', 'asha', 'ravi', 'meera'].map((k) => ({ participantId: P(k), weight: 1 })) },
-  ], [{ kind: 'TAX', amountMinor: amt(80), mode: 'PROPORTIONAL' }, { kind: 'TIP', amountMinor: amt(100), mode: 'EQUAL' }]);
+  // The creating phone also remembers these rows (SampleItems), so the dinner reopens in "By item".
+  const dinner: SampleItems = {
+    items: [
+      { name: 'Fish thali', amountMinor: amt(450), ids: [P('you')] },
+      { name: 'Prawn curry', amountMinor: amt(520), ids: [P('asha'), P('ravi')] },
+      { name: 'Veg biryani', amountMinor: amt(380), ids: [P('meera')] },
+      { name: 'Fresh juice x4', amountMinor: amt(240), ids: ['you', 'asha', 'ravi', 'meera'].map(P) },
+    ],
+    extras: { TAX: { amountMinor: amt(80), equal: false }, TIP: { amountMinor: amt(100), equal: true } },
+  };
+  const bill = itemizeShares(
+    dinner.items.map((i) => ({ name: i.name, amountMinor: i.amountMinor, assignees: i.ids.map((participantId) => ({ participantId, weight: 1 })) })),
+    Object.entries(dinner.extras).map(([kind, x]) => ({ kind: kind as SampleExtraKind, amountMinor: x!.amountMinor, mode: x!.equal ? 'EQUAL' as const : 'PROPORTIONAL' as const })),
+  );
   const key = (pid: string) => pid.slice(o.runId.length + 1);
   add('dinner', 'Dinner at the shack, item by item', {
     date: d(5), payer: 'ravi', amount: bill.totalMinor / unit, cat: 'food', mode: 'EXACT', shares: bill.shares.map((s) => ({ key: key(s.participantId), value: s.value })),
-  }, ADV);
+  }, ADV, dinner);
   add('scooters', 'Scooter rental, by amount', {
     date: d(5), payer: 'you', amount: 1500, cat: 'travel', mode: 'EXACT', shares: [{ key: 'asha', value: amt(400) }, { key: 'ravi', value: amt(600) }, { key: 'meera', value: amt(500) }],
   }, ADV);

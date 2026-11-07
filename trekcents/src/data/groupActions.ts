@@ -11,6 +11,7 @@ import type { AccessDoc, ExpenseDoc, GroupDoc, ParticipantDoc, Role } from '../d
 import type { Call } from './expenseTransport';
 import type { GroupStore } from './groups';
 import { createMembershipActions } from './membershipActions';
+import type { SampleItems } from '../domain/seedScenarios';
 import { createSampleGroupActions } from './sampleGroup';
 import { createSettlementActions } from './settlementActions';
 import { RECEIPT_CALLABLES } from './receipts';
@@ -113,6 +114,8 @@ export interface GroupActionDeps {
   groups: GroupStore;
   now: () => number;
   uuid: () => string;
+  // Keeps an itemized sample expense's rows on this phone so it reopens "By item" (the app wires phoneItemStore).
+  rememberSampleItems?: (expenseId: string, items: SampleItems, currencyCode: string) => Promise<void>;
 }
 
 const notConfigured = { ok: false, code: 'NOT_CONFIGURED' } as const;

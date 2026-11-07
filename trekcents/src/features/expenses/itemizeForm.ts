@@ -4,6 +4,7 @@
 import { tr } from '../../i18n/core';
 import { itemizeShares, ItemizeFailure, type ItemizeError, type ReceiptExtra, type ReceiptItem } from '../../domain/itemize';
 import { minorToDecimalString } from '../../domain/money';
+import type { SampleItems } from '../../domain/seedScenarios';
 import type { ExtraKind, ParsedReceipt } from '../../share/receiptItems';
 import type { EntryState } from './entryForm';
 import { parseShare, shareTexts } from './shareSplit';
@@ -63,6 +64,17 @@ export const emptyItemDraft = (): ItemDraft => ({
   extras: { TAX: { amountText: '', equal: false }, SERVICE: { amountText: '', equal: false }, TIP: { amountText: '', equal: false }, DISCOUNT: { amountText: '', equal: false } },
   printedTotalMinor: null,
 });
+
+// The sample group's itemized expense, as the "By item" form would have saved it.
+export function draftFromSample(s: SampleItems, currencyCode: string): ItemDraft {
+  const d = emptyItemDraft();
+  d.items = s.items.map((i) => newItemRow({ name: i.name, amountText: minorToDecimalString(i.amountMinor, currencyCode), ids: [...i.ids] }));
+  for (const k of EXTRA_KINDS) {
+    const x = s.extras[k];
+    if (x) d.extras[k] = { amountText: minorToDecimalString(x.amountMinor, currencyCode), equal: x.equal };
+  }
+  return d;
+}
 
 // Parsed items start unassigned, so nothing is split until the user says who had what.
 export function draftFromReceipt(parsed: ParsedReceipt, currencyCode: string): ItemDraft {
