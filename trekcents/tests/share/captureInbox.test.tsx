@@ -332,11 +332,11 @@ describe('Home: Capture', () => {
     expect(router.push).toHaveBeenCalledWith('/inbox');
   });
 
-  test('with no group the menu explains what to do instead of a dead button', async () => {
+  test('with only a view-only group the menu explains why instead of a dead button', async () => {
     const h = await makeApp({ role: 'viewer' });
     await render(<HomeScreen />, { wrapper: h.wrapper });
     await fireEvent.press(await screen.findByTestId('capture'));
-    expect(await screen.findByText('Create or join a group first, then you can scan a bill into it.')).toBeTruthy();
+    expect(await screen.findByText('You can only view your groups, so there is none to scan a bill into.')).toBeTruthy();
     expect(screen.queryByTestId('capture-scan')).toBeNull();
   });
 });

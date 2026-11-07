@@ -22,7 +22,7 @@ test('Mark as paid asks first, then records a repayment that evens things out; U
   expect(await live(h)).toHaveLength(1); // nothing yet
   await user.press(screen.getByRole('button', { name: 'Record payment' }));
 
-  expect(await screen.findByText('Recorded: B paid A ₹5.00.')).toBeOnTheScreen();
+  expect(await screen.findByText('Saved on this phone: B paid A ₹5.00. A has to confirm it before it counts.')).toBeOnTheScreen();
   expect(await screen.findByText('Everyone is even. Nobody needs to pay anyone.')).toBeOnTheScreen();
   const repaid = (await live(h)).find((v) => v.expense.categoryId === 'settlement')!;
   expect(repaid.expense).toMatchObject({ payerParticipantId: 'b', explicitParticipantIds: ['a'], convertedGroupAmountMinor: 500, splitMode: 'EXPLICIT_EQUAL' });
@@ -44,7 +44,7 @@ test('a recorded payment shows in the list as who paid whom and can be deleted a
   const { h, user } = await open();
   await user.press(await screen.findByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
   await user.press(screen.getByRole('button', { name: 'Record payment' }));
-  await screen.findByText('Recorded: B paid A ₹5.00.');
+  await screen.findByText('Saved on this phone: B paid A ₹5.00. A has to confirm it before it counts.');
   await user.press(screen.getByRole('button', { name: 'OK' }));
 
   await screen.findByTestId('expense-e1');
