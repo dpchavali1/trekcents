@@ -22,7 +22,7 @@ async function open(methods: { email: string | null; providers: string[] } = { e
   const onClose = jest.fn();
   const user = userEvent.setup();
   await render(<SettingsSheet onClose={onClose} />, { wrapper: h.wrapper });
-  await user.press(screen.getByRole('button', { name: 'Account and recovery' }));
+  await user.press(screen.getByTestId('settings-account'));
   return { h, user, adopt, onClose, call, emailSignIn };
 }
 type User = ReturnType<typeof userEvent.setup>;
@@ -88,7 +88,7 @@ test('an account that already has email sign-in is not offered a second sign-in 
   await open({ email: 'me@example.test', providers: ['email'] });
   expect(await screen.findByText(/sign in at monisplit.com with me@example.test/)).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Sign in with email' })).not.toBeOnTheScreen();
-  expect(screen.queryByRole('button', { name: 'Recover my trips' })).not.toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Recover my trips with a code' })).not.toBeOnTheScreen();
 });
 
 test('2.7: an account with email sign-in is told to sign in on the web with it, with no link code offered', async () => {

@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Linking, Platform } from 'react-native';
 import { LIMITS } from '../../domain/groupCommands';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
-import { Body, Button, Chip, ChipRow, ErrorText, Field, Heading, Notice } from '../../components/ui';
+import { Body, Button, Chip, ChipRow, ErrorText, Field, Heading, ListGroup, ListRow, Notice } from '../../components/ui';
 import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { clearAllItems } from '../expenses/itemStore';
 import { clearAllDrafts } from '../expenses/entryDraft';
@@ -26,7 +26,7 @@ import { shareApp } from './shareApp';
 import { AppQr } from './AppQr';
 import { FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice } from '../../theme';
 import { HelpList } from './HelpList';
-import { TipsToggle } from './TipsToggle';
+import { useTipsRow } from './TipsToggle';
 import { visibleHighlights } from '../../help/highlights';
 import { nativePush } from '../../data/pushNative';
 import { CurrencySheet } from '../expenses/CurrencySheet';
@@ -43,7 +43,9 @@ import { buildSupportInfo, featureConfigHash } from './supportInfo';
 const PRIVACY_URL = 'https://monisplit.com/privacy';
 const CONTACT_URL = `mailto:${SUPPORT_EMAIL}?subject=MoniSplit%20support`;
 
-type Section ='home' | 'account' | 'appearance' | 'expense' | 'notifications' | 'security' | 'data' | 'help' | 'about' | 'qr';
+type Section = 'home' | 'account' | 'appearance' | 'language' | 'payment' | 'notifications' | 'data' | 'help' | 'about' | 'qr';
+
+const LANGUAGE_NAMES = { en: 'English', hi: 'हिन्दी', te: 'తెలుగు' } as const;
 
 // Recovery never merges: if this phone's current account already has trips the server refuses, and the code is not used
 // up, so the same code works after resetting the phone.
@@ -56,8 +58,9 @@ function recoverErrorText(e: unknown): string {
 
 // Settings hub over Home, with focused sections for account and device controls.
 export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: () => void; helpEntry?: string; onTrySample?: () => void }) {
-  useLanguage();
+  const language = useLanguage();
   const app = useAppData();
+  const tipsRow = useTipsRow();
   const lock = useAppLock();
   const appearance = useThemeChoice();
   const font = useFontScale();
@@ -93,23 +96,25 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
   const [methodsError, setMethodsError] = useState(false);
   const [enrolled, setEnrolled] = useState<string | null>(null);
   const hasGroups = useLive(async (a) => !!(await a.db.getFirstAsync('SELECT 1 FROM groups LIMIT 1', [])), []);
+  // The hub's account card shows the name and sign-in email too, so both load on the hub and stay loaded into Account.
+  const accountShown = section === 'home' || section === 'account';
   useEffect(() => {
     const call = cloudCall();
-    if (section !== 'account' || !app.uid || !call) return;
+    if (!accountShown || !app.uid || !call) return;
     let live = true;
     void getSignInMethods(call).then((m) => { if (live) { setMethods(m); setMethodsError(false); } }).catch(() => { if (live) setMethodsError(true); });
     return () => { live = false; };
-  }, [section, app.uid]);
+  }, [accountShown, app.uid]);
   // Account-wide name: a default for "your name" fields, never a rename inside a group.
   const [profileName, setProfileName] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState('');
   const [nameState, setNameState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   useEffect(() => {
-    if (section !== 'account' || !app.uid) return;
+    if (!accountShown || !app.uid) return;
     let live = true;
     void app.actions.getProfileName().then((r) => { if (live && r.ok) { setProfileName(r.value); setNameDraft(r.value ?? ''); } });
     return () => { live = false; };
-  }, [section, app.uid, app.actions]);
+  }, [accountShown, app.uid, app.actions]);
   async function copySupportInfo() {
     try {
       const count = await app.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM groups', []);
@@ -158,11 +163,13 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
     void writeDefaultCurrency(code).then(() => setDefaultCurrency(code)).catch(() => setCurrencyError(true));
   };
   const [notificationPermission, setNotificationPermission] = useState<'checking' | 'allowed' | 'blocked' | 'unavailable'>('checking');
-  const notificationUnavailable = Platform.OS !== 'android' || !app.cloudConfigured;
+  // Android (FCM) and iOS (APNs, PR #88) both get group activity alerts.
+  const notificationUnavailable = (Platform.OS !== 'android' && Platform.OS !== 'ios') || !app.cloudConfigured;
   useEffect(() => {
-    if (section !== 'notifications' || notificationUnavailable) return;
+    if ((section !== 'home' && section !== 'notifications') || notificationUnavailable) return;
     let live = true;
-    void nativePush.permitted(false).then((allowed) => { if (live) setNotificationPermission(allowed ? 'allowed' : 'blocked'); }).catch(() => { if (live) setNotificationPermission('unavailable'); });
+    // Runs on every hub open now, so a module that throws synchronously reads as unavailable instead of crashing Settings.
+    void Promise.resolve().then(() => nativePush.permitted(false)).then((allowed) => { if (live) setNotificationPermission(allowed ? 'allowed' : 'blocked'); }).catch(() => { if (live) setNotificationPermission('unavailable'); });
     return () => { live = false; };
   }, [section, notificationUnavailable]);
   const notificationStatus = notificationUnavailable ? 'unavailable' : notificationPermission;
@@ -311,26 +318,78 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
     onClose();
   }
 
+  // Hub row values: each says the current state so most people never need to open the screen behind it.
+  const accountTitle = !app.cloudConfigured ? tr("This phone only") : !app.uid ? tr("Not signed in") : profileName || tr("Your account");
+  const accountSub = !app.cloudConfigured ? tr("No cloud account")
+    : !app.uid ? tr("Sign in to get your groups")
+    : methods?.email ?? (methods ? (methods.providers.length ? tr("Signs in on the web") : tr("No email sign-in yet")) : tr("Account and sign-in"));
+  const needsEmail = app.cloudConfigured && !!app.uid && !!methods && !methods.email && !methods.providers.length;
+  const themeLabel = { system: tr("System"), light: tr("Light"), dark: tr("Dark") }[appearance.choice];
+  const notificationValue = { checking: undefined, allowed: tr("On"), blocked: tr("Off"), unavailable: tr("Unavailable") }[notificationStatus];
+  // "Up to date" only after a sync pass confirmed it: an empty queue alone could mean nothing has been tried yet.
+  const sync = lastSync();
+  const syncValue = !app.cloudConfigured ? tr("This phone only")
+    : pending.error ? tr("Couldn't check")
+    : pending.value === undefined ? undefined
+    : pending.value > 0 ? tr("{0} waiting", [pending.value])
+    : sync?.result === 'ok' ? tr("Up to date")
+    : sync?.result === 'offline' ? tr("Offline")
+    : sync?.result === 'failed' ? tr("Upload failed")
+    : tr("Not synced yet");
+  const versionText = tr("Version {0} ({1})", [Constants.expoConfig?.version ?? '', String(Platform.OS === 'ios' ? Constants.expoConfig?.ios?.buildNumber ?? '' : Constants.expoConfig?.android?.versionCode ?? '')]);
+
   return (
     <>
-      <Sheet visible={!confirmWipe && !deleteOpen && !recoverConfirm && !currencyPicker} title={section === 'home' ? tr("Settings") : tr(({ account: 'Account and recovery', appearance: 'Appearance and language', expense: 'Expense preferences', notifications: 'Notifications', security: 'Privacy and security', data: 'Data and sync', help: 'Help', about: 'About MoniSplit', qr: 'Scan to get MoniSplit' } as const)[section])} onClose={section === 'home' ? onClose : () => setSection(section === 'qr' ? 'about' : 'home')} testID="settings-sheet">
-        {section === 'qr' ? <Button title={tr("Back to about")} tone="quiet" onPress={() => setSection('about')} testID="settings-back" /> : section !== 'home' ? <Button title={tr("Back to settings")} tone="quiet" onPress={() => setSection('home')} testID="settings-back" /> : null}
+      <Sheet
+        visible={!confirmWipe && !deleteOpen && !recoverConfirm && !currencyPicker}
+        title={section === 'home' ? tr("Settings") : tr(({ account: 'Account and sign-in', appearance: 'Appearance', language: 'Language', payment: 'Payment details', notifications: 'Notifications', data: 'Data and sync', help: 'Help and tips', about: 'About MoniSplit', qr: 'Scan to get MoniSplit' } as const)[section])}
+        onClose={onClose}
+        onBack={section === 'home' ? undefined : () => setSection(section === 'qr' ? 'about' : 'home')}
+        full
+        testID="settings-sheet"
+      >
         {section === 'home' ? (
           <>
-            <Body muted>{tr("Manage your account, appearance, security, and data on this phone.")}</Body>
-            <Button title={tr("Account and recovery")} tone="secondary" onPress={() => setSection('account')} testID="settings-account" />
-            <Button title={tr("Appearance and language")} tone="secondary" onPress={() => setSection('appearance')} testID="settings-appearance" />
-            <Button title={tr("Expense preferences")} tone="secondary" onPress={() => setSection('expense')} testID="settings-expense" />
-            <Button title={tr("Notifications")} tone="secondary" onPress={() => setSection('notifications')} testID="settings-notifications" />
-            <Button title={tr("Privacy and security")} tone="secondary" onPress={() => setSection('security')} testID="settings-security" />
-            <Button title={tr("Data and sync")} tone="secondary" onPress={() => setSection('data')} testID="settings-data" />
-            <Button title={tr("Help")} tone="secondary" onPress={() => setSection('help')} testID="settings-help" />
-            <Button title={tr("About MoniSplit")} tone="secondary" onPress={() => setSection('about')} testID="settings-about" />
-            {pending.error ? <Notice tone="warn">{tr("Couldn't read changes waiting to upload. Open Data and sync to try again.")}</Notice> : pending.value ? <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice> : null}
+            <ListGroup>
+              <ListRow icon="user" label={accountTitle} description={accountSub} onPress={() => setSection('account')} testID="settings-account" />
+              {needsEmail ? <ListRow icon="alert" label={tr("Add email to recover your trips")} onPress={() => { setEmailMode('enroll'); setSection('account'); }} testID="settings-add-email" /> : null}
+            </ListGroup>
+            <ListGroup title={tr("Everyday")}>
+              <ListRow icon="balance" label={tr("Default currency")} value={defaultCurrency} description={tr("For new groups")} onPress={() => setCurrencyPicker(true)} testID="default-currency" />
+              <ListRow icon="receipt" label={tr("Payment details")} description={tr("Where friends can pay you back")} onPress={() => setSection('payment')} testID="settings-payment" />
+              {tipsRow}
+            </ListGroup>
+            {currencyError ? <ErrorText>{tr("Default currency could not be saved. Try again.")}</ErrorText> : null}
+            <ListGroup title={tr("Look and language")}>
+              <ListRow icon="sun" label={tr("Appearance")} value={themeLabel} description={tr("Theme and text size")} onPress={() => setSection('appearance')} testID="settings-appearance" />
+              <ListRow icon="globe" label={tr("Language")} value={LANGUAGE_NAMES[language]} onPress={() => setSection('language')} testID="settings-language" />
+            </ListGroup>
+            <ListGroup title={tr("Privacy and device")}>
+              <ListRow icon="lock" label={tr("App lock")} description={tr("Fingerprint, face or screen lock to open MoniSplit")} checked={lock.enabled} busy={busy} onPress={() => void toggleLock()} testID="toggle-lock" />
+              <ListRow icon="bell" label={tr("Notifications")} value={notificationValue} onPress={() => setSection('notifications')} testID="settings-notifications" />
+              <ListRow icon="sync" label={tr("Data and sync")} value={syncValue} onPress={() => setSection('data')} testID="settings-data" />
+            </ListGroup>
+            {lockMessage ? <Notice tone="warn">{lockMessage}</Notice> : null}
+            <ListGroup title={tr("Help and information")}>
+              <ListRow icon="help" label={tr("Help and tips")} onPress={() => setSection('help')} testID="settings-help" />
+              <ListRow icon="mail" label={tr("Contact support")} onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="settings-contact" />
+              <ListRow icon="share" label={tr("Share MoniSplit")} onPress={() => { void shareApp().then((ok) => setShareFailed(!ok)); }} testID="settings-share" />
+              <ListRow icon="info" label={tr("About MoniSplit")} onPress={() => setSection('about')} testID="settings-about" />
+            </ListGroup>
+            {shareFailed ? <Body muted small>{tr("Couldn't open sharing. Send this link instead: {0}", [GET_APP_URL])}</Body> : null}
+            <Body muted small style={{ textAlign: 'center' }}>{versionText}</Body>
           </>
         ) : null}
         {section === 'account' ? <>
-        <Heading level={3}>{tr("Account")}</Heading>
+        {app.cloudConfigured && app.uid ? (
+          <>
+            <Field label={tr("Your name")} value={nameDraft} maxLength={LIMITS.participantName + 10} autoComplete="name" onChangeText={(v) => { setNameDraft(v); setNameState('idle'); }} testID="profile-name" />
+            <Body muted small>{tr("Used as your name when you create or join a group. Changing it doesn't rename you in groups you're already in.")}</Body>
+            <Button title={tr("Save name")} tone="secondary" size="sm" busy={nameState === 'saving'} disabled={nameDraft.trim() === (profileName ?? '')} onPress={saveName} testID="profile-name-save" />
+            {nameState === 'saved' ? <Body small muted>{tr("Saved.")}</Body> : nameState === 'failed' ? <ErrorText>{tr("Couldn't save. Check your connection.")}</ErrorText> : null}
+          </>
+        ) : null}
+        <Heading level={3}>{tr("Sign-in")}</Heading>
         <Body muted>
           {!app.cloudConfigured
             ? tr("No cloud account. Your trips are stored on this phone only; uninstalling the app deletes them. Export a CSV from a trip to keep a copy.")
@@ -342,14 +401,6 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
             ? tr("This account signs in on the web. Add email sign-in to use it on another phone too.")
             : tr("This phone is signed in without an email. To get your groups back after uninstalling or changing phones, add email sign-in.")}
         </Body>
-        {app.cloudConfigured && app.uid ? (
-          <>
-            <Field label={tr("Your name")} value={nameDraft} maxLength={LIMITS.participantName + 10} autoComplete="name" onChangeText={(v) => { setNameDraft(v); setNameState('idle'); }} testID="profile-name" />
-            <Body muted small>{tr("Used as your name when you create or join a group. Changing it doesn't rename you in groups you're already in.")}</Body>
-            <Button title={tr("Save name")} tone="secondary" size="sm" busy={nameState === 'saving'} disabled={nameDraft.trim() === (profileName ?? '')} onPress={saveName} testID="profile-name-save" />
-            {nameState === 'saved' ? <Body small muted>{tr("Saved.")}</Body> : nameState === 'failed' ? <ErrorText>{tr("Couldn't save. Check your connection.")}</ErrorText> : null}
-          </>
-        ) : null}
         {methodsError ? <Body muted small>{tr("Couldn't check how this account signs in. Check your connection.")}</Body> : null}
         {enrolled ? <Notice tone="good">{tr("{0} now signs in to this account on any phone and on the web.", [enrolled])}</Notice> : null}
         {pending.value && app.cloudConfigured ? (
@@ -357,10 +408,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         ) : null}
 
         {app.cloudConfigured && app.uid && methods && !methods.email ? (
-          <Button title={tr("Add email sign-in")} tone="secondary" onPress={() => setEmailMode((m) => (m === 'enroll' ? null : 'enroll'))} testID="email-enroll-open" />
-        ) : null}
-        {app.cloudConfigured && app.uid ? (
-          <Button title={tr("Sign out")} tone="secondary" onPress={() => setConfirmWipe('signout')} testID="sign-out" />
+          <Button title={tr("Add email sign-in")} tone={needsEmail ? 'primary' : 'secondary'} onPress={() => setEmailMode((m) => (m === 'enroll' ? null : 'enroll'))} testID="email-enroll-open" />
         ) : null}
         {app.cloudConfigured && !methods?.email ? (
           <Button title={tr("Sign in with email")} tone="secondary" onPress={() => setEmailMode((m) => (m === 'signin' ? null : 'signin'))} testID="email-signin-open" />
@@ -373,9 +421,21 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
           />
         ) : null}
 
+        {app.cloudConfigured && app.uid ? (
+          <>
+            {methods?.email
+              ? <Body muted testID="web-email-hint">{tr("To use MoniSplit on the web, sign in at monisplit.com with {0}.", [methods.email])}</Body>
+              : <Button title={tr("Use MoniSplit on the web")} tone="secondary" busy={busy} onPress={() => void showWebCode()} testID="web-link" />}
+            {webCode ? <Notice tone="good">{tr("Enter {0} at monisplit.com/link within 5 minutes.", [formatLinkCode(webCode)])}</Notice> : null}
+            {webCodeError ? <Notice tone="warn">{webCodeError}</Notice> : null}
+            <Button title={tr("Sign out")} tone="secondary" onPress={() => setConfirmWipe('signout')} testID="sign-out" />
+          </>
+        ) : null}
+
+        {/* Code-based recovery is the fallback for accounts without email; it stays closed until asked for. */}
         {app.cloudConfigured && !methods?.email ? (
           <>
-            <Button title={tr("Recover my trips")} tone="secondary" onPress={() => { setRecovering((r) => !r); setRecoverError(null); }} testID="recover-open" />
+            <Button title={tr("Recover my trips with a code")} tone="quiet" onPress={() => { setRecovering((r) => !r); setRecoverError(null); }} testID="recover-open" />
             {recovering ? (
               <>
                 <Body muted>{tr("If your account has email sign-in, use \"Sign in with email\" above instead: no code is needed and your other phones stay signed in.")}</Body>
@@ -394,51 +454,25 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
 
         {app.cloudConfigured && app.uid ? (
           <>
-            {methods?.email
-              ? <Body muted testID="web-email-hint">{tr("To use MoniSplit on the web, sign in at monisplit.com with {0}.", [methods.email])}</Body>
-              : <Button title={tr("Use MoniSplit on the web")} tone="secondary" busy={busy} onPress={() => void showWebCode()} testID="web-link" />}
-            {webCode ? <Notice tone="good">{tr("Enter {0} at monisplit.com/link within 5 minutes.", [formatLinkCode(webCode)])}</Notice> : null}
-            {webCodeError ? <Notice tone="warn">{webCodeError}</Notice> : null}
-            <Heading level={3}>{tr("Delete account")}</Heading>
-            <Body muted>{tr("Deletes your MoniSplit account and removes you from every group. What you added stays in those groups' history under a generic name. You must settle your balances first. If you're the only owner of a group, hand it over or confirm it goes on with no owner. This can't be undone.")}</Body>
+            <Heading level={3} style={{ marginTop: 12 }}>{tr("Delete account")}</Heading>
+            <Body muted>{tr("Removes you from every group for good. Settle your balances first.")}</Body>
             <Button title={tr("Delete my account")} tone="danger" onPress={() => { setDeleteText(''); setDeleteError(null); setOwnerless(null); setDeleteOpen(true); }} testID="delete-account" />
           </>
         ) : null}
         </> : null}
 
-        {section === 'expense' ? <>
-          <Heading level={3}>{tr("Expense preferences")}</Heading>
-          <Body>{tr("Default currency for new groups: {0}", [defaultCurrency])}</Body>
-          <Button title={tr("Change default currency")} tone="secondary" onPress={() => setCurrencyPicker(true)} testID="default-currency" />
-          <Body muted small>{tr("Changing this default affects new groups only. Existing group totals and expenses stay in their original currency.")}</Body>
-          {currencyError ? <ErrorText>{tr("Default currency could not be saved. Try again.")}</ErrorText> : null}
-          <PayHandlesForm />
-        </> : null}
+        {section === 'payment' ? <PayHandlesForm /> : null}
 
         {section === 'notifications' ? <>
-          <Heading level={3}>{tr("Notifications")}</Heading>
           <Body muted>{tr("Group activity alerts depend on this phone's notification permission and a cloud connection.")}</Body>
           {notificationStatus === 'checking' ? <Body muted>{tr("Checking phone permission…")}</Body> : null}
           {notificationStatus === 'allowed' ? <Notice tone="good">{tr("Phone notification permission is allowed. Delivery can still depend on your connection and device settings.")}</Notice> : null}
           {notificationStatus === 'blocked' ? <Notice tone="warn">{tr("Phone notification permission is off. Change it in device settings to receive alerts.")}</Notice> : null}
-          {notificationStatus === 'unavailable' ? <Notice tone="info">{tr("Group activity alerts aren't available in this build on this phone.")}</Notice> : null}
+          {notificationStatus === 'unavailable' ? <Notice tone="info">{tr("Unavailable on this device.")}</Notice> : null}
           {notificationStatus === 'blocked' || notificationStatus === 'allowed' ? <Button title={tr("Open device notification settings")} tone="secondary" onPress={() => { void Linking.openSettings().catch(() => undefined); }} testID="open-notification-settings" /> : null}
         </> : null}
 
-        {section === 'security' ? <>
-        <Heading level={3}>{tr("Security")}</Heading>
-        <Body muted>{tr("App lock asks for your fingerprint, face or phone screen lock when MoniSplit opens and when you come back after 30 seconds away.")}</Body>
-        <Button
-          title={lock.enabled ? tr("Turn off app lock") : tr("Turn on app lock")}
-          tone="secondary" busy={busy} onPress={() => void toggleLock()} testID="toggle-lock"
-        />
-        {lock.enabled ? <Notice tone="good">{tr("App lock is on.")}</Notice> : null}
-        {lockMessage ? <Notice tone="warn">{lockMessage}</Notice> : null}
-        <Button title={tr("Privacy policy")} tone="quiet" onPress={() => { void Linking.openURL(PRIVACY_URL).catch(() => undefined); }} testID="privacy-policy" />
-        </> : null}
-
         {section === 'appearance' ? <>
-        <Heading level={3}>{tr("Appearance and language")}</Heading>
         <Body muted small>{tr("Theme")}</Body>
         <ChipRow>
           <Chip label={tr("System")} selected={appearance.choice === 'system'} onPress={() => selectTheme('system')} testID="theme-system" />
@@ -455,9 +489,9 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         </ChipRow>
         <Body muted small>{tr("Text size {0}%", [Math.round(font.scale * 100)])}</Body>
         {fontError ? <ErrorText>{tr("Text size could not be saved. Try again.")}</ErrorText> : null}
-        <Body muted small>{tr("Language")}</Body>
-        <LanguagePicker />
         </> : null}
+
+        {section === 'language' ? <LanguagePicker /> : null}
 
         {section === 'data' ? <>
         <Heading level={3}>{tr("Data and sync")}</Heading>
@@ -477,7 +511,6 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
             <Body muted>{tr("See a made-up trip with every kind of split, someone who joined late, a recurring expense and a repayment. Delete it any time.")}</Body>
             <Button title={tr("Try with a sample group")} tone="secondary" onPress={onTrySample} testID="settings-try-sample" />
           </> : null}
-          <TipsToggle />
           <Heading level={3}>{tr("Still stuck?")}</Heading>
           <Body muted>{tr("Write to us and we will help. Tell us what you tapped and what you expected to happen.")}</Body>
           <Button title={tr("Contact us")} tone="secondary" onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="help-contact" />
@@ -499,7 +532,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
           <Button title={tr("Contact us")} tone="quiet" onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="about-contact" />
           <Button title={tr("Privacy policy")} tone="quiet" onPress={() => { void Linking.openURL(PRIVACY_URL).catch(() => undefined); }} testID="about-privacy-policy" />
           <Body muted small>{SUPPORT_EMAIL} · monisplit.com</Body>
-          <Body muted small testID="about-version">{tr("Version {0} ({1})", [Constants.expoConfig?.version ?? '', String(Platform.OS === 'ios' ? Constants.expoConfig?.ios?.buildNumber ?? '' : Constants.expoConfig?.android?.versionCode ?? '')])}</Body>
+          <Body muted small testID="about-version">{versionText}</Body>
         </> : null}
         {section === 'qr' ? <AppQr /> : null}
       </Sheet>
@@ -521,7 +554,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         visible={deleteOpen}
         testID="confirm-delete-account"
         title={tr("Delete your account?")}
-        message={pending.value ? tr("Your account and access to every group will be deleted for good, and {0} not yet uploaded will be lost. This can't be undone.", [plural(pending.value, 'change')]) : tr("Your account and access to every group will be deleted for good. This can't be undone.")}
+        message={pending.value ? tr("Your account and access to every group will be deleted for good, and {0} not yet uploaded will be lost. This can't be undone.", [plural(pending.value, 'change')]) : tr("Your account and access to every group will be deleted for good. What you added stays in those groups' history under a generic name. This can't be undone.")}
         confirmLabel={ownerless ? tr("Delete anyway") : tr("Delete account")}
         cancelLabel={tr("Keep my account")}
         busy={busy}

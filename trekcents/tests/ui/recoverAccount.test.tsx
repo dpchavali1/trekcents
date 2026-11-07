@@ -18,8 +18,8 @@ async function open() {
   return { h, user, adopt, onClose };
 }
 const enter = async (user: ReturnType<typeof userEvent.setup>, code: string) => {
-  await user.press(screen.getByRole('button', { name: 'Account and recovery' }));
-  await user.press(screen.getByRole('button', { name: 'Recover my trips' }));
+  await user.press(screen.getByTestId('settings-account'));
+  await user.press(screen.getByRole('button', { name: 'Recover my trips with a code' }));
   await user.type(screen.getByLabelText('8-digit recovery code'), code);
   await user.press(screen.getByRole('button', { name: 'Recover' }));
   if (code.length === 8) await user.press(screen.getByRole('button', { name: 'Replace and recover' }));
@@ -27,7 +27,7 @@ const enter = async (user: ReturnType<typeof userEvent.setup>, code: string) => 
 
 test('no longer promises recovery "later", and says how to be able to recover', async () => {
   const { user } = await open();
-  await user.press(screen.getByRole('button', { name: 'Account and recovery' }));
+  await user.press(screen.getByTestId('settings-account'));
   expect(screen.queryByText(/until account recovery arrives/)).not.toBeOnTheScreen();
   expect(screen.getByText(/add email sign-in/i)).toBeOnTheScreen();
 });
@@ -58,8 +58,8 @@ test('a lost answer after the new credential arrived still finishes the switch',
 
 test('canceling the replacement keeps local trips and never uses the recovery code', async () => {
   const { h, user, adopt } = await open();
-  await user.press(screen.getByRole('button', { name: 'Account and recovery' }));
-  await user.press(screen.getByRole('button', { name: 'Recover my trips' }));
+  await user.press(screen.getByTestId('settings-account'));
+  await user.press(screen.getByRole('button', { name: 'Recover my trips with a code' }));
   await user.type(screen.getByLabelText('8-digit recovery code'), '12345678');
   await user.press(screen.getByRole('button', { name: 'Recover' }));
   expect(screen.getByText('Replace trips on this phone?')).toBeOnTheScreen();
