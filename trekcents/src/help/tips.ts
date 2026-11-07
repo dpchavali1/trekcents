@@ -98,6 +98,11 @@ export const TIPS: Tip[] = [
     hi: 'कंप्यूटर पर हैं? आप अपने समूह monisplit.com पर भी इस्तेमाल कर सकते हैं।',
     te: 'కంప్యూటర్‌లో ఉన్నారా? మీ గ్రూప్‌లను monisplit.comలో కూడా ఉపయోగించవచ్చు.',
   }),
+  t('sample', 'sample', {
+    en: 'Want to see everything MoniSplit can do? Try a sample group with made-up friends, then delete it.',
+    hi: 'देखना चाहते हैं कि MoniSplit क्या-क्या कर सकता है? नकली दोस्तों वाला एक नमूना समूह आज़माएँ, फिर उसे हटा दें।',
+    te: 'MoniSplit ఏమేం చేయగలదో చూడాలనుకుంటున్నారా? కల్పిత స్నేహితులతో ఒక నమూనా గ్రూప్ ప్రయత్నించి, తర్వాత తొలగించండి.',
+  }, ['sampleGroup']),
 ];
 
 export type TipState = { seen: string[]; lastDay: string | null; off: boolean };

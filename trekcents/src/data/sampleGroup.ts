@@ -6,6 +6,7 @@ import { buildSamplePlan, personId, type Plan } from '../domain/seedScenarios';
 import type { Call } from './expenseTransport';
 import type { GroupActionDeps } from './groupActions';
 import { runCloudCommand, type CloudResult } from './session';
+import { isEnabled, type Feature } from '../config/features';
 
 // The plan's group id starts with this, which is how the app tells a cloud sample from a real group.
 export const isCloudSample = (groupId: string) => groupId.startsWith('sample-');
@@ -18,13 +19,15 @@ export interface SampleInput { currencyCode: string; timeZone: string; youName: 
  * Applies the plan's steps (after the group exists). Operation ids are `runId-planKey-stepId`, so running it again
  * after a lost response replays instead of duplicating. Steps a sample never uses are skipped, not guessed at.
  */
-export async function applyPlanSteps(call: Call, plan: Plan): Promise<{ skipped: string[] }> {
+export async function applyPlanSteps(call: Call, plan: Plan, on: (f: Feature) => boolean = isEnabled): Promise<{ skipped: string[] }> {
   const gid = plan.groupId;
   const P = (k: string) => personId(plan.runId, k);
   const opId = (id: string) => `${plan.runId}-${plan.key}-${id}`;
   const revisions = new Map<string, number>();
   const skipped: string[] = [];
   for (const step of plan.steps) {
+    if (step.feature && !on(step.feature)) { skipped.push(step.scenario); continue; }
+    try {
     switch (step.t) {
       case 'expense': {
         const r = (await call('v2CreateExpense', { operationId: opId(step.id), groupId: gid, expense: step.fields })) as { revision: number };
@@ -53,6 +56,11 @@ export async function applyPlanSteps(call: Call, plan: Plan): Promise<{ skipped:
         break;
       default:
         skipped.push(step.scenario); // leave, settlement requests, receipts and approval need a second account or server flags
+    }
+    } catch (e) {
+      // A server with that feature off answers INVALID_ARGUMENT: leave that one example out rather than the whole sample.
+      if (!step.feature || (e as { details?: { code?: unknown } } | null)?.details?.code !== 'INVALID_ARGUMENT') throw e;
+      skipped.push(step.scenario);
     }
   }
   return { skipped };

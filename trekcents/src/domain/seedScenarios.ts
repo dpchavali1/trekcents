@@ -255,30 +255,82 @@ function approvalPlan(o: SeedOptions): Plan {
   return { ...h, ownerKey: 'bot', phoneKey: 'you', steps };
 }
 
+// The sample's foreign-currency expense, by group currency: a believable rate, or none for other currencies.
+const SAMPLE_FOREIGN: Record<string, { cur: string; minor: number; rate: string }> = {
+  INR: { cur: 'USD', minor: 2400, rate: '84' },
+  USD: { cur: 'EUR', minor: 2200, rate: '1.08' },
+  EUR: { cur: 'USD', minor: 2400, rate: '0.92' },
+  GBP: { cur: 'EUR', minor: 2200, rate: '0.85' },
+};
+
 export interface SampleOptions { runId: string; now: number; currency: string; timeZone: string; youName: string; groupName: string }
 
 /**
- * The in-app "Try with a sample group": a plain weekend trip with no QA wording and nothing behind a server flag,
- * so every step is accepted anywhere. The signed-in person is `you` (the creator); the rest are unclaimed placeholders.
+ * The in-app "Try with a sample group": a weekend trip with no QA wording that shows one of each everyday case: equal
+ * splits, a split among some people, by amount, by percentage, by shares, item by item with tax and tip, two payers,
+ * a foreign currency, a late joiner, an edited and a deleted expense (History), a recurring expense and a repayment.
+ * Steps with `feature` need that server flag; the app skips them when the flag is off (data/sampleGroup.ts). The
+ * signed-in person is `you` (the creator); the rest are unclaimed placeholders.
  */
 export function buildSamplePlan(o: SampleOptions): Plan {
+  const today = todayIn(o.timeZone, new Date(o.now));
+  const d = (n: number) => shiftDate(today, -n);
   const people: PersonSpec[] = [
     { key: 'you', name: o.youName }, { key: 'asha', name: 'Asha' }, { key: 'ravi', name: 'Ravi' }, { key: 'meera', name: 'Meera' },
+    { key: 'dev', name: 'Dev', lateFrom: d(3) },
   ];
-  const today = todayIn(o.timeZone, new Date(o.now));
   const c: Ctx = { runId: o.runId, now: o.now, currency: o.currency, planKey: 'sample' };
   const unit = 10 ** currencyExponent(o.currency);
   const amt = (n: number) => n * unit; // whole currency units to minor units
-  const d = (n: number) => shiftDate(today, -n);
   const steps: Step[] = [];
-  const ex = (id: string, desc: string, date: LocalDate, payer: string, amount: number, cat: string, ids?: string[]) =>
-    steps.push({ t: 'expense', id, scenario: desc, fields: mk(c, { id, desc, date, payer, amount: amt(amount), cat, ...(ids && { mode: 'EXPLICIT_EQUAL' as const, ids }) }) });
-  ex('stay', 'Beach stay', d(6), 'you', 6000, 'stay');
-  ex('cab', 'Airport cab', d(6), 'asha', 1200, 'travel');
-  ex('dinner', 'Dinner at the shack', d(5), 'ravi', 2400, 'food');
-  ex('snacks', 'Snacks and water', d(4), 'meera', 600, 'groceries', ['meera', 'asha']);
-  ex('boat', 'Boat ride', d(3), 'you', 3200, 'entertainment');
+  const add = (id: string, desc: string, x: Omit<ExpenseInput, 'id' | 'desc' | 'amount'> & { amount: number }, feature?: Feature) =>
+    steps.push({ t: 'expense', id, scenario: desc, ...(feature && { feature }), fields: mk(c, { ...x, id, desc, amount: amt(x.amount) }) });
+  const P = (k: string) => personId(o.runId, k);
+
+  add('stay', 'Beach stay', { date: d(6), payer: 'you', amount: 6000, cat: 'stay' });
+  add('cab', 'Airport cab', { date: d(6), payer: 'asha', amount: 1200, cat: 'travel' });
+  const foreign = SAMPLE_FOREIGN[o.currency];
+  if (foreign) {
+    const x = { id: 'dutyfree', desc: `Duty-free chocolates (${foreign.cur})`, date: d(6), payer: 'asha', amount: foreign.minor, cur: foreign.cur, rate: foreign.rate, cat: 'shopping' };
+    steps.push({ t: 'expense', id: x.id, scenario: x.desc, fields: mk(c, x) });
+  }
+  const bill = itemizeShares([
+    { name: 'Fish thali', amountMinor: amt(450), assignees: [{ participantId: P('you'), weight: 1 }] },
+    { name: 'Prawn curry', amountMinor: amt(520), assignees: [{ participantId: P('asha'), weight: 1 }, { participantId: P('ravi'), weight: 1 }] },
+    { name: 'Veg biryani', amountMinor: amt(380), assignees: [{ participantId: P('meera'), weight: 1 }] },
+    { name: 'Fresh juice x4', amountMinor: amt(240), assignees: ['you', 'asha', 'ravi', 'meera'].map((k) => ({ participantId: P(k), weight: 1 })) },
+  ], [{ kind: 'TAX', amountMinor: amt(80), mode: 'PROPORTIONAL' }, { kind: 'TIP', amountMinor: amt(100), mode: 'EQUAL' }]);
+  const key = (pid: string) => pid.slice(o.runId.length + 1);
+  add('dinner', 'Dinner at the shack, item by item', {
+    date: d(5), payer: 'ravi', amount: bill.totalMinor / unit, cat: 'food', mode: 'EXACT', shares: bill.shares.map((s) => ({ key: key(s.participantId), value: s.value })),
+  }, ADV);
+  add('scooters', 'Scooter rental, by amount', {
+    date: d(5), payer: 'you', amount: 1500, cat: 'travel', mode: 'EXACT', shares: [{ key: 'asha', value: amt(400) }, { key: 'ravi', value: amt(600) }, { key: 'meera', value: amt(500) }],
+  }, ADV);
+  add('fuel', 'Fuel', { date: d(5), payer: 'ravi', amount: 900, cat: 'fuel' });
+  steps.push({ t: 'update', id: 'fuel-edit', scenario: 'Fuel (edited)', fields: mk(c, { id: 'fuel', desc: 'Fuel (amount corrected)', date: d(5), payer: 'ravi', amount: amt(1100), cat: 'fuel' }) });
+  add('snacks', 'Snacks and water', { date: d(4), payer: 'meera', amount: 600, cat: 'groceries', mode: 'EXPLICIT_EQUAL', ids: ['meera', 'asha'] });
+  add('souvenirs', 'Souvenirs, by percentage', {
+    date: d(4), payer: 'asha', amount: 2000, cat: 'shopping', mode: 'PERCENT', shares: [{ key: 'you', value: '50' }, { key: 'asha', value: '30' }, { key: 'meera', value: '20' }],
+  }, ADV);
+  add('parking', 'Parking (added twice by mistake)', { date: d(4), payer: 'you', amount: 200, cat: 'travel' });
+  steps.push({ t: 'delete', id: 'parking-del', scenario: 'Deleted expense', expenseId: expenseId(c, 'parking') });
+  steps.push({ t: 'addPerson', id: 'dev', scenario: 'Dev joined late', personKey: 'dev', effectiveFrom: d(3) });
+  add('boat', 'Boat ride', { date: d(3), payer: 'you', amount: 3200, cat: 'entertainment' });
+  add('scuba', 'Scuba diving, paid by two', {
+    date: d(2), payer: 'you', amount: 8000, cat: 'entertainment', payers: [{ key: 'you', amount: amt(5000) }, { key: 'ravi', amount: amt(3000) }],
+  }, ADV);
+  add('groceries', 'Villa groceries, by shares', {
+    date: d(2), payer: 'meera', amount: 1800, cat: 'groceries', mode: 'WEIGHTED', shares: [{ key: 'you', value: 1 }, { key: 'asha', value: 1 }, { key: 'ravi', value: 2 }, { key: 'meera', value: 2 }],
+  }, ADV);
   steps.push({ t: 'expense', id: 'repay', scenario: 'Asha paid you back', fields: repayment(c, 'repay', 'Asha paid you back', d(1), 'asha', 'you', amt(500)) });
+  steps.push({
+    t: 'recurring', id: 'cleaning', scenario: 'Villa cleaning, every week', feature: 'recurringExpenses',
+    fields: parseRecurringFields({
+      recurringId: `${o.runId}-cleaning`, description: 'Villa cleaning, every week', originalAmountMinor: amt(500), originalCurrencyCode: o.currency,
+      payerParticipantId: P('you'), splitMode: 'AUTO_ELIGIBLE', categoryId: 'utilities', frequency: 'WEEKLY', interval: 1, startDate: today, endDate: null, doneThrough: null,
+    }),
+  });
   return {
     runId: o.runId, key: 'sample', groupId: `sample-${o.runId}`, name: o.groupName, description: 'A sample group to try the app. Delete it any time.',
     currency: o.currency, timeZone: o.timeZone, startDate: d(10), today, people, ownerKey: 'you', phoneKey: 'you', steps,

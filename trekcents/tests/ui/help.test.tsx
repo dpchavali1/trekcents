@@ -52,7 +52,7 @@ test('Search matches English words in another language and answers split into st
 test('Help starts with plain basics: a worked example and the words to know, in every language', () => {
   const app = helpFor('app');
   expect(app.map((g) => g.id).slice(0, 2)).toEqual(['start', 'words']);
-  expect(app[0].entries.map((x) => x.id)).toEqual(['what', 'example', 'create']);
+  expect(app[0].entries.map((x) => x.id)).toEqual(['what', 'example', 'sample', 'create']);
   expect(helpFor('web')[0].entries.map((x) => x.id)).toEqual(['what', 'example', 'create', 'why', 'signin']);
   const words = app[1].entries[0];
   for (const l of ['en', 'hi', 'te'] as const) expect(answerBlocks(words.a[l]).filter((b) => b.kind === 'bullet').length).toBeGreaterThanOrEqual(8);

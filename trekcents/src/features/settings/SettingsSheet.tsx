@@ -55,7 +55,7 @@ function recoverErrorText(e: unknown): string {
 }
 
 // Settings hub over Home, with focused sections for account and device controls.
-export function SettingsSheet({ onClose, helpEntry }: { onClose: () => void; helpEntry?: string }) {
+export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: () => void; helpEntry?: string; onTrySample?: () => void }) {
   useLanguage();
   const app = useAppData();
   const lock = useAppLock();
@@ -472,6 +472,11 @@ export function SettingsSheet({ onClose, helpEntry }: { onClose: () => void; hel
         </> : null}
         {section === 'help' ? <>
           <HelpList initialEntry={helpEntry} />
+          {onTrySample ? <>
+            <Heading level={3}>{tr("Try a sample group")}</Heading>
+            <Body muted>{tr("See a made-up trip with every kind of split, someone who joined late, a recurring expense and a repayment. Delete it any time.")}</Body>
+            <Button title={tr("Try with a sample group")} tone="secondary" onPress={onTrySample} testID="settings-try-sample" />
+          </> : null}
           <TipsToggle />
           <Heading level={3}>{tr("Still stuck?")}</Heading>
           <Body muted>{tr("Write to us and we will help. Tell us what you tapped and what you expected to happen.")}</Body>
