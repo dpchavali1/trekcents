@@ -32,3 +32,10 @@ Reviewer code: `~/.config/monisplit/review-code` (chmod 600, never in the repo).
 Gotchas: React Native drops keys from burst `typeText` (type one char at a time); `devicectl` can't terminate
 by bundle ID (use `app.terminate()`); Notes share opens in "Share a Link" mode; swipes starting on a share
 cell can open that app (drag from the row's right edge instead).
+
+## Decided 2026-11-07
+
+- Recording: QuickTime on the Mac (owner starts/stops it). Spare account: trekcents.contact+review@gmail.com;
+  owner types its emailed code on the phone when the run pauses (waits up to 5 minutes).
+- Next: run testPrepare, owner starts QuickTime, then
+  `scripts/record-review.sh --spare-email trekcents.contact+review@gmail.com`; first as a dry run to test step 8.
