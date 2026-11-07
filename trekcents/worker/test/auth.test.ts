@@ -81,6 +81,34 @@ describe('device auth', () => {
     expect((await data(other)).uid).toBe(b.uid);
   });
 
+  it('wrong-secret refreshes for a known uid do not use up that device\'s bucket', async () => {
+    const victim = await data(await post('/v1/auth/register', {}, undefined, '6.6.9.1'));
+    await saturate(`refresh-cred:device:${victim.uid}`, REFRESH_PER_CREDENTIAL - 1);
+    for (let i = 0; i < 3; i++) {
+      expect(await errorCode(await post('/v1/auth/refresh', { uid: victim.uid, deviceSecret: 'guess' }, undefined, '6.6.9.9'))).toBe('AUTH_REQUIRED');
+    }
+    expect((await data(await post('/v1/auth/refresh', { uid: victim.uid, deviceSecret: victim.deviceSecret }, undefined, '6.6.9.2'))).uid).toBe(victim.uid);
+  });
+
+  it('wrong-token session refreshes do not use up that session\'s bucket', async () => {
+    const victim = await createNativeSession(env, 'acct-rl-3', 'email', Date.now());
+    await saturate(`refresh-cred:session:${victim.sessionId}`, REFRESH_PER_CREDENTIAL - 1);
+    for (let i = 0; i < 3; i++) {
+      expect(await errorCode(await post('/v1/auth/session/refresh', { sessionId: victim.sessionId, refreshToken: 'guess' }, undefined, '6.6.10.9'))).toBe('AUTH_REQUIRED');
+    }
+    const ok = await post('/v1/auth/session/refresh', { sessionId: victim.sessionId, refreshToken: victim.refreshToken }, undefined, '6.6.10.2');
+    expect((await data(ok)).sessionId).toBe(victim.sessionId);
+  });
+
+  it('a rate-limited session refresh does not rotate the secret', async () => {
+    const one = await createNativeSession(env, 'acct-rl-4', 'email', Date.now());
+    await saturate(`refresh-cred:session:${one.sessionId}`, REFRESH_PER_CREDENTIAL);
+    expect(await errorCode(await post('/v1/auth/session/refresh', { sessionId: one.sessionId, refreshToken: one.refreshToken }, undefined, '6.6.11.1'))).toBe('RATE_LIMITED');
+    await env.DB.prepare('DELETE FROM rate_limits WHERE key = ?').bind(`refresh-cred:session:${one.sessionId}`).run();
+    const ok = await post('/v1/auth/session/refresh', { sessionId: one.sessionId, refreshToken: one.refreshToken }, undefined, '6.6.11.1');
+    expect((await data(ok)).sessionId).toBe(one.sessionId); // the same secret still works: nothing was rotated or revoked
+  });
+
   it('native session refresh is limited per session', async () => {
     const one = await createNativeSession(env, 'acct-rl-1', 'email', Date.now());
     const two = await createNativeSession(env, 'acct-rl-2', 'email', Date.now());

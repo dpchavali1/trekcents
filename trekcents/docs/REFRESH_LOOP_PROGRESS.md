@@ -28,6 +28,8 @@ prod API). Terminating it (`xcrun simctl terminate`) froze the counter at 772. T
 - Poller: a pass with a reported (non-QUIET) error doubles the next delay, capped at 5 min; a clean pass resets it.
 - Worker: refresh limited per credential (`refresh-cred:device:<uid>` / `refresh-cred:session:<id>`, 120/h) with a
   3000/h per-IP ceiling (`refresh:<ip>`); `rateLimit` stops counting at limit + 1 (all limiters).
+  The IP check runs first; the credential bucket is charged only after its secret verifies (device uids are visible to
+  group members, so wrong-secret guesses must not lock a device out), and for sessions before rotating.
 - Not done: a dedicated "sign in again" UI state. The client fails fast with AUTH_REQUIRED, which shows the existing
   AUTH_REQUIRED copy; where a signed-out banner should live is an owner decision.
 
