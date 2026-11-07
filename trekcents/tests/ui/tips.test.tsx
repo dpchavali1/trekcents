@@ -5,7 +5,7 @@ import React from 'react';
 import { expenseInput } from '../data/harness';
 import { markCoachSeen } from '../../src/features/app/coachStore';
 import { markWhatsNewSeen } from '../../src/features/app/whatsNewStore';
-import { readTipState, writeTipState } from '../../src/features/app/tipsStore';
+import { readTipState, setTipsOff, writeTipState } from '../../src/features/app/tipsStore';
 import { HelpList } from '../../src/features/settings/HelpList';
 import { TipCard } from '../../src/features/app/TipCard';
 import { HomeScreen } from '../../src/features/groups/HomeScreen';
@@ -101,6 +101,24 @@ describe('Home tip card', () => {
     await render(<TipCard today={today()} when={false} onShowHelp={() => undefined} />);
     await act(async () => { await readTipState(); });
     expect(screen.queryByTestId('tip-card')).not.toBeOnTheScreen();
+  });
+
+  test('a card already on Home follows the Settings toggle', async () => {
+    await render(<TipCard today={today()} onShowHelp={() => undefined} />);
+    expect(await screen.findByTestId('tip-card')).toBeOnTheScreen();
+    await act(async () => { await setTipsOff(true); });
+    expect(screen.queryByTestId('tip-card')).not.toBeOnTheScreen();
+    await act(async () => { await setTipsOff(false); });
+    expect(screen.getByTestId('tip-card')).toBeOnTheScreen();
+  });
+
+  test('dismissing keeps the stored on/off choice instead of the card’s copy', async () => {
+    const user = userEvent.setup();
+    await render(<TipCard today={today()} onShowHelp={() => undefined} />);
+    await screen.findByTestId('tip-card');
+    await AsyncStorage.setItem('monisplit.tips.v1', JSON.stringify({ ...EMPTY_TIP_STATE, off: true }));
+    await user.press(screen.getByTestId('tip-dismiss'));
+    expect(await readTipState()).toEqual({ seen: [visibleTips()[0].id], lastDay: today(), off: true });
   });
 
   test('Show me how opens Help at that answer, and tips can be turned off there', async () => {

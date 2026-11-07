@@ -7,7 +7,7 @@ import { currentLanguage, tr, useLanguage } from '../../i18n/index';
 import { markTipSeen, tipForToday, type Tip, type TipState } from '../../help/tips';
 import { space, weight } from '../../theme';
 import { readCoachDue } from './coachStore';
-import { readTipState, writeTipState } from './tipsStore';
+import { readTipState, recordTipSeen, subscribeTipState } from './tipsStore';
 import { readWhatsNewDue } from './whatsNewStore';
 
 // One feature tip a day on Home. It waits while What's new or the first-group hint is showing, so Home never
@@ -22,14 +22,16 @@ export function TipCard({ today, when = true, onShowHelp }: { today: string; whe
     void Promise.all([readTipState(), readWhatsNewDue(), readCoachDue('firstGroup')]).then(([s, whatsNew, coach]) => {
       if (live) setState(whatsNew || coach ? null : s);
     });
-    return () => { live = false; };
+    // Settings can turn tips off or on while this card is mounted. A card held back for What's new or the
+    // first-group hint stays held back (null) even when tips are turned on.
+    const unsubscribe = subscribeTipState((s) => { if (live) setState((prev) => (prev ? s : prev)); });
+    return () => { live = false; unsubscribe(); };
   }, []);
   const tip = state && when && isEnabled('dailyTips') ? tipForToday(state, today) : null;
   if (!tip || !state) return null;
   const seen = (x: Tip) => {
-    const next = markTipSeen(state, x.id, today);
-    setState(next);
-    void writeTipState(next);
+    setState(markTipSeen(state, x.id, today));
+    void recordTipSeen(x.id, today);
   };
   return (
     <View testID="tip-card"><Card>

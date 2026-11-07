@@ -1,6 +1,7 @@
 // Reopening an itemized expense: remembered rows come back only if they still reproduce the saved EXACT split.
-import { emptyEntry } from '../../src/features/expenses/entryForm';
-import { computeDraft, emptyItemDraft, type ItemDraft } from '../../src/features/expenses/itemizeForm';
+import { buildSamplePlan, personId } from '../../src/domain/seedScenarios';
+import { emptyEntry, entryFromExpense } from '../../src/features/expenses/entryForm';
+import { computeDraft, draftFromSample, emptyItemDraft, type ItemDraft } from '../../src/features/expenses/itemizeForm';
 import { forgetItems, recallItems, rememberItems, type ItemStore } from '../../src/features/expenses/itemMemory';
 
 const mem = (): ItemStore & { m: Map<string, string> } => {
@@ -53,4 +54,19 @@ test('nothing remembered, corrupt data, forgetting, and a failing store all fall
   const broken: ItemStore = { get: async () => { throw new Error('x'); }, set: async () => { throw new Error('x'); }, remove: async () => { throw new Error('x'); } };
   await expect(rememberItems(broken, 'e', draft)).resolves.toBeUndefined();
   expect((await recallItems(broken, 'e', saved(), people, 'USD')).mismatch).toBe(false);
+});
+
+test('the sample group’s dinner reopens item by item on the phone that made it', async () => {
+  for (const cur of ['INR', 'USD', 'JPY']) {
+    const plan = buildSamplePlan({ runId: 'abc123', now: Date.UTC(2026, 9, 18, 12), currency: cur, timeZone: 'Asia/Kolkata', youName: 'You', groupName: 'Sample' });
+    const step = plan.steps.find((s) => s.t === 'expense' && s.items);
+    if (step?.t !== 'expense' || !step.items) throw new Error('no itemized step');
+    const s = mem();
+    await rememberItems(s, step.fields.expenseId, draftFromSample(step.items, cur));
+    const everyone = plan.people.filter((p) => !p.lateFrom).map((p) => personId(plan.runId, p.key));
+    const r = await recallItems(s, step.fields.expenseId, entryFromExpense(step.fields as never), everyone, cur);
+    expect(r.mismatch).toBe(false);
+    expect(r.state.itemDraft?.items.map((i) => i.name)).toEqual(['Fish thali', 'Prawn curry', 'Veg biryani', 'Fresh juice x4']);
+    expect(r.state.itemDraft?.extras.TIP.equal).toBe(true);
+  }
 });

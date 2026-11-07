@@ -28,6 +28,9 @@ import { createRepo, type Repo } from '../../data/repo';
 import type { DataDeps, SqlDb } from '../../data/sql';
 import { createSyncWorker, recoverInterrupted } from '../../data/sync';
 import { claimProfile, reconcileProfile } from '../../data/wipe';
+import { draftFromSample } from '../expenses/itemizeForm';
+import { rememberItems } from '../expenses/itemMemory';
+import { phoneItemStore } from '../expenses/itemStore';
 import { nativeSwitchDeps } from './switchDeps';
 
 // Retry cadence while the app is open; the outbox's own backoff decides
@@ -140,7 +143,8 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
     if (boot.kind !== 'ready') return null;
     const repo = createRepo(boot.db, nativeDeps);
     const groups = createGroupStore(boot.db, repo, nativeDeps);
-    const actions = createGroupActions({ session: cloudSessionDeps(), call: cloudCall(), authHeaders: cloudAuthHeaders(), repo, groups, now: nativeDeps.now, uuid: nativeDeps.uuid });
+    const actions = createGroupActions({ session: cloudSessionDeps(), call: cloudCall(), authHeaders: cloudAuthHeaders(), repo, groups, now: nativeDeps.now, uuid: nativeDeps.uuid,
+      rememberSampleItems: (expenseId, items, currencyCode) => rememberItems(phoneItemStore, expenseId, draftFromSample(items, currencyCode)) });
     const captures = createCaptureRepo(boot.db, nativeCaptureFiles, nativeDeps);
     return { db: boot.db, repo, captures, groups, actions };
   }, [boot]);
