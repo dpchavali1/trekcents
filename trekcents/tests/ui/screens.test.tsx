@@ -84,7 +84,7 @@ describe('Group screen', () => {
     await user.press(await screen.findByTestId('open-entry'));
     await screen.findByLabelText('Amount (INR)');
     if (method === 'setLastRate') {
-      await user.press(screen.getByRole('button', { name: 'Paid in another currency ›' }));
+      await user.press(screen.getByRole('button', { name: 'Paid in INR. Change currency' }));
       await user.type(screen.getByLabelText('Search currencies'), 'dollar');
       await user.press(screen.getByRole('button', { name: 'USD, US Dollar' }));
       await user.type(screen.getByLabelText('Rate: 1 USD = how many INR?'), '83.2');

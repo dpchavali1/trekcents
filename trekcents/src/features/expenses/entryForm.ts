@@ -3,7 +3,7 @@ import { tr } from '../../i18n/core';
 // The "Add an expense" card as pure data (spec 2.4, 2.5, 12.1): the screen
 // keeps this state, this module validates it and builds the expense. No
 // financial arithmetic happens in components.
-import { eligibilityDate, effectiveFrom, isShareMode, payerError, splitParticipantIds, AllocationFailure, type Participant, type PayerContribution, type ShareMode, type SplitMode } from '../../domain/allocate';
+import { allocate, eligibilityDate, effectiveFrom, isShareMode, payerError, splitParticipantIds, AllocationFailure, type Expense, type Participant, type PayerContribution, type ShareMode, type SplitMode } from '../../domain/allocate';
 import { classify, type Category, type CategoryOverride } from '../../domain/categories';
 import { currencyExponent } from '../../domain/currencies';
 import { compareDates, isLocalDate, type LocalDate } from '../../domain/dates';
@@ -57,9 +57,9 @@ export interface EntryContext {
   overrides?: readonly CategoryOverride[];
 }
 
-// In focus order (spec 4.1: amount → description → payer → date/join →
-// split → exchange rate).
-export const ENTRY_FIELDS = ['amount', 'description', 'payer', 'date', 'split', 'rate'] as const;
+// In on-screen order, which is also focus order for the first problem: the rate sits under the amount it converts,
+// and the date follows the split (UX phase 3: amount, description, payer and split first).
+export const ENTRY_FIELDS = ['amount', 'rate', 'description', 'payer', 'split', 'date'] as const;
 export type EntryField = (typeof ENTRY_FIELDS)[number];
 
 export type EntryError =
@@ -418,4 +418,23 @@ export function entryErrorMessage(e: EntryError, ctx: Pick<EntryContext, 'curren
       }
   }
   return '';
+}
+
+// What each person's share comes to in the group currency, in split order ("Asha ₹300.00", "Balu ₹300.00"), or null
+// while the entry is not yet valid. A preview only: saving re-validates and the ledger allocates the same way. The
+// clock only stamps the rate, so none is needed here.
+export function splitPreview(state: EntryState, ctx: EntryContext): { name: string; amount: string }[] | null {
+  const r = validateEntry(state, ctx, 0);
+  if (!r.ok) return null;
+  try {
+    const shares = allocate({ ...r.expense, expenseId: '' } as Expense, ctx.participants, ctx.accountingStartDate);
+    return [...shares]
+      .filter(([, minor]) => minor > 0)
+      .map(([id, minor]) => ({
+        name: ctx.participants.find((p) => p.participantId === id)?.displayName ?? tr("This person"),
+        amount: formatMoney(minor, ctx.currencyCode),
+      }));
+  } catch {
+    return null;
+  }
 }

@@ -217,8 +217,29 @@ export function EntryCard({
 
   return (
     <>
-    <Sheet visible={visible && !confirmDiscard} title={title ?? tr("Add an expense")} onClose={close} testID="entry-sheet">
+    <Sheet
+      visible={visible && !confirmDiscard}
+      title={title ?? tr("Add an expense")}
+      onClose={close}
+      testID="entry-sheet"
+      // Save stays on screen however far the form scrolls, with what happened to the last tap right above it.
+      footer={
+        <>
+          {saveError ? <Notice tone="bad">{tr(saveError)}</Notice> : null}
+          {saved ? <Notice tone="good">{`↑ ${saved}`}</Notice> : null}
+          <Button title={tr("Add expense")} icon="plus" onPress={save} busy={busy} disabled={!currencyConfirmed} testID="entry-save" />
+        </>
+      }
+    >
       {notice ? <Notice tone="warn">{notice}</Notice> : null}
+      {assumedCurrency && !currencyConfirmed ? (
+        // Above the amount it qualifies; Add expense stays disabled until it is answered.
+        <View style={{ gap: 10 }}>
+          <Notice tone="warn">{tr("We assumed US dollars ($). Check the currency before adding.")}</Notice>
+          <Button title={tr("Currency is correct")} tone="secondary" onPress={() => setCurrencyConfirmed(true)} testID="entry-confirm-currency" />
+          <Button title={tr("Change currency")} tone="quiet" onPress={() => setSheet('currency')} testID="entry-change-currency" />
+        </View>
+      ) : null}
       <ExpenseForm
         ref={form}
         state={state}
@@ -262,18 +283,6 @@ export function EntryCard({
         } }}
       />
       <CategorySuggestion description={state.description} chosenCategoryId={state.chosenCategoryId} ctx={ctx} onPick={(id) => change({ chosenCategoryId: id })} />
-      <View style={{ gap: 10 }}>
-        {assumedCurrency && !currencyConfirmed ? (
-          <>
-            <Notice tone="warn">{tr("We assumed US dollars ($). Check the currency before adding.")}</Notice>
-            <Button title={tr("Currency is correct")} tone="secondary" onPress={() => setCurrencyConfirmed(true)} testID="entry-confirm-currency" />
-            <Button title={tr("Change currency")} tone="quiet" onPress={() => setSheet('currency')} testID="entry-change-currency" />
-          </>
-        ) : null}
-        <Button title={tr("Add expense")} icon="plus" onPress={save} busy={busy} disabled={!currencyConfirmed} testID="entry-save" />
-        {saveError ? <Notice tone="bad">{tr(saveError)}</Notice> : null}
-        {saved ? <Notice tone="good">{`↑ ${saved}`}</Notice> : null}
-      </View>
 
       <CategoryPicker
         groupId={ctx.groupId}

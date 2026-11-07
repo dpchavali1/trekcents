@@ -20,7 +20,7 @@ async function open(setup?: (h: Awaited<ReturnType<typeof makeApp>>) => Promise<
 describe('Paid in another currency', () => {
   test('pick USD by search, type a rate, see the conversion, save the exact amounts; the rate is remembered', async () => {
     const { h, user } = await open();
-    await user.press(screen.getByRole('button', { name: 'Paid in another currency ›' }));
+    await user.press(screen.getByRole('button', { name: 'Paid in INR. Change currency' }));
     await user.type(screen.getByLabelText('Search currencies'), 'dollar');
     expect(screen.queryByRole('button', { name: /^INR,/ })).not.toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'USD, US Dollar' }));
@@ -45,14 +45,14 @@ describe('Paid in another currency', () => {
 
     // Back to INR, then USD again: the last accepted rate is pre-filled.
     await user.press(screen.getByRole('button', { name: 'Use INR' }));
-    await user.press(screen.getByRole('button', { name: 'Paid in another currency ›' }));
+    await user.press(screen.getByRole('button', { name: 'Paid in INR. Change currency' }));
     await user.press(screen.getByRole('button', { name: 'USD, US Dollar' }));
     expect(screen.getByLabelText('Rate: 1 USD = how many INR?')).toHaveDisplayValue('83.2');
   });
 
   test('Flip turns a rate typed the other way round into the stored direction', async () => {
     const { user } = await open();
-    await user.press(screen.getByRole('button', { name: 'Paid in another currency ›' }));
+    await user.press(screen.getByRole('button', { name: 'Paid in INR. Change currency' }));
     await user.press(screen.getByRole('button', { name: 'EUR, Euro' }));
     await user.type(screen.getByLabelText('Rate: 1 EUR = how many INR?'), '0.5');
     await user.press(screen.getByRole('button', { name: 'Flip: I know 1 INR = ? EUR' }));
@@ -61,7 +61,7 @@ describe('Paid in another currency', () => {
 
   test('AT-013 UI: a bad rate is explained inline, the draft is kept and nothing is saved', async () => {
     const { h, user } = await open();
-    await user.press(screen.getByRole('button', { name: 'Paid in another currency ›' }));
+    await user.press(screen.getByRole('button', { name: 'Paid in INR. Change currency' }));
     await user.press(screen.getByRole('button', { name: 'EUR, Euro' }));
     await user.type(screen.getByLabelText('Amount (EUR)'), '10');
     await user.type(screen.getByLabelText('Rate: 1 EUR = how many INR?'), '9O');
@@ -77,6 +77,21 @@ describe('Paid in another currency', () => {
 });
 
 describe('Split with some people', () => {
+  test('UX phase 3: each share is previewed under the split once the entry is complete, and follows a change', async () => {
+    const { user } = await open();
+    await user.type(screen.getByLabelText('Amount (INR)'), '300');
+    expect(screen.queryByTestId('entry-split-preview')).not.toBeOnTheScreen();
+    await user.type(screen.getByLabelText('What was it for?'), 'Snacks');
+    await user.press(screen.getByRole('button', { name: 'B' }));
+    expect(screen.getByTestId('entry-split-preview')).toHaveTextContent('Each share: A ₹150.00 · B ₹150.00');
+
+    await user.press(screen.getByRole('button', { name: 'Change split' }));
+    await user.press(screen.getByRole('button', { name: 'Only some people' }));
+    await user.press(within(screen.getByTestId('split-sheet')).getByRole('button', { name: 'A' }));
+    await user.press(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByTestId('entry-split-preview')).toHaveTextContent('Each share: A ₹300.00');
+  });
+
   test('only the chosen people share; Close keeps the old split', async () => {
     const { h, user } = await open();
     await user.type(screen.getByLabelText('Amount (INR)'), '300');

@@ -25,6 +25,7 @@ import {
   conversionPreview,
   entryErrorMessage,
   paidCurrencyOf,
+  splitPreview,
   type EntryContext,
   type EntryError,
   type EntryField,
@@ -37,6 +38,8 @@ export interface ExpenseFormHandle {
 }
 
 const SYMBOL: Record<string, string> = { INR: '₹', EUR: '€', GBP: '£' };
+// Names shown in the split preview before "+N".
+const PREVIEW_NAMES = 6;
 
 export function categoryLabel(id: string, categories?: readonly Category[]): string {
   return (BUILT_IN_CATEGORIES.find((c) => c.id === id) ? tr(BUILT_IN_CATEGORIES.find((c) => c.id === id)!.label) : categories?.find((c) => c.categoryId === id)?.label ?? id);
@@ -142,6 +145,8 @@ export const ExpenseForm = forwardRef<
     ? summarizeShares('EXACT', state.payerTexts, null, paid).shares.map((x) => ({ participantId: x.participantId, amountMinor: Number(x.value) }))
     : null;
   const splitErr = errorOf('split');
+  // Readable split preview once the entry is valid; skipped where the split row already shows each amount in this currency.
+  const shares = state.shareMode === 'EXACT' && paid === ctx.currencyCode ? null : splitPreview(state, ctx);
   const label = { color: t.ink2, fontSize: fontSize.small, fontWeight: '700' as const };
 
   return (
@@ -158,22 +163,24 @@ export const ExpenseForm = forwardRef<
         hint={uncertain?.amount && state.amountText === uncertain.amount.value ? uncertain.amount.hint : null}
         testID={`${testID}-amount`}
         style={{ fontSize: fontSize.heading, fontWeight: '700' }}
+        trailing={equalOnly ? null : (
+          // The currency sits beside the amount it belongs to; another currency opens the rate fields below.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={tr("Paid in {0}. Change currency", [paid])}
+            onPress={onPickCurrency}
+            hitSlop={4}
+            testID={`${testID}-currency`}
+            style={{ minHeight: TOUCH, minWidth: TOUCH, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, marginRight: -6, paddingHorizontal: 6 }}
+          >
+            <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: '700' }}>{paid}</Text>
+            <Icon name="chevronDown" color={t.accent} size={18} />
+          </Pressable>
+        )}
       />
-      {photo?.scanResult ?? null}
-      {photo?.bill ? <BillTotalNote check={photo.bill} amountText={state.amountText} currency={paid} canUse={!state.itemDraft} onUse={(amountText) => onChange({ amountText })} /> : null}
-      {paid === ctx.currencyCode ? equalOnly ? null : (
-        <Pressable
-          accessibilityRole="button"
-          onPress={onPickCurrency}
-          testID={`${testID}-currency`}
-          style={{ minHeight: TOUCH, justifyContent: 'center', alignSelf: 'flex-start', marginTop: -8 }}
-        >
-          <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: '700' }}>{tr("Paid in another currency ›")}</Text>
-        </Pressable>
-      ) : (
+      {paid === ctx.currencyCode ? null : (
         <View style={{ gap: 6, marginTop: -4 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <Chip label={tr("Paid in {0}", [paid])} selected onPress={onPickCurrency} accessibilityLabel={tr("Paid in {0}. Change currency", [paid])} testID={`${testID}-currency`} />
             <Chip label={tr("Use {0}", [ctx.currencyCode])} onPress={() => onChange({ paidCurrency: null, rateText: '' })} testID={`${testID}-currency-reset`} />
           </View>
           <Field
@@ -199,6 +206,8 @@ export const ExpenseForm = forwardRef<
           </Text>
         </View>
       )}
+      {photo?.scanResult ?? null}
+      {photo?.bill ? <BillTotalNote check={photo.bill} amountText={state.amountText} currency={paid} canUse={!state.itemDraft} onUse={(amountText) => onChange({ amountText })} /> : null}
 
       <Field
         ref={descriptionRef}
@@ -266,7 +275,20 @@ export const ExpenseForm = forwardRef<
         ) : null}
       </View>
 
-      <Row label={tr("Category")} value={categoryLabel(category.categoryId, ctx.categories) + (tags.category ? ` · ${tr("Suggested")}` : '')} action={tr("Change")} onPress={onChangeCategory} testID={`${testID}-category`} />
+      <View ref={splitRef} style={{ gap: 6 }} accessible={false}>
+        <Row label={tr("Split")} value={(state.shareMode
+          ? splitLabelOf({ splitMode: state.shareMode, splitShares: summarizeShares(state.shareMode, state.shareTexts, null, paidCurrencyOf(state, ctx)).shares, originalCurrencyCode: paidCurrencyOf(state, ctx) }, ctx.participants)
+          : splitLabel(state.splitIds, ctx.participants)) + (tags.split ? ` · ${tr("Suggested")}` : '')} action={tr("Change")} onPress={onChangeSplit} testID={`${testID}-split`} />
+        {shares?.length ? (
+          <Text style={{ color: t.ink2, fontSize: fontSize.small }} testID={`${testID}-split-preview`}>
+            {tr("Each share: {0}", [shares.slice(0, PREVIEW_NAMES).map((s) => `${s.name} ${s.amount}`).join(' · ') + (shares.length > PREVIEW_NAMES ? ` · +${shares.length - PREVIEW_NAMES}` : '')])}
+          </Text>
+        ) : null}
+        {splitErr ? <ErrorText>{err('split')}</ErrorText> : null}
+        {splitErr?.code === 'BEFORE_JOIN' ? (
+          <Chip label={tr("Include them anyway")} onPress={() => onChange({ preJoinOk: splitErr.key })} testID={`${testID}-split-confirm`} />
+        ) : null}
+      </View>
 
       <View style={{ gap: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
@@ -283,15 +305,7 @@ export const ExpenseForm = forwardRef<
         {err('date') ? <ErrorText>{err('date')}</ErrorText> : null}
       </View>
 
-      <View ref={splitRef} style={{ gap: 6 }} accessible={false}>
-        <Row label={tr("Split")} value={(state.shareMode
-          ? splitLabelOf({ splitMode: state.shareMode, splitShares: summarizeShares(state.shareMode, state.shareTexts, null, paidCurrencyOf(state, ctx)).shares, originalCurrencyCode: paidCurrencyOf(state, ctx) }, ctx.participants)
-          : splitLabel(state.splitIds, ctx.participants)) + (tags.split ? ` · ${tr("Suggested")}` : '')} action={tr("Change")} onPress={onChangeSplit} testID={`${testID}-split`} />
-        {splitErr ? <ErrorText>{err('split')}</ErrorText> : null}
-        {splitErr?.code === 'BEFORE_JOIN' ? (
-          <Chip label={tr("Include them anyway")} onPress={() => onChange({ preJoinOk: splitErr.key })} testID={`${testID}-split-confirm`} />
-        ) : null}
-      </View>
+      <Row label={tr("Category")} value={categoryLabel(category.categoryId, ctx.categories) + (tags.category ? ` · ${tr("Suggested")}` : '')} action={tr("Change")} onPress={onChangeCategory} testID={`${testID}-category`} />
 
       {!photo ? null : photo.attached ? (
         <>

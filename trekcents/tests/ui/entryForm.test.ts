@@ -12,6 +12,7 @@ import {
   entryFromExpense,
   fieldsTouchedBy,
   preJoinKey,
+  splitPreview,
   suggestedTags,
   validateEntry,
   type EntryContext,
@@ -179,6 +180,24 @@ test.each([
 test('the rate is checked after the amount, description, payer, date and split', () => {
   const r = validateEntry({ ...usd('', ''), description: '', payerId: null, splitIds: [] }, ctx, 0);
   expect(!r.ok && r.errors.map((e) => e.field)).toEqual(['amount', 'description', 'payer', 'split', 'rate']);
+});
+
+test('UX phase 3: a bad rate is focused before a missing description, since it sits under the amount', () => {
+  const r = validateEntry({ ...usd('25', ''), description: '' }, ctx, 0);
+  expect(!r.ok && r.first).toBe('rate');
+});
+
+test('UX phase 3: the split preview shows each share in the group currency once the entry is valid', () => {
+  const ready = { ...emptyEntry('2026-10-08', 'a'), amountText: '301', description: 'Cab' };
+  expect(splitPreview(ready, ctx)).toEqual([
+    { name: 'Asha', amount: '₹150.50' },
+    { name: 'Balu', amount: '₹150.50' },
+  ]);
+  // Before Balu joins only Asha shares; a foreign amount previews converted.
+  expect(splitPreview({ ...ready, expenseDate: '2026-10-02' }, ctx)).toEqual([{ name: 'Asha', amount: '₹301.00' }]);
+  expect(splitPreview({ ...usd('10', '83.2'), expenseDate: '2026-10-02' }, ctx)).toEqual([{ name: 'Asha', amount: '₹832.00' }]);
+  // Nothing to preview while the entry has a problem.
+  expect(splitPreview({ ...ready, amountText: '' }, ctx)).toBeNull();
 });
 
 // ---- T10: split with some people (spec 4.2, 3.3) ----
