@@ -108,6 +108,16 @@ Highest risk: touches scan, drafts and validation. Consider splitting into 3a (l
 - Recoverable drafts across dismissal, app re-lock and interruption.
 - Files: `src/features/expenses/ExpenseSheet.tsx` and the capture/scan review flow.
 
+**3a (layout) as built:** currency code is a button inside the amount box (opens the currency sheet; the rate fields
+follow directly below); then scan result, description, quick picks, who paid, split with an "Each share" preview in the
+group currency, then the date, category and photo as compact rows. First-error focus follows the same order
+(`ENTRY_FIELDS`: amount, rate, description, payer, split, date). Add expense moved into the sheet footer with the save
+result above it; the assumed-$ check moved above the amount. Edit uses the same form. Not done in 3a: a separate review
+step (the preview plus persistent Save cover it for now), drafts (3b).
+
+**3b (drafts) still to do:** recoverable drafts across dismissal, app re-lock and interruption; OCR/duplicate flags
+already sit at the field (amount/description hints, duplicate notice under the description) — recheck after 3b.
+
 ## Phase 4 — Visual polish
 
 Can be folded into earlier phases where it touches the same screens.
@@ -123,6 +133,7 @@ Can be folded into earlier phases where it touches the same screens.
 | --- | --- | --- |
 | 0 Pending payments in balances | #92, #93 | merged (db73b8c, 4dd6472); device check + hi/te wording pending |
 | 1 Group screen | #94 | merged (ee77f7e); device check + hi/te wording pending |
-| 2 Home | #95 | in review; device check + hi/te wording pending |
-| 3 Expense entry | — | not started |
+| 2 Home | #95 | merged (b1b5769); device check + hi/te wording pending |
+| 3a Expense entry layout | #97 | in review; device check + hi/te wording pending |
+| 3b Expense entry drafts | — | not started |
 | 4 Visual polish | — | not started |

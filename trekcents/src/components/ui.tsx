@@ -238,8 +238,8 @@ export function Body({
 // Label + input + the specific inline error under it (spec 2.5 validation).
 export const Field = forwardRef<
   TextInputInstance,
-  TextInputProps & { label: string; error?: string | null; /** A soft "check this" note: warns without blocking. Ignored while there is an error. */ hint?: string | null; prefix?: string; testID?: string }
->(function Field({ label, error, hint, prefix, style, ...input }, ref) {
+  TextInputProps & { label: string; error?: string | null; /** A soft "check this" note: warns without blocking. Ignored while there is an error. */ hint?: string | null; prefix?: string; /** A control inside the box after the text, like a currency button. */ trailing?: ReactNode; testID?: string }
+>(function Field({ label, error, hint, prefix, trailing, style, ...input }, ref) {
   const t = useTheme();
   const reveal = useReveal();
   const box = useRef<ViewInstance>(null);
@@ -274,6 +274,7 @@ export const Field = forwardRef<
           {...input}
           onFocus={(e) => { input.onFocus?.(e); reveal?.(box.current); }}
         />
+        {trailing}
       </View>
       {error ? <ErrorText>{error}</ErrorText> : hint ? <Text style={{ color: t.warn, fontSize: fontSize.small, lineHeight: leading.small }}>{hint}</Text> : null}
     </View>
