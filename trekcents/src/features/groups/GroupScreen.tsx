@@ -343,7 +343,10 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
     setRespondBusy(null);
     const amount = formatMoney(c.amountMinor, c.currencyCode ?? g.groupCurrencyCode);
     if (!r.ok) setNotice(rememberMessage("Couldn't answer {0}'s payment: {1}", [c.from, errorMessage(cloudErrorMessage(r.code))]), 'bad');
-    else if (approve) setNotice(rememberMessage("Confirmed: {0} paid you {1}. Balances update once it syncs.", [c.from, amount]), 'good');
+    // A successful answer is not a recorded payment: only 'approved' means the server applied it.
+    else if (approve && r.value?.status === 'approved') setNotice(rememberMessage("Confirmed: {0} paid you {1}. Balances update once it syncs.", [c.from, amount]), 'good');
+    else if (approve && r.value?.status === 'pending') setNotice(rememberMessage("Your answer is saved. {0}'s payment of {1} counts once everyone needed has answered.", [c.from, amount]), 'info');
+    else if (approve) setNotice(rememberMessage("{0}'s payment of {1} wasn't recorded: the group changed since it was sent, or the request had closed. Balances are unchanged; ask them to record it again.", [c.from, amount]), 'bad');
     else setNotice(rememberMessage("Marked as not received. {0}'s payment of {1} won't count.", [c.from, amount]), 'info');
     await requests.reload();
     if (r.ok) { app.changed(); app.sync(); }
