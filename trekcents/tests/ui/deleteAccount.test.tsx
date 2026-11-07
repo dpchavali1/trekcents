@@ -13,7 +13,7 @@ test('the last owner of a shared group sees which groups go ownerless and must c
   const onClose = jest.fn();
   const user = userEvent.setup();
   await render(<SettingsSheet onClose={onClose} />, { wrapper: h.wrapper });
-  await user.press(screen.getByRole('button', { name: 'Account and recovery' }));
+  await user.press(screen.getByTestId('settings-account'));
   await user.press(screen.getByRole('button', { name: 'Delete my account' }));
   await user.type(screen.getByLabelText('Type DELETE to confirm'), 'DELETE');
   await user.press(screen.getByRole('button', { name: 'Delete account' }));

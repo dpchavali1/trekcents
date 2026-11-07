@@ -15,28 +15,27 @@ test('Settings groups controls and saves the selected appearance', async () => {
   const h = await makeApp();
   const user = userEvent.setup();
   await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
-  await user.press(screen.getByRole('button', { name: 'Appearance and language' }));
+  expect(screen.getByRole('button', { name: 'Appearance' })).toHaveAccessibilityValue({ text: 'System' });
+  await user.press(screen.getByRole('button', { name: 'Appearance' }));
   await user.press(screen.getByTestId('theme-dark'));
   expect(screen.getByTestId('theme-dark')).toBeSelected();
   expect(await AsyncStorage.getItem('monisplit.theme.v1')).toBe('dark');
-  await user.press(screen.getByTestId('settings-back'));
+  await user.press(screen.getByTestId('settings-sheet-back'));
+  expect(screen.getByRole('button', { name: 'Appearance' })).toHaveAccessibilityValue({ text: 'Dark' });
   await user.press(screen.getByRole('button', { name: 'Data and sync' }));
   expect(screen.getByText(/No changes waiting to upload from this phone|waiting to upload/)).toBeOnTheScreen();
 });
 
-test('Privacy and security, and About, open the published privacy policy', async () => {
+test('About opens the published privacy policy', async () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { Linking } = require('react-native');
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
   const h = await makeApp();
   const user = userEvent.setup();
   await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
-  await user.press(screen.getByRole('button', { name: 'Privacy and security' }));
-  await user.press(screen.getByTestId('privacy-policy'));
-  await user.press(screen.getByTestId('settings-back'));
   await user.press(screen.getByRole('button', { name: 'About MoniSplit' }));
   await user.press(screen.getByTestId('about-privacy-policy'));
-  expect(open.mock.calls).toEqual([['https://monisplit.com/privacy'], ['https://monisplit.com/privacy']]);
+  expect(open.mock.calls).toEqual([['https://monisplit.com/privacy']]);
   open.mockRestore();
 });
 
@@ -45,10 +44,9 @@ test('default currency initializes a new group without changing existing group d
   const h = await makeApp();
   const user = userEvent.setup();
   const settings = await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
-  await user.press(screen.getByRole('button', { name: 'Expense preferences' }));
   await user.press(screen.getByTestId('default-currency'));
   await user.press(screen.getByRole('button', { name: 'USD, US Dollar' }));
-  await waitFor(() => expect(screen.getByText('Default currency for new groups: USD')).toBeOnTheScreen());
+  await waitFor(() => expect(screen.getByTestId('default-currency')).toHaveAccessibilityValue({ text: 'USD' }));
   await settings.unmount();
   await render(<CreateGroupSheet visible onClose={jest.fn()} onCreated={jest.fn()} />, { wrapper: h.wrapper });
   await waitFor(() => expect(screen.getByTestId('currency-USD')).toBeSelected());
@@ -98,7 +96,7 @@ describe('Share MoniSplit', () => {
     expect(screen.getByRole('image', { name: 'QR code for https://monisplit.com/get' })).toBeOnTheScreen();
     expect(screen.getByText(/point their phone camera at this code/)).toBeOnTheScreen();
     expect(useKeepAwake).toHaveBeenCalled();
-    await user.press(screen.getByTestId('settings-back'));
+    await user.press(screen.getByTestId('settings-sheet-back'));
     expect(screen.getByTestId('about-show-qr')).toBeOnTheScreen();
   });
 });
@@ -107,12 +105,45 @@ test('Help and About are separate: Help has the topics and a way to reach us, Ab
   const h = await makeApp();
   const user = userEvent.setup();
   await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
-  await user.press(screen.getByRole('button', { name: 'Help' }));
+  await user.press(screen.getByRole('button', { name: 'Help and tips' }));
   expect(screen.getByTestId('help-topic-start')).toBeOnTheScreen();
   expect(screen.getByTestId('help-contact')).toBeOnTheScreen();
   expect(screen.queryByTestId('about-version')).toBeNull();
-  await user.press(screen.getByTestId('settings-back'));
+  await user.press(screen.getByTestId('settings-sheet-back'));
   await user.press(screen.getByRole('button', { name: 'About MoniSplit' }));
   expect(screen.getByTestId('about-version')).toBeOnTheScreen();
   expect(screen.queryByTestId('help-search')).toBeNull();
+});
+
+test('the hub shows the account, sync state and switches without opening anything', async () => {
+  const h = await makeApp();
+  const user = userEvent.setup();
+  await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
+  expect(screen.getByTestId('settings-account')).toBeOnTheScreen();
+  // An empty upload queue alone is not "Up to date": no sync pass has confirmed it in this test.
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Data and sync' })).toHaveAccessibilityValue({ text: 'Not synced yet' }));
+  expect(screen.getByRole('switch', { name: 'App lock' })).not.toBeChecked();
+  expect(screen.getByRole('button', { name: 'Language' })).toHaveAccessibilityValue({ text: 'English' });
+  await user.press(screen.getByTestId('settings-language'));
+  expect(screen.getByTestId('language-en')).toBeSelected();
+  expect(screen.getByTestId('settings-sheet-back')).toBeOnTheScreen();
+  await user.press(screen.getByTestId('settings-sheet-back'));
+  expect(screen.getByTestId('settings-account')).toBeOnTheScreen();
+});
+
+test('a failed or offline upload is named on the hub instead of just counting the changes it left waiting', async () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { recordSync } = require('../../src/data/syncStatus');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { expenseInput } = require('../data/harness');
+  const h = await makeApp();
+  await h.app.repo.addExpense('u1', expenseInput('e1', 1000), 'op1'); // a change the failed pass left queued
+  expect(await h.app.repo.pendingOperationCount('u1')).toBeGreaterThan(0);
+  recordSync('failed', Date.now());
+  const view = await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Data and sync' })).toHaveAccessibilityValue({ text: 'Upload failed' }));
+  await view.unmount();
+  recordSync('offline', Date.now());
+  await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Data and sync' })).toHaveAccessibilityValue({ text: 'Offline' }));
 });

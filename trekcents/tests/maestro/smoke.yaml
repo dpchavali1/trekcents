@@ -101,15 +101,18 @@ name: Release smoke
     timeout: 10000
 - assertVisible: "Bala pays you" # "Your next payment" card; the full list starts closed
 
-# Settings > Privacy and security > Privacy policy opens the hosted policy
+# Settings > About MoniSplit > Privacy policy opens the hosted policy
 - tapOn:
     id: back
 - tapOn:
     id: settings
 - tapOn:
-    id: settings-security
+    id: settings-about
+- scrollUntilVisible:
+    element:
+      id: about-privacy-policy
 - tapOn:
-    id: privacy-policy
+    id: about-privacy-policy
 - extendedWaitUntil:
     visible: "Privacy Policy for MoniSplit"
     timeout: 15000

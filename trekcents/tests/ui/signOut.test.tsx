@@ -10,7 +10,7 @@ async function open() {
   const onClose = jest.fn();
   const user = userEvent.setup();
   await render(<SettingsSheet onClose={onClose} />, { wrapper: h.wrapper });
-  await user.press(screen.getByRole('button', { name: 'Account and recovery' }));
+  await user.press(screen.getByTestId('settings-account'));
   return { h, user, dropUid, onClose };
 }
 
@@ -59,7 +59,7 @@ test('when the server cannot be reached, Sign out keeps the account, its trips a
 test('Reset still works offline: it tries to end the session, then clears the phone regardless', async () => {
   const { user, dropUid } = await open();
   mockCloud.revokeSession = jest.fn(async () => { throw new Error('offline'); });
-  await user.press(screen.getByRole('button', { name: 'Back to settings' }));
+  await user.press(screen.getByTestId('settings-sheet-back'));
   await user.press(screen.getByRole('button', { name: 'Data and sync' }));
   await user.press(screen.getByRole('button', { name: 'Reset MoniSplit on this phone' }));
   await user.press(screen.getByRole('button', { name: 'Reset MoniSplit' }));

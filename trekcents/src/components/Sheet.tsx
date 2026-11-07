@@ -20,6 +20,8 @@ export function Sheet({
   testID,
   closeLabel = tr("Close"),
   takeover,
+  onBack,
+  full,
 }: {
   visible: boolean;
   title: string;
@@ -28,6 +30,10 @@ export function Sheet({
   footer?: ReactNode;
   testID?: string;
   closeLabel?: string;
+  /** Shows a back arrow before the title (a page inside the sheet); Android back follows it too. Close still closes. */
+  onBack?: () => void;
+  /** Always the full sheet height, so moving between pages inside it doesn't resize it. */
+  full?: boolean;
   /** Replaces the sheet with full-screen content inside the same native Modal (a second Modal can land behind this one on Android). */
   takeover?: ReactNode;
 }) {
@@ -39,6 +45,7 @@ export function Sheet({
   const keyboardHeight = useKeyboardHeight();
   const keyboard = Platform.OS === 'ios' ? 0 : keyboardHeight;
   const { height: screen } = useWindowDimensions();
+  const panel = keyboard ? Math.min(screen * 0.92, screen - keyboard - insets.top - 8) : '92%';
   // A native Modal floats above the app-lock cover. While truly locked it is not presented (contents
   // unmount; the parent's `visible` is untouched so it returns on unlock). During the transient privacy
   // shield (Control Center, permission dialogs, pickers, app switcher) it stays presented with its
@@ -46,7 +53,7 @@ export function Sheet({
   const { locked, concealed } = useAppLock();
   const shield = concealed && !locked;
   return (
-    <Modal visible={visible && !locked} transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible && !locked} transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onBack ?? onClose} statusBarTranslucent>
       {takeover && !shield ? <View style={{ flex: 1, backgroundColor: '#000' }}>{takeover}</View> : null}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -66,12 +73,13 @@ export function Sheet({
               borderTopLeftRadius: radius.sheet,
               borderTopRightRadius: radius.sheet,
               ...shadow(2),
-              maxHeight: keyboard ? Math.min(screen * 0.92, screen - keyboard - insets.top - 8) : '92%',
+              ...(full ? { height: panel } : { maxHeight: panel }),
               marginBottom: keyboard,
               paddingBottom: keyboard ? 8 : insets.bottom + 8,
             }}
           >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: GUTTER, paddingRight: 8, paddingTop: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: onBack ? 8 : GUTTER, paddingRight: 8, paddingTop: 12 }}>
+              {onBack ? <IconButton icon="chevronLeft" accessibilityLabel={tr("Back")} onPress={onBack} testID={testID ? `${testID}-back` : undefined} /> : null}
               <View style={{ flex: 1 }}>
                 <Heading level={3}>{title}</Heading>
               </View>
@@ -80,7 +88,7 @@ export function Sheet({
             <KeyboardAwareScroll
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ padding: GUTTER, gap: 14 }}
-              style={{ flexGrow: 0 }}
+              style={full ? { flex: 1 } : { flexGrow: 0 }}
             >
               {children}
             </KeyboardAwareScroll>

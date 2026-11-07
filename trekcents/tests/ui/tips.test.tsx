@@ -121,7 +121,7 @@ describe('Home tip card', () => {
     expect(await readTipState()).toEqual({ seen: [visibleTips()[0].id], lastDay: today(), off: true });
   });
 
-  test('Show me how opens Help at that answer, and tips can be turned off there', async () => {
+  test('Show me how opens Help at that answer, and tips can be turned off one step back', async () => {
     const h = await homeWithGroup();
     const user = userEvent.setup();
     await render(<HomeScreen />, { wrapper: h.wrapper });
@@ -129,9 +129,11 @@ describe('Home tip card', () => {
     await user.press(await screen.findByTestId('tip-help'));
     expect(await screen.findByTestId(`help-${tip.help}`)).toBeOnTheScreen();
     expect(screen.getByTestId(`help-${tip.help}`)).toHaveProp('accessibilityState', expect.objectContaining({ expanded: true }));
-    await user.press(await screen.findByTestId('toggle-tips'));
+    await user.press(screen.getByTestId('settings-sheet-back'));
+    expect(await screen.findByRole('switch', { name: 'Tip of the day' })).toBeChecked();
+    await user.press(screen.getByTestId('toggle-tips'));
     expect((await readTipState()).off).toBe(true);
-    expect(screen.getByText('Turn on tips')).toBeOnTheScreen();
+    expect(screen.getByRole('switch', { name: 'Tip of the day' })).not.toBeChecked();
   });
 });
 

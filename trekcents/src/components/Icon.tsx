@@ -34,6 +34,13 @@ const ICONS = {
   phone: { paths: ['M7.5 3h9a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M11 18h2'] },
   lock: { paths: ['M6 11h12v9H6z', 'M8.5 11V8a3.5 3.5 0 0 1 7 0v3'] },
   textSize: { paths: ['M3 18l5-12 5 12', 'M5 14h6', 'M15 18l3-7 3 7', 'M16.2 15.5h3.6'] },
+  user: { paths: ['M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6'], dots: [[12, 8, 4]] },
+  sun: { paths: ['M12 2.5v2', 'M12 19.5v2', 'M2.5 12h2', 'M19.5 12h2', 'M5.3 5.3l1.4 1.4', 'M17.3 17.3l1.4 1.4', 'M5.3 18.7l1.4-1.4', 'M17.3 6.7l1.4-1.4'], dots: [[12, 12, 4]] },
+  globe: { paths: ['M3 12h18', 'M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9', 'M12 3c-2.5 2.6-3.8 5.6-3.8 9s1.3 6.4 3.8 9'], dots: [[12, 12, 9]] },
+  bell: { paths: ['M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z', 'M10 20.5a2 2 0 0 0 4 0'] },
+  help: { paths: ['M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4'], dots: [[12, 12, 9], [12, 16.8, 0.7, true]] },
+  info: { paths: ['M12 11v6'], dots: [[12, 12, 9], [12, 7.8, 0.7, true]] },
+  mail: { paths: ['M3.5 6h17v12h-17z', 'M3.5 7l8.5 6 8.5-6'] },
 } satisfies Record<string, { paths?: readonly string[]; dots?: readonly Dot[] }>;
 
 export type IconName = keyof typeof ICONS;

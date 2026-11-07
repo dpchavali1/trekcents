@@ -201,6 +201,92 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
   return <View style={[surfaceStyle(t), { padding: space.lg, gap: space.md }, style]}>{children}</View>;
 }
 
+// Settings-style grouped list: an optional small caps title over one bordered surface, rows split by hairlines.
+export function ListGroup({ title, children }: { title?: string; children: ReactNode }) {
+  const t = useTheme();
+  const rows = React.Children.toArray(children).filter(Boolean);
+  if (!rows.length) return null;
+  return (
+    <View style={{ gap: space.sm }}>
+      {title ? (
+        <Text accessibilityRole="header" style={{ color: t.ink3, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold, letterSpacing: 0.6, textTransform: 'uppercase', paddingHorizontal: space.xs }}>
+          {title}
+        </Text>
+      ) : null}
+      <View style={{ borderWidth: 1, borderColor: t.line, borderRadius: radius.md, backgroundColor: t.surface, overflow: 'hidden' }}>
+        {rows.map((row, i) => (
+          <React.Fragment key={i}>
+            {i > 0 ? <View style={{ height: 1, backgroundColor: t.line, marginLeft: space.lg }} /> : null}
+            {row}
+          </React.Fragment>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+// One row of a ListGroup. With onPress it is a button that opens something (chevron); with `checked` it is a switch
+// and the whole row toggles. `value` is the current setting, shown on the right and read out as the row's value.
+export function ListRow({
+  label,
+  value,
+  description,
+  icon,
+  onPress,
+  checked,
+  busy,
+  tone = 'normal',
+  testID,
+}: {
+  label: string;
+  value?: string;
+  description?: string;
+  icon?: IconName;
+  onPress?: () => void;
+  checked?: boolean;
+  busy?: boolean;
+  tone?: 'normal' | 'danger';
+  testID?: string;
+}) {
+  const t = useTheme();
+  const isSwitch = checked !== undefined;
+  const ink = tone === 'danger' ? t.bad : t.ink;
+  return (
+    <Pressable
+      accessibilityRole={isSwitch ? 'switch' : 'button'}
+      accessibilityLabel={label}
+      accessibilityValue={value ? { text: value } : undefined}
+      accessibilityHint={description}
+      accessibilityState={isSwitch ? { checked, busy: !!busy, disabled: !!busy } : { busy: !!busy, disabled: !!busy }}
+      disabled={busy || !onPress}
+      onPress={onPress}
+      testID={testID}
+      style={({ pressed }) => ({
+        minHeight: TOUCH + 8,
+        paddingHorizontal: space.lg,
+        paddingVertical: space.md,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.md,
+        backgroundColor: pressed ? t.surface2 : 'transparent',
+      })}
+    >
+      {icon ? <Icon name={icon} size={22} color={tone === 'danger' ? t.bad : t.accent} /> : null}
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ color: ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.medium }}>{label}</Text>
+        {description ? <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small }}>{description}</Text> : null}
+      </View>
+      {value ? <Text style={{ color: t.ink2, fontSize: fontSize.body, lineHeight: leading.body, flexShrink: 1, maxWidth: '45%', textAlign: 'right' }}>{value}</Text> : null}
+      {busy ? <ActivityIndicator color={t.accent} /> : isSwitch ? (
+        // Drawn, not a native Switch: the row is the control, so the knob mirrors `checked` and never toggles on its own.
+        <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ width: 46, height: 28, borderRadius: 14, padding: 3, backgroundColor: checked ? t.accent : t.line, alignItems: checked ? 'flex-end' : 'flex-start' }}>
+          <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 1, shadowOffset: { width: 0, height: 1 }, elevation: 1 }} />
+        </View>
+      ) : onPress ? <Icon name="chevronRight" size={20} color={t.ink3} /> : null}
+    </Pressable>
+  );
+}
+
 export function Heading({ children, level = 2, style }: { children: ReactNode; level?: 1 | 2 | 3; style?: StyleProp<TextStyle> }) {
   const t = useTheme();
   const key = level === 1 ? 'title' : level === 2 ? 'heading' : 'subheading';
