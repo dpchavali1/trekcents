@@ -134,6 +134,6 @@ Can be folded into earlier phases where it touches the same screens.
 | 0 Pending payments in balances | #92, #93 | merged (db73b8c, 4dd6472); device check + hi/te wording pending |
 | 1 Group screen | #94 | merged (ee77f7e); device check + hi/te wording pending |
 | 2 Home | #95 | merged (b1b5769); device check + hi/te wording pending |
-| 3a Expense entry layout | (this PR) | in review; device check + hi/te wording pending |
+| 3a Expense entry layout | #97 | in review; device check + hi/te wording pending |
 | 3b Expense entry drafts | — | not started |
 | 4 Visual polish | — | not started |
