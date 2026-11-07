@@ -147,3 +147,19 @@ test('a failed or offline upload is named on the hub instead of just counting th
   await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
   await waitFor(() => expect(screen.getByRole('button', { name: 'Data and sync' })).toHaveAccessibilityValue({ text: 'Offline' }));
 });
+
+test('Data and sync keeps the routine actions first and the red removals last; Notifications shows the permission as a value', async () => {
+  const h = await makeApp();
+  const user = userEvent.setup();
+  await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
+  await user.press(screen.getByTestId('settings-data'));
+  const ids = screen.getAllByRole('button').map((b) => b.props.testID).filter((id) => ['settings-sync', 'copy-support-info', 'wipe-data', 'reset-app'].includes(id));
+  expect(ids).toEqual(['settings-sync', 'copy-support-info', 'wipe-data', 'reset-app']);
+  expect(screen.getByRole('header', { name: 'Remove from this phone' })).toBeOnTheScreen();
+  await user.press(screen.getByTestId('wipe-data'));
+  expect(screen.getByTestId('confirm-wipe')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Keep my data' }));
+  await user.press(screen.getByTestId('settings-sheet-back'));
+  await user.press(screen.getByTestId('settings-notifications'));
+  await waitFor(() => expect(screen.getByTestId('notification-permission')).toHaveAccessibilityValue({ text: 'Unavailable' }));
+});

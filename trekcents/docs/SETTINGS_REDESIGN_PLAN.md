@@ -64,7 +64,11 @@ support diagnostics; all are kept above. Bug found: Notifications says "unavaila
   short Delete text, the detail moved into its confirm). 37 new hi/te strings (pending native-speaker review).
   Lint, tsc, full Jest green (2251).
 - 2026-11-07: builds from settings-redesign-hub installed: Android release APK on SM-S948U1, iOS Release on HV.
-- Next: device check on both phones; PR 2 = restyle the remaining pages (Data and sync, Help, About, Notifications)
+- 2026-11-07: #107 merged (1de52b9) with a review fix: a failed or offline sync pass is named before the waiting count.
+- PR 2 (branch `settings-redesign-pages`): Notifications (permission as a row value), Data and sync (upload + diagnostics
+  rows, then a red "Remove from this phone" group; long text left to the confirmations), Help (sample + contact rows),
+  About (share/QR/contact/privacy rows) as ListGroups; `ListRow` without onPress is a read-only status line. 6 new hi/te.
+- Next: device check of both PRs on both phones; hi/te review (43 strings).
   as ListGroups, red actions grouped last in Data and sync.
 
 ## Original steps
