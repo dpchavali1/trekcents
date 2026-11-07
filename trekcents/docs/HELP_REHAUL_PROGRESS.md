@@ -23,7 +23,9 @@ app jest 182 suites pass, web vitest 385 pass, app + web typecheck clean, `expo 
 - Files: `src/features/app/storeUpdate.ts`, `tests/ui/storeUpdate.test.tsx` only.
 
 ## Left
-1. Split into the two branches above, commit, open PRs (awaiting owner go-ahead).
-2. Fresh native builds on both phones (native dep removed).
+1. Done: #102 + #103 squash-merged 2026-11-07 (57906fd). Web Help live in prod 2026-11-07 (worker
+   `02a38157`, from 57906fd; web-only change, no migrations).
+2. Done 2026-11-07: fresh release builds from 57906fd installed on both phones (Android APK on
+   R3GL70JYLRW, sha256 cb89ef09…; iOS device build on HV via devicectl). Not yet opened/checked.
 3. Native-speaker review of new hi/te Help text.
 4. Device check: Android update banner with a flexible-only Play update.
