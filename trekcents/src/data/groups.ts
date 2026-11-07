@@ -5,6 +5,7 @@ import type { LocalDate } from '../domain/dates';
 import type { GroupDoc, ParticipantDoc, Role } from '../domain/schema';
 import type { PersonalGroupInput } from '../domain/personalSpending';
 import { summarize, suggestTransfers } from '../domain/settle';
+import { balanceExpenses } from '../domain/pendingPayments';
 import { readCategories } from './categoryStore';
 import { readParticipants, type Repo } from './repo';
 import type { DataDeps, SqlDb } from './sql';
@@ -156,7 +157,8 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
         let totalMinor = live.reduce((s, v) => s + v.expense.convertedGroupAmountMinor, 0);
         let summary: ReturnType<typeof summarize> | null = null;
         try {
-          summary = summarize(live.map((v) => v.expense), everyone, group.accountingStartDate);
+          // Same rule as the group Overview: a payment someone else must confirm doesn't count until they do.
+          summary = summarize(balanceExpenses(views, uid, everyone).expenses, everyone, group.accountingStartDate);
           totalMinor = summary.totalMinor;
         } catch { /* an expense the summary cannot read: fall back to the plain sum */ }
         if (me && summary && r.state !== 'REVOKED') {

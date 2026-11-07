@@ -7,6 +7,7 @@ import { compareDates, type LocalDate } from '../../domain/dates';
 import { buildInsights, type InsightExpense, type Insights } from '../../domain/insights';
 import type { ParticipantDoc } from '../../domain/schema';
 import { suggestTransfers, type GroupSummary } from '../../domain/settle';
+import type { WaitingPayment } from '../../domain/pendingPayments';
 
 export interface PersonRow {
   participantId: string;
@@ -24,6 +25,12 @@ export interface TransferRow {
   amountMinor: number;
 }
 
+// A payment change held out of the balances until its receiver confirms it (domain/pendingPayments.ts).
+export interface WaitingRow extends TransferRow {
+  expenseId: string;
+  removal: boolean;
+}
+
 export interface BarRow {
   key: string;
   label: string;
@@ -35,6 +42,7 @@ export interface Dashboard {
   totalMinor: number;
   peopleCount: number;
   transfers: TransferRow[];
+  waiting: WaitingRow[];
   people: PersonRow[];
   byCategory: BarRow[];
   byDay: BarRow[];
@@ -71,6 +79,7 @@ export function buildDashboard(
   accountingStartDate: LocalDate,
   customCategories: ReadonlyMap<string, string> = new Map(),
   expenses: readonly InsightExpense[] = [],
+  waiting: readonly WaitingPayment[] = [],
 ): Dashboard {
   const name = (id: string) => {
     const p = participants.find((x) => x.participantId === id);
@@ -90,6 +99,7 @@ export function buildDashboard(
       to: name(t.toParticipantId),
       amountMinor: t.amountMinor,
     })),
+    waiting: waiting.map((w) => ({ ...w, from: name(w.fromId), to: name(w.toId) })),
     people,
     byCategory: bars(
       [...summary.byCategoryMinor.entries()]

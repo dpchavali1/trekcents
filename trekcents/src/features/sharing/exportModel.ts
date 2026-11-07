@@ -1,6 +1,6 @@
 import { formatMoneyCode } from '../../i18n/money';
 import { SETTLEMENT_CATEGORY } from '../../domain/categories';
-import { allocate, AllocationFailure, isShareMode, paidAmounts, splitParticipantIds } from '../../domain/allocate';
+import { allocate, AllocationFailure, isShareMode, paidAmounts, splitParticipantIds, type Expense } from '../../domain/allocate';
 import { minorToDecimalString } from '../../domain/money';
 import { participantLabels } from '../../domain/participantLabels';
 import { summarize, suggestTransfers } from '../../domain/settle';
@@ -22,7 +22,10 @@ export type ExportExpenseView = {
 export type ExportOperation = { group_id: string; entity_type: string; entity_id: string; updated_at?: unknown };
 // `complete` is true only when the caller has proof the dataset is whole (web:
 // change feed hydrated to hasMore=false). `sample` is the mobile local fixture.
-export type ExportSnapshot = { detail: ExportDetail; expenses: ExportExpenseView[]; categories: Map<string, string>; operations: ExportOperation[]; asOf: number; sample: boolean; complete?: boolean };
+export type ExportSnapshot = { detail: ExportDetail; expenses: ExportExpenseView[]; categories: Map<string, string>; operations: ExportOperation[]; asOf: number; sample: boolean; complete?: boolean;
+  // What balances count, when it differs from `expenses` (mobile: payment changes waiting for the receiver's confirmation).
+  balances?: readonly Expense[] };
+const balancesOf = (s: ExportSnapshot): readonly Expense[] => s.balances ?? s.expenses.filter(v => !v.deleted).map(v => v.expense);
 // Quote every cell for RFC 4180; prevent spreadsheet formulas even after a
 // leading control/whitespace prefix. Never modify the stored value.
 export function csvCell(value: string): string {
@@ -88,7 +91,7 @@ export function exportCsv(s: ExportSnapshot): string {
 export type SummaryLabels = { coverage: string; asOf: string; period: string; total: string; paid: string; share: string; balance: string; transfers: string; disclaimer: string };
 export function exportSummary(s: ExportSnapshot, labels: SummaryLabels): string {
   const { group: g, participants } = s.detail;
-  const summary = summarize(s.expenses.filter(v => !v.deleted).map(v => v.expense), participants, g.accountingStartDate);
+  const summary = summarize(balancesOf(s), participants, g.accountingStartDate);
   const money = (n: number) => formatMoneyCode(n, g.groupCurrencyCode);
   const shown = participantLabels(participants);
   const name = (id: string) => shown.get(id)!;
@@ -104,7 +107,7 @@ export type SettlementTextLabels = { heading: string; total: string; paidSuffix:
 // summary has those); `link` is a view-only guest URL when the sender made one.
 export function settlementShareText(s: ExportSnapshot, labels: SettlementTextLabels, link?: string | null): string {
   const { group: g, participants } = s.detail;
-  const summary = summarize(s.expenses.filter(v => !v.deleted).map(v => v.expense), participants, g.accountingStartDate);
+  const summary = summarize(balancesOf(s), participants, g.accountingStartDate);
   const money = (n: number) => formatMoneyCode(n, g.groupCurrencyCode);
   const shown = participantLabels(participants);
   const name = (id: string) => shown.get(id)!;

@@ -115,6 +115,20 @@ export function Dashboard({
       ) : null}
 
       <Collapsible title={tr("Who pays whom")} summary={model.transfers.length ? plural(model.transfers.length, 'payment') : tr("Everyone is even")} initiallyOpen testID="section-settle">
+        {model.waiting.length ? (
+          // Recorded here, but the receiver hasn't confirmed: not in the balances or payments below yet.
+          <View style={{ gap: 4 }} testID="waiting-payments">
+            <Body small style={{ fontWeight: '700' }}>{tr("Waiting for confirmation")}</Body>
+            {model.waiting.map((w) => (
+              <Body small key={w.expenseId} testID={`waiting-${w.expenseId}`}>
+                {w.removal
+                  ? tr("Removing {0}'s payment of {2} to {1}. Waiting for {1} to confirm.", [w.from, w.to, money(w.amountMinor)])
+                  : tr("{0} paid {1} {2}. Waiting for {1} to confirm.", [w.from, w.to, money(w.amountMinor)])}
+              </Body>
+            ))}
+            <Body muted small>{tr("Balances change once it is confirmed.")}</Body>
+          </View>
+        ) : null}
         {model.transfers.length ? (
           model.transfers.map((transfer, i) => (
             <View key={`${transfer.fromId}-${transfer.toId}`} style={{ gap: 6 }}>
@@ -124,7 +138,7 @@ export function Dashboard({
               </View>
               {onMarkPaid || (onRemind && transfer.fromId !== myParticipantId) || (onRequest && transfer.toId === myParticipantId) ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  {onMarkPaid ? (
+                  {onMarkPaid && !model.waiting.some((w) => !w.removal && w.fromId === transfer.fromId && w.toId === transfer.toId) ? (
                     <Button
                       title={tr("Mark as paid")} tone="secondary" size="sm" onPress={() => onMarkPaid(transfer)}
                       accessibilityLabel={tr("Mark as paid: {0} pays {1} {2}", [transfer.from, transfer.to, money(transfer.amountMinor)])}
