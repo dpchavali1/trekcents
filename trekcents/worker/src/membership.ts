@@ -161,6 +161,9 @@ async function departure(env: Env, ctx: Ctx, member: AccessRow, how: { by: strin
     // group's limit and don't come back if the member is invited again.
     db.prepare('UPDATE guest_links SET revoked_at = ? WHERE group_id = ? AND created_by = ? AND revoked_at IS NULL')
       .bind(how.now, group.group_id, member.uid),
+    // Their join invites too: an invite carries its issuer's role, so it must not outlive their membership.
+    db.prepare('UPDATE invites SET revoked_at = ? WHERE group_id = ? AND created_by = ? AND revoked_at IS NULL')
+      .bind(how.now, group.group_id, member.uid),
     // A request that member started, or was still to answer, can't be completed any more (status quo wins).
     db.prepare(`UPDATE change_requests SET status = 'cancelled', resolved_at = ? WHERE group_id = ? AND status = 'pending'
         AND (requested_by = ? OR request_id IN (SELECT request_id FROM change_request_votes WHERE uid = ? AND vote IS NULL))`)

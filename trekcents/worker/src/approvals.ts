@@ -241,8 +241,16 @@ const paymentTerms = (d: ExpenseDoc) => JSON.stringify([d.payerParticipantId, d.
 
 // A payment someone else claims to have made to you is only real once you confirm it; money you record receiving needs nobody.
 // The receiver is the person in the split; a placeholder receiver can't confirm, so their payment is refused (votersForParticipants).
+// A receiver who left the group can't confirm either, and consentFor skips departed people, so their payments are refused
+// outright: otherwise a backdated payment to them (or removing, changing or restoring one) would need nobody's agreement.
 export async function paymentConfirmers(db: D1Database, groupId: string, doc: ExpenseDoc, actorUid: string): Promise<string[]> {
-  return isRepayment(doc) ? votersForParticipants(db, groupId, doc.explicitParticipantIds!, actorUid) : [];
+  if (!isRepayment(doc)) return [];
+  const [receiver] = doc.explicitParticipantIds!;
+  const left = await db.prepare('SELECT 1 AS x FROM participants WHERE group_id = ? AND participant_id = ? AND left_date IS NOT NULL')
+    .bind(groupId, receiver).first();
+  if (left) throw commandError('failed-precondition', 'RECEIVER_LEFT', 'This person has left the group, so they can\'t confirm this payment.',
+    { participantIds: [receiver] });
+  return votersForParticipants(db, groupId, doc.explicitParticipantIds!, actorUid);
 }
 
 // Creating or changing the money terms of a repayment (or turning an expense into one, or a confirmed repayment into anything else)
