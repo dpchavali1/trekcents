@@ -20,7 +20,7 @@ import type { ExpenseView, RecurringView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
 import { GUTTER, TOUCH, type as fontSize, leading, space, useTheme, weight } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
-import { buildDashboard, reminderMessage, reminderToneLabel, REMINDER_TONES, type ReminderTone, type TransferRow } from '../dashboard/dashboardModel';
+import { buildDashboard, paymentRole, reminderMessage, reminderToneLabel, REMINDER_TONES, type ReminderTone, type TransferRow } from '../dashboard/dashboardModel';
 import { AllocationFailure, editorParticipants } from '../../domain/allocate';
 import { Dashboard } from '../dashboard/Dashboard';
 import { EntryCard } from '../expenses/EntryCard';
@@ -43,7 +43,7 @@ import { InviteSheet } from './InviteSheet';
 import { GuestLinkSheet } from './GuestLinkSheet';
 import { PeopleSheet } from './PeopleSheet';
 import { MembershipSheet, type MembershipTarget } from './MembershipSheet';
-import { hasLeftGroup } from './membershipModel';
+import { hasLeftGroup, paymentConfirmations, type PaymentConfirmation } from './membershipModel';
 import { RemoveFromPhone } from './RemoveFromPhone';
 import { RequestsSheet, useRequests } from './RequestsSheet';
 import { useClaims } from './useClaims';
@@ -88,6 +88,10 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   const [occurrence, setOccurrence] = useState<{ view: RecurringView; date: string } | null>(null);
   const [membership, setMembership] = useState<MembershipTarget | null>(null);
   const [optionBusy, setOptionBusy] = useState(false);
+  // An error from a More-sheet option, shown inside the sheet rather than under it.
+  const [optionError, setOptionError] = useState<string | null>(null);
+  // The payment confirmation being answered from "Your next payment".
+  const [respondBusy, setRespondBusy] = useState<string | null>(null);
   const [openExpense, setOpenExpense] = useState<string | null>(null);
   const [entryOpen, setEntryOpen] = useState(startScan);
   const [addedManually, setAddedManually] = useState(false);
@@ -197,8 +201,12 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   const g = detail.group;
   const active = detail.participants.filter((p) => p.isActive && !hasLeftGroup(p));
   const readOnly = detail.revoked || detail.role === 'viewer' || sample;
+  const myParticipantId = detail.participants.find((p) => p.claimedByUid === app.uid)?.participantId ?? null;
   // Phone-only groups and samples never sync: a payment there counts straight away, nobody is asked to confirm it.
   const onServer = confirmsOnServer(groupId, g);
+  // Someone the server can ask to confirm a payment: a person with an account, in a group shared in the cloud.
+  const isLinked = (participantId: string) =>
+    !sample && app.cloudConfigured && g.createdByUid !== LOCAL_UID && !!detail.participants.find((p) => p.participantId === participantId)?.claimedByUid;
   const feed = {
     participants: detail.participants,
     currencyCode: g.groupCurrencyCode,
@@ -225,14 +233,17 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
       onMarkPaid={readOnly || sample ? undefined : setRepay}
       onRequest={settlementOn && !readOnly ? sendRequest : undefined}
       onRemind={sample ? undefined : (x) => setRemindFor(x)}
-      myParticipantId={detail.participants.find((p) => p.claimedByUid === app.uid)?.participantId ?? null}
+      myParticipantId={myParticipantId}
+      isLinked={isLinked}
+      confirmations={readOnly ? [] : paymentConfirmations(requests.list, app.uid)}
+      onRespond={readOnly ? undefined : (c, approve) => void respond(c, approve)}
+      respondBusy={respondBusy}
       onShareEarlier={
         readOnly
           ? undefined
           : (id) => setShareEarlier(detail.participants.find((p) => p.participantId === id) ?? null)
       }
       actions={actionStrip}
-      onOpenReport={() => setSheet('report')}
     />
   );
   const status = dashboard ? groupStatus(d.pendingChanges.pendingCount, d.pendingChanges.attentionCount) : null;
@@ -282,6 +293,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
 
   // A payment counts straight away only when you record money you received; anyone else's needs the receiver to confirm it.
   const receiverConfirms = (x: TransferRow) => onServer && detail.participants.find((p) => p.participantId === x.toId)?.claimedByUid !== app.uid;
+  const repayRole = repay ? paymentRole(repay, myParticipantId, isLinked(repay.toId)) : null;
 
   async function recordRepayment() {
     if (!repay || !app.uid) return;
@@ -322,12 +334,27 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
     }
   }
 
+  // Confirm received (approve) or Not received (reject) for a payment someone says they made to me.
+  async function respond(c: PaymentConfirmation, approve: boolean) {
+    if (respondBusy) return;
+    setRespondBusy(c.requestId);
+    const r = await app.actions.respondToRequest(c.requestId, approve);
+    setRespondBusy(null);
+    const amount = formatMoney(c.amountMinor, c.currencyCode ?? g.groupCurrencyCode);
+    if (!r.ok) setNotice(rememberMessage("Couldn't answer {0}'s payment: {1}", [c.from, errorMessage(cloudErrorMessage(r.code))]), 'bad');
+    else if (approve) setNotice(rememberMessage("Confirmed: {0} paid you {1}. Balances update once it syncs.", [c.from, amount]), 'good');
+    else setNotice(rememberMessage("Marked as not received. {0}'s payment of {1} won't count.", [c.from, amount]), 'info');
+    await requests.reload();
+    if (r.ok) { app.changed(); app.sync(); }
+  }
+
   async function toggleApproval() {
     const next = !requests.list?.approvalRequired;
-    setOptionBusy(true);
+    setOptionBusy(true); setOptionError(null);
     const r = await app.actions.setApprovalRequired(groupId, next);
     setOptionBusy(false);
-    if (!r.ok) return setNotice(rememberMessage("Couldn't change that: {0}", [errorMessage(r.code)]), 'bad');
+    // Shown in the More sheet, which is still open: a notice on the screen would sit behind it.
+    if (!r.ok) return setOptionError(rememberMessage("Couldn't change that: {0}", [errorMessage(r.code)]));
     await requests.reload();
   }
 
@@ -342,18 +369,19 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
     app.changed();
   }
 
-  // Balance first, then who-pays-whom; these shortcuts follow the balance, not precede it (UX 9+ audit, group header).
+  // Balance and your next payment first; these shortcuts follow, quieter than either (UX_REFRESH_PLAN phase 1). Requests
+  // stays filled while it needs your vote.
   const actionStrip = (
-  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 0 }}>
+  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }} testID="group-shortcuts">
+    <Button title={tr("People ({0})", [active.length])} icon="users" tone="quiet" size="sm" onPress={() => setSheet('people')} testID="view-people" />
     {!readOnly ? (
-      <Button title={tr("Invite")} icon="userPlus" tone="secondary" size="sm" onPress={() => setSheet('invite')} style={{ flexGrow: 1, flexBasis: 120 }} testID="invite" />
-    ) : null}
-    <Button title={tr("View people ({0})", [active.length])} icon="users" tone="secondary" size="sm" onPress={() => setSheet('people')} style={{ flexGrow: 1, flexBasis: 120 }} testID="view-people" />
-    {shared && !detail.revoked && requests.pending > 0 ? (
-      <Button title={tr("Requests ({0})", [requests.pending])} tone={requests.needsVote ? 'primary' : 'secondary'} size="sm" onPress={() => setSheet('requests')} style={{ flexGrow: 1, flexBasis: 120 }} testID="group-requests" />
+      <Button title={tr("Invite")} icon="userPlus" tone="quiet" size="sm" onPress={() => setSheet('invite')} testID="invite" />
     ) : null}
     {shared ? (
-      <Button title={tr('Activity')} icon="clock" tone="secondary" size="sm" onPress={() => setSheet('activity')} style={{ flexGrow: 1, flexBasis: 120 }} testID="group-activity" />
+      <Button title={tr('Activity')} icon="clock" tone="quiet" size="sm" onPress={() => setSheet('activity')} testID="group-activity" />
+    ) : null}
+    {shared && !detail.revoked && requests.pending > 0 ? (
+      <Button title={tr("Requests ({0})", [requests.pending])} tone={requests.needsVote ? 'primary' : 'quiet'} size="sm" onPress={() => setSheet('requests')} testID="group-requests" />
     ) : null}
   </View>
   );
@@ -497,12 +525,14 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
       <ConfirmSheet
         visible={repay !== null}
         testID="confirm-repayment"
-        title={tr("Record this payment?")}
+        title={repayRole === 'ask' ? tr("Ask {0} to confirm?", [repay!.to]) : repayRole === 'receiver' ? tr("Confirm you received it?") : tr("Record this payment?")}
         tone="primary"
-        message={!repay ? '' : receiverConfirms(repay)
+        message={!repay ? '' : repayRole === 'ask'
+          ? tr("This sends {0} a request to confirm that {1} paid them {2}. Balances change once {0} confirms. You can undo it right after.", [repay.to, repay.from, formatMoney(repay.amountMinor, g.groupCurrencyCode)])
+          : receiverConfirms(repay)
           ? tr("{0} paid {1} {2}. {1} has to confirm it before balances change. You can undo it right after.", [repay.from, repay.to, formatMoney(repay.amountMinor, g.groupCurrencyCode)])
           : tr("{0} paid {1} {2}. This updates everyone's balances. You can undo it right after, or delete it later.", [repay.from, repay.to, formatMoney(repay.amountMinor, g.groupCurrencyCode)])}
-        confirmLabel={tr("Record payment")}
+        confirmLabel={repayRole === 'ask' ? tr("Send request") : repayRole === 'receiver' ? tr("Confirm received") : tr("Record payment")}
         busy={repayBusy}
         onConfirm={() => void recordRepayment()}
         onCancel={() => { setRepay(null); setRepayError(null); }}
@@ -538,7 +568,11 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
         )) : null}
         {remindFor ? <Body muted selectable>{reminderMessage(remindFor, formatMoney(remindFor.amountMinor, g.groupCurrencyCode), g.name)}</Body> : null}
       </Sheet>
-      <Sheet visible={sheet === 'more'} title={g.name} onClose={() => setSheet('none')} testID="group-more-sheet">
+      <Sheet visible={sheet === 'more'} title={g.name} onClose={() => { setSheet('none'); setOptionError(null); }} testID="group-more-sheet">
+        {optionError ? <Notice tone="bad"><Body small>{tr(optionError)}</Body></Notice> : null}
+        {dashboardModel && dashboardModel.totalMinor > 0 ? (
+          <Button title={tr("Open group report")} icon="receipt" tone="secondary" onPress={() => setSheet('report')} testID="open-report" />
+        ) : null}
         {!readOnly ? (
           <Button title={tr("Add person")} icon="userPlus" tone="secondary" onPress={() => setSheet('add-person')} testID="add-person-open" />
         ) : null}

@@ -50,7 +50,7 @@ describe('Which one is you?', () => {
     await user.press(screen.getByRole('button', { name: 'I’m B' }));
     expect(server.calls.filter((c) => !['v2ListRequests', 'v2ListMembers', 'v2ListSettlementRequests'].includes(c.name))).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ groupId: 'g1', participantId: 'b' }) }]);
     // B is now this account: the question goes away and People says "(you)".
-    await user.press(screen.getByRole('button', { name: 'View people (2)' }));
+    await user.press(screen.getByRole('button', { name: 'People (2)' }));
     expect(await screen.findByText('B (you)')).toBeOnTheScreen();
     expect(screen.queryByText('Which one is you?')).not.toBeOnTheScreen();
   });
@@ -86,7 +86,7 @@ describe('pending claims (owner approval)', () => {
 
     await user.press(await screen.findByRole('button', { name: 'I’m B' }));
     expect(await screen.findByText('Waiting for the owner to confirm you’re B.')).toBeOnTheScreen();
-    await user.press(screen.getByRole('button', { name: 'View people (2)' }));
+    await user.press(screen.getByRole('button', { name: 'People (2)' }));
     expect(await screen.findByText('Waiting for the owner to confirm this is you.')).toBeOnTheScreen();
     expect(screen.queryByTestId('person-b-link')).not.toBeOnTheScreen();
     await user.press(screen.getByTestId('person-b-cancel-claim'));
@@ -131,7 +131,7 @@ describe('pending claims (owner approval)', () => {
     const h = await makeApp({ call: fakeServer().call, role: 'viewer' });
     const user = userEvent.setup();
     await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
-    await user.press(await screen.findByRole('button', { name: 'View people (2)' }));
+    await user.press(await screen.findByRole('button', { name: 'People (2)' }));
     expect(await screen.findByTestId('people-sheet')).toBeOnTheScreen();
     expect(screen.queryByTestId('person-b-link')).not.toBeOnTheScreen();
     expect(screen.queryByText('Which one is you?')).not.toBeOnTheScreen();
@@ -160,7 +160,7 @@ describe('owner proposals (the member accepts)', () => {
     const user = userEvent.setup();
     await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
     expect(await screen.findByTestId('who-proposed')).toBeOnTheScreen();
-    await user.press(screen.getByRole('button', { name: 'View people (2)' }));
+    await user.press(screen.getByRole('button', { name: 'People (2)' }));
     await user.press(await screen.findByTestId('person-b-decline'));
     expect(relevant(server.calls)).toEqual([{ name: 'v2LinkSelf', data: expect.objectContaining({ participantId: null }) }]);
   });
@@ -179,7 +179,7 @@ describe('owner proposals (the member accepts)', () => {
     const server = fakeServer([], undefined, undefined, [member('u1', { role: 'owner' }), member('u2', { pendingParticipantId: 'b', pendingProposedBy: 'u1' })]);
     const h = await makeApp({ call: server.call });
     await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
-    expect(await screen.findByRole('button', { name: /View people/ })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: /^People \(/ })).toBeOnTheScreen();
     expect(screen.queryByTestId('claims-review')).not.toBeOnTheScreen();
   });
 });

@@ -65,6 +65,15 @@ The expanded list of everyone else's suggested payments fills the first screen a
   sheet or close it first.
 - Files: `src/features/groups/GroupScreen.tsx`, `src/features/dashboard/Dashboard.tsx`.
 
+**Built:** balance card with the group total as one muted line; "Your next payment" card (payments someone says they
+made to you, then your largest suggested payment, with its waiting state); People/Invite/Activity as quiet buttons
+(Requests stays filled while it needs your vote); "See all payments" closed by default; "Open group report" in the More
+sheet. Roles (`paymentRole`, `dashboardModel.ts`): sender "I paid", receiver "Confirm received" (records it, counts
+straight away) or "Confirm received"/"Not received" on a payment request filed for them (`paymentConfirmations`,
+`membershipModel.ts`), another editor "Ask {receiver} to confirm". A receiver with no account keeps "Mark as paid":
+the worker refuses to file a request nobody can answer (`UNLINKED_CONSENT_REQUIRED`). The approval-toggle error shows
+inside the More sheet. Tests: `tests/ui/groupScreenPhase1.test.tsx`.
+
 ## Phase 2 — Home
 
 Capture, New group, Join and My spending take most of the first screen, at similar emphasis, before the first group.
@@ -103,8 +112,8 @@ Can be folded into earlier phases where it touches the same screens.
 
 | Phase | PR | State |
 | --- | --- | --- |
-| 0 Pending payments in balances | #92 + phone-only fix | merged (db73b8c); fix in review; device check + hi/te wording pending |
-| 1 Group screen | — | not started |
+| 0 Pending payments in balances | #92, #93 | #92 merged (db73b8c); phone-only fix #93 in review; device check + hi/te wording pending |
+| 1 Group screen | branch `ux-phase1-group-screen` (on #93) | in review; device check + hi/te wording pending |
 | 2 Home | — | not started |
 | 3 Expense entry | — | not started |
 | 4 Visual polish | — | not started |
