@@ -90,7 +90,8 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const offerSample = isEnabled('sampleGroup') && app.cloudConfigured && !all.some((c) => isCloudSample(c.groupId));
 
   // Scan bill needs a group to add to: the existing scan sheet lives in that group's Add expense.
-  const scanTargets = list.filter((c) => !c.revoked && c.role !== 'viewer' && !isSample(c.groupId));
+  // From every active group, not the searched list: typing in Home search must not change where a bill can go.
+  const scanTargets = [...activeAll].sort((a, b) => Number(b.pinned) - Number(a.pinned)).filter((c) => !c.revoked && c.role !== 'viewer' && !isSample(c.groupId));
   const scanIn = (groupId: string) => {
     close();
     router.push({ pathname: '/group/[id]', params: { id: groupId, scan: '1' } });
@@ -248,7 +249,9 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         <Sheet visible title={tr("Capture")} onClose={close} testID="capture-menu">
           <Body muted>{tr("Nothing is added to a group until you review it and tap Add expense.")}</Body>
           {scanTargets.length === 0 ? (
-            <Notice tone="info">{tr("Create or join a group first, then you can scan a bill into it.")}</Notice>
+            <Notice tone="info">{activeAll.some((c) => !c.revoked && !isSample(c.groupId))
+              ? tr("You can only view your groups, so there is none to scan a bill into.")
+              : tr("Create or join a group first, then you can scan a bill into it.")}</Notice>
           ) : scanTargets.length === 1 ? (
             <Button title={tr("Scan bill")} onPress={() => scanIn(scanTargets[0].groupId)} testID="capture-scan" />
           ) : (

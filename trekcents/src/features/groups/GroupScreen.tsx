@@ -92,7 +92,11 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   const [addedManually, setAddedManually] = useState(false);
   const [shareEarlier, setShareEarlier] = useState<ParticipantDoc | null>(null);
   // "Changed membership" (spec 10.3): what changed, above the updated overview.
-  const [notice, setNotice] = useState<string | null>(null);
+  // Its tone says what happened: done (good), waiting on someone (info), or failed (bad), so a failure never looks green.
+  const [notice, setNoticeState] = useState<{ text: string; tone: 'good' | 'info' | 'bad' } | null>(null);
+  const setNotice = (text: string | null, tone: 'good' | 'info' | 'bad' = 'good') => setNoticeState(text == null ? null : { text, tone });
+  // Settlement requests a payment recorded here covers: they stay listed, marked as waiting, until the server closes them.
+  const [covered, setCovered] = useState<ReadonlySet<string>>(new Set());
   // "Mark as paid": the suggested payment awaiting confirmation, and the repayment that can still be undone.
   const [repay, setRepay] = useState<TransferRow | null>(null);
   const [repayBusy, setRepayBusy] = useState(false);
@@ -263,13 +267,16 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
       { groupId, fromParticipantId: x.fromId, toParticipantId: x.toId, amountMinor: x.amountMinor, currencyCode: g.groupCurrencyCode }, operationId);
     setNotice(r.ok
       ? rememberMessage("Request sent to {0}. It is only a reminder: balances change when a payment is recorded.", [x.from])
-      : rememberMessage("Couldn't send the request to {0}. {1}", [x.from, cloudErrorMessage(r.code)]));
+      : rememberMessage("Couldn't send the request to {0}. {1}", [x.from, cloudErrorMessage(r.code)]), r.ok ? 'info' : 'bad');
   }
 
   async function dismissRequest(id: string) {
     const r = await app.actions.dismissSettlementRequest(groupId, id);
     if (r.ok) setIncoming((list) => list.filter((x) => x.requestId !== id));
   }
+
+  // A payment counts straight away only when you record money you received; anyone else's needs the receiver to confirm it.
+  const receiverConfirms = (x: TransferRow) => detail.participants.find((p) => p.participantId === x.toId)?.claimedByUid !== app.uid;
 
   async function recordRepayment() {
     if (!repay || !app.uid) return;
@@ -282,9 +289,15 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
       };
       await app.repo.addExpense(app.uid, expense, ids.clientOperationId);
       setUndoable({ expenseId: ids.expenseId });
-      setNotice(rememberMessage("Recorded: {0} paid {1} {2}.", [repay.from, repay.to, formatMoney(repay.amountMinor, g.groupCurrencyCode)]));
-      // The server closes a request this payment covers once it syncs; hide it here right away.
-      setIncoming((list) => list.filter((x) => !(x.fromParticipantId === repay.fromId && x.toParticipantId === repay.toId && x.amountMinor <= repay.amountMinor)));
+      // Only saved on this phone so far, and a payment someone else receives counts only once they confirm it (worker
+      // approvals.ts), so neither the notice nor the requests claim it is done.
+      const amount = formatMoney(repay.amountMinor, g.groupCurrencyCode);
+      setNotice(receiverConfirms(repay)
+        ? rememberMessage("Saved on this phone: {0} paid {1} {2}. {1} has to confirm it before it counts.", [repay.from, repay.to, amount])
+        : rememberMessage("Saved on this phone: {0} paid {1} {2}.", [repay.from, repay.to, amount]), receiverConfirms(repay) ? 'info' : 'good');
+      // The server closes a request this payment covers once the payment is confirmed; until then it is shown as waiting.
+      const coveredIds = incoming.filter((x) => x.fromParticipantId === repay.fromId && x.toParticipantId === repay.toId && x.amountMinor <= repay.amountMinor).map((x) => x.requestId);
+      setCovered((s) => new Set([...s, ...coveredIds]));
       setRepay(null);
       app.changed(); app.sync();
     } catch (e) {
@@ -295,12 +308,12 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   async function undoRepayment() {
     if (!undoable || !app.uid) return;
     const { expenseId } = undoable;
-    setUndoable(null); setNotice(null);
+    setUndoable(null); setNotice(null); setCovered(new Set());
     try {
       await app.repo.deleteExpense(app.uid, groupId, expenseId, app.deps.uuid());
       app.changed(); app.sync();
     } catch (e) {
-      setNotice(rememberMessage("Couldn't undo: {0}", [errorMessage((e as Error).message)]));
+      setNotice(rememberMessage("Couldn't undo: {0}", [errorMessage((e as Error).message)]), 'bad');
     }
   }
 
@@ -309,7 +322,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
     setOptionBusy(true);
     const r = await app.actions.setApprovalRequired(groupId, next);
     setOptionBusy(false);
-    if (!r.ok) return setNotice(rememberMessage("Couldn't change that: {0}", [errorMessage(r.code)]));
+    if (!r.ok) return setNotice(rememberMessage("Couldn't change that: {0}", [errorMessage(r.code)]), 'bad');
     await requests.reload();
   }
 
@@ -318,8 +331,8 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
     const r = await app.actions.claimOwnership(groupId);
     setOptionBusy(false);
     setSheet('none');
-    if (!r.ok) return setNotice(rememberMessage("Couldn't change that: {0}", [errorMessage(r.code)]));
-    setNotice(tr("Sent. The group can approve you as the new owner under Requests."));
+    if (!r.ok) return setNotice(rememberMessage("Couldn't change that: {0}", [errorMessage(r.code)]), 'bad');
+    setNotice(tr("Sent. The group can approve you as the new owner under Requests."), 'info');
     await requests.reload();
     app.changed();
   }
@@ -377,8 +390,8 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
         </View>
 
         {notice ? (
-          <Notice tone="good">
-            <Body small>{tr(notice)}</Body>
+          <Notice tone={notice.tone}>
+            <Body small>{tr(notice.text)}</Body>
             {undoable ? <Button title={tr("Undo")} tone="quiet" onPress={() => void undoRepayment()} testID="notice-undo" /> : null}
             <Button title={tr("OK")} tone="quiet" onPress={() => { setNotice(null); setUndoable(null); }} testID="notice-ok" />
           </Notice>
@@ -412,11 +425,14 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
           const toName = detail.participants.find((p) => p.participantId === rq.toParticipantId)?.displayName ?? '';
           const fromName = detail.participants.find((p) => p.participantId === rq.fromParticipantId)?.displayName ?? '';
           const amount = formatMoney(rq.amountMinor, rq.currencyCode);
+          const waiting = covered.has(rq.requestId);
           return (
             <Notice key={rq.requestId} tone="info">
-              <Body small>{tr("{0} asked for {1}. This is only a request: nothing changes until a payment is recorded.", [toName, amount])}</Body>
+              <Body small>{waiting
+                ? tr("{0} asked for {1}. You recorded a payment for it; {0} has to confirm it before the request closes.", [toName, amount])
+                : tr("{0} asked for {1}. This is only a request: nothing changes until a payment is recorded.", [toName, amount])}</Body>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {!readOnly && rq.currencyCode === g.groupCurrencyCode ? (
+                {!readOnly && !waiting && rq.currencyCode === g.groupCurrencyCode ? (
                   <Button
                     title={tr("Record payment")} tone="secondary" size="sm"
                     onPress={() => setRepay({ fromId: rq.fromParticipantId, toId: rq.toParticipantId, from: fromName, to: toName, amountMinor: rq.amountMinor })}
@@ -478,7 +494,9 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
         testID="confirm-repayment"
         title={tr("Record this payment?")}
         tone="primary"
-        message={repay ? tr("{0} paid {1} {2}. This updates everyone's balances. You can undo it right after, or delete it later.", [repay.from, repay.to, formatMoney(repay.amountMinor, g.groupCurrencyCode)]) : ''}
+        message={!repay ? '' : receiverConfirms(repay)
+          ? tr("{0} paid {1} {2}. {1} has to confirm it before balances change. You can undo it right after.", [repay.from, repay.to, formatMoney(repay.amountMinor, g.groupCurrencyCode)])
+          : tr("{0} paid {1} {2}. This updates everyone's balances. You can undo it right after, or delete it later.", [repay.from, repay.to, formatMoney(repay.amountMinor, g.groupCurrencyCode)])}
         confirmLabel={tr("Record payment")}
         busy={repayBusy}
         onConfirm={() => void recordRepayment()}

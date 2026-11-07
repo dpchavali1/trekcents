@@ -4,7 +4,7 @@ import { locale, tr } from '../../i18n/index';
 import React, { type ReactNode } from 'react';
 import { Share, Text, View } from 'react-native';
 import { Collapsible } from '../../components/Collapsible';
-import { Body, Button, Card, Heading } from '../../components/ui';
+import { Body, Button, Card, Heading, Notice } from '../../components/ui';
 import { formatMoney } from '../../i18n/money';
 import { type as fontSize, tabularNums, useTheme } from '../../theme';
 import { dayLabel, plural } from '../format';
@@ -53,6 +53,8 @@ export function Dashboard({
   onOpenReport?: () => void;
 }) {
   const t = useTheme();
+  // Making the PDF takes a moment: one at a time, and a failure says so (closing the share sheet isn't one; it resolves).
+  const [pdf, setPdf] = React.useState<'idle' | 'busy' | 'failed'>('idle');
   const money = (m: number) => formatMoney(m, currencyCode);
   const wrapInput = () => {
     const payer = [...model.people].sort((a, b) => b.paidMinor - a.paidMinor)[0];
@@ -66,12 +68,14 @@ export function Dashboard({
   const wrapLabels = () => ({ heading: tr("Trip wrap-up: {0}"), total: tr("Total"), perPerson: tr("Per person"), days: tr("Days"), biggest: tr("Biggest expense"), priciestDay: tr("Priciest day"), topCategory: tr("Top category"), paidMost: tr("Paid the most") });
   const wrapUp = () => tripWrapUpText(wrapInput(), wrapLabels());
   const sharePdf = () => {
+    if (pdf === 'busy') return;
     const html = printableHtml(tripSummaryDoc({
       ...wrapInput(), generatedOn: dayLabel(today, today),
       people: model.people, transfers: model.transfers, categories: model.byCategory,
     }, { ...wrapLabels(), subtitle: tr("Created {0} with MoniSplit"), people: tr("People"), name: tr("Name"), paid: tr("Paid"), share: tr("Share"), balance: tr("Balance"),
       toSettle: tr("To settle"), allSettled: tr("All settled up"), byCategory: tr("By category"), disclaimer: tr("Suggested only; no payment sent.") }), locale());
-    void shareTripPdf(html).catch(() => undefined);
+    setPdf('busy');
+    shareTripPdf(html).then(() => setPdf('idle'), () => setPdf('failed'));
   };
   const me = model.people.find((person) => person.participantId === myParticipantId);
   if (part === 'top') return (
@@ -196,7 +200,9 @@ export function Dashboard({
             <Row key={e.expenseId} label={e.label || tr("No description")} detail={dayLabel(e.date, today)} amount={money(e.minor)} />
           ))}
           <Button title={tr("Share trip wrap-up")} tone="secondary" testID="share-wrap-up" onPress={() => void Share.share({ message: wrapUp() }).catch(() => undefined)} />
-          <Button title={tr("Share trip PDF")} tone="secondary" testID="share-trip-pdf" onPress={sharePdf} />
+          {pdf === 'failed' ? <Notice tone="bad">{tr("Couldn't make the trip PDF. Try again.")}</Notice> : null}
+          <Button title={pdf === 'failed' ? tr("Try again") : tr("Share trip PDF")} tone="secondary" testID="share-trip-pdf" onPress={sharePdf}
+            busy={pdf === 'busy'} disabled={pdf === 'busy'} />
         </Collapsible>
       ) : null}
 
