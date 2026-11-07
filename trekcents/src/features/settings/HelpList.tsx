@@ -12,12 +12,12 @@ const TOPIC_ICONS: Record<string, IconName> = {
 };
 
 // Help in two layers: search everything, or pick a topic tile to see only its questions.
-export function HelpList() {
+export function HelpList({ initialEntry }: { initialEntry?: string } = {}) {
   useLanguage();
   const lang = currentLanguage();
   const t = useTheme();
   const [query, setQuery] = useState('');
-  const [topicId, setTopicId] = useState<string | null>(null);
+  const [topicId, setTopicId] = useState<string | null>(() => (initialEntry ? helpFor('app').find((g) => g.entries.some((e) => e.id === initialEntry))?.id ?? null : null));
   const groups = helpFor('app');
   const topic = groups.find((g) => g.id === topicId);
   const hits = query.trim() ? searchHelp(groups, lang, query) : null;
@@ -45,7 +45,7 @@ export function HelpList() {
           </Pressable>
           <Heading level={3}>{topic.title[lang]}</Heading>
           {topic.entries.map((entry) => (
-            <Collapsible key={entry.id} title={entry.q[lang]} testID={`help-${entry.id}`}>
+            <Collapsible key={entry.id} title={entry.q[lang]} initiallyOpen={entry.id === initialEntry} testID={`help-${entry.id}`}>
               <Answer text={entry.a[lang]} />
             </Collapsible>
           ))}

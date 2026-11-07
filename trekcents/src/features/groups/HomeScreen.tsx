@@ -29,8 +29,9 @@ import { RemoveFromPhone } from './RemoveFromPhone';
 import { WhatsNewCard } from '../app/WhatsNewCard';
 import { UpdateBanner } from '../app/UpdateBanner';
 import { CoachHint } from '../app/CoachHint';
+import { TipCard } from '../app/TipCard';
 
-type Open = { kind: 'none' } | { kind: 'create' } | { kind: 'join'; text?: string } | { kind: 'options'; card: HomeGroupCard } | { kind: 'remove'; card: HomeGroupCard } | { kind: 'settings' } | { kind: 'capture' } | { kind: 'spending' };
+type Open = { kind: 'none' } | { kind: 'create' } | { kind: 'join'; text?: string } | { kind: 'options'; card: HomeGroupCard } | { kind: 'remove'; card: HomeGroupCard } | { kind: 'settings'; help?: string } | { kind: 'capture' } | { kind: 'spending' };
 
 export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const app = useAppData();
@@ -149,6 +150,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
 
         <UpdateBanner />
         <WhatsNewCard />
+        <TipCard today={today} when={hasGroup && !cards.error} onShowHelp={(help) => setOpen({ kind: 'settings', help })} />
 
         {/* One primary action. With no group yet, "Create your first group" below is the primary one instead. */}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -249,7 +251,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
 
       <RemoveFromPhone group={open.kind === 'remove' ? open.card : null} onRemoved={close} onCancel={close} />
 
-      {open.kind === 'settings' ? <SettingsSheet onClose={close} /> : null}
+      {open.kind === 'settings' ? <SettingsSheet onClose={close} helpEntry={open.help} /> : null}
       {open.kind === 'spending' ? <PersonalSpendingSheet onClose={close} /> : null}
 
       {open.kind === 'capture' ? (

@@ -16,6 +16,7 @@ export const FEATURE_DEFAULTS = {
   groupInsights: true,
   splitwiseImport: true,
   guestLinks: true, // read-only balance page for people without the app; needs the Worker's FEATURES_ON guestLinks
+  dailyTips: true, // Home tip card, one feature tip a day (src/help/tips.ts)
   sampleGroup: true, // "Try with a sample group": a cloud group filled from the scenario plan, deletable with v2DeleteGroup
 } as const;
 
