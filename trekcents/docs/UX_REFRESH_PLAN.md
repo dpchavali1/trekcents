@@ -141,5 +141,5 @@ Can be folded into earlier phases where it touches the same screens.
 | 1 Group screen | #94 | merged (ee77f7e); device check + hi/te wording pending |
 | 2 Home | #95 | merged (b1b5769); device check + hi/te wording pending |
 | 3a Expense entry layout | #97 | merged (77c5bd2); device check + hi/te wording pending |
-| 3b Expense entry drafts | #98 | in review; device check + hi/te wording pending |
+| 3b Expense entry drafts | #98 | merged (8a99d40); device check + hi/te wording pending |
 | 4 Visual polish | — | not started |
