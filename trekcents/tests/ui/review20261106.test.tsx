@@ -105,10 +105,12 @@ describe('#6 a failure never looks like a success', () => {
     await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
     await user.press(await screen.findByTestId('group-more'));
     await user.press(await screen.findByTestId('approval-toggle'));
-    await user.press(screen.getByTestId('group-more-sheet-close')); // the notice sits on the group screen, under the sheet
-    await screen.findByText(/^Couldn't change that/);
+    // Shown inside the More sheet, where the option was pressed, not under it (UX_REFRESH_PLAN phase 1).
+    expect(await within(screen.getByTestId('group-more-sheet')).findByText(/^Couldn't change that/)).toBeOnTheScreen();
     expect(noticeBackground(/^Couldn't change that/)).toBe(BAD_BG);
     expect(noticeBackground(/^Couldn't change that/)).not.toBe(GOOD_BG);
+    await user.press(screen.getByTestId('group-more-sheet-close'));
+    expect(screen.queryByText(/^Couldn't change that/)).not.toBeOnTheScreen();
     h.db.kill();
   });
 });

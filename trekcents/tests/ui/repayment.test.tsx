@@ -10,6 +10,7 @@ async function open(role: 'owner' | 'viewer' = 'owner') {
   await h.app.repo.addExpense('u1', expenseInput('e1', 1000, { description: 'Dinner' }), 'op1'); // A paid; B owes A 500
   const user = userEvent.setup();
   await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+  await user.press(await screen.findByTestId('section-settle')); // "See all payments" starts closed
   return { h, user };
 }
 const live = async (h: Awaited<ReturnType<typeof makeApp>>) => (await h.app.repo.listExpenses('u1', 'g1')).filter((v) => !v.deleted);

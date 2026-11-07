@@ -17,6 +17,17 @@ export const needsMyVote = (r: RequestView, uid: string | null) =>
 
 export const isMine = (r: RequestView, uid: string | null) => !!uid && r.requestedBy === uid && r.status === 'pending';
 
+// Payments someone recorded as made to this account, waiting for this account to confirm them (the server files a
+// repayment by anyone but its receiver as an EXPENSE_CREATE request whose only voter is the receiver).
+export interface PaymentConfirmation { requestId: string; from: string; amountMinor: number; currencyCode: string | null }
+export function paymentConfirmations(list: RequestList | null, uid: string | null): PaymentConfirmation[] {
+  return (list?.requests ?? []).filter((r) => r.kind === 'EXPENSE_CREATE' && !!r.payload.review?.payment && needsMyVote(r, uid))
+    .map((r) => {
+      const pay = r.payload.review!.payment!;
+      return { requestId: r.requestId, from: pay.senderName ?? '?', amountMinor: pay.amountMinor, currencyCode: pay.currencyCode ?? null };
+    });
+}
+
 export function requestBuckets(list: RequestList | null, uid: string | null) {
   const all = list?.requests ?? [];
   return {

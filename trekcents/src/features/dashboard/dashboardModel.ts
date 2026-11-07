@@ -65,6 +65,25 @@ export const reminderMessage = (transfer: TransferRow, amount: string, groupName
   return [body, ...payLines].join('\n');
 };
 
+// What this account can do about a suggested payment (docs/UX_REFRESH_PLAN.md phase 1). The sender says "I paid" and
+// the receiver then confirms it; the receiver confirms money received, which counts straight away; any other editor
+// records it as a request for the receiver to confirm. 'mark' is the plain fallback when the receiver has no account
+// to ask (the server refuses to file the request, so the copy promises nothing).
+export type PaymentRole = 'sender' | 'receiver' | 'ask' | 'mark';
+export function paymentRole(x: Pick<TransferRow, 'fromId' | 'toId'>, me: string | null | undefined, receiverLinked: boolean): PaymentRole {
+  if (me && x.fromId === me) return 'sender';
+  if (me && x.toId === me) return 'receiver';
+  return receiverLinked ? 'ask' : 'mark';
+}
+
+// The suggested payments this account is part of, largest first: the first is "Your next payment".
+export const myTransfers = (transfers: readonly TransferRow[], me: string | null | undefined): TransferRow[] =>
+  !me ? [] : transfers.filter((x) => x.fromId === me || x.toId === me).sort((a, b) => b.amountMinor - a.amountMinor);
+
+// A payment recorded on this phone for this pair that waits for its receiver: shown instead of a second "I paid".
+export const waitingPaymentFor = (waiting: readonly WaitingRow[], x: Pick<TransferRow, 'fromId' | 'toId'>): WaitingRow | null =>
+  waiting.find((w) => !w.removal && w.fromId === x.fromId && w.toId === x.toId) ?? null;
+
 export const categoryLabel = (id: string, custom: ReadonlyMap<string, string>) =>
   (BUILT_IN_CATEGORIES.find((c) => c.id === id) ? tr(BUILT_IN_CATEGORIES.find((c) => c.id === id)!.label) : custom.get(id) ?? id);
 

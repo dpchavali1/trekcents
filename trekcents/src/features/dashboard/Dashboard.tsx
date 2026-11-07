@@ -13,7 +13,8 @@ import { printableHtml } from '../../domain/printableHtml';
 import { tripSummaryDoc } from '../../domain/tripSummaryDoc';
 import { tripWrapUpText } from '../../domain/tripWrapUp';
 import { shareTripPdf } from './tripPdf';
-import type { BarRow, Dashboard as Model, TransferRow } from './dashboardModel';
+import { myTransfers, paymentRole, waitingPaymentFor, type BarRow, type Dashboard as Model, type TransferRow } from './dashboardModel';
+import type { PaymentConfirmation } from '../groups/membershipModel';
 
 export function Dashboard({
   model,
@@ -28,7 +29,10 @@ export function Dashboard({
   onRemind,
   onRequest,
   myParticipantId,
-  onOpenReport,
+  isLinked,
+  confirmations = [],
+  onRespond,
+  respondBusy = null,
 }: {
   model: Model;
   groupName: string;
@@ -42,15 +46,19 @@ export function Dashboard({
   actions?: ReactNode;
   // Editors only (spec 3.5): offered on the "People who joined later" card.
   onShareEarlier?: (participantId: string) => void;
-  // Editors only: records that a suggested payment was made.
+  // Editors only: records that a suggested payment was made ("I paid", "Confirm received" or "Ask … to confirm").
   onMarkPaid?: (transfer: TransferRow) => void;
+  // Whether a person has an account the server can ask to confirm a payment to them.
+  isLinked?: (participantId: string) => boolean;
+  // Payments someone says they made to this account, and the answer to one (approve = received).
+  confirmations?: readonly PaymentConfirmation[];
+  onRespond?: (confirmation: PaymentConfirmation, approve: boolean) => void;
+  respondBusy?: string | null;
   // Opens the share sheet with a reminder; not offered on the user's own debts.
   onRemind?: (transfer: TransferRow) => void;
   // settlementRequests: asks the person in the app (informational; only a recorded payment changes balances). Offered only on money owed to me.
   onRequest?: (transfer: TransferRow) => void;
   myParticipantId?: string | null;
-  // Opens the full group report (tabs of summary, people, charts, expenses).
-  onOpenReport?: () => void;
 }) {
   const t = useTheme();
   // Making the PDF takes a moment: one at a time, and a failure says so (closing the share sheet isn't one; it resolves).
@@ -78,9 +86,35 @@ export function Dashboard({
     shareTripPdf(html).then(() => setPdf('idle'), () => setPdf('failed'));
   };
   const me = model.people.find((person) => person.participantId === myParticipantId);
+  const role = (x: TransferRow) => paymentRole(x, myParticipantId, isLinked?.(x.toId) ?? false);
+  // The record button for a suggested payment, worded for who is pressing it; hidden while one for the pair waits.
+  const recordButton = (x: TransferRow, testID: string) => {
+    if (!onMarkPaid || waitingPaymentFor(model.waiting, x)) return null;
+    const amount = money(x.amountMinor);
+    const r = role(x);
+    const [title, label] = r === 'sender' ? [tr("I paid"), tr("I paid {0} {1}", [x.to, amount])]
+      : r === 'receiver' ? [tr("Confirm received"), tr("Confirm you received {0} from {1}", [amount, x.from])]
+      : r === 'ask' ? [tr("Ask {0} to confirm", [x.to]), tr("Ask {0} to confirm that {1} paid {2}", [x.to, x.from, amount])]
+      : [tr("Mark as paid"), tr("Mark as paid: {0} pays {1} {2}", [x.from, x.to, amount])];
+    return <Button title={title} tone="secondary" size="sm" onPress={() => onMarkPaid(x)} accessibilityLabel={label} testID={testID} />;
+  };
+  const requestButton = (x: TransferRow, testID: string) => onRequest && x.toId === myParticipantId ? (
+    <Button
+      title={tr("Request in app")} tone="secondary" size="sm" onPress={() => onRequest(x)}
+      accessibilityLabel={tr("Send {0} a settlement request in the app", [x.from])} testID={testID}
+    />
+  ) : null;
+  const remindButton = (x: TransferRow, testID: string) => onRemind && x.fromId !== myParticipantId ? (
+    <Button
+      title={tr("Remind")} tone="secondary" size="sm" onPress={() => onRemind(x)}
+      accessibilityLabel={tr("Send a reminder to {0}", [x.from])} testID={testID}
+    />
+  ) : null;
+  const next = myTransfers(model.transfers, myParticipantId)[0];
+  const nextWaiting = next ? waitingPaymentFor(model.waiting, next) : null;
+  const buttonRow = { flexDirection: 'row', flexWrap: 'wrap', gap: 8 } as const;
   if (part === 'top') return (
     <View style={{ gap: 12 }}>
-      <Heading level={2}>{tr("Overview")}</Heading>
       <Card>
         {me ? (
           <View style={{ gap: 4 }} accessible accessibilityLabel={me.balanceMinor < 0 ? tr("You owe {0}", [money(-me.balanceMinor)]) : me.balanceMinor > 0 ? tr("You get back {0}", [money(me.balanceMinor)]) : tr("You're settled up")}>
@@ -92,15 +126,12 @@ export function Dashboard({
             </FadeOnChange>
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-          <View>
-            <Body muted small>{tr("Total spent")}</Body>
-            <Text style={[{ color: t.ink, fontSize: fontSize.title, fontWeight: '800' }, tabularNums]} testID="dashboard-total">
-              {money(model.totalMinor)}
-            </Text>
-          </View>
-          <Body muted>{plural(model.peopleCount, 'person', 'people')}</Body>
-        </View>
+        {/* Group total is supporting information, not a second headline. */}
+        <Body muted small>
+          {tr("Total spent")}{' '}
+          <Text style={[{ color: t.ink, fontWeight: '700' }, tabularNums]} testID="dashboard-total">{money(model.totalMinor)}</Text>
+          {` · ${plural(model.peopleCount, 'person', 'people')}`}
+        </Body>
         {pendingCount ? (
           <Body small style={{ color: t.warn, fontWeight: '600' }}>
             {tr("↑ Includes {0} saved on this phone, waiting to upload.", [plural(pendingCount, 'change')])}
@@ -108,13 +139,51 @@ export function Dashboard({
         ) : null}
       </Card>
 
-      {actions}
-
-      {onOpenReport && model.totalMinor > 0 ? (
-        <Button title={tr("Open group report")} icon="receipt" tone="secondary" onPress={onOpenReport} testID="open-report" />
+      {confirmations.length || next ? (
+        <Card>
+          <View style={{ gap: 10 }} testID="next-payment">
+            <Heading level={3}>{tr("Your next payment")}</Heading>
+            {confirmations.map((c) => {
+              const amount = c.currencyCode ? formatMoney(c.amountMinor, c.currencyCode) : money(c.amountMinor);
+              return (
+                <View key={c.requestId} style={{ gap: 6 }} testID={`confirm-payment-${c.requestId}`}>
+                  <Body>{tr("{0} says they paid you {1}", [c.from, amount])}</Body>
+                  {onRespond ? (
+                    <View style={buttonRow}>
+                      <Button title={tr("Confirm received")} tone="secondary" size="sm" busy={respondBusy === c.requestId} disabled={!!respondBusy}
+                        accessibilityLabel={tr("Confirm you received {0} from {1}", [amount, c.from])}
+                        onPress={() => onRespond(c, true)} testID={`confirm-received-${c.requestId}`} />
+                      <Button title={tr("Not received")} tone="quiet" size="sm" disabled={!!respondBusy}
+                        accessibilityLabel={tr("You did not receive {0} from {1}", [amount, c.from])}
+                        onPress={() => onRespond(c, false)} testID={`not-received-${c.requestId}`} />
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
+            {next ? (
+              <View style={{ gap: 6 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+                  <Body style={{ flexShrink: 1 }}>{next.fromId === myParticipantId ? tr("You pay {0}", [next.to]) : tr("{0} pays you", [next.from])}</Body>
+                  <Body style={[{ fontWeight: '700' }, tabularNums]}>{money(next.amountMinor)}</Body>
+                </View>
+                {nextWaiting ? (
+                  <Body small muted testID="next-waiting">{tr("You paid {0} {1}. Waiting for {0} to confirm.", [next.to, money(nextWaiting.amountMinor)])}</Body>
+                ) : null}
+                <View style={buttonRow}>
+                  {recordButton(next, `next-paid-${next.fromId}-${next.toId}`)}
+                  {requestButton(next, `next-request-${next.fromId}-${next.toId}`)}
+                  {remindButton(next, `next-remind-${next.fromId}-${next.toId}`)}
+                </View>
+              </View>
+            ) : null}
+          </View>
+        </Card>
       ) : null}
 
-      <Collapsible title={tr("Who pays whom")} summary={model.transfers.length ? plural(model.transfers.length, 'payment') : tr("Everyone is even")} initiallyOpen testID="section-settle">
+      {actions}
+
+      <Collapsible title={tr("See all payments")} summary={model.transfers.length ? plural(model.transfers.length, 'payment') : tr("Everyone is even")} testID="section-settle">
         {model.waiting.length ? (
           // Recorded here, but the receiver hasn't confirmed: not in the balances or payments below yet.
           <View style={{ gap: 4 }} testID="waiting-payments">
@@ -130,37 +199,17 @@ export function Dashboard({
           </View>
         ) : null}
         {model.transfers.length ? (
-          model.transfers.map((transfer, i) => (
+          model.transfers.map((transfer) => (
             <View key={`${transfer.fromId}-${transfer.toId}`} style={{ gap: 6 }}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
                 <Body style={{ flexShrink: 1 }}>{tr("{0} pays {1}", [transfer.from, transfer.to])}</Body>
                 <Body style={{ fontWeight: '700' }}>{money(transfer.amountMinor)}</Body>
               </View>
-              {onMarkPaid || (onRemind && transfer.fromId !== myParticipantId) || (onRequest && transfer.toId === myParticipantId) ? (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  {onMarkPaid && !model.waiting.some((w) => !w.removal && w.fromId === transfer.fromId && w.toId === transfer.toId) ? (
-                    <Button
-                      title={tr("Mark as paid")} tone="secondary" size="sm" onPress={() => onMarkPaid(transfer)}
-                      accessibilityLabel={tr("Mark as paid: {0} pays {1} {2}", [transfer.from, transfer.to, money(transfer.amountMinor)])}
-                      testID={`mark-paid-${transfer.fromId}-${transfer.toId}`}
-                    />
-                  ) : null}
-                  {onRequest && transfer.toId === myParticipantId ? (
-                    <Button
-                      title={tr("Request in app")} tone="secondary" size="sm" onPress={() => onRequest(transfer)}
-                      accessibilityLabel={tr("Send {0} a settlement request in the app", [transfer.from])}
-                      testID={`request-${transfer.fromId}-${transfer.toId}`}
-                    />
-                  ) : null}
-                  {onRemind && transfer.fromId !== myParticipantId ? (
-                    <Button
-                      title={tr("Remind")} tone="secondary" size="sm" onPress={() => onRemind(transfer)}
-                      accessibilityLabel={tr("Send a reminder to {0}", [transfer.from])}
-                      testID={`remind-${transfer.fromId}-${transfer.toId}`}
-                    />
-                  ) : null}
-                </View>
-              ) : null}
+              <View style={buttonRow}>
+                {recordButton(transfer, `mark-paid-${transfer.fromId}-${transfer.toId}`)}
+                {requestButton(transfer, `request-${transfer.fromId}-${transfer.toId}`)}
+                {remindButton(transfer, `remind-${transfer.fromId}-${transfer.toId}`)}
+              </View>
             </View>
           ))
         ) : (

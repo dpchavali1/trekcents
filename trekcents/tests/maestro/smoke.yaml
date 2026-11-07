@@ -99,7 +99,7 @@ name: Release smoke
 - extendedWaitUntil:
     visible: "You get back ₹500.00"
     timeout: 10000
-- assertVisible: "Bala pays Asha"
+- assertVisible: "Bala pays you" # "Your next payment" card; the full list starts closed
 
 # Settings > Privacy and security > Privacy policy opens the hosted policy
 - tapOn:

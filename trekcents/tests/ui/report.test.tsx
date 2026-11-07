@@ -20,6 +20,7 @@ async function openReport() {
   }), 'op2');
   const user = userEvent.setup();
   await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+  await user.press(await screen.findByTestId('group-more')); // reports live in the More sheet, out of the everyday path
   await user.press(await screen.findByTestId('open-report'));
   return { user, sheet: () => within(screen.getByTestId('report')) };
 }
