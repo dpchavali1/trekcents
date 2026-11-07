@@ -136,12 +136,22 @@ test('a card shows this account\'s net position and the payments it is part of, 
   expect(card.myBalanceMinor).toBe(dash.summary.people.get('a')!.balanceMinor);
 });
 
-test('the other side of the same group owes, and a recorded repayment settles the card', async () => {
+test('the other side of the same group owes, and a repayment settles the card only once its receiver has it', async () => {
   const { groups, repo } = await setup();
   await groups.upsertMembership('u2', GROUP, 'editor', false);
   await link(repo, 'b', 'u2');
   await repo.addExpense('u2', expenseInput('e1', 1000), 'op1');
   expect((await groups.homeCards('u2'))[0]).toMatchObject({ myBalanceMinor: -500, settlement: { toPay: 1, toReceive: 0 } });
+  // B's own record of paying A waits for A to confirm (UX_REFRESH_PLAN phase 0).
   await repo.addExpense('u2', expenseInput('e2', 500, { payerParticipantId: 'b', categoryId: 'settlement', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['a'], description: 'Paid A' }), 'op2');
-  expect((await groups.homeCards('u2'))[0]).toMatchObject({ myBalanceMinor: 0, settlement: { toPay: 0, toReceive: 0 } });
+  expect((await groups.homeCards('u2'))[0]).toMatchObject({ myBalanceMinor: -500, settlement: { toPay: 1, toReceive: 0 } });
+});
+
+test('a repayment its receiver records settles their card straight away', async () => {
+  const { groups, repo } = await setup();
+  await groups.upsertMembership('u1', GROUP, 'owner', false);
+  await link(repo, 'a', 'u1');
+  await repo.addExpense('u1', expenseInput('e1', 1000), 'op1'); // B owes A 500
+  await repo.addExpense('u1', expenseInput('e2', 500, { payerParticipantId: 'b', categoryId: 'settlement', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['a'], description: 'From B' }), 'op2');
+  expect((await groups.homeCards('u1'))[0]).toMatchObject({ myBalanceMinor: 0, settlement: { toPay: 0, toReceive: 0 } });
 });

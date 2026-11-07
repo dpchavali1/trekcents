@@ -40,6 +40,14 @@ group can read "Everyone is even" while confirmation is pending.
   (`APPROVAL_SENT`, `src/data/expenseTransport.ts`, `src/data/repo.ts`).
 - Regression: sender records a payment offline; balances and suggested payments never show it as settled until confirmed.
 
+**Decided rule** (`src/domain/pendingPayments.ts`, mirrors worker `assertPaymentConfirmed`/`assertPaymentDeletable`): a
+local change to a payment whose receiver isn't this account (add, money-terms change, removal, or turning it into an
+ordinary expense) is left out of balances, suggested payments, the Home card, the report and the export summary until the
+server accepts it; they count the server's last confirmed copy instead (nothing for a new payment). The Overview lists it
+under "Waiting for confirmation" and hides "Mark as paid" for that pair. A payment you record receiving, note-only edits
+and ordinary expenses still count straight away (AT-044). Tests: `tests/domain/pendingPayments.test.ts`,
+`tests/ui/pendingPaymentsInBalances.test.tsx`.
+
 ## Phase 1 — Group screen
 
 The expanded list of everyone else's suggested payments fills the first screen and pushes expenses down.
@@ -93,7 +101,7 @@ Can be folded into earlier phases where it touches the same screens.
 
 | Phase | PR | State |
 | --- | --- | --- |
-| 0 Pending payments in balances | — | not started |
+| 0 Pending payments in balances | #92 | in review; device check + hi/te wording pending |
 | 1 Group screen | — | not started |
 | 2 Home | — | not started |
 | 3 Expense entry | — | not started |

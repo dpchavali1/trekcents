@@ -31,6 +31,7 @@ import { RepaymentSheet } from '../expenses/RepaymentSheet';
 import { newExpenseDraftIds } from '../../data/repo';
 import { repaymentFields } from '../../domain/repayment';
 import { isSettlement } from '../../domain/settle';
+import { balanceExpenses } from '../../domain/pendingPayments';
 import { formatMoney } from '../../i18n/money';
 import { methodsFor, payLink, payMethodLabel } from '../../domain/payLinks';
 import { readPayHandles } from '../settings/payHandles';
@@ -209,7 +210,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   };
   // The overview above the expense rows ('top') and below them ('bottom'); only called once `dashboard` is set.
   const dashboardModel = dashboard
-    ? buildDashboard(dashboard.summary, detail.participants, g.accountingStartDate, new Map(d.categoryContext.categories.map((c) => [c.categoryId, c.label])), d.expenses.filter((v) => !v.deleted).map((v) => v.expense))
+    ? buildDashboard(dashboard.summary, detail.participants, g.accountingStartDate, new Map(d.categoryContext.categories.map((c) => [c.categoryId, c.label])), d.expenses.filter((v) => !v.deleted).map((v) => v.expense), dashboard.waitingPayments)
     : null;
   const dashboardPart = (part: 'top' | 'bottom') => (
     <Dashboard
@@ -236,6 +237,8 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   const selected: ExpenseView | undefined = expenses.find((v) => v.expense.expenseId === openExpense);
   const initialPayer = d.lastPayer && active.some((p) => p.participantId === d.lastPayer) ? d.lastPayer : null;
   const liveExpenses = expenses.filter((v) => !v.deleted).map((v) => v.expense);
+  // What the report and export count as balances: the Overview's rule (payments awaiting confirmation held back).
+  const balanceList = balanceExpenses(expenses, feed.me, detail.participants).expenses;
   // Shared in the cloud (not the sample, not a phone-only trip): it has members to account to.
   const shared = !sample && app.cloudConfigured && g.createdByUid !== LOCAL_UID;
   const dueCount = d.recurring.reduce((n, v) => n + v.due.length, 0);
@@ -581,7 +584,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
           onTransferOwnership={() => { setMembership(null); setSheet('transfer-owner'); }}
         />
       ) : null}
-      {sheet === 'export' ? <ExportSheet snapshot={{ detail, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample }} guestGroupId={guestLinksOn && !readOnly ? groupId : undefined} isOwner={isOwner} onClose={() => setSheet('none')} /> : null}
+      {sheet === 'export' ? <ExportSheet snapshot={{ detail, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample, balances: balanceList }} guestGroupId={guestLinksOn && !readOnly ? groupId : undefined} isOwner={isOwner} onClose={() => setSheet('none')} /> : null}
       {dashboard ? (
         <ReportSheet
           visible={sheet === 'report'}
@@ -590,7 +593,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
           accountingStartDate={g.accountingStartDate}
           today={today}
           participants={detail.participants}
-          expenses={liveExpenses}
+          expenses={balanceList}
           customCategories={new Map(d.categoryContext.categories.map((c) => [c.categoryId, c.label]))}
         />
       ) : null}

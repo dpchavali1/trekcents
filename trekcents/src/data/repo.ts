@@ -7,12 +7,13 @@ import { clearRecurringOverlay, readRecurring, serverRecurringRevision, upsertRe
 import { MAX_RECURRING, parseRecurringFields, recurringPeopleProblem, type RecurringFields } from '../domain/recurringCommands';
 import { dueOccurrences, isRule, occurrenceExpenseId } from '../domain/recurrence';
 import { clearCategoryOverlay, readCategories, readCategorySettings, upsertCategorySetting, writeCategoryOverlay, type CategoryEntity, type CategorySettingDoc } from './categoryStore';
-import { participationBoundary, type Expense, type Participant } from '../domain/allocate';
+import { participationBoundary } from '../domain/allocate';
 import { todayIn, type LocalDate } from '../domain/dates';
 import { LIMITS, nextEffectiveFrom, type AddParticipantRequest, type UpdateParticipantRequest } from '../domain/groupCommands';
 import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, ParticipantDoc, ReceiptDoc, RecurringDoc } from '../domain/schema';
 import { findDuplicateReceipt } from '../domain/receiptDuplicate';
 import { summarize, type GroupSummary } from '../domain/settle';
+import { balanceExpenses, type WaitingPayment } from '../domain/pendingPayments';
 import { newOpStatus, transition, userStatus, type OpState, type OpStatus, type UserSyncStatus } from './outbox';
 import type { RequestResolvedDoc } from '../domain/apiContract';
 import type { DataDeps, SqlDb, SqlExecutor } from './sql';
@@ -64,8 +65,10 @@ export interface ExpenseView {
   reason: string | null;
   serverRevision: number | null;
   receipt: ReceiptView | null;
+  // The server's copy (null until it first syncs): what balances count while a payment change awaits confirmation.
+  confirmed: ExpenseDoc | null;
   // Who added it and who last changed it, from the server copy (null until it first syncs).
-  authorship: Pick<ExpenseDoc, 'revision' | 'createdAt' | 'createdByUid' | 'updatedByUid' | 'updatedAt'> | null;
+  authorship:Pick<ExpenseDoc, 'revision' | 'createdAt' | 'createdByUid' | 'updatedByUid' | 'updatedAt'> | null;
 }
 
 // "Photo waiting / failed" (spec 9.1) is separate from the expense's own
@@ -87,8 +90,10 @@ export interface LocalReceipt {
 
 export interface GroupDashboard {
   summary: GroupSummary;
-  // Expenses whose local change the server has not confirmed (AT-044).
+  // Expenses whose local change the server has not confirmed and that the summary includes (AT-044).
   pendingCount: number;
+  // Payment changes left out of the summary until the receiver confirms them (domain/pendingPayments.ts).
+  waitingPayments: WaitingPayment[];
   attentionCount: number;
 }
 
@@ -644,6 +649,7 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
           status,
           reason,
           serverRevision: r.server_revision,
+          confirmed: server,
           receipt: expense.receiptId
             ? receiptView(expense.receiptId, localReceipts.get(expense.receiptId), serverReceipts.get(expense.receiptId))
             : null,
@@ -656,17 +662,18 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
       );
     },
 
-    // Totals include pending local changes; the counts drive the badge (AT-044).
+    // Totals include pending local changes, except payment changes someone else must confirm; the counts drive the badge (AT-044).
     async groupDashboard(uid: string, groupId: string): Promise<GroupDashboard> {
       const g = await db.getFirstAsync<{ server_json: string }>('SELECT server_json FROM groups WHERE group_id = ?', [groupId]);
       if (!g) throw new Error('Unknown group');
       const group = JSON.parse(g.server_json) as GroupDoc;
-      const participants: Participant[] = await readParticipants(db, groupId, uid);
+      const participants = await readParticipants(db, groupId, uid);
       const views = await api.listExpenses(uid, groupId);
-      const live: Expense[] = views.filter((v) => !v.deleted).map((v) => v.expense);
+      const { expenses, waiting, heldIds } = balanceExpenses(views, uid, participants);
       return {
-        summary: summarize(live, participants, group.accountingStartDate),
-        pendingCount: views.filter((v) => v.status !== 'SYNCED').length,
+        summary: summarize(expenses, participants, group.accountingStartDate),
+        pendingCount: views.filter((v) => v.status !== 'SYNCED' && !heldIds.has(v.expense.expenseId)).length,
+        waitingPayments: waiting,
         attentionCount: views.filter((v) => v.status === 'NEEDS_ATTENTION').length,
       };
     },

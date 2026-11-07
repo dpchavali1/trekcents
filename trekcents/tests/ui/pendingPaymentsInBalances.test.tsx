@@ -1,0 +1,65 @@
+// Phase 0 of docs/UX_REFRESH_PLAN.md: a payment someone else has to confirm never shows as settled before they do.
+import { makeApp } from './testApp';
+import { expenseInput } from '../data/harness';
+import { render, screen, userEvent, within } from '@testing-library/react-native';
+import React from 'react';
+import { GroupScreen } from '../../src/features/groups/GroupScreen';
+import type { ParticipantDoc } from '../../src/domain/schema';
+
+const person = (id: string, more: Partial<ParticipantDoc>): ParticipantDoc => ({
+  participantId: id, displayName: id.toUpperCase(), effectiveFromDate: '2026-10-01', joiningPolicy: 'RETROACTIVE',
+  addedAt: 0, addedByUid: 'u1', isActive: true, revision: 2, updatedAt: 0, updatedByUid: 'u1', ...more,
+});
+
+// Offline: nothing reaches the server, so every change stays saved on this phone.
+const offline = async (name: string) => {
+  if (name === 'v2CreateExpense') return new Promise(() => undefined);
+  if (name === 'v2ListSettlementRequests') return { incoming: [], sent: [] };
+  return name === 'v2ListRequests' ? { approvalRequired: false, requests: [] } : {};
+};
+
+async function recordSuggestedPayment(user: ReturnType<typeof userEvent.setup>) {
+  await user.press(await screen.findByTestId('mark-paid-b-a'));
+  await user.press(within(screen.getByTestId('confirm-repayment')).getByRole('button', { name: 'Record payment' }));
+}
+
+test('the sender records a payment offline: balances, suggested payments and Home still show it owed', async () => {
+  const h = await makeApp({ role: 'owner', call: offline });
+  await h.app.repo.upsertServerParticipant('g1', person('b', { claimedByUid: 'u1' })); // I am B, the sender
+  await h.app.repo.addExpense('u1', expenseInput('e1', 1000), 'op1'); // B owes A 500
+  const user = userEvent.setup();
+  await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+  await recordSuggestedPayment(user);
+
+  expect(await screen.findByText('B paid A ₹5.00. Waiting for A to confirm.')).toBeOnTheScreen();
+  expect(screen.getByText('B pays A')).toBeOnTheScreen();
+  expect(screen.queryByText('Everyone is even. Nobody needs to pay anyone.')).not.toBeOnTheScreen();
+  expect(screen.queryByText("You're settled up")).not.toBeOnTheScreen();
+  expect(screen.getByText('You owe')).toBeOnTheScreen();
+  expect(screen.queryByTestId('mark-paid-b-a')).not.toBeOnTheScreen(); // no second payment for the same debt
+  // The held payment is not one of the changes the totals include.
+  expect(screen.getByText('↑ Includes 1 change saved on this phone, waiting to upload.')).toBeOnTheScreen();
+
+  const [card] = await h.app.groups.homeCards('u1');
+  expect(card.myBalanceMinor).toBe(-500);
+  expect(card.settlement).toEqual({ toPay: 1, toReceive: 0 });
+
+  const dash = await h.app.repo.groupDashboard('u1', 'g1');
+  expect(dash.summary.people.get('a')!.balanceMinor).toBe(500);
+  expect(dash.waitingPayments).toEqual([expect.objectContaining({ fromId: 'b', toId: 'a', amountMinor: 500, removal: false })]);
+  h.db.kill();
+});
+
+test('the receiver records a payment offline: it counts straight away', async () => {
+  const h = await makeApp({ role: 'owner', call: offline });
+  await h.app.repo.upsertServerParticipant('g1', person('a', { claimedByUid: 'u1' })); // I am A, the receiver
+  await h.app.repo.addExpense('u1', expenseInput('e1', 1000), 'op1');
+  const user = userEvent.setup();
+  await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+  await recordSuggestedPayment(user);
+
+  expect(await screen.findByText('Everyone is even. Nobody needs to pay anyone.')).toBeOnTheScreen();
+  expect(screen.queryByTestId('waiting-payments')).not.toBeOnTheScreen();
+  expect((await h.app.repo.groupDashboard('u1', 'g1')).waitingPayments).toEqual([]);
+  h.db.kill();
+});

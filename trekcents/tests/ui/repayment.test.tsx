@@ -14,7 +14,7 @@ async function open(role: 'owner' | 'viewer' = 'owner') {
 }
 const live = async (h: Awaited<ReturnType<typeof makeApp>>) => (await h.app.repo.listExpenses('u1', 'g1')).filter((v) => !v.deleted);
 
-test('Mark as paid asks first, then records a repayment that evens things out; Undo takes it back', async () => {
+test('Mark as paid asks first, then records a repayment that waits for the receiver; Undo takes it back', async () => {
   const { h, user } = await open();
   expect(await screen.findByText('B pays A')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
@@ -23,7 +23,9 @@ test('Mark as paid asks first, then records a repayment that evens things out; U
   await user.press(screen.getByRole('button', { name: 'Record payment' }));
 
   expect(await screen.findByText('Saved on this phone: B paid A ₹5.00. A has to confirm it before it counts.')).toBeOnTheScreen();
-  expect(await screen.findByText('Everyone is even. Nobody needs to pay anyone.')).toBeOnTheScreen();
+  // A isn't this account, so it counts only once A confirms it (UX_REFRESH_PLAN phase 0).
+  expect(await screen.findByText('B paid A ₹5.00. Waiting for A to confirm.')).toBeOnTheScreen();
+  expect(screen.getByText('B pays A')).toBeOnTheScreen();
   const repaid = (await live(h)).find((v) => v.expense.categoryId === 'settlement')!;
   expect(repaid.expense).toMatchObject({ payerParticipantId: 'b', explicitParticipantIds: ['a'], convertedGroupAmountMinor: 500, splitMode: 'EXPLICIT_EQUAL' });
   expect(screen.getByTestId('dashboard-total')).toHaveTextContent('₹10.00'); // a repayment is not spending
@@ -31,6 +33,7 @@ test('Mark as paid asks first, then records a repayment that evens things out; U
   await user.press(screen.getByRole('button', { name: 'Undo' }));
   await waitFor(async () => expect(await live(h)).toHaveLength(1));
   expect(await screen.findByText('B pays A')).toBeOnTheScreen();
+  await waitFor(() => expect(screen.queryByTestId('waiting-payments')).not.toBeOnTheScreen());
 });
 
 test('Cancel in the confirmation records nothing', async () => {
