@@ -71,7 +71,6 @@
         }
       ],
       "expo-secure-store",
-      "expo-video",
       "./plugins/withMoniSplitShareExtension",
       "./plugins/withReleaseSigning",
       "./plugins/withMoniSplitQuickActions",

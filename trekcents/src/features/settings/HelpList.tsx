@@ -2,30 +2,25 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Collapsible } from '../../components/Collapsible';
 import { Icon, type IconName } from '../../components/Icon';
-import { Body, Button, Chip, ChipRow, Field, Heading } from '../../components/ui';
+import { Body, Button, Field, Heading } from '../../components/ui';
 import { currentLanguage, tr, useLanguage } from '../../i18n/index';
-import { HELP_VIDEOS, answerBlocks, helpFor, searchHelp } from '../../help/content';
+import { answerBlocks, helpFor, searchHelp } from '../../help/content';
 import { TOUCH, radius, space, surfaceStyle, type as fontSize, leading, useTheme, weight } from '../../theme';
-import { HELP_VIDEO_SOURCES } from './helpVideoSources';
-import { HelpVideoPlayer } from './HelpVideoPlayer';
 
 const TOPIC_ICONS: Record<string, IconName> = {
-  start: 'flag', people: 'users', expenses: 'receipt', adding: 'share', splits: 'tag', tools: 'sync', balances: 'balance', phone: 'phone', account: 'lock', display: 'textSize',
+  start: 'flag', words: 'check', people: 'users', expenses: 'receipt', adding: 'share', splits: 'tag', tools: 'search', balances: 'balance', phone: 'phone', account: 'lock', display: 'textSize',
 };
 
-// Help in three layers: search everything, or pick a topic tile to see only its
-// questions. Video guides sit above as chips; tapping one plays it in place.
+// Help in two layers: search everything, or pick a topic tile to see only its questions.
 export function HelpList() {
   useLanguage();
   const lang = currentLanguage();
   const t = useTheme();
   const [query, setQuery] = useState('');
   const [topicId, setTopicId] = useState<string | null>(null);
-  const [videoId, setVideoId] = useState<string | null>(null);
   const groups = helpFor('app');
   const topic = groups.find((g) => g.id === topicId);
   const hits = query.trim() ? searchHelp(groups, lang, query) : null;
-  const video = HELP_VIDEOS.find((v) => v.id === videoId);
 
   return (
     <>
@@ -57,13 +52,7 @@ export function HelpList() {
         </>
       ) : (
         <>
-          <Heading level={3}>{tr("Watch how")}</Heading>
-          <ChipRow>
-            {HELP_VIDEOS.map((v) => (
-              <Chip key={v.id} label={v.title[lang]} selected={v.id === videoId} onPress={() => setVideoId(v.id === videoId ? null : v.id)} testID={`help-video-${v.id}`} />
-            ))}
-          </ChipRow>
-          {video ? <HelpVideoPlayer key={video.id} source={HELP_VIDEO_SOURCES[video.id]} title={video.title[lang]} /> : null}
+          <Body muted>{tr("New here? Open Start here for a quick example. Or type a word above, like “invite” or “owe”.")}</Body>
           <Heading level={3}>{tr("Browse by topic")}</Heading>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             {groups.map((g) => (

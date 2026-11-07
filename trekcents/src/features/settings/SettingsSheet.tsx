@@ -1,4 +1,4 @@
-import { errorMessage, rememberMessage, tr, useLanguage } from '../../i18n/index';
+import { currentLanguage, errorMessage, rememberMessage, tr, useLanguage } from '../../i18n/index';
 import React, { useEffect, useState } from 'react';
 import { Linking, Platform } from 'react-native';
 import { LIMITS } from '../../domain/groupCommands';
@@ -26,6 +26,7 @@ import { shareApp } from './shareApp';
 import { AppQr } from './AppQr';
 import { FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice } from '../../theme';
 import { HelpList } from './HelpList';
+import { visibleHighlights } from '../../help/highlights';
 import { nativePush } from '../../data/pushNative';
 import { CurrencySheet } from '../expenses/CurrencySheet';
 import { readDefaultCurrency, writeDefaultCurrency } from './defaultCurrency';
@@ -41,7 +42,7 @@ import { buildSupportInfo, featureConfigHash } from './supportInfo';
 const PRIVACY_URL = 'https://monisplit.com/privacy';
 const CONTACT_URL = `mailto:${SUPPORT_EMAIL}?subject=MoniSplit%20support`;
 
-type Section ='home' | 'account' | 'appearance' | 'expense' | 'notifications' | 'security' | 'data' | 'help' | 'qr';
+type Section ='home' | 'account' | 'appearance' | 'expense' | 'notifications' | 'security' | 'data' | 'help' | 'about' | 'qr';
 
 // Recovery never merges: if this phone's current account already has trips the server refuses, and the code is not used
 // up, so the same code works after resetting the phone.
@@ -311,8 +312,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <Sheet visible={!confirmWipe && !deleteOpen && !recoverConfirm && !currencyPicker} title={section === 'home' ? tr("Settings") : tr(({ account: 'Account and recovery', appearance: 'Appearance and language', expense: 'Expense preferences', notifications: 'Notifications', security: 'Privacy and security', data: 'Data and sync', help: 'Help and about', qr: 'Scan to get MoniSplit' } as const)[section])} onClose={section === 'home' ? onClose : () => setSection(section === 'qr' ? 'help' : 'home')} testID="settings-sheet">
-        {section === 'qr' ? <Button title={tr("Back to help")} tone="quiet" onPress={() => setSection('help')} testID="settings-back" /> : section !== 'home' ? <Button title={tr("Back to settings")} tone="quiet" onPress={() => setSection('home')} testID="settings-back" /> : null}
+      <Sheet visible={!confirmWipe && !deleteOpen && !recoverConfirm && !currencyPicker} title={section === 'home' ? tr("Settings") : tr(({ account: 'Account and recovery', appearance: 'Appearance and language', expense: 'Expense preferences', notifications: 'Notifications', security: 'Privacy and security', data: 'Data and sync', help: 'Help', about: 'About MoniSplit', qr: 'Scan to get MoniSplit' } as const)[section])} onClose={section === 'home' ? onClose : () => setSection(section === 'qr' ? 'about' : 'home')} testID="settings-sheet">
+        {section === 'qr' ? <Button title={tr("Back to about")} tone="quiet" onPress={() => setSection('about')} testID="settings-back" /> : section !== 'home' ? <Button title={tr("Back to settings")} tone="quiet" onPress={() => setSection('home')} testID="settings-back" /> : null}
         {section === 'home' ? (
           <>
             <Body muted>{tr("Manage your account, appearance, security, and data on this phone.")}</Body>
@@ -322,7 +323,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             <Button title={tr("Notifications")} tone="secondary" onPress={() => setSection('notifications')} testID="settings-notifications" />
             <Button title={tr("Privacy and security")} tone="secondary" onPress={() => setSection('security')} testID="settings-security" />
             <Button title={tr("Data and sync")} tone="secondary" onPress={() => setSection('data')} testID="settings-data" />
-            <Button title={tr("Help and about")} tone="secondary" onPress={() => setSection('help')} testID="settings-help" />
+            <Button title={tr("Help")} tone="secondary" onPress={() => setSection('help')} testID="settings-help" />
+            <Button title={tr("About MoniSplit")} tone="secondary" onPress={() => setSection('about')} testID="settings-about" />
             {pending.error ? <Notice tone="warn">{tr("Couldn't read changes waiting to upload. Open Data and sync to try again.")}</Notice> : pending.value ? <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice> : null}
           </>
         ) : null}
@@ -468,17 +470,29 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         <Button title={tr("Reset MoniSplit on this phone")} tone="danger" onPress={() => setConfirmWipe('reset')} testID="reset-app" />
         </> : null}
         {section === 'help' ? <>
-          <Heading level={3}>{tr("Help and about")}</Heading>
           <HelpList />
-          <Button title={tr("Privacy policy")} tone="quiet" onPress={() => { void Linking.openURL(PRIVACY_URL).catch(() => undefined); }} testID="help-privacy-policy" />
-          <Button title={tr("Share MoniSplit")} tone="quiet" onPress={() => { void shareApp().then((ok) => setShareFailed(!ok)); }} testID="help-share-app" />
-          {shareFailed ? <Body muted small>{tr("Couldn't open sharing. Send this link instead: {0}", [GET_APP_URL])}</Body> : null}
-          <Button title={tr("Show QR code")} tone="quiet" onPress={() => setSection('qr')} testID="help-show-qr" />
-          <Button title={tr("Contact us")} tone="quiet" onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="help-contact" />
-          <Body muted small>{SUPPORT_EMAIL} · monisplit.com</Body>
-          <Body>{tr("Expenses are saved on this phone first. When cloud sharing is available, changes upload when the app is online.")}</Body>
+          <Heading level={3}>{tr("Still stuck?")}</Heading>
+          <Body muted>{tr("Write to us and we will help. Tell us what you tapped and what you expected to happen.")}</Body>
+          <Button title={tr("Contact us")} tone="secondary" onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="help-contact" />
+        </> : null}
+        {section === 'about' ? <>
+          <Body>{tr("MoniSplit helps friends and family share costs and see who owes whom.")}</Body>
           <Body>{tr("Suggested payments are records for your group. MoniSplit does not transfer money.")}</Body>
-          <Body>{tr("For a copy of a group's expenses, open that group and choose Export from its More menu. CSV export is not a complete restorable backup.")}</Body>
+          <Heading level={3}>{tr("What makes it different")}</Heading>
+          {visibleHighlights().map((x) => (
+            <React.Fragment key={x.id}>
+              <Body style={{ fontWeight: '600' }}>{x.headline[currentLanguage()]}</Body>
+              <Body muted small>{x.proof[currentLanguage()]}</Body>
+            </React.Fragment>
+          ))}
+          <Heading level={3}>{tr("Share and contact")}</Heading>
+          <Button title={tr("Share MoniSplit")} tone="quiet" onPress={() => { void shareApp().then((ok) => setShareFailed(!ok)); }} testID="about-share-app" />
+          {shareFailed ? <Body muted small>{tr("Couldn't open sharing. Send this link instead: {0}", [GET_APP_URL])}</Body> : null}
+          <Button title={tr("Show QR code")} tone="quiet" onPress={() => setSection('qr')} testID="about-show-qr" />
+          <Button title={tr("Contact us")} tone="quiet" onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="about-contact" />
+          <Button title={tr("Privacy policy")} tone="quiet" onPress={() => { void Linking.openURL(PRIVACY_URL).catch(() => undefined); }} testID="about-privacy-policy" />
+          <Body muted small>{SUPPORT_EMAIL} · monisplit.com</Body>
+          <Body muted small testID="about-version">{tr("Version {0} ({1})", [Constants.expoConfig?.version ?? '', String(Platform.OS === 'ios' ? Constants.expoConfig?.ios?.buildNumber ?? '' : Constants.expoConfig?.android?.versionCode ?? '')])}</Body>
         </> : null}
         {section === 'qr' ? <AppQr /> : null}
       </Sheet>
