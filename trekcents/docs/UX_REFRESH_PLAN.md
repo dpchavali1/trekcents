@@ -101,7 +101,7 @@ Can be folded into earlier phases where it touches the same screens.
 
 | Phase | PR | State |
 | --- | --- | --- |
-| 0 Pending payments in balances | — | in review (branch `phase0-pending-payments-in-balances`); device check + hi/te wording pending |
+| 0 Pending payments in balances | #92 | in review; device check + hi/te wording pending |
 | 1 Group screen | — | not started |
 | 2 Home | — | not started |
 | 3 Expense entry | — | not started |
