@@ -17,4 +17,18 @@ shows every scenario.
 ## 2. Sample group
 - Already exists: Home "Try with a sample group" (`sampleGroup` flag) creates a cloud group via
   `app.actions.createSampleGroup`, deletable; only offered when Home has no groups. See `src/data/sampleGroup.ts`.
-- Next: review what scenarios it covers and how to offer it to people who already have groups.
+- Found 2026-11-07: the plan (`buildSamplePlan` in `src/domain/seedScenarios.ts`) has only 5 equal-split
+  expenses (one among two people) + 1 repayment. `applyPlanSteps` already supports expense / update / delete /
+  addPerson / recurring and skips leave, settlement request, receipt, approval. The QA plan in the same file
+  shows how to build exact, percent, weighted, several payers, itemized (tax+tip), foreign currency, late joiner,
+  edited, deleted and recurring steps.
+- The local-only `local:sample-trip` (`src/data/sample.ts`) is legacy: no longer created.
+- Worker and admin have no special case for `sample-*` groups, so cloud samples count in admin metrics.
+- Proposed plan (awaiting owner OK):
+  1. Richer `buildSamplePlan`: add exact, percentage, shares, several payers, itemized bill with tax and tip,
+     a foreign-currency expense, a late joiner, one edited and one deleted expense (History), a recurring
+     rule, plus the existing repayment. Friendly names, no QA wording. Still skipped: payment request, receipt
+     photo, approval, someone leaving (need a second account or server flags).
+  2. Offer it beyond empty Home: a button in Settings > Help and a last tip, still one sample at a time.
+  3. Inside a sample group: a "This is a sample" notice with Delete sample.
+  4. Separate PR: leave `sample-*` groups out of admin metrics.
