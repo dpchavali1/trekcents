@@ -3,7 +3,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
-import { Body, Card, Heading, Notice } from '../../components/ui';
+import { Body, Card, Heading, LoadError, Notice, Skeleton } from '../../components/ui';
 import { BUILT_IN_CATEGORIES } from '../../domain/categories';
 import { personalSpending } from '../../domain/personalSpending';
 import { locale, tr } from '../../i18n/index';
@@ -31,7 +31,8 @@ export function PersonalSpendingSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet visible title={tr("My spending")} onClose={onClose} testID="personal-spending">
       <Body muted>{tr("Your own share of every group, not what the groups spent in total.")}</Body>
-      {data.error ? <Notice tone="bad">{tr("Couldn't read your groups: {0}", [data.error.message])}</Notice> : null}
+      {data.error ? <LoadError message={tr("Couldn't read your groups: {0}", [data.error.message])} onRetry={data.retry} testID="personal-spending-error" /> : null}
+      {data.value === undefined && !data.error ? <Skeleton rows={2} testID="personal-spending-loading" /> : null}
       {result && !result.currencies.length ? <Body>{tr("Nothing yet. Your share shows up here once you are in a group with expenses.")}</Body> : null}
       {result?.currencies.map((c) => {
         const money = (m: number) => formatMoney(m, c.currencyCode);

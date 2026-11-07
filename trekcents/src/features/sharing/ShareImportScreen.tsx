@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, ScrollView, Switch, View } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Body, Button, Heading, Notice } from '../../components/ui';
+import { Body, Button, Heading, LoadError, Notice } from '../../components/ui';
 import { formatMoney, parseAmountToMinor } from '../../domain/money';
 import { runOcrJob } from '../../data/ocrJob';
 import { nativeReceiptFiles, prepareReceipt } from '../../data/receiptFiles';
@@ -754,12 +754,12 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
         </View>
 
         <Heading level={2}>{tr("Choose group")}</Heading>
-        {cards.error ? <Notice tone="bad">{tr("Couldn't read your groups: {0}", [cards.error.message])}</Notice> : null}
+        {cards.error ? <LoadError message={tr("Couldn't read your groups: {0}", [cards.error.message])} onRetry={cards.retry} /> : null}
         {cards.value === undefined ? <ActivityIndicator color={t.accent} accessibilityLabel={tr("Loading")} /> : null}
         {cards.value ? <ShareGroupPicker cards={cards.value} recentGroupId={recentGroupId} selectedId={effectiveGroupId} onSelect={(id) => setSelectedGroupId(id)} /> : null}
         {lastUsedNote}
         {effectiveGroupId && selected.value === undefined && !selected.error ? <ActivityIndicator color={t.accent} accessibilityLabel={tr("Loading")} /> : null}
-        {selected.error ? <Notice tone="bad">{tr("Couldn't open that group. Try another.")}</Notice> : null}
+        {selected.error ? <LoadError message={tr("Couldn't open that group. Try another.")} onRetry={selected.retry} /> : null}
         {effectiveGroupId && selected.value === null ? <Notice tone="warn">{tr("This group can no longer accept changes from this account.")}</Notice> : null}
 
         <Button
@@ -943,7 +943,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
       {receiptProblem ? <Notice tone="warn">{receiptProblem}</Notice> : null}
 
       <Heading level={2}>{tr("Choose group")}</Heading>
-      {cards.error ? <Notice tone="bad">{tr("Couldn't read your groups: {0}", [cards.error.message])}</Notice> : null}
+      {cards.error ? <LoadError message={tr("Couldn't read your groups: {0}", [cards.error.message])} onRetry={cards.retry} /> : null}
       {cards.value === undefined ? <ActivityIndicator color={t.accent} accessibilityLabel={tr("Loading")} /> : null}
       {cards.value ? (
         <ShareGroupPicker
@@ -961,7 +961,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
       {merchantNote}
 
       {effectiveGroupId && selected.value === undefined && !selected.error ? <ActivityIndicator color={t.accent} accessibilityLabel={tr("Loading")} /> : null}
-      {selected.error ? <Notice tone="bad">{tr("Couldn't open that group. Try another.")}</Notice> : null}
+      {selected.error ? <LoadError message={tr("Couldn't open that group. Try another.")} onRetry={selected.retry} /> : null}
       {effectiveGroupId && selected.value === null ? <Notice tone="warn">{tr("This group can no longer accept changes from this account.")}</Notice> : null}
 
       {oneTap && group && ctx ? (

@@ -14,7 +14,7 @@ import React, { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sheet } from '../../components/Sheet';
-import { Body, Button, Chip, ChipRow, Field, Heading, IconButton, Notice } from '../../components/ui';
+import { Body, Button, Chip, ChipRow, Field, Heading, IconButton, LoadError, Notice, Skeleton } from '../../components/ui';
 import type { HomeGroupCard } from '../../data/groups';
 import { todayIn } from '../../domain/dates';
 import { GUTTER, radius, space, useTheme } from '../../theme';
@@ -172,7 +172,8 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         ) : null}
         {searchable && needle && !list.length && !archivedList.length ? <Body muted>{tr("No groups match “{0}”.", [query.trim()])}</Body> : null}
         <CoachHint id="firstGroup" text="Tap your group to add expenses and invite friends." when={!cards.error && list.some((c) => !c.revoked && !isSample(c.groupId))} />
-        {cards.error ? <Notice tone="bad">{tr("Couldn't read your groups: {0}", [cards.error.message])}</Notice> : null}
+        {cards.error ? <LoadError message={tr("Couldn't read your groups: {0}", [cards.error.message])} onRetry={cards.retry} testID="groups-error" /> : null}
+        {cards.value === undefined && !cards.error ? <Skeleton testID="groups-loading" /> : null}
         {cards.value && !all.length ? (
           <View style={{ gap: 6, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line }}>
             <Body>{tr("No groups on this phone yet.")}</Body>

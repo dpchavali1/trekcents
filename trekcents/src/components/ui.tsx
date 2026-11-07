@@ -1,4 +1,4 @@
-import { errorMessage } from '../i18n';
+import { errorMessage, tr } from '../i18n';
 // Shared V2 building blocks (spec 2.5): ≥48 dp targets, text that scales
 // with the OS font setting (no fixed heights on text containers), and
 // layouts that wrap at 320 dp instead of scrolling sideways.
@@ -61,8 +61,10 @@ export function Button({
 }) {
   const t = useTheme();
   const press = usePressScale();
-  const bg = { primary: t.accent, secondary: t.accentSoft, danger: t.bad, quiet: 'transparent' }[tone];
+  // Only primary (and danger) are filled; secondary is an outline so the one primary action stands out.
+  const bg = { primary: t.accent, secondary: 'transparent', danger: t.bad, quiet: 'transparent' }[tone];
   const fg = { primary: t.accentInk, secondary: t.accent, danger: t.badInk, quiet: t.accent }[tone];
+  const outlined = tone === 'secondary';
   const inactive = disabled || busy;
   const small = size === 'sm';
   return (
@@ -87,8 +89,10 @@ export function Button({
           gap: space.sm,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: bg,
-          opacity: disabled ? 0.55 : pressed && tone !== 'primary' && tone !== 'danger' ? 0.8 : 1,
+          backgroundColor: outlined && pressed ? t.accentSoft : bg,
+          borderWidth: outlined ? 1 : 0,
+          borderColor: t.accent,
+          opacity: disabled ? 0.55 : pressed && tone === 'quiet' ? 0.8 : 1,
         })}
       >
         {({ pressed }) => (
@@ -145,12 +149,14 @@ export function IconButton({
 export function Chip({
   label,
   selected,
+  icon,
   onPress,
   accessibilityLabel,
   testID,
 }: {
   label: string;
   selected?: boolean;
+  icon?: IconName; // shown before the label when not selected (the check replaces it)
   onPress: () => void;
   accessibilityLabel?: string;
   testID?: string;
@@ -177,7 +183,7 @@ export function Chip({
         opacity: pressed ? 0.85 : 1,
       })}
     >
-      {selected ? <Icon name="check" size={18} color={t.accent} strokeWidth={2.4} /> : null}
+      {selected ? <Icon name="check" size={18} color={t.accent} strokeWidth={2.4} /> : icon ? <Icon name={icon} size={18} color={t.ink2} /> : null}
       <Text style={{ color: selected ? t.accent : t.ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: selected ? weight.semibold : weight.medium }}>
         {label}
       </Text>
@@ -312,5 +318,34 @@ export function Notice({ tone, children }: { tone: 'info' | 'warn' | 'bad' | 'go
     <View accessibilityLiveRegion="polite" style={{ backgroundColor: bg, borderRadius: radius.md, padding: space.md, gap: space.sm }}>
       {typeof children === 'string' ? <Text style={{ color: fg, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>{errorMessage(children)}</Text> : children}
     </View>
+  );
+}
+
+// Placeholder shapes while data is still being read, so the layout does not
+// jump when it arrives. Static (no shimmer), so reduced motion needs nothing.
+export function Skeleton({ rows = 3, testID }: { rows?: number; testID?: string }) {
+  const t = useTheme();
+  const bar = (width: `${number}%`, height: number) => <View style={{ width, height, borderRadius: radius.sm, backgroundColor: t.surface2 }} />;
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={tr("Loading…")} testID={testID} style={{ gap: space.md }}>
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i} style={[surfaceStyle(t), { padding: space.lg, gap: space.sm }]}>
+          {bar(i % 2 ? '45%' : '60%', leading.body)}
+          {bar('35%', leading.small)}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// A read that failed, with the way to run it again right where the data would be.
+export function LoadError({ message, onRetry, testID }: { message: string; onRetry: () => void; testID?: string }) {
+  return (
+    <Notice tone="bad">
+      <ErrorText testID={testID}>{message}</ErrorText>
+      <View style={{ flexDirection: 'row' }}>
+        <Button title={tr("Try again")} tone="secondary" size="sm" onPress={onRetry} testID={testID ? `${testID}-retry` : undefined} />
+      </View>
+    </Notice>
   );
 }

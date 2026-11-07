@@ -65,7 +65,7 @@ export function Sheet({
               backgroundColor: t.surface,
               borderTopLeftRadius: radius.sheet,
               borderTopRightRadius: radius.sheet,
-              ...shadow(3),
+              ...shadow(2),
               maxHeight: keyboard ? Math.min(screen * 0.92, screen - keyboard - insets.top - 8) : '92%',
               marginBottom: keyboard,
               paddingBottom: keyboard ? 8 : insets.bottom + 8,
