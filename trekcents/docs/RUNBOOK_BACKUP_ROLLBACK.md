@@ -18,6 +18,13 @@ Set `FEATURES_OFF` (and remove it from `FEATURES_ON` for server-gated features) 
 ## Require an app update (minimum supported version)
 Set `MIN_APP_VERSION = "x.y.z"` in `worker/wrangler.toml` (empty, the default, means no minimum), then `wrangler deploy`. `GET /v1/config` serves it as `minAppVersion`; a phone whose `expo.version` is lower shows an update-required screen (local data is untouched). Unset, malformed or unreachable config never blocks. The check runs on each app start and is not cached, so an offline phone is not blocked. Web is unaffected. Only raise it after the fixed build is live in both stores; clear it to lift the block (clients see it within 5 minutes).
 
+## Suggest an app update (soft, never blocks)
+Nothing to configure: on opening Home the app asks the store whether a newer version exists (`expo-in-app-updates`,
+`src/features/app/storeUpdate.ts`) and shows a dismissible "A new version of MoniSplit is available" note. Update opens
+Google Play's full-screen in-app update on Android (Play installs only; sideloaded APKs and dev builds see nothing) and the
+App Store page in a sheet on iOS (iTunes lookup by bundle ID, US storefront; the lookup can lag a release by hours). Not now
+hides that store version on this phone. To force an update instead, use `MIN_APP_VERSION` above.
+
 ## Receipts (R2)
 Deleted receipts are removed by the nightly cron. Enable R2 object versioning or a periodic copy if receipts must be recoverable; none is configured in this repo.
 

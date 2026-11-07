@@ -56,6 +56,8 @@ PODS:
     - ExpoModulesCore
   - ExpoImagePicker (58.0.10):
     - ExpoModulesCore
+  - ExpoInAppUpdates (0.13.0):
+    - ExpoModulesCore
   - ExpoKeepAwake (58.0.3):
     - ExpoModulesCore
   - ExpoLinking (58.0.13):
@@ -2341,6 +2343,7 @@ DEPENDENCIES:
   - ExpoGlassEffect (from `../node_modules/expo-glass-effect/ios`)
   - ExpoImageManipulator (from `../node_modules/expo-image-manipulator/ios/ExpoImageManipulator.podspec`)
   - ExpoImagePicker (from `../node_modules/expo-image-picker/ios`)
+  - ExpoInAppUpdates (from `../node_modules/expo-in-app-updates/ios`)
   - ExpoKeepAwake (from `../node_modules/expo-keep-awake/ios`)
   - ExpoLinking (from `../node_modules/expo-linking/ios`)
   - ExpoLocalAuthentication (from `../node_modules/expo-local-authentication/ios`)
@@ -2487,6 +2490,8 @@ EXTERNAL SOURCES:
     :podspec: "../node_modules/expo-image-manipulator/ios/ExpoImageManipulator.podspec"
   ExpoImagePicker:
     :path: "../node_modules/expo-image-picker/ios"
+  ExpoInAppUpdates:
+    :path: "../node_modules/expo-in-app-updates/ios"
   ExpoKeepAwake:
     :path: "../node_modules/expo-keep-awake/ios"
   ExpoLinking:
@@ -2728,6 +2733,7 @@ SPEC CHECKSUMS:
   ExpoGlassEffect: 003e46b94f8b4dfad68265c41e8b71dd2fdacfa6
   ExpoImageManipulator: 8cc9466cf764f189eefc50b98700c46182961ecd
   ExpoImagePicker: c2d88de532d2643e34647bc93a0f10da350f2e4f
+  ExpoInAppUpdates: 61d1553b98a1cb931e3ab4e20af611216ca4117c
   ExpoKeepAwake: 4b1d72985be0a6762469631fb767160859ce4284
   ExpoLinking: c03edf18ed86d0f5f3f2c550ace7dc645cc53c2d
   ExpoLocalAuthentication: 5af371833d4778cbf80264156cf3e6613ee66fb6

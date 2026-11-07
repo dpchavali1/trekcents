@@ -16,3 +16,12 @@ export function isUpdateRequired(current: unknown, config: unknown): boolean {
   for (let i = 0; i < 3; i++) if (now[i] !== min[i]) return now[i]! < min[i]!;
   return false;
 }
+
+// True only when both are valid versions and `candidate` is positively newer (store update prompts).
+export function isNewerVersion(candidate: unknown, current: unknown): boolean {
+  const next = parse(candidate);
+  const now = parse(current);
+  if (!next || !now) return false;
+  for (let i = 0; i < 3; i++) if (now[i] !== next[i]) return next[i]! > now[i]!;
+  return false;
+}

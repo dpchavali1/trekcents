@@ -27,6 +27,7 @@ import { SettingsSheet } from '../settings/SettingsSheet';
 import { PersonalSpendingSheet } from '../dashboard/PersonalSpendingSheet';
 import { RemoveFromPhone } from './RemoveFromPhone';
 import { WhatsNewCard } from '../app/WhatsNewCard';
+import { UpdateBanner } from '../app/UpdateBanner';
 import { CoachHint } from '../app/CoachHint';
 
 type Open = { kind: 'none' } | { kind: 'create' } | { kind: 'join'; text?: string } | { kind: 'options'; card: HomeGroupCard } | { kind: 'remove'; card: HomeGroupCard } | { kind: 'settings' } | { kind: 'capture' } | { kind: 'spending' };
@@ -146,6 +147,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           <IconButton icon="settings" accessibilityLabel={tr("Settings")} onPress={() => setOpen({ kind: 'settings' })} testID="settings" />
         </View>
 
+        <UpdateBanner />
         <WhatsNewCard />
 
         {/* One primary action. With no group yet, "Create your first group" below is the primary one instead. */}
