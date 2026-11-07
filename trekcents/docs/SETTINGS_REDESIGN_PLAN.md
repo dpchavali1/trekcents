@@ -68,7 +68,8 @@ support diagnostics; all are kept above. Bug found: Notifications says "unavaila
 - PR 2 (branch `settings-redesign-pages`): Notifications (permission as a row value), Data and sync (upload + diagnostics
   rows, then a red "Remove from this phone" group; long text left to the confirmations), Help (sample + contact rows),
   About (share/QR/contact/privacy rows) as ListGroups; `ListRow` without onPress is a read-only status line. 6 new hi/te.
-- Next: device check of both PRs on both phones; hi/te review (43 strings).
+- 2026-11-07: #108 merged (4ec31f7).
+- Next: rebuild both phones from main, device check of both PRs; hi/te review (43 strings).
   as ListGroups, red actions grouped last in Data and sync.
 
 ## Original steps
