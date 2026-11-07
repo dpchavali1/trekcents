@@ -24,7 +24,8 @@ shows every scenario.
   edited, deleted and recurring steps.
 - The local-only `local:sample-trip` (`src/data/sample.ts`) is legacy: no longer created.
 - Worker and admin have no special case for `sample-*` groups, so cloud samples count in admin metrics.
-- 2026-11-07: owner approved; steps 1–3 done on branch `sample-group-scenarios` (stacked on `feature-tips`):
+- 2026-11-07: #104 merged (e7bc271), #105 merged (192da79); builds from 192da79 done 2026-11-07: Android APK built and installed on SM-S948U1 (adb `Success`);
+  iOS `scripts/build-ios.sh` BUILD SUCCEEDED for HV (install not confirmed in the log; check on the phone). Steps 1–3 done on branch `sample-group-scenarios` (stacked on `feature-tips`):
   richer plan (Dev joins late; USD/EUR example only for INR/USD/EUR/GBP groups), flagged steps skipped when the
   flag is off on the phone or the server answers INVALID_ARGUMENT, Settings > Help "Try a sample group" when
   none exists, Help entry `sample` + last tip, `CloudSampleNotice` in the group with two-tap Delete sample.
