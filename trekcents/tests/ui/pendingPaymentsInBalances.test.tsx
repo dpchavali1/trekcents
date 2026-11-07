@@ -4,7 +4,8 @@ import { expenseInput } from '../data/harness';
 import { render, screen, userEvent, within } from '@testing-library/react-native';
 import React from 'react';
 import { GroupScreen } from '../../src/features/groups/GroupScreen';
-import type { ParticipantDoc } from '../../src/domain/schema';
+import type { GroupDoc, ParticipantDoc } from '../../src/domain/schema';
+import { LOCAL_UID } from '../../src/data/sample';
 
 const person = (id: string, more: Partial<ParticipantDoc>): ParticipantDoc => ({
   participantId: id, displayName: id.toUpperCase(), effectiveFromDate: '2026-10-01', joiningPolicy: 'RETROACTIVE',
@@ -61,5 +62,31 @@ test('the receiver records a payment offline: it counts straight away', async ()
   expect(await screen.findByText('Everyone is even. Nobody needs to pay anyone.')).toBeOnTheScreen();
   expect(screen.queryByTestId('waiting-payments')).not.toBeOnTheScreen();
   expect((await h.app.repo.groupDashboard('u1', 'g1')).waitingPayments).toEqual([]);
+  h.db.kill();
+});
+
+test('a phone-only group: a recorded payment settles the debt at once, everywhere', async () => {
+  const h = await makeApp({ role: 'owner', call: offline });
+  const row = await h.db.getFirstAsync<{ server_json: string }>('SELECT server_json FROM groups WHERE group_id = ?', ['g1']);
+  const group = JSON.parse(row!.server_json) as GroupDoc;
+  await h.app.repo.upsertServerGroup('g1', { ...group, createdByUid: LOCAL_UID, revision: group.revision + 1 }); // never syncs
+  await h.app.repo.addExpense('u1', expenseInput('e1', 1000), 'op1'); // B owes A 500; nobody has an account
+  const user = userEvent.setup();
+  await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+  await user.press(await screen.findByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
+  expect(screen.getByText("B paid A ₹5.00. This updates everyone's balances. You can undo it right after, or delete it later.")).toBeOnTheScreen();
+  await user.press(within(screen.getByTestId('confirm-repayment')).getByRole('button', { name: 'Record payment' }));
+
+  expect(await screen.findByText('Saved on this phone: B paid A ₹5.00.')).toBeOnTheScreen();
+  expect(await screen.findByText('Everyone is even. Nobody needs to pay anyone.')).toBeOnTheScreen();
+  expect(screen.queryByTestId('waiting-payments')).not.toBeOnTheScreen();
+  const dash = await h.app.repo.groupDashboard('u1', 'g1');
+  expect(dash.waitingPayments).toEqual([]);
+  expect(dash.summary.people.get('a')!.balanceMinor).toBe(0);
+  // Home's card uses the same rule: seen as B (the sender), nothing is left to pay.
+  await h.app.repo.upsertServerParticipant('g1', person('b', { claimedByUid: 'u1', revision: 3 }));
+  const [card] = await h.app.groups.homeCards('u1');
+  expect(card.myBalanceMinor).toBe(0);
+  expect(card.settlement).toEqual({ toPay: 0, toReceive: 0 });
   h.db.kill();
 });

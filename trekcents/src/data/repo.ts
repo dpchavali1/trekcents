@@ -14,6 +14,7 @@ import type { CategoryDoc, CategoryOverrideDoc, ExpenseDoc, GroupDoc, Participan
 import { findDuplicateReceipt } from '../domain/receiptDuplicate';
 import { summarize, type GroupSummary } from '../domain/settle';
 import { balanceExpenses, type WaitingPayment } from '../domain/pendingPayments';
+import { confirmsOnServer } from './sample';
 import { newOpStatus, transition, userStatus, type OpState, type OpStatus, type UserSyncStatus } from './outbox';
 import type { RequestResolvedDoc } from '../domain/apiContract';
 import type { DataDeps, SqlDb, SqlExecutor } from './sql';
@@ -669,7 +670,7 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
       const group = JSON.parse(g.server_json) as GroupDoc;
       const participants = await readParticipants(db, groupId, uid);
       const views = await api.listExpenses(uid, groupId);
-      const { expenses, waiting, heldIds } = balanceExpenses(views, uid, participants);
+      const { expenses, waiting, heldIds } = balanceExpenses(views, uid, participants, confirmsOnServer(groupId, group));
       return {
         summary: summarize(expenses, participants, group.accountingStartDate),
         pendingCount: views.filter((v) => v.status !== 'SYNCED' && !heldIds.has(v.expense.expenseId)).length,

@@ -6,6 +6,7 @@ import type { GroupDoc, ParticipantDoc, Role } from '../domain/schema';
 import type { PersonalGroupInput } from '../domain/personalSpending';
 import { summarize, suggestTransfers } from '../domain/settle';
 import { balanceExpenses } from '../domain/pendingPayments';
+import { confirmsOnServer } from './sample';
 import { readCategories } from './categoryStore';
 import { readParticipants, type Repo } from './repo';
 import type { DataDeps, SqlDb } from './sql';
@@ -158,7 +159,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
         let summary: ReturnType<typeof summarize> | null = null;
         try {
           // Same rule as the group Overview: a payment someone else must confirm doesn't count until they do.
-          summary = summarize(balanceExpenses(views, uid, everyone).expenses, everyone, group.accountingStartDate);
+          summary = summarize(balanceExpenses(views, uid, everyone, confirmsOnServer(r.group_id, group)).expenses, everyone, group.accountingStartDate);
           totalMinor = summary.totalMinor;
         } catch { /* an expense the summary cannot read: fall back to the plain sum */ }
         if (me && summary && r.state !== 'REVOKED') {

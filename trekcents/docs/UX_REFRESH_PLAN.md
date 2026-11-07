@@ -45,7 +45,9 @@ local change to a payment whose receiver isn't this account (add, money-terms ch
 ordinary expense) is left out of balances, suggested payments, the Home card, the report and the export summary until the
 server accepts it; they count the server's last confirmed copy instead (nothing for a new payment). The Overview lists it
 under "Waiting for confirmation" and hides "Mark as paid" for that pair. A payment you record receiving, note-only edits
-and ordinary expenses still count straight away (AT-044). Tests: `tests/domain/pendingPayments.test.ts`,
+and ordinary expenses still count straight away (AT-044). The rule applies only to groups the server keeps
+(`confirmsOnServer`, `src/data/sample.ts`): phone-only groups and samples never sync, so a payment there counts at once
+(review fix after #92; before it, such a payment waited forever). Tests: `tests/domain/pendingPayments.test.ts`,
 `tests/ui/pendingPaymentsInBalances.test.tsx`.
 
 ## Phase 1 — Group screen
@@ -101,7 +103,7 @@ Can be folded into earlier phases where it touches the same screens.
 
 | Phase | PR | State |
 | --- | --- | --- |
-| 0 Pending payments in balances | #92 | in review; device check + hi/te wording pending |
+| 0 Pending payments in balances | #92 + phone-only fix | merged (db73b8c); fix in review; device check + hi/te wording pending |
 | 1 Group screen | — | not started |
 | 2 Home | — | not started |
 | 3 Expense entry | — | not started |

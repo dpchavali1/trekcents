@@ -35,8 +35,10 @@ const terms = (e: PaymentLike) =>
   JSON.stringify([e.payerParticipantId, e.explicitParticipantIds, e.convertedGroupAmountMinor, e.categoryId, e.expenseDate]);
 
 // True when this view shows a change of mine that the server will file as a request for another person's confirmation.
-export function awaitsConfirmation<E extends Expense>(v: BalanceView<E>, myUid: string | null, participants: readonly Claimable[]): boolean {
-  if (v.status === 'SYNCED') return false;
+// `onServer` is false for a phone-only group or a sample: nothing there syncs, so nothing can ever be confirmed and every
+// payment counts straight away (data/sample.ts confirmsOnServer).
+export function awaitsConfirmation<E extends Expense>(v: BalanceView<E>, myUid: string | null, participants: readonly Claimable[], onServer = true): boolean {
+  if (!onServer || v.status === 'SYNCED') return false;
   const cur = v.confirmed && !v.confirmed.deletedAt ? v.confirmed : null;
   const next = v.deleted ? null : v.expense;
   const someoneElse = (e: PaymentLike | null) =>
@@ -51,12 +53,13 @@ export function balanceExpenses<E extends Expense>(
   views: readonly BalanceView<E>[],
   myUid: string | null,
   participants: readonly Claimable[],
+  onServer: boolean,
 ): { expenses: E[]; waiting: WaitingPayment[]; heldIds: Set<string> } {
   const expenses: E[] = [];
   const waiting: WaitingPayment[] = [];
   const heldIds = new Set<string>();
   for (const v of views) {
-    if (!awaitsConfirmation(v, myUid, participants)) {
+    if (!awaitsConfirmation(v, myUid, participants, onServer)) {
       if (!v.deleted) expenses.push(v.expense);
       continue;
     }

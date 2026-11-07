@@ -11,6 +11,10 @@ export const SAMPLE_GROUP = 'local:sample-trip';
 // must stay openable and removable.
 const LEGACY_TEST_GROUPS = ['local:test-family', 'local:test-weekend', 'local:test-flatmates'];
 export const isSample = (id: string) => id === SAMPLE_GROUP || LEGACY_TEST_GROUPS.includes(id);
+// A group the server keeps, so a payment's receiver can confirm it there. Phone-only groups and samples never sync
+// (data/sync.ts), so nothing in them can wait for a confirmation (domain/pendingPayments.ts).
+export const confirmsOnServer = (groupId: string, group: Pick<GroupDoc, 'createdByUid'>) =>
+  !isSample(groupId) && group.createdByUid !== LOCAL_UID && group.createdByUid !== SAMPLE_UID;
 
 async function ensureLocalGroup(repo: Repo, groups: GroupStore, groupId: string, name: string, currency: string, start: string, people: readonly string[], expenses: readonly (readonly [string, number, string, number, string])[], joinDates: Readonly<Record<string, string>> = {}) {
   const stamp = { revision: 1, updatedAt: 1735689600000, updatedByUid: SAMPLE_UID };
