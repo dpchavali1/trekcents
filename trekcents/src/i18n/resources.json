@@ -5094,5 +5094,21 @@
   "The bill photo wasn't kept with the draft. Add it again if you need it.": {
     "hi": "बिल की फोटो ड्राफ्ट के साथ नहीं रखी गई। ज़रूरत हो तो फिर से जोड़ें।",
     "te": "బిల్లు ఫోటో డ్రాఫ్ట్‌తో పాటు ఉంచబడలేదు. అవసరమైతే మళ్ళీ జోడించండి."
+  },
+  "A new version of MoniSplit is available.": {
+    "hi": "MoniSplit का नया संस्करण उपलब्ध है।",
+    "te": "MoniSplit కొత్త వెర్షన్ అందుబాటులో ఉంది."
+  },
+  "Couldn't open the update. You can update from the store.": {
+    "hi": "अपडेट नहीं खुल सका। आप स्टोर से अपडेट कर सकते हैं।",
+    "te": "అప్‌డేట్ తెరవలేకపోయాం. మీరు స్టోర్ నుంచి అప్‌డేట్ చేయవచ్చు."
+  },
+  "Update": {
+    "hi": "अपडेट करें",
+    "te": "అప్‌డేట్ చేయండి"
+  },
+  "Not now": {
+    "hi": "अभी नहीं",
+    "te": "ఇప్పుడు కాదు"
   }
 }
