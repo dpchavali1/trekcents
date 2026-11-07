@@ -152,4 +152,4 @@ off-grid ones (6/10/14) are a separate, wider sweep; the list row's ` · 📷` r
 | 2 Home | #95 | merged (b1b5769); device check + hi/te wording pending |
 | 3a Expense entry layout | #97 | merged (77c5bd2); device check + hi/te wording pending |
 | 3b Expense entry drafts | #98 | merged (8a99d40); device check + hi/te wording pending |
-| 4 Visual polish | (this PR) | in review; device check pending |
+| 4 Visual polish | #99 | in review; device check pending |
