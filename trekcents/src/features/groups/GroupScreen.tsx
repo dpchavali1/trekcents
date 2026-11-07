@@ -64,8 +64,9 @@ export function goHome() {
   else router.replace('/');
 }
 
-// startScan: opened from Home's Capture > Scan bill: the Add expense card opens on the existing scan sheet.
-export function GroupScreen({ groupId, startScan = false }: { groupId: string; startScan?: boolean }) {
+// Opened from Home's Add expense menu: startScan opens the Add expense card on the existing scan sheet (Scan bill),
+// startAdd opens it ready to type (Enter manually).
+export function GroupScreen({ groupId, startScan = false, startAdd = false }: { groupId: string; startScan?: boolean; startAdd?: boolean }) {
   const t = useTheme();
   const app = useAppData();
   const { focusGroup } = app;
@@ -93,7 +94,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   // The payment confirmation being answered from "Your next payment".
   const [respondBusy, setRespondBusy] = useState<string | null>(null);
   const [openExpense, setOpenExpense] = useState<string | null>(null);
-  const [entryOpen, setEntryOpen] = useState(startScan);
+  const [entryOpen, setEntryOpen] = useState(startScan || startAdd);
   const [addedManually, setAddedManually] = useState(false);
   const [shareEarlier, setShareEarlier] = useState<ParticipantDoc | null>(null);
   // "Changed membership" (spec 10.3): what changed, above the updated overview.

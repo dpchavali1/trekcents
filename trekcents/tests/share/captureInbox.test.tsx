@@ -336,7 +336,7 @@ describe('Home: Capture', () => {
     const h = await makeApp({ role: 'viewer' });
     await render(<HomeScreen />, { wrapper: h.wrapper });
     await fireEvent.press(await screen.findByTestId('capture'));
-    expect(await screen.findByText('You can only view your groups, so there is none to scan a bill into.')).toBeTruthy();
+    expect(await screen.findByText('You can only view your groups, so there is none to add an expense to.')).toBeTruthy();
     expect(screen.queryByTestId('capture-scan')).toBeNull();
   });
 });

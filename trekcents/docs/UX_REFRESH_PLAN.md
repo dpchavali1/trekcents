@@ -87,6 +87,15 @@ Group total is larger than the user's own amount.
 - Never add currencies together in a cross-group summary.
 - Files: `src/features/groups/HomeScreen.tsx` and its card component.
 
+**Built:** "Capture" is now **Add expense** (the one primary button; secondary while there is no group, so "Create your
+first group" is the primary then). Its sheet shows one destination for Scan bill and the new **Enter manually**
+(`/group/[id]?add=1` → `GroupScreen startAdd` opens the entry card): "Adds to X" with one editable group, otherwise group
+chips with the first (pinned first) preselected and visibly checked. Paste and Review Inbox pick their group later.
+New group, Join with code and My spending share one compact row (secondary, secondary, quiet). Group card: initial badge,
+your position at title size with the total as a "Total X" line under it; without a position (unlinked, removed) the
+total stays large. Help entries `ways`, `capture-menu`, `paste`, `inbox` now say Add expense. No cross-group summary
+was added, so no currencies are combined. Tests: `tests/ui/homePhase2.test.tsx`.
+
 ## Phase 3 — Expense entry
 
 Highest risk: touches scan, drafts and validation. Consider splitting into 3a (layout) and 3b (drafts).
@@ -112,8 +121,8 @@ Can be folded into earlier phases where it touches the same screens.
 
 | Phase | PR | State |
 | --- | --- | --- |
-| 0 Pending payments in balances | #92, #93 | #92 merged (db73b8c); phone-only fix #93 in review; device check + hi/te wording pending |
-| 1 Group screen | branch `ux-phase1-group-screen` (on #93) | in review; device check + hi/te wording pending |
-| 2 Home | — | not started |
+| 0 Pending payments in balances | #92, #93 | merged (db73b8c, 4dd6472); device check + hi/te wording pending |
+| 1 Group screen | #94 | merged (ee77f7e); device check + hi/te wording pending |
+| 2 Home | #95 | in review; device check + hi/te wording pending |
 | 3 Expense entry | — | not started |
 | 4 Visual polish | — | not started |

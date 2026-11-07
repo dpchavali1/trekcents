@@ -1,6 +1,6 @@
 import { tr } from '../../i18n/index';
-// Home group card (spec 2.3): name, people, the group's own currency and
-// total (the card's hero), latest activity, and sync state only when
+// Home group card (spec 2.3, UX phase 2): initial, name, people, the group's own currency, your position (the card's
+// hero, or the total when you have none), the total, latest activity, and sync state only when
 // something still needs uploading or attention. Options are a visible button, not
 // a long-press.
 import React from 'react';
@@ -13,6 +13,11 @@ import { formatMoney } from '../../i18n/money';
 import { type as fontSize, leading, space, tabularNums, surfaceStyle, useTheme, weight } from '../../theme';
 import { dayLabel, plural } from '../format';
 import { positionLines } from './homePosition';
+
+/** The group's first letter for its badge; Array.from keeps a surrogate pair (emoji) whole. */
+export function initial(name: string): string {
+  return (Array.from(name.trim())[0] ?? '?').toLocaleUpperCase();
+}
 
 export function GroupCard({
   card,
@@ -40,26 +45,39 @@ export function GroupCard({
         style={({ pressed }) => ({ flex: 1, padding: space.lg, paddingRight: 0, gap: space.xs, opacity: pressed ? 0.85 : 1 })}
       >
         {card.pinned ? <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }} testID={`group-pinned-${card.groupId}`}>{tr("Pinned")}</Text> : null}
-        <Text style={{ color: t.ink, fontSize: fontSize.subheading, lineHeight: leading.subheading, fontWeight: weight.bold }}>{card.name}</Text>
-        <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small }}>
-          {`${plural(card.peopleCount, 'person', 'people')} · ${card.currencyCode}`}
-        </Text>
-        {pos ? (
-          <View style={{ paddingTop: space.xs }} testID={`group-position-${card.groupId}`}>
-            <Text style={[{ color: pos.tone === 'good' ? t.good : pos.tone === 'bad' ? t.bad : t.ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.bold }, tabularNums]}>{pos.headline}</Text>
-            {pos.status ? <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small }}>{pos.status}</Text> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: t.accentSoft, alignItems: 'center', justifyContent: 'center' }} testID={`group-initial-${card.groupId}`}>
+            <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: weight.bold }} allowFontScaling={false}>{initial(card.name)}</Text>
           </View>
-        ) : null}
-        <View style={{ paddingTop: space.sm, gap: 2 }}>
-          <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.medium }}>{tr("Total")}</Text>
-          <Text
-            style={[{ color: t.ink, fontSize: fontSize.title, lineHeight: leading.title, fontWeight: weight.hero, letterSpacing: -0.5 }, tabularNums]}
-            adjustsFontSizeToFit
-            numberOfLines={1}
-          >
-            {formatMoney(card.totalMinor, card.currencyCode)}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.ink, fontSize: fontSize.subheading, lineHeight: leading.subheading, fontWeight: weight.bold }}>{card.name}</Text>
+            <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small }}>
+              {`${plural(card.peopleCount, 'person', 'people')} · ${card.currencyCode}`}
+            </Text>
+          </View>
         </View>
+        {/* Your own position is the card's hero; the group total supports it. Unlinked or removed: the total is all there is. */}
+        {pos ? (
+          <View style={{ paddingTop: space.sm, gap: 2 }} testID={`group-position-${card.groupId}`}>
+            <Text style={[{ color: pos.tone === 'good' ? t.good : pos.tone === 'bad' ? t.bad : t.ink, fontSize: fontSize.title, lineHeight: leading.title, fontWeight: weight.hero, letterSpacing: -0.5 }, tabularNums]}>{pos.headline}</Text>
+            {pos.status ? <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small }}>{pos.status}</Text> : null}
+            <Text style={[{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small }, tabularNums]} testID={`group-total-${card.groupId}`}>
+              {tr("Total {0}", [formatMoney(card.totalMinor, card.currencyCode)])}
+            </Text>
+          </View>
+        ) : (
+          <View style={{ paddingTop: space.sm, gap: 2 }}>
+            <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.medium }}>{tr("Total")}</Text>
+            <Text
+              style={[{ color: t.ink, fontSize: fontSize.title, lineHeight: leading.title, fontWeight: weight.hero, letterSpacing: -0.5 }, tabularNums]}
+              adjustsFontSizeToFit
+              numberOfLines={1}
+              testID={`group-total-${card.groupId}`}
+            >
+              {formatMoney(card.totalMinor, card.currencyCode)}
+            </Text>
+          </View>
+        )}
         <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small }} numberOfLines={2}>
           {latest}
         </Text>
