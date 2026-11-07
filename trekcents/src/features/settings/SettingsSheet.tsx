@@ -26,6 +26,7 @@ import { shareApp } from './shareApp';
 import { AppQr } from './AppQr';
 import { FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice } from '../../theme';
 import { HelpList } from './HelpList';
+import { TipsToggle } from './TipsToggle';
 import { visibleHighlights } from '../../help/highlights';
 import { nativePush } from '../../data/pushNative';
 import { CurrencySheet } from '../expenses/CurrencySheet';
@@ -54,7 +55,7 @@ function recoverErrorText(e: unknown): string {
 }
 
 // Settings hub over Home, with focused sections for account and device controls.
-export function SettingsSheet({ onClose }: { onClose: () => void }) {
+export function SettingsSheet({ onClose, helpEntry }: { onClose: () => void; helpEntry?: string }) {
   useLanguage();
   const app = useAppData();
   const lock = useAppLock();
@@ -85,7 +86,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [ownerless, setOwnerless] = useState<{ groupId: string; name: string }[] | null>(null);
   const [appearanceError, setAppearanceError] = useState(false);
-  const [section, setSection] = useState<Section>('home');
+  const [section, setSection] = useState<Section>(helpEntry ? 'help' : 'home');
   // Email sign-in (identity isolation 2.4): how this account signs in elsewhere, shown and used for the leave warning.
   const [emailMode, setEmailMode] = useState<'signin' | 'enroll' | null>(null);
   const [methods, setMethods] = useState<SignInMethods | null>(null);
@@ -470,7 +471,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         <Button title={tr("Reset MoniSplit on this phone")} tone="danger" onPress={() => setConfirmWipe('reset')} testID="reset-app" />
         </> : null}
         {section === 'help' ? <>
-          <HelpList />
+          <HelpList initialEntry={helpEntry} />
+          <TipsToggle />
           <Heading level={3}>{tr("Still stuck?")}</Heading>
           <Body muted>{tr("Write to us and we will help. Tell us what you tapped and what you expected to happen.")}</Body>
           <Button title={tr("Contact us")} tone="secondary" onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="help-contact" />
