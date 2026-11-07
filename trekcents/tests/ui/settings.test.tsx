@@ -130,3 +130,20 @@ test('the hub shows the account, sync state and switches without opening anythin
   await user.press(screen.getByTestId('settings-sheet-back'));
   expect(screen.getByTestId('settings-account')).toBeOnTheScreen();
 });
+
+test('a failed or offline upload is named on the hub instead of just counting the changes it left waiting', async () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { recordSync } = require('../../src/data/syncStatus');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { expenseInput } = require('../data/harness');
+  const h = await makeApp();
+  await h.app.repo.addExpense('u1', expenseInput('e1', 1000), 'op1'); // a change the failed pass left queued
+  expect(await h.app.repo.pendingOperationCount('u1')).toBeGreaterThan(0);
+  recordSync('failed', Date.now());
+  const view = await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Data and sync' })).toHaveAccessibilityValue({ text: 'Upload failed' }));
+  await view.unmount();
+  recordSync('offline', Date.now());
+  await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Data and sync' })).toHaveAccessibilityValue({ text: 'Offline' }));
+});

@@ -327,14 +327,15 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
   const themeLabel = { system: tr("System"), light: tr("Light"), dark: tr("Dark") }[appearance.choice];
   const notificationValue = { checking: undefined, allowed: tr("On"), blocked: tr("Off"), unavailable: tr("Unavailable") }[notificationStatus];
   // "Up to date" only after a sync pass confirmed it: an empty queue alone could mean nothing has been tried yet.
+  // A failed or offline pass leaves its changes queued, so the reason wins over the bare count ("N waiting").
   const sync = lastSync();
   const syncValue = !app.cloudConfigured ? tr("This phone only")
     : pending.error ? tr("Couldn't check")
     : pending.value === undefined ? undefined
+    : sync?.result === 'failed' ? tr("Upload failed")
+    : sync?.result === 'offline' ? tr("Offline")
     : pending.value > 0 ? tr("{0} waiting", [pending.value])
     : sync?.result === 'ok' ? tr("Up to date")
-    : sync?.result === 'offline' ? tr("Offline")
-    : sync?.result === 'failed' ? tr("Upload failed")
     : tr("Not synced yet");
   const versionText = tr("Version {0} ({1})", [Constants.expoConfig?.version ?? '', String(Platform.OS === 'ios' ? Constants.expoConfig?.ios?.buildNumber ?? '' : Constants.expoConfig?.android?.versionCode ?? '')]);
 
