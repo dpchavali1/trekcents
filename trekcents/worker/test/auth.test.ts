@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { signToken, verifyToken } from '../src/jwt';
 import { tokenKeys } from '../src/env';
 import { requireAccess, WRITE } from '../src/access';
-import { rateLimit } from '../src/ratelimit';
+import { rateLimit, REFRESH_PER_CREDENTIAL, REFRESH_PER_IP } from '../src/ratelimit';
+import { createNativeSession } from '../src/nativeSession';
 
 const post = (path: string, body: unknown, token?: string, ip = '1.1.1.1') =>
   SELF.fetch(`https://api.test${path}`, {
@@ -66,6 +67,65 @@ describe('device auth', () => {
     expect(await errorCode(await post('/v1/auth/refresh', { uid: 5 }))).toBe('INVALID_ARGUMENT');
   });
 
+  // docs/REFRESH_LOOP_PROGRESS.md: one stuck client behind a shared (CGNAT or home) IP must not lock out the others.
+  const saturate = (key: string, count: number) =>
+    env.DB.prepare('INSERT OR REPLACE INTO rate_limits (key, window_start, count) VALUES (?, ?, ?)').bind(key, Date.now(), count).run();
+
+  it('refresh is limited per device, so one device at its limit leaves others on the same IP alone', async () => {
+    const a = await data(await post('/v1/auth/register', {}, undefined, '6.6.6.1'));
+    const b = await data(await post('/v1/auth/register', {}, undefined, '6.6.6.2'));
+    await saturate(`refresh-cred:device:${a.uid}`, REFRESH_PER_CREDENTIAL);
+    const stuck = await post('/v1/auth/refresh', { uid: a.uid, deviceSecret: a.deviceSecret }, undefined, '6.6.6.6');
+    expect(stuck.status).toBe(429); expect(await errorCode(stuck)).toBe('RATE_LIMITED');
+    const other = await post('/v1/auth/refresh', { uid: b.uid, deviceSecret: b.deviceSecret }, undefined, '6.6.6.6');
+    expect((await data(other)).uid).toBe(b.uid);
+  });
+
+  it('wrong-secret refreshes for a known uid do not use up that device\'s bucket', async () => {
+    const victim = await data(await post('/v1/auth/register', {}, undefined, '6.6.9.1'));
+    await saturate(`refresh-cred:device:${victim.uid}`, REFRESH_PER_CREDENTIAL - 1);
+    for (let i = 0; i < 3; i++) {
+      expect(await errorCode(await post('/v1/auth/refresh', { uid: victim.uid, deviceSecret: 'guess' }, undefined, '6.6.9.9'))).toBe('AUTH_REQUIRED');
+    }
+    expect((await data(await post('/v1/auth/refresh', { uid: victim.uid, deviceSecret: victim.deviceSecret }, undefined, '6.6.9.2'))).uid).toBe(victim.uid);
+  });
+
+  it('wrong-token session refreshes do not use up that session\'s bucket', async () => {
+    const victim = await createNativeSession(env, 'acct-rl-3', 'email', Date.now());
+    await saturate(`refresh-cred:session:${victim.sessionId}`, REFRESH_PER_CREDENTIAL - 1);
+    for (let i = 0; i < 3; i++) {
+      expect(await errorCode(await post('/v1/auth/session/refresh', { sessionId: victim.sessionId, refreshToken: 'guess' }, undefined, '6.6.10.9'))).toBe('AUTH_REQUIRED');
+    }
+    const ok = await post('/v1/auth/session/refresh', { sessionId: victim.sessionId, refreshToken: victim.refreshToken }, undefined, '6.6.10.2');
+    expect((await data(ok)).sessionId).toBe(victim.sessionId);
+  });
+
+  it('a rate-limited session refresh does not rotate the secret', async () => {
+    const one = await createNativeSession(env, 'acct-rl-4', 'email', Date.now());
+    await saturate(`refresh-cred:session:${one.sessionId}`, REFRESH_PER_CREDENTIAL);
+    expect(await errorCode(await post('/v1/auth/session/refresh', { sessionId: one.sessionId, refreshToken: one.refreshToken }, undefined, '6.6.11.1'))).toBe('RATE_LIMITED');
+    await env.DB.prepare('DELETE FROM rate_limits WHERE key = ?').bind(`refresh-cred:session:${one.sessionId}`).run();
+    const ok = await post('/v1/auth/session/refresh', { sessionId: one.sessionId, refreshToken: one.refreshToken }, undefined, '6.6.11.1');
+    expect((await data(ok)).sessionId).toBe(one.sessionId); // the same secret still works: nothing was rotated or revoked
+  });
+
+  it('native session refresh is limited per session', async () => {
+    const one = await createNativeSession(env, 'acct-rl-1', 'email', Date.now());
+    const two = await createNativeSession(env, 'acct-rl-2', 'email', Date.now());
+    await saturate(`refresh-cred:session:${one.sessionId}`, REFRESH_PER_CREDENTIAL);
+    const stuck = await post('/v1/auth/session/refresh', { sessionId: one.sessionId, refreshToken: one.refreshToken }, undefined, '6.6.7.7');
+    expect(await errorCode(stuck)).toBe('RATE_LIMITED');
+    const other = await post('/v1/auth/session/refresh', { sessionId: two.sessionId, refreshToken: two.refreshToken }, undefined, '6.6.7.7');
+    expect((await data(other)).sessionId).toBe(two.sessionId);
+  });
+
+  it('a much higher per-IP refresh ceiling still stops abuse from one address', async () => {
+    expect(REFRESH_PER_IP).toBeGreaterThanOrEqual(10 * REFRESH_PER_CREDENTIAL);
+    const reg = await data(await post('/v1/auth/register', {}, undefined, '6.6.8.1'));
+    await saturate('refresh:6.6.8.8', REFRESH_PER_IP);
+    expect(await errorCode(await post('/v1/auth/refresh', { uid: reg.uid, deviceSecret: reg.deviceSecret }, undefined, '6.6.8.8'))).toBe('RATE_LIMITED');
+  });
+
   it('registration is rate limited per IP', async () => {
     let last = 200;
     for (let i = 0; i < 21; i++) last = (await post('/v1/auth/register', {}, undefined, '9.9.9.9')).status;
@@ -112,5 +172,12 @@ describe('rateLimit', () => {
     for (let i = 0; i < 3; i++) await rateLimit(env.DB, 'k', 3, 1000, 10_000);
     await expect(rateLimit(env.DB, 'k', 3, 1000, 10_500)).rejects.toMatchObject({ code: 'RATE_LIMITED' });
     await expect(rateLimit(env.DB, 'k', 3, 1000, 11_001)).resolves.toBeUndefined();
+  });
+
+  it('does not count attempts already over the limit', async () => {
+    for (let i = 0; i < 2; i++) await rateLimit(env.DB, 'k2', 2, 1000, 10_000);
+    for (let i = 0; i < 5; i++) await expect(rateLimit(env.DB, 'k2', 2, 1000, 10_100)).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    const row = await env.DB.prepare("SELECT count FROM rate_limits WHERE key = 'k2'").first<{ count: number }>();
+    expect(row!.count).toBe(3);
   });
 });

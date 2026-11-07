@@ -15,6 +15,10 @@ import { environmentOf, storageNames } from './environment';
 const DEV_URL = 'http://127.0.0.1:8787';
 const TIMEOUT_MS = 20_000;
 const EXPIRY_SLACK_MS = 60_000;
+// After the refresh route answers RATE_LIMITED, no refresh is sent for this long (doubling per repeat, capped), so a
+// client can never keep a shared limiter saturated (docs/REFRESH_LOOP_PROGRESS.md).
+export const REFRESH_BUSY_MS = 60_000;
+export const REFRESH_BUSY_MAX_MS = 15 * 60_000;
 
 export interface Cloud { baseUrl: string }
 
@@ -124,8 +128,30 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
   let pending: Promise<Session> | null = null;
   let generation = 0;
   let resetting = false;
+  // The generation whose stored credential the server refused (revoked or expired session, retired device). Retrying it
+  // can't succeed, so nothing is sent until the identity changes (commitStaged, forget) or a new one is registered.
+  let deniedGen = -1;
+  // Refresh rate-limited: fail fast until busyUntil instead of sending another refresh.
+  let busyUntil = 0, busyMs = 0;
   const current = (g: number) => {
     if (resetting || g !== generation) throw cloudError('cancelled', 'Identity was reset.');
+  };
+  const signInRequired = () => cloudError('unauthenticated', 'Sign-in required.', { code: 'AUTH_REQUIRED' });
+  // 'unavailable' so pollers stay quiet and the outbox retries it like a connection problem; SERVICE_BUSY picks neutral
+  // copy, since the person didn't do anything too often.
+  const busy = () => cloudError('unavailable', "Can't reach the server right now.", { code: 'SERVICE_BUSY' });
+
+  // Records what a failed refresh means for the next ones; returns the error to throw.
+  const refreshFailed = (e: unknown, g: number): unknown => {
+    const err = e as CloudError;
+    if (g !== generation) return e;
+    if (err.code === 'unauthenticated') { deniedGen = g; session = null; return e; }
+    if (err.details?.code === 'RATE_LIMITED') {
+      busyMs = Math.min(busyMs ? busyMs * 2 : REFRESH_BUSY_MS, REFRESH_BUSY_MAX_MS);
+      busyUntil = Date.now() + busyMs;
+      return busy();
+    }
+    return e;
   };
 
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
@@ -138,18 +164,27 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
     const g = generation;
     current(g);
     if (!force && session && session.expiresAt - EXPIRY_SLACK_MS > Date.now()) return session;
+    if (deniedGen === g) throw signInRequired();
+    if (busyUntil > Date.now()) throw busy();
     pending ??= (async () => {
       const id = await readIdentity(store);
       current(g);
-      if (!id) throw cloudError('unauthenticated', 'Sign-in required.', { code: 'AUTH_REQUIRED' });
+      if (!id) throw signInRequired();
+      const refresh = async <T>(path: string, body: unknown): Promise<T> => {
+        try {
+          const r = (await post(path, body)) as T;
+          busyMs = 0;
+          return r;
+        } catch (e) { throw refreshFailed(e, g); }
+      };
       if ('deviceSecret' in id) {
-        const response = (await post('/v1/auth/refresh', id)) as { accessToken: string; expiresAt: number };
+        const response = await refresh<{ accessToken: string; expiresAt: number }>('/v1/auth/refresh', id);
         current(g);
         return keep(response);
       }
       // The server has already rotated the refresh secret: save the new one before anything else, since presenting the
       // old one again signs the session out. Not after a reset or switch, whose credential must not be overwritten.
-      const r = (await post('/v1/auth/session/refresh', { sessionId: id.sessionId, refreshToken: id.refreshToken })) as NativeSession;
+      const r = await refresh<NativeSession>('/v1/auth/session/refresh', { sessionId: id.sessionId, refreshToken: id.refreshToken });
       current(g);
       await store.set(JSON.stringify({ uid: r.uid, sessionId: r.sessionId, refreshToken: r.refreshToken }));
       current(g);
@@ -160,16 +195,17 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
 
   async function authed(path: string, init: RequestInit): Promise<unknown> {
     const g = generation;
-    const go = async (force: boolean) => {
-      const s = await ensureSession(force);
+    const go = (s: Session) => {
       current(g);
       return send(baseUrl, path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${s.token}` } });
     };
+    // A refused refresh is final: only the endpoint's own 401 earns one forced refresh.
+    const s = await ensureSession(false);
     try {
-      return await go(false);
+      return await go(s);
     } catch (e) {
       if ((e as CloudError).code !== 'unauthenticated') throw e;
-      return go(true); // token rejected (clock skew, rotated secret): refresh once
+      return go(await ensureSession(true)); // token rejected (clock skew, rotated secret): refresh once
     }
   }
 
@@ -182,6 +218,7 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
       current(g);
       await store.set(JSON.stringify({ uid: r.uid, deviceSecret: r.deviceSecret }));
       current(g);
+      deniedGen = -1; busyUntil = 0; busyMs = 0;
       keep(r);
       return r.uid;
     })().finally(() => { registering = null; }));
@@ -223,14 +260,14 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
   async function commitStaged(): Promise<void> {
     const raw = await staged.get();
     if (!raw) return;
-    generation++; session = null;
+    generation++; session = null; busyUntil = 0; busyMs = 0;
     await store.set(raw);
     await staged.clear();
   }
 
   // Forget this phone's cloud identity: stored credentials and cached token. Cloud groups are not touched.
   async function forget(): Promise<void> {
-    resetting = true; generation++; session = null;
+    resetting = true; generation++; session = null; busyUntil = 0; busyMs = 0;
     try {
       // A secure-store write already started cannot be cancelled; clear only after it settles.
       await Promise.allSettled([pending, registering]);

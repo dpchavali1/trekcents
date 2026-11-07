@@ -1,5 +1,5 @@
 import type { ListenerSink } from '../../src/data/listeners';
-import { startPoller, type CursorStore, type PollApi } from '../../src/data/poller';
+import { MAX_BACKOFF_MS, startPoller, type CursorStore, type PollApi } from '../../src/data/poller';
 
 const T = { focusedMs: 5_000, idleMs: 30_000 };
 const err = (code: string) => Object.assign(new Error(code), { code });
@@ -180,6 +180,35 @@ describe('startPoller', () => {
     up = true;
     await tick(30_000);
     expect(s.log).toContain('membership g1 owner false');
+    p.stop();
+  });
+
+  test('a reported failure backs off (doubling, capped) and a clean pass restores the normal cadence', async () => {
+    let up = false;
+    const s = setup({ '/v1/me/groups': () => (up ? mine : err('unauthenticated')), '/v1/groups/g1/changes': empty });
+    const p = startPoller(s.api, s.sink, s.cursors, T);
+    p.setFocus('g1');
+    await flush();
+    const lists = () => s.calls.filter((c) => c === '/v1/me/groups').length;
+    const start = lists();
+    expect(start).toBe(2); // the start and the focus change: two failed passes
+    await tick(19_000);
+    expect(lists()).toBe(start); // 20 s after two failures, not 5 s
+    await tick(1_000);
+    expect(lists()).toBe(start + 1);
+    await tick(39_000);
+    expect(lists()).toBe(start + 1); // then 40 s
+    await tick(1_000);
+    expect(lists()).toBe(start + 2);
+    for (let i = 0; i < 12; i++) await tick(MAX_BACKOFF_MS);
+    const capped = lists();
+    await tick(MAX_BACKOFF_MS);
+    expect(lists()).toBe(capped + 1); // never longer than the cap
+    up = true;
+    await tick(MAX_BACKOFF_MS);
+    const ok = lists();
+    await tick(5_000);
+    expect(lists()).toBe(ok + 1);
     p.stop();
   });
 

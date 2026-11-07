@@ -3,7 +3,7 @@ import { commandError } from './errors';
 import { tokenKeys, type Env } from './env';
 import { signToken, verifyClaims } from './jwt';
 import { requireLiveNativeSession } from './nativeSession';
-import { rateLimit } from './ratelimit';
+import { rateLimit, refreshCredentialLimit, refreshIpLimit } from './ratelimit';
 
 const HOUR = 3600_000;
 
@@ -20,7 +20,7 @@ export async function register(env: Env, ip: string, now: number) {
 
 // POST /v1/auth/refresh: same answer for an unknown uid and a wrong secret.
 export async function refresh(env: Env, body: unknown, ip: string, now: number) {
-  await rateLimit(env.DB, `refresh:${ip}`, 120, HOUR, now);
+  await refreshIpLimit(env.DB, ip, now);
   const b = body as { uid?: unknown; deviceSecret?: unknown } | null;
   if (typeof b?.uid !== 'string' || typeof b.deviceSecret !== 'string') {
     throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'uid and deviceSecret are required.');
@@ -28,6 +28,7 @@ export async function refresh(env: Env, body: unknown, ip: string, now: number) 
   const row = await env.DB.prepare('SELECT secret_hash, auth_gen FROM devices WHERE uid = ?').bind(b.uid).first<{ secret_hash: string; auth_gen: number }>();
   const given = await sha256Hex(b.deviceSecret);
   if (!row || !timingSafeEqual(row.secret_hash, given)) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
+  await refreshCredentialLimit(env.DB, `device:${b.uid}`, now);
   await env.DB.prepare('UPDATE devices SET last_seen_at = ? WHERE uid = ?').bind(now, b.uid).run();
   const { token, expiresAt } = await signToken(b.uid, tokenKeys(env), now, row.auth_gen);
   return { uid: b.uid, accessToken: token, expiresAt };
