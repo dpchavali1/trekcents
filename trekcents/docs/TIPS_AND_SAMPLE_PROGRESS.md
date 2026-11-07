@@ -34,7 +34,7 @@ shows every scenario.
 - 2026-11-07 review fixes, PR #106 merged (72857a3): the Home tip card follows the Settings tips toggle while it's on
   screen, and a dismissal keeps the stored on/off choice (`tipsStore` listeners + `recordTipSeen`). The sample dinner's
   item rows are remembered on the creating phone (`rememberSampleItems` dep → `phoneItemStore`), so it reopens
-  "By item". Full suite, tsc, lint green; not in the 11-07 builds, so it needs new builds and a device check.
+  "By item". Full suite, tsc, lint green. Builds from e95e13a on 11-07: APK installed on SM-S948U1, iOS Release built for HV (install from Xcode). Next: device check.
 - Plan:
   1. Richer `buildSamplePlan`: add exact, percentage, shares, several payers, itemized bill with tax and tip,
      a foreign-currency expense, a late joiner, one edited and one deleted expense (History), a recurring
