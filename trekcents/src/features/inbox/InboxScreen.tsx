@@ -5,7 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { Image, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmSheet } from '../../components/Sheet';
-import { Body, Button, Card, Heading, Notice } from '../../components/ui';
+import { Body, Button, Card, Heading, LoadError, Notice, Skeleton } from '../../components/ui';
 import { captureDaysLeft, captureExpiresSoon, type CaptureDraft } from '../../data/captureDrafts';
 import { GUTTER, radius, space, useTheme } from '../../theme';
 import { tr, useLanguage } from '../../i18n';
@@ -66,9 +66,9 @@ export function InboxScreen() {
       <ScrollView contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, gap: space.md }} testID="inbox">
         <Heading level={1}>{tr("Inbox")}</Heading>
         <Body muted>{tr("Things you saved for later. Nothing is added to a group until you review it and tap Add expense. Items are kept on this phone for 30 days.")}</Body>
-        {drafts.error ? <Notice tone="bad">{tr("Couldn't read your Inbox: {0}", [drafts.error.message])}</Notice> : null}
+        {drafts.error ? <LoadError message={tr("Couldn't read your Inbox: {0}", [drafts.error.message])} onRetry={drafts.retry} testID="inbox-error" /> : null}
         {problem ? <Notice tone="bad">{problem}</Notice> : null}
-        {drafts.value === undefined && !drafts.error ? <Body muted>{tr("Loading")}</Body> : null}
+        {drafts.value === undefined && !drafts.error ? <Skeleton rows={2} testID="inbox-loading" /> : null}
         {drafts.value && drafts.value.length === 0 ? (
           <View style={{ gap: 6, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line }} testID="inbox-empty">
             <Body>{tr("Your Inbox is empty.")}</Body>

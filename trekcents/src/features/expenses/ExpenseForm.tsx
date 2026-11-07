@@ -315,8 +315,8 @@ export const ExpenseForm = forwardRef<
       ) : (
         // Where a scan is offered (Add expense) it replaces the photo-only chip: scanning also lets you keep the photo.
         photo.onScan
-          ? <Chip label={tr("🧾 Scan bill")} onPress={photo.onScan} testID={`${testID}-scan`} />
-          : <Chip label={tr("📷 Add a bill photo")} onPress={photo.onAdd} testID={`${testID}-photo`} />
+          ? <Chip label={tr("Scan bill")} icon="receipt" onPress={photo.onScan} testID={`${testID}-scan`} />
+          : <Chip label={tr("Add a bill photo")} icon="camera" onPress={photo.onAdd} testID={`${testID}-photo`} />
       )}
     </View>
   );

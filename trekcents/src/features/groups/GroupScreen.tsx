@@ -8,14 +8,14 @@ import { ExportSheet } from '../sharing/ExportSheet';
 import { ManageCategoriesSheet } from '../categories/ManageCategoriesSheet';
 import { router } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, Share, Text, View } from 'react-native';
+import { AppState, Pressable, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { groupStatus, StatusBadge } from '../../components/StatusBadge';
 import { Icon } from '../../components/Icon';
 import { cloudErrorMessage } from '../../data/session';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { useKeyboardHeight } from '../../components/keyboard';
-import { Body, Button, Heading, IconButton, Notice } from '../../components/ui';
+import { Body, Button, Heading, IconButton, Notice, Skeleton } from '../../components/ui';
 import type { ExpenseView, RecurringView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
 import { GUTTER, TOUCH, type as fontSize, leading, space, useTheme, weight } from '../../theme';
@@ -183,8 +183,8 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
 
   if (data.value === undefined && !data.error) {
     return (
-      <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center' }} accessible accessibilityRole="progressbar" accessibilityLabel={tr("Loading…")} testID="group-loading">
-        <ActivityIndicator color={t.accent} />
+      <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24 }}>
+        <Skeleton testID="group-loading" />
       </View>
     );
   }
@@ -194,6 +194,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
         <Heading level={2}>{tr("This group isn’t on this phone")}</Heading>
         <Body muted>{data.error ? data.error.message : tr("It may have been removed from this phone.")}</Body>
         <Button title={tr("Back to your groups")} onPress={goHome} />
+        {data.error ? <Button title={tr("Try again")} tone="secondary" onPress={data.retry} testID="group-retry" /> : null}
       </View>
     );
   }

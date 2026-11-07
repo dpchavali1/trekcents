@@ -133,6 +133,16 @@ Can be folded into earlier phases where it touches the same screens.
 - Consistent vector icons instead of mixed emoji in capture controls.
 - Skeleton/loading states and inline retry wherever data is not yet available.
 
+**As built:** secondary buttons are an accent outline on a transparent fill (accent-soft only while pressed), so
+the one filled blue button per screen is the primary action; danger stays filled. Sheets dropped from elevation 3 to 2.
+The scan / bill-photo chips use vector icons (`receipt`, new `camera`) via a new `Chip` `icon` prop instead of emoji in
+the label (the two emoji i18n keys were removed; the plain keys already existed). `useLive` gained `retry()`; new
+`Skeleton` (static placeholder cards, announced as "Loading…") and `LoadError` (message + Try again) in
+`src/components/ui.tsx`. Skeletons: Home group list, Group screen (replaces the full-screen spinner), Inbox, My spending.
+Inline retry: Home, Inbox, My spending, share-import group pickers, and the Group screen's can't-open state. No new
+strings. Not done: converting raw spacing literals (`gap: 8` etc.) to `space.*` — on-grid ones would not change pixels,
+off-grid ones (6/10/14) are a separate, wider sweep; the list row's ` · 📷` receipt marker stays (text, not a control).
+
 ## Status
 
 | Phase | PR | State |
@@ -142,4 +152,4 @@ Can be folded into earlier phases where it touches the same screens.
 | 2 Home | #95 | merged (b1b5769); device check + hi/te wording pending |
 | 3a Expense entry layout | #97 | merged (77c5bd2); device check + hi/te wording pending |
 | 3b Expense entry drafts | #98 | merged (8a99d40); device check + hi/te wording pending |
-| 4 Visual polish | — | not started |
+| 4 Visual polish | (this PR) | in review; device check pending |

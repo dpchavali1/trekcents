@@ -70,8 +70,11 @@ export function useAppData(): AppData {
 }
 
 // Re-runs `load` whenever the data version changes.
-export function useLive<T>(load: (app: AppData) => Promise<T>, deps: readonly unknown[]): { value: T | undefined; error: Error | null } {
+export function useLive<T>(load: (app: AppData) => Promise<T>, deps: readonly unknown[]): { value: T | undefined; error: Error | null; retry: () => void } {
   const app = useAppData();
+  // Bumped by `retry` to run the load again after a failure (an inline Try again).
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const keys = [app.db, app.uid, ...deps];
   const same = (previous: readonly unknown[]) => keys.length === previous.length && keys.every((key, i) => Object.is(key, previous[i]));
   const [state, setState] = useState<{ keys: readonly unknown[]; value: T | undefined; error: Error | null }>({ keys, value: undefined, error: null });
@@ -85,9 +88,9 @@ export function useLive<T>(load: (app: AppData) => Promise<T>, deps: readonly un
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [app.db, app.version, app.uid, ...deps]);
+  }, [app.db, app.version, app.uid, attempt, ...deps]);
   // Preserve data during ordinary refreshes, but never show a different account or group's previous result.
-  return same(state.keys) ? { value: state.value, error: state.error } : { value: undefined, error: null };
+  return same(state.keys) ? { value: state.value, error: state.error, retry } : { value: undefined, error: null, retry };
 }
 
 type Boot = { kind: 'loading' } | { kind: 'failed'; error: Error } | { kind: 'ready'; db: SqlDb; uid: string | null };
