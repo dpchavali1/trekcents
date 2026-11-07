@@ -4,7 +4,7 @@ import { rememberMessage, errorMessage, tr, useLanguage } from '../../i18n/index
 // one (spec 2.5). Saved means saved on this phone, never "synced" (AT-044).
 import React, { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
-import { Button, Notice } from '../../components/ui';
+import { Body, Button, Notice } from '../../components/ui';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { newExpenseDraftIds, type ExpenseInput, type ExpenseView, type LocalReceipt } from '../../data/repo';
 import { reportDiagnostic, reportShareEvent } from '../../data/diagnostics';
@@ -16,6 +16,8 @@ import { quickPicks } from '../../domain/quickpicks';
 import type { ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
 import { CurrencySheet } from './CurrencySheet';
+import { clearDraft, loadDraft, phoneDraftStore, saveDraft } from './entryDraft';
+import type { ItemStore } from './itemMemory';
 import { rememberItems } from './itemMemory';
 import { phoneItemStore } from './itemStore';
 import { finalTotalOf, useBillTotal } from './useBillTotal';
@@ -49,6 +51,8 @@ export function EntryCard({
   autoSubmit = false,
   expenseId,
   startScan = false,
+  draftKey,
+  draftStore = phoneDraftStore,
 }: {
   ctx: EntryContext;
   payers: readonly ParticipantDoc[];
@@ -73,6 +77,10 @@ export function EntryCard({
   expenseId?: string;
   /** Opens on the Scan bill sheet (Home > Capture > Scan bill). */
   startScan?: boolean;
+  /** Keeps the unsaved entry on this phone under this key (the group id), so closing or leaving never loses it. Only
+   *  for a plain Add expense: prefilled cards (shared items, recurring) have their own source to come back to. */
+  draftKey?: string;
+  draftStore?: ItemStore;
 }) {
   useLanguage();
   const app = useAppData();
@@ -113,11 +121,44 @@ export function EntryCard({
   const scanBill = useBillTotal(scan ? scanSource ?? scan.localUri : undefined, paidCurrencyOf(state, ctx), true);
   const [clean, setClean] = useState<EntryState>(initial);
   const dirty = !!receipt || !!scan ||JSON.stringify(state) !== JSON.stringify(clean);
+  // An entry kept from earlier (or left open on close): said at the top, with its own way out.
+  const [fromEarlier, setFromEarlier] = useState<{ hadPhoto: boolean } | null>(null);
+  const [draftLoaded, setDraftLoaded] = useState(!draftKey);
+  const typed = useRef(false);
   const close = () => {
     if (busy) return;
-    if (dirty) setConfirmDiscard(true);
+    if (dirty && draftKey) {
+      // Kept, not lost: it is still here (and on the phone) next time.
+      setFromEarlier((f) => f ?? { hadPhoto: false });
+      onClose?.();
+    } else if (dirty) setConfirmDiscard(true);
     else onClose?.();
   };
+
+  useEffect(() => {
+    if (!draftKey) return;
+    let live = true;
+    const blank = JSON.stringify(clean);
+    void loadDraft(draftStore, draftKey).then((d) => {
+      if (!live) return;
+      // Typing that beat the load wins; the stored copy is then overwritten by it.
+      if (d && JSON.stringify(d.state) !== blank && !typed.current) {
+        setState(d.state);
+        setFromEarlier({ hadPhoto: d.hadPhoto });
+      }
+      setDraftLoaded(true);
+    });
+    return () => { live = false; };
+    // Once per card: the key is the group, and the card is remounted for another group.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const formDirty = JSON.stringify(state) !== JSON.stringify(clean);
+  useEffect(() => {
+    if (!draftKey || !draftLoaded) return;
+    if (formDirty) void saveDraft(draftStore, draftKey, state, !!receipt, app.deps.now());
+    else void clearDraft(draftStore, draftKey);
+  }, [draftKey, draftStore, draftLoaded, formDirty, state, receipt, app.deps]);
   const discard = () => {
     setState(clean);
     if (receipt) onReceiptDiscarded?.(receipt);
@@ -128,6 +169,7 @@ export function EntryCard({
     setErrors([]);
     setSaveError(null);
     setConfirmDiscard(false);
+    setFromEarlier(null);
     onClose?.();
   };
 
@@ -141,6 +183,7 @@ export function EntryCard({
   );
 
   const change = (patch: Partial<EntryState>) => {
+    typed.current = true;
     setState((s) => ({ ...s, ...patch }));
     setSaved(null);
     // Fixing a field clears its message; others stay until the next tap.
@@ -194,6 +237,7 @@ export function EntryCard({
         reportShareEvent('scan_added_expense', { sourceKind: 'IMAGE', amountEdited: edited ? 'YES' : 'NO' });
       }
       scanUsed.current = null;
+      setFromEarlier(null);
       setSaved(rememberMessage("Added “{0}”, {1}. Saved on this phone; it uploads when you're online.", [expense.description, formatMoney(expense.convertedGroupAmountMinor, ctx.currencyCode)]));
       draft.current = newExpenseDraftIds(app.deps);
       setReceipt(null);
@@ -232,6 +276,13 @@ export function EntryCard({
       }
     >
       {notice ? <Notice tone="warn">{notice}</Notice> : null}
+      {fromEarlier && formDirty ? (
+        <View testID="entry-draft-restored"><Notice tone="info">
+          <Body small>{tr("Your unsaved expense from earlier is still here. Add it, or discard it.")}</Body>
+          {fromEarlier.hadPhoto && !receipt ? <Body small>{tr("The bill photo wasn't kept with the draft. Add it again if you need it.")}</Body> : null}
+          <Button title={tr("Discard draft")} tone="quiet" size="sm" onPress={() => setConfirmDiscard(true)} testID="entry-draft-discard" />
+        </Notice></View>
+      ) : null}
       {assumedCurrency && !currencyConfirmed ? (
         // Above the amount it qualifies; Add expense stays disabled until it is answered.
         <View style={{ gap: 10 }}>

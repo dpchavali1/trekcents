@@ -2,6 +2,7 @@
 // the cloud and native-only modules replaced. Import this file first.
 import React, { useMemo, useState, type ReactNode } from 'react';
 import { createGroupActions } from '../../src/data/groupActions';
+import { clearAllDrafts } from '../../src/features/expenses/entryDraft';
 import { createGroupStore } from '../../src/data/groups';
 import { createCaptureRepo } from '../../src/data/captureDrafts';
 import { createRepo } from '../../src/data/repo';
@@ -67,6 +68,7 @@ export interface Harness {
 export async function makeApp(opts: { call?: (name: string, data: unknown) => Promise<unknown>; role?: 'owner' | 'editor' | 'viewer' } = {}): Promise<Harness> {
   mockCredentials.current = 'u1'; mockCredentials.staged = null;
   mockCloud.call = null; mockCloud.emailSignIn = null; mockCloud.revokeSession = null;
+  await clearAllDrafts(); // an unsaved expense from the previous test would reopen in this one
   const db = await openTestDb();
   const deps = testDeps();
   const repo = createRepo(db, deps);

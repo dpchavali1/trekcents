@@ -522,6 +522,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
         initialPayerId={initialPayer}
         visible={entryOpen}
         startScan={startScan}
+        draftKey={groupId}
         onClose={() => setEntryOpen(false)}
         onSaved={() => setAddedManually(true)}
       /> : null}
