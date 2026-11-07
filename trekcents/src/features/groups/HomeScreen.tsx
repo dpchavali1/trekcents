@@ -14,7 +14,7 @@ import React, { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sheet } from '../../components/Sheet';
-import { Body, Button, Field, Heading, IconButton, Notice } from '../../components/ui';
+import { Body, Button, Chip, ChipRow, Field, Heading, IconButton, Notice } from '../../components/ui';
 import type { HomeGroupCard } from '../../data/groups';
 import { todayIn } from '../../domain/dates';
 import { GUTTER, radius, space, useTheme } from '../../theme';
@@ -91,10 +91,14 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
 
   // Scan bill needs a group to add to: the existing scan sheet lives in that group's Add expense.
   // From every active group, not the searched list: typing in Home search must not change where a bill can go.
+  const hasGroup = all.some((c) => !c.revoked && !isSample(c.groupId));
   const scanTargets = [...activeAll].sort((a, b) => Number(b.pinned) - Number(a.pinned)).filter((c) => !c.revoked && c.role !== 'viewer' && !isSample(c.groupId));
-  const scanIn = (groupId: string) => {
+  // One destination for Scan bill and Enter manually, always shown: the first (pinned first) until the person picks one.
+  const [destId, setDestId] = useState<string | null>(null);
+  const dest = scanTargets.find((c) => c.groupId === destId) ?? scanTargets[0];
+  const addIn = (groupId: string, mode: 'scan' | 'add') => {
     close();
-    router.push({ pathname: '/group/[id]', params: { id: groupId, scan: '1' } });
+    router.push({ pathname: '/group/[id]', params: mode === 'scan' ? { id: groupId, scan: '1' } : { id: groupId, add: '1' } });
   };
   const openPaste = () => {
     close();
@@ -144,19 +148,19 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
 
         <WhatsNewCard />
 
+        {/* One primary action. With no group yet, "Create your first group" below is the primary one instead. */}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          <Button title={tr("Capture")} icon="plus" onPress={() => setOpen({ kind: 'capture' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="capture" />
+          <Button title={tr("Add expense")} icon="plus" tone={hasGroup ? 'primary' : 'secondary'} onPress={() => setOpen({ kind: 'capture' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="capture" />
           {pending > 0 ? <Button title={tr("Inbox ({0})", [pending])} tone="secondary" onPress={openInbox} style={{ flexGrow: 1, flexBasis: 140 }} testID="home-inbox" /> : null}
         </View>
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          <Button title={tr("New group")} icon="plus" size="sm" onPress={() => setOpen({ kind: 'create' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="new-group" />
-          <Button title={tr("Join with code")} tone="secondary" size="sm" onPress={() => setOpen({ kind: 'join' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="join-group" />
+          <Button title={tr("New group")} icon="plus" tone="secondary" size="sm" onPress={() => setOpen({ kind: 'create' })} style={{ flexGrow: 1, flexBasis: 120 }} testID="new-group" />
+          <Button title={tr("Join with code")} tone="secondary" size="sm" onPress={() => setOpen({ kind: 'join' })} style={{ flexGrow: 1, flexBasis: 120 }} testID="join-group" />
+          {hasGroup ? (
+            <Button title={tr("My spending")} tone="quiet" size="sm" onPress={() => setOpen({ kind: 'spending' })} style={{ flexGrow: 1, flexBasis: 120 }} testID="my-spending" />
+          ) : null}
         </View>
-
-        {all.some((c) => !c.revoked && !isSample(c.groupId)) ? (
-          <Button title={tr("My spending")} tone="secondary" size="sm" onPress={() => setOpen({ kind: 'spending' })} testID="my-spending" />
-        ) : null}
 
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', paddingTop: space.sm }}>
           <Heading level={2}>{tr("Your groups")}</Heading>
@@ -246,22 +250,32 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
       {open.kind === 'spending' ? <PersonalSpendingSheet onClose={close} /> : null}
 
       {open.kind === 'capture' ? (
-        <Sheet visible title={tr("Capture")} onClose={close} testID="capture-menu">
+        <Sheet visible title={tr("Add expense")} onClose={close} testID="capture-menu">
           <Body muted>{tr("Nothing is added to a group until you review it and tap Add expense.")}</Body>
-          {scanTargets.length === 0 ? (
+          {!dest ? (
             <Notice tone="info">{activeAll.some((c) => !c.revoked && !isSample(c.groupId))
-              ? tr("You can only view your groups, so there is none to scan a bill into.")
-              : tr("Create or join a group first, then you can scan a bill into it.")}</Notice>
-          ) : scanTargets.length === 1 ? (
-            <Button title={tr("Scan bill")} onPress={() => scanIn(scanTargets[0].groupId)} testID="capture-scan" />
+              ? tr("You can only view your groups, so there is none to add an expense to.")
+              : tr("Create or join a group first, then you can add an expense to it.")}</Notice>
           ) : (
             <>
-              <Body>{tr("Scan a bill into which group?")}</Body>
-              {scanTargets.map((c) => <Button key={c.groupId} title={c.name} tone="secondary" onPress={() => scanIn(c.groupId)} testID={`capture-scan-${c.groupId}`} />)}
+              {scanTargets.length === 1 ? (
+                <Body testID="capture-dest">{tr("Adds to {0}", [dest.name])}</Body>
+              ) : (
+                <View style={{ gap: space.sm }}>
+                  <Body>{tr("Add to which group?")}</Body>
+                  <ChipRow>
+                    {scanTargets.map((c) => (
+                      <Chip key={c.groupId} label={c.name} selected={c.groupId === dest.groupId} onPress={() => setDestId(c.groupId)} testID={`capture-dest-${c.groupId}`} />
+                    ))}
+                  </ChipRow>
+                </View>
+              )}
+              <Button title={tr("Scan bill")} onPress={() => addIn(dest.groupId, 'scan')} testID="capture-scan" />
+              <Button title={tr("Enter manually")} tone="secondary" onPress={() => addIn(dest.groupId, 'add')} testID="capture-manual" />
             </>
           )}
           <Button title={tr("Paste transaction")} tone="secondary" onPress={openPaste} testID="capture-paste" />
-          <Button title={tr("Review Inbox")} tone="secondary" onPress={openInbox} testID="capture-inbox" />
+          <Button title={tr("Review Inbox")} tone="quiet" onPress={openInbox} testID="capture-inbox" />
         </Sheet>
       ) : null}
     </View>

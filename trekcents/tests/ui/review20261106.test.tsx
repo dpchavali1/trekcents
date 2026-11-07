@@ -56,9 +56,9 @@ describe('#4 Home search does not change where a bill can be scanned into', () =
     await render(<HomeScreen />, { wrapper: h.wrapper });
     await user.type(await screen.findByTestId('group-search'), 'zzz');
     await user.press(screen.getByTestId('capture'));
-    for (const id of ['g1', 'g2', 'g3', 'g4']) expect(screen.getByTestId(`capture-scan-${id}`)).toBeOnTheScreen();
-    expect(screen.queryByTestId('capture-scan-g5')).not.toBeOnTheScreen();
-    expect(screen.queryByText('Create or join a group first, then you can scan a bill into it.')).not.toBeOnTheScreen();
+    for (const id of ['g1', 'g2', 'g3', 'g4']) expect(screen.getByTestId(`capture-dest-${id}`)).toBeOnTheScreen();
+    expect(screen.queryByTestId('capture-dest-g5')).not.toBeOnTheScreen();
+    expect(screen.queryByText('Create or join a group first, then you can add an expense to it.')).not.toBeOnTheScreen();
     h.db.kill();
   });
 
@@ -67,7 +67,7 @@ describe('#4 Home search does not change where a bill can be scanned into', () =
     const user = userEvent.setup();
     await render(<HomeScreen />, { wrapper: h.wrapper });
     await user.press(await screen.findByTestId('capture'));
-    expect(screen.getByText('You can only view your groups, so there is none to scan a bill into.')).toBeOnTheScreen();
+    expect(screen.getByText('You can only view your groups, so there is none to add an expense to.')).toBeOnTheScreen();
     h.db.kill();
   });
 });
