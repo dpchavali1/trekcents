@@ -123,6 +123,6 @@ Can be folded into earlier phases where it touches the same screens.
 | --- | --- | --- |
 | 0 Pending payments in balances | #92, #93 | merged (db73b8c, 4dd6472); device check + hi/te wording pending |
 | 1 Group screen | #94 | merged (ee77f7e); device check + hi/te wording pending |
-| 2 Home | branch `ux-phase2-home` | in review; device check + hi/te wording pending |
+| 2 Home | #95 | in review; device check + hi/te wording pending |
 | 3 Expense entry | — | not started |
 | 4 Visual polish | — | not started |
