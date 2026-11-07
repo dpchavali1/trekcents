@@ -50,7 +50,6 @@ Close web tabs / force-quit apps one at a time and re-sample:
 `cd worker && pnpm exec wrangler d1 execute trekcents --remote --json --command "SELECT count, (strftime('%s','now')*1000-window_start)/1000 AS secs FROM rate_limits WHERE key LIKE 'refresh:<IP>%'"`
 Also check `native_sessions` (revoked_at, last_used_at, idle_expires_at) for the uid and logs for `native-refresh-reuse`.
 
-## Pending unrelated: iOS push PR #88
+## Unrelated: iOS push PR #88 (done)
 Merged (fbf6c7e). CI on main (run 42312265836, attempt 2 after a hung webkit `install-deps`) **passed 2026-11-07**.
-Production deploy not yet run:
-`git checkout main && git pull && nvm use && scripts/deploy.sh production`.
+Deployed to production (confirmed by owner 2026-11-06).
