@@ -1,5 +1,5 @@
 import { errorMessage, rememberMessage, tr } from '../../i18n/index';
-import { LOCAL_UID, SAMPLE_UID, isSample } from '../../data/sample';
+import { LOCAL_UID, SAMPLE_UID, confirmsOnServer, isSample } from '../../data/sample';
 import { HistorySheet } from '../history/HistorySheet';
 import { WhoAreYou } from './WhoAreYou';
 import { ExportSheet } from '../sharing/ExportSheet';
@@ -197,6 +197,8 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   const g = detail.group;
   const active = detail.participants.filter((p) => p.isActive && !hasLeftGroup(p));
   const readOnly = detail.revoked || detail.role === 'viewer' || sample;
+  // Phone-only groups and samples never sync: a payment there counts straight away, nobody is asked to confirm it.
+  const onServer = confirmsOnServer(groupId, g);
   const feed = {
     participants: detail.participants,
     currencyCode: g.groupCurrencyCode,
@@ -238,7 +240,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   const initialPayer = d.lastPayer && active.some((p) => p.participantId === d.lastPayer) ? d.lastPayer : null;
   const liveExpenses = expenses.filter((v) => !v.deleted).map((v) => v.expense);
   // What the report and export count as balances: the Overview's rule (payments awaiting confirmation held back).
-  const balanceList = balanceExpenses(expenses, feed.me, detail.participants).expenses;
+  const balanceList = balanceExpenses(expenses, feed.me, detail.participants, onServer).expenses;
   // Shared in the cloud (not the sample, not a phone-only trip): it has members to account to.
   const shared = !sample && app.cloudConfigured && g.createdByUid !== LOCAL_UID;
   const dueCount = d.recurring.reduce((n, v) => n + v.due.length, 0);
@@ -279,7 +281,7 @@ export function GroupScreen({ groupId, startScan = false }: { groupId: string; s
   }
 
   // A payment counts straight away only when you record money you received; anyone else's needs the receiver to confirm it.
-  const receiverConfirms = (x: TransferRow) => detail.participants.find((p) => p.participantId === x.toId)?.claimedByUid !== app.uid;
+  const receiverConfirms = (x: TransferRow) => onServer && detail.participants.find((p) => p.participantId === x.toId)?.claimedByUid !== app.uid;
 
   async function recordRepayment() {
     if (!repay || !app.uid) return;
