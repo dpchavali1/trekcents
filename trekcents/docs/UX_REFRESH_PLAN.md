@@ -163,3 +163,9 @@ off-grid ones (6/10/14) are a separate, wider sweep; the list row's ` · 📷` r
 - Worker + web deployed to production 2026-11-06 from main at 50df505 (version 79a7ec05), so the web export also
   leaves out unconfirmed payments (#92) and picks up the shared entryForm change (#97). Smoke-checked: site 200,
   `/v1/config` 200, new web bundle served.
+- Later builds from main at a582390 (adds #101, the soft store-update banner, `expo-in-app-updates`) installed on both
+  phones the same day, replacing the ea0278c builds. The banner cannot show on these: the Android APK is sideloaded (Play
+  in-app updates need a Play install) and the App Store has nothing newer. Verify it once a store build with it is live
+  and a higher version follows (Play internal app sharing / internal track). New store builds are needed anyway
+  (native module). hi/te wording for its 4 strings pending. Details: "Suggest an app update" in
+  `docs/RUNBOOK_BACKUP_ROLLBACK.md`.
