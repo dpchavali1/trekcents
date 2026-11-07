@@ -1,0 +1,39 @@
+# XCUITest driver for the App Review screen recording (scripts/record-review.sh). It drives the installed
+# MoniSplit app by bundle ID; the Host app exists only because a UI test bundle needs a target application.
+name: ReviewRecorder
+options:
+  bundleIdPrefix: com.trekcents.reviewrecorder
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: LKBC2Y856Z
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+targets:
+  Host:
+    type: application
+    platform: iOS
+    sources: [Host]
+    info:
+      path: Host/Info.plist
+      properties:
+        UILaunchScreen: {}
+  UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Host
+    settings:
+      base:
+        TEST_TARGET_NAME: Host
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  ReviewRecorder:
+    build:
+      targets:
+        Host: all
+        UITests: [test]
+    test:
+      targets: [UITests]
