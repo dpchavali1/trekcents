@@ -36,6 +36,7 @@ const CODES = [
   'PARTICIPANT_HAS_HISTORY', // an owner can only say "this is me" for a person with no expenses or repayments yet
   'CLAIM_APPROVAL_REQUIRED', // claim approval can't be switched off: every "this is me" by a member needs an owner's approval
   'UNLINKED_CONSENT_REQUIRED', // someone who must agree has no account in the group, and nobody (not even an owner) may agree for them; details.participantIds
+  'RECEIVER_LEFT', // a repayment's receiver has left the group, so nobody can confirm adding, changing, removing or restoring it; details.participantIds
   'OWNERLESS_CONFIRMATION_REQUIRED', // account deletion: the last owner of these groups must hand them over or confirm they go on with no owner; details.groups
   'GROUP_OWNERLESS', // the group has no owner (its last owner deleted their account), and nobody can take it over
   'IDENTITY_IN_USE', // recovery or web linking: the account that would be replaced already has groups or history; accounts are never merged

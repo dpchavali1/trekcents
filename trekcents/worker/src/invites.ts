@@ -124,6 +124,12 @@ function grant(db: D1Database, groupId: string, uid: string, role: Role, now: nu
     [role, now, invitedBy, now, uid]);
 }
 
+// An invite carries its issuer's authority, so it works only while that issuer may still invite: live access as owner or
+// editor, in the same membership the invite was made in. A removed editor readmitted (as a viewer, or even as an editor
+// again) doesn't revive invites from before (review 2026-11-06 #2; departure also revokes them, membership.ts).
+const issuerCanInvite = (issuer: AccessRow | null, inv: InviteRow): issuer is AccessRow =>
+  issuer != null && issuer.revoked_at == null && (issuer.role === 'owner' || issuer.role === 'editor') && inv.created_at >= issuer.joined_at;
+
 const accessOf = (db: D1Database, groupId: string, uid: string) =>
   db.prepare('SELECT * FROM access WHERE group_id = ? AND uid = ?').bind(groupId, uid).first<AccessRow>();
 
@@ -168,7 +174,7 @@ export async function previewInvite(env: Env, uid: string, data: unknown, now: n
   ]);
   if (!group) throw invalid();
   const alreadyMember = prev != null && prev.revoked_at == null;
-  const usable = inv.revoked_at == null && inv.expires_at > now && inv.uses < inv.max_uses && issuer != null && issuer.revoked_at == null;
+  const usable = inv.revoked_at == null && inv.expires_at > now && inv.uses < inv.max_uses && issuerCanInvite(issuer, inv);
   if (!alreadyMember && !usable) throw invalid();
   if (!alreadyMember && inv.participant_id != null && (!bound || issuer!.role !== 'owner')) throw invalid();
   return {
@@ -193,8 +199,8 @@ export async function redeemInvite(env: Env, uid: string, data: unknown, now: nu
     await requireSignInMethod(env, uid);
 
     const usable = inv.revoked_at == null && inv.expires_at > now && inv.uses < inv.max_uses
-      // A removed member's invites stop working with them.
-      && issuer != null && issuer.revoked_at == null;
+      // A removed member's invites stop working with them, and don't come back if they are readmitted.
+      && issuerCanInvite(issuer, inv);
     if (!usable) throw invalid();
     // Someone the owner removed comes back only on an owner's newer invite.
     if (prev && !(issuer.role === 'owner' && inv.created_at > (prev.revoked_at ?? 0))) {
