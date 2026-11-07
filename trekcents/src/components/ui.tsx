@@ -253,11 +253,12 @@ export function ListRow({
   const ink = tone === 'danger' ? t.bad : t.ink;
   return (
     <Pressable
-      accessibilityRole={isSwitch ? 'switch' : 'button'}
+      // Without onPress it is a read-only status line, not a disabled button.
+      accessibilityRole={isSwitch ? 'switch' : onPress ? 'button' : 'text'}
       accessibilityLabel={label}
       accessibilityValue={value ? { text: value } : undefined}
       accessibilityHint={description}
-      accessibilityState={isSwitch ? { checked, busy: !!busy, disabled: !!busy } : { busy: !!busy, disabled: !!busy }}
+      accessibilityState={isSwitch ? { checked, busy: !!busy, disabled: !!busy } : onPress ? { busy: !!busy, disabled: !!busy } : undefined}
       disabled={busy || !onPress}
       onPress={onPress}
       testID={testID}

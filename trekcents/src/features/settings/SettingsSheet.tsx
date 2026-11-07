@@ -465,12 +465,13 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         {section === 'payment' ? <PayHandlesForm /> : null}
 
         {section === 'notifications' ? <>
-          <Body muted>{tr("Group activity alerts depend on this phone's notification permission and a cloud connection.")}</Body>
-          {notificationStatus === 'checking' ? <Body muted>{tr("Checking phone permission…")}</Body> : null}
-          {notificationStatus === 'allowed' ? <Notice tone="good">{tr("Phone notification permission is allowed. Delivery can still depend on your connection and device settings.")}</Notice> : null}
+          <ListGroup>
+            <ListRow icon="bell" label={tr("Phone permission")} value={notificationValue} testID="notification-permission" />
+            {notificationStatus === 'blocked' || notificationStatus === 'allowed' ? <ListRow icon="settings" label={tr("Open device notification settings")} onPress={() => { void Linking.openSettings().catch(() => undefined); }} testID="open-notification-settings" /> : null}
+          </ListGroup>
           {notificationStatus === 'blocked' ? <Notice tone="warn">{tr("Phone notification permission is off. Change it in device settings to receive alerts.")}</Notice> : null}
           {notificationStatus === 'unavailable' ? <Notice tone="info">{tr("Unavailable on this device.")}</Notice> : null}
-          {notificationStatus === 'blocked' || notificationStatus === 'allowed' ? <Button title={tr("Open device notification settings")} tone="secondary" onPress={() => { void Linking.openSettings().catch(() => undefined); }} testID="open-notification-settings" /> : null}
+          <Body muted small>{tr("Group activity alerts depend on this phone's notification permission and a cloud connection.")}</Body>
         </> : null}
 
         {section === 'appearance' ? <>
@@ -495,26 +496,27 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         {section === 'language' ? <LanguagePicker /> : null}
 
         {section === 'data' ? <>
-        <Heading level={3}>{tr("Data and sync")}</Heading>
         {pending.error ? <Notice tone="warn">{tr("Couldn't read changes waiting to upload. Close and reopen Settings to try again.")}</Notice> : pending.value === undefined ? <Body muted>{tr("Checking changes waiting to upload…")}</Body> : pending.value > 0 ? <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice> : <Notice tone="good">{tr("No changes waiting to upload from this phone.")}</Notice>}
-        {app.cloudConfigured ? <Button title={tr("Try uploading now")} tone="secondary" onPress={() => app.sync()} testID="settings-sync" /> : <Body muted>{tr("This build saves trips on this phone only.")}</Body>}
-        <Button title={tr("Copy support diagnostics")} tone="secondary" onPress={() => void copySupportInfo()} testID="copy-support-info" />
-        <Body muted small>{supportCopy === 'copied' ? tr("Copied. It has no names, amounts, email or receipts.") : supportCopy === 'failed' ? tr("Couldn't copy. Try again.") : tr("Copies app version, sync state and counts to paste into a bug report. No names, amounts, email or receipts.")}</Body>
-        <Body muted>{tr("Trips on this phone can be exported from each trip's share menu. Removing trip data clears every trip from this phone, but this phone stays signed in, so trips you belong to in the cloud can download again.")}</Body>
-        <Button title={tr("Remove downloaded trip data")} tone="danger" onPress={() => setConfirmWipe('data')} testID="wipe-data" />
-        <Body muted>{tr("Resetting signs this phone out of MoniSplit. Sign in with email afterwards to get your cloud trips back. Without email sign-in they can't be reached again from this phone unless someone invites you back.")}</Body>
-        <Button title={tr("Reset MoniSplit on this phone")} tone="danger" onPress={() => setConfirmWipe('reset')} testID="reset-app" />
+        {app.cloudConfigured ? null : <Body muted>{tr("This build saves trips on this phone only.")}</Body>}
+        <ListGroup>
+          {app.cloudConfigured ? <ListRow icon="upload" label={tr("Try uploading now")} value={syncValue} onPress={() => app.sync()} testID="settings-sync" /> : null}
+          <ListRow
+            icon="receipt" label={tr("Copy support diagnostics")} onPress={() => void copySupportInfo()} testID="copy-support-info"
+            description={supportCopy === 'copied' ? tr("Copied. It has no names, amounts, email or receipts.") : supportCopy === 'failed' ? tr("Couldn't copy. Try again.") : tr("Copies app version, sync state and counts to paste into a bug report. No names, amounts, email or receipts.")}
+          />
+        </ListGroup>
+        {/* Destructive actions last and red; what each one removes is spelled out in its confirmation. */}
+        <ListGroup title={tr("Remove from this phone")}>
+          <ListRow icon="removed" tone="danger" label={tr("Remove downloaded trip data")} description={tr("Cloud trips can download again.")} onPress={() => setConfirmWipe('data')} testID="wipe-data" />
+          <ListRow icon="removed" tone="danger" label={tr("Reset MoniSplit on this phone")} description={tr("Signs this phone out and deletes its trips.")} onPress={() => setConfirmWipe('reset')} testID="reset-app" />
+        </ListGroup>
         </> : null}
         {section === 'help' ? <>
           <HelpList initialEntry={helpEntry} />
-          {onTrySample ? <>
-            <Heading level={3}>{tr("Try a sample group")}</Heading>
-            <Body muted>{tr("See a made-up trip with every kind of split, someone who joined late, a recurring expense and a repayment. Delete it any time.")}</Body>
-            <Button title={tr("Try with a sample group")} tone="secondary" onPress={onTrySample} testID="settings-try-sample" />
-          </> : null}
-          <Heading level={3}>{tr("Still stuck?")}</Heading>
-          <Body muted>{tr("Write to us and we will help. Tell us what you tapped and what you expected to happen.")}</Body>
-          <Button title={tr("Contact us")} tone="secondary" onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="help-contact" />
+          <ListGroup title={tr("More help")}>
+            {onTrySample ? <ListRow icon="play" label={tr("Try with a sample group")} description={tr("A made-up trip with every kind of split. Delete it any time.")} onPress={onTrySample} testID="settings-try-sample" /> : null}
+            <ListRow icon="mail" label={tr("Contact us")} description={tr("Tell us what you tapped and what you expected.")} onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="help-contact" />
+          </ListGroup>
         </> : null}
         {section === 'about' ? <>
           <Body>{tr("MoniSplit helps friends and family share costs and see who owes whom.")}</Body>
@@ -526,14 +528,14 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
               <Body muted small>{x.proof[currentLanguage()]}</Body>
             </React.Fragment>
           ))}
-          <Heading level={3}>{tr("Share and contact")}</Heading>
-          <Button title={tr("Share MoniSplit")} tone="quiet" onPress={() => { void shareApp().then((ok) => setShareFailed(!ok)); }} testID="about-share-app" />
+          <ListGroup title={tr("Share and contact")}>
+            <ListRow icon="share" label={tr("Share MoniSplit")} onPress={() => { void shareApp().then((ok) => setShareFailed(!ok)); }} testID="about-share-app" />
+            <ListRow icon="phone" label={tr("Show QR code")} onPress={() => setSection('qr')} testID="about-show-qr" />
+            <ListRow icon="mail" label={tr("Contact us")} value={SUPPORT_EMAIL} onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="about-contact" />
+            <ListRow icon="lock" label={tr("Privacy policy")} onPress={() => { void Linking.openURL(PRIVACY_URL).catch(() => undefined); }} testID="about-privacy-policy" />
+          </ListGroup>
           {shareFailed ? <Body muted small>{tr("Couldn't open sharing. Send this link instead: {0}", [GET_APP_URL])}</Body> : null}
-          <Button title={tr("Show QR code")} tone="quiet" onPress={() => setSection('qr')} testID="about-show-qr" />
-          <Button title={tr("Contact us")} tone="quiet" onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="about-contact" />
-          <Button title={tr("Privacy policy")} tone="quiet" onPress={() => { void Linking.openURL(PRIVACY_URL).catch(() => undefined); }} testID="about-privacy-policy" />
-          <Body muted small>{SUPPORT_EMAIL} · monisplit.com</Body>
-          <Body muted small testID="about-version">{versionText}</Body>
+          <Body muted small style={{ textAlign: 'center' }} testID="about-version">{versionText}</Body>
         </> : null}
         {section === 'qr' ? <AppQr /> : null}
       </Sheet>
