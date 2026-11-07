@@ -160,3 +160,6 @@ off-grid ones (6/10/14) are a separate, wider sweep; the list row's ` · 📷` r
 - iOS Release build installed on HV (iPhone 13 Pro Max) with `scripts/build-ios.sh device` + `xcrun devicectl device install app`.
 - Next: run the per-phase device checks (ground rules above) for phases 0–4 on both phones, including #100 (restore a
   draft that had a photo twice: the "photo wasn't kept" note must persist); then the hi/te wording check.
+- Worker + web deployed to production 2026-11-06 from main at 50df505 (version 79a7ec05), so the web export also
+  leaves out unconfirmed payments (#92) and picks up the shared entryForm change (#97). Smoke-checked: site 200,
+  `/v1/config` 200, new web bundle served.
