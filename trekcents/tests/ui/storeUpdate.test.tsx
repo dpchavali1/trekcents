@@ -5,12 +5,12 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { isNewerVersion } from '../../src/config/minVersion';
-import { findStoreUpdate, type StoreUpdateDeps } from '../../src/features/app/storeUpdate';
+import { findStoreUpdate, startStoreUpdate, type StoreUpdateDeps } from '../../src/features/app/storeUpdate';
 import { UpdateBanner } from '../../src/features/app/UpdateBanner';
 
 function deps(over: Partial<StoreUpdateDeps> & { info?: { updateAvailable: boolean; storeVersion?: string | null } } = {}) {
   let dismissed: string | null = null;
-  const started: boolean[] = [];
+  const started: (boolean | undefined)[] = [];
   const d: StoreUpdateDeps = {
     check: async () => over.info ?? { updateAvailable: true, storeVersion: '1.1.0' },
     start: async (immediate) => { started.push(immediate); return true; },
@@ -72,4 +72,13 @@ test('if the store cannot be opened, the banner says so and stays', async () => 
   await act(async () => { fireEvent.press(await screen.findByTestId('update-start')); });
   expect(screen.getByTestId('update-failed')).toBeTruthy();
   expect(screen.getByTestId('update-banner')).toBeTruthy();
+});
+
+test('Android falls back to an allowed update type when Play disallows an immediate one', async () => {
+  const flexibleOnly = deps({ check: async () => ({ updateAvailable: true, storeVersion: '7', immediateAllowed: false }) });
+  expect(await startStoreUpdate(flexibleOnly.d)).toBe(true);
+  expect(flexibleOnly.started).toEqual([undefined]);
+  const immediateOk = deps({ check: async () => ({ updateAvailable: true, storeVersion: '7', immediateAllowed: true }) });
+  await startStoreUpdate(immediateOk.d);
+  expect(immediateOk.started).toEqual([true]);
 });

@@ -8,8 +8,9 @@ import { isNewerVersion } from '../../config/minVersion';
 const DISMISSED_KEY = 'store-update-dismissed';
 
 export interface StoreUpdateDeps {
-  check: () => Promise<{ updateAvailable: boolean; storeVersion?: string | null }>;
-  start: (immediate: boolean) => Promise<boolean>;
+  check: () => Promise<{ updateAvailable: boolean; storeVersion?: string | null; immediateAllowed?: boolean }>;
+  // true asks Play for IMMEDIATE only; undefined lets the native side pick an allowed type (immediate or flexible).
+  start: (immediate: true | undefined) => Promise<boolean>;
   currentVersion: () => string | undefined;
   platform: string;
   dismissed: { get: () => Promise<string | null>; set: (version: string) => Promise<void> };
@@ -43,10 +44,13 @@ export async function findStoreUpdate(deps: StoreUpdateDeps): Promise<string | n
   }
 }
 
-// Android: Play's full-screen update (falls back to flexible when immediate is not allowed). iOS: the App Store sheet.
+// Android: Play's full-screen update, or whichever type Play allows when immediate is not (an explicit IMMEDIATE
+// request fails outright in expo-in-app-updates 0.13). The flags are re-read because they can change after the banner
+// appeared. iOS: the App Store sheet (the flag is absent there and the argument is ignored).
 export async function startStoreUpdate(deps: StoreUpdateDeps): Promise<boolean> {
   try {
-    return await deps.start(true);
+    const { immediateAllowed } = await deps.check();
+    return await deps.start(immediateAllowed === false ? undefined : true);
   } catch {
     return false;
   }
