@@ -63,6 +63,7 @@ support diagnostics; all are kept above. Bug found: Notifications says "unavaila
   stays in About); iOS notifications fix; Account reordered (name, sign-in, web, Sign out, quiet code recovery,
   short Delete text, the detail moved into its confirm). 37 new hi/te strings (pending native-speaker review).
   Lint, tsc, full Jest green (2251).
+- 2026-11-07: builds from settings-redesign-hub installed: Android release APK on SM-S948U1, iOS Release on HV.
 - Next: device check on both phones; PR 2 = restyle the remaining pages (Data and sync, Help, About, Notifications)
   as ListGroups, red actions grouped last in Data and sync.
 
