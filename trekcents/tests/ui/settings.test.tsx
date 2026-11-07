@@ -24,7 +24,7 @@ test('Settings groups controls and saves the selected appearance', async () => {
   expect(screen.getByText(/No changes waiting to upload from this phone|waiting to upload/)).toBeOnTheScreen();
 });
 
-test('Privacy and security, and Help, open the published privacy policy', async () => {
+test('Privacy and security, and About, open the published privacy policy', async () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { Linking } = require('react-native');
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
@@ -34,8 +34,8 @@ test('Privacy and security, and Help, open the published privacy policy', async 
   await user.press(screen.getByRole('button', { name: 'Privacy and security' }));
   await user.press(screen.getByTestId('privacy-policy'));
   await user.press(screen.getByTestId('settings-back'));
-  await user.press(screen.getByRole('button', { name: 'Help and about' }));
-  await user.press(screen.getByTestId('help-privacy-policy'));
+  await user.press(screen.getByRole('button', { name: 'About MoniSplit' }));
+  await user.press(screen.getByTestId('about-privacy-policy'));
   expect(open.mock.calls).toEqual([['https://monisplit.com/privacy'], ['https://monisplit.com/privacy']]);
   open.mockRestore();
 });
@@ -55,11 +55,11 @@ test('default currency initializes a new group without changing existing group d
   expect((await h.app.groups.groupDetail('u1', 'g1'))?.group.groupCurrencyCode).toBe('INR');
 });
 
-async function openHelp() {
+async function openAbout() {
   const h = await makeApp();
   const user = userEvent.setup();
   await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
-  await user.press(screen.getByRole('button', { name: 'Help and about' }));
+  await user.press(screen.getByRole('button', { name: 'About MoniSplit' }));
   return user;
 }
 
@@ -72,8 +72,8 @@ describe('Share MoniSplit', () => {
 
   test('shares one message with the smart link, so the chat app draws the preview card', async () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
-    const user = await openHelp();
-    await user.press(screen.getByTestId('help-share-app'));
+    const user = await openAbout();
+    await user.press(screen.getByTestId('about-share-app'));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const { message } = share.mock.calls[0][0] as { message: string };
     expect(message).toBe('Try MoniSplit, shared expenses without the work.\nhttps://monisplit.com/get');
@@ -84,21 +84,35 @@ describe('Share MoniSplit', () => {
   test('shows the link to send by hand and reports the step when the share sheet fails', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const share = jest.spyOn(Share, 'share').mockRejectedValue(new Error('no sheet'));
-    const user = await openHelp();
-    await user.press(screen.getByTestId('help-share-app'));
+    const user = await openAbout();
+    await user.press(screen.getByTestId('about-share-app'));
     expect(await screen.findByText("Couldn't open sharing. Send this link instead: https://monisplit.com/get")).toBeOnTheScreen();
     expect(warn).toHaveBeenCalledWith('[trekcents] share_app_failed', 'share_text', 'unknown');
     warn.mockRestore();
     share.mockRestore();
   });
 
-  test('Show QR code draws the smart-link QR, keeps the screen awake, and goes back to Help', async () => {
-    const user = await openHelp();
-    await user.press(screen.getByTestId('help-show-qr'));
+  test('Show QR code draws the smart-link QR, keeps the screen awake, and goes back to About', async () => {
+    const user = await openAbout();
+    await user.press(screen.getByTestId('about-show-qr'));
     expect(screen.getByRole('image', { name: 'QR code for https://monisplit.com/get' })).toBeOnTheScreen();
     expect(screen.getByText(/point their phone camera at this code/)).toBeOnTheScreen();
     expect(useKeepAwake).toHaveBeenCalled();
     await user.press(screen.getByTestId('settings-back'));
-    expect(screen.getByTestId('help-show-qr')).toBeOnTheScreen();
+    expect(screen.getByTestId('about-show-qr')).toBeOnTheScreen();
   });
+});
+
+test('Help and About are separate: Help has the topics and a way to reach us, About has the version', async () => {
+  const h = await makeApp();
+  const user = userEvent.setup();
+  await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
+  await user.press(screen.getByRole('button', { name: 'Help' }));
+  expect(screen.getByTestId('help-topic-start')).toBeOnTheScreen();
+  expect(screen.getByTestId('help-contact')).toBeOnTheScreen();
+  expect(screen.queryByTestId('about-version')).toBeNull();
+  await user.press(screen.getByTestId('settings-back'));
+  await user.press(screen.getByRole('button', { name: 'About MoniSplit' }));
+  expect(screen.getByTestId('about-version')).toBeOnTheScreen();
+  expect(screen.queryByTestId('help-search')).toBeNull();
 });

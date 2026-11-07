@@ -48,18 +48,12 @@ describe('Help deep links', () => {
   });
   it('opens a whole topic with #topic-<id> and focuses its heading', async () => {
     mount('/help#topic-people');
-    const h = await screen.findByRole('heading', { name: 'People and invites' });
+    const h = await screen.findByRole('heading', { name: 'People in your group' });
     await waitFor(() => expect(h).toHaveFocus());
   });
   it('ignores an unknown hash and shows the topic list', async () => {
     mount('/help#nope');
     expect(await screen.findByRole('heading', { name: 'Browse by topic' })).toBeInTheDocument();
-  });
-  it('a video offers a link to the written steps', async () => {
-    mockApi();
-    mount('/help');
-    await userEvent.click(await screen.findByRole('button', { name: /Add an expense/ }));
-    expect(screen.getByRole('link', { name: 'Read the written steps for this video' })).toHaveAttribute('href', '/help#help-add-expense');
   });
 });
 

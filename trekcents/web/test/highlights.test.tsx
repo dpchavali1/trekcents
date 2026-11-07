@@ -65,12 +65,12 @@ describe('web Help follows the flags', () => {
   it('shows the new topics only for enabled features', async () => {
     const user = userEvent.setup();
     wrap(<Help />);
-    await user.click(screen.getByRole('button', { name: /Splitting in detail/ }));
+    await user.click(screen.getByRole('button', { name: /Splitting it your way/ }));
     expect(document.getElementById('help-advanced-splits')).not.toBeNull();
     expect(document.getElementById('help-itemize')).toBeNull();
     expect(document.getElementById('help-several-payers')).toBeNull();
     await user.click(screen.getByRole('button', { name: /All topics/ }));
-    await user.click(screen.getByRole('button', { name: /Find, repeat and remind/ }));
+    await user.click(screen.getByRole('button', { name: /Handy tools/ }));
     expect(document.getElementById('help-search-filter')).not.toBeNull();
     expect(document.getElementById('help-recurring')).toBeNull();
     expect(document.getElementById('help-splitwise-import')).toBeNull();

@@ -1,31 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
 import { currentLanguage } from '@shared/i18n/core';
-import { HELP_VIDEOS, answerBlocks, helpFor, searchHelp, type AnswerBlock, type HelpEntry } from '@shared/help/content';
+import { answerBlocks, helpFor, searchHelp, type AnswerBlock, type HelpEntry } from '@shared/help/content';
 import { t, useLanguage } from '../i18n';
 
 const TOPIC_ICONS: Record<string, string> = {
-  start: '🚀', people: '👥', expenses: '🧾', adding: '📤', splits: '✂️', tools: '🔎', balances: '⚖️', phone: '📱', account: '🔐', display: '🎨',
+  start: '🚀', words: '📖', people: '👥', expenses: '🧾', adding: '📤', splits: '✂️', tools: '🔎', balances: '⚖️', phone: '📱', account: '🔐', display: '🎨',
 };
 
-// The videos have no caption track yet; each links to the written answer that covers it.
-const VIDEO_STEPS: Record<string, string> = {
-  '1-open-group-who-pays-whom': 'balances', '2-view-people': 'add-person', '3-add-expense': 'add-expense',
-  '4-mark-payment-paid': 'repay', '5-group-activity': 'edit', '6-text-size-and-help': 'look',
-};
-
-// Help in three layers: search everything, or pick a topic tile to see only its
-// questions. Video guides sit above as buttons; choosing one plays it in place.
+// Help in two layers: search everything, or pick a topic tile to see only its
+// questions.
 export function Help() {
   useLanguage();
   const lang = currentLanguage();
   const [query, setQuery] = useState('');
   const [topicId, setTopicId] = useState<string | null>(null);
-  const [videoId, setVideoId] = useState<string | null>(null);
   const groups = helpFor('web');
   const topic = groups.find((g) => g.id === topicId);
   const hits = query.trim() ? searchHelp(groups, lang, query) : null;
-  const video = HELP_VIDEOS.find((v) => v.id === videoId);
   const { hash } = useLocation();
   const target = hash.replace(/^#/, '').replace(/^help-/, '');
 
@@ -76,20 +68,9 @@ export function Help() {
         </section>
       ) : (
         <>
-          <section className="card stack" aria-labelledby="help-videos">
-            <h2 id="help-videos">{t('Watch how')}</h2>
-            <div className="help-chips">
-              {HELP_VIDEOS.map((v) => (
-                <button key={v.id} type="button" className="help-chip" aria-pressed={v.id === videoId} onClick={() => setVideoId(v.id === videoId ? null : v.id)}>▶ {v.title[lang]}</button>
-              ))}
-            </div>
-            {video && <video key={video.id} controls preload="metadata" playsInline src={`/tutorials/${video.id}.mp4`} aria-label={video.title[lang]} style={{ width: '100%', maxWidth: 320, borderRadius: 12 }} />}
-            {video && VIDEO_STEPS[video.id] && (
-              <p><Link to={`/help#help-${VIDEO_STEPS[video.id]}`}>{t('Read the written steps for this video')}</Link></p>
-            )}
-          </section>
           <section className="card stack" aria-labelledby="help-topics">
             <h2 id="help-topics">{t('Browse by topic')}</h2>
+            <p className="muted">{t('New here? Open Start here for a quick example. Or type a word above, like “invite” or “owe”.')}</p>
             <div className="help-tiles">
               {groups.map((g) => (
                 <button key={g.id} type="button" className="help-tile" onClick={() => setTopicId(g.id)}>

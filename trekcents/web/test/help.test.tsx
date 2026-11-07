@@ -28,12 +28,11 @@ it('search filters answers across topics and reports no matches', async () => {
   expect(screen.getByText(/No answers match/)).toBeInTheDocument();
 });
 
-it('plays a video guide only after it is chosen', async () => {
-  const user = userEvent.setup();
+it('has no video guides and offers the plain-language basics first', () => {
   const { container } = render(<MemoryRouter><Help /></MemoryRouter>);
   expect(container.querySelector('video')).toBeNull();
-  const chips = within(screen.getByRole('region', { name: 'Watch how' })).getAllByRole('button');
-  await user.click(chips[0]);
-  expect(chips[0]).toHaveAttribute('aria-pressed', 'true');
-  expect(container.querySelector('video')).not.toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Watch how' })).toBeNull();
+  const tiles = within(screen.getByRole('region', { name: 'Browse by topic' })).getAllByRole('button');
+  expect(tiles[0]).toHaveTextContent('Start here');
+  expect(tiles[1]).toHaveTextContent('Words to know');
 });
