@@ -102,7 +102,10 @@ describe('Group screen', () => {
 
     // Each change is kept as it is made.
     await user.type(screen.getByLabelText('What was it for?'), ' tickets');
-    expect(JSON.parse((await AsyncStorage.getItem('expense-draft:g1'))!).state.description).toBe('Ferry tickets');
+    const rewritten = JSON.parse((await AsyncStorage.getItem('expense-draft:g1'))!);
+    expect(rewritten.state.description).toBe('Ferry tickets');
+    // Rewriting the restored draft keeps "the photo was lost", so a second restore still says so.
+    expect(rewritten.hadPhoto).toBe(true);
 
     await user.press(screen.getByRole('button', { name: 'A' }));
     await user.press(screen.getByRole('button', { name: 'Add expense' }));

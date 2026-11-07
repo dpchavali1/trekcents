@@ -154,11 +154,14 @@ export function EntryCard({
   }, []);
 
   const formDirty = JSON.stringify(state) !== JSON.stringify(clean);
+  // A restored draft whose photo was lost keeps saying so when rewritten, so a second restore
+  // (before saving or discarding) still warns. Matches the notice below (hadPhoto && !receipt).
+  const photoMissing = !!fromEarlier?.hadPhoto;
   useEffect(() => {
     if (!draftKey || !draftLoaded) return;
-    if (formDirty) void saveDraft(draftStore, draftKey, state, !!receipt, app.deps.now());
+    if (formDirty) void saveDraft(draftStore, draftKey, state, !!receipt || photoMissing, app.deps.now());
     else void clearDraft(draftStore, draftKey);
-  }, [draftKey, draftStore, draftLoaded, formDirty, state, receipt, app.deps]);
+  }, [draftKey, draftStore, draftLoaded, formDirty, state, receipt, photoMissing, app.deps]);
   const discard = () => {
     setState(clean);
     if (receipt) onReceiptDiscarded?.(receipt);
