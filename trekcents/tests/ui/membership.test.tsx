@@ -50,6 +50,18 @@ test('requests: approve what needs my vote, cancel what I started', async () => 
   await waitFor(() => expect(calls).toEqual(['v2RespondToRequest', 'v2CancelRequest']));
 });
 
+test('an approval the server closes as stale says nothing was changed', async () => {
+  const list = {
+    approvalRequired: true,
+    requests: [{ requestId: 'r1', groupId: 'g1', kind: 'EXPENSE_DELETE', subjectId: 'e', requestedBy: 'u2', status: 'pending', createdAt: 1, expiresAt: 9, resolvedAt: null, payload: { summary: { description: 'Dinner', amountMinor: 500, expenseDate: '2026-10-02' } }, votes: [{ uid: 'u1', vote: null }] }],
+  };
+  const h = await makeApp({ call: async (name) => (name === 'v2RespondToRequest' ? { ...list.requests[0], status: 'stale' } : list) });
+  const requests = { list, error: null, reload: async () => undefined, needsVote: 1, pending: 1 } as any;
+  await render(<RequestsSheet requests={requests} currencyCode="INR" onClose={noop} onChanged={noop} />, { wrapper: h.wrapper });
+  await userEvent.setup().press(await screen.findByTestId('approve-r1'));
+  expect(await screen.findByText('That request no longer applies because the group changed since it was made, so nothing was changed.')).toBeTruthy();
+});
+
 test('requests show the proposed expense values, per-person effects and the ownership successor', async () => {
   const snap = (o: object = {}) => ({ description: 'Lunch', amountMinor: 1000, originalAmountMinor: 1000, originalCurrencyCode: 'INR', rate: '1', payerParticipantId: 'a', expenseDate: '2026-02-01', splitMode: 'AUTO_ELIGIBLE', splitIds: ['a', 'b'], receiptId: null, ...o });
   const base = { groupId: 'g1', subjectId: 'e', requestedBy: 'u2', status: 'pending', createdAt: 1, expiresAt: 9, resolvedAt: null, votes: [{ uid: 'u1', vote: null }] };

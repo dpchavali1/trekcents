@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { Body, Button, Card, Heading, Notice } from '../../components/ui';
 import type { RequestList, RequestView } from '../../data/membershipActions';
+import type { CloudResult } from '../../data/session';
 import { cloudErrorMessage } from '../../data/session';
 import { formatMoney } from '../../i18n/money';
 import { useAppData } from '../app/AppData';
@@ -111,12 +112,14 @@ export function RequestsSheet({ requests, currencyCode, onClose, onChanged }: {
   const [problem, setProblem] = useState<string | null>(null);
   const b = requestBuckets(requests.list, app.uid);
 
-  async function act(id: string, work: () => ReturnType<typeof app.actions.cancelRequest>) {
+  async function act(id: string, work: () => Promise<CloudResult<unknown>>) {
     setBusy(id); setProblem(null);
     const r = await work();
     setBusy(null);
     // REQUEST_CLOSED: it was answered, cancelled, expired or went out of date meanwhile; the reload below drops it from "Needs your answer".
     if (!r.ok) setProblem(errorMessage(cloudErrorMessage(r.code)));
+    // An approval the server could not apply (the group changed since the request) closes it as stale: say so, not nothing.
+    else if ((r.value as RequestView | undefined)?.status === 'stale') setProblem(tr("That request no longer applies because the group changed since it was made, so nothing was changed."));
     await requests.reload();
     if (r.ok) { app.changed(); onChanged(); }
   }

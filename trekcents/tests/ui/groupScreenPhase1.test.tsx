@@ -23,12 +23,16 @@ const paymentRequest = (over: Partial<RequestView> = {}): RequestView => ({
   votes: [{ uid: 'u2', vote: 'approve' }, { uid: 'u1', vote: null }], ...over,
 });
 
-function server(requests: RequestView[] = [], calls: { name: string; data: any }[] = []) {
+// `outcome`: the status the server reports after an approval (the worker returns the request view after finalizing).
+function server(requests: RequestView[] = [], calls: { name: string; data: any }[] = [], outcome: RequestView['status'] = 'approved') {
   return async (name: string, data: unknown) => {
     calls.push({ name, data });
     if (name === 'v2CreateExpense') return new Promise(() => undefined); // stays saved on this phone
     if (name === 'v2ListSettlementRequests') return { incoming: [], sent: [] };
-    if (name === 'v2RespondToRequest') { requests.splice(0); return {}; }
+    if (name === 'v2RespondToRequest') {
+      const [r] = requests.splice(0);
+      return { ...r, status: (data as { approve: boolean }).approve ? outcome : 'rejected' };
+    }
     return name === 'v2ListRequests' ? { approvalRequired: false, requests: [...requests] } : {};
   };
 }
@@ -137,6 +141,21 @@ test('the receiver confirms a payment someone says they made, from the Group scr
   expect(await screen.findByText('Confirmed: B paid you ₹5.00. Balances update once it syncs.')).toBeOnTheScreen();
   expect(calls.find((c) => c.name === 'v2RespondToRequest')!.data).toMatchObject({ requestId: 'r1', approve: true });
   await waitFor(() => expect(screen.queryByTestId('confirm-payment-r1')).not.toBeOnTheScreen());
+  h.db.kill();
+});
+
+test.each([
+  ['stale', "B's payment of ₹5.00 wasn't recorded: the group changed since it was sent, or the request had closed. Balances are unchanged; ask them to record it again."],
+  ['pending', "Your answer is saved. B's payment of ₹5.00 counts once everyone needed has answered."],
+] as const)('an approval the server leaves %s never says Confirmed', async (outcome, message) => {
+  const h = await makeApp({ role: 'owner', call: server([paymentRequest()], [], outcome) });
+  await h.app.repo.upsertServerParticipant('g1', person('a', { claimedByUid: 'u1' }));
+  const user = userEvent.setup();
+  await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+  const row = await screen.findByTestId('confirm-payment-r1');
+  await user.press(within(row).getByRole('button', { name: 'Confirm you received ₹5.00 from B' }));
+  expect(await screen.findByText(message)).toBeOnTheScreen();
+  expect(screen.queryByText(/^Confirmed:/)).not.toBeOnTheScreen();
   h.db.kill();
 });
 

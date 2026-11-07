@@ -100,8 +100,10 @@ export function createMembershipActions(d: { session: SessionDeps | null; call: 
     proposeResolution: (input: ProposeInput) =>
       run(input.groupId, async (call) => (await call(MEMBERSHIP_CALLABLES.propose, { operationId: op(), ...input })) as RequestView),
 
+    // The request as it stands after this answer: an approval can leave it pending (other votes) or close it as
+    // 'stale' (it no longer applies, e.g. the payer left), so callers check `status` before saying it took effect.
     respondToRequest: (requestId: string, approve: boolean) =>
-      run(null, async (call) => { await call(MEMBERSHIP_CALLABLES.respond, { operationId: op(), requestId, approve }); }),
+      run(null, async (call) => (await call(MEMBERSHIP_CALLABLES.respond, { operationId: op(), requestId, approve })) as RequestView),
 
     cancelRequest: (requestId: string) =>
       run(null, async (call) => { await call(MEMBERSHIP_CALLABLES.cancel, { operationId: op(), requestId }); }),
