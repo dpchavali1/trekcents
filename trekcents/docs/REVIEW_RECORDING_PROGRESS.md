@@ -19,15 +19,20 @@ Reviewer code: `~/.config/monisplit/review-code` (chmod 600, never in the repo).
   Goa Trip baseline total: Rs 39,531.40.
 - `testShareOnly`, `testControlCenterDump`: rehearsal helpers.
 
+## Status 2026-11-07: recorded
+
+Full flow (steps 1-8) recorded in one QuickTime take on HV, all steps passed, cleanup done. Notes updated
+(`docs/APP_REVIEW_NOTES.md`). Stray "PR23 test" group renamed by the owner (groups can't be deleted; archive
+and "Remove from this phone" are local only and come back after sign-in). MoniSplit added to the share sheet's
+Favorites by hand, so the share step needs no swiping.
+
+Script flags: `--prepare`, `--delete-only` (step 8 alone, rehearsal), `--cleanup` (signs the reviewer back in
+first), `--stop-after STEP`.
+
 ## Left
 
-1. Spare email from the owner; test step 8.
-2. Recording: HV's Control Center has no Screen Recording control. Owner adds it, then the test starts/stops
-   it (helper not written yet), or record with QuickTime (New Movie Recording, source = HV) instead.
-3. Full run: `testPrepare`, start recording, `scripts/record-review.sh --spare-email ADDRESS`, stop, then cleanup.
-4. Update `docs/APP_REVIEW_NOTES.md`: "Settings > Account > Delete account"; deletion shown on a spare account;
-   Share step uses the note's Share button > Send a Copy.
-5. Reviewer account has a stray "PR23 test" group; delete before recording.
+1. Owner: attach the recording to the App Store Connect reply and paste the notes; resubmit.
+2. Phone: set Auto-Lock back; rotate the reviewer code after approval.
 
 Gotchas: React Native drops keys from burst `typeText` (type one char at a time); `devicectl` can't terminate
 by bundle ID (use `app.terminate()`); Notes share opens in "Share a Link" mode; swipes starting on a share

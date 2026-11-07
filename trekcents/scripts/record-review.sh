@@ -17,6 +17,8 @@ set -euo pipefail
 DEVICE=""; SPARE=""; STOP=""; TEST=testReviewFlow; CLEANUP=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    --prepare) TEST=testPrepare ;;
+    --delete-only) TEST=testDeleteOnly ;;
     --cleanup) TEST=testCleanup; CLEANUP="${2:?}"; shift ;;
     --device) DEVICE="${2:?}"; shift ;;
     --spare-email) SPARE="${2:?}"; shift ;;

@@ -155,7 +155,11 @@ final class ReviewFlowTests: XCTestCase {
     guard let spare = env["SPARE_EMAIL"], !spare.isEmpty else {
       print("--- no SPARE_EMAIL: skipping account deletion"); return
     }
-    if el("back").exists, !el("home").exists { tap("back") }
+    // Saving the shared payment leaves the group and the (now empty) Inbox stacked; back out to Home.
+    for _ in 0..<5 where !el("settings").exists {
+      if el("inbox-back").exists { el("inbox-back").tap() } else if el("back").exists { el("back").tap() }
+      pause(1.5)
+    }
     tap("settings")
     tap("settings-account")
     pause()
@@ -202,6 +206,12 @@ final class ReviewFlowTests: XCTestCase {
   func scrollTo(_ id: String) {
     let e = el(id)
     for _ in 0..<6 where !(e.exists && e.isHittable) { app.swipeUp(velocity: .slow); pause(0.5) }
+  }
+
+  func testDeleteOnly() throws {
+    app.activate()  // rehearsal: step 8 from wherever the app is, signed in as the reviewer
+    pause(2)
+    try deleteSpareAccount()
   }
 
   func testShareOnly() throws {
@@ -372,6 +382,14 @@ final class ReviewFlowTests: XCTestCase {
     let prefixes = try XCTUnwrap(env["CLEANUP_PREFIX"], "CLEANUP_PREFIX not set").split(separator: "|").map(String.init)
     app.terminate()
     app.activate()
+    // The full run ends signed out (the spare account is deleted): sign the reviewer back in.
+    let gate = el("sign-in-gate"), home = el("home")
+    let deadline = Date().addingTimeInterval(30)
+    while !gate.exists && !home.exists && Date() < deadline { pause(0.5) }
+    if gate.exists {
+      let email = try XCTUnwrap(env["REVIEW_EMAIL"], "REVIEW_EMAIL not set")
+      try signIn(email: email, code: env["REVIEW_CODE"] ?? "")
+    }
     _ = wait("home", 30)
     // Inbox leftovers from rehearsed shares.
     if el("home-inbox").exists {
