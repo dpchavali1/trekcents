@@ -30,12 +30,16 @@ type MineRow = Omit<MyGroupRow, 'members'> & { members?: number };
 // Transient failures: retry on the next tick without reporting.
 const QUIET = new Set(['network-error', 'timeout', 'unavailable']);
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
+// After a pass fails with a reported error (sign-in refused, server refusal), the next tick waits longer, doubling up
+// to this cap, so a failure that won't clear by itself isn't retried every few seconds. A clean pass resets it.
+export const MAX_BACKOFF_MS = 5 * 60_000;
 
 export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorStore, timing: PollTiming = DEFAULT_TIMING, initialActive = true): Poller {
   let stopped = false, active = initialActive, focus: string | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running = false, again = false, lastFull = 0;
   let generation = 0;
+  let failures = 0;
   const waiting = new Set<() => void>();
   const live = (current: number) => !stopped && active && current === generation;
   const seen = new Map<string, string>(); // membership as last stored, so an unchanged poll doesn't re-render
@@ -44,7 +48,8 @@ export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorSto
   const schedule = () => {
     clear();
     if (stopped || !active) return;
-    timer = setTimeout(() => void cycle(), focus ? timing.focusedMs : timing.idleMs);
+    const base = focus ? timing.focusedMs : timing.idleMs;
+    timer = setTimeout(() => void cycle(), failures ? Math.min(base * 2 ** failures, Math.max(MAX_BACKOFF_MS, base)) : base);
   };
 
   async function apply(groupId: string, i: FeedItem) {
@@ -84,6 +89,7 @@ export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorSto
     const full = !focus || Date.now() - lastFull >= timing.idleMs;
     if (full) lastFull = Date.now();
     let touched = false;
+    let failed = false;
     try {
       // Taken before the request: a group stored on the phone by then was already committed on the server, so a
       // reply without it means the server no longer has this account in it (not a join racing this poll).
@@ -118,8 +124,9 @@ export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorSto
       }
     } catch (e) {
       if (!live(current)) return;
-      if (!QUIET.has(codeOf(e) ?? '')) sink.error('poll', e as { code?: string });
+      if (!QUIET.has(codeOf(e) ?? '')) { failed = true; sink.error('poll', e as { code?: string }); }
     }
+    failures = failed ? Math.min(failures + 1, 16) : 0;
     if (touched && live(current)) sink.changed();
   }
 

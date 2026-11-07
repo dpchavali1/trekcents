@@ -4,6 +4,7 @@
 const CODES = [
   'OFFLINE', // client-side only: no network for a cloud-only action
   'AUTH_REQUIRED', // no signed-in user (or sign-in failed)
+  'SERVICE_BUSY', // client-side only: the token refresh was rate-limited, so the app waits before trying again
   'NOT_CONFIGURED', // this build has no Firebase project for the env
   'ACCESS_DENIED', // no access doc, or group does not exist (indistinguishable)
   'ACCESS_REVOKED', // caller's access doc has revokedAt

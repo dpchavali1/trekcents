@@ -3,13 +3,12 @@ import { commandError } from './errors';
 import { tokenKeys, type Env } from './env';
 import { signToken } from './jwt';
 import { log } from './log';
-import { rateLimit } from './ratelimit';
+import { refreshLimits } from './ratelimit';
 
 export const NATIVE_IDLE_MS = 90 * 24 * 3600_000;
 // Sliding refresh never ends a session by itself; this does. Measured from created_at (NOT NULL since 0015, so every
 // existing session already has a start and simply ages from it: one older than a year signs in again once on deploy).
 export const NATIVE_MAX_MS = 365 * 24 * 3600_000;
-const HOUR = 3600_000;
 
 export interface NativeCredentials { uid: string; sessionId: string; refreshToken: string; accessToken: string; expiresAt: number }
 
@@ -32,11 +31,11 @@ export async function createNativeSession(env: Env, uid: string, method: string,
  * no grace period, so a lost response means signing in again, never a second live credential.
  */
 export async function refreshNativeSession(env: Env, body: unknown, ip: string, now: number): Promise<NativeCredentials> {
-  await rateLimit(env.DB, `refresh:${ip}`, 120, HOUR, now);
   const b = body as { sessionId?: unknown; refreshToken?: unknown } | null;
   if (typeof b?.sessionId !== 'string' || typeof b.refreshToken !== 'string') {
     throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'sessionId and refreshToken are required.');
   }
+  await refreshLimits(env.DB, `session:${b.sessionId}`, ip, now);
   const given = await sha256Hex(b.refreshToken);
   const next = randomToken(32);
   const rotated = await env.DB.prepare(

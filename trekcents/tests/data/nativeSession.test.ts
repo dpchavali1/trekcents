@@ -1,6 +1,7 @@
 // Identity isolation 2.4: the phone's client holds either a device secret or a native session. A session's refresh
 // secret rotates on every refresh, so the new one must be saved; email sign-in stages the session, never commits it.
-import { createClient, type IdentityStore } from '../../src/data/cloud';
+import { createClient, REFRESH_BUSY_MS, type IdentityStore } from '../../src/data/cloud';
+import { cloudErrorMessage, toCommandErrorCode } from '../../src/data/session';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -12,7 +13,8 @@ const slot = (value: string | null = null) => {
   return s satisfies IdentityStore;
 };
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => ({ data }) });
-const fail = (status: number, code: string) => ({ ok: false, status, json: async () => ({ error: { status: 'unauthenticated', message: code, details: { code } } }) });
+const fail = (status: number, code: string, s = 'unauthenticated') => ({ ok: false, status, json: async () => ({ error: { status: s, message: code, details: { code } } }) });
+const limited = () => fail(429, 'RATE_LIMITED', 'resource-exhausted');
 const fetchMock = jest.fn();
 beforeEach(() => { fetchMock.mockReset(); global.fetch = fetchMock as unknown as typeof fetch; });
 const sent = (i: number) => ({ url: fetchMock.mock.calls[i][0] as string, body: JSON.parse(fetchMock.mock.calls[i][1].body as string), auth: fetchMock.mock.calls[i][1].headers?.Authorization });
@@ -103,4 +105,75 @@ test('the request timeout covers a stalled response body, so a refresh stuck aft
   } finally {
     jest.useRealTimers();
   }
+});
+
+// docs/REFRESH_LOOP_PROGRESS.md: a refused or rate-limited refresh must not turn every request into more refreshes.
+describe('refresh loop', () => {
+  const sessionSlot = () => slot(JSON.stringify({ uid: 'acct', sessionId: 's1', refreshToken: 'r1' }));
+  const urls = () => fetchMock.mock.calls.map((c) => c[0] as string);
+
+  test('a refused refresh is not retried, and later calls fail fast without the network until the identity changes', async () => {
+    const store = sessionSlot();
+    const staged = slot(JSON.stringify({ uid: 'acct2', sessionId: 's2', refreshToken: 'n1' }));
+    const c = createClient('https://api.test', store, staged);
+    fetchMock.mockResolvedValue(fail(401, 'AUTH_REQUIRED'));
+    await expect(c.call('v2GetHistory', {})).rejects.toMatchObject({ details: { code: 'AUTH_REQUIRED' } });
+    expect(urls()).toEqual(['https://api.test/v1/auth/session/refresh']);
+    await expect(c.call('v2GetHistory', {})).rejects.toMatchObject({ details: { code: 'AUTH_REQUIRED' } });
+    await expect(c.poll.get('/v1/me/groups')).rejects.toMatchObject({ details: { code: 'AUTH_REQUIRED' } });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await c.credentials.commitStaged(); // signing in again clears the refusal
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(ok({ ...session('n2'), uid: 'acct2', sessionId: 's2' })).mockResolvedValueOnce(ok({ fine: true }));
+    expect(await c.call('v2GetHistory', {})).toEqual({ fine: true });
+  });
+
+  test('an endpoint 401 still earns one forced refresh; a refusal there ends it without retrying the endpoint', async () => {
+    const c = createClient('https://api.test', sessionSlot(), slot());
+    fetchMock
+      .mockResolvedValueOnce(ok(session('r2')))
+      .mockResolvedValueOnce(fail(401, 'AUTH_REQUIRED')) // endpoint: session revoked
+      .mockResolvedValueOnce(fail(401, 'AUTH_REQUIRED')); // forced refresh refused
+    await expect(c.call('v2GetHistory', {})).rejects.toMatchObject({ details: { code: 'AUTH_REQUIRED' } });
+    expect(urls()).toEqual([
+      'https://api.test/v1/auth/session/refresh', 'https://api.test/v1/call/v2GetHistory', 'https://api.test/v1/auth/session/refresh',
+    ]);
+    await expect(c.call('v2GetHistory', {})).rejects.toMatchObject({ details: { code: 'AUTH_REQUIRED' } });
+    expect(fetchMock).toHaveBeenCalledTimes(3); // the cached token was dropped too
+  });
+
+  test('a rate-limited refresh backs off: neutral SERVICE_BUSY copy, no refresh until the wait is over, doubling on repeat', async () => {
+    const t0 = Date.now();
+    const now = jest.spyOn(Date, 'now').mockReturnValue(t0);
+    try {
+      const c = createClient('https://api.test', slot(JSON.stringify({ uid: 'dev', deviceSecret: 'ds' })), slot());
+      fetchMock.mockResolvedValue(limited());
+      const first = await c.call('v2GetHistory', {}).catch((e) => e);
+      expect(first).toMatchObject({ code: 'unavailable', details: { code: 'SERVICE_BUSY' } });
+      const code = toCommandErrorCode(first);
+      expect(code).toBe('SERVICE_BUSY');
+      expect(cloudErrorMessage(code)).not.toMatch(/too many|attempts/i);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      now.mockReturnValue(t0 + REFRESH_BUSY_MS - 1);
+      await expect(c.call('v2GetHistory', {})).rejects.toMatchObject({ details: { code: 'SERVICE_BUSY' } });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      now.mockReturnValue(t0 + REFRESH_BUSY_MS);
+      await expect(c.call('v2GetHistory', {})).rejects.toMatchObject({ details: { code: 'SERVICE_BUSY' } });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      now.mockReturnValue(t0 + 2 * REFRESH_BUSY_MS + 1); // second wait is twice as long
+      await expect(c.call('v2GetHistory', {})).rejects.toMatchObject({ details: { code: 'SERVICE_BUSY' } });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      now.mockReturnValue(t0 + 3 * REFRESH_BUSY_MS);
+      fetchMock.mockReset();
+      fetchMock.mockResolvedValueOnce(ok({ accessToken: 't', expiresAt: t0 + 10 * 3600_000 })).mockResolvedValueOnce(ok({ fine: true }));
+      expect(await c.call('v2GetHistory', {})).toEqual({ fine: true });
+    } finally {
+      now.mockRestore();
+    }
+  });
 });

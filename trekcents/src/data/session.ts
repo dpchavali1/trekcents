@@ -71,6 +71,8 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
       return "You're offline. Creating or joining a group needs internet. Nothing was created. Your existing groups still work offline.";
     case 'AUTH_REQUIRED':
       return "We couldn't sign you in, so nothing was created. Check your connection and try again.";
+    case 'SERVICE_BUSY':
+      return "Can't reach MoniSplit right now. It will try again shortly.";
     case 'NOT_CONFIGURED':
       return 'Cloud groups are not set up in this build.';
     case 'ACCESS_DENIED':
