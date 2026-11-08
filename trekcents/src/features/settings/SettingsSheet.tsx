@@ -85,6 +85,9 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
   const [recoverCode, setRecoverCode] = useState('');
   const [recoverError, setRecoverError] = useState<string | null>(null);
   const [recoverConfirm, setRecoverConfirm] = useState(false);
+  // The server accepted the code and staged the account, but erasing this phone's data failed (SwitchCleanupError): the
+  // code is used up, so a retry only finishes the journaled switch instead of sending the code again.
+  const [recoverFinishPending, setRecoverFinishPending] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteText, setDeleteText] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -196,11 +199,17 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
   // Account recovery: sign in as the web-linked account, then replace what this phone holds with that account's trips.
   async function recoverTrips() {
     const digits = recoverCode.replace(/\D/g, '');
-    if (digits.length !== 8) { setRecoverError(tr("Enter the 8-digit code.")); return; }
+    if (!recoverFinishPending && digits.length !== 8) { setRecoverError(tr("Enter the 8-digit code.")); return; }
     setBusy(true); setRecoverError(null);
     let recovered: string | null = null;
     try {
       await app.withSyncPaused(async () => {
+        if (recoverFinishPending) {
+          const done = await finishSwitch(nativeSwitchDeps(app.db, app.deps.now));
+          if (!done.switched) throw new Error('Recovery did not complete.');
+          recovered = done.uid;
+          return;
+        }
         const signingIn = recoverCloudAccount(digits);
         if (!signingIn) return;
         // Journaled: if the app dies after the server answers, the next launch finishes the wipe before showing anything.
@@ -212,7 +221,9 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         if (!done.switched) throw failure ?? new Error('Recovery did not complete.');
         recovered = done.uid;
       });
+      setRecoverFinishPending(false);
     } catch (e) {
+      setRecoverFinishPending(e instanceof SwitchCleanupError);
       setRecoverError(recoverErrorText(e));
     }
     setBusy(false);
@@ -448,7 +459,11 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
                   maxLength={9} autoComplete="one-time-code" error={recoverError}
                   onChangeText={(v) => setRecoverCode(v.replace(/[^\d ]/g, ''))}
                 />
-                <Button title={tr("Recover")} busy={busy} onPress={confirmRecovery} testID="recover-submit" />
+                {recoverFinishPending ? (
+                  <Button title={tr("Try again")} busy={busy} onPress={() => void recoverTrips()} testID="recover-finish" />
+                ) : (
+                  <Button title={tr("Recover")} busy={busy} onPress={confirmRecovery} testID="recover-submit" />
+                )}
               </>
             ) : null}
           </>
@@ -545,7 +560,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         visible={recoverConfirm}
         title={tr("Replace trips on this phone?")}
         message={pending.value ? tr("Recovery removes trips stored on this phone and {0} waiting to upload, then downloads trips from the recovered account. Changes that have not uploaded will be lost.", [plural(pending.value, 'change')]) : tr("Recovery removes trips stored on this phone, then downloads trips from the recovered account. This phone's local-only trips cannot be recovered after replacement.")}
-        confirmLabel={tr("Replace and recover")}
+        confirmLabel={recoverFinishPending ? tr("Try again") : tr("Replace and recover")}
         cancelLabel={tr("Keep trips on this phone")}
         busy={busy}
         onConfirm={() => void recoverTrips()}

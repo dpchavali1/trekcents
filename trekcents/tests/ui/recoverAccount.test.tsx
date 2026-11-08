@@ -5,6 +5,13 @@ import { recoverCloudAccount } from '../../src/data/cloud';
 import { readMerchantGroup, writeMerchantGroup } from '../../src/share/state';
 import { SettingsSheet } from '../../src/features/settings/SettingsSheet';
 
+// Erasing the payment handles fails once in the cleanup test below (a SwitchCleanupError).
+const mockClearPayHandles = jest.fn();
+jest.mock('../../src/features/settings/payHandles', () => {
+  const actual = jest.requireActual('../../src/features/settings/payHandles');
+  return { ...actual, clearPayHandles: (...a: unknown[]) => mockClearPayHandles(...a) ?? actual.clearPayHandles() };
+});
+
 const recover = recoverCloudAccount as jest.Mock;
 beforeEach(() => recover.mockReset());
 
@@ -102,4 +109,20 @@ test('2.7: a recovery code refused because the account signs in with email point
   expect(await screen.findByText(/This account signs in with email\. Use "Sign in with email" above instead of a code/)).toBeOnTheScreen();
   expect(adopt).not.toHaveBeenCalled();
   expect((await h.db.getAllAsync('SELECT group_id FROM groups', [])).length).toBeGreaterThan(0);
+});
+
+test('review 11-07: when erasing local data fails after the code was accepted, Try again finishes without reusing the code', async () => {
+  const { h, user, adopt } = await open();
+  recover.mockImplementation(async () => { mockCredentials.staged = 'acct-uid'; return 'acct-uid'; });
+  mockClearPayHandles.mockImplementationOnce(() => Promise.reject(new Error('storage full')));
+  await enter(user, '12345678');
+  expect(await screen.findByText(/so you weren't switched/)).toBeOnTheScreen();
+  expect(adopt).not.toHaveBeenCalled();
+  expect(mockCredentials).toMatchObject({ current: 'u1', staged: 'acct-uid' });
+
+  await user.press(screen.getByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(adopt).toHaveBeenCalledWith('acct-uid'));
+  expect(recover).toHaveBeenCalledTimes(1);
+  expect(await h.db.getAllAsync('SELECT group_id FROM groups', [])).toEqual([]);
+  expect(mockCredentials).toMatchObject({ current: 'acct-uid', staged: null });
 });

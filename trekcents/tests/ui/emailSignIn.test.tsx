@@ -4,6 +4,13 @@ import { render, screen, userEvent, waitFor } from '@testing-library/react-nativ
 import React from 'react';
 import { SettingsSheet } from '../../src/features/settings/SettingsSheet';
 
+// Erasing the payment handles fails once in the cleanup test below (a SwitchCleanupError).
+const mockClearPayHandles = jest.fn();
+jest.mock('../../src/features/settings/payHandles', () => {
+  const actual = jest.requireActual('../../src/features/settings/payHandles');
+  return { ...actual, clearPayHandles: (...a: unknown[]) => mockClearPayHandles(...a) ?? actual.clearPayHandles() };
+});
+
 const err = (code: string) => Object.assign(new Error(code), { code: 'failed-precondition', details: { code } });
 
 async function open(methods: { email: string | null; providers: string[] } = { email: null, providers: [] }) {
@@ -102,4 +109,22 @@ test('2.7: a link code refused because codes are retired points to adding email 
   call.mockImplementationOnce(async () => { throw err('USE_EMAIL_SIGN_IN'); });
   await user.press(await screen.findByRole('button', { name: 'Use MoniSplit on the web' }));
   expect(await screen.findByText('Add email sign-in above, then sign in at monisplit.com with that address.')).toBeOnTheScreen();
+});
+
+test('review 11-07: when erasing local data fails after the code was accepted, Try again finishes without a second verify', async () => {
+  const { h, user, adopt, onClose, emailSignIn } = await open();
+  mockClearPayHandles.mockImplementationOnce(() => Promise.reject(new Error('storage full')));
+  await user.press(screen.getByRole('button', { name: 'Sign in with email' }));
+  await enterEmailAndCode(user, 'other@example.test', '123456', 'Sign in');
+  expect(await screen.findByText(/so you weren't switched/)).toBeOnTheScreen();
+  expect(adopt).not.toHaveBeenCalled();
+  expect(mockCredentials).toMatchObject({ current: 'u1', staged: 'acct' });
+  expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeOnTheScreen();
+
+  await user.press(screen.getByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(adopt).toHaveBeenCalledWith('acct'));
+  expect(emailSignIn.verify).toHaveBeenCalledTimes(1); // the used code is never sent again
+  expect(onClose).toHaveBeenCalled();
+  expect(await groups(h)).toEqual([]);
+  expect(mockCredentials).toMatchObject({ current: 'acct', staged: null });
 });
