@@ -74,6 +74,22 @@ describe('adversarial multi-tenant boundaries', () => {
     expect(await countExpenses(groupId)).toBe(before);
   });
 
+  it('membership in one group does not authorize reading or writing a different group', async () => {
+    const alice = await user();
+    const bob = await user();
+    const aliceGroup = await createGroup(alice);
+    const bobGroup = await createGroup(bob);
+    expect((await feed(bob, bobGroup)).status).toBe(200); // credentials are valid; this is an IDOR check
+    expect(await feed(bob, aliceGroup)).toMatchObject({ status: 403, code: 'ACCESS_DENIED' });
+
+    const attemptedId = `e-${next()}`;
+    expect(await call(bob, 'v2CreateExpense', {
+      operationId: op(), groupId: aliceGroup, expense: expense(attemptedId),
+    })).toMatchObject({ status: 403, code: 'ACCESS_DENIED' });
+    expect(await countExpenses(aliceGroup)).toBe(0);
+    expect(await countExpenses(bobGroup)).toBe(0);
+  });
+
   it('view-only membership cannot be used to write or escalate privileges', async () => {
     const owner = await user();
     const groupId = await createGroup(owner);
