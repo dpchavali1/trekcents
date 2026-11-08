@@ -102,7 +102,9 @@ export async function openPushRef(env: Env, uid: string, data: unknown, now: num
 
 const BATCH = 20;
 const MAX_TOKENS_PER_UID = 10;
-const STALE_MS = 90 * 24 * 3600 * 1000;
+// A token's updated_at moves each time the app starts and registers it, so this is "app not opened on that phone for
+// 90 days". Pruned on every registration and by the daily cron (cleanup.ts), as the privacy policy promises.
+export const STALE_MS = 90 * 24 * 3600 * 1000;
 
 // Posts one message. Returns 'auth' when FCM rejected our bearer, so the caller can refresh it; dead tokens are deleted here.
 async function sendOne(env: Env, sa: ServiceAccount, bearer: string, token: string, msg: PushMessage, ref: string | null): Promise<'ok' | 'auth' | 'failed'> {

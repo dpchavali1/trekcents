@@ -30,7 +30,7 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | `email_codes` (unsalted SHA-256 of email) | auth | 10 min; cron +24h | cron only (not DA) | cleanup |
 | `link_codes`, `recovery_codes` (hash, uid) | auth | 5 min; cron +24h | DA, cron | delete-account-privacy, cleanup |
 | `rate_limits` (keys hold raw IP, uid or email hash) | none | rows > 24h old deleted by the daily cron, so up to ~48h | cron only | cleanup.test.ts |
-| `push_tokens` (token, uid, platform) | server | "stale" > 90d since last *registration*, pruned only when someone registers (push.ts ~226); max 10 per uid | DA; unregister; release on switch; dead tokens on send; admin clear | delete-account-privacy, identity-containment; 90d prune: none |
+| `push_tokens` (token, uid, platform) | server | deleted 90d after last registration (the app registers on each start), by the daily cron (cleanup.ts) and on any registration; max 10 per uid | DA; unregister; release on switch; dead tokens on send; admin clear; cron | delete-account-privacy, identity-containment, cleanup.test.ts |
 | `profiles.display_name` | own account | account lifetime | DA | delete-account-privacy |
 | `account_locks` (uid) | security admin | until unlock | not DA | admin.test.ts |
 
@@ -109,7 +109,7 @@ Each needs a fix or a policy/design decision; record the outcome here.
 | # | Gap | Policy says | Kind |
 |---|-----|-------------|------|
 | G1 | Fixed (branch `fix/g1-operations-redaction`): DA left names in `operations.result_json` (participant add/rename results); now redacted to FM in the same batch, test in delete-account-privacy | name replaced "in every group… including in the history of name changes" (PRIVACY_POLICY.md, Deleting your account) | was policy breach |
-| G2 | 90-day push token prune runs only when someone registers, and keys on last registration, not use; no test | tokens unused 90 days are deleted | policy breach |
+| G2 | Fixed (branch `fix/g2-push-token-prune`): the 90-day prune ran only when someone registered; now also in the daily cron, test in cleanup.test.ts; policy reworded to "not opened for 90 days … deleted within a day" (what `updated_at` measures) | tokens unused 90 days are deleted | was policy breach |
 | G3 | Rate-limit rows (raw IP) live up to ~48h (24h cutoff + daily cron); auth rows and receipt grace have the same +1 day | "within about 24 hours" | wording or cron |
 | G4 | Phone switch/DA cleanup misses guest link URLs (SecureStore), CSV exports, `ocr`/`share-*` caches until next launch | on deletion the app "erases its local data" | policy breach |
 | G5 | DA keeps `account_locks`, cast votes' uid, `operations` uid, `participants.last_claimed_by_uid`, revoked `access` rows; `email_codes` + email rate-limit keys expire on their own | pseudonymous ids allowed; `account_locks` and email hashes not mentioned | decide + disclose |
