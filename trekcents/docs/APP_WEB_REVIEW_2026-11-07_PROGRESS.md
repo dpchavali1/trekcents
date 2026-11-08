@@ -4,7 +4,7 @@ Source: `docs/APP_WEB_REVIEW_2026-11-07.md` (reproductions in `docs/review-2026-
 
 | PR | Findings | Branch | Status |
 |---|---|---|---|
-| A | #1 P1 late web save puts A's photo under B; #2 P2 A's stale 401 signs out B | `review-1107-account-generation` | not started |
+| A | #1 P1 late web save puts A's photo under B; #2 P2 A's stale 401 signs out B | `review-1107-account-generation` | #110 open (web 390 tests pass; needs web deploy after merge) |
 | B | #4 P2 native switch ignores private-storage cleanup failures | `review-1107-native-switch-cleanup` | not started |
 | C | #3 P2 duplicate names in payer/split; #5 P2 stale My spending totals + Retry | `review-1107-labels-stale-spending` | not started |
 | D | #6 P2 empty polls recompute summaries; #7 P3 unbounded fan-out + retained stores | `review-1107-poll-perf` (on C) | not started |
@@ -18,4 +18,5 @@ Source: `docs/APP_WEB_REVIEW_2026-11-07.md` (reproductions in `docs/review-2026-
 
 ## Follow-ups
 
-(none yet)
+- From A: web item details are still keyed by expense id with no uid. They're protected only by the account check and the clear on switch.
+- From A: if a switch drops a save's response, the expense may already be saved for account A while A's photo upload is dropped.
