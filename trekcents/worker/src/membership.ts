@@ -14,7 +14,8 @@ import { repaymentFields } from '../../src/domain/repayment';
 import type { AccessDoc, ExpenseDoc } from '../../src/domain/schema';
 import { summarize, type PersonTotals } from '../../src/domain/settle';
 import { OWNER, READ, accessGuard, requireAccess } from './access';
-import { consentFor, createRequestStmts, expenseBinding, expenseReview, expenseVoters, isRepayment, participantImpact, paymentChangeConfirmers, votersForParticipants, type FiledKind, type NewRequest } from './approvals';
+import { consentFor, createRequestStmts, expenseBinding, expenseReview, isRepayment, participantImpact, votersForParticipants, type FiledKind, type NewRequest } from './approvals';
+import { decide } from './policy';
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type ChangeRef, type Finalize, type Versioned,
 } from './command';
@@ -169,6 +170,11 @@ async function departure(env: Env, ctx: Ctx, member: AccessRow, how: { by: strin
     db.prepare(`UPDATE change_requests SET status = 'cancelled', resolved_at = ? WHERE group_id = ? AND status = 'pending'
         AND (requested_by = ? OR request_id IN (SELECT request_id FROM change_request_votes WHERE uid = ? AND vote IS NULL))`)
       .bind(how.now, group.group_id, member.uid, member.uid),
+    // Settlement requests they sent, or that ask them (or the person they were) to pay, can't be acted on any more: dismiss
+    // them so they leave the other side's inbox and the group's cap, and don't come back if the member is invited again.
+    db.prepare(`UPDATE settlement_requests SET status = 'DISMISSED', updated_at = ? WHERE group_id = ? AND status = 'OPEN'
+        AND (requester_uid = ? OR recipient_uid = ? OR from_participant_id = ? OR to_participant_id = ?)`)
+      .bind(how.now, group.group_id, member.uid, member.uid, person?.participant_id ?? null, person?.participant_id ?? null),
     auditStmt(db, { groupId: group.group_id, type: how.mode === 'remove' ? 'MEMBER_REMOVED' : 'MEMBER_LEFT', actorUid: how.by, at: how.now,
       subjectId: member.uid, before: { role: member.role }, after: { mode: how.mode } }),
   );
@@ -323,6 +329,7 @@ export async function finalizeIfReady(env: Env, requestId: string, now: number, 
           pre: [db.prepare(`UPDATE change_requests SET reminders = CASE WHEN status = 'pending' AND expires_at > ? THEN reminders ELSE NULL END WHERE request_id = ?`).bind(now, id)],
           post: [markStmt(db, id, 'approved', now), ...resolvedSignal(db, id, 'approved'),
             auditStmt(db, { groupId: row.group_id, type: 'REQUEST_APPROVED', actorUid: row.requested_by, at: now, subjectId: id })],
+          approvers: votes.filter((v) => v.vote === 'approve').map((v) => v.uid),
           recheck: async () => {
             const cur = await getRequest(db, id);
             if (!cur || cur.status !== 'pending' || cur.expires_at <= now || !isReady(payload, await getVotes(db, id))) {
@@ -780,8 +787,8 @@ export async function requestExpenseChange(env: Env, uid: string, data: unknown,
     if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { requestId: open.request_id });
     const next = req.expense ? buildDoc(req.groupId, req.expense, { createdByUid: cur.createdByUid, createdAt: cur.createdAt as number },
       { operationId: req.operationId, revision: cur.revision + 1, at: now, uid }) : null;
-    // The payment rule as direct writes apply it (RECEIVER_LEFT included), so a request is no way around it.
-    const voters = [...await expenseVoters(db, req.groupId, next ? [cur, next] : [cur], uid), ...await paymentChangeConfirmers(db, req.groupId, cur, next, uid)];
+    // The same policy as direct writes (RECEIVER_LEFT included), so a request is no way around it; a request asks everyone affected.
+    const { voters } = await decide(db, { groupId: req.groupId, action: req.kind === 'delete' ? 'delete' : 'update', cur, next, actorUid: uid, now }, 'request');
     const bound = await expenseBinding(db, req.groupId, next ? [cur, next] : [cur]);
     const id = crypto.randomUUID();
     // Nobody else is affected: no one to ask, so the change is made now by the same path.

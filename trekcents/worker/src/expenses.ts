@@ -8,9 +8,8 @@ import type { ExpenseDoc } from '../../src/domain/schema';
 import { SETTLEMENT_CATEGORY } from '../../src/domain/categories';
 import { isShareMode } from '../../src/domain/allocate';
 import { WRITE, accessGuard, requireAccess } from './access';
-import {
-  approvalOn, assertBound, assertNoApprovalNeeded, assertPaymentConfirmed, assertPaymentDeletable, createRequestStmts, expenseBinding, expenseVoters, isRepayment, newExpenseReview, paymentChangeConfirmers, paymentConfirmers,
-} from './approvals';
+import { createRequestStmts, expenseBinding, newExpenseReview } from './approvals';
+import { assertDirectAllowed, assertStillApproved, decide, type Change } from './policy';
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type Finalize, type Versioned,
   RATES, consumeRate,
@@ -168,12 +167,13 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
     const seq = await checkAgainstGroup(db, req.groupId, req.expense);
 
     const doc = buildDoc(req.groupId, req.expense, { createdByUid: uid, createdAt: now }, { operationId: req.operationId, revision: 1, at: now, uid });
+    // The payment policy (policy.ts): a payment someone else must confirm is filed as a request, not written.
+    const change: Change = { groupId: req.groupId, action: 'create', cur: null, next: doc, actorUid: uid, now };
     if (!approved) {
-      const confirmers = await paymentConfirmers(db, req.groupId, doc, uid);
-      if (confirmers.length) await awaitAgreement(env, 'EXPENSE_CREATE', uid, req.groupId, doc, confirmers, { expense: req.expense, operationId: req.operationId }, now, defer);
+      const v = await decide(db, change, 'direct');
+      if (!v.immediate) await awaitAgreement(env, 'EXPENSE_CREATE', uid, req.groupId, doc, v.voters, { expense: req.expense, operationId: req.operationId }, now, defer);
     } else {
-      await paymentChangeConfirmers(db, req.groupId, null, doc, uid); // a receiver who left since it was approved: RECEIVER_LEFT
-      if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [doc]));
+      await assertStillApproved(db, change, fin?.approvers, bound); // e.g. a receiver who left since it was approved: RECEIVER_LEFT
     }
     await fin?.recheck();
     const result: Versioned<ExpenseDoc> = { revision: 1, doc };
@@ -219,13 +219,9 @@ export async function updateExpense(env: Env, uid: string, data: unknown, now: n
     const next = buildDoc(req.groupId, req.expense, { createdByUid: cur.createdByUid, createdAt: cur.createdAt as number },
       { operationId: req.operationId, revision, at: now, uid });
     // Read after the group's seq above, so a change landing in between fails the batch instead of slipping past this check.
-    if (!approved) {
-      await assertNoApprovalNeeded(db, req.groupId, cur, next, uid, now);
-      await assertPaymentConfirmed(db, req.groupId, cur, next, uid);
-    } else {
-      await paymentChangeConfirmers(db, req.groupId, cur, next, uid); // the payment rule holds for approved changes too
-      if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [cur, next]));
-    }
+    const change: Change = { groupId: req.groupId, action: 'update', cur, next, actorUid: uid, now };
+    if (!approved) await assertDirectAllowed(db, change);
+    else await assertStillApproved(db, change, fin?.approvers, bound); // the same rule holds for approved changes
     await fin?.recheck();
     const result: Versioned<ExpenseDoc> = { revision, doc: next };
     await db.batch([
@@ -267,14 +263,13 @@ export async function deleteExpense(env: Env, uid: string, data: unknown, now: n
     }
     const group = await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(req.groupId).first<{ next_seq: number }>();
     const seq = group!.next_seq;
+    const change: Change = { groupId: req.groupId, action: 'delete', cur, next: null, actorUid: uid, now };
     if (!approved) {
-      await assertPaymentDeletable(db, req.groupId, cur, uid);
-      await assertNoApprovalNeeded(db, req.groupId, cur, null, uid, now);
+      await assertDirectAllowed(db, change);
     } else {
       // Voters approved deleting one exact version (its amounts were in the review); a later edit makes that consent stale.
       if (cur.revision !== req.expectedRevision) throw commandError('failed-precondition', 'REQUEST_STALE', 'The expense changed after it was reviewed.');
-      await paymentChangeConfirmers(db, req.groupId, cur, null, uid); // the payment rule holds for approved deletes too
-      if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [cur]));
+      await assertStillApproved(db, change, fin?.approvers, bound);
     }
     const revision = cur.revision + 1;
     const next: ExpenseDoc = { ...cur, deletedAt: now, clientOperationId: req.operationId, revision, updatedAt: now, updatedByUid: uid };
@@ -327,15 +322,14 @@ export async function restoreExpense(env: Env, uid: string, data: unknown, now: 
 
     const revision = cur.revision + 1;
     const next: ExpenseDoc = { ...restored, deletedAt: null, clientOperationId: req.operationId, revision, updatedAt: now, updatedByUid: uid };
-    // Putting an expense back brings other people's debts back, so it needs the same agreement as deleting it did (no creator
-    // grace: undoing a deletion they agreed to is not undoing your own mistake), and a payment needs its receiver again.
+    // Putting an expense back brings other people's debts back, so it needs the same agreement as deleting it did, and a
+    // payment needs its receiver again (policy.ts).
+    const change: Change = { groupId: req.groupId, action: 'restore', cur: null, next, actorUid: uid, now };
     if (!approved) {
-      const voters = isRepayment(next) ? await paymentConfirmers(db, req.groupId, next, uid)
-        : (await approvalOn(db, req.groupId)) ? await expenseVoters(db, req.groupId, [next], uid) : [];
-      if (voters.length) await awaitAgreement(env, 'EXPENSE_RESTORE', uid, req.groupId, next, voters, { expenseId: req.expenseId, expectedRevision: req.expectedRevision, operationId: req.operationId }, now, defer);
+      const v = await decide(db, change, 'direct');
+      if (!v.immediate) await awaitAgreement(env, 'EXPENSE_RESTORE', uid, req.groupId, next, v.voters, { expenseId: req.expenseId, expectedRevision: req.expectedRevision, operationId: req.operationId }, now, defer);
     } else {
-      await paymentChangeConfirmers(db, req.groupId, null, next, uid); // the payment rule holds for approved restores too
-      if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [next]));
+      await assertStillApproved(db, change, fin?.approvers, bound);
     }
     await fin?.recheck();
     const result: Versioned<ExpenseDoc> = { revision, doc: next };

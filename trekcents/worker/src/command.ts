@@ -59,7 +59,8 @@ export const auditStmt = (db: D1Database, a: AuditEntry, seq: number | null = nu
 // Lets an approved change request ride in the same batch as the mutation it authorises: `pre` aborts the batch when the
 // request is no longer pending (cancelled, rejected, expired), `post` marks it approved, and `recheck` re-reads the request
 // at the start of every attempt so a retry gives the real answer (REQUEST_CLOSED) instead of looping on the guard.
-export interface Finalize { pre: D1PreparedStatement[]; post: D1PreparedStatement[]; recheck: () => Promise<void> }
+// `approvers`: the accounts whose yes the request holds, so the command can check everyone the policy names now agreed.
+export interface Finalize { pre: D1PreparedStatement[]; post: D1PreparedStatement[]; recheck: () => Promise<void>; approvers?: string[] }
 
 export interface ChangeRef { entityType: string; entityId: string; revision: number }
 

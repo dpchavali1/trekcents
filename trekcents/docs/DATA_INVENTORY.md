@@ -44,7 +44,7 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | `audit` (actor uid, before/after) | members (history) | until GD | DA nulls names in `PARTICIPANT_RENAMED` only | delete-account-privacy |
 | `change_requests.payload_json` (`names`, `review.names`, sender/receiver/successor names, participant name) | members | open requests expire (sweep); resolved kept until GD | DA redacts to FM with commit guard (#119) | review-2026-11-08, approval-review |
 | `change_request_votes` (uid, vote) | members | until GD | DA deletes unanswered votes; cast votes keep uid | membership.test.ts |
-| `settlement_requests` (requester, recipient uid) | the two parties | until GD | DA; not on leave/remove | settlement-requests.test.ts |
+| `settlement_requests` (requester, recipient uid) | the two parties | until GD | DA deletes; leave/remove sets open ones DISMISSED (`departure`, worker/src/membership.ts) | settlement-requests.test.ts |
 | `invites`, `guest_links` (creator uid, token hash) | creator or owner | TTL ≤ 30d; expired rows stay until GD | departure (leave, remove, DA) revokes | delete-account-privacy, guest-links.test.ts |
 | `operations.result_json` (replay copy; participant results include `displayName`) | same uid on replay | until GD | DA rewrites `displayName` to FM on docs whose `participantId` is theirs (`redactedOperations`) | delete-account-privacy |
 | `receipts` rows + R2 photos | members (read/URL); upload by HMAC capability + WRITE re-check | pending 7d, unreferenced 24h, deleted expense 30d (daily cron) | GD (rows then objects) + stray sweep; kept on DA by design | receipts, delete-group, admin tests |
@@ -114,7 +114,7 @@ Each needs a fix or a policy/design decision; record the outcome here.
 | G4 | Fixed (branch `fix/g4-phone-cleanup`): switch/DA cleanup (`nativeSwitchDeps.cleanup`) now erases guest link URLs (fail closed), and sweeps CSV exports and the `ocr` / `share-*` caches (best effort); test in tests/data/switchCleanup. Settings "remove data" (no switch) still does not sweep the caches | on deletion the app "erases its local data" | was policy breach |
 | G5 | DA keeps `account_locks`, cast votes' uid, `operations` uid, `participants.last_claimed_by_uid`, revoked `access` rows; `email_codes` + email rate-limit keys expire on their own | pseudonymous ids allowed; `account_locks` and email hashes not mentioned | decide + disclose |
 | G6 | Expired `invites` / `guest_links` rows never purged before GD | — | hygiene |
-| G7 | Leave/remove does not close the member's `settlement_requests` (only DA does) | — | logic (check with plan step 3) |
+| G7 | Fixed (branch `fix/policy-module`): leave/remove now sets the member's OPEN `settlement_requests` (sent by them, addressed to them, or naming their participant) to DISMISSED in the departure batch; rows are kept (informational, DA still deletes them); test in settlement-requests.test.ts | — | logic |
 | G8 | iOS App Group 24h expiry enforced only when app/extension runs; another account's envelope waits for the TTL; no Swift tests | 24h handoff | check |
 | G9 | Web: pinned group ids and sessionStorage survive sign-out/DA | — | hygiene |
 | G10 | `devices`, `web_identities` (plain email), `profiles` have no inactivity expiry | account lifetime | decide |
