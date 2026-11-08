@@ -42,3 +42,8 @@ export function sweepDir(dir: Directory): void {
   }
 }
 export const sweepImportDir = () => sweepDir(importDir());
+/** Account switch / deletion: copied screenshots belong to the account that shared them. */
+export function sweepShareCaches(): void {
+  sweepDir(reviewDir());
+  sweepDir(importDir());
+}

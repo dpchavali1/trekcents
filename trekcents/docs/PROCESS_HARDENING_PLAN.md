@@ -40,3 +40,7 @@ on its own must not break when combined with approvals, account switching, offli
 - 11-08: G1 merged (#129, fa68ccf). G2 fixed on `fix/g2-push-token-prune`: daily cron `cleanupExpiredAuth` deletes
   `push_tokens` with `updated_at` > 90d (worker/src/cleanup.ts); PRIVACY_POLICY.md wording matches; test red before fix;
   worker 49 files / 564 tests + tsc green. Needs worker + web prod deploy (/privacy is built from the .md). Next: G4.
+- 11-08: G2 merged (#130, 82cfdb4). G4 fixed on `fix/g4-phone-cleanup`: `nativeSwitchDeps.cleanup`
+  (src/features/app/switchDeps.ts) erases guest link URLs (fail closed) and sweeps OCR, share and CSV export caches;
+  tests/data/switchCleanup red before fix; app lint + tsc + jest 189 suites green. Needs app builds + device check.
+  Next: G3 decision (policy wording vs cron), then step 3 (policy module; fold in G7).

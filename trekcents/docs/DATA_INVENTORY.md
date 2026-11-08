@@ -70,14 +70,14 @@ deletion holds the app behind `ErasePendingGate` until it succeeds.
 | SQLite group tables, outbox, receipts, capture drafts (`src/data/db.ts`) | until wipe | wipe (switch, reset, DA, delete all data) | tests/data/identitySwitch, switchCleanup; tests/ui/security, deleteAccountCleanup |
 | `profile` table (account uid, switch journal, push binding) | survives wipes on purpose | push binding released on switch (`releaseStalePushBinding`) | tests/data/push.test.ts |
 | SecureStore credential + staged slot (`src/data/cloud.ts`) | until sign-out/reset/switch | `credentials.forget` / `commitStaged` | identitySwitch |
-| SecureStore guest link URLs `guestlinks.<uid>.<group>` | pruned against server list | Settings sign-out/reset/remove data only; **not account switch or DA cleanup** | tests/data/guestLinkStore.test.ts |
+| SecureStore guest link URLs `guestlinks.<uid>.<group>` | pruned against server list | switch/DA cleanup (fail closed); Settings sign-out/reset/remove data | tests/data/guestLinkStore, switchCleanup |
 | AsyncStorage pay handles, expense drafts, item memory (no account key) | — | switch cleanup | switchCleanup, ui/payHandlesClear, ui/entryDraft |
 | AsyncStorage share state (recent group, merchant map, imported ids; uid inside) | capped | `clearShareState` | tests/share/retention, merchantMemory |
 | AsyncStorage sign-in gate uid, owner salt, theme, language, lock, tips, what's new, kill list | forever | never | none |
 | Capture Inbox rows + `Documents/captures` images | 30d (purged at launch); 100 items / 100 MB | wipe + `purgeOrphans(0)` | captureDrafts, captureAudit, switchCleanup |
 | Receipt photos `Documents/receipts` | grace sweep | `sweepReceiptFiles(…, 0)` | tests/data/receipts, switchCleanup |
-| Caches `share-inbox`, `share-import`, `ocr` | swept when the screen opens / at launch | **not in switch/DA cleanup** | none |
-| CSV exports `Cache/MoniSplit-*.csv` (full group report) | left to the OS | **never deleted by the app** | none |
+| Caches `share-inbox`, `share-import`, `ocr` | swept when the screen opens / at launch | switch/DA cleanup (`sweepOcrTemps`, `sweepShareCaches`) | switchCleanup |
+| CSV exports `Cache/MoniSplit-*.csv` (full group report) | left to the OS between switches | switch/DA cleanup (`clearCsvExports`) | switchCleanup |
 | iOS App Group: share envelopes + images (24h), group snapshot (soft 24h, hard 30d), owner binding (14d) | expiry checked only when app or extension runs | `clearAll` via `clearShareState` | tests/share/shareInbox, retention; Swift: none |
 | Push device token (raw FCM/APNs, not Expo) | — | unregister on stop; release on switch | tests/data/push.test.ts |
 
@@ -111,7 +111,7 @@ Each needs a fix or a policy/design decision; record the outcome here.
 | G1 | Fixed (branch `fix/g1-operations-redaction`): DA left names in `operations.result_json` (participant add/rename results); now redacted to FM in the same batch, test in delete-account-privacy | name replaced "in every group… including in the history of name changes" (PRIVACY_POLICY.md, Deleting your account) | was policy breach |
 | G2 | Fixed (branch `fix/g2-push-token-prune`): the 90-day prune ran only when someone registered; now also in the daily cron, test in cleanup.test.ts; policy reworded to "not opened for 90 days … deleted within a day" (what `updated_at` measures) | tokens unused 90 days are deleted | was policy breach |
 | G3 | Rate-limit rows (raw IP) live up to ~48h (24h cutoff + daily cron); auth rows and receipt grace have the same +1 day | "within about 24 hours" | wording or cron |
-| G4 | Phone switch/DA cleanup misses guest link URLs (SecureStore), CSV exports, `ocr`/`share-*` caches until next launch | on deletion the app "erases its local data" | policy breach |
+| G4 | Fixed (branch `fix/g4-phone-cleanup`): switch/DA cleanup (`nativeSwitchDeps.cleanup`) now erases guest link URLs (fail closed), and sweeps CSV exports and the `ocr` / `share-*` caches (best effort); test in tests/data/switchCleanup. Settings "remove data" (no switch) still does not sweep the caches | on deletion the app "erases its local data" | was policy breach |
 | G5 | DA keeps `account_locks`, cast votes' uid, `operations` uid, `participants.last_claimed_by_uid`, revoked `access` rows; `email_codes` + email rate-limit keys expire on their own | pseudonymous ids allowed; `account_locks` and email hashes not mentioned | decide + disclose |
 | G6 | Expired `invites` / `guest_links` rows never purged before GD | — | hygiene |
 | G7 | Leave/remove does not close the member's `settlement_requests` (only DA does) | — | logic (check with plan step 3) |
