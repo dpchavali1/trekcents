@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { SessionUnavailable } from '../auth/Unavailable';
 import { Link, useNavigate } from 'react-router';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
+import { APP_STORE_LIVE } from '../../../src/brand';
 import { useSession } from '../auth/session';
 import { SIGN_IN_REQUIRED } from './EmailSignIn';
 import type { ApiError } from '../auth/api';
@@ -142,8 +143,9 @@ function HomeView() {
           <p>{t('Share a payment or screenshot to the MoniSplit app. MoniSplit prepares the expense, and you decide what gets added.')}</p>
           <div className="hero-actions">
             <Link className="btn" to="/sign-in">{t('Sign in to get started')} <Icon name="arrow-right" size={16} /></Link>
-            <span>{t('Spend together. Settle clearly.')}</span>
+            <a className="btn secondary" href="/get">{t('Get the app')}</a>
           </div>
+          <p className="hero-platforms">{APP_STORE_LIVE ? t('On Android and iPhone, or right here on the web.') : t('On Android now, iPhone coming soon, or right here on the web.')}</p>
         </section>
         <CaptureHeroDemo />
       </div>

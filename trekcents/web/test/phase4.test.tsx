@@ -94,7 +94,7 @@ describe('header account menu', () => {
   it('is absent when signed out', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(401, { error: { details: { code: 'AUTH_REQUIRED' } } })));
     app('/');
-    await screen.findByText('Spend together. Settle clearly.');
+    await screen.findByRole('heading', { name: 'Stop entering expenses. Just share them.' });
     expect(screen.queryByLabelText('Account menu')).toBeNull();
   });
 });
@@ -120,7 +120,7 @@ describe('/account', () => {
   it('sends a signed-out visitor home', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(401, { error: { details: { code: 'AUTH_REQUIRED' } } })));
     app('/account');
-    expect(await screen.findByText('Spend together. Settle clearly.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Stop entering expenses. Just share them.' })).toBeInTheDocument();
   });
   it('saving the name confirms with a visible status', async () => {
     mock({}); app('/account');
