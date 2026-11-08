@@ -1,0 +1,26 @@
+// Dev-only storage fault switch (docs/PROCESS_HARDENING_PLAN.md step 5). Device checks in docs/DEVICE_QA_CHECKLIST.md
+// section 7 need storage to fail on demand ("server deletion succeeds but local erase fails"); a normal run can't
+// produce that, and passing the normal path proves nothing about it. Armed from Settings > Data and sync in debug
+// builds only: in a release build `__DEV__` is false, so nothing can arm it and every check below is a no-op.
+// Held in memory, so a restart disarms it (the launch-time retry then runs for real).
+
+export type Fault = 'erase';
+
+export const faultSwitchAvailable: boolean = __DEV__;
+
+const armed: Record<Fault, number> = { erase: 0 };
+
+export function armFault(fault: Fault, count: number): void {
+  if (faultSwitchAvailable) armed[fault] = Math.max(0, count);
+}
+
+export function armedFault(fault: Fault): number {
+  return armed[fault];
+}
+
+// True when this attempt must fail; each call uses up one armed failure.
+export function takeFault(fault: Fault): boolean {
+  if (!faultSwitchAvailable || armed[fault] <= 0) return false;
+  armed[fault] -= 1;
+  return true;
+}
