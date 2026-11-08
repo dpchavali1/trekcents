@@ -77,6 +77,28 @@ describe('startPoller', () => {
     p.stop();
   });
 
+  test('a failed membership read marks already followed group balances stale without claiming a new timestamp', async () => {
+    let offline = true;
+    const s = setup({
+      '/v1/me/groups': () => offline ? err('network-error') : mine,
+      '/v1/groups/g1/changes': empty,
+    });
+    const events: string[] = [];
+    const p = startPoller(s.api, {
+      ...s.sink,
+      goneFromServer: async () => undefined,
+      feedCompleted: (id) => events.push(`complete:${id ?? 'list'}`),
+      feedFailed: (id) => events.push(`failed:${id ?? 'list'}`),
+    }, s.cursors, T);
+    await flush();
+    expect(events).toEqual(['failed:list', 'failed:g1']);
+    offline = false;
+    p.poll();
+    await flush();
+    expect(events.slice(-2)).toEqual(['complete:list', 'complete:g1']);
+    p.stop();
+  });
+
   test('reports the live member count for non-revoked groups only when the sink wants it', async () => {
     const s = setup({
       '/v1/me/groups': () => [{ groupId: 'g1', role: 'owner', revoked: false, members: 3 }, { groupId: 'g2', role: 'viewer', revoked: true, members: 9 }],
