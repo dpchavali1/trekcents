@@ -27,7 +27,7 @@ import { nativeCaptureFiles } from '../../data/captureFiles';
 import { createRepo, type Repo } from '../../data/repo';
 import type { DataDeps, SqlDb } from '../../data/sql';
 import { createSyncWorker, recoverInterrupted } from '../../data/sync';
-import { claimProfile, reconcileProfile } from '../../data/wipe';
+import { claimProfile, dropDeletion, pendingDeletion, reconcileProfile } from '../../data/wipe';
 import { draftFromSample } from '../expenses/itemizeForm';
 import { rememberItems } from '../expenses/itemMemory';
 import { phoneItemStore } from '../expenses/itemStore';
@@ -57,6 +57,10 @@ export interface AppData {
   // shows only the retry screen until it is. Not persisted: the switch journal finishes the erase at the next launch.
   eraseFailed: boolean;
   setEraseFailed(failed: boolean): void;
+  // A deletion was asked of the server with no answer yet (journaled 'deleting', ../../data/accountDeletion), from this run
+  // or one the app was killed in: DeletionPendingGate finishes or drops it before anything else opens.
+  deletionPending: boolean;
+  setDeletionPending(pending: boolean): void;
   version: number;
   changed(): void;
   // Run the outbox and photo queues now (after a save, on foreground).
@@ -107,6 +111,7 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
   const [mustUpdate, setUpdateRequired] = useState(false);
   const [uid, setUid] = useState<string | null>(null);
   const [eraseFailed, setEraseFailed] = useState(false);
+  const [deletionPending, setDeletionPending] = useState(false);
   const [version, setVersion] = useState(0);
   const changed = useCallback(() => setVersion((v) => v + 1), []);
 
@@ -133,7 +138,11 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
       // groups. Signing in happens on the first create/join (spec 3.1).
       // First finish or drop an interrupted identity switch; another account's data is never opened (identity I9).
       const { uid: restored } = await reconcileProfile(nativeSwitchDeps(db, nativeDeps.now), getCloud() ? null : LOCAL_UID);
+      // A deletion with no answer: finished or dropped by DeletionPendingGate. Without an account there is nothing to delete.
+      const deleting = restored ? await pendingDeletion(db) : null;
+      if (!restored) await dropDeletion(db);
       if (live) {
+        setDeletionPending(!!deleting);
         setUid(restored);
         setBoot({ kind: 'ready', db, uid: restored });
       }
@@ -330,6 +339,8 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
         dropUid,
         eraseFailed,
         setEraseFailed,
+        deletionPending,
+        setDeletionPending,
         version,
         changed: notify,
         sync,
@@ -337,7 +348,7 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
         focusGroup,
         cloudConfigured: getCloud() !== null,
       },
-    [core, uid, eraseFailed, version, adoptUid, dropUid, notify, sync, withSyncPaused, focusGroup],
+    [core, uid, eraseFailed, deletionPending, version, adoptUid, dropUid, notify, sync, withSyncPaused, focusGroup],
   );
 
   if (mustUpdate && updateRequired) return <>{updateRequired}</>;

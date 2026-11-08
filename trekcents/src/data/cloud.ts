@@ -195,9 +195,12 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
 
   async function authed(path: string, init: RequestInit): Promise<unknown> {
     const g = generation;
-    const go = (s: Session) => {
+    // Checked again once the answer is in: a request sent as one account never hands its result (or its 401) to the next.
+    const go = async (s: Session) => {
       current(g);
-      return send(baseUrl, path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${s.token}` } });
+      const r = await send(baseUrl, path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${s.token}` } });
+      current(g);
+      return r;
     };
     // A refused refresh is final: only the endpoint's own 401 earns one forced refresh.
     const s = await ensureSession(false);
@@ -205,6 +208,7 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
       return await go(s);
     } catch (e) {
       if ((e as CloudError).code !== 'unauthenticated') throw e;
+      current(g); // a stale 401 from before a switch must not spend the new account's refresh
       return go(await ensureSession(true)); // token rejected (clock skew, rotated secret): refresh once
     }
   }

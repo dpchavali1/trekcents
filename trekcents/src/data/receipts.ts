@@ -21,13 +21,14 @@ export const UPLOAD_VERDICT_WAIT_MS = 2 * 60_000;
 export type UploadFile = (localUri: string, target: UploadTarget) => Promise<number>;
 
 export interface ReceiptTransport {
-  issue(req: IssueReceiptUploadRequest): Promise<IssueReceiptUploadResult>;
+  // `uid` is the account that queued the photo; the server refuses the call (ACCOUNT_CHANGED) under any other.
+  issue(req: IssueReceiptUploadRequest, uid: string): Promise<IssueReceiptUploadResult>;
   upload: UploadFile;
 }
 
 export function createReceiptTransport(call: Call, upload: UploadFile): ReceiptTransport {
   return {
-    issue: async (req) => (await call(RECEIPT_CALLABLES.issue, req)) as IssueReceiptUploadResult,
+    issue: async (req, uid) => (await call(RECEIPT_CALLABLES.issue, req, uid)) as IssueReceiptUploadResult,
     upload,
   };
 }
@@ -121,7 +122,7 @@ async function uploadOne(db: SqlDb, row: ReceiptLocalRow, opts: ReceiptSyncOptio
       receiptId: row.receipt_id,
       sha256: row.sha256,
       byteSize: row.byte_size,
-    });
+    }, row.uid);
   } catch (e) {
     const { failure } = failureOf(e);
     const code = (e as { details?: { code?: CommandErrorCode } } | null)?.details?.code;

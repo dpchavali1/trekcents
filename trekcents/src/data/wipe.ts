@@ -63,6 +63,22 @@ async function owner(db: SqlDb): Promise<string | null | undefined> {
 }
 const setOwner = (db: SqlDb, uid: string | null) => put(db, 'account', uid ?? '');
 
+// Account deletion asked of the server ('deleting'), written before the call: if the answer never arrives (app killed,
+// connection lost) the server may already have deleted the account and every later call fails AUTH_REQUIRED, so the
+// next launch must finish or drop the deletion instead of running as that account. Holds the confirmed ownerless
+// group IDs so the retry asks exactly what the person confirmed.
+export interface PendingDeletion { ownerlessGroupIds: string[] }
+export async function beginDeletion(db: SqlDb, ownerlessGroupIds: string[]): Promise<void> {
+  await put(db, 'deleting', JSON.stringify({ ownerlessGroupIds } satisfies PendingDeletion));
+}
+export async function pendingDeletion(db: SqlDb): Promise<PendingDeletion | null> {
+  const raw = await get(db, 'deleting');
+  return raw === undefined ? null : JSON.parse(raw) as PendingDeletion;
+}
+export async function dropDeletion(db: SqlDb): Promise<void> {
+  await drop(db, 'deleting');
+}
+
 // Record the intent before touching the server or the credential. Holds no secrets.
 export async function beginSwitch(db: SqlDb, kind: SwitchKind, from: string | null): Promise<void> {
   await put(db, 'switch', JSON.stringify({ kind, from } satisfies Journal));

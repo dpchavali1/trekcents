@@ -10,7 +10,9 @@ import { clearAllDrafts } from '../expenses/entryDraft';
 import { clearShareState } from '../../share/state';
 import { clearGuestLinks } from '../../data/guestLinkStore';
 import { apiBaseUrl, cloudCall, cloudRevokeSession, recoverCloudAccount } from '../../data/cloud';
+import { requestDeletion } from '../../data/accountDeletion';
 import { cloudErrorMessage } from '../../data/session';
+import { eraseDeletedAccount } from '../app/DeletionPendingGate';
 import { formatLinkCode, requestWebLinkCode } from '../../data/webLink';
 import { getSignInMethods, type SignInMethods } from '../../data/emailAuth';
 import { EmailSignIn } from './EmailSignIn';
@@ -304,29 +306,24 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
   async function deleteAccount() {
     if (deleteText.trim().toUpperCase() !== 'DELETE') { setDeleteError(tr("Type DELETE to confirm.")); return; }
     setBusy(true); setDeleteError(null);
-    const r = await app.actions.deleteAccount(ownerless?.map((g) => g.groupId));
-    if (!r.ok) {
+    // Journaled before the call, so a kill or a lost answer is finished or dropped at the next launch (accountDeletion).
+    const step = await requestDeletion(app.db, app.uid, app.actions.deleteAccount, ownerless?.map((g) => g.groupId));
+    if (step.kind === 'refused') {
       setBusy(false);
-      setDeleteError(r.code === 'BALANCE_NOT_ZERO' || r.code === 'OWNER_MUST_TRANSFER'
-        ? `${cloudErrorMessage(r.code)} ${tr("Leave or settle up in your groups first, then try again.")}`
-        : cloudErrorMessage(r.code));
+      setDeleteError(step.code === 'BALANCE_NOT_ZERO' || step.code === 'OWNER_MUST_TRANSFER'
+        ? `${cloudErrorMessage(step.code)} ${tr("Leave or settle up in your groups first, then try again.")}`
+        : cloudErrorMessage(step.code));
       return;
     }
     // The last owner of groups other people are in: nobody takes over automatically, so ask before going on.
-    if (r.value.ownerless) { setBusy(false); setOwnerless(r.value.ownerless); return; }
+    if (step.kind === 'ownerless') { setBusy(false); setOwnerless(step.groups); return; }
+    // No answer: the server may have deleted it. DeletionPendingGate asks again, or lets the person keep the account.
+    if (step.kind === 'unsure') app.setDeletionPending(true);
     // The account is gone on the server whatever happens next: never run as it again. If this phone's copy can't be fully
     // erased, the app shows only the erase-retry screen (ErasePendingGate) until it is; the journal also retries at launch.
-    let erased = true;
-    try {
-      await app.withSyncPaused(resetSwitch);
-    } catch {
-      erased = false;
-    }
-    app.dropUid();
-    app.setEraseFailed(!erased);
+    else await eraseDeletedAccount(app);
     setBusy(false);
     setDeleteOpen(false);
-    app.changed();
     onClose();
   }
 

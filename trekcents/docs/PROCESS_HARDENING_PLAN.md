@@ -68,3 +68,20 @@ on its own must not break when combined with approvals, account switching, offli
   changeable/deletable by the receiver alone (locked by worker/test/policy-matrix.test.ts); don't re-propose.
   Pending deploys: worker + web prod (G1, G2, G3, step 3); app builds (G4 + #133). Next: step 4 (interruption tests)
   in a fresh session.
+- 11-08: step 4 (interruption tests) on branch `test/interruption-tests`, from main aef6716 (#135 merged).
+  1. Photo upload vs account switch: `tests/data/interruptionReceipt.test.ts` (real client + photo worker + SQLite).
+  2. Stale 401 after a switch: `tests/data/interruptionClient.test.ts`. Red before the fix: `authed()` handed A's late
+     answer to the caller, and A's late 401 forced a refresh of B's session (rotating B's secret, using its rate limit).
+     Fixed in `src/data/cloud.ts` (generation re-checked after the answer and before the forced refresh). Photo upload
+     grants now send `X-Expected-Account` like outbox sends.
+  3. Killed mid-deletion: Delete account asked the server before journaling anything, so a kill or lost answer after
+     the server deleted left the phone running as the deleted account, with Delete failing AUTH_REQUIRED forever. Owner
+     chose marker + retry: `src/data/accountDeletion.ts` journals 'deleting' first; AUTH_REQUIRED counts as deleted
+     (accepted: a session refused for another reason also erases the phone); no answer → `DeletionPendingGate` (asks
+     once on open, Try again / Keep my account); refusal/ownerless → journal dropped, nothing erased. Tests:
+     `tests/data/accountDeletion.test.ts`, `tests/ui/deleteAccountCleanup.test.tsx`. 6 new hi/te strings need review.
+  4. Retried completed operation: already covered (`tests/data/store.test.ts` AT-020 lost response + retry, worker
+     replay tests); account deletion's retry is covered by 3.
+  App lint + tsc + jest 192 suites green. Left: secondary finding — a cleanup failure inside `reconcileProfile` at
+  launch fails boot (`Boot` error screen) instead of showing ErasePendingGate; needs app builds + device check (section 7
+  "interrupt deletion and reopen"). Next: step 5 (dev-only storage fault switch).

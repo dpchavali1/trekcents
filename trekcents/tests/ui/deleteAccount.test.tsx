@@ -17,7 +17,7 @@ test('the last owner of a shared group sees which groups go ownerless and must c
   await user.press(screen.getByRole('button', { name: 'Delete my account' }));
   await user.type(screen.getByLabelText('Type DELETE to confirm'), 'DELETE');
   await user.press(screen.getByRole('button', { name: 'Delete account' }));
-  expect(del).toHaveBeenLastCalledWith(undefined);
+  expect(del).toHaveBeenLastCalledWith([]); // no groups confirmed yet: none sent
   expect(await screen.findByText(/You're the only owner of Goa\. Nobody takes over automatically/)).toBeOnTheScreen();
   expect(onClose).not.toHaveBeenCalled();
   await user.press(screen.getByRole('button', { name: 'Delete anyway' }));
