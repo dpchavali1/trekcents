@@ -49,6 +49,7 @@ The owner does not use EAS or any Expo cloud service: do not add `eas.json`, `ea
 
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `pnpm exec expo run:android` locally (iOS: `scripts/build-ios.sh`).
+- A change that adds, moves or copies stored personal data (table, column, JSON snapshot, file, storage key, cache, third party) updates `docs/DATA_INVENTORY.md` in the same PR, with the deletion path and its test; keep `PRIVACY_POLICY.md` consistent with it.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
 
 ## iOS is no longer generated (exception to the rules above)

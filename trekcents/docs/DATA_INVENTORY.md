@@ -1,0 +1,120 @@
+# Data inventory
+
+Every place MoniSplit stores data about a person: where, who owns it, who can read it, how long it lives, what
+deletes it, and which test proves the deletion. `PRIVACY_POLICY.md` must match this file; when they disagree, one of
+them is a bug (see "Gaps").
+
+**Rule:** a change that adds, moves or copies stored personal data (a table, column, JSON snapshot, file, storage key,
+cache or third party) updates this file in the same PR, including the deletion path and its test.
+
+Built 11-08 from main 66340ec (docs/PROCESS_HARDENING_PLAN.md step 2). Paths: `worker/src/` unless prefixed; app
+`src/`, web `web/src/`. DA = account deletion (`deleteAccount`, membership.ts ~910-985). GD = group deletion
+(`deleteGroupRows`, groupData.ts; owner `deleteGroup` or admin-scheduled cron, groupDeletion.ts). FM = name replaced
+with "Former member".
+
+## Server (Cloudflare Worker)
+
+Bindings: D1 `DB` (shared with the admin Worker), R2 `RECEIPTS` (`receipts/<groupId>/<receiptId>[.<attempt>].jpg`, no
+object metadata). No KV, no Durable Objects; `EDGE_LIMIT` is an in-memory IP rate limiter, nothing persisted.
+Daily crons: consumer 03:17 UTC (`cleanupReceipts`, `sweepRequests`, `cleanupExpiredAuth`, `executeDueGroupDeletions`);
+admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
+
+### Account and sign-in
+
+| Data | Readers | Retention | Deletion | Test |
+|------|---------|-----------|----------|------|
+| `devices` (uid, secret hash, last seen) | auth | account lifetime | DA | worker/test/delete-account-privacy.test.ts |
+| `web_identities` (plain email, Google sub, uid) | own account; admin sees masked email | account lifetime | DA | delete-account-privacy |
+| `web_sessions`, `native_sessions` (hashes, uid) | auth | web idle 7d / absolute 30d; native idle 90d; cron deletes 24h after expiry | DA, cron (cleanup.ts) | cleanup.test.ts, delete-account-privacy |
+| `auth_flows` (uid, mock email) | auth | 10 min; cron +1h | DA, cron | auth-flow-limits, cleanup |
+| `email_codes` (unsalted SHA-256 of email) | auth | 10 min; cron +24h | cron only (not DA) | cleanup |
+| `link_codes`, `recovery_codes` (hash, uid) | auth | 5 min; cron +24h | DA, cron | delete-account-privacy, cleanup |
+| `rate_limits` (keys hold raw IP, uid or email hash) | none | rows > 24h old deleted by the daily cron, so up to ~48h | cron only | cleanup.test.ts |
+| `push_tokens` (token, uid, platform) | server | "stale" > 90d since last *registration*, pruned only when someone registers (push.ts ~226); max 10 per uid | DA; unregister; release on switch; dead tokens on send; admin clear | delete-account-privacy, identity-containment; 90d prune: none |
+| `profiles.display_name` | own account | account lifetime | DA | delete-account-privacy |
+| `account_locks` (uid) | security admin | until unlock | not DA | admin.test.ts |
+
+### Group data
+
+| Data | Readers | Retention | Deletion | Test |
+|------|---------|-----------|----------|------|
+| `participants` (name, claimed/last-claimed uid) | members (READ+), guest link page | until GD | leave/remove keeps name, unlinks uid; DA sets FM in current and earlier groups; `last_claimed_by_uid` kept | delete-account-privacy, membership.test.ts |
+| `access` (uid, role, invited/removed by) | members | until GD | departure revokes, row kept | membership.test.ts |
+| `expenses.doc_json` (creator uid, free-text descriptions) | members, guest link page | until GD; tombstones kept | none by design (policy) | delete-account-privacy |
+| `audit` (actor uid, before/after) | members (history) | until GD | DA nulls names in `PARTICIPANT_RENAMED` only | delete-account-privacy |
+| `change_requests.payload_json` (`names`, `review.names`, sender/receiver/successor names, participant name) | members | open requests expire (sweep); resolved kept until GD | DA redacts to FM with commit guard (#119) | review-2026-11-08, approval-review |
+| `change_request_votes` (uid, vote) | members | until GD | DA deletes unanswered votes; cast votes keep uid | membership.test.ts |
+| `settlement_requests` (requester, recipient uid) | the two parties | until GD | DA; not on leave/remove | settlement-requests.test.ts |
+| `invites`, `guest_links` (creator uid, token hash) | creator or owner | TTL ≤ 30d; expired rows stay until GD | departure (leave, remove, DA) revokes | delete-account-privacy, guest-links.test.ts |
+| `operations.result_json` (replay copy; participant results include `displayName`) | same uid on replay | until GD | not DA | none |
+| `receipts` rows + R2 photos | members (read/URL); upload by HMAC capability + WRITE re-check | pending 7d, unreferenced 24h, deleted expense 30d (daily cron) | GD (rows then objects) + stray sweep; kept on DA by design | receipts, delete-group, admin tests |
+| `groups`, `recurring`, `categories` (uids) | members | until GD | GD | delete-group.test.ts (asserts table list complete) |
+
+### Operator (admin Worker)
+
+| Data | Readers | Retention | Deletion | Test |
+|------|---------|-----------|----------|------|
+| `support_cases`, `support_case_events` (uid, summary, notes) | admin roles | 365d after close | cron | admin.test.ts |
+| `admin_audit` (target uid, reason) | security admin | 730d (delete trigger enforces) | cron | admin.test.ts |
+| `admin_users`, `admin_sessions` (operator email, Google sub) | security admin | sessions to expiry | cron; manual disable | admin.test.ts |
+| `group_deletions`, `metrics_daily` (counts), `job_runs` | admins | metrics forever; job_runs 90d | cron | admin.test.ts |
+
+## Phone (app + iOS share extension)
+
+Owner is the signed-in account recorded in `profile.account`. Account switch, reset and account deletion run the wipe
+(`src/data/wipe.ts`) then `nativeSwitchDeps.cleanup` (`src/features/app/switchDeps.ts`); a failed erase after account
+deletion holds the app behind `ErasePendingGate` until it succeeds.
+
+| Data | Retention | Cleared by | Test |
+|------|-----------|------------|------|
+| SQLite group tables, outbox, receipts, capture drafts (`src/data/db.ts`) | until wipe | wipe (switch, reset, DA, delete all data) | tests/data/identitySwitch, switchCleanup; tests/ui/security, deleteAccountCleanup |
+| `profile` table (account uid, switch journal, push binding) | survives wipes on purpose | push binding released on switch (`releaseStalePushBinding`) | tests/data/push.test.ts |
+| SecureStore credential + staged slot (`src/data/cloud.ts`) | until sign-out/reset/switch | `credentials.forget` / `commitStaged` | identitySwitch |
+| SecureStore guest link URLs `guestlinks.<uid>.<group>` | pruned against server list | Settings sign-out/reset/remove data only; **not account switch or DA cleanup** | tests/data/guestLinkStore.test.ts |
+| AsyncStorage pay handles, expense drafts, item memory (no account key) | — | switch cleanup | switchCleanup, ui/payHandlesClear, ui/entryDraft |
+| AsyncStorage share state (recent group, merchant map, imported ids; uid inside) | capped | `clearShareState` | tests/share/retention, merchantMemory |
+| AsyncStorage sign-in gate uid, owner salt, theme, language, lock, tips, what's new, kill list | forever | never | none |
+| Capture Inbox rows + `Documents/captures` images | 30d (purged at launch); 100 items / 100 MB | wipe + `purgeOrphans(0)` | captureDrafts, captureAudit, switchCleanup |
+| Receipt photos `Documents/receipts` | grace sweep | `sweepReceiptFiles(…, 0)` | tests/data/receipts, switchCleanup |
+| Caches `share-inbox`, `share-import`, `ocr` | swept when the screen opens / at launch | **not in switch/DA cleanup** | none |
+| CSV exports `Cache/MoniSplit-*.csv` (full group report) | left to the OS | **never deleted by the app** | none |
+| iOS App Group: share envelopes + images (24h), group snapshot (soft 24h, hard 30d), owner binding (14d) | expiry checked only when app or extension runs | `clearAll` via `clearShareState` | tests/share/shareInbox, retention; Swift: none |
+| Push device token (raw FCM/APNs, not Expo) | — | unregister on stop; release on switch | tests/data/push.test.ts |
+
+## Web
+
+| Data | Cleared on sign-out / account change / DA | Test |
+|------|-------------------------------------------|------|
+| Cookie `__Host-trekcents_session` (HttpOnly, 30d) | logout; server row gone on DA | worker webauth.test.ts |
+| IndexedDB `trekcents-receipts` (pending photos, uid-tagged) | `clearLocal`; kept on mere session expiry by design; request expiry +1d | web/test/receipt-vault, account-generation |
+| localStorage pay handles `v2:<uid>`, item memory | `clearLocal` / `forget` | web/test/pins-payme |
+| localStorage pinned groups `:<uid>` (group ids) | **never** | none |
+| localStorage language, theme, font, what's new, kill list | never (not personal) | — |
+| sessionStorage invite token, filters, votes | invite token after use; rest tab lifetime only | none |
+
+## Third parties
+
+| Service | Gets | Where |
+|---------|------|-------|
+| Resend | email address + sign-in code | webauth/email.ts |
+| Google OIDC | web sign-in | webauth/googleOidc.ts |
+| Firebase Cloud Messaging / APNs | device token; generic text + encrypted ref (30d); rename pushes include group names | push.ts, apns.ts |
+| Sentry | nothing unless a DSN is set; none in repo (Worker `SENTRY_DSN` secret not checkable from repo) | */observability/sentry.ts, worker/src/sentry.ts |
+| Cloudflare | request handling; console logs allowlisted (log.ts), `invocation_logs = false` on consumer prod + staging; admin Worker config has no observability block (unverified) | wrangler.toml |
+
+## Gaps (11-08)
+
+Each needs a fix or a policy/design decision; record the outcome here.
+
+| # | Gap | Policy says | Kind |
+|---|-----|-------------|------|
+| G1 | DA leaves names in `operations.result_json` (participant add/rename results); only GD purges; no test | name replaced "in every group… including in the history of name changes" (PRIVACY_POLICY.md, Deleting your account) | policy breach |
+| G2 | 90-day push token prune runs only when someone registers, and keys on last registration, not use; no test | tokens unused 90 days are deleted | policy breach |
+| G3 | Rate-limit rows (raw IP) live up to ~48h (24h cutoff + daily cron); auth rows and receipt grace have the same +1 day | "within about 24 hours" | wording or cron |
+| G4 | Phone switch/DA cleanup misses guest link URLs (SecureStore), CSV exports, `ocr`/`share-*` caches until next launch | on deletion the app "erases its local data" | policy breach |
+| G5 | DA keeps `account_locks`, cast votes' uid, `operations` uid, `participants.last_claimed_by_uid`, revoked `access` rows; `email_codes` + email rate-limit keys expire on their own | pseudonymous ids allowed; `account_locks` and email hashes not mentioned | decide + disclose |
+| G6 | Expired `invites` / `guest_links` rows never purged before GD | — | hygiene |
+| G7 | Leave/remove does not close the member's `settlement_requests` (only DA does) | — | logic (check with plan step 3) |
+| G8 | iOS App Group 24h expiry enforced only when app/extension runs; another account's envelope waits for the TTL; no Swift tests | 24h handoff | check |
+| G9 | Web: pinned group ids and sessionStorage survive sign-out/DA | — | hygiene |
+| G10 | `devices`, `web_identities` (plain email), `profiles` have no inactivity expiry | account lifetime | decide |
