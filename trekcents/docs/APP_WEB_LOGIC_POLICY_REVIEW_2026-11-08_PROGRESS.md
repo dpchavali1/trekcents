@@ -17,4 +17,4 @@ Known, out of scope for #1: a departed *sender's* payment, or an ordinary expens
 
 Pending: hi/te not needed (import strings are English-only on web).
 
-App builds from main 6d9a382 (carry #120 + the #121 help line) installed 11-08: Android APK on SM-S948U1, iOS on HV. Next: device check of the erase gate and the help line; hi/te wording review (#120, #121).
+App builds from main 6d9a382 (carry #120 + the #121 help line) installed 11-08: Android APK on SM-S948U1, iOS on HV. Rebuilt from main 9dc3d84 (adds #123's one-line `src/domain/groupCommands.ts` change) and installed 11-08: Android release APK on SM-S948U1, iOS Release on HV (prod API). Next: device check of the erase gate and the help line; hi/te wording review (#120, #121).
