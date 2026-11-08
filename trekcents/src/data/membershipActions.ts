@@ -13,6 +13,7 @@ export const MEMBERSHIP_CALLABLES = {
   remove: 'v2RemoveMember',
   propose: 'v2ProposeResolution',
   respond: 'v2RespondToRequest',
+  confirmAsOwner: 'v2ConfirmPaymentAsOwner',
   cancel: 'v2CancelRequest',
   list: 'v2ListRequests',
   transfer: 'v2TransferOwnership',
@@ -104,6 +105,10 @@ export function createMembershipActions(d: { session: SessionDeps | null; call: 
     // 'stale' (it no longer applies, e.g. the payer left), so callers check `status` before saying it took effect.
     respondToRequest: (requestId: string, approve: boolean) =>
       run(null, async (call) => (await call(MEMBERSHIP_CALLABLES.respond, { operationId: op(), requestId, approve })) as RequestView),
+
+    // An owner confirms a payment for a receiver who hasn't answered in two days; same result shape as respondToRequest.
+    confirmPaymentAsOwner: (requestId: string) =>
+      run(null, async (call) => (await call(MEMBERSHIP_CALLABLES.confirmAsOwner, { operationId: op(), requestId })) as RequestView),
 
     cancelRequest: (requestId: string) =>
       run(null, async (call) => { await call(MEMBERSHIP_CALLABLES.cancel, { operationId: op(), requestId }); }),

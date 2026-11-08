@@ -6,6 +6,8 @@ import { parseExpenseFields, type ExpenseFields } from './expenseCommands';
 
 export const REQUEST_EXPIRY_MS = 7 * 24 * 3600_000;
 export const REMINDER_AFTER_MS = [2 * 24 * 3600_000, 5 * 24 * 3600_000] as const;
+// A group owner may confirm a payment for a receiver who hasn't answered once the first reminder has gone out.
+export const OWNER_CONFIRM_AFTER_MS = REMINDER_AFTER_MS[0];
 export const CREATOR_GRACE_MS = 10 * 60_000;
 export const OWNER_INACTIVE_MS = 14 * 24 * 3600_000;
 

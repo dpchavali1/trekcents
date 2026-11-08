@@ -62,6 +62,7 @@ All of these first require a valid bearer token (`resolvePrincipal`); a missing 
 | v2RemoveMember | owner only; cannot remove an owner | operationId replay | membership.test.ts, mutation-audit |
 | v2ProposeResolution | owner proposes for others, the member for themself | operationId replay | membership.test.ts, mutation-audit |
 | v2RespondToRequest | must be a listed voter of the request (group found through the request; unknown and foreign ids both answer `ACCESS_DENIED`) | operationId replay; answering a closed request is `REQUEST_CLOSED` | membership.test.ts, mutation-audit |
+| v2ConfirmPaymentAsOwner | an owner of the request's group, for a pending payment (EXPENSE_CREATE repayment) at least 2 days old (`TOO_EARLY` before); never the owner's own payment (filer or sender) nor one awaiting the owner's own vote (`NOT_ELIGIBLE`); unknown and foreign ids `ACCESS_DENIED`; audit `REQUEST_OWNER_CONFIRMED` names the receivers; they get a push | operationId replay; a closed request is `REQUEST_CLOSED` | owner-confirm-payment.test.ts, mutation-audit |
 | v2CancelRequest | requester or an owner of the request's group (same `ACCESS_DENIED` for unknown and foreign ids) | cancelling twice returns the same cancelled request, one audit row | membership.test.ts, mutation-audit |
 | v2ListRequests | any live member | read | membership.test.ts, mutation-audit |
 | v2TransferOwnership | owner only; successor must accept | operationId replay | membership.test.ts, mutation-audit |

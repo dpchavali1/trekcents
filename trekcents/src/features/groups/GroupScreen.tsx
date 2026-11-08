@@ -43,7 +43,7 @@ import { InviteSheet } from './InviteSheet';
 import { GuestLinkSheet } from './GuestLinkSheet';
 import { PeopleSheet } from './PeopleSheet';
 import { MembershipSheet, type MembershipTarget } from './MembershipSheet';
-import { hasLeftGroup, paymentConfirmations, type PaymentConfirmation } from './membershipModel';
+import { hasLeftGroup, ownerConfirmables, paymentConfirmations, type OwnerConfirmable, type PaymentConfirmation } from './membershipModel';
 import { RemoveFromPhone } from './RemoveFromPhone';
 import { RequestsSheet, useRequests } from './RequestsSheet';
 import { useClaims } from './useClaims';
@@ -96,6 +96,8 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   const [optionError, setOptionError] = useState<string | null>(null);
   // The payment confirmation being answered from "Your next payment".
   const [respondBusy, setRespondBusy] = useState<string | null>(null);
+  // The owner-confirm notice whose button was tapped once and now asks "Yes, confirm".
+  const [ownerArmed, setOwnerArmed] = useState<string | null>(null);
   const [openExpense, setOpenExpense] = useState<string | null>(null);
   const [entryOpen, setEntryOpen] = useState(startScan || startAdd);
   const [addedManually, setAddedManually] = useState(false);
@@ -359,6 +361,20 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
     if (r.ok) { app.changed(); app.sync(); }
   }
 
+  // An owner confirms a payment between two others whose receiver hasn't answered (ownerConfirmables).
+  async function confirmAsOwner(c: OwnerConfirmable) {
+    if (respondBusy) return;
+    setRespondBusy(c.requestId);
+    const r = await app.actions.confirmPaymentAsOwner(c.requestId);
+    setRespondBusy(null); setOwnerArmed(null);
+    const amount = formatMoney(c.amountMinor, c.currencyCode ?? g.groupCurrencyCode);
+    if (!r.ok) setNotice(rememberMessage("Couldn't confirm {0}'s payment: {1}", [c.from, errorMessage(cloudErrorMessage(r.code))]), 'bad');
+    else if (r.value?.status === 'approved') setNotice(rememberMessage("Confirmed for {0}: {1} paid them {2}. Balances update once it syncs.", [c.to, c.from, amount]), 'good');
+    else setNotice(rememberMessage("{0}'s payment of {1} wasn't recorded: the group changed since it was sent, or the request had closed. Balances are unchanged.", [c.from, amount]), 'bad');
+    await requests.reload();
+    if (r.ok) { app.changed(); app.sync(); }
+  }
+
   async function toggleApproval() {
     const next = !requests.list?.approvalRequired;
     setOptionBusy(true); setOptionError(null);
@@ -457,6 +473,24 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
             <Button title={tr("Review")} tone="secondary" size="sm" onPress={() => setSheet('people')} testID="claims-review" />
           </Notice>
         ) : null}
+
+        {isOwner && !readOnly ? ownerConfirmables(requests.list, app.uid, myParticipantId, app.deps.now()).map((c) => {
+          const amount = formatMoney(c.amountMinor, c.currencyCode ?? g.groupCurrencyCode);
+          const armed = ownerArmed === c.requestId;
+          return (
+            <Notice key={c.requestId} tone="info">
+              <Body small>{armed
+                ? tr("Confirm that {1} received {2} from {0}? It counts in balances, and {1} is told you confirmed it.", [c.from, c.to, amount])
+                : tr("{0} says they paid {1} {2}. {1} hasn't answered in 2 days. As the owner you can confirm it for them.", [c.from, c.to, amount])}</Body>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                <Button title={armed ? tr("Yes, confirm") : tr("Confirm for {0}", [c.to])} tone="secondary" size="sm"
+                  busy={respondBusy === c.requestId} disabled={!!respondBusy}
+                  onPress={() => (armed ? void confirmAsOwner(c) : setOwnerArmed(c.requestId))} testID={`owner-confirm-${c.requestId}`} />
+                {armed ? <Button title={tr("Cancel")} tone="quiet" size="sm" disabled={!!respondBusy} onPress={() => setOwnerArmed(null)} /> : null}
+              </View>
+            </Notice>
+          );
+        }) : null}
 
         {detail.revoked ? (
           <Notice tone="bad">

@@ -32,6 +32,7 @@ const CODES = [
   'REQUEST_CLOSED', // the change request was already approved, rejected, cancelled or expired
   'REQUEST_STALE', // what an approval request affects changed since it was proposed; ask again
   'NOT_ELIGIBLE', // not allowed to answer or start this request
+  'TOO_EARLY', // an owner can confirm a payment for its receiver only once the receiver has had two days to answer
   'NO_RECIPIENT', // settlement request: that person is not using MoniSplit on their own phone, so there is nobody to notify
   'PARTICIPANT_HAS_HISTORY', // an owner can only say "this is me" for a person with no expenses or repayments yet
   'CLAIM_APPROVAL_REQUIRED', // claim approval can't be switched off: every "this is me" by a member needs an owner's approval
