@@ -54,7 +54,9 @@ export type AllocationError =
   // payerContributions that do not add up, repeat a person, or leave out payerParticipantId.
   | { code: 'BAD_PAYERS'; expenseId: string }
   // A negative amount to split: the leftover loop only hands out units, so the parts would not sum to it.
-  | { code: 'NEGATIVE_AMOUNT' };
+  | { code: 'NEGATIVE_AMOUNT' }
+  | { code: 'INVALID_AMOUNT' }
+  | { code: 'BAD_WEIGHTS' };
 
 export class AllocationFailure extends Error {
   constructor(readonly detail: AllocationError) {
@@ -249,10 +251,19 @@ export function changedAllocations(
 // Integer group-currency minor units by largest remainder: each person gets floor(amount × weight / total), then the
 // leftover units go one each to the largest fractional parts, ties to the lowest ID. The parts always sum to amount.
 export function largestRemainder(amountMinor: number, weights: ReadonlyMap<string, bigint>): Map<string, number> {
+  // This exported primitive is used by both expense allocation and multi-payer conversion. Validate even when
+  // callers normally parse amounts/shares first: corrupt cached records must never turn into a divide-by-zero
+  // or an imprecise allocation that appears to balance.
+  if (!Number.isSafeInteger(amountMinor)) throw new AllocationFailure({ code: 'INVALID_AMOUNT' });
   if (amountMinor < 0) throw new AllocationFailure({ code: 'NEGATIVE_AMOUNT' });
+  if (!weights.size || [...weights.values()].some((w) => typeof w !== 'bigint' || w < 0n)) {
+    throw new AllocationFailure({ code: 'BAD_WEIGHTS' });
+  }
   const amount = BigInt(amountMinor);
   const total = [...weights.values()].reduce((a, b) => a + b, 0n);
-  const rows = [...weights].map(([id, w], i) => ({ id, i, share: (amount * w) / total, rest: (amount * w) % total }));
+  if (total === 0n) throw new AllocationFailure({ code: 'BAD_WEIGHTS' });
+  // Sorting here (not just at callers) makes equal-remainder tie-breaks independent of input Map order.
+  const rows = [...weights].sort(([a], [b]) => byId(a, b)).map(([id, w], i) => ({ id, i, share: (amount * w) / total, rest: (amount * w) % total }));
   let left = amount - rows.reduce((a, r) => a + r.share, 0n);
   for (const r of [...rows].sort((x, y) => (y.rest > x.rest ? 1 : y.rest < x.rest ? -1 : x.i - y.i))) {
     if (left <= 0n) break;
