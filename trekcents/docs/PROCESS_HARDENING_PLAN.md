@@ -9,15 +9,16 @@ All five steps are merged. Not yet "addressed" in practice until the open items 
 
 | # | Recommendation | Done | Left |
 |---|----------------|------|------|
-| 1 | Centralize business-policy checks | Payments: `worker/src/policy.ts` (allowed? / who consents? / apply now? / approval still valid?) used by direct create/update/delete/restore, `requestExpenseChange` and finalize incl. owner-assisted confirm; departed-receiver request bypass closed; matrix test `worker/test/policy-matrix.test.ts` (#134). | Non-payment rules (participant changes, departed people in ordinary expenses) not yet in the module. **Worker prod deploy pending.** Payer-left payment stays receiver-changeable (owner decision 11-08). |
+| 1 | Centralize business-policy checks | Payments: `worker/src/policy.ts` (allowed? / who consents? / apply now? / approval still valid?) used by direct create/update/delete/restore, `requestExpenseChange` and finalize incl. owner-assisted confirm; departed-receiver request bypass closed; matrix test `worker/test/policy-matrix.test.ts` (#134). | Non-payment rules (participant changes, departed people in ordinary expenses) not yet in the module. Payer-left payment stays receiver-changeable (owner decision 11-08). |
 | 2 | Interruption tests between workflow steps | CSV import vs account change (#118); photo upload vs switch, stale 401 after a switch (#136, fix in `cloud.ts`); server delete ok + local cleanup fails (#120, #137 fault switch); killed mid-deletion resumes (#136, journal bound to its account + fail closed in #138); retried operation no duplicate (existing `tests/data/store.test.ts` AT-020 + worker replay tests). | Launch-time erase failure fixed on `fix/launch-erase-gate` (boot gates instead of failing; open item 4); needs merge + app builds + device check. |
 | 3 | Data inventory | `docs/DATA_INVENTORY.md` (#132): per category storage, readers, deletion mechanism, test; updated by #136/#138. | Keep it updated per data-storing PR (AGENTS.md rule). |
 | 4 | Recorded device checks before release | Record format + section 7 scenarios in `docs/DEVICE_QA_CHECKLIST.md` (#127); dev-only fault switch for the erase-failure item (#137, debug builds only). | **No device run recorded yet.** Installed builds (9dc3d84) predate #136–#138. Launch-time erase failure can be forced once `fix/launch-erase-gate` is merged (switch count persisted; new section 7 item). |
 
 ### Open items (in order)
 
-1. Worker + web prod deploy (G1–G3, step 3); rebuild `web/dist` first (worker deploy ships it).
-2. App builds from main a784287 (Android `scripts/build-android.sh`, iOS `scripts/build-ios.sh`), install on SM-S948U1 + HV.
+1. ~~Worker + web prod deploy (G1–G3, step 3); rebuild `web/dist` first (worker deploy ships it).~~
+   Done 11-08 from main 02f79f0 (version 7c8d18f2, smoke ok).
+2. App builds from main 02f79f0 or later (Android `scripts/build-android.sh`, iOS `scripts/build-ios.sh`), install on SM-S948U1 + HV.
 3. Run section 7 on both phones and record it under "Release runs"; erase-failure item on a debug build with the fault switch.
 4. ~~Fix the launch-time erase failure (show ErasePendingGate, not the boot error); then a persisted fault to device-check it.~~
    Done on `fix/launch-erase-gate`; its device check is the new section 7 item, run with item 3.
@@ -122,3 +123,5 @@ All five steps are merged. Not yet "addressed" in practice until the open items 
   before the erase. Red before fix: tests/data/launchErase (4), faultSwitch persistence (2), deleteAccountCleanup launch
   gate (1). App lint + tsc + jest 194 suites green. New section 7 item (erase fails again at launch). Needs merge, app
   builds, device run.
+- 11-08: #140 merged 02f79f0. Worker + web prod deployed from 02f79f0 (version 7c8d18f2-ecf4-4e80-9229-bc0803d84c7b,
+  20:34 UTC, smoke ok): open item 1 done. Next: app builds from 02f79f0 (item 2), then the section 7 run.

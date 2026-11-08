@@ -52,7 +52,7 @@ export function visibleHighlights(on: (f: Feature) => boolean = isEnabled): High
 }
 
 // "What's new": bump the id when there is something new to say; a person who dismissed an older id sees it once.
-export const WHATS_NEW_ID = '2026-10-highlights';
+export const WHATS_NEW_ID = '2026-11-highlights';
 
 /** True when the card should show: nothing recorded yet, or an older release's card was the last one dismissed. */
 export function shouldShowWhatsNew(seenId: string | null | undefined, current: string = WHATS_NEW_ID): boolean {
@@ -60,6 +60,13 @@ export function shouldShowWhatsNew(seenId: string | null | undefined, current: s
 }
 
 export const WHATS_NEW: Highlight[] = [
+  h('wn-owner-confirm',
+    { en: 'No more stuck payments', hi: 'अब कोई भुगतान अटका नहीं रहेगा', te: 'ఇక చెల్లింపులు ఆగిపోవు' },
+    { en: 'If the person you paid has not confirmed in 2 days, the group owner can confirm it for them.', hi: 'जिसे आपने पैसे दिए उसने 2 दिन में पुष्टि नहीं की, तो समूह का मालिक उसकी ओर से पुष्टि कर सकता है।', te: 'మీరు చెల్లించిన వ్యక్తి 2 రోజుల్లో నిర్ధారించకపోతే, గ్రూప్ యజమాని వారి తరఫున నిర్ధారించవచ్చు.' }),
+  h('wn-view-only',
+    { en: 'Show the group to anyone', hi: 'समूह किसी को भी दिखाएँ', te: 'గ్రూప్‌ను ఎవరికైనా చూపించండి' },
+    { en: 'Share a view-only report link. It works for up to 30 days and you can revoke it any time.', hi: 'केवल-देखने वाला रिपोर्ट लिंक शेयर करें। यह 30 दिन तक चलता है और आप इसे कभी भी रद्द कर सकते हैं।', te: 'చూడటానికి మాత్రమే రిపోర్ట్ లింక్ షేర్ చేయండి. ఇది 30 రోజుల వరకు పనిచేస్తుంది, ఎప్పుడైనా రద్దు చేయవచ్చు.' },
+    ['guestLinks']),
   h('wn-screenshots',
     { en: 'Several payments from one screenshot', hi: 'एक स्क्रीनशॉट से कई भुगतान', te: 'ఒక స్క్రీన్‌షాట్ నుండి అనేక చెల్లింపులు' },
     { en: 'Share a statement screenshot and pick which of up to 20 rows to add.', hi: 'स्टेटमेंट का स्क्रीनशॉट शेयर करें और 20 तक पंक्तियों में से चुनें कि कौन-सी जोड़नी हैं।', te: 'స్టేట్‌మెంట్ స్క్రీన్‌షాట్ షేర్ చేసి, 20 వరకు వరుసలలో ఏవి జోడించాలో ఎంచుకోండి.' },
