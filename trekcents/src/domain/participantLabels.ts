@@ -26,3 +26,9 @@ export function participantLabels(participants: readonly { participantId: string
     if (length > MAX_SUFFIX || new Set([...labels.values()].map(nameKey)).size === labels.size) return labels;
   }
 }
+
+/** The same people with `displayName` replaced by their group-scoped label, for screens that show or pick people. */
+export function withParticipantLabels<T extends { participantId: string; displayName: string }>(participants: readonly T[]): T[] {
+  const labels = participantLabels(participants);
+  return participants.map(p => (labels.get(p.participantId) === p.displayName ? p : { ...p, displayName: labels.get(p.participantId)! }));
+}

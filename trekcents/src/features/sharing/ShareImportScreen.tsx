@@ -21,6 +21,7 @@ import { findDuplicate, type DuplicateLevel } from '../../share/duplicate';
 import { merchantKey } from '../../share/merchants';
 import type { AmountChoice } from '../../share/amounts';
 import { builtInCategories } from '../../domain/categories';
+import { withParticipantLabels } from '../../domain/participantLabels';
 import { OCR_JOB_DEADLINE_MS, type OcrProgress } from '../../share/ocr';
 import { candidateFromImage, parseSharedText, type SharedExpenseCandidate } from '../../share/parser';
 import { isExpired } from '../../share/retention';
@@ -304,7 +305,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
         a.groups.lastPayer(a.uid, effectiveGroupId),
         a.repo.categoryContext(a.uid, effectiveGroupId),
       ]);
-      return { detail, expenses, lastPayer, categoryContext };
+      return { detail: { ...detail, participants: withParticipantLabels(detail.participants) }, expenses, lastPayer, categoryContext };
     },
     [effectiveGroupId],
   );

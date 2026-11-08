@@ -47,6 +47,7 @@ import { useDocumentTitle } from '../components/useDocumentTitle';
 import { OfflineReason, offlineProps } from '../components/OfflineHint';
 import { HelpLink } from '../components/HelpLink';
 import { methodsFor, payLink, payMethodLabel } from '../../../src/domain/payLinks';
+import { withParticipantLabels } from '../../../src/domain/participantLabels';
 import { readPayHandles } from '../groups/localPrefs';
 import { Icon } from '../components/Icon';
 import { useShortcuts } from '../components/useShortcuts';
@@ -134,7 +135,9 @@ export function Group() {
 
 function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const store = useMemo(() => getStore(uid, groupId), [uid, groupId]);
-  const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const rawSnap = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  // Group-scoped labels, so two people with the same name can be told apart wherever money is assigned or shown.
+  const snap = useMemo(() => ({ ...rawSnap, participants: withParticipantLabels(rawSnap.participants) }), [rawSnap]);
   const sync = useCallback(() => store.sync(), [store]);
   usePolling(sync, snap.status !== 'REVOKED');
   // Tone of the settle-up reminder text; Remind buttons below use it.
@@ -707,7 +710,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
       <div role="tabpanel" id="panel-people" aria-labelledby="tab-people" className="stack full" hidden={tab !== 'people'}>
         {dash && dash !== 'ERROR' ? (
           <section className="card stack full lower-area" aria-label={t('People')}>
-        <Members groupId={groupId} startDate={g.accountingStartDate} people={snap.participants} uid={uid} canWrite={canWrite} isOwner={role === 'owner'} currency={g.groupCurrencyCode} balances={new Map(dash.people.map((p) => [p.participantId, p.totals.balanceMinor]))} totals={new Map(dash.people.map((p) => [p.participantId, { paid: p.totals.paidMinor, share: p.totals.shareMinor }]))} onChanged={() => { void store.sync().catch(() => undefined); void myRole(groupId).then(setRole, () => undefined); }} onVotes={setVotesWaiting} onInvites={setHasInvite} />
+        <Members groupId={groupId} startDate={g.accountingStartDate} people={rawSnap.participants} uid={uid} canWrite={canWrite} isOwner={role === 'owner'} currency={g.groupCurrencyCode} balances={new Map(dash.people.map((p) => [p.participantId, p.totals.balanceMinor]))} totals={new Map(dash.people.map((p) => [p.participantId, { paid: p.totals.paidMinor, share: p.totals.shareMinor }]))} onChanged={() => { void store.sync().catch(() => undefined); void myRole(groupId).then(setRole, () => undefined); }} onVotes={setVotesWaiting} onInvites={setHasInvite} />
         {canWrite && isEnabled('guestLinks') && <GuestLinkPanel groupId={groupId} isOwner={role === 'owner'} />}
           </section>
         ) : <div className="card full"><p>{t('People appear here once the group has loaded.')}</p></div>}

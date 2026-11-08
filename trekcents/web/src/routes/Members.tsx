@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { ParticipantDoc } from '../../../src/domain/schema';
+import { withParticipantLabels } from '../../../src/domain/participantLabels';
 import { call } from '../auth/api';
 import { linkSelf, newId } from '../groups/api';
 import { roleLabel, t } from '../i18n';
@@ -20,9 +21,11 @@ interface MemberList { claimApproval: boolean; members: MemberInfo[]; ownerParti
  * Guided "add people, then invite" controls. Adding a person here only names them for splitting; an invite is what
  * lets a real account see and edit the group. Tokens are shown once and never stored.
  */
-export function Members({ groupId, startDate, people, uid, canWrite, isOwner, currency = 'USD', balances = new Map(), totals = new Map(), onChanged, onVotes, onInvites }: {
+export function Members({ groupId, startDate, people: rawPeople, uid, canWrite, isOwner, currency = 'USD', balances = new Map(), totals = new Map(), onChanged, onVotes, onInvites }: {
   groupId: string; startDate: string; people: readonly ParticipantDoc[]; uid: string; canWrite: boolean; isOwner: boolean; currency?: string; balances?: ReadonlyMap<string, number>; totals?: ReadonlyMap<string, { paid: number; share: number }>; onChanged: () => void; onVotes?: (waiting: number) => void; onInvites?: (hasActive: boolean) => void;
 }) {
+  // Group-scoped labels tell two people with the same name apart; renaming still starts from the real name.
+  const people = useMemo(() => withParticipantLabels(rawPeople), [rawPeople]);
   const [name, setName] = useState('');
   const [shareEarlier, setShareEarlier] = useState(true);
   const [joiningDay, setJoiningDay] = useState(startDate);
@@ -91,7 +94,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
 
   async function rename(ev: FormEvent) {
     ev.preventDefault();
-    const r = renaming; const p = people.find((x) => x.participantId === r?.id);
+    const r = renaming; const p = rawPeople.find((x) => x.participantId === r?.id);
     const clean = r?.name.trim();
     if (!r || !p || !clean || busy) return;
     if (clean === p.displayName) { setRenaming(null); return; }
@@ -236,7 +239,7 @@ export function Members({ groupId, startDate, people, uid, canWrite, isOwner, cu
                     <details className="more person-menu">
                       <summary aria-label={t('Actions for {0}', [p.displayName])}>{t('Actions')}</summary>
                       <div className="settle-more">
-                        {canWrite && <button type="button" className="btn secondary" aria-label={t('Rename {0}', [p.displayName])} onClick={() => setRenaming({ id: p.participantId, name: p.displayName, operationId: newId() })}>{t('Rename')}</button>}
+                        {canWrite && <button type="button" className="btn secondary" aria-label={t('Rename {0}', [p.displayName])} onClick={() => setRenaming({ id: p.participantId, name: rawPeople.find((x) => x.participantId === p.participantId)?.displayName ?? p.displayName, operationId: newId() })}>{t('Rename')}</button>}
                         {canMakeOwner && <button type="button" className="btn secondary" disabled={busy} aria-label={t('Make {0} the owner', [p.displayName])} onClick={() => setMakeOwner(p.claimedByUid!)}>{t('Make owner')}</button>}
                         {canMakeOwner && <button type="button" className="btn secondary" disabled={busy} aria-label={t('Disconnect account from {0}', [p.displayName])} onClick={() => void setLinkFor(p.claimedByUid!, null)}>{t('Disconnect account from person')}</button>}
                         {canMakeOwner && <button type="button" className="btn secondary danger" disabled={busy} aria-label={t('Remove access for {0}', [p.displayName])} onClick={() => { setNotice(null); setLeaving(p.claimedByUid!); }}>{t('Remove access')}</button>}
