@@ -66,14 +66,21 @@ const setOwner = (db: SqlDb, uid: string | null) => put(db, 'account', uid ?? ''
 // Account deletion asked of the server ('deleting'), written before the call: if the answer never arrives (app killed,
 // connection lost) the server may already have deleted the account and every later call fails AUTH_REQUIRED, so the
 // next launch must finish or drop the deletion instead of running as that account. Holds the confirmed ownerless
-// group IDs so the retry asks exactly what the person confirmed.
-export interface PendingDeletion { ownerlessGroupIds: string[] }
-export async function beginDeletion(db: SqlDb, ownerlessGroupIds: string[]): Promise<void> {
-  await put(db, 'deleting', JSON.stringify({ ownerlessGroupIds } satisfies PendingDeletion));
+// group IDs so the retry asks exactly what the person confirmed, and the account that confirmed it: the journal survives
+// an identity switch, and a retry sent as any other account would delete that account without its confirmation.
+export interface PendingDeletion { uid: string; ownerlessGroupIds: string[] }
+export async function beginDeletion(db: SqlDb, uid: string | null, ownerlessGroupIds: string[]): Promise<void> {
+  await put(db, 'deleting', JSON.stringify({ uid: uid ?? '', ownerlessGroupIds } satisfies PendingDeletion));
 }
-export async function pendingDeletion(db: SqlDb): Promise<PendingDeletion | null> {
+// The pending deletion, only when `uid` is the account that asked for it. Any other journal (another account's, or one
+// with no account recorded) is dropped: that deletion is never replayed.
+export async function pendingDeletion(db: SqlDb, uid: string | null): Promise<PendingDeletion | null> {
   const raw = await get(db, 'deleting');
-  return raw === undefined ? null : JSON.parse(raw) as PendingDeletion;
+  if (raw === undefined) return null;
+  const journal = JSON.parse(raw) as Partial<PendingDeletion>;
+  if (uid && journal.uid === uid) return { uid, ownerlessGroupIds: journal.ownerlessGroupIds ?? [] };
+  await drop(db, 'deleting');
+  return null;
 }
 export async function dropDeletion(db: SqlDb): Promise<void> {
   await drop(db, 'deleting');

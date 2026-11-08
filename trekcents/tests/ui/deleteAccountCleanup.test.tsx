@@ -75,7 +75,7 @@ const gated = (h: Awaited<ReturnType<typeof makeApp>>) =>
 
 test('relaunch after a kill mid-deletion: the gate asks again, AUTH_REQUIRED means it was deleted, and the phone is erased', async () => {
   const h = await makeApp();
-  await beginDeletion(h.db, ['g9']);
+  await beginDeletion(h.db, h.app.uid, ['g9']);
   const dropUid = jest.fn();
   Object.assign(h.app, { dropUid, deletionPending: true });
   let answer!: (r: unknown) => void;
@@ -92,9 +92,25 @@ test('relaunch after a kill mid-deletion: the gate asks again, AUTH_REQUIRED mea
   expect(screen.queryByTestId('erase-pending-gate')).toBeNull();
 });
 
+// Review of #136, P1: Delete was left pending, then the person signed in as another account by email. The old request
+// ends with no answer, so Settings raises the gate, now as the new account. It must not ask the server to delete it.
+test('a pending deletion from the previous account is dropped, never sent as the account now signed in', async () => {
+  const h = await makeApp();
+  await beginDeletion(h.db, 'previous-account', ['g9']);
+  Object.assign(h.app, { deletionPending: true });
+  const setDeletionPending = jest.fn((v: boolean) => { h.app.deletionPending = v; });
+  Object.assign(h.app, { setDeletionPending });
+  h.app.actions.deleteAccount = jest.fn().mockResolvedValue({ ok: true, value: { ownerless: null } });
+  await gated(h);
+  await waitFor(() => expect(setDeletionPending).toHaveBeenLastCalledWith(false));
+  expect(h.app.actions.deleteAccount).not.toHaveBeenCalled();
+  expect(await deleting(h)).toBeNull();
+  expect(await count(h, 'groups')).toBeGreaterThan(0);
+});
+
 test('relaunch while offline: nothing private opens; keeping the account drops the deletion and keeps the data', async () => {
   const h = await makeApp();
-  await beginDeletion(h.db, []);
+  await beginDeletion(h.db, h.app.uid, []);
   Object.assign(h.app, { deletionPending: true });
   h.app.actions.deleteAccount = jest.fn().mockResolvedValue({ ok: false, code: 'OFFLINE' });
   const user = userEvent.setup();
@@ -109,7 +125,7 @@ test('relaunch while offline: nothing private opens; keeping the account drops t
 
 test('relaunch where the server refuses (balance not zero): nothing is erased and the person is told', async () => {
   const h = await makeApp();
-  await beginDeletion(h.db, []);
+  await beginDeletion(h.db, h.app.uid, []);
   Object.assign(h.app, { deletionPending: true });
   h.app.actions.deleteAccount = jest.fn().mockResolvedValue({ ok: false, code: 'BALANCE_NOT_ZERO' });
   const user = userEvent.setup();

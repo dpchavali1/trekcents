@@ -41,7 +41,8 @@ export function DeletionPendingGate({ children }: { children: ReactNode }) {
   async function finish() {
     setBusy(true); setUnreachable(false);
     try {
-      const pending = await pendingDeletion(app.db);
+      // Never replayed as another account (the journal survives a switch): pendingDeletion drops a mismatched one.
+      const pending = await pendingDeletion(app.db, app.uid);
       if (!pending || !app.uid) { app.setDeletionPending(false); return; }
       const step = await requestDeletion(app.db, app.uid, app.actions.deleteAccount, pending.ownerlessGroupIds);
       if (step.kind === 'deleted') await eraseDeletedAccount(app);
