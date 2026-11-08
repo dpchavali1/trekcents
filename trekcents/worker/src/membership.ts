@@ -872,6 +872,39 @@ function earlierNames(db: D1Database, ctx: Ctx, uid: string, now: number) {
   };
 }
 
+// Saved approval requests snapshot names for their reviewers: `names` / `review.names` (participant id -> name), a payment's
+// `senderName` / `receiverName`, an ownership request's `successorName`, and a participant change's subject name. Deleting
+// the account rewrites exactly those, matched by participant or account id, to "Former member". Amounts, effects, bindings,
+// statuses and votes stay; free text such as an expense description is never searched for the name.
+function redactPayload(r: Pick<RequestRow, 'kind' | 'subject_id'>, p: Payload, pids: Set<string>, uid: string): boolean {
+  let changed = false;
+  const set = (o: unknown, k: string) => {
+    const rec = o as Record<string, unknown> | null | undefined;
+    if (rec && typeof rec === 'object' && typeof rec[k] === 'string' && rec[k] !== FORMER_MEMBER) { rec[k] = FORMER_MEMBER; changed = true; }
+  };
+  const review = p.review as { names?: unknown; payment?: Record<string, unknown> } | undefined;
+  for (const pid of pids) { set(p.names, pid); set(review?.names, pid); }
+  const pay = review?.payment;
+  if (pay && pids.has(pay.senderParticipantId as string)) set(pay, 'senderName');
+  if (pay && pids.has(pay.receiverParticipantId as string)) set(pay, 'receiverName');
+  if (p.successorUid === uid) set(p, 'successorName');
+  if (r.kind === 'PARTICIPANT_CHANGE' && r.subject_id != null && pids.has(r.subject_id)) { set(p.summary, 'description'); set(p.participant, 'displayName'); }
+  return changed;
+}
+async function redactedRequests(db: D1Database, groupId: string, pids: Set<string>, uid: string) {
+  const rows = (await db.prepare('SELECT request_id, kind, subject_id, payload_json FROM change_requests WHERE group_id = ?').bind(groupId)
+    .all<Pick<RequestRow, 'request_id' | 'kind' | 'subject_id' | 'payload_json'>>()).results;
+  const stmts: D1PreparedStatement[] = [];
+  for (const r of rows) {
+    const p = JSON.parse(r.payload_json) as Payload;
+    if (redactPayload(r, p, pids, uid)) stmts.push(db.prepare('UPDATE change_requests SET payload_json = ? WHERE request_id = ?').bind(JSON.stringify(p), r.request_id));
+  }
+  // Commit guard: a request filed after the read above may hold the old name, so it trips NOT NULL and the batch is retried.
+  stmts.push(db.prepare('UPDATE change_requests SET payload_json = NULL WHERE group_id = ? AND request_id NOT IN (SELECT value FROM json_each(?))')
+    .bind(groupId, JSON.stringify(rows.map((r) => r.request_id))));
+  return stmts;
+}
+
 // Store requirement: the user can erase their account. Groups keep their history, with this person shown as a former
 // member; identity, sessions, devices, push tokens and recovery codes are purged. Balances must be zero everywhere.
 export async function deleteAccount(env: Env, uid: string, data: unknown, now: number) {
@@ -919,6 +952,13 @@ export async function deleteAccount(env: Env, uid: string, data: unknown, now: n
       const earlier = earlierNames(db, fresh, uid, now);
       stmts.push(...earlier.stmts, ...finish(db, fresh.group, earlier.refs));
     }
+    // Every group where this account ever held a participant: their name may sit in that group's saved requests.
+    const held = (await db.prepare('SELECT group_id, participant_id FROM participants WHERE claimed_by_uid = ?1 OR last_claimed_by_uid = ?1').bind(uid)
+      .all<{ group_id: string; participant_id: string }>()).results;
+    const pidsByGroup = new Map<string, Set<string>>();
+    for (const h of held) pidsByGroup.set(h.group_id, (pidsByGroup.get(h.group_id) ?? new Set()).add(h.participant_id));
+    for (const m of current) if (!pidsByGroup.has(m.group_id)) pidsByGroup.set(m.group_id, new Set());
+    for (const [groupId, pids] of pidsByGroup) stmts.push(...await redactedRequests(db, groupId, pids, uid));
     await db.batch([
       ...stmts,
       // Renames are logged with the old and new name; for this person those are the name being erased.
