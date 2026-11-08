@@ -19,6 +19,13 @@ jest.mock('../../src/features/expenses/itemStore', () => ({ clearAllItems: () =>
 jest.mock('../../src/features/expenses/entryDraft', () => ({ clearAllDrafts: () => mockClearAllDrafts() }));
 jest.mock('../../src/features/settings/payHandles', () => ({ clearPayHandles: () => mockClearPayHandles() }));
 jest.mock('../../src/share/state', () => ({ clearShareState: async () => undefined }));
+// Inventory gap G4: view-only link URLs, CSV exports and the OCR / share caches outlived an account switch or deletion.
+const mockClearGuestLinks = jest.fn(async () => undefined);
+const mockSwept: string[] = [];
+jest.mock('../../src/data/guestLinkStore', () => ({ clearGuestLinks: () => mockClearGuestLinks() }));
+jest.mock('../../src/data/ocrImage', () => ({ sweepOcrTemps: () => { mockSwept.push('ocr'); } }));
+jest.mock('../../src/features/sharing/shareCache', () => ({ sweepShareCaches: () => { mockSwept.push('share'); } }));
+jest.mock('../../src/features/sharing/shareFile', () => ({ clearCsvExports: () => { mockSwept.push('csv'); } }));
 // eslint-disable-next-line import/first
 import { nativeSwitchDeps } from '../../src/features/app/switchDeps';
 
@@ -46,12 +53,23 @@ async function recoveringPhone() {
 const journal = async (db: Awaited<ReturnType<typeof openTestDb>>) =>
   (await db.getFirstAsync<{ value: string }>("SELECT value FROM profile WHERE key = 'switch'", []))?.value;
 
-beforeEach(() => { for (const f of [mockClearAllItems, mockClearAllDrafts, mockClearPayHandles, mockDismissNotifications]) f.mockReset().mockResolvedValue(undefined); });
+beforeEach(() => {
+  for (const f of [mockClearAllItems, mockClearAllDrafts, mockClearPayHandles, mockDismissNotifications, mockClearGuestLinks]) f.mockReset().mockResolvedValue(undefined);
+  mockSwept.length = 0;
+});
+
+test('a switch erases view-only link URLs and sweeps the OCR, share and CSV export caches', async () => {
+  const { deps } = await recoveringPhone();
+  expect(await finishSwitch(deps())).toEqual({ uid: 'acct', switched: true });
+  expect(mockClearGuestLinks).toHaveBeenCalled();
+  expect([...mockSwept].sort()).toEqual(['csv', 'ocr', 'share']);
+});
 
 describe.each([
   ['item memory', mockClearAllItems],
   ['expense drafts', mockClearAllDrafts],
   ['payment handles', mockClearPayHandles],
+  ['view-only links', mockClearGuestLinks],
 ])('failing to erase %s', (_name, failing) => {
   test('blocks the switch and keeps the journal; a later retry finishes it', async () => {
     const { db, creds, deps } = await recoveringPhone();
@@ -61,7 +79,7 @@ describe.each([
     expect(creds).toMatchObject({ current: 'old', staged: 'acct' }); // B's credential is not committed
     expect(await journal(db)).toBeDefined();
     // The other stores were still tried, so as little as possible is left behind.
-    for (const f of [mockClearAllItems, mockClearAllDrafts, mockClearPayHandles]) expect(f).toHaveBeenCalled();
+    for (const f of [mockClearAllItems, mockClearAllDrafts, mockClearPayHandles, mockClearGuestLinks]) expect(f).toHaveBeenCalled();
 
     // Next launch (or tapping again): the cleanup succeeds and the switch completes.
     expect(await reconcileProfile(deps(), null)).toEqual({ uid: 'acct', wiped: true });
