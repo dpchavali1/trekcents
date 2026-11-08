@@ -6,6 +6,7 @@ import { clearAllDrafts } from '../../src/features/expenses/entryDraft';
 import { createGroupStore } from '../../src/data/groups';
 import { createCaptureRepo } from '../../src/data/captureDrafts';
 import { createRepo } from '../../src/data/repo';
+import { FeedHealth } from '../../src/data/feedHealth';
 import type { SessionDeps } from '../../src/data/session';
 import { AppDataTestProvider, type AppData } from '../../src/features/app/AppData';
 import { resetPhoneIdentity } from '../../src/features/app/switchDeps';
@@ -80,7 +81,7 @@ export async function makeApp(opts: { call?: (name: string, data: unknown) => Pr
   await groups.upsertMembership('u1', 'g1', opts.role ?? 'owner', false);
   const session: SessionDeps = { currentUid: async () => 'u1', signInAnonymously: async () => 'u1' };
   const actions = createGroupActions({ session, call: opts.call ?? null, repo, groups, now: deps.now, uuid: deps.uuid });
-  const app = { db, repo, captures, groups, actions, deps, uid: 'u1', adoptUid: () => undefined, dropUid: () => undefined, sync: () => undefined, withSyncPaused: async <T,>(task: () => Promise<T>) => task(), focusGroup: () => undefined, cloudConfigured: true,
+  const app = { db, repo, captures, groups, actions, deps, uid: 'u1', feedHealth: new FeedHealth(), adoptUid: () => undefined, dropUid: () => undefined, sync: () => undefined, withSyncPaused: async <T,>(task: () => Promise<T>) => task(), focusGroup: () => undefined, cloudConfigured: true,
     eraseFailed: false, setEraseFailed: (_failed: boolean) => undefined,
     // Like the provider after an in-app deletion; a launch-time failure is faked per test.
     retryErase: () => resetPhoneIdentity(db, deps.now, null),
