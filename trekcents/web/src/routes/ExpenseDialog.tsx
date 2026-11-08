@@ -14,7 +14,7 @@ import { automaticallyShares, editorParticipants, isShareMode, type ShareMode } 
 import { computeDraft, emptyItemDraft, itemizeErrorText, newItemRow, type ItemDraft } from '../../../src/features/expenses/itemizeForm';
 import { formatMoney } from '../../../src/domain/money';
 import { todayIn } from '../../../src/domain/dates';
-import type { ApiError } from '../auth/api';
+import { accountSnapshot, isCurrentAccount, type AccountSnapshot, type ApiError } from '../auth/api';
 import { newId } from '../groups/api';
 import { requestExpenseChange } from '../groups/membership';
 import { createExpense, deleteExpense, fields, updateExpense } from '../groups/mutations';
@@ -235,12 +235,14 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDel
     finally { busyRef.current = false; setBusy(false); setPicking(false); }
   }
 
-  async function run(fn: (operationId: string) => Promise<unknown>, done: string, after?: () => void) {
+  async function run(fn: (operationId: string) => Promise<unknown>, done: string, after?: (by: AccountSnapshot) => void) {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true); setSaving(true); setFailure(null);
     op.current ??= newId();
-    try { await fn(op.current); op.current = null; after?.(); onDone(done); }
+    // Everything after the save belongs to the account that made it; a sign-out or switch meanwhile voids it (review 11-07 #1).
+    const by = accountSnapshot();
+    try { await fn(op.current); op.current = null; if (!isCurrentAccount(by)) return; after?.(by); onDone(done); }
     catch (e) {
       const err = e as ApiError;
       if (err?.code === 'APPROVAL_REQUIRED' && err.requestId) {
@@ -250,9 +252,11 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDel
       if (err?.code === 'APPROVAL_REQUIRED' && expense) {
         // The group asks everyone affected first: send the same change as a request instead.
         try {
+          if (!isCurrentAccount(by)) return;
           const sent = await (pendingChange.current ?? (() => Promise.reject(e)))() as { requestId?: string } | null;
+          if (!isCurrentAccount(by)) return;
           // The expense does not name this receipt yet: keep the bytes until the approved request does.
-          if (photo && sent?.requestId) holdForApproval({ groupId, expenseId: expense.expenseId, receiptId: photo.receiptId, requestId: sent.requestId, processed: photo.processed });
+          if (photo && sent?.requestId) holdForApproval({ groupId, expenseId: expense.expenseId, receiptId: photo.receiptId, requestId: sent.requestId, processed: photo.processed }, by.uid);
           op.current = null; onDone(isPayment ? awaitingMessage(receiverName) : t('Sent for approval. Everyone affected will be asked.'), sent?.requestId); }
         catch (e2) { setFailure(serverMessage(e2)); }
         finally { setBusy(false); setSaving(false); }
@@ -282,9 +286,9 @@ export function ExpenseDialog({ groupId, snap, uid, expense, canDelete, startDel
     setErrors([]);
     const expenseId = expense?.expenseId ?? newExpenseId ?? (createdExpenseId.current ??= newId());
     // The upload starts only after the server has the expense naming this receipt; a failed upload never undoes the save.
-    const after = () => {
+    const after = (by: AccountSnapshot) => {
       void rememberItems(browserItemStore, expenseId, form.itemDraft);
-      if (photo) void uploadReceipt(groupId, expenseId, photo.receiptId, photo.processed);
+      if (photo) void uploadReceipt(groupId, expenseId, photo.receiptId, photo.processed, by.uid);
     };
     pendingChange.current = expense ? () => requestExpenseChange(groupId, 'update', expenseId, expectedRevision, fields({ ...r.expense, expenseId })) : null;
     void run((operationId) => expense || createLanded.current

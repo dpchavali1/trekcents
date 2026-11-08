@@ -21,8 +21,8 @@ const quietly = (p: Promise<void>) => { void p.catch(() => {}); };
 // The uid whose vault records this page restored; writes are filed under it. Bumped generation voids a restore in flight.
 let owner: string | null = null;
 let generation = 0;
-const keep = (kind: 'pending' | 'held', r: { groupId: string; expenseId: string; receiptId: string; requestId?: string; processed: Processed }) => {
-  if (owner) quietly(vault.put({ uid: owner, kind, savedAt: Date.now(), groupId: r.groupId, expenseId: r.expenseId, receiptId: r.receiptId, requestId: r.requestId, processed: r.processed }));
+const keep = (uid: string | null, kind: 'pending' | 'held', r: { groupId: string; expenseId: string; receiptId: string; requestId?: string; processed: Processed }) => {
+  if (uid) quietly(vault.put({ uid, kind, savedAt: Date.now(), groupId: r.groupId, expenseId: r.expenseId, receiptId: r.receiptId, requestId: r.requestId, processed: r.processed }));
 };
 
 const items = new Map<string, LocalReceipt>();
@@ -59,7 +59,8 @@ export async function restoreLocalReceipts(uid: string) {
 export interface HeldReceipt { groupId: string; expenseId: string; receiptId: string; requestId: string; processed: Processed }
 const held = new Map<string, HeldReceipt>();
 export const heldReceipts = () => [...held.values()];
-export const holdForApproval = (h: HeldReceipt) => { held.set(h.receiptId, h); keep('held', h); };
+/** `uid` is the account that sent the request; another account's photo is never held or filed here (review 11-07 #1). */
+export const holdForApproval = (h: HeldReceipt, uid: string | null = owner) => { if (uid !== owner) return; held.set(h.receiptId, h); keep(uid, 'held', h); };
 export function settleHeldReceipts(groupId: string, requests: { requestId: string; status: string; payload?: { expense?: { receiptId?: string } } }[]) {
   for (const h of [...held.values()]) {
     if (h.groupId !== groupId) continue;
@@ -89,10 +90,14 @@ async function attempt(r: LocalReceipt): Promise<boolean> {
   return (status >= 200 && status < 300) || status === 412; // 412: an earlier upload landed; the server's verdict decides
 }
 
-/** Start (or retry) the upload for an already-saved expense. The expense is never rolled back if this fails. */
-export async function uploadReceipt(groupId: string, expenseId: string, receiptId: string, processed: Processed): Promise<boolean> {
+/**
+ * Start (or retry) the upload for an already-saved expense. The expense is never rolled back if this fails.
+ * `uid` is the account that saved it: when this page now shows another account, the photo is neither kept nor sent.
+ */
+export async function uploadReceipt(groupId: string, expenseId: string, receiptId: string, processed: Processed, uid: string | null = owner): Promise<boolean> {
+  if (uid !== owner) return false;
   const r: LocalReceipt = { groupId, expenseId, receiptId, processed, state: 'UPLOADING' };
-  items.set(receiptId, r); keep('pending', r); publish();
+  items.set(receiptId, r); keep(uid, 'pending', r); publish();
   let ok = false;
   try { ok = await attempt(r); } catch { ok = false; }
   // Logout, discard, or a newer retry owns the entry now. Never resurrect its private bytes.
