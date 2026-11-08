@@ -91,10 +91,12 @@ export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorSto
     let touched = false;
     let failed = false;
     let listingDone = false;
+    let followedBeforeList: string[] = [];
     try {
       // Taken before the request: a group stored on the phone by then was already committed on the server, so a
       // reply without it means the server no longer has this account in it (not a join racing this poll).
       const before = sink.goneFromServer ? await sink.activeGroupIds() : [];
+      followedBeforeList = before;
       if (!live(current)) return;
       const listed = new Set<string>();
       for (const m of (await api.get('/v1/me/groups')) as MineRow[]) {
@@ -134,7 +136,12 @@ export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorSto
       }
     } catch (e) {
       if (!live(current)) return;
-      if (!listingDone) sink.feedFailed?.(null);
+      if (!listingDone) {
+        sink.feedFailed?.(null);
+        // A failed membership-list request prevents ALL group feeds this pass. Do not leave their last successful
+        // timestamp looking current while connectivity is lost; preserve the old timestamp as visibly stale.
+        for (const id of followedBeforeList) sink.feedFailed?.(id);
+      }
       if (!QUIET.has(codeOf(e) ?? '')) { failed = true; sink.error('poll', e as { code?: string }); }
     }
     failures = failed ? Math.min(failures + 1, 16) : 0;
