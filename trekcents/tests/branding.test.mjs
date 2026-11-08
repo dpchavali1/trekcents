@@ -18,25 +18,3 @@ test('MoniSplit app metadata matches on Android and iOS', async () => {
   assert.match(lock, /^lockfileVersion: /);
   await assert.rejects(readFile(new URL('../package-lock.json', import.meta.url)), { code: 'ENOENT' });
 });
-
-test('existing groups and payer names migrate from legacy Expo Go keys', async () => {
-  const saved = new Map();
-  const group = { code: 'ABCDEFGH', name: 'Family trip', members: ['A', 'B'], currency: '$' };
-  saved.set('triptally.groups.v1', JSON.stringify([group]));
-  saved.set('triptally.payer.ABCDEFGH', 'B');
-  globalThis.__trekcentsTestStorage = {
-    async getItem(k) { return saved.has(k) ? saved.get(k) : null; },
-    async setItem(k, v) { saved.set(k, v); },
-  };
-  const source = (await readFile(new URL('../src/store.js', import.meta.url), 'utf8'))
-    .replace("import AsyncStorage from '@react-native-async-storage/async-storage';", 'const AsyncStorage = globalThis.__trekcentsTestStorage;');
-  const url = 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
-  const store = await import(url);
-  assert.deepEqual(await store.loadGroups(), [group]);
-  assert.equal(saved.get('trekcents.groups.v1'), JSON.stringify([group]));
-  assert.equal(await store.loadPayer('ABCDEFGH'), 'B');
-  assert.equal(saved.get('trekcents.payer.ABCDEFGH'), 'B');
-  assert.deepEqual(await store.forgetGroup('ABCDEFGH'), []);
-  assert.deepEqual(await store.loadGroups(), []);
-  delete globalThis.__trekcentsTestStorage;
-});

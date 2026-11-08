@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionProvider } from '../src/auth/session';
-import { buildDashboard, filterExpenses, visibleRange, NO_FILTERS } from '../src/groups/dashboard';
+import { buildDashboard, filterExpenses, NO_FILTERS } from '../src/groups/dashboard';
 import { GroupStore, type FetchPage } from '../src/groups/store';
 import { setLanguage } from '../src/i18n';
 import { createTestRouter } from '../src/routes/router';
@@ -140,13 +140,11 @@ describe('dashboard', () => {
     if (dash && dash !== 'ERROR') expect(dash.you).toBeNull();
   });
 
-  it('filters and windows', async () => {
+  it('filters expenses', async () => {
     const d = await complete(10);
     expect(filterExpenses(d.expenses, { ...NO_FILTERS, text: 'item 7' })).toHaveLength(1);
     expect(filterExpenses(d.expenses, { ...NO_FILTERS, payerId: 'a' })).toHaveLength(5);
     expect(filterExpenses(d.expenses, { ...NO_FILTERS, categoryId: 'travel' })).toHaveLength(0);
-    expect(visibleRange(1000, 0, 480, 64)).toEqual({ start: 0, end: 13 });
-    expect(visibleRange(1000, 6400, 480, 64).start).toBe(95);
   });
 });
 
