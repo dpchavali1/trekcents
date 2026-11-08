@@ -1,0 +1,45 @@
+// Account deletion that survives the app being killed or the answer being lost (hardening step 4). The intent is journaled
+// ('deleting', ./wipe) before the server is asked; each outcome then finishes or drops it:
+//   deleted     the server deleted it, or says this phone's credential is no longer accepted (AUTH_REQUIRED: a deletion
+//               whose answer was lost looks exactly like this). The journal becomes a 'reset' switch, which erases the
+//               phone here or at the next launch.
+//   ownerless   nothing deleted; the person must confirm the named groups first. Journal dropped.
+//   refused     nothing deleted (balance not zero, …). Journal dropped.
+//   unsure      no answer (offline, server error, cancelled): the server may or may not have deleted it. Journal kept;
+//               DeletionPendingGate asks again or lets the person keep the account.
+import type { CloudResult } from './session';
+import type { SqlDb } from './sql';
+import type { CommandErrorCode } from '../domain/commandErrors';
+import { beginDeletion, beginSwitch, dropDeletion } from './wipe';
+
+export type DeleteAccountCall = (ownerlessGroupIds?: string[]) =>
+  Promise<CloudResult<{ ownerless: { groupId: string; name: string }[] | null }>>;
+
+export type DeletionStep =
+  | { kind: 'deleted' }
+  | { kind: 'ownerless'; groups: { groupId: string; name: string }[] }
+  | { kind: 'refused'; code: CommandErrorCode }
+  | { kind: 'unsure' };
+
+// No answer the server is known to have acted on: the deletion may have happened. (A server error has no command code:
+// toCommandErrorCode rethrows it, so it lands in the catch below.)
+const UNSURE: ReadonlySet<CommandErrorCode> = new Set<CommandErrorCode>(['OFFLINE', 'SERVICE_BUSY', 'RATE_LIMITED']);
+
+export async function requestDeletion(db: SqlDb, uid: string | null, deleteAccount: DeleteAccountCall, ownerlessGroupIds: string[] = []): Promise<DeletionStep> {
+  await beginDeletion(db, ownerlessGroupIds);
+  let r: Awaited<ReturnType<DeleteAccountCall>>;
+  try {
+    r = await deleteAccount(ownerlessGroupIds);
+  } catch {
+    return { kind: 'unsure' }; // an unclassified failure (cancelled, malformed answer)
+  }
+  if ((r.ok && !r.value.ownerless) || (!r.ok && r.code === 'AUTH_REQUIRED')) {
+    // Never ask again: from here on only the local erase is left, journaled as a reset.
+    await beginSwitch(db, 'reset', uid);
+    await dropDeletion(db);
+    return { kind: 'deleted' };
+  }
+  if (!r.ok && UNSURE.has(r.code)) return { kind: 'unsure' };
+  await dropDeletion(db);
+  return r.ok ? { kind: 'ownerless', groups: r.value.ownerless! } : { kind: 'refused', code: r.code };
+}

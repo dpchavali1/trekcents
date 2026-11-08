@@ -13,6 +13,7 @@ import { Body, Heading } from '../components/ui';
 import { AppLockGate } from '../security/AppLockGate';
 import { AppDataProvider } from '../features/app/AppData';
 import { SignInGate } from '../features/app/SignInGate';
+import { DeletionPendingGate } from '../features/app/DeletionPendingGate';
 import { ErasePendingGate } from '../features/app/ErasePendingGate';
 import { ShareInboxGate } from '../features/sharing/ShareInboxGate';
 import { ShareOwnerBinding } from '../features/sharing/ShareOwnerBinding';
@@ -75,12 +76,12 @@ export default function RootLayout() {
         <StatusBar style="auto" />
         <AppDataProvider fallback={(error) => <Boot error={error} />} updateRequired={<UpdateRequired />}>
           <AppLockGate>
-            <ErasePendingGate><SignInGate>
+            <ErasePendingGate><DeletionPendingGate><SignInGate>
               <Navigator />
               <ShareOwnerBinding />
               <ShareSnapshotSync />
               <ShareInboxGate />
-            </SignInGate></ErasePendingGate>
+            </SignInGate></DeletionPendingGate></ErasePendingGate>
           </AppLockGate>
         </AppDataProvider>
       </ThemeProvider>

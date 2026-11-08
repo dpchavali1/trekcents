@@ -1,8 +1,10 @@
 import { makeApp } from './testApp';
-import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
+import { act, render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Text } from 'react-native';
+import { DeletionPendingGate } from '../../src/features/app/DeletionPendingGate';
 import { ErasePendingGate } from '../../src/features/app/ErasePendingGate';
+import { beginDeletion } from '../../src/data/wipe';
 import { SettingsSheet } from '../../src/features/settings/SettingsSheet';
 
 // Review 2026-11-08 #4: after the server deleted the account, a failed local erase must not leave the app running as
@@ -62,4 +64,72 @@ test('a clean erase closes Settings without the erase screen', async () => {
   expect(setEraseFailed).toHaveBeenLastCalledWith(false);
   expect(screen.queryByTestId('erase-pending-gate')).toBeNull();
   expect(mockClearPayHandles).toHaveBeenCalled();
+});
+
+// Hardening step 4: the app was killed (or the connection dropped) after asking the server to delete the account.
+const count = async (h: Awaited<ReturnType<typeof makeApp>>, table: string) =>
+  (await h.db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`, []))!.n;
+const deleting = (h: Awaited<ReturnType<typeof makeApp>>) => h.db.getFirstAsync("SELECT value FROM profile WHERE key = 'deleting'", []);
+const gated = (h: Awaited<ReturnType<typeof makeApp>>) =>
+  render(<ErasePendingGate><DeletionPendingGate><Text>private home</Text></DeletionPendingGate></ErasePendingGate>, { wrapper: h.wrapper });
+
+test('relaunch after a kill mid-deletion: the gate asks again, AUTH_REQUIRED means it was deleted, and the phone is erased', async () => {
+  const h = await makeApp();
+  await beginDeletion(h.db, ['g9']);
+  const dropUid = jest.fn();
+  Object.assign(h.app, { dropUid, deletionPending: true });
+  let answer!: (r: unknown) => void;
+  h.app.actions.deleteAccount = jest.fn(() => new Promise((res) => { answer = res; })) as never;
+  await gated(h);
+  expect(screen.getByTestId('deletion-pending-gate')).toBeOnTheScreen();
+  expect(screen.queryByText('private home')).toBeNull();
+  await act(async () => answer({ ok: false, code: 'AUTH_REQUIRED' }));
+  await waitFor(() => expect(screen.queryByTestId('deletion-pending-gate')).toBeNull());
+  expect(h.app.actions.deleteAccount).toHaveBeenCalledWith(['g9']);
+  expect(dropUid).toHaveBeenCalled();
+  expect(await count(h, 'groups')).toBe(0);
+  expect(await deleting(h)).toBeNull();
+  expect(screen.queryByTestId('erase-pending-gate')).toBeNull();
+});
+
+test('relaunch while offline: nothing private opens; keeping the account drops the deletion and keeps the data', async () => {
+  const h = await makeApp();
+  await beginDeletion(h.db, []);
+  Object.assign(h.app, { deletionPending: true });
+  h.app.actions.deleteAccount = jest.fn().mockResolvedValue({ ok: false, code: 'OFFLINE' });
+  const user = userEvent.setup();
+  await gated(h);
+  expect(await screen.findByText(/Couldn't reach MoniSplit/)).toBeOnTheScreen();
+  expect(screen.queryByText('private home')).toBeNull();
+  await user.press(screen.getByTestId('deletion-pending-keep'));
+  expect(await screen.findByText('private home')).toBeOnTheScreen();
+  expect(await deleting(h)).toBeNull();
+  expect(await count(h, 'groups')).toBeGreaterThan(0);
+});
+
+test('relaunch where the server refuses (balance not zero): nothing is erased and the person is told', async () => {
+  const h = await makeApp();
+  await beginDeletion(h.db, []);
+  Object.assign(h.app, { deletionPending: true });
+  h.app.actions.deleteAccount = jest.fn().mockResolvedValue({ ok: false, code: 'BALANCE_NOT_ZERO' });
+  const user = userEvent.setup();
+  await gated(h);
+  expect(await screen.findByText("Your account wasn't deleted")).toBeOnTheScreen();
+  await user.press(screen.getByTestId('deletion-pending-continue'));
+  expect(await screen.findByText('private home')).toBeOnTheScreen();
+  expect(await count(h, 'groups')).toBeGreaterThan(0);
+});
+
+test('Delete in Settings with no answer goes straight to the gate instead of back to the account', async () => {
+  const h = await makeApp();
+  h.app.actions.deleteAccount = jest.fn().mockResolvedValue({ ok: false, code: 'OFFLINE' });
+  const user = userEvent.setup();
+  await render(<DeletionPendingGate><SettingsSheet onClose={jest.fn()} /><Text>private home</Text></DeletionPendingGate>, { wrapper: h.wrapper });
+  await user.press(screen.getByTestId('settings-account'));
+  await user.press(screen.getByRole('button', { name: 'Delete my account' }));
+  await user.type(screen.getByLabelText('Type DELETE to confirm'), 'DELETE');
+  await user.press(screen.getByRole('button', { name: 'Delete account' }));
+  expect(await screen.findByTestId('deletion-pending-gate')).toBeOnTheScreen();
+  expect(screen.queryByText('private home')).toBeNull();
+  expect(await deleting(h)).not.toBeNull();
 });
