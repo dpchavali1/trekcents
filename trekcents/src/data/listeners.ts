@@ -24,6 +24,11 @@ export interface ListenerSink {
   receiptRemoved(groupId: string, receiptId: string): Promise<void>;
   // A payment request closed without being applied (rejected, cancelled, expired, stale).
   requestResolved?(groupId: string, doc: RequestResolvedDoc): Promise<void>;
+  // A completed incoming Worker feed has been fully applied to SQLite. Null means the membership list;
+  // a group ID means that group's paginated changes feed. These are NOT outgoing upload acknowledgements.
+  feedCompleted?(groupId: string | null, at: number): void;
+  // A failed read never advances freshness. The last successful timestamp remains visible as stale.
+  feedFailed?(groupId: string | null): void;
   // Called after each applied snapshot so screens re-read SQLite.
   changed(): void;
   error(where: string, e: ListenerError): void;
