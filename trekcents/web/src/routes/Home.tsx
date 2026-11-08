@@ -15,6 +15,7 @@ import { call } from '../auth/api';
 import { pinnedFirst, readPins, setPinned } from '../groups/localPrefs';
 import { Icon } from '../components/Icon';
 import { CaptureHeroDemo } from '../components/CaptureHeroDemo';
+import { useOnline } from '../components/useOnline';
 
 const POLL_MS = 30_000;
 const CURRENCIES = [...PINNED_CURRENCIES, ...allCurrencyCodes().filter((c) => !(PINNED_CURRENCIES as readonly string[]).includes(c))];
@@ -96,6 +97,9 @@ function HomeView() {
   const navigate = useNavigate();
   const [profileName, setProfileName] = useState('');
   const [failed, setFailed] = useState(false);
+  // Updated only after a successful group-list response; unsuccessful/aborted reads never advance freshness.
+  const [lastLoadedAt, setLastLoadedAt] = useState<number | null>(null);
+  const online = useOnline();
   const [formOpen, setFormOpen] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
   const signedIn = state.status === 'in';
@@ -110,7 +114,7 @@ function HomeView() {
     const mine = ++latest.current;
     inflight.current?.abort();
     const ctl = inflight.current = new AbortController();
-    try { const g = await loadGroups(ctl.signal); if (mine === latest.current) { setGroups(g); setFailed(false); } } catch { if (mine === latest.current) setFailed(true); }
+    try { const g = await loadGroups(ctl.signal); if (mine === latest.current && !ctl.signal.aborted) { setGroups(g); setFailed(false); setLastLoadedAt(Date.now()); } } catch { if (mine === latest.current) setFailed(true); }
   }, []);
 
   // The profile name is only a default for the "your name" field of the create form.
@@ -191,6 +195,15 @@ function HomeView() {
           <span className="eyebrow">{t('Your space')}</span>
           <h1>{t('Your groups')}</h1>
           <p>{t('Choose a group to see balances and add expenses.')}</p>
+          {groups !== null && (
+            <small className="sync-line" aria-live="polite">
+              {(!online || failed)
+                ? t('Could not refresh. Showing the last loaded groups.')
+                : lastLoadedAt !== null
+                  ? t('Group list updated {0}', [new Date(lastLoadedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])
+                  : t('Loading…')}
+            </small>
+          )}
         </div>
         <button type="button" className="btn new-group-btn" aria-expanded={!collapsed} aria-controls="create-group" onClick={openForm}>
           <span aria-hidden="true">+</span> {t('New group')}

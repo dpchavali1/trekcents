@@ -202,9 +202,11 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const [detail, setDetail] = useState<ExpenseDoc | null>(null);
   const [deleteFirst, setDeleteFirst] = useState(false);
   const online = useOnline();
-  // Time of the last complete load, shown instead of a flashing "Refreshing…".
+  // The store records a successful complete feed drain, not the start of a request or a render.
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
-  useEffect(() => { if (snap.status === 'COMPLETE') setUpdatedAt(new Date()); }, [snap]);
+  useEffect(() => {
+    if (snap.status === 'COMPLETE' && store.lastCompletedAt !== null) setUpdatedAt(new Date(store.lastCompletedAt));
+  }, [snap, store]);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const canWrite = role === 'owner' || role === 'editor';
   useShortcuts({
@@ -407,8 +409,9 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         <div className="group-meta">
           {role && <span className="chip">{t('Your role: {0}', [roleLabel(role)])}</span>}
           {(updatedAt || !online || snap.status === 'OFFLINE_STALE') && (
-            <span className="sync-line">
-              {(!online || snap.status === 'OFFLINE_STALE') && <><span className="chip warn"><Icon name="cloud-off" size={14} /> {t('Offline')}</span>{' '}</>}
+            <span className="sync-line" aria-live="polite">
+              {!online && <><span className="chip warn"><Icon name="cloud-off" size={14} /> {t('Offline · showing saved balances')}</span>{' '}</>}
+              {online && snap.status === 'OFFLINE_STALE' && <><span className="chip warn"><Icon name="cloud-off" size={14} /> {t('Could not refresh · showing saved balances')}</span>{' '}</>}
               {updatedAt && <small>{t('Updated {0}', [updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])}</small>}
             </span>
           )}
