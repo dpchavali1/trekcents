@@ -110,6 +110,24 @@ describe('adversarial multi-tenant boundaries', () => {
     expect((await feed(owner, groupId)).status).toBe(200);
   });
 
+  it('replaying an operation ID from a different account never reveals the saved result', async () => {
+    const owner = await user();
+    const outsider = await user();
+    const groupId = await createGroup(owner);
+    const operationId = op();
+    const expenseId = `e-${next()}`;
+    const body = { operationId, groupId, expense: expense(expenseId) };
+    const saved = await call(owner, 'v2CreateExpense', body);
+    expect(saved.status).toBe(200);
+    const before = await countExpenses(groupId);
+
+    // Replaying a known operation ID must not return the other member's cached result.
+    const replay = await call(outsider, 'v2CreateExpense', body);
+    expect(replay).toMatchObject({ status: 403, code: 'ACCESS_DENIED' });
+    expect(replay.data).toBeUndefined();
+    expect(await countExpenses(groupId)).toBe(before);
+  });
+
   it('an expected-account mismatch refuses a valid bearer before any mutation', async () => {
     const owner = await user();
     const other = await user();
