@@ -278,8 +278,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
             }
           }
           await resetSwitch();
-          await lock.clear();
-          await clearGuestLinks(); // view-only links this phone made: the next person here must not be able to re-share them
+          await lock.clear(); // view-only link URLs went with resetSwitch's cleanup (fail closed, retried on next launch)
           app.dropUid();
           return;
         }
