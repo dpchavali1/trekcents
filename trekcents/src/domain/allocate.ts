@@ -262,7 +262,8 @@ export function largestRemainder(amountMinor: number, weights: ReadonlyMap<strin
   const amount = BigInt(amountMinor);
   const total = [...weights.values()].reduce((a, b) => a + b, 0n);
   if (total === 0n) throw new AllocationFailure({ code: 'BAD_WEIGHTS' });
-  const rows = [...weights].map(([id, w], i) => ({ id, i, share: (amount * w) / total, rest: (amount * w) % total }));
+  // Sorting here (not just at callers) makes equal-remainder tie-breaks independent of input Map order.
+  const rows = [...weights].sort(([a], [b]) => byId(a, b)).map(([id, w], i) => ({ id, i, share: (amount * w) / total, rest: (amount * w) % total }));
   let left = amount - rows.reduce((a, r) => a + r.share, 0n);
   for (const r of [...rows].sort((x, y) => (y.rest > x.rest ? 1 : y.rest < x.rest ? -1 : x.i - y.i))) {
     if (left <= 0n) break;
