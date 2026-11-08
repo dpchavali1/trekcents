@@ -1,5 +1,5 @@
 import type { AdjustmentEntry, RequestKind, RequestStatus, ResolutionMethod } from '../../../src/domain/membershipCommands';
-import { resolutionEntries } from '../../../src/domain/membershipCommands';
+import { OWNER_CONFIRM_AFTER_MS, resolutionEntries } from '../../../src/domain/membershipCommands';
 import type { PersonTotals } from '../../../src/domain/settle';
 import type { ReviewPayload } from '../../../src/domain/requestReview';
 import { call } from '../auth/api';
@@ -26,6 +26,7 @@ export const removeMember = (groupId: string, targetUid: string) => call('v2Remo
 export const proposeResolution = (b: { groupId: string; targetUid: string; method: ResolutionMethod; recipientParticipantIds?: string[]; remainderParticipantId?: string; version: number }) =>
   call<RequestView>('v2ProposeResolution', { operationId: newId(), ...b });
 export const respondToRequest = (requestId: string, approve: boolean) => call('v2RespondToRequest', { operationId: newId(), requestId, approve });
+export const confirmPaymentAsOwner = (requestId: string) => call<RequestView>('v2ConfirmPaymentAsOwner', { operationId: newId(), requestId });
 export const cancelRequest = (requestId: string) => call('v2CancelRequest', { operationId: newId(), requestId });
 export const listRequests = (groupId: string) => call<RequestList>('v2ListRequests', { groupId });
 export const transferOwnership = (groupId: string, successorUid: string) => call('v2TransferOwnership', { operationId: newId(), groupId, successorUid });
@@ -51,3 +52,12 @@ export const needsMyVote = (list: RequestView[], uid: string) => list.filter((r)
 const VOTES = 'trekcents.votes.';
 export function rememberVotes(groupId: string, n: number) { try { sessionStorage.setItem(VOTES + groupId, String(n)); } catch { /* storage unavailable */ } }
 export function recalledVotes(groupId: string): number { try { return Number(sessionStorage.getItem(VOTES + groupId)) || 0; } catch { return 0; } }
+
+// Payments between two other people whose receiver hasn't answered for OWNER_CONFIRM_AFTER_MS: an owner may confirm them.
+// Mirrors worker confirmPaymentAsOwner (and the app's ownerConfirmables): never the owner's own payment, never one awaiting
+// the owner's own vote.
+export const ownerConfirmable = (list: RequestView[], uid: string, myParticipantId: string | null, now: number) =>
+  list.filter((r) => r.kind === 'EXPENSE_CREATE' && r.status === 'pending' && !!r.payload.review?.payment
+    && r.requestedBy !== uid && r.payload.review.payment.senderParticipantId !== myParticipantId
+    && !r.votes.some((v) => v.uid === uid) && r.votes.some((v) => v.vote === null)
+    && now - r.createdAt >= OWNER_CONFIRM_AFTER_MS && r.expiresAt > now);

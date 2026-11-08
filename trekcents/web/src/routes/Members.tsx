@@ -356,7 +356,7 @@ export function Members({ groupId, startDate, people: rawPeople, uid, canWrite, 
         </label>
       )}
       {leaving && <Resolution key={leaving} groupId={groupId} targetUid={leaving} self={leaving === uid} onClose={() => setLeaving(null)} onDone={resolved} />}
-      <Requests groupId={groupId} uid={uid} currency={currency} nameOf={nameOfUid} isOwner={isOwner} refreshKey={reqKey} onChanged={onChanged} onVotes={onVotes}
+      <Requests groupId={groupId} uid={uid} myParticipantId={people.find((p) => p.claimedByUid === uid)?.participantId ?? null} currency={currency} nameOf={nameOfUid} isOwner={isOwner} refreshKey={reqKey} onChanged={onChanged} onVotes={onVotes}
         onLoaded={(l: RequestList) => { if (!approvalChanging.current) setApprovalOn(l.approvalRequired); }} />
       {linked && !leaving && <button type="button" className="btn secondary danger" disabled={busy} onClick={() => { setNotice(null); setLeaving(uid); }}>{t('Leave this group')}</button>}
       {error && <p role="alert" className="error">{error}</p>}
