@@ -2,11 +2,12 @@
 // cleared on sign-out.
 const mockSecure = new Map<string, string>();
 const mockOptions: unknown[] = [];
+const mockFail = { get: new Set<string>(), del: new Set<string>() };
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'this-device-only',
-  getItemAsync: async (k: string) => mockSecure.get(k) ?? null,
+  getItemAsync: async (k: string) => { if (mockFail.get.has(k)) throw new Error('keychain locked'); return mockSecure.get(k) ?? null; },
   setItemAsync: async (k: string, v: string, o: unknown) => { mockOptions.push(o); mockSecure.set(k, v); },
-  deleteItemAsync: async (k: string) => void mockSecure.delete(k),
+  deleteItemAsync: async (k: string) => { if (mockFail.del.has(k)) throw new Error('keychain locked'); mockSecure.delete(k); },
 }));
 
 import { clearGuestLinks, liveStoredLinks, MIN_REUSE_MS, rememberGuestLink, reusableLink } from '../../src/data/guestLinkStore';
@@ -18,7 +19,7 @@ const info = (linkId: string, over: Partial<GuestLinkInfo> = {}): GuestLinkInfo 
   ({ linkId, mine: true, createdAt: NOW - DAY, expiresAt: NOW + 30 * DAY, revokedAt: null, ...over });
 const link = (linkId: string, expiresAt = NOW + 30 * DAY) => ({ linkId, url: `https://api.test/g/tok-${linkId}`, expiresAt });
 
-beforeEach(() => { mockSecure.clear(); mockOptions.length = 0; });
+beforeEach(() => { mockSecure.clear(); mockOptions.length = 0; mockFail.get.clear(); mockFail.del.clear(); });
 
 test('stores this-device-only, and returns only links the server still lists as live and mine', async () => {
   await rememberGuestLink('u1', 'g1', link('a'), NOW - DAY);
@@ -55,6 +56,28 @@ test('sign-out clears every stored link on the phone', async () => {
   await clearGuestLinks();
   expect(mockSecure.size).toBe(0);
   expect(await liveStoredLinks('u1', 'g1', [info('a')], NOW, NOW)).toEqual([]);
+});
+
+// Account switch / deletion relies on this failing loudly (the switch stays journaled and retries).
+test('clearing fails when the index cannot be read, and deletes nothing it cannot account for', async () => {
+  await rememberGuestLink('u1', 'g1', link('a'), NOW - DAY);
+  mockFail.get.add('guestlinks.index');
+  await expect(clearGuestLinks()).rejects.toThrow();
+  mockFail.get.clear();
+  await clearGuestLinks(); // the retry finds the link
+  expect(mockSecure.size).toBe(0);
+});
+
+test('a link that fails to delete stays in the index so a retry can still find it', async () => {
+  await rememberGuestLink('u1', 'g1', link('a'), NOW - DAY);
+  await rememberGuestLink('u1', 'g2', link('b'), NOW - DAY);
+  mockFail.del.add('guestlinks.u1.g1');
+  await expect(clearGuestLinks()).rejects.toThrow();
+  expect(mockSecure.has('guestlinks.u1.g2')).toBe(false); // the rest was still cleared
+  expect(JSON.parse(mockSecure.get('guestlinks.index')!)).toEqual(['guestlinks.u1.g1']);
+  mockFail.del.clear();
+  await clearGuestLinks();
+  expect(mockSecure.size).toBe(0);
 });
 
 test('a list requested before a link was saved does not delete it (slow first load racing a create)', async () => {

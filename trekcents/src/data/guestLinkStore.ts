@@ -3,7 +3,8 @@
 // group allows 5 live links). Kept in the Keychain/Keystore for this device only (not synced to iCloud Keychain or
 // restored onto another phone; Expo leaves SecureStore out of Android backups), per signed-in uid and group.
 // Every read is pruned to the server's list, so a revoked, expired or unknown link is dropped, never offered.
-// Cleared on Sign out, Reset and Remove data. Failures here never block sharing: they read as "nothing stored".
+// Cleared on account switch/deletion, Sign out, Reset and Remove data. Failures here never block sharing: they read as
+// "nothing stored" (clearing is the exception: it throws so the switch cleanup can retry).
 import * as SecureStore from 'expo-secure-store';
 import type { GuestLinkInfo } from './groupActions';
 
@@ -62,10 +63,19 @@ export function reusableLink(links: readonly StoredGuestLink[], now: number): St
   return links.find((l) => l.expiresAt - now >= MIN_REUSE_MS) ?? null;
 }
 
-/** Forget every stored link on this phone (Sign out, Reset, Remove data). */
+/**
+ * Forget every stored link on this phone (account switch/deletion cleanup, Sign out, Reset, Remove data). Unlike the
+ * rest of this file it throws: the switch cleanup must fail closed and retry. Every key is tried; a key that could not
+ * be deleted stays in the index so the retry can still find it.
+ */
 export async function clearGuestLinks(): Promise<void> {
-  const index = await readJson<string[]>(INDEX, []);
-  for (const key of [...index, INDEX]) {
-    try { await SecureStore.deleteItemAsync(key, OPTS); } catch { /* keep going: clear what we can */ }
+  const raw = await SecureStore.getItemAsync(INDEX, OPTS); // a read failure throws: nothing is deleted blind
+  const index = raw ? (JSON.parse(raw) as string[]) : [];
+  const failed: string[] = [];
+  for (const key of index) {
+    try { await SecureStore.deleteItemAsync(key, OPTS); } catch { failed.push(key); }
   }
+  if (!failed.length) { await SecureStore.deleteItemAsync(INDEX, OPTS); return; }
+  await SecureStore.setItemAsync(INDEX, JSON.stringify(failed), OPTS);
+  throw new Error(`Could not delete ${failed.length} stored view-only link(s).`);
 }
