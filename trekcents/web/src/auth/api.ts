@@ -12,14 +12,24 @@ export const setCsrf = (t: string | null) => { csrf = t; };
 // The account this page shows. Every request names it, so after another tab signs in as someone else the shared cookie
 // can't act or read for this page (ACCOUNT_CHANGED); the page then re-reads its session instead.
 let account: string | null = null;
-export const setAccount = (uid: string | null) => { account = uid; };
+// Bumped whenever the account changes (including sign-out): a request or a save's follow-up started under an older
+// generation belongs to an account this page no longer shows, so its result and its 401 are ignored (review 11-07 #1, #2).
+let accountGeneration = 0;
+export const setAccount = (uid: string | null) => { if (uid !== account) { account = uid; accountGeneration++; } };
+export interface AccountSnapshot { uid: string | null; generation: number }
+export const accountSnapshot = (): AccountSnapshot => ({ uid: account, generation: accountGeneration });
+export const isCurrentAccount = (s: AccountSnapshot) => s.generation === accountGeneration;
 export const accountHeaders = (): Record<string, string> => (account ? { 'X-Expected-Account': account } : {});
 
 export async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = accountHeaders();
+  const started = accountGeneration;
   if (method === 'POST') { headers['Content-Type'] = 'application/json'; if (csrf) headers['X-TrekCents-CSRF'] = csrf; }
   const res = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', cache: 'no-store', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS), body: body === undefined ? undefined : JSON.stringify(body) });
   const json = await res.json().catch(() => null) as { data?: T; error?: { details?: { code?: string; server?: { revision: number; doc: unknown }; date?: string; requestId?: unknown; balanceMinor?: unknown; currencyCode?: unknown; groups?: unknown } } } | null;
+  // Auth endpoints run their own flow (SessionProvider has its own generation); anything else finishing after the account
+  // changed must not hand its data to callers, or expire or re-read the session of the account signed in since.
+  if (started !== accountGeneration && !path.startsWith('/v1/auth/')) throw { status: 0, code: 'STALE_ACCOUNT' } satisfies ApiError;
   if (!res.ok || !json || json.data === undefined) {
     // A rejected authenticated request means the page must stop showing private data.
     // Auth endpoints have their own flow (including expected 401s for bad sign-in codes).
