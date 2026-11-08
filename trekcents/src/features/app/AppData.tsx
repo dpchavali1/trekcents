@@ -27,11 +27,12 @@ import { nativeCaptureFiles } from '../../data/captureFiles';
 import { createRepo, type Repo } from '../../data/repo';
 import type { DataDeps, SqlDb } from '../../data/sql';
 import { createSyncWorker, recoverInterrupted } from '../../data/sync';
-import { claimProfile, pendingDeletion, reconcileProfile } from '../../data/wipe';
+import { claimProfile, launchProfile, pendingDeletion, reconcileProfile } from '../../data/wipe';
+import { loadFaults } from '../../data/faultSwitch';
 import { draftFromSample } from '../expenses/itemizeForm';
 import { rememberItems } from '../expenses/itemMemory';
 import { phoneItemStore } from '../expenses/itemStore';
-import { nativeSwitchDeps } from './switchDeps';
+import { nativeSwitchDeps, resetPhoneIdentity } from './switchDeps';
 
 // Retry cadence while the app is open; the outbox's own backoff decides
 // what is actually due, so most passes send nothing.
@@ -55,8 +56,12 @@ export interface AppData {
   dropUid(): void;
   // The account was deleted on the server but this phone's copy of its data couldn't be fully erased: ErasePendingGate
   // shows only the retry screen until it is. Not persisted: the switch journal finishes the erase at the next launch.
+  // Also set at launch when that erase fails again (the app then runs as no account until it works).
   eraseFailed: boolean;
   setEraseFailed(failed: boolean): void;
+  // ErasePendingGate's retry: a reset after an in-app deletion, or the launch step (finishing whatever switch is
+  // journaled, which may keep a staged account) when the erase failed at launch. Throws while the erase still fails.
+  retryErase(): Promise<void>;
   // A deletion was asked of the server with no answer yet (journaled 'deleting', ../../data/accountDeletion), from this run
   // or one the app was killed in: DeletionPendingGate finishes or drops it before anything else opens.
   deletionPending: boolean;
@@ -113,6 +118,8 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
   const [eraseFailed, setEraseFailed] = useState(false);
   const [deletionPending, setDeletionPending] = useState(false);
   const [version, setVersion] = useState(0);
+  // The erase failed at launch: ErasePendingGate's retry re-runs the launch step, not a reset.
+  const launchErase = useRef(false);
   const changed = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
@@ -136,12 +143,18 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
       await recoverInterrupted(db, nativeDeps.now());
       // Restore, never mint: a new anonymous uid would orphan the old one's
       // groups. Signing in happens on the first create/join (spec 3.1).
-      // First finish or drop an interrupted identity switch; another account's data is never opened (identity I9).
-      const { uid: restored } = await reconcileProfile(nativeSwitchDeps(db, nativeDeps.now), getCloud() ? null : LOCAL_UID);
+      // Debug builds: a fault armed before a restart applies to the erase below (device check of the launch retry).
+      await loadFaults();
+      // First finish or drop an interrupted identity switch; another account's data is never opened (identity I9). If
+      // its erase fails, boot still succeeds as no account behind ErasePendingGate, which retries this step.
+      const { uid: restored, eraseFailed: failed } = await launchProfile(nativeSwitchDeps(db, nativeDeps.now), getCloud() ? null : LOCAL_UID);
       // A deletion with no answer: finished or dropped by DeletionPendingGate. Without an account there is nothing to delete.
-      // Only this account's own deletion: one journaled as another account is dropped, never replayed.
-      const deleting = await pendingDeletion(db, restored);
+      // Only this account's own deletion: one journaled as another account is dropped, never replayed. Not looked at
+      // while the erase is pending (uid null would drop it); the retry does it with the account it settles on.
+      const deleting = failed ? null : await pendingDeletion(db, restored);
       if (live) {
+        launchErase.current = failed;
+        setEraseFailed(failed);
         setDeletionPending(!!deleting);
         setUid(restored);
         setBoot({ kind: 'ready', db, uid: restored });
@@ -321,6 +334,18 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
     setUid(null);
     changed();
   }, [changed]);
+  const retryErase = useCallback(async () => {
+    if (!db) return;
+    if (!launchErase.current) {
+      await resetPhoneIdentity(db, nativeDeps.now, null);
+      return;
+    }
+    const { uid: restored } = await reconcileProfile(nativeSwitchDeps(db, nativeDeps.now), getCloud() ? null : LOCAL_UID);
+    const deleting = await pendingDeletion(db, restored);
+    launchErase.current = false;
+    setDeletionPending(!!deleting);
+    setUid(restored);
+  }, [db]);
   const sync = useCallback(() => syncRef.current(), []);
   const withSyncPaused = useCallback(async <T,>(task: () => Promise<T>): Promise<T> => {
     await shutdownRef.current();
@@ -339,6 +364,7 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
         dropUid,
         eraseFailed,
         setEraseFailed,
+        retryErase,
         deletionPending,
         setDeletionPending,
         version,
@@ -348,7 +374,7 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
         focusGroup,
         cloudConfigured: getCloud() !== null,
       },
-    [core, uid, eraseFailed, deletionPending, version, adoptUid, dropUid, notify, sync, withSyncPaused, focusGroup],
+    [core, uid, eraseFailed, deletionPending, version, adoptUid, dropUid, retryErase, notify, sync, withSyncPaused, focusGroup],
   );
 
   if (mustUpdate && updateRequired) return <>{updateRequired}</>;

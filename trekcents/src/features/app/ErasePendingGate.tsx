@@ -1,6 +1,7 @@
 // After account deletion succeeded on the server but erasing this phone's copy failed (review 2026-11-08 #4): nothing
 // private renders until the erase is finished. The deletion itself is done and is never asked for again; only the local
-// erase is retried, here or by the switch journal at the next launch.
+// erase is retried, here or by the switch journal at the next launch. Also shown when that launch-time erase fails
+// (AppDataProvider): `retryErase` then re-runs the launch step instead of a reset.
 import React, { useState, type ReactNode } from 'react';
 import { ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,7 +9,6 @@ import { Body, Button, Heading, Notice } from '../../components/ui';
 import { tr, useLanguage } from '../../i18n/index';
 import { GUTTER, useTheme } from '../../theme';
 import { useAppData } from './AppData';
-import { resetPhoneIdentity } from './switchDeps';
 
 export function ErasePendingGate({ children }: { children: ReactNode }) {
   useLanguage();
@@ -22,7 +22,7 @@ export function ErasePendingGate({ children }: { children: ReactNode }) {
   async function retry() {
     setBusy(true); setFailedAgain(false);
     try {
-      await app.withSyncPaused(() => resetPhoneIdentity(app.db, app.deps.now, null));
+      await app.withSyncPaused(() => app.retryErase());
       app.setEraseFailed(false);
       app.changed();
     } catch {

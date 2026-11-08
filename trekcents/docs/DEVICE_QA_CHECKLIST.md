@@ -86,6 +86,11 @@ Conditioner "Very Bad Network") so the step is still in flight when you act.
   deletion succeeds but local erase fails. Settings > Data and sync > "Developer: fault switch", tap until "Fail next 2
   erases", then delete the account. Only the erase gate shows; the first "Erase now" says it still couldn't erase; the
   second opens the app signed out. Record the build as a debug build in the run header.
+- [ ] Debug build only: the erase fails again at launch. Fault switch to "Fail next 2 erases", delete the account; when
+  the erase gate shows, do not tap "Erase now" — force-quit and reopen (the count is kept across restarts). The app
+  opens on the erase gate ("Your account was deleted" + "Erase now"), not the "couldn't start" error screen, with no
+  group, expense or Inbox content first. "Erase now" then opens the app signed out; the switch shows "Erase works
+  normally".
 - [ ] Record a payment from A to B, B confirms, settle up, B leaves. Every remaining member's balance is unchanged
   after B leaves. Then try to edit or delete that payment, directly and through a request: both are refused (#117).
 - [ ] With approval on, approve a change on B; A (and W) show the same expense, balances and request status after
@@ -122,8 +127,7 @@ Builds installed 11-08 (docs/APP_WEB_LOGIC_POLICY_REVIEW_2026-11-08_PROGRESS.md)
 - Staging Google OAuth client not set up (staging shows "Google sign-in is not set up").
 - Expo SDK 58 upgrade is done (`expo` ~58.0.16); whether it cleared the decode-uri-component advisory has not been
   rechecked.
-- The dev-only fault switch (`src/data/faultSwitch.ts`) covers only the account-data erase, only in debug builds, and is
-  cleared by a restart, so an erase failure at launch (the next-launch retry) cannot be forced on a device yet.
+- The dev-only fault switch (`src/data/faultSwitch.ts`) covers only the account-data erase and only debug builds.
 - An expense dated on or before a leaver's boundary, added later, still includes them (documented limitation of finding 1 fix).
 
 ## Per-person invites (docs/PER_PERSON_INVITES_DESIGN.md)
