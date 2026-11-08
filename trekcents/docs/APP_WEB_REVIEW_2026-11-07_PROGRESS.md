@@ -6,7 +6,7 @@ Source: `docs/APP_WEB_REVIEW_2026-11-07.md` (reproductions in `docs/review-2026-
 |---|---|---|---|
 | A | #1 P1 late web save puts A's photo under B; #2 P2 A's stale 401 signs out B | `review-1107-account-generation` | #110 open (web 390 tests pass; needs web deploy after merge) |
 | B | #4 P2 native switch ignores private-storage cleanup failures | `review-1107-native-switch-cleanup` | #111 open (fail-closed via journal; Jest 2257 pass; needs app build + device check, hi/te wording) |
-| C | #3 P2 duplicate names in payer/split; #5 P2 stale My spending totals + Retry | `review-1107-labels-stale-spending` | not started |
+| C | #3 P2 duplicate names in payer/split; #5 P2 stale My spending totals + Retry | `review-1107-labels-stale-spending` | #112 open (Jest 2254, web 389 pass; device check + hi/te web wording) |
 | D | #6 P2 empty polls recompute summaries; #7 P3 unbounded fan-out + retained stores | `review-1107-poll-perf` (on C) | not started |
 | E | #8 P3 legacy JS cluster + `visibleRange` | `review-1107-legacy-removal` | not started |
 | F | UX recommendations (Get the app in hero, personal balance primary, compact Home actions, progressive expense review, vector icons, freshness labels) | `review-1107-ux` | not started |
