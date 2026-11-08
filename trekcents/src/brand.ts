@@ -28,4 +28,6 @@ export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com
 // TODO(owner): PLACEHOLDER. Replace id0000000000 with the real numeric App Store ID once the app is live
 // (App Store Connect > App Information > Apple ID). The web copy in web/src/brand.ts must match.
 export const APP_STORE_URL = 'https://apps.apple.com/app/monisplit/id0000000000';
+// Until the listing is live the iPhone app is "coming soon": nothing links to the placeholder.
+export const APP_STORE_LIVE = !APP_STORE_URL.includes('id0000000000');
 export const GET_APP_URL = 'https://monisplit.com/get';

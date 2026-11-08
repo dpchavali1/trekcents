@@ -153,6 +153,7 @@ off-grid ones (6/10/14) are a separate, wider sweep; the list row's ` · 📷` r
 | 3a Expense entry layout | #97 | merged (77c5bd2); device check + hi/te wording pending |
 | 3b Expense entry drafts | #98, #100 | merged (8a99d40; lost-photo flag fix ea0278c); device check + hi/te wording pending |
 | 4 Visual polish | #99 | merged (4188091); device check pending |
+| Review 11-07 UX follow-ups | branch review-1107-ux | web hero Get the app + platform line; expense entry "More options" (date, category; summary names both values, opens on a date error); list-row 📷 → camera icon + "has a bill photo" label; device check + hi/te wording pending |
 
 **Builds for device checks (2026-11-06, from main at ea0278c, prod API):**
 - Android release APK installed on SM-S948U1 (R3GL70JYLRW). The Play Store install had to be uninstalled first

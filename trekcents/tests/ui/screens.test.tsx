@@ -189,7 +189,7 @@ describe('Group screen', () => {
     const description = screen.getByLabelText('What was it for?');
     expect(description).toHaveDisplayValue('Petrol');
     await user.type(description, ' to Hampi');
-    expect(screen.getByText('Fuel & tolls')).toBeOnTheScreen();
+    expect(screen.getByTestId('entry-options-summary')).toHaveTextContent('Today · Fuel & tolls'); // collapsed "More options" still names it
     await user.press(screen.getByRole('button', { name: 'B' }));
     await user.press(screen.getByRole('button', { name: 'Add expense' }));
 

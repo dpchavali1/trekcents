@@ -52,6 +52,7 @@ test('Keep in Other suppresses the suggestion in this trip, persists locally and
 test('manual pick remembers only after confirmation; declining still assigns this expense', async () => {
   const { h, user } = await open();
   await user.type(screen.getByLabelText('What was it for?'), 'Cab');
+  await user.press(screen.getByTestId('entry-options'));
   await user.press(screen.getByTestId('entry-category'));
   await user.press(screen.getByTestId('category-sheet-gifts'));
   expect(screen.getByTestId('remember-category')).toBeOnTheScreen();

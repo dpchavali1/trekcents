@@ -24,6 +24,14 @@ describe('routes', () => {
     app(path);
     expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
   });
+  it('puts Get the app beside sign-in in the hero, with platform availability', async () => {
+    app('/');
+    const hero = (await screen.findByRole('heading', { name: 'Stop entering expenses. Just share them.' })).closest('section')!;
+    const links = [...hero.querySelectorAll('.hero-actions a')].map((a) => [a.textContent?.trim(), a.getAttribute('href')]);
+    expect(links).toEqual([['Sign in to get started', '/sign-in'], ['Get the app', '/get']]);
+    expect(hero.querySelector('a[href*="apps.apple.com"]')).toBeNull(); // never the placeholder listing
+    expect(hero.querySelector('.hero-platforms')?.textContent).toMatch(/Android.*iPhone.*web/);
+  });
   it('never renders the invite token', () => {
     app('/join/SECRETTOKEN');
     expect(document.body.textContent).not.toContain('SECRETTOKEN');

@@ -2163,6 +2163,14 @@
     "hi": "ऐप पाएँ",
     "te": "యాప్‌ను పొందండి"
   },
+  "On Android and iPhone, or right here on the web.": {
+    "hi": "Android और iPhone पर, या यहीं वेब पर।",
+    "te": "Android మరియు iPhone లో, లేదా ఇక్కడే వెబ్‌లో."
+  },
+  "On Android now, iPhone coming soon, or right here on the web.": {
+    "hi": "अभी Android पर, iPhone जल्द ही, या यहीं वेब पर।",
+    "te": "ఇప్పుడు Android లో, iPhone త్వరలో, లేదా ఇక్కడే వెబ్‌లో."
+  },
   "Rename group": {
     "hi": "ग्रुप का नाम बदलें",
     "te": "గ్రూప్ పేరు మార్చండి"

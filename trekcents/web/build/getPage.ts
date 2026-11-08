@@ -1,5 +1,5 @@
 import type { Plugin } from 'vite';
-import { APP_STORE_URL, GET_APP_URL, PLAY_STORE_URL } from '../../src/brand';
+import { APP_STORE_LIVE, APP_STORE_URL, GET_APP_URL, PLAY_STORE_URL } from '../../src/brand';
 import { qrMatrix, qrPath } from '../../src/qrMatrix';
 
 // monisplit.com/get: the link people share. Android phones go to Google Play, iPhone/iPad to the App Store, anything
@@ -12,7 +12,7 @@ import { qrMatrix, qrPath } from '../../src/qrMatrix';
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 // Until the App Store listing is live, APP_STORE_URL is a placeholder: an iPhone stays here instead of landing on a dead page.
-export const APP_STORE_LIVE = !APP_STORE_URL.includes('id0000000000');
+export { APP_STORE_LIVE };
 
 export const GET_JS = `(function () {
   var ua = navigator.userAgent || '';

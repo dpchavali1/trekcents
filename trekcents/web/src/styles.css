@@ -85,6 +85,7 @@ details[open] > summary { margin-bottom: 12px; }
 .welcome-steps { padding: 34px; }
 .hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 20px; }
 .hero-actions > span { color: var(--ink3); font-size: .92rem; font-weight: 700; }
+.hero-platforms { margin: 0; color: var(--ink3); font-size: .92rem; font-weight: 700; }
 .capture-demo { width: 100%; max-width: 470px; justify-self: end; padding: clamp(20px, 3vw, 30px); border: 1px solid var(--line); border-radius: calc(var(--radius-lg) + 6px); background: color-mix(in srgb, var(--surface) 92%, var(--accent-soft)); box-shadow: 0 24px 60px color-mix(in srgb, var(--ink) 10%, transparent); }
 .capture-demo-source, .capture-demo-review { border-radius: var(--radius-lg); }
 .capture-demo-source { display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; padding: 18px 20px; background: var(--surface2); }

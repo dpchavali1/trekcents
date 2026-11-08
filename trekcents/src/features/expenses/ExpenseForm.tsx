@@ -148,6 +148,10 @@ export const ExpenseForm = forwardRef<
   // Readable split preview once the entry is valid; skipped where the split row already shows each amount in this currency.
   const shares = state.shareMode === 'EXACT' && paid === ctx.currencyCode ? null : splitPreview(state, ctx);
   const label = { color: t.ink2, fontSize: fontSize.small, fontWeight: '700' as const };
+  // A date problem (its own error, or a payer who joined later) opens the options so the fix is in view.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const optionsOpen = moreOpen || !!errorOf('date') || (!!payerErr && 'date' in payerErr && !!payerErr.date);
+  const optionsSummary = `${dayLabel(state.expenseDate, today)} · ${categoryLabel(category.categoryId, ctx.categories)}`;
 
   return (
     <View style={{ gap: 14 }}>
@@ -290,22 +294,39 @@ export const ExpenseForm = forwardRef<
         ) : null}
       </View>
 
-      <View style={{ gap: 6 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
-          <Text style={[label, { flexGrow: 1 }]}>{equalOnly ? tr("First date") : tr("Date")}</Text>
-          <StepButton label={tr("Previous day")} icon="chevronLeft" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, -1) })} testID={`${testID}-date-prev`} />
-          <Pressable ref={dateRef} onPress={openDatePicker} accessibilityRole="button" accessibilityLabel={tr("Date, {0}", [dayLabel(state.expenseDate, today)])} hitSlop={8} testID={`${testID}-date-pick`}>
-            <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', minWidth: 96, textAlign: 'center', textDecorationLine: 'underline' }} testID={`${testID}-date`}>
-              {dayLabel(state.expenseDate, today)}
-            </Text>
-          </Pressable>
-          <StepButton label={tr("Next day")} icon="chevronRight" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, 1) })} testID={`${testID}-date-next`} />
+      {/* Date and category sit behind "More options"; collapsed, it still names both current values, so nothing set is hidden. */}
+      <Pressable
+        onPress={() => setMoreOpen((o) => !o)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: optionsOpen }}
+        accessibilityLabel={optionsOpen ? tr("More options") : tr("More options: {0}", [optionsSummary])}
+        testID={`${testID}-options`}
+        style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, minHeight: TOUCH }}
+      >
+        <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: '700' }}>{tr("More options")}</Text>
+        {optionsOpen ? null : <Text style={{ color: t.ink, fontSize: fontSize.body, flexGrow: 1, flexShrink: 1 }} testID={`${testID}-options-summary`}>{optionsSummary}</Text>}
+        <View style={optionsOpen ? { transform: [{ rotate: '180deg' }] } : undefined}><Icon name="chevronDown" color={t.ink2} /></View>
+      </Pressable>
+      {optionsOpen ? (
+        <>
+        <View style={{ gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
+            <Text style={[label, { flexGrow: 1 }]}>{equalOnly ? tr("First date") : tr("Date")}</Text>
+            <StepButton label={tr("Previous day")} icon="chevronLeft" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, -1) })} testID={`${testID}-date-prev`} />
+            <Pressable ref={dateRef} onPress={openDatePicker} accessibilityRole="button" accessibilityLabel={tr("Date, {0}", [dayLabel(state.expenseDate, today)])} hitSlop={8} testID={`${testID}-date-pick`}>
+              <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', minWidth: 96, textAlign: 'center', textDecorationLine: 'underline' }} testID={`${testID}-date`}>
+                {dayLabel(state.expenseDate, today)}
+              </Text>
+            </Pressable>
+            <StepButton label={tr("Next day")} icon="chevronRight" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, 1) })} testID={`${testID}-date-next`} />
+          </View>
+          {iosPicker ? <DateTimePicker value={toDate(state.expenseDate)} mode="date" display="inline" onChange={(_, d) => { setIosPicker(false); if (d) onChange({ expenseDate: fromDate(d) }); }} /> : null}
+          {err('date') ? <ErrorText>{err('date')}</ErrorText> : null}
         </View>
-        {iosPicker ? <DateTimePicker value={toDate(state.expenseDate)} mode="date" display="inline" onChange={(_, d) => { setIosPicker(false); if (d) onChange({ expenseDate: fromDate(d) }); }} /> : null}
-        {err('date') ? <ErrorText>{err('date')}</ErrorText> : null}
-      </View>
 
-      <Row label={tr("Category")} value={categoryLabel(category.categoryId, ctx.categories) + (tags.category ? ` · ${tr("Suggested")}` : '')} action={tr("Change")} onPress={onChangeCategory} testID={`${testID}-category`} />
+        <Row label={tr("Category")} value={categoryLabel(category.categoryId, ctx.categories) + (tags.category ? ` · ${tr("Suggested")}` : '')} action={tr("Change")} onPress={onChangeCategory} testID={`${testID}-category`} />
+        </>
+      ) : null}
 
       {!photo ? null : photo.attached ? (
         <>

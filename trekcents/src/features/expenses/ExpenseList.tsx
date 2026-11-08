@@ -24,6 +24,7 @@ import { categoryLabel } from './ExpenseForm';
 import type { Category } from '../../domain/categories';
 import { whoName } from '../history/historyModel';
 import { FadeIn } from '../../components/FadeIn';
+import { Icon } from '../../components/Icon';
 import { useFreshIds } from '../../theme/motion';
 
 // After "paid · date": how the split differs from everyone sharing equally.
@@ -251,6 +252,7 @@ const ExpenseRow = memo(function ExpenseRow({ v, animate, ctx }: { v: ExpenseVie
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={tr(repaid ? "{0}, {1}, payment, {3}{4}" : "{0}, {1}, paid by {2}, {3}{4}", [title, formatMoney(e.convertedGroupAmountMinor, currencyCode), paidBy(e), dayLabel(e.expenseDate, today), v.deleted ? tr(', deleted') : ''])
+              + (v.receipt && !repaid ? `, ${tr('has a bill photo')}` : '')
               + (editedBy ? `, ${tr('Edited by {0}', [editedBy])}` : '')}
             onPress={() => onOpen(v)}
             testID={`expense-${e.expenseId}`}
@@ -276,9 +278,13 @@ const ExpenseRow = memo(function ExpenseRow({ v, animate, ctx }: { v: ExpenseVie
             {repaid ? (
               <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{tr("Payment · {0}", [dayLabel(e.expenseDate, today)]) + late}</Text>
             ) : (
-            <Text style={{ color: t.ink2, fontSize: fontSize.small }}>
-              {tr("{0} paid · {1}{2}{3}", [paidBy(e), dayLabel(e.expenseDate, today), splitHint(e.splitMode), v.receipt ? ' · 📷' : '']) + late}
-            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+              <Text style={{ color: t.ink2, fontSize: fontSize.small, flexShrink: 1 }}>
+                {tr("{0} paid · {1}{2}", [paidBy(e), dayLabel(e.expenseDate, today), splitHint(e.splitMode)]) + late}
+              </Text>
+              {/* Decorative here: the row's own label already says "has a bill photo". */}
+              {v.receipt ? <View testID={`expense-photo-${e.expenseId}`} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden><Icon name="camera" size={14} color={t.ink2} /></View> : null}
+            </View>
             )}
             {e.rateSource === 'MANUAL' ? (
               <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{conversionText(e, currencyCode)}</Text>
