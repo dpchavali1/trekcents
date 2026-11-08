@@ -3,14 +3,25 @@
 Source: "Recommended process changes" 1–4 in `docs/APP_WEB_LOGIC_POLICY_REVIEW_2026-11-08.md`. Aim: a feature that works
 on its own must not break when combined with approvals, account switching, offline work, or deletion.
 
-## Where things stand (11-08, main 8030b5e)
+## Where things stand (11-08, main a784287)
+
+All five steps are merged. Not yet "addressed" in practice until the open items below are done.
 
 | # | Recommendation | Done | Left |
 |---|----------------|------|------|
-| 1 | Centralize business-policy checks | Payments: `worker/src/policy.ts` (allowed? / who consents? / apply now? / approval still valid?) used by direct create/update/delete/restore, `requestExpenseChange` and finalize incl. owner-assisted confirm; matrix test `worker/test/policy-matrix.test.ts` (`fix/policy-module`). | Non-payment rules (participant changes, departed people in ordinary expenses) not yet in the module. |
-| 2 | Interruption tests between workflow steps | Web CSV import vs account change/unmount (#118, `web/test/splitwise-import-account.test.tsx`); server delete ok + local cleanup fails (#120, `tests/ui/deleteAccountCleanup.test.tsx`); `web/test/account-generation.test.tsx`. | Photo upload after save vs account change; stale 401 must not sign out the new account; app killed mid-cleanup resumes on restart; retried completed operation creates no duplicate. Tests must wire real components (screen + API wrapper + account state + persistence). |
-| 3 | Data inventory | Not done. #119 (approval-snapshot names) and #121 (privacy policy) fixed instances only. | `docs/DATA_INVENTORY.md`: per data category — storage location, owner, readers, retention, deletion mechanism, test that covers it. Categories at minimum: account identity, expenses + receipts, approval snapshots, ownership/participant requests, Capture Inbox, guest links, local drafts/uploads, caches, push tokens, audit log. New features that store data update it. |
-| 4 | Recorded device checks before release | Not done. `docs/DEVICE_QA_CHECKLIST.md` predates the 11-08 flows, has unchecked boxes, no build/date fields. | Release record format (version/build, commit, device + OS, scenario, expected, pass/fail, evidence/defect). Scenarios: switch accounts during a slow operation; interrupt deletion and reopen; record payment, settle, leave; approve on another device; interrupt a receipt upload; large text + screen reader on confirm/recovery flows. Storage-failure cases need a dev-only fault switch; never mark them passed from a normal run. |
+| 1 | Centralize business-policy checks | Payments: `worker/src/policy.ts` (allowed? / who consents? / apply now? / approval still valid?) used by direct create/update/delete/restore, `requestExpenseChange` and finalize incl. owner-assisted confirm; departed-receiver request bypass closed; matrix test `worker/test/policy-matrix.test.ts` (#134). | Non-payment rules (participant changes, departed people in ordinary expenses) not yet in the module. **Worker prod deploy pending.** Payer-left payment stays receiver-changeable (owner decision 11-08). |
+| 2 | Interruption tests between workflow steps | CSV import vs account change (#118); photo upload vs switch, stale 401 after a switch (#136, fix in `cloud.ts`); server delete ok + local cleanup fails (#120, #137 fault switch); killed mid-deletion resumes (#136, journal bound to its account + fail closed in #138); retried operation no duplicate (existing `tests/data/store.test.ts` AT-020 + worker replay tests). | Erase failure at launch: a cleanup failure inside `reconcileProfile` fails boot (`Boot` error screen) instead of showing ErasePendingGate. |
+| 3 | Data inventory | `docs/DATA_INVENTORY.md` (#132): per category storage, readers, deletion mechanism, test; updated by #136/#138. | Keep it updated per data-storing PR (AGENTS.md rule). |
+| 4 | Recorded device checks before release | Record format + section 7 scenarios in `docs/DEVICE_QA_CHECKLIST.md` (#127); dev-only fault switch for the erase-failure item (#137, debug builds only). | **No device run recorded yet.** Installed builds (9dc3d84) predate #136–#138. Launch-time erase failure can't be forced yet (switch is in memory). |
+
+### Open items (in order)
+
+1. Worker + web prod deploy (G1–G3, step 3); rebuild `web/dist` first (worker deploy ships it).
+2. App builds from main a784287 (Android `scripts/build-android.sh`, iOS `scripts/build-ios.sh`), install on SM-S948U1 + HV.
+3. Run section 7 on both phones and record it under "Release runs"; erase-failure item on a debug build with the fault switch.
+4. Fix the launch-time erase failure (show ErasePendingGate, not the boot error); then a persisted fault to device-check it.
+5. Native-speaker review of the hi/te strings from #120, #121 and #136 (6 strings).
+6. Optional: extend the policy module to non-payment expense rules.
 
 ## Order (one PR each, fresh session per PR)
 
@@ -100,3 +111,4 @@ on its own must not break when combined with approvals, account switching, offli
   now records the requesting uid; `pendingDeletion(db, uid)` drops any journal for another (or no) account, at boot and
   in the gate. P2: a storage failure after the server confirmed deletion made `requestDeletion` throw (Settings stuck
   busy, uid kept); it now still returns 'deleted' so the erase runs/gates, and Settings catches a pre-call journal failure.
+- 11-08: #137 merged f6d7dfd, #138 merged a784287 (local verify: lint + tsc + jest 193 suites; CI blocked by billing). "Where things stand" rewritten with the open items.
