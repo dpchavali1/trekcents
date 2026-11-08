@@ -1,6 +1,7 @@
 import type { GroupDoc, ParticipantDoc, Role } from '../../../src/domain/schema';
 import { todayIn } from '../../../src/domain/dates';
 import { call, request } from '../auth/api';
+import { GROUP_LOAD_CONCURRENCY, mapLimit } from './pool';
 
 export interface MyGroup { groupId: string; role: Role; revoked: boolean; members: number }
 export interface GroupSummary extends MyGroup { group: GroupDoc }
@@ -15,8 +16,9 @@ const feed = (groupId: string, limit: number, since = 0, signal?: AbortSignal) =
 /** A transient read failure must not turn a known group into a missing group. */
 export async function loadGroups(signal?: AbortSignal): Promise<GroupSummary[]> {
   const mine = (await request<MyGroup[]>('GET', '/v1/me/groups', undefined, signal)).filter((g) => !g.revoked);
-  // The feed always opens with the group doc, so one change row is enough.
-  const docs = await Promise.all(mine.map((g) => feed(g.groupId, 1, 0, signal).then((f) => f.items.find((i) => i.entityType === 'group')?.doc as GroupDoc | undefined).catch((e) => { if (e?.status === 403 || e?.status === 404) return undefined; throw e; })));
+  // The feed always opens with the group doc, so one change row is enough. A few at a time, so a large account does
+  // not send every request at once.
+  const docs = await mapLimit(mine, GROUP_LOAD_CONCURRENCY, (g) => feed(g.groupId, 1, 0, signal).then((f) => f.items.find((i) => i.entityType === 'group')?.doc as GroupDoc | undefined).catch((e) => { if (e?.status === 403 || e?.status === 404) return undefined; throw e; }), signal);
   return mine.flatMap((g, i) => (docs[i] ? [{ ...g, group: docs[i]! }] : []));
 }
 
