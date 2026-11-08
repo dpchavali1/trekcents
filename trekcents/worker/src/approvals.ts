@@ -2,7 +2,7 @@
 // request commands so expenses.ts can ask the question without importing them.
 import { changedAllocations, paidAmounts, payerIds, splitParticipantIds, type Expense, type Participant } from '../../src/domain/allocate';
 import { SETTLEMENT_CATEGORY } from '../../src/domain/categories';
-import { CREATOR_GRACE_MS, REQUEST_EXPIRY_MS, type RequestKind } from '../../src/domain/membershipCommands';
+import { REQUEST_EXPIRY_MS, type RequestKind } from '../../src/domain/membershipCommands';
 import { auditStmt } from './command';
 import type { ExpenseDoc } from '../../src/domain/schema';
 import { summarize } from '../../src/domain/settle';
@@ -205,8 +205,8 @@ export function assertBound(bound: string | undefined, now: string) {
   if (bound !== undefined && bound !== now) throw commandError('failed-precondition', 'REQUEST_STALE', 'What this change affects has changed.');
 }
 
-// Groups that turned approval on need everyone affected to agree before an expense they share is changed or deleted.
-// The author may still undo their own mistake in the first minutes.
+// Groups that turned approval on need everyone affected to agree before an expense they share is changed or deleted
+// (policy.ts; the author may still undo their own mistake in the first minutes).
 export async function approvalOn(db: D1Database, groupId: string): Promise<boolean> {
   return !!(await db.prepare('SELECT approval_required FROM groups WHERE group_id = ?').bind(groupId).first<{ approval_required: number }>())?.approval_required;
 }
@@ -214,7 +214,7 @@ export async function approvalOn(db: D1Database, groupId: string): Promise<boole
 // The creator's grace ends once anybody has settled against the entry: a live repayment recorded since it was created that
 // involves anyone the entry touches. (Callers read the group's next_seq before this and assert it in their batch, so a
 // repayment landing in between aborts the write and re-runs this check.)
-async function settledAgainst(db: D1Database, groupId: string, cur: ExpenseDoc, next: ExpenseDoc | null): Promise<boolean> {
+export async function settledAgainst(db: D1Database, groupId: string, cur: ExpenseDoc, next: ExpenseDoc | null): Promise<boolean> {
   const { pids } = await expenseAffected(db, groupId, next ? [cur, next] : [cur]);
   const { results } = await db.prepare(`SELECT doc_json FROM expenses WHERE group_id = ? AND deleted_at IS NULL AND category_id = ?
       AND expense_id != ? AND created_at >= ?`).bind(groupId, SETTLEMENT_CATEGORY, cur.expenseId, cur.createdAt as number).all<{ doc_json: string }>();
@@ -224,57 +224,10 @@ async function settledAgainst(db: D1Database, groupId: string, cur: ExpenseDoc, 
   });
 }
 
-export async function assertNoApprovalNeeded(db: D1Database, groupId: string, cur: ExpenseDoc, next: ExpenseDoc | null, actorUid: string, now: number) {
-  const g = await db.prepare('SELECT approval_required FROM groups WHERE group_id = ?').bind(groupId).first<{ approval_required: number }>();
-  if (!g?.approval_required) return;
-  if (cur.createdByUid === actorUid && now - (cur.createdAt as number) <= CREATOR_GRACE_MS && !(await settledAgainst(db, groupId, cur, next))) return;
-  if ((await expenseVoters(db, groupId, next ? [cur, next] : [cur], actorUid)).length === 0) return;
-  throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'Everyone affected has to agree to this change.');
-}
-
-// ---------------------------------------------------------------- claimed payments
-
 // A repayment ("Mark as paid") is the settlement-category expense with a single receiver in its split.
 export const isRepayment = (d: { categoryId: string; explicitParticipantIds?: readonly string[] }) =>
   d.categoryId === SETTLEMENT_CATEGORY && (d.explicitParticipantIds?.length ?? 0) === 1;
-const paymentTerms = (d: ExpenseDoc) => JSON.stringify([d.payerParticipantId, d.explicitParticipantIds, d.convertedGroupAmountMinor, d.categoryId, d.expenseDate]);
-
-// A payment someone else claims to have made to you is only real once you confirm it; money you record receiving needs nobody.
-// The receiver is the person in the split; a placeholder receiver can't confirm, so their payment is refused (votersForParticipants).
-// A receiver who left the group can't confirm either, and consentFor skips departed people, so their payments are refused
-// outright: otherwise a backdated payment to them (or removing, changing or restoring one) would need nobody's agreement.
-export async function paymentConfirmers(db: D1Database, groupId: string, doc: ExpenseDoc, actorUid: string): Promise<string[]> {
-  if (!isRepayment(doc)) return [];
-  const [receiver] = doc.explicitParticipantIds!;
-  const left = await db.prepare('SELECT 1 AS x FROM participants WHERE group_id = ? AND participant_id = ? AND left_date IS NOT NULL')
-    .bind(groupId, receiver).first();
-  if (left) throw commandError('failed-precondition', 'RECEIVER_LEFT', 'This person has left the group, so they can\'t confirm this payment.',
-    { participantIds: [receiver] });
-  return votersForParticipants(db, groupId, doc.explicitParticipantIds!, actorUid);
-}
-
-// The one payment rule every path applies (direct edits and deletes, filing a request, and applying an approved one): who must
-// confirm changing `cur` into `next` (null = deleting it). Creating or changing the money terms of a repayment, turning an
-// expense into one, or turning a repayment into anything else or removing it needs its receiver; a receiver who has left
-// throws RECEIVER_LEFT. Refusing outright (rather than returning no voters) matters: an empty voter list would otherwise
-// approve a request at once and reopen the departed person's settled balance with nobody able to object.
-export async function paymentChangeConfirmers(db: D1Database, groupId: string, cur: ExpenseDoc | null, next: ExpenseDoc | null, actorUid: string): Promise<string[]> {
-  const wasPayment = !!cur && isRepayment(cur);
-  if (next && !isRepayment(next) && !wasPayment) return [];
-  if (next && wasPayment && isRepayment(next) && paymentTerms(cur!) === paymentTerms(next)) return [];
-  return [...new Set([...(next ? await paymentConfirmers(db, groupId, next, actorUid) : []), ...(cur ? await paymentConfirmers(db, groupId, cur, actorUid) : [])])].sort();
-}
-
-// Creating or changing the money terms of a repayment (or turning an expense into one, or a confirmed repayment into anything else)
-// by anyone but its receiver.
-export async function assertPaymentConfirmed(db: D1Database, groupId: string, cur: ExpenseDoc | null, next: ExpenseDoc, actorUid: string) {
-  if ((await paymentChangeConfirmers(db, groupId, cur, next, actorUid)).length) throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'The receiver has to confirm this payment.');
-}
-
-// A confirmed repayment is the receiver's record of money received, so only the receiver (or a request they approved) may delete it.
-export async function assertPaymentDeletable(db: D1Database, groupId: string, cur: ExpenseDoc, actorUid: string) {
-  if ((await paymentChangeConfirmers(db, groupId, cur, null, actorUid)).length) throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'The receiver has to confirm removing this payment.');
-}
+// Who must confirm a payment, and when a change to one is refused, lives in policy.ts.
 
 // ---------------------------------------------------------------- filing a request
 

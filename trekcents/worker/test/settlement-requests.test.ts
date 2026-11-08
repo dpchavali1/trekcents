@@ -151,3 +151,25 @@ describe('settlement requests', () => {
     expect((await listSettlementRequests(on, bob.uid, {})).incoming).toEqual([]);
   });
 });
+
+// G7 (docs/DATA_INVENTORY.md): leaving or being removed dismisses the open requests the member sent or was asked to pay, in
+// the same batch, so they stop counting toward the group's cap and don't come back if the member is invited again.
+describe('settlement requests when a member leaves or is removed', () => {
+  it('leaving dismisses the requests they sent and the ones addressed to them; others stay open', async () => {
+    const { alice, bob, g } = await trip();
+    const dee = await join(alice, g, 'editor', 'pC');
+    const toBob = await createSettlementRequest(on, alice.uid, body(g), 10);
+    const fromBob = await createSettlementRequest(on, bob.uid, body(g, { fromParticipantId: 'pA', toParticipantId: 'pB' }), 11);
+    const toDee = await createSettlementRequest(on, alice.uid, body(g, { fromParticipantId: 'pC' }), 12);
+    const status = async (id: string) => (await row('SELECT status s FROM settlement_requests WHERE group_id = ? AND request_id = ?', g, id)).s;
+    expect((await call(bob, 'v2LeaveGroup', { groupId: g, operationId: op() })).status).toBe(200);
+    expect(await status(toBob.doc.requestId)).toBe('DISMISSED');
+    expect(await status(fromBob.doc.requestId)).toBe('DISMISSED');
+    expect(await status(toDee.doc.requestId)).toBe('OPEN');
+    expect((await listSettlementRequests(on, alice.uid, {})).sent.map((r) => r.requestId)).toEqual([toDee.doc.requestId]);
+    // Removal by the owner does the same.
+    expect((await call(alice, 'v2RemoveMember', { operationId: op(), groupId: g, targetUid: dee.uid })).status).toBe(200);
+    expect(await status(toDee.doc.requestId)).toBe('DISMISSED');
+    expect((await listSettlementRequests(on, alice.uid, {})).sent).toEqual([]);
+  });
+});

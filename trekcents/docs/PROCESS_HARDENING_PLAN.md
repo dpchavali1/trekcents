@@ -7,7 +7,7 @@ on its own must not break when combined with approvals, account switching, offli
 
 | # | Recommendation | Done | Left |
 |---|----------------|------|------|
-| 1 | Centralize business-policy checks | Payment rule only: `paymentChangeConfirmers` (worker/src/approvals.ts) used by direct update/delete, `requestExpenseChange`, and approved create/update/delete/restore (#117). Owner-assisted confirm (worker/src/membership.ts ~566) goes through `finalizeIfReady`, so it *should* hit the same rule; no test proves it. | Policy module answering allowed? / who consents? / apply now? / approval still valid?; an empty voter list must never mean "allowed"; finalize re-checks current state; role/state/action test matrix. |
+| 1 | Centralize business-policy checks | Payments: `worker/src/policy.ts` (allowed? / who consents? / apply now? / approval still valid?) used by direct create/update/delete/restore, `requestExpenseChange` and finalize incl. owner-assisted confirm; matrix test `worker/test/policy-matrix.test.ts` (`fix/policy-module`). | Non-payment rules (participant changes, departed people in ordinary expenses) not yet in the module. |
 | 2 | Interruption tests between workflow steps | Web CSV import vs account change/unmount (#118, `web/test/splitwise-import-account.test.tsx`); server delete ok + local cleanup fails (#120, `tests/ui/deleteAccountCleanup.test.tsx`); `web/test/account-generation.test.tsx`. | Photo upload after save vs account change; stale 401 must not sign out the new account; app killed mid-cleanup resumes on restart; retried completed operation creates no duplicate. Tests must wire real components (screen + API wrapper + account state + persistence). |
 | 3 | Data inventory | Not done. #119 (approval-snapshot names) and #121 (privacy policy) fixed instances only. | `docs/DATA_INVENTORY.md`: per data category — storage location, owner, readers, retention, deletion mechanism, test that covers it. Categories at minimum: account identity, expenses + receipts, approval snapshots, ownership/participant requests, Capture Inbox, guest links, local drafts/uploads, caches, push tokens, audit log. New features that store data update it. |
 | 4 | Recorded device checks before release | Not done. `docs/DEVICE_QA_CHECKLIST.md` predates the 11-08 flows, has unchecked boxes, no build/date fields. | Release record format (version/build, commit, device + OS, scenario, expected, pass/fail, evidence/defect). Scenarios: switch accounts during a slow operation; interrupt deletion and reopen; record payment, settle, leave; approve on another device; interrupt a receipt upload; large text + screen reader on confirm/recovery flows. Storage-failure cases need a dev-only fault switch; never mark them passed from a normal run. |
@@ -49,3 +49,17 @@ on its own must not break when combined with approvals, account switching, offli
   `docs/g3-retention-wording`; web privacyPage test green. Needs web (+worker, which ships web/dist) prod deploy.
   Pending deploys: G1 + G2 + G3 (worker + web), G4 (app builds). Next: step 3 (policy module; fold in G7) in a fresh
   session.
+- 11-08: step 3 (payments) done on branch `fix/policy-module`, with G7. `worker/src/policy.ts` answers the four questions
+  for a proposed expense change (`assertAllowed`, `requiredConsent`, `decide`, `assertStillApproved`); direct
+  create/update/delete/restore, `requestExpenseChange` and finalize (incl. owner-assisted confirm) all go through it, and
+  the old `paymentConfirmers`/`paymentChangeConfirmers`/`assertPayment*`/`assertNoApprovalNeeded` are gone. Eligibility is
+  checked before consent, so an empty voter list never approves a refused change. Gaps closed: a direct edit of a payment
+  to a departed receiver in an approval-on group said APPROVAL_REQUIRED (pointing at a request that then failed) instead
+  of RECEIVER_LEFT; finalize now also checks that everyone the policy names *now* has approved (a request without a
+  binding, or with votes missing a required person, goes stale instead of applying). Matrix test
+  `worker/test/policy-matrix.test.ts` (owner/sender/receiver/viewer/departed × receiver active/left, payer left ×
+  approval on/off × direct update/delete/restore, request update/delete, finalize, owner confirm, demoted requester).
+  G7: leave/remove dismisses the member's open settlement requests. Worker 50 files / 577 tests + tsc green. Needs
+  worker prod deploy. Left for step 3: extend the module to non-payment rules (participant changes via
+  `participantImpact`, ordinary expenses that name departed people: known limitation, unchanged); payer-left payments
+  stay changeable by the receiver alone (their own record) — confirm that is the intended policy. Next: step 4.
