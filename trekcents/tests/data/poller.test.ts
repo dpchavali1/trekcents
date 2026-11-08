@@ -171,6 +171,33 @@ describe('startPoller', () => {
     p.stop();
   });
 
+  test('a rejected group feed backs off, other groups still sync, and success restores cadence', async () => {
+    let denied = true;
+    const s = setup({
+      '/v1/me/groups': () => [...mine, { groupId: 'g2', role: 'editor', revoked: false }],
+      '/v1/groups/g1/changes': () => denied ? err('ACCESS_REVOKED') : empty(),
+      '/v1/groups/g2/changes': empty,
+    }, ['g1', 'g2']);
+    const p = startPoller(s.api, s.sink, s.cursors, T);
+    p.setFocus('g1');
+    await flush();
+    const feeds = () => s.calls.filter((c) => c.startsWith('/v1/groups/g1/changes')).length;
+    const before = feeds();
+    expect(before).toBe(2); // initial pass and focus-triggered pass, both rejected
+    expect(s.log).toContain('error group:g1 ACCESS_REVOKED');
+    expect(s.calls.some((c) => c.startsWith('/v1/groups/g2/changes'))).toBe(true); // isolated failure
+
+    await tick(19_000);
+    expect(feeds()).toBe(before); // failed group feed uses backoff, not normal 5-second polling
+    denied = false;
+    await tick(1_000);
+    expect(feeds()).toBe(before + 1);
+    const recovered = feeds();
+    await tick(5_000);
+    expect(feeds()).toBe(recovered + 1); // clean pass restored normal cadence
+    p.stop();
+  });
+
   test('network errors retry quietly on the next tick', async () => {
     let up = false;
     const s = setup({ '/v1/me/groups': () => (up ? mine : err('network-error')), '/v1/groups/g1/changes': empty });
