@@ -77,6 +77,30 @@ describe('startPoller', () => {
     p.stop();
   });
 
+  test('screens are told to reload before a feed is announced fresh, not after the whole pass', async () => {
+    let releaseG2: (v: unknown) => void = () => undefined;
+    const s = setup({
+      '/v1/me/groups': () => [...mine, { groupId: 'g2', role: 'owner', revoked: false }],
+      '/v1/groups/g1/changes': () => ({ items: [{ seq: 1, entityType: 'expense', doc: { expenseId: 'e1' } }], nextSeq: 1, hasMore: false }),
+      // A slow second group: g1's new balances must already be on screen while this is pending.
+      '/v1/groups/g2/changes': () => new Promise((resolve) => { releaseG2 = resolve; }),
+    }, ['g1', 'g2']);
+    const p = startPoller(s.api, {
+      ...s.sink,
+      feedCompleted: (id) => s.log.push(`complete:${id ?? 'list'}`),
+      feedFailed: (id) => s.log.push(`failed:${id ?? 'list'}`),
+    }, s.cursors, T);
+    await flush();
+    const announced = s.log.filter((x) => x === 'changed' || x.startsWith('complete:'));
+    // The new membership list reloads before it is announced; g1's expense reloads before g1 is announced.
+    expect(announced).toEqual(['changed', 'complete:list', 'changed', 'complete:g1']);
+    releaseG2(empty());
+    await flush();
+    // Nothing new in g2, so no extra reload.
+    expect(s.log.filter((x) => x === 'changed' || x.startsWith('complete:')).slice(4)).toEqual(['complete:g2']);
+    p.stop();
+  });
+
   test('a failed membership read marks already followed group balances stale without claiming a new timestamp', async () => {
     let offline = true;
     const s = setup({

@@ -92,6 +92,13 @@ export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorSto
     let failed = false;
     let listingDone = false;
     let followedBeforeList: string[] = [];
+    // Screens re-read SQLite on changed(). Send it before saying a feed is fresh, so "updated" never sits over
+    // old numbers while later group feeds in this pass are still loading. Caller checks live(current).
+    const announce = (groupId: string | null) => {
+      if (!sink.feedCompleted) return;
+      if (touched) { touched = false; sink.changed(); }
+      sink.feedCompleted(groupId, Date.now());
+    };
     try {
       // Taken before the request: a group stored on the phone by then was already committed on the server, so a
       // reply without it means the server no longer has this account in it (not a join racing this poll).
@@ -118,12 +125,12 @@ export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorSto
       if (!live(current)) return;
       // Membership list has been fully read and applied, independently of individual group-feed failures.
       listingDone = true;
-      sink.feedCompleted?.(null, Date.now());
+      announce(null);
       for (const id of full ? ids : ids.filter((x) => x === focus)) {
         if (!live(current)) return;
         try {
           if (await pollGroup(id, current)) touched = true;
-          if (live(current)) sink.feedCompleted?.(id, Date.now());
+          if (live(current)) announce(id);
         } catch (e) {
           if (!live(current)) return;
           sink.feedFailed?.(id);
