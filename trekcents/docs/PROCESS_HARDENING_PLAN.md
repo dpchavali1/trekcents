@@ -63,3 +63,8 @@ on its own must not break when combined with approvals, account switching, offli
   worker prod deploy. Left for step 3: extend the module to non-payment rules (participant changes via
   `participantImpact`, ordinary expenses that name departed people: known limitation, unchanged); payer-left payments
   stay changeable by the receiver alone (their own record) — confirm that is the intended policy. Next: step 4.
+- 11-08: step 3 merged (#134, 0474971); #133 (review fix on G4: `clearGuestLinks` fails closed, keeps undeleted keys
+  in the index) merged 89bac56. Owner decision 11-08: keep current behavior — a payment whose sender left stays
+  changeable/deletable by the receiver alone (locked by worker/test/policy-matrix.test.ts); don't re-propose.
+  Pending deploys: worker + web prod (G1, G2, G3, step 3); app builds (G4 + #133). Next: step 4 (interruption tests)
+  in a fresh session.
