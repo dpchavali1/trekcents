@@ -6,6 +6,7 @@ import { personalSpending, type PersonalGroupInput } from '../../../src/domain/p
 import { SessionUnavailable } from '../auth/Unavailable';
 import { useSession } from '../auth/session';
 import { loadGroups } from '../groups/api';
+import { GROUP_LOAD_CONCURRENCY, mapLimit } from '../groups/pool';
 import { getStore } from '../groups/store';
 import { t } from '../i18n';
 import { useDocumentTitle } from '../components/useDocumentTitle';
@@ -22,16 +23,18 @@ interface Loaded {
   stale: Map<string, { name: string; completedAt: number | null }>;
 }
 
-/** Hydrates every group this account is in and returns what the shared module needs; a group that fails to load is
- * named, not summed, and one that could not refresh is summed but marked stale. */
+/** Hydrates every group this account is in (a few at a time; `signal` also cancels the group downloads) and returns what
+ * the shared module needs; a group that fails to load is named, not summed, and one that could not refresh is summed but
+ * marked stale. */
 async function loadInputs(uid: string, signal: AbortSignal): Promise<Loaded> {
   const groups = await loadGroups(signal);
   const inputs: PersonalGroupInput[] = [];
   const failed: string[] = [];
   const stale: Loaded['stale'] = new Map();
-  await Promise.all(groups.map(async (g) => {
+  await mapLimit(groups, GROUP_LOAD_CONCURRENCY, async (g) => {
     const store = getStore(uid, g.groupId);
-    try { await store.sync(); } catch { /* judged by the snapshot below */ }
+    try { await store.sync(signal); } catch { /* judged by the snapshot below */ }
+    if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
     const s = store.getSnapshot();
     if (!s.group || (s.status !== 'COMPLETE' && s.status !== 'OFFLINE_STALE')) { failed.push(g.group.name); return; }
     if (s.status === 'OFFLINE_STALE') stale.set(g.groupId, { name: s.group.name, completedAt: s.completedAt });
@@ -46,7 +49,7 @@ async function loadInputs(uid: string, signal: AbortSignal): Promise<Loaded> {
       expenses: s.expenses.filter((e) => !e.deletedAt),
       categoryLabels: new Map(s.categories.map((c) => [c.categoryId, c.label])),
     });
-  }));
+  }, signal);
   return { inputs, failed, stale };
 }
 
@@ -99,7 +102,7 @@ function SpendingView({ uid }: { uid: string }) {
         if (ctl.signal.aborted) return;
         // Keep what was shown, but every group in it is now only as fresh as its last load.
         setLoaded((prev) => (prev && prev !== 'error'
-          ? { ...prev, stale: new Map(prev.inputs.map((i) => [i.groupId, prev.stale.get(i.groupId) ?? { name: i.name, completedAt: getStore(uid, i.groupId).getSnapshot().completedAt }])) }
+          ? { ...prev, stale: new Map(prev.inputs.map((i) => [i.groupId, prev.stale.get(i.groupId) ?? { name: i.name, completedAt: getStore(uid, i.groupId).lastCompletedAt }])) }
           : 'error'));
       },
     ).finally(() => { if (!ctl.signal.aborted) setBusy(false); });
