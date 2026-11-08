@@ -8,6 +8,7 @@ import {
 import { cloudErrorMessage, toCommandErrorCode } from '../../data/session';
 import type { CommandErrorCode } from '../../domain/commandErrors';
 import { nativeSwitchDeps } from '../app/switchDeps';
+import { finishSwitch, SwitchCleanupError } from '../../data/wipe';
 import { useAppData } from '../app/AppData';
 
 function codeOf(e: unknown): CommandErrorCode | null {
@@ -23,6 +24,7 @@ function sendErrorText(e: unknown): string {
 }
 
 function verifyErrorText(e: unknown): string {
+  if (e instanceof SwitchCleanupError) return tr("Couldn't finish clearing the previous account's data from this phone, so you weren't switched. Try again, or close and reopen the app.");
   const code = codeOf(e);
   if (code === 'EMAIL_CODE_INVALID' || code === 'AUTH_REQUIRED') return tr("That code isn't valid or has expired. Request a new one.");
   if (code === 'RATE_LIMITED' || code === 'EMAIL_IN_USE' || code === 'EMAIL_ALREADY_ENROLLED') return errorMessage(cloudErrorMessage(code));
@@ -46,6 +48,9 @@ export function EmailSignIn({ mode, methods, hasGroups, pending, onSignedIn, onE
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The code was accepted and the new session is staged, but erasing this phone's data failed (SwitchCleanupError). The
+  // code is used up and verifying again would drop the staged session, so a retry only finishes the journaled switch.
+  const [finishPending, setFinishPending] = useState(false);
   const sameAccount = !!methods?.email && methods.email === normalizeEmail(email);
   const replacing = mode === 'signin' && !!app.uid && !sameAccount;
   const unreachable = mode === 'signin' && leavesAccountUnreachable(app.uid, hasGroups, methods, email);
@@ -87,7 +92,23 @@ export function EmailSignIn({ mode, methods, hasGroups, pending, onSignedIn, onE
         const client = cloudEmailSignIn();
         if (client) uid = await signInWithEmail(nativeSwitchDeps(app.db, app.deps.now), client, email, digits, app.uid);
       });
-    } catch (e) { setError(verifyErrorText(e)); }
+    } catch (e) { setFinishPending(e instanceof SwitchCleanupError); setError(verifyErrorText(e)); }
+    setBusy(false);
+    if (uid) onSignedIn(uid);
+  }
+
+  // Retries the cleanup and commit of the switch the accepted code started, without sending the code again.
+  async function finishSignIn() {
+    setBusy(true); setError(null);
+    let uid: string | null = null;
+    try {
+      await app.withSyncPaused(async () => {
+        const done = await finishSwitch(nativeSwitchDeps(app.db, app.deps.now));
+        if (!done.switched || !done.uid) throw new Error('Sign-in did not complete.');
+        uid = done.uid;
+      });
+      setFinishPending(false);
+    } catch (e) { setFinishPending(e instanceof SwitchCleanupError); setError(verifyErrorText(e)); }
     setBusy(false);
     if (uid) onSignedIn(uid);
   }
@@ -100,8 +121,12 @@ export function EmailSignIn({ mode, methods, hasGroups, pending, onSignedIn, onE
           label={tr("6-digit code")} testID="email-code" value={code} keyboardType="number-pad" maxLength={6}
           autoComplete="one-time-code" error={error} onChangeText={(v) => { setCode(v.replace(/\D/g, '')); setError(null); }}
         />
-        <Button title={mode === 'enroll' ? tr("Add this email") : tr("Sign in")} busy={busy} onPress={() => void confirm()} testID="email-confirm" />
-        <Button title={tr("Use a different email")} tone="quiet" onPress={() => { setStep('email'); setError(null); }} testID="email-back" />
+        {finishPending ? (
+          <Button title={tr("Try again")} busy={busy} onPress={() => void finishSignIn()} testID="email-finish" />
+        ) : (
+          <Button title={mode === 'enroll' ? tr("Add this email") : tr("Sign in")} busy={busy} onPress={() => void confirm()} testID="email-confirm" />
+        )}
+        <Button title={tr("Use a different email")} tone="quiet" onPress={() => { setStep('email'); setError(null); setFinishPending(false); }} testID="email-back" />
       </>
     );
   }
