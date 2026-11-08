@@ -73,7 +73,7 @@ export function goHome() {
 export function GroupScreen({ groupId, startScan = false, startAdd = false }: { groupId: string; startScan?: boolean; startAdd?: boolean }) {
   const t = useTheme();
   const app = useAppData();
-  const feed = useFeedFreshness(app.feedHealth, groupId);
+  const freshness = useFeedFreshness(app.feedHealth, groupId);
   const { focusGroup } = app;
   useEffect(() => {
     focusGroup(groupId);
@@ -448,8 +448,8 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
           {isCloudSample(groupId) ? <CloudSampleNotice groupId={groupId} onDeleted={goHome} /> : null}
           {!sample && app.uid && app.cloudConfigured && !detail.revoked ? (
             <Body muted small testID="group-feed-freshness">
-              {feed.failed ? tr("Could not refresh · showing saved balances")
-                : feed.at !== null ? tr("Balances updated {0}", [new Date(feed.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])
+              {freshness.failed ? tr("Could not refresh · showing saved balances")
+                : freshness.at !== null ? tr("Balances updated {0}", [new Date(freshness.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])
                   : tr("Checking for balance updates…")}
             </Body>
           ) : null}
