@@ -7,7 +7,7 @@ Source: `docs/APP_WEB_REVIEW_2026-11-07.md` (reproductions in `docs/review-2026-
 | A | #1 P1 late web save puts A's photo under B; #2 P2 A's stale 401 signs out B | `review-1107-account-generation` | #110 open (web 390 tests pass; needs web deploy after merge) |
 | B | #4 P2 native switch ignores private-storage cleanup failures | `review-1107-native-switch-cleanup` | #111 open (fail-closed via journal; Jest 2257 pass; needs app build + device check, hi/te wording) |
 | C | #3 P2 duplicate names in payer/split; #5 P2 stale My spending totals + Retry | `review-1107-labels-stale-spending` | #112 open (Jest 2254, web 389 pass; device check + hi/te web wording) |
-| D | #6 P2 empty polls recompute summaries; #7 P3 unbounded fan-out + retained stores | `review-1107-poll-perf` (on C) | not started |
+| D | #6 P2 empty polls recompute summaries; #7 P3 unbounded fan-out + retained stores | `review-1107-poll-perf` (on C) | #113 open, base #112 (retarget to main after #112 merges; web 399 pass) |
 | E | #8 P3 legacy JS cluster + `visibleRange` | `review-1107-legacy-removal` | not started |
 | F | UX recommendations (Get the app in hero, personal balance primary, compact Home actions, progressive expense review, vector icons, freshness labels) | `review-1107-ux` | not started |
 
@@ -23,3 +23,4 @@ Source: `docs/APP_WEB_REVIEW_2026-11-07.md` (reproductions in `docs/review-2026-
 - From B: native stores are still not scoped by account. Adding an owner check on read needs a key migration.
 - From B: the launch error screen says "Nothing was deleted" when a launch retry fails after a partial wipe. That isn't quite true.
 - From B: the same-account data-only wipe still ignores cleanup failures.
+- From D: the Worker does not return group summaries with `/v1/me/groups`. That changes a response shape the native app and `feed.test.ts` expect, so it needs a versioned change.
