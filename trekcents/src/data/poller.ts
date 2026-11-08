@@ -119,6 +119,9 @@ export function startPoller(api: PollApi, sink: ListenerSink, cursors: CursorSto
         } catch (e) {
           if (!live(current)) return;
           if (QUIET.has(codeOf(e) ?? '')) throw e;
+          // A rejected group feed must back off just like a rejected group list. Otherwise a revoked
+          // or misconfigured group is requested every 5s while its screen remains focused.
+          failed = true;
           sink.error(`group:${id}`, e as { code?: string });
         }
       }
