@@ -95,3 +95,8 @@ on its own must not break when combined with approvals, account switching, offli
   (debug build). Left: forcing the launch-time erase retry to fail (needs a persisted switch), which is also how the
   step 4 secondary finding (cleanup failure in `reconcileProfile` fails boot) would be device-checked. Next: run the
   section 7 device scenarios on a debug build; then that secondary finding.
+- 11-08: review of #136 (branch `fix/deletion-journal-binding`). P1: the 'deleting' journal survived an email sign-in
+  switch and held only group IDs, so the gate could replay it as the new account and delete it unconfirmed. The journal
+  now records the requesting uid; `pendingDeletion(db, uid)` drops any journal for another (or no) account, at boot and
+  in the gate. P2: a storage failure after the server confirmed deletion made `requestDeletion` throw (Settings stuck
+  busy, uid kept); it now still returns 'deleted' so the erase runs/gates, and Settings catches a pre-call journal failure.

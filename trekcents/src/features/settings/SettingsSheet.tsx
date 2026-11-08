@@ -309,7 +309,16 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
     if (deleteText.trim().toUpperCase() !== 'DELETE') { setDeleteError(tr("Type DELETE to confirm.")); return; }
     setBusy(true); setDeleteError(null);
     // Journaled before the call, so a kill or a lost answer is finished or dropped at the next launch (accountDeletion).
-    const step = await requestDeletion(app.db, app.uid, app.actions.deleteAccount, ownerless?.map((g) => g.groupId));
+    // Throws only if the journal can't be written before the call, so the server was never asked. Once it confirms,
+    // requestDeletion reports 'deleted' even if storage fails afterwards.
+    let step: Awaited<ReturnType<typeof requestDeletion>>;
+    try {
+      step = await requestDeletion(app.db, app.uid, app.actions.deleteAccount, ownerless?.map((g) => g.groupId));
+    } catch (e) {
+      setBusy(false);
+      setDeleteError(tr("Couldn't delete: {0}", [errorMessage((e as Error).message)]));
+      return;
+    }
     if (step.kind === 'refused') {
       setBusy(false);
       setDeleteError(step.code === 'BALANCE_NOT_ZERO' || step.code === 'OWNER_MUST_TRANSFER'

@@ -27,7 +27,7 @@ import { nativeCaptureFiles } from '../../data/captureFiles';
 import { createRepo, type Repo } from '../../data/repo';
 import type { DataDeps, SqlDb } from '../../data/sql';
 import { createSyncWorker, recoverInterrupted } from '../../data/sync';
-import { claimProfile, dropDeletion, pendingDeletion, reconcileProfile } from '../../data/wipe';
+import { claimProfile, pendingDeletion, reconcileProfile } from '../../data/wipe';
 import { draftFromSample } from '../expenses/itemizeForm';
 import { rememberItems } from '../expenses/itemMemory';
 import { phoneItemStore } from '../expenses/itemStore';
@@ -139,8 +139,8 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
       // First finish or drop an interrupted identity switch; another account's data is never opened (identity I9).
       const { uid: restored } = await reconcileProfile(nativeSwitchDeps(db, nativeDeps.now), getCloud() ? null : LOCAL_UID);
       // A deletion with no answer: finished or dropped by DeletionPendingGate. Without an account there is nothing to delete.
-      const deleting = restored ? await pendingDeletion(db) : null;
-      if (!restored) await dropDeletion(db);
+      // Only this account's own deletion: one journaled as another account is dropped, never replayed.
+      const deleting = await pendingDeletion(db, restored);
       if (live) {
         setDeletionPending(!!deleting);
         setUid(restored);

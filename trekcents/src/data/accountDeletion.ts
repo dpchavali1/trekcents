@@ -26,7 +26,7 @@ export type DeletionStep =
 const UNSURE: ReadonlySet<CommandErrorCode> = new Set<CommandErrorCode>(['OFFLINE', 'SERVICE_BUSY', 'RATE_LIMITED']);
 
 export async function requestDeletion(db: SqlDb, uid: string | null, deleteAccount: DeleteAccountCall, ownerlessGroupIds: string[] = []): Promise<DeletionStep> {
-  await beginDeletion(db, ownerlessGroupIds);
+  await beginDeletion(db, uid, ownerlessGroupIds);
   let r: Awaited<ReturnType<DeleteAccountCall>>;
   try {
     r = await deleteAccount(ownerlessGroupIds);
@@ -34,9 +34,13 @@ export async function requestDeletion(db: SqlDb, uid: string | null, deleteAccou
     return { kind: 'unsure' }; // an unclassified failure (cancelled, malformed answer)
   }
   if ((r.ok && !r.value.ownerless) || (!r.ok && r.code === 'AUTH_REQUIRED')) {
-    // Never ask again: from here on only the local erase is left, journaled as a reset.
-    await beginSwitch(db, 'reset', uid);
-    await dropDeletion(db);
+    // Never ask again: from here on only the local erase is left, journaled as a reset. The server has deleted it, so a
+    // storage failure here must not hide that: the caller's erase (resetPhoneIdentity) journals the reset again and shows
+    // the erase gate if storage still fails, and a 'deleting' journal left behind is finished by AUTH_REQUIRED next time.
+    try {
+      await beginSwitch(db, 'reset', uid);
+      await dropDeletion(db);
+    } catch { /* fail closed as above */ }
     return { kind: 'deleted' };
   }
   if (!r.ok && UNSURE.has(r.code)) return { kind: 'unsure' };
