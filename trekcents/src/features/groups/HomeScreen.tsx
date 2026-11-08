@@ -19,6 +19,7 @@ import type { HomeGroupCard } from '../../data/groups';
 import { todayIn } from '../../domain/dates';
 import { GUTTER, radius, space, useTheme } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
+import { useFeedFreshness } from '../app/useFeedFreshness';
 import { plural } from '../format';
 import { CreateGroupSheet } from './CreateGroupSheet';
 import { GroupCard } from './GroupCard';
@@ -35,6 +36,7 @@ type Open = { kind: 'none' } | { kind: 'create' } | { kind: 'join'; text?: strin
 
 export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const app = useAppData();
+  const feed = useFeedFreshness(app.feedHealth, null);
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState<Open>(joinToken ? { kind: 'join', text: joinToken } : { kind: 'none' });
@@ -171,6 +173,13 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           {list.length ? <Body muted small>{plural(list.length, 'group')}</Body> : null}
         </View>
 
+        {app.uid && app.cloudConfigured && (
+          <Body muted small testID="home-feed-freshness">
+            {feed.failed ? tr("Could not refresh · showing saved groups")
+              : feed.at !== null ? tr("Group list updated {0}", [new Date(feed.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])
+                : tr("Checking for group updates…")}
+          </Body>
+        )}
         {searchable ? (
           <Field label={tr("Search groups")} value={query} onChangeText={setQuery} placeholder={tr("Group name")} autoCapitalize="none" autoCorrect={false} returnKeyType="search" testID="group-search" />
         ) : null}

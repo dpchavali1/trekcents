@@ -20,6 +20,7 @@ import type { ExpenseView, RecurringView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
 import { GUTTER, TOUCH, type as fontSize, leading, space, useTheme, weight } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
+import { useFeedFreshness } from '../app/useFeedFreshness';
 import { buildDashboard, paymentRole, reminderMessage, reminderToneLabel, REMINDER_TONES, type ReminderTone, type TransferRow } from '../dashboard/dashboardModel';
 import { AllocationFailure, editorParticipants } from '../../domain/allocate';
 import { Dashboard } from '../dashboard/Dashboard';
@@ -72,6 +73,7 @@ export function goHome() {
 export function GroupScreen({ groupId, startScan = false, startAdd = false }: { groupId: string; startScan?: boolean; startAdd?: boolean }) {
   const t = useTheme();
   const app = useAppData();
+  const freshness = useFeedFreshness(app.feedHealth, groupId);
   const { focusGroup } = app;
   useEffect(() => {
     focusGroup(groupId);
@@ -444,6 +446,13 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
           <Heading level={1}>{g.name}</Heading>
           {sample ? <Notice tone="info">{tr("Local sample trip. Read-only example; nothing is sent to the cloud.")}</Notice> : null}
           {isCloudSample(groupId) ? <CloudSampleNotice groupId={groupId} onDeleted={goHome} /> : null}
+          {!sample && app.uid && app.cloudConfigured && !detail.revoked ? (
+            <Body muted small testID="group-feed-freshness">
+              {freshness.failed ? tr("Could not refresh · showing saved balances")
+                : freshness.at !== null ? tr("Balances updated {0}", [new Date(freshness.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])
+                  : tr("Checking for balance updates…")}
+            </Body>
+          ) : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
             <Body muted>{`${plural(active.length, 'person', 'people')} · ${g.groupCurrencyCode}`}</Body>
             {status && status.status !== 'SYNCED' ? <StatusBadge status={status.status} count={status.count} testID="group-status" /> : null}
