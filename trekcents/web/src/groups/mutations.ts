@@ -18,8 +18,8 @@ export function fields(e: Record<string, unknown>) {
   return out;
 }
 
-export const createExpense = (operationId: string, groupId: string, expense: ExpenseInput) =>
-  call('v2CreateExpense', { operationId, groupId, expense: fields(expense) });
+export const createExpense = (operationId: string, groupId: string, expense: ExpenseInput, signal?: AbortSignal) =>
+  call('v2CreateExpense', { operationId, groupId, expense: fields(expense) }, signal);
 export const updateExpense = (operationId: string, groupId: string, expectedRevision: number, expense: ExpenseInput) =>
   call('v2UpdateExpense', { operationId, groupId, expectedRevision, expense: fields(expense) });
 export const deleteExpense = (operationId: string, groupId: string, expenseId: string, expectedRevision: number) =>
