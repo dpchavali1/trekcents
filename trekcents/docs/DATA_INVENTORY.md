@@ -46,7 +46,7 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | `change_request_votes` (uid, vote) | members | until GD | DA deletes unanswered votes; cast votes keep uid | membership.test.ts |
 | `settlement_requests` (requester, recipient uid) | the two parties | until GD | DA; not on leave/remove | settlement-requests.test.ts |
 | `invites`, `guest_links` (creator uid, token hash) | creator or owner | TTL ≤ 30d; expired rows stay until GD | departure (leave, remove, DA) revokes | delete-account-privacy, guest-links.test.ts |
-| `operations.result_json` (replay copy; participant results include `displayName`) | same uid on replay | until GD | not DA | none |
+| `operations.result_json` (replay copy; participant results include `displayName`) | same uid on replay | until GD | DA rewrites `displayName` to FM on docs whose `participantId` is theirs (`redactedOperations`) | delete-account-privacy |
 | `receipts` rows + R2 photos | members (read/URL); upload by HMAC capability + WRITE re-check | pending 7d, unreferenced 24h, deleted expense 30d (daily cron) | GD (rows then objects) + stray sweep; kept on DA by design | receipts, delete-group, admin tests |
 | `groups`, `recurring`, `categories` (uids) | members | until GD | GD | delete-group.test.ts (asserts table list complete) |
 
@@ -108,7 +108,7 @@ Each needs a fix or a policy/design decision; record the outcome here.
 
 | # | Gap | Policy says | Kind |
 |---|-----|-------------|------|
-| G1 | DA leaves names in `operations.result_json` (participant add/rename results); only GD purges; no test | name replaced "in every group… including in the history of name changes" (PRIVACY_POLICY.md, Deleting your account) | policy breach |
+| G1 | Fixed (branch `fix/g1-operations-redaction`): DA left names in `operations.result_json` (participant add/rename results); now redacted to FM in the same batch, test in delete-account-privacy | name replaced "in every group… including in the history of name changes" (PRIVACY_POLICY.md, Deleting your account) | was policy breach |
 | G2 | 90-day push token prune runs only when someone registers, and keys on last registration, not use; no test | tokens unused 90 days are deleted | policy breach |
 | G3 | Rate-limit rows (raw IP) live up to ~48h (24h cutoff + daily cron); auth rows and receipt grace have the same +1 day | "within about 24 hours" | wording or cron |
 | G4 | Phone switch/DA cleanup misses guest link URLs (SecureStore), CSV exports, `ocr`/`share-*` caches until next launch | on deletion the app "erases its local data" | policy breach |

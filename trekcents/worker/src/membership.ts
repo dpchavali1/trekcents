@@ -905,6 +905,31 @@ async function redactedRequests(db: D1Database, groupId: string, pids: Set<strin
   return stmts;
 }
 
+// Operation results are kept for idempotent replay; a participant result (add, rename, create group) holds a participant
+// doc with the person's name. Rewrite `displayName` on any doc whose `participantId` is one of theirs; nothing else changes.
+function redactResult(v: unknown, pids: Set<string>): boolean {
+  if (!v || typeof v !== 'object') return false;
+  if (Array.isArray(v)) return v.map((x) => redactResult(x, pids)).some(Boolean);
+  const rec = v as Record<string, unknown>;
+  let changed = false;
+  if (typeof rec.participantId === 'string' && pids.has(rec.participantId) && typeof rec.displayName === 'string' && rec.displayName !== FORMER_MEMBER) {
+    rec.displayName = FORMER_MEMBER; changed = true;
+  }
+  for (const x of Object.values(rec)) if (redactResult(x, pids)) changed = true;
+  return changed;
+}
+async function redactedOperations(db: D1Database, groupId: string, pids: Set<string>) {
+  if (!pids.size) return [];
+  const rows = (await db.prepare(`SELECT operation_id, result_json FROM operations WHERE group_id = ? AND result_json LIKE '%"displayName"%'`).bind(groupId)
+    .all<{ operation_id: string; result_json: string }>()).results;
+  return rows.flatMap((r) => {
+    const v = JSON.parse(r.result_json) as unknown;
+    return redactResult(v, pids)
+      ? [db.prepare('UPDATE operations SET result_json = ? WHERE group_id = ? AND operation_id = ?').bind(JSON.stringify(v), groupId, r.operation_id)]
+      : [];
+  });
+}
+
 // Store requirement: the user can erase their account. Groups keep their history, with this person shown as a former
 // member; identity, sessions, devices, push tokens and recovery codes are purged. Balances must be zero everywhere.
 export async function deleteAccount(env: Env, uid: string, data: unknown, now: number) {
@@ -958,7 +983,7 @@ export async function deleteAccount(env: Env, uid: string, data: unknown, now: n
     const pidsByGroup = new Map<string, Set<string>>();
     for (const h of held) pidsByGroup.set(h.group_id, (pidsByGroup.get(h.group_id) ?? new Set()).add(h.participant_id));
     for (const m of current) if (!pidsByGroup.has(m.group_id)) pidsByGroup.set(m.group_id, new Set());
-    for (const [groupId, pids] of pidsByGroup) stmts.push(...await redactedRequests(db, groupId, pids, uid));
+    for (const [groupId, pids] of pidsByGroup) stmts.push(...await redactedRequests(db, groupId, pids, uid), ...await redactedOperations(db, groupId, pids));
     await db.batch([
       ...stmts,
       // Renames are logged with the old and new name; for this person those are the name being erased.
