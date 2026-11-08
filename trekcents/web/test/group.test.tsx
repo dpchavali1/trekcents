@@ -6,6 +6,7 @@ import { buildDashboard, filterExpenses, visibleRange, NO_FILTERS } from '../src
 import { GroupStore, type FetchPage } from '../src/groups/store';
 import { setLanguage } from '../src/i18n';
 import { createTestRouter } from '../src/routes/router';
+import { participantLabels } from '../../src/domain/participantLabels';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const ok = (data: unknown) => json(200, { data });
@@ -154,8 +155,8 @@ describe('Group page', () => {
   beforeEach(() => setLanguage('en'));
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  function mount(count: number, uid = 'u1', role?: string) {
-    const f = feedOf(count);
+  function mount(count: number, uid = 'u1', role?: string, people?: ReturnType<typeof person>[]) {
+    const f = feedOf(count, people);
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/v1/auth/session') return ok({ uid, email: 'a@b.co', csrfToken: 'tok' });
       if (role && url === '/api/v1/me/groups') return ok([{ groupId: 'g-' + uid + count, role, revoked: false, members: 2 }]);
@@ -195,6 +196,36 @@ describe('Group page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'With receipt' }));
     await waitFor(() => expect(screen.getByText('3 expenses')).toBeInTheDocument());
     expect(sessionStorage.getItem('monisplit:filters:g-u-chip3')).toBeNull();
+  });
+
+  it('two people with the same name get distinct labels in the payer and split controls (review 11-07 #3)', async () => {
+    const labels = participantLabels([{ participantId: 'a', displayName: 'A' }, { participantId: 'b', displayName: 'A' }]);
+    expect(labels.get('a')).not.toBe(labels.get('b'));
+    mount(0, 'u-twins', 'owner', [person('a', 'u-twins'), { ...person('b'), displayName: 'A' }]);
+    await screen.findByLabelText('Search by name or amount');
+    fireEvent.keyDown(document.body, { key: 'n' });
+    const dialog = await screen.findByRole('dialog');
+    const payer = within(dialog).getByLabelText(/Paid by/) as HTMLSelectElement;
+    expect([...payer.options].map((o) => o.textContent).slice(0, 3)).toEqual(['Choose…', labels.get('a'), labels.get('b')]);
+    const split = within(dialog).queryByRole('combobox', { name: 'Split between' });
+    if (split) fireEvent.change(split, { target: { value: 'SOME' } });
+    else fireEvent.click(within(dialog).getByLabelText('Everyone sharing on this date'));
+    expect(within(dialog).getByLabelText(labels.get('a')!)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(labels.get('b')!)).toBeInTheDocument();
+  });
+
+  it('a CSV export with two people of the same name keeps the raw name in Name and the label beside it', async () => {
+    const labels = participantLabels([{ participantId: 'a', displayName: 'A' }, { participantId: 'b', displayName: 'A' }]);
+    const blobs: Blob[] = [];
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn((b: Blob) => { blobs.push(b); return 'blob:x'; }), revokeObjectURL: vi.fn() }));
+    mount(1, 'u-twins-csv', 'owner', [person('a', 'u-twins-csv'), { ...person('b'), displayName: 'A' }]);
+    fireEvent.click(await screen.findByText('Share and export'));
+    const download = screen.getByRole('button', { name: 'Download CSV' });
+    await waitFor(() => expect(download).toBeEnabled());
+    fireEvent.click(download);
+    const rows = (await blobs[0].text()).split('\r\n');
+    expect(rows).toContainEqual(expect.stringMatching(new RegExp(`^"a","A","${labels.get('a')}"`)));
+    expect(rows).toContainEqual(expect.stringMatching(new RegExp(`^"b","A","${labels.get('b')}"`)));
   });
 
   it('/ jumps to search and N opens the new-expense form, but not while typing', async () => {

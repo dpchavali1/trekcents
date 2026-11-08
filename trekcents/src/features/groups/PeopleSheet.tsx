@@ -20,6 +20,7 @@ import { useTheme } from '../../theme';
 import { useAppData } from '../app/AppData';
 import { dayLabel } from '../format';
 import { claimantName, type Claims } from './useClaims';
+import { withParticipantLabels } from '../../domain/participantLabels';
 
 export function PeopleSheet({
   visible,
@@ -60,7 +61,7 @@ export function PeopleSheet({
   const { reload } = claims;
   // Claims are polled; opening the sheet is when the owner is most likely to act on one.
   useEffect(() => { if (visible) void reload(); }, [visible, reload]);
-  const docs = people.map((v) => v.participant);
+  const docs = withParticipantLabels(people.map((v) => v.participant));
   const myLinked = docs.find((p) => !!app.uid && p.claimedByUid === app.uid)?.participantId ?? null;
   return (
     <Sheet
@@ -127,6 +128,7 @@ function PersonRow({
   const app = useAppData();
   const t = useTheme();
   const p = view.participant;
+  const shown = docs.find((d) => d.participantId === p.participantId)?.displayName ?? p.displayName;
   const [renaming, setRenaming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -206,7 +208,7 @@ function PersonRow({
 
   return (
     <View style={{ gap: 6, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.line }} testID={`person-${p.participantId}`}>
-      <Body style={{ fontWeight: '700' }}>{p.displayName + (isMe ? tr(' (you)') : '') + (claims.ownerIds.includes(p.participantId) ? tr(" (owner)") : '') + (!p.isActive ? tr(" (no longer sharing)") : hasLeftGroup(p) ? tr(" (left)") : '')}</Body>
+      <Body style={{ fontWeight: '700' }}>{shown + (isMe ? tr(' (you)') : '') + (claims.ownerIds.includes(p.participantId) ? tr(" (owner)") : '') + (!p.isActive ? tr(" (no longer sharing)") : hasLeftGroup(p) ? tr(" (left)") : '')}</Body>
       <Body small muted>{late ? tr("Shares from {0}", [dayLabel(from, today)]) : tr("Shares from the start of the group")}</Body>
       {view.status !== 'SYNCED' ? <StatusBadge status={view.status} /> : null}
 
@@ -237,7 +239,7 @@ function PersonRow({
       ) : null}
       {proposedToMe ? (
         <Notice tone="info">
-          <Body small>{tr("The owner says you are {0}. Is that right?", [p.displayName])}</Body>
+          <Body small>{tr("The owner says you are {0}. Is that right?", [shown])}</Body>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             <Button title={tr("Yes, that’s me")} size="sm" busy={busy} onPress={() => link(p.participantId)} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-accept`} />
             <Button title={tr("Not me")} tone="secondary" size="sm" disabled={busy} onPress={() => link(myLinked)} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-decline`} />
@@ -250,9 +252,9 @@ function PersonRow({
         return (
           <Notice key={m.uid} tone="info">
             <Body small>{name
-              ? tr("{0} says they are {1}.", [name, p.displayName])
-              : tr("A member who joined {0} says they are {1}.", [joined, p.displayName])}</Body>
-            <Body small muted>{tr("Approve only if you know it’s them. Their account will be {0} in this group.", [p.displayName])}</Body>
+              ? tr("{0} says they are {1}.", [name, shown])
+              : tr("A member who joined {0} says they are {1}.", [joined, shown])}</Body>
+            <Body small muted>{tr("Approve only if you know it’s them. Their account will be {0} in this group.", [shown])}</Body>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               <Button title={tr("Approve")} size="sm" busy={busy} onPress={() => resolve(m.uid, true)} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-approve-${m.uid}`} />
               <Button title={tr("Reject")} tone="secondary" size="sm" disabled={busy} onPress={() => resolve(m.uid, false)} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-reject-${m.uid}`} />
@@ -272,17 +274,17 @@ function PersonRow({
         />
       ) : null}
       {isOwner && p.claimedByUid && !isMe && !hasLeftGroup(p) ? (
-        <Button title={tr("Remove from group")} tone="quiet" size="sm" onPress={() => onRemove(p.claimedByUid!, p.displayName)} testID={`person-${p.participantId}-remove`} />
+        <Button title={tr("Remove from group")} tone="quiet" size="sm" onPress={() => onRemove(p.claimedByUid!, shown)} testID={`person-${p.participantId}-remove`} />
       ) : null}
       {isOwner && !readOnly && p.isActive && !p.claimedByUid && !hasLeftGroup(p) && view.status === 'SYNCED' ? (
-        <Button title={lastInvite ? tr("Send {0} a new link", [p.displayName]) : tr("Invite {0}", [p.displayName])} tone="secondary" size="sm" busy={busy} onPress={invitePerson} testID={`person-${p.participantId}-invite`} />
+        <Button title={lastInvite ? tr("Send {0} a new link", [shown]) : tr("Invite {0}", [shown])} tone="secondary" size="sm" busy={busy} onPress={invitePerson} testID={`person-${p.participantId}-invite`} />
       ) : null}
       {isOwner && !readOnly && p.isActive && !p.claimedByUid && !hasLeftGroup(p) ? (
         confirmRemove ? (
           <Notice tone="bad">
-            <Body small>{tr("{0} stays in past costs but is left out of new ones.", [p.displayName])}</Body>
+            <Body small>{tr("{0} stays in past costs but is left out of new ones.", [shown])}</Body>
             <Button
-              title={tr("Remove {0}", [p.displayName])}
+              title={tr("Remove {0}", [shown])}
               tone="danger"
               busy={busy}
               onPress={async () => {
@@ -300,7 +302,7 @@ function PersonRow({
       {readOnly ? null : renaming !== null ? (
         <View style={{ gap: 8 }}>
           <Field
-            label={tr("New name for {0}", [p.displayName])}
+            label={tr("New name for {0}", [shown])}
             value={renaming}
             onChangeText={(v) => {
               setRenaming(v);

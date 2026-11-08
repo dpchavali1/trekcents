@@ -17,6 +17,8 @@ export interface GroupSnapshot {
   categories: CategoryDoc[];
   receipts: ReceiptDoc[]; // metadata only; bytes are fetched on demand
   recurring: RecurringDoc[]; // templates, including removed ones (archivedAt); only read behind recurringExpenses
+  /** When the data was last fully loaded (ms since epoch); null until then. Still set while OFFLINE_STALE. */
+  completedAt: number | null;
 }
 
 export type FetchPage = (groupId: string, since: number, limit: number, signal?: AbortSignal) => Promise<FeedPage>;
@@ -40,6 +42,7 @@ export class GroupStore {
   private recurring = new Map<string, RecurringDoc>();
   private status: Completeness = 'LOADING';
   private everComplete = false;
+  private completedAt: number | null = null;
   private running: Promise<void> | null = null;
   private disposed = false;
   private readonly abort = new AbortController();
@@ -52,14 +55,14 @@ export class GroupStore {
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
 
   dispose() {
-    this.disposed = true; this.abort.abort(); this.reset(); this.everComplete = false; this.status = 'LOADING';
+    this.disposed = true; this.abort.abort(); this.reset(); this.everComplete = false; this.completedAt = null; this.status = 'LOADING';
     this.publish(); this.listeners.clear();
   }
 
   private build(): GroupSnapshot {
     return {
       status: this.status, group: this.group, participants: [...this.participants.values()],
-      expenses: [...this.expenses.values()], categories: [...this.categories.values()], receipts: [...this.receipts.values()], recurring: [...this.recurring.values()],
+      expenses: [...this.expenses.values()], categories: [...this.categories.values()], receipts: [...this.receipts.values()], recurring: [...this.recurring.values()], completedAt: this.completedAt,
     };
   }
   private publish() { this.snap = this.build(); this.listeners.forEach((fn) => fn()); }
@@ -114,10 +117,10 @@ export class GroupStore {
       if (this.disposed) return;
       if (!complete) await this.rehydrate();
       if (this.disposed) return;
-      this.status = 'COMPLETE'; this.everComplete = true;
+      this.status = 'COMPLETE'; this.everComplete = true; this.completedAt = Date.now();
     } catch (e) {
       if (this.disposed) return;
-      if ((e as { status?: number } | null)?.status === 403) { this.reset(); this.status = 'REVOKED'; this.everComplete = false; }
+      if ((e as { status?: number } | null)?.status === 403) { this.reset(); this.status = 'REVOKED'; this.everComplete = false; this.completedAt = null; }
       else {
         this.status = this.everComplete ? 'OFFLINE_STALE' : this.group ? 'PARTIAL' : 'ERROR';
         this.publish();
