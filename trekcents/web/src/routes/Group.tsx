@@ -409,7 +409,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
         <div className="group-meta">
           {role && <span className="chip">{t('Your role: {0}', [roleLabel(role)])}</span>}
           {(updatedAt || !online || snap.status === 'OFFLINE_STALE') && (
-            <span className="sync-line" role="status" aria-live="polite">
+            <span className="sync-line" aria-live="polite">
               {!online && <><span className="chip warn"><Icon name="cloud-off" size={14} /> {t('Offline · showing saved balances')}</span>{' '}</>}
               {online && snap.status === 'OFFLINE_STALE' && <><span className="chip warn"><Icon name="cloud-off" size={14} /> {t('Could not refresh · showing saved balances')}</span>{' '}</>}
               {updatedAt && <small>{t('Updated {0}', [updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])}</small>}
