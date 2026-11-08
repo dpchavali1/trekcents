@@ -88,6 +88,15 @@ describe('guest links', () => {
     expect(html).toMatch(/#f-0:checked ~ \.ex > li:not\(\.k0\)/);
   });
 
+  it('last at most 30 days, as the privacy policy promises', async () => {
+    const { alice, g } = await trip();
+    await expect(createGuestLink(on, alice.uid, { groupId: g, ttlDays: 31 }, NOW)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(createGuestLink(on, alice.uid, { groupId: g, ttlDays: 90 }, NOW)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    const link = await createGuestLink(on, alice.uid, { groupId: g, ttlDays: 30 }, NOW);
+    expect(link.expiresAt).toBe(NOW + 30 * 86_400_000);
+    expect((await guestPage(on, link.token, NOW + 30 * 86_400_000, '198.51.100.3')).status).toBe(404);
+  });
+
   it('look the same as "not found" when unknown, malformed, expired or revoked', async () => {
     const { alice, g } = await trip();
     const link = await createGuestLink(on, alice.uid, { groupId: g, ttlDays: 1 }, NOW);

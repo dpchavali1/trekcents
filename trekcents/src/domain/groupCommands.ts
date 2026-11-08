@@ -312,7 +312,7 @@ export function parseRevokeInvite(v: unknown): RevokeInviteRequest {
 }
 
 // Guest report links (read-only page for people without the app).
-export const GUEST_LINK_LIMITS = { defaultTtlDays: 30, maxTtlDays: 90, maxActive: 5 } as const;
+export const GUEST_LINK_LIMITS = { defaultTtlDays: 30, maxTtlDays: 30, maxActive: 5 } as const;
 
 export function parseCreateGuestLink(v: unknown): { groupId: string; ttlDays: number } {
   const r = record(v, ['groupId', 'ttlDays']);
