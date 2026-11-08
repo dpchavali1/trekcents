@@ -14,12 +14,15 @@ import { clearGuestLinks } from '../../data/guestLinkStore';
 import { sweepOcrTemps } from '../../data/ocrImage';
 import { sweepShareCaches } from '../sharing/shareCache';
 import { clearCsvExports } from '../sharing/shareFile';
+import { takeFault } from '../../data/faultSwitch';
 
 // The phone's side of an identity switch (../../data/wipe): its credentials, plus what lives outside SQLite.
 export const nativeSwitchDeps = (db: SqlDb, now: () => number): SwitchDeps => ({
   db,
   credentials: cloudCredentials(),
   async cleanup() {
+    // Debug builds only: fails before anything outside SQLite is erased, like a storage error would leave it.
+    if (takeFault('erase')) throw new SwitchCleanupError(new Error('Forced by the dev fault switch'));
     await sweepReceiptFiles(db, nativeReceiptFiles, now(), 0); // the rows are gone, so no photo is still being added
     // Saved-for-later captures belong to the account that saved them: their rows went with the wipe, so every image is an orphan now.
     await createCaptureRepo(db, nativeCaptureFiles, { now, uuid: () => '' }).purgeOrphans(0).catch(() => undefined);

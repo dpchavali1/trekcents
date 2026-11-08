@@ -14,8 +14,9 @@ A release ships only after a run of this checklist against the exact builds bein
 - One row per item run: section/item, expected, result (`pass` / `fail` / `blocked` / `not run`), and evidence (note,
   screenshot path) or the issue/PR filed for a failure.
 - A passing automated test (mocks, jsdom, worker tests) is never a device result; leave the item `not run`.
-- Items that need a forced storage or filesystem failure stay `blocked` until a dev-only fault switch exists
-  (docs/PROCESS_HARDENING_PLAN.md step 5). Do not mark them passed because the normal path worked.
+- Items that need a forced storage or filesystem failure are run on a debug build with the dev-only fault switch
+  (Settings > Data and sync, debug builds only; docs/PROCESS_HARDENING_PLAN.md step 5); a failure the switch can't
+  force stays `blocked`. Do not mark them passed because the normal path worked.
 - Minimum for every release: section 7, plus any section whose feature changed since the last recorded run.
 
 ## 1. Leaving a group and removing a person (findings 1-3)
@@ -81,8 +82,10 @@ Conditioner "Very Bad Network") so the step is still in flight when you act.
   "Import stopped: N added…"; no rows land in the second account (#118).
 - [ ] Delete the account on A, force-quit the app while it is erasing, reopen. Only "Your account was deleted" +
   "Erase now" shows until the erase finishes; no group, expense or Inbox content appears first (#120).
-- [ ] `blocked` until the fault switch: server deletion succeeds but local erase fails. The erase gate stays up and
-  "Erase now" retries.
+- [ ] Debug build only (`pnpm exec expo run:android` / Xcode Debug; the switch does not exist in release builds): server
+  deletion succeeds but local erase fails. Settings > Data and sync > "Developer: fault switch", tap until "Fail next 2
+  erases", then delete the account. Only the erase gate shows; the first "Erase now" says it still couldn't erase; the
+  second opens the app signed out. Record the build as a debug build in the run header.
 - [ ] Record a payment from A to B, B confirms, settle up, B leaves. Every remaining member's balance is unchanged
   after B leaves. Then try to edit or delete that payment, directly and through a request: both are refused (#117).
 - [ ] With approval on, approve a change on B; A (and W) show the same expense, balances and request status after
@@ -119,7 +122,8 @@ Builds installed 11-08 (docs/APP_WEB_LOGIC_POLICY_REVIEW_2026-11-08_PROGRESS.md)
 - Staging Google OAuth client not set up (staging shows "Google sign-in is not set up").
 - Expo SDK 58 upgrade is done (`expo` ~58.0.16); whether it cleared the decode-uri-component advisory has not been
   rechecked.
-- No dev-only fault switch yet, so forced storage/filesystem failures cannot be run on a device (see section 7).
+- The dev-only fault switch (`src/data/faultSwitch.ts`) covers only the account-data erase, only in debug builds, and is
+  cleared by a restart, so an erase failure at launch (the next-launch retry) cannot be forced on a device yet.
 - An expense dated on or before a leaver's boundary, added later, still includes them (documented limitation of finding 1 fix).
 
 ## Per-person invites (docs/PER_PERSON_INVITES_DESIGN.md)

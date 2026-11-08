@@ -5,6 +5,7 @@ import { Text } from 'react-native';
 import { DeletionPendingGate } from '../../src/features/app/DeletionPendingGate';
 import { ErasePendingGate } from '../../src/features/app/ErasePendingGate';
 import { beginDeletion } from '../../src/data/wipe';
+import { armFault } from '../../src/data/faultSwitch';
 import { SettingsSheet } from '../../src/features/settings/SettingsSheet';
 
 // Review 2026-11-08 #4: after the server deleted the account, a failed local erase must not leave the app running as
@@ -14,7 +15,7 @@ jest.mock('../../src/features/settings/payHandles', () => ({
   ...jest.requireActual('../../src/features/settings/payHandles'),
   clearPayHandles: () => mockClearPayHandles(),
 }));
-beforeEach(() => { mockClearPayHandles.mockReset(); mockClearPayHandles.mockResolvedValue(undefined); });
+beforeEach(() => { mockClearPayHandles.mockReset(); mockClearPayHandles.mockResolvedValue(undefined); armFault('erase', 0); });
 
 async function deleteThroughSettings(h: Awaited<ReturnType<typeof makeApp>>) {
   h.app.actions.deleteAccount = jest.fn().mockResolvedValue({ ok: true, value: { ownerless: null } });
@@ -52,6 +53,35 @@ test('a failed local erase drops the account and shows only the erase screen', a
   expect(setEraseFailed).toHaveBeenLastCalledWith(false);
   expect(h.app.actions.deleteAccount).toHaveBeenCalledTimes(1);
   expect(await h.db.getFirstAsync("SELECT value FROM profile WHERE key = 'switch'", [])).toBeNull();
+});
+
+// Hardening step 5: the dev-only fault switch lets a device run "server deletion succeeds but local erase fails"
+// (docs/DEVICE_QA_CHECKLIST.md section 7) without a mock: armed from Settings, it fails the next N erases for real.
+test('the dev fault switch, armed in Settings, fails the next two erases and then lets go', async () => {
+  const h = await makeApp();
+  const dropUid = jest.fn(); const setEraseFailed = jest.fn();
+  Object.assign(h.app, { dropUid, setEraseFailed });
+  h.app.actions.deleteAccount = jest.fn().mockResolvedValue({ ok: true, value: { ownerless: null } });
+  const user = userEvent.setup();
+  await render(<ErasePendingGate><SettingsSheet onClose={jest.fn()} /><Text>private home</Text></ErasePendingGate>, { wrapper: h.wrapper });
+  await user.press(screen.getByTestId('settings-data'));
+  await user.press(screen.getByTestId('dev-fault-erase'));
+  await user.press(screen.getByTestId('dev-fault-erase'));
+  expect(screen.getByTestId('dev-fault-erase')).toHaveTextContent(/Fail next 2 erases/);
+  await user.press(screen.getByRole('button', { name: 'Back' }));
+  await user.press(screen.getByTestId('settings-account'));
+  await user.press(screen.getByRole('button', { name: 'Delete my account' }));
+  await user.type(screen.getByLabelText('Type DELETE to confirm'), 'DELETE');
+  await user.press(screen.getByRole('button', { name: 'Delete account' }));
+
+  expect(await screen.findByTestId('erase-pending-gate')).toBeOnTheScreen();
+  expect(setEraseFailed).toHaveBeenLastCalledWith(true);
+  await user.press(screen.getByTestId('erase-pending-retry'));
+  expect(await screen.findByText(/Still couldn't erase it/)).toBeOnTheScreen();
+  await user.press(screen.getByTestId('erase-pending-retry'));
+  await waitFor(() => expect(screen.queryByTestId('erase-pending-gate')).toBeNull());
+  expect(h.app.actions.deleteAccount).toHaveBeenCalledTimes(1);
+  expect(mockClearPayHandles).toHaveBeenCalledTimes(1); // only the erase that got past the switch reached storage
 });
 
 test('a clean erase closes Settings without the erase screen', async () => {

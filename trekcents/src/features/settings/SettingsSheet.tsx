@@ -38,6 +38,7 @@ import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import { environmentOf } from '../../data/environment';
 import { lastSync } from '../../data/syncStatus';
+import { armedFault, armFault, faultSwitchAvailable } from '../../data/faultSwitch';
 import { FEATURE_DEFAULTS, isEnabled, type Feature } from '../../config/features';
 import { buildSupportInfo, featureConfigHash } from './supportInfo';
 
@@ -68,6 +69,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
   const appearance = useThemeChoice();
   const font = useFontScale();
   const [fontError, setFontError] = useState(false);
+  const [eraseFaults, setEraseFaults] = useState(() => armedFault('erase'));
   const stepFont = (delta: number) => {
     const index = FONT_SCALES.indexOf(font.scale as (typeof FONT_SCALES)[number]);
     const next = FONT_SCALES[Math.min(FONT_SCALES.length - 1, Math.max(0, index + delta))];
@@ -527,6 +529,14 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
             description={supportCopy === 'copied' ? tr("Copied. It has no names, amounts, email or receipts.") : supportCopy === 'failed' ? tr("Couldn't copy. Try again.") : tr("Copies app version, sync state and counts to paste into a bug report. No names, amounts, email or receipts.")}
           />
         </ListGroup>
+        {/* Debug builds only (never in a store build), so not translated: device checks for storage failures. */}
+        {faultSwitchAvailable ? <ListGroup title="Developer: fault switch">
+          <ListRow
+            icon="settings" label={eraseFaults ? `Fail next ${eraseFaults} erase${eraseFaults > 1 ? 's' : ''}` : 'Erase works normally'}
+            description="Tap to cycle 0, 1, 2. Makes erasing this phone's account data fail (delete, sign out, reset, switch). Restart clears it."
+            onPress={() => { const next = (eraseFaults + 1) % 3; armFault('erase', next); setEraseFaults(next); }} testID="dev-fault-erase"
+          />
+        </ListGroup> : null}
         {/* Destructive actions last and red; what each one removes is spelled out in its confirmation. */}
         <ListGroup title={tr("Remove from this phone")}>
           <ListRow icon="removed" tone="danger" label={tr("Remove downloaded trip data")} description={tr("Cloud trips can download again.")} onPress={() => setConfirmWipe('data')} testID="wipe-data" />
