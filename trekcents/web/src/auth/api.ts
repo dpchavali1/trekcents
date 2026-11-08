@@ -58,4 +58,4 @@ export const createRecoveryCode = () => request<{ code: string; expiresAt: numbe
 export const logoutRequest = () => request<{ ok: true }>('POST', '/v1/auth/logout', {});
 
 // Same names and bodies as the mobile callables (`POST /v1/call/:name`).
-export const call = <T>(name: string, body: unknown) => request<T>('POST', `/v1/call/${name}`, body);
+export const call = <T>(name: string, body: unknown, signal?: AbortSignal) => request<T>('POST', `/v1/call/${name}`, body, signal);

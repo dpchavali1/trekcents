@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { accountSnapshot, isCurrentAccount } from '../auth/api';
 import type { ParticipantDoc } from '../../../src/domain/schema';
 import { buildSplitwiseExpense, parseSplitwiseCsv, summarizeSplitwise, type ImportMapping, type SplitwisePreview } from '../../../src/import/splitwise';
 import { createExpense } from '../groups/mutations';
@@ -58,31 +59,46 @@ export function SplitwiseImportPanel({
     setPreview(parsed);
   }
 
+  // An import is one workflow bound to the account and screen it started on (review 11-08 #2): leaving the screen aborts
+  // the request in flight, and nothing more is sent once the account changes or the session ends.
+  const running = useRef<AbortController | null>(null);
+  useEffect(() => () => running.current?.abort(), []);
+
   async function runImport() {
     if (!preview || busy) return;
+    const started = accountSnapshot();
+    const abort = new AbortController();
+    running.current = abort;
+    const stillOurs = () => !abort.signal.aborted && isCurrentAccount(started);
     setBusy(true);
     setMessage(null);
-    let added = 0, duplicate = 0, unsupported = 0, failed = 0;
+    let added = 0, duplicate = 0, unsupported = 0, failed = 0, stopped = false;
     try {
       for (const row of preview.rows) {
+        if (!stillOurs()) { stopped = true; break; }
         const built = buildSplitwiseExpense(row, mapping, currencyCode, Date.now());
         if (!built.ok) { unsupported++; continue; }
         try {
-          await createExpense(newId(), groupId, { groupId, ...built.expense } as never);
+          await createExpense(newId(), groupId, { groupId, ...built.expense } as never, abort.signal);
           added++;
         } catch (e) {
-          const code = (e as { code?: string } | null)?.code;
+          const { code, status } = (e ?? {}) as { code?: string; status?: number };
+          if (!stillOurs() || code === 'STALE_ACCOUNT' || code === 'ACCOUNT_CHANGED' || status === 401) { stopped = true; break; }
           if (code === 'CONFLICT') duplicate++;
           else failed++;
         }
       }
-      setMessage(
-        t('Import finished: {0} added, {1} duplicates, {2} skipped, {3} failed.', [added, duplicate, unsupported + preview.skipped.length, failed]),
-      );
-      if (added) onImported();
     } finally {
-      setBusy(false);
+      if (running.current === abort) running.current = null;
+      if (!abort.signal.aborted) setBusy(false); // aborted = unmounted
     }
+    // Another account (or nobody) owns this page now: say nothing about the old account's import.
+    if (!isCurrentAccount(started) || abort.signal.aborted) return;
+    // Rows keep their Splitwise-derived ids, so importing the same file again counts the saved ones as duplicates.
+    setMessage(stopped
+      ? t('Import stopped: {0} added before it stopped. Import the same file again to add the rest; rows already added are skipped as duplicates.', [added])
+      : t('Import finished: {0} added, {1} duplicates, {2} skipped, {3} failed.', [added, duplicate, unsupported + preview.skipped.length, failed]));
+    if (added) onImported();
   }
 
   return (
