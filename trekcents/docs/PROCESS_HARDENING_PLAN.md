@@ -30,3 +30,7 @@ on its own must not break when combined with approvals, account switching, offli
   "How results are recorded", section 7 (11-08 interruption/deletion/cross-device scenarios) and "Release runs" with
   the 9dc3d84 run opened (no items run yet; device OS versions to fill in); PUBLISHING.md "Updating the app later"
   now requires a recorded run before upload. Next: run section 7 on the 9dc3d84 builds; then step 2 (data inventory).
+- 11-08: step 1 merged (#127, 66340ec). Step 2 done on branch `docs/data-inventory`: `docs/DATA_INVENTORY.md` (server,
+  phone, web, third parties) with 10 gaps G1–G10; AGENTS.md rule to keep it current. Policy breaches to fix first:
+  G1 (`operations.result_json` names survive account deletion), G2 (push 90d prune), G4 (phone cleanup misses guest
+  links, CSV exports, caches). G3 is a wording-or-cron choice. Next: fix PRs for G1/G2/G4, then step 3.
