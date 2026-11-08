@@ -9,7 +9,14 @@ Source: `docs/APP_WEB_REVIEW_2026-11-07.md` (reproductions in `docs/review-2026-
 | C | #3 P2 duplicate names in payer/split; #5 P2 stale My spending totals + Retry | `review-1107-labels-stale-spending` | #112 open (Jest 2254, web 389 pass; device check + hi/te web wording) |
 | D | #6 P2 empty polls recompute summaries; #7 P3 unbounded fan-out + retained stores | `review-1107-poll-perf` (on C) | #113 open, base #112 (retarget to main after #112 merges; web 399 pass) |
 | E | #8 P3 legacy JS cluster + `visibleRange` | `review-1107-legacy-removal` | #114 open (10 files + old calc test removed; Android export bundles; Jest 2253, web 385 pass) |
-| F | UX recommendations (Get the app in hero, personal balance primary, compact Home actions, progressive expense review, vector icons, freshness labels) | `review-1107-ux` | not started |
+| F | UX recommendations (Get the app in hero, personal balance primary, compact Home actions, progressive expense review, vector icons, freshness labels) | `review-1107-ux` | #115 open (hero Get the app, expense More options, camera icon; Home items already done in #95; Jest 2255, web 386 pass) |
+
+## Next
+
+1. Review and merge, in this order: #110, #111, #112, then retarget #113 to main and merge it, then #114, #115, and #109 (this doc) last.
+2. After merging, deploy web (#110, #112, #113, #115). The worker deploy ships `web/dist`, so rebuild it first. Then make app builds (#111, #112, #115).
+3. Device checks: switch cleanup failure (#111); duplicate names (#112); expense entry with keyboard open and large text, More options with VoiceOver/TalkBack, and the row camera icon (#115).
+4. Review the hi/te wording in #111, #112 (web) and #115.
 
 ## Decisions
 
@@ -24,3 +31,5 @@ Source: `docs/APP_WEB_REVIEW_2026-11-07.md` (reproductions in `docs/review-2026-
 - From B: the launch error screen says "Nothing was deleted" when a launch retry fails after a partial wipe. That isn't quite true.
 - From B: the same-account data-only wipe still ignores cleanup failures.
 - From D: the Worker does not return group summaries with `/v1/me/groups`. That changes a response shape the native app and `feed.test.ts` expect, so it needs a versioned change.
+- From F: Home and Group show no "last synced" time or offline hint (only Settings shows sync state). Needs a design decision.
+- From F: no Playwright spec covers the web hero.
