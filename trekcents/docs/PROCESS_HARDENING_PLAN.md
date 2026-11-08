@@ -1,0 +1,28 @@
+# Process hardening plan (from the 11-08 logic/policy review)
+
+Source: "Recommended process changes" 1–4 in `docs/APP_WEB_LOGIC_POLICY_REVIEW_2026-11-08.md`. Aim: a feature that works
+on its own must not break when combined with approvals, account switching, offline work, or deletion.
+
+## Where things stand (11-08, main 8030b5e)
+
+| # | Recommendation | Done | Left |
+|---|----------------|------|------|
+| 1 | Centralize business-policy checks | Payment rule only: `paymentChangeConfirmers` (worker/src/approvals.ts) used by direct update/delete, `requestExpenseChange`, and approved create/update/delete/restore (#117). Owner-assisted confirm (worker/src/membership.ts ~566) goes through `finalizeIfReady`, so it *should* hit the same rule; no test proves it. | Policy module answering allowed? / who consents? / apply now? / approval still valid?; an empty voter list must never mean "allowed"; finalize re-checks current state; role/state/action test matrix. |
+| 2 | Interruption tests between workflow steps | Web CSV import vs account change/unmount (#118, `web/test/splitwise-import-account.test.tsx`); server delete ok + local cleanup fails (#120, `tests/ui/deleteAccountCleanup.test.tsx`); `web/test/account-generation.test.tsx`. | Photo upload after save vs account change; stale 401 must not sign out the new account; app killed mid-cleanup resumes on restart; retried completed operation creates no duplicate. Tests must wire real components (screen + API wrapper + account state + persistence). |
+| 3 | Data inventory | Not done. #119 (approval-snapshot names) and #121 (privacy policy) fixed instances only. | `docs/DATA_INVENTORY.md`: per data category — storage location, owner, readers, retention, deletion mechanism, test that covers it. Categories at minimum: account identity, expenses + receipts, approval snapshots, ownership/participant requests, Capture Inbox, guest links, local drafts/uploads, caches, push tokens, audit log. New features that store data update it. |
+| 4 | Recorded device checks before release | Not done. `docs/DEVICE_QA_CHECKLIST.md` predates the 11-08 flows, has unchecked boxes, no build/date fields. | Release record format (version/build, commit, device + OS, scenario, expected, pass/fail, evidence/defect). Scenarios: switch accounts during a slow operation; interrupt deletion and reopen; record payment, settle, leave; approve on another device; interrupt a receipt upload; large text + screen reader on confirm/recovery flows. Storage-failure cases need a dev-only fault switch; never mark them passed from a normal run. |
+
+## Order (one PR each, fresh session per PR)
+
+1. **#4 device record** (docs only): add the release record format + the scenarios above to the checklist; fill it in
+   during the pending device check of the 9dc3d84 builds.
+2. **#3 data inventory** (docs only): write `DATA_INVENTORY.md` from the code; each row links the deletion code and its
+   test, or says "no test" — gaps found become follow-up items here.
+3. **#1 policy module** (worker): extract the four policy questions for payments first, route every entry point
+   through it, add the matrix test incl. owner-assisted confirm. Extend to other expense rules after.
+4. **#2 interruption tests** (app + web): one test per scenario; fix whatever goes red in the same PR or file it here.
+5. Dev-only fault switch for storage failures (app), then the device scenarios that need it.
+
+## Status
+
+- 11-08: plan written. Nothing started.
