@@ -37,6 +37,13 @@ no user, request, headers, cookies, extra data, breadcrumbs, screenshots, view h
 URL tokens (`/join/`, `/g/`, receipt upload paths, long opaque ids) are removed from messages and stack paths. Only crashes and unhandled
 errors are reported (Worker: the `unhandled` 500 path only, never `AppError` 4xx).
 
+**Before setting any DSN (staging excepted), update the disclosures first.** `PRIVACY_POLICY.md` ("What the app does
+not do") says there is no crash-reporting service and does not list Sentry as a provider; that is true only while every
+production DSN is unset (checked 11-08: no `SENTRY_DSN` worker secret, web CSP `connect-src 'self'`, build scripts set
+no `EXPO_PUBLIC_SENTRY_DSN`). Ship a policy PR that names Sentry and what it receives, deploy the web (it builds
+`/privacy`), and update the App Store privacy labels (Crash Data) and the Play Data safety form (Crash logs) before
+the DSN goes live.
+
 Create three Sentry projects (React Native, Browser JavaScript, Cloudflare Workers); each has its own DSN.
 - App: set `EXPO_PUBLIC_SENTRY_DSN` in the shell before `scripts/build-android.sh` / `scripts/build-ios.sh`. The config plugin is deliberately NOT used (it adds source-map upload that needs `SENTRY_AUTH_TOKEN`), so stack traces are unsymbolicated unless you upload source maps yourself. After the first install, `pod install` in `ios/` is needed (see below).
 - Web: set `VITE_SENTRY_DSN` when running `npm run build` in `web/`, AND add the DSN's exact ingest host to `connect-src` in `web/public/_headers`, e.g. `connect-src 'self' https://o123456.ingest.us.sentry.io` (host is the part of the DSN after `@`; `*.ingest.sentry.io` does not match the regional `ingest.us.` / `ingest.de.` hosts). Without that edit the browser blocks the report and the CSP stays strict.
