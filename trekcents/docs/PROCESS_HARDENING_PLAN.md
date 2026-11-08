@@ -18,8 +18,9 @@ All five steps are merged. Not yet "addressed" in practice until the open items 
 
 1. ~~Worker + web prod deploy (G1–G3, step 3); rebuild `web/dist` first (worker deploy ships it).~~
    Done 11-08 from main 02f79f0 (version 7c8d18f2, smoke ok).
-2. App builds from main 02f79f0 or later (Android `scripts/build-android.sh`, iOS `scripts/build-ios.sh`), install on SM-S948U1 + HV.
-3. Run section 7 on both phones and record it under "Release runs"; erase-failure item on a debug build with the fault switch.
+2. ~~App builds from main 02f79f0 or later (Android `scripts/build-android.sh`, iOS `scripts/build-ios.sh`), install on SM-S948U1 + HV.~~
+   Done 11-08: release builds from dc78888 (= main 4b425f4, #141) installed: SM-S948U1 vc10, HV build 3.
+3. Run section 7 on both phones (release vc10 / build 3 for everything except the erase-failure items) and record it under "Release runs"; erase-failure item on a debug build with the fault switch.
 4. ~~Fix the launch-time erase failure (show ErasePendingGate, not the boot error); then a persisted fault to device-check it.~~
    Done on `fix/launch-erase-gate`; its device check is the new section 7 item, run with item 3.
 5. Native-speaker review of the hi/te strings from #120, #121 and #136 (6 strings).
@@ -125,3 +126,9 @@ All five steps are merged. Not yet "addressed" in practice until the open items 
   builds, device run.
 - 11-08: #140 merged 02f79f0. Worker + web prod deployed from 02f79f0 (version 7c8d18f2-ecf4-4e80-9229-bc0803d84c7b,
   20:34 UTC, smoke ok): open item 1 done. Next: app builds from 02f79f0 (item 2), then the section 7 run.
+- 11-08: #141 merged 4b425f4: Help + What's new (en/hi/te) for #116, #117/#134, #123, G7 and #120/#140; What's new id
+  `2026-11-highlights`; Android versionCode 10, iOS build 3 (marketing 1.0.0 kept while the 1.0 review is open). App lint
+  + tsc + jest 194 suites, web tsc + help tests green (CI blocked by billing). Release builds from dc78888 installed:
+  SM-S948U1 vc10, HV build 3 (open item 2 done). Worker + web prod deployed again 21:07 UTC (acba3bda), help bundle
+  verified live. Next: section 7 run on these builds; debug build with the fault switch for the erase-failure items;
+  hi/te review now also covers #141's new help text; Play AAB vc10 and iOS build 3 upload when ready.
