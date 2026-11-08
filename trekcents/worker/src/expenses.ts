@@ -9,7 +9,7 @@ import { SETTLEMENT_CATEGORY } from '../../src/domain/categories';
 import { isShareMode } from '../../src/domain/allocate';
 import { WRITE, accessGuard, requireAccess } from './access';
 import {
-  approvalOn, assertBound, assertNoApprovalNeeded, assertPaymentConfirmed, assertPaymentDeletable, createRequestStmts, expenseBinding, expenseVoters, isRepayment, newExpenseReview, paymentConfirmers,
+  approvalOn, assertBound, assertNoApprovalNeeded, assertPaymentConfirmed, assertPaymentDeletable, createRequestStmts, expenseBinding, expenseVoters, isRepayment, newExpenseReview, paymentChangeConfirmers, paymentConfirmers,
 } from './approvals';
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type Finalize, type Versioned,
@@ -171,7 +171,10 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
     if (!approved) {
       const confirmers = await paymentConfirmers(db, req.groupId, doc, uid);
       if (confirmers.length) await awaitAgreement(env, 'EXPENSE_CREATE', uid, req.groupId, doc, confirmers, { expense: req.expense, operationId: req.operationId }, now, defer);
-    } else if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [doc]));
+    } else {
+      await paymentChangeConfirmers(db, req.groupId, null, doc, uid); // a receiver who left since it was approved: RECEIVER_LEFT
+      if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [doc]));
+    }
     await fin?.recheck();
     const result: Versioned<ExpenseDoc> = { revision: 1, doc };
     await db.batch([
@@ -219,7 +222,10 @@ export async function updateExpense(env: Env, uid: string, data: unknown, now: n
     if (!approved) {
       await assertNoApprovalNeeded(db, req.groupId, cur, next, uid, now);
       await assertPaymentConfirmed(db, req.groupId, cur, next, uid);
-    } else if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [cur, next]));
+    } else {
+      await paymentChangeConfirmers(db, req.groupId, cur, next, uid); // the payment rule holds for approved changes too
+      if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [cur, next]));
+    }
     await fin?.recheck();
     const result: Versioned<ExpenseDoc> = { revision, doc: next };
     await db.batch([
@@ -267,6 +273,7 @@ export async function deleteExpense(env: Env, uid: string, data: unknown, now: n
     } else {
       // Voters approved deleting one exact version (its amounts were in the review); a later edit makes that consent stale.
       if (cur.revision !== req.expectedRevision) throw commandError('failed-precondition', 'REQUEST_STALE', 'The expense changed after it was reviewed.');
+      await paymentChangeConfirmers(db, req.groupId, cur, null, uid); // the payment rule holds for approved deletes too
       if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [cur]));
     }
     const revision = cur.revision + 1;
@@ -326,7 +333,10 @@ export async function restoreExpense(env: Env, uid: string, data: unknown, now: 
       const voters = isRepayment(next) ? await paymentConfirmers(db, req.groupId, next, uid)
         : (await approvalOn(db, req.groupId)) ? await expenseVoters(db, req.groupId, [next], uid) : [];
       if (voters.length) await awaitAgreement(env, 'EXPENSE_RESTORE', uid, req.groupId, next, voters, { expenseId: req.expenseId, expectedRevision: req.expectedRevision, operationId: req.operationId }, now, defer);
-    } else if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [next]));
+    } else {
+      await paymentChangeConfirmers(db, req.groupId, null, next, uid); // the payment rule holds for approved restores too
+      if (bound !== undefined) assertBound(bound, await expenseBinding(db, req.groupId, [next]));
+    }
     await fin?.recheck();
     const result: Versioned<ExpenseDoc> = { revision, doc: next };
     await db.batch([

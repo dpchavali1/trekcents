@@ -253,19 +253,27 @@ export async function paymentConfirmers(db: D1Database, groupId: string, doc: Ex
   return votersForParticipants(db, groupId, doc.explicitParticipantIds!, actorUid);
 }
 
+// The one payment rule every path applies (direct edits and deletes, filing a request, and applying an approved one): who must
+// confirm changing `cur` into `next` (null = deleting it). Creating or changing the money terms of a repayment, turning an
+// expense into one, or turning a repayment into anything else or removing it needs its receiver; a receiver who has left
+// throws RECEIVER_LEFT. Refusing outright (rather than returning no voters) matters: an empty voter list would otherwise
+// approve a request at once and reopen the departed person's settled balance with nobody able to object.
+export async function paymentChangeConfirmers(db: D1Database, groupId: string, cur: ExpenseDoc | null, next: ExpenseDoc | null, actorUid: string): Promise<string[]> {
+  const wasPayment = !!cur && isRepayment(cur);
+  if (next && !isRepayment(next) && !wasPayment) return [];
+  if (next && wasPayment && isRepayment(next) && paymentTerms(cur!) === paymentTerms(next)) return [];
+  return [...new Set([...(next ? await paymentConfirmers(db, groupId, next, actorUid) : []), ...(cur ? await paymentConfirmers(db, groupId, cur, actorUid) : [])])].sort();
+}
+
 // Creating or changing the money terms of a repayment (or turning an expense into one, or a confirmed repayment into anything else)
 // by anyone but its receiver.
 export async function assertPaymentConfirmed(db: D1Database, groupId: string, cur: ExpenseDoc | null, next: ExpenseDoc, actorUid: string) {
-  const wasPayment = !!cur && isRepayment(cur);
-  if (!isRepayment(next) && !wasPayment) return;
-  if (wasPayment && isRepayment(next) && paymentTerms(cur!) === paymentTerms(next)) return;
-  const need = [...new Set([...await paymentConfirmers(db, groupId, next, actorUid), ...(cur ? await paymentConfirmers(db, groupId, cur, actorUid) : [])])];
-  if (need.length) throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'The receiver has to confirm this payment.');
+  if ((await paymentChangeConfirmers(db, groupId, cur, next, actorUid)).length) throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'The receiver has to confirm this payment.');
 }
 
 // A confirmed repayment is the receiver's record of money received, so only the receiver (or a request they approved) may delete it.
 export async function assertPaymentDeletable(db: D1Database, groupId: string, cur: ExpenseDoc, actorUid: string) {
-  if ((await paymentConfirmers(db, groupId, cur, actorUid)).length) throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'The receiver has to confirm removing this payment.');
+  if ((await paymentChangeConfirmers(db, groupId, cur, null, actorUid)).length) throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'The receiver has to confirm removing this payment.');
 }
 
 // ---------------------------------------------------------------- filing a request

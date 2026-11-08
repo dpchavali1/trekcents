@@ -14,7 +14,7 @@ import { repaymentFields } from '../../src/domain/repayment';
 import type { AccessDoc, ExpenseDoc } from '../../src/domain/schema';
 import { summarize, type PersonTotals } from '../../src/domain/settle';
 import { OWNER, READ, accessGuard, requireAccess } from './access';
-import { consentFor, createRequestStmts, expenseBinding, expenseReview, expenseVoters, isRepayment, participantImpact, votersForParticipants, type FiledKind, type NewRequest } from './approvals';
+import { consentFor, createRequestStmts, expenseBinding, expenseReview, expenseVoters, isRepayment, participantImpact, paymentChangeConfirmers, votersForParticipants, type FiledKind, type NewRequest } from './approvals';
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type ChangeRef, type Finalize, type Versioned,
 } from './command';
@@ -780,7 +780,8 @@ export async function requestExpenseChange(env: Env, uid: string, data: unknown,
     if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { requestId: open.request_id });
     const next = req.expense ? buildDoc(req.groupId, req.expense, { createdByUid: cur.createdByUid, createdAt: cur.createdAt as number },
       { operationId: req.operationId, revision: cur.revision + 1, at: now, uid }) : null;
-    const voters = await expenseVoters(db, req.groupId, next ? [cur, next] : [cur], uid);
+    // The payment rule as direct writes apply it (RECEIVER_LEFT included), so a request is no way around it.
+    const voters = [...await expenseVoters(db, req.groupId, next ? [cur, next] : [cur], uid), ...await paymentChangeConfirmers(db, req.groupId, cur, next, uid)];
     const bound = await expenseBinding(db, req.groupId, next ? [cur, next] : [cur]);
     const id = crypto.randomUUID();
     // Nobody else is affected: no one to ask, so the change is made now by the same path.
