@@ -119,6 +119,7 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
   const [mustUpdate, setUpdateRequired] = useState(false);
   const [uid, setUid] = useState<string | null>(null);
   // A new identity never inherits previous account/group freshness, even for coincidentally identical IDs.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- uid is the key: each account gets a fresh tracker
   const feedHealth = useMemo(() => new FeedHealth(), [uid]);
   const [eraseFailed, setEraseFailed] = useState(false);
   const [deletionPending, setDeletionPending] = useState(false);
