@@ -11,6 +11,14 @@ Source: `docs/APP_WEB_REVIEW_2026-11-07.md` (reproductions in `docs/review-2026-
 | E | #8 P3 legacy JS cluster + `visibleRange` | `review-1107-legacy-removal` | #114 open (10 files + old calc test removed; Android export bundles; Jest 2253, web 385 pass) |
 | F | UX recommendations (Get the app in hero, personal balance primary, compact Home actions, progressive expense review, vector icons, freshness labels) | `review-1107-ux` | #115 open (hero Get the app, expense More options, camera icon; Home items already done in #95; Jest 2255, web 386 pass) |
 
+## Review-comment fixes (11-07)
+
+Each fix was checked as a real problem first, then fixed with a regression test and pushed to its branch:
+- #110 (`3f98f7c`): `/v1/config` is exempt from the stale-account rejection, so restoring a session can't drop the kill list.
+- #111 (`5d885da`): after a cleanup failure, "Try again" on email sign-in and code recovery only finishes the switch and doesn't verify again (a reused code would be refused).
+- #112 (`22ee8b4`): web and app CSV export get the raw names, so Name keeps the original. The screens still show labels.
+- #113 (merge `697cd8e` + `aeeb0aa`): `useToday` advances the expense date filters at midnight in the group's time zone and on focus.
+
 ## Next
 
 1. Review and merge, in this order: #110, #111, #112, then retarget #113 to main and merge it, then #114, #115, and #109 (this doc) last.
