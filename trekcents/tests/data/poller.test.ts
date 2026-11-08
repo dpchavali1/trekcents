@@ -51,6 +51,32 @@ describe('startPoller', () => {
     expect(s.calls).toContain('/v1/me/groups'); p.stop();
   });
 
+  test('reports group freshness only after a fully drained feed and preserves stale state on failures', async () => {
+    let failing = false;
+    const s = setup({
+      '/v1/me/groups': () => mine,
+      '/v1/groups/g1/changes': () => failing ? err('network-error') : empty(),
+    });
+    const events: string[] = [];
+    const p = startPoller(s.api, {
+      ...s.sink,
+      feedCompleted: (id) => events.push(`complete:${id ?? 'list'}`),
+      feedFailed: (id) => events.push(`failed:${id ?? 'list'}`),
+    }, s.cursors, T);
+    await flush();
+    expect(events).toEqual(['complete:list', 'complete:g1']);
+    failing = true;
+    p.poll();
+    await flush();
+    expect(events.slice(-2)).toEqual(['complete:list', 'failed:g1']);
+    expect(events).not.toContain('failed:list'); // a failed group feed does not erase successful membership freshness
+    failing = false;
+    p.poll();
+    await flush();
+    expect(events.slice(-2)).toEqual(['complete:list', 'complete:g1']);
+    p.stop();
+  });
+
   test('reports the live member count for non-revoked groups only when the sink wants it', async () => {
     const s = setup({
       '/v1/me/groups': () => [{ groupId: 'g1', role: 'owner', revoked: false, members: 3 }, { groupId: 'g2', role: 'viewer', revoked: true, members: 9 }],
