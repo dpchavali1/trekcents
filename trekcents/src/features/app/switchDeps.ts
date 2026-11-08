@@ -5,7 +5,7 @@ import { nativeCaptureFiles } from '../../data/captureFiles';
 import { nativeReceiptFiles } from '../../data/receiptFiles';
 import { sweepReceiptFiles } from '../../data/receipts';
 import type { SqlDb } from '../../data/sql';
-import type { SwitchDeps } from '../../data/wipe';
+import { SwitchCleanupError, type SwitchDeps } from '../../data/wipe';
 import { clearAllItems } from '../expenses/itemStore';
 import { clearAllDrafts } from '../expenses/entryDraft';
 import { clearPayHandles } from '../settings/payHandles';
@@ -19,10 +19,12 @@ export const nativeSwitchDeps = (db: SqlDb, now: () => number): SwitchDeps => ({
     await sweepReceiptFiles(db, nativeReceiptFiles, now(), 0); // the rows are gone, so no photo is still being added
     // Saved-for-later captures belong to the account that saved them: their rows went with the wipe, so every image is an orphan now.
     await createCaptureRepo(db, nativeCaptureFiles, { now, uuid: () => '' }).purgeOrphans(0).catch(() => undefined);
-    await clearAllItems().catch(() => undefined);
-    await clearAllDrafts().catch(() => undefined);
-    await clearPayHandles().catch(() => undefined); // the person's own payment handles stay on the phone otherwise
+    // Item memory, expense drafts and the person's own payment handles are keyed without an account, so the next account
+    // would read them: all are tried, and any failure fails the switch closed (it stays journaled and is retried).
+    const erased = await Promise.allSettled([clearAllItems(), clearAllDrafts(), clearPayHandles()]);
     await clearShareState(); // a pending shared item must not outlive the data it was meant for
     await dismissNotifications().catch(() => undefined); // best effort: tray entries hold no data, only a stale ref
+    const failed = erased.find((r) => r.status === 'rejected');
+    if (failed) throw new SwitchCleanupError(failed.reason);
   },
 });

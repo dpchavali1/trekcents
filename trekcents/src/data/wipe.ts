@@ -33,8 +33,16 @@ export interface SwitchDeps {
   db: SqlDb;
   // null when no server is configured: the data then belongs to the fixed local uid.
   credentials: Credentials | null;
-  // Receipt files and share state, which live outside SQLite.
+  // Receipt files and share state, which live outside SQLite. Throws SwitchCleanupError when the old account's private
+  // records may survive: the switch then stops before committing, and its journal makes the next attempt retry.
   cleanup(): Promise<void>;
+}
+
+export class SwitchCleanupError extends Error {
+  constructor(cause: unknown) {
+    super('Could not erase the previous account’s data on this phone.', { cause });
+    this.name = 'SwitchCleanupError';
+  }
 }
 
 // 'signin' (email sign-in, ./emailAuth) stages a credential like 'recover', but keeps the local data when it already
