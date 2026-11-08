@@ -196,7 +196,7 @@ function HomeView() {
           <h1>{t('Your groups')}</h1>
           <p>{t('Choose a group to see balances and add expenses.')}</p>
           {groups !== null && (
-            <small className="sync-line" role="status" aria-live="polite">
+            <small className="sync-line" aria-live="polite">
               {(!online || failed)
                 ? t('Could not refresh. Showing the last loaded groups.')
                 : lastLoadedAt !== null
