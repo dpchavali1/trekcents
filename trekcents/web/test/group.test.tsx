@@ -214,6 +214,20 @@ describe('Group page', () => {
     expect(within(dialog).getByLabelText(labels.get('b')!)).toBeInTheDocument();
   });
 
+  it('a CSV export with two people of the same name keeps the raw name in Name and the label beside it', async () => {
+    const labels = participantLabels([{ participantId: 'a', displayName: 'A' }, { participantId: 'b', displayName: 'A' }]);
+    const blobs: Blob[] = [];
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn((b: Blob) => { blobs.push(b); return 'blob:x'; }), revokeObjectURL: vi.fn() }));
+    mount(1, 'u-twins-csv', 'owner', [person('a', 'u-twins-csv'), { ...person('b'), displayName: 'A' }]);
+    fireEvent.click(await screen.findByText('Share and export'));
+    const download = screen.getByRole('button', { name: 'Download CSV' });
+    await waitFor(() => expect(download).toBeEnabled());
+    fireEvent.click(download);
+    const rows = (await blobs[0].text()).split('\r\n');
+    expect(rows).toContainEqual(expect.stringMatching(new RegExp(`^"a","A","${labels.get('a')}"`)));
+    expect(rows).toContainEqual(expect.stringMatching(new RegExp(`^"b","A","${labels.get('b')}"`)));
+  });
+
   it('/ jumps to search and N opens the new-expense form, but not while typing', async () => {
     sessionStorage.clear();
     mount(2, 'u-keys', 'owner');

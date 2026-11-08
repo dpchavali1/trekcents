@@ -140,7 +140,8 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
       if (!uid) return null;
       const raw = await a.groups.groupDetail(uid, groupId);
       if (!raw) return null;
-      // Group-scoped labels, so two people with the same name can be told apart wherever money is assigned or shown.
+      // Group-scoped labels, so two people with the same name can be told apart wherever money is assigned or shown. The
+      // export gets the raw participants: its Name column is the raw name and it adds the labels in a column of its own.
       const detail = { ...raw, participants: withParticipantLabels(raw.participants) };
       const expenses = await a.repo.listExpenses(uid, groupId);
       const lastPayer = await a.groups.lastPayer(uid, groupId);
@@ -632,7 +633,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
           onTransferOwnership={() => { setMembership(null); setSheet('transfer-owner'); }}
         />
       ) : null}
-      {sheet === 'export' ? <ExportSheet snapshot={{ detail, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample, balances: balanceList }} guestGroupId={guestLinksOn && !readOnly ? groupId : undefined} isOwner={isOwner} onClose={() => setSheet('none')} /> : null}
+      {sheet === 'export' ? <ExportSheet snapshot={{ detail: { ...detail, participants: d.rawParticipants }, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample, balances: balanceList }} guestGroupId={guestLinksOn && !readOnly ? groupId : undefined} isOwner={isOwner} onClose={() => setSheet('none')} /> : null}
       {dashboard ? (
         <ReportSheet
           visible={sheet === 'report'}
