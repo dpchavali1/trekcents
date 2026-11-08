@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionProvider } from '../src/auth/session';
@@ -226,6 +226,29 @@ describe('Group page', () => {
     const rows = (await blobs[0].text()).split('\r\n');
     expect(rows).toContainEqual(expect.stringMatching(new RegExp(`^"a","A","${labels.get('a')}"`)));
     expect(rows).toContainEqual(expect.stringMatching(new RegExp(`^"b","A","${labels.get('b')}"`)));
+  });
+
+  it('"Last 7 days" moves at midnight in the group\'s time zone while the page stays open (review 11-07 #113)', async () => {
+    sessionStorage.clear();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date('2026-02-07T18:29:00Z')); // 23:59 in Kolkata; the expense (02-01) is 7 days back
+      const items = [{ entityType: 'group', doc: { ...grp, accountingTimeZone: 'Asia/Kolkata' } }, { entityType: 'participant', doc: person('a', 'u-midnight') }, { entityType: 'participant', doc: person('b') }, { entityType: 'expense', doc: expense(1) }]
+        .map((x, i) => ({ ...x, seq: i + 1 }));
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        if (url === '/api/v1/auth/session') return ok({ uid: 'u-midnight', email: 'a@b.co', csrfToken: 'tok' });
+        const m = /changes\?since=(\d+)/.exec(url);
+        if (m) { const rest = items.filter((x) => x.seq > Number(m[1])); return ok({ items: rest, nextSeq: rest.length ? rest[rest.length - 1].seq : Number(m[1]), hasMore: false }); }
+        return json(404, {});
+      }));
+      window.location.hash = '#expenses';
+      render(<SessionProvider><RouterProvider router={createTestRouter('/groups/g-midnight')} /></SessionProvider>);
+      fireEvent.click(await screen.findByRole('button', { name: 'Last 7 days' }));
+      await waitFor(() => expect(screen.getByText('1 expense')).toBeInTheDocument());
+      // Polls keep coming back empty, so the snapshot never changes; only the date does.
+      await act(async () => { vi.advanceTimersByTime(61_000); });
+      await waitFor(() => expect(screen.getByText('0 expenses')).toBeInTheDocument());
+    } finally { vi.useRealTimers(); }
   });
 
   it('/ jumps to search and N opens the new-expense form, but not while typing', async () => {

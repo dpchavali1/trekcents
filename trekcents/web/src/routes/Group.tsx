@@ -5,6 +5,7 @@ import { Link, useLocation, useParams } from 'react-router';
 import { allocate, isSupportedShape, payerIds } from '../../../src/domain/allocate';
 import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from '../../../src/domain/categories';
 import { addedOnIfLate, todayIn } from '../../../src/domain/dates';
+import { useToday } from '../groups/useToday';
 import { involvedIds, type DatePeriod, type RowFlag } from '../../../src/domain/expenseFilter';
 import { repaymentFields } from '../../../src/domain/repayment';
 import type { Transfer } from '../../../src/domain/settle';
@@ -329,8 +330,10 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
 
   const dash = useMemo(() => buildDashboard(snap, uid), [snap, uid]);
   const names = useMemo(() => new Map(snap.participants.map((p) => [p.participantId, p.displayName])), [snap.participants]);
+  // The accounting date is a dependency of its own: a page left open past midnight there must move "last 7 days" and
+  // the month filters even when no poll brings a change (the store then keeps the same snapshot).
+  const today = useToday(snap.group ? snap.group.accountingTimeZone : null); // undefined while loading
   const rows = useMemo(() => {
-    const today = snap.group ? todayIn(snap.group.accountingTimeZone) : undefined; // null while loading
     return filterExpenses(liveExpenses(snap), filters, (e) => ({
       label: e.categoryId === SETTLEMENT_CATEGORY ? t('{0} paid {1}', [names.get(e.payerParticipantId) ?? '', names.get(e.explicitParticipantIds?.[0] ?? '') ?? '']) : '',
       today,
@@ -338,7 +341,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
       involved: filters.involvesId && snap.group ? involvedIds(e as never, snap.participants, snap.group.accountingStartDate) : undefined,
       hasReceipt: !!e.receiptId,
     }));
-  }, [snap, filters, names]);
+  }, [snap, filters, names, today]);
   const reportExpenses = useMemo(() => liveExpenses(snap), [snap]);
   const usedCurrencies = useMemo(() => [...new Set(liveExpenses(snap).map((e) => e.originalCurrencyCode).filter(Boolean))].sort(), [snap]);
   const catLabels = useMemo(() => {
