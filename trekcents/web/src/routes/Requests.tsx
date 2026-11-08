@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatMoney } from '../../../src/domain/money';
-import { cancelRequest, claimOwnership, listRequests, needsMyVote, rememberVotes, respondToRequest, type RequestList, type RequestView } from '../groups/membership';
+import { cancelRequest, claimOwnership, confirmPaymentAsOwner, listRequests, needsMyVote, ownerConfirmable, rememberVotes, respondToRequest, type RequestList, type RequestView } from '../groups/membership';
 import { t } from '../i18n';
 import { reviewLines } from '../../../src/domain/requestReview';
 import { settleHeldReceipts } from '../receipts/upload';
@@ -38,13 +38,15 @@ function Review({ r, currency }: { r: RequestView; currency: string }) {
 }
 
 /** Requests inbox stays current while the group is visible, including requests filed by another client. */
-export function Requests({ groupId, uid, currency, nameOf, isOwner, refreshKey, onChanged, onLoaded, onVotes }: {
-  groupId: string; uid: string; currency: string; nameOf: (uid: string) => string; isOwner: boolean; refreshKey?: number; onChanged: () => void; onLoaded?: (l: RequestList) => void; onVotes?: (waiting: number) => void;
+export function Requests({ groupId, uid, myParticipantId = null, currency, nameOf, isOwner, refreshKey, onChanged, onLoaded, onVotes }: {
+  groupId: string; uid: string; myParticipantId?: string | null; currency: string; nameOf: (uid: string) => string; isOwner: boolean; refreshKey?: number; onChanged: () => void; onLoaded?: (l: RequestList) => void; onVotes?: (waiting: number) => void;
 }) {
   const [list, setList] = useState<RequestList | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The owner-confirm row whose button was clicked once and now asks "Yes, confirm".
+  const [armed, setArmed] = useState<string | null>(null);
   const loadNumber = useRef(0);
   const load = useCallback(async () => {
     const number = ++loadNumber.current;
@@ -64,10 +66,10 @@ export function Requests({ groupId, uid, currency, nameOf, isOwner, refreshKey, 
     };
   }, [load, refreshKey]);
 
-  async function act(fn: () => Promise<unknown>, done: string) {
+  async function act<T>(fn: () => Promise<T>, done: string | ((v: T) => string)) {
     if (busy) return;
-    setBusy(true); setError(null); setNotice(null);
-    try { await fn(); setNotice(done); onChanged(); } catch (e) {
+    setBusy(true); setError(null); setNotice(null); setArmed(null);
+    try { const v = await fn(); setNotice(typeof done === 'function' ? done(v) : done); onChanged(); } catch (e) {
       // Answered, cancelled, expired or stale: not an error, just nothing left to do. The list below reloads.
       if ((e as ApiError | null)?.code === 'REQUEST_CLOSED') { setNotice(t('That request is no longer active.')); onChanged(); } else setError(serverMessage(e));
     } finally { setBusy(false); await load(); }
@@ -75,7 +77,8 @@ export function Requests({ groupId, uid, currency, nameOf, isOwner, refreshKey, 
   if (!list) return null;
   const mine = needsMyVote(list.requests, uid);
   const started = list.requests.filter((r) => r.status === 'pending' && r.requestedBy === uid);
-  const others = list.requests.filter((r) => r.status === 'pending' && !mine.includes(r) && r.requestedBy !== uid);
+  const forOwner = isOwner ? ownerConfirmable(list.requests, uid, myParticipantId, Date.now()) : [];
+  const others = list.requests.filter((r) => r.status === 'pending' && !mine.includes(r) && !forOwner.includes(r) && r.requestedBy !== uid);
   const closed = list.requests.filter((r) => r.status !== 'pending').slice(0, 5);
   const votesLine = (r: RequestView) => t('{0} of {1} approved', [r.votes.filter((v) => v.vote === 'approve').length, r.votes.length]);
 
@@ -92,6 +95,19 @@ export function Requests({ groupId, uid, currency, nameOf, isOwner, refreshKey, 
         <li key={r.requestId}>{describe(r, nameOf, currency)} · {votesLine(r)}<Review r={r} currency={currency} />{' '}
           <button type="button" className="btn secondary" disabled={busy} aria-label={t('Cancel request: {0}', [describe(r, nameOf, currency)])} onClick={() => void act(() => cancelRequest(r.requestId), t('Request cancelled.'))}>{t('Cancel request')}</button>
         </li>))}</ul>}
+      {forOwner.length > 0 && <ul className="list" aria-label={t('Payments you can confirm as the owner')}>{forOwner.map((r) => {
+        const pay = r.payload.review!.payment!;
+        const to = pay.receiverName ?? '?';
+        return <li key={r.requestId}>{describe(r, nameOf, currency)}{' '}
+          {armed === r.requestId
+            ? <>{t('Confirm that {1} received {2} from {0}? It counts in balances, and {1} is told you confirmed it.', [pay.senderName ?? '?', to, formatMoney(pay.amountMinor, pay.currencyCode)])}{' '}
+              <button type="button" className="btn" disabled={busy} onClick={() => void act(() => confirmPaymentAsOwner(r.requestId),
+                (v) => (v?.status === 'approved' ? t('Confirmed for {0}.', [to]) : t('That payment was not recorded: the group changed since it was sent. Balances are unchanged.')))}>{t('Yes, confirm')}</button>{' '}
+              <button type="button" className="btn secondary" disabled={busy} onClick={() => setArmed(null)}>{t('Cancel')}</button></>
+            : <>{t("{0} hasn't answered in 2 days. As the owner you can confirm it for them.", [to])}{' '}
+              <button type="button" className="btn secondary" disabled={busy} onClick={() => setArmed(r.requestId)}>{t('Confirm for {0}', [to])}</button></>}
+        </li>;
+      })}</ul>}
       {others.length > 0 && <ul className="list">{others.map((r) => <li key={r.requestId}>{describe(r, nameOf, currency)} · {votesLine(r)}<Review r={r} currency={currency} /></li>)}</ul>}
       {closed.length > 0 && <details><summary>{t('Recent ({0})', [closed.length])}</summary>
         <ul className="list">{closed.map((r) => <li key={r.requestId}>{describe(r, nameOf, currency)} · {t(STATUS[r.status])}</li>)}</ul></details>}

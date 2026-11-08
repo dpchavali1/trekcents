@@ -1,6 +1,6 @@
 // Pure helpers for the leave / remove / requests screens.
 import type { RequestList, RequestView } from '../../data/membershipActions';
-import { resolutionEntries, type AdjustmentEntry } from '../../domain/membershipCommands';
+import { OWNER_CONFIRM_AFTER_MS, resolutionEntries, type AdjustmentEntry } from '../../domain/membershipCommands';
 import type { PersonTotals } from '../../domain/settle';
 
 // A person who left or was removed: they stay in history and balances but not in new expenses or splits.
@@ -25,6 +25,22 @@ export function paymentConfirmations(list: RequestList | null, uid: string | nul
     .map((r) => {
       const pay = r.payload.review!.payment!;
       return { requestId: r.requestId, from: pay.senderName ?? '?', amountMinor: pay.amountMinor, currencyCode: pay.currencyCode ?? null };
+    });
+}
+
+// Payments between two other people whose receiver hasn't answered for OWNER_CONFIRM_AFTER_MS: an owner may confirm them.
+// Mirrors worker confirmPaymentAsOwner: never the owner's own payment (filed by them or sent by their person), never one
+// waiting on the owner's own vote.
+export interface OwnerConfirmable { requestId: string; from: string; to: string; amountMinor: number; currencyCode: string | null }
+export function ownerConfirmables(list: RequestList | null, uid: string | null, myParticipantId: string | null, now: number): OwnerConfirmable[] {
+  if (!uid) return [];
+  return (list?.requests ?? []).filter((r) => r.kind === 'EXPENSE_CREATE' && r.status === 'pending' && !!r.payload.review?.payment
+    && r.requestedBy !== uid && r.payload.review.payment.senderParticipantId !== myParticipantId
+    && !r.votes.some((v) => v.uid === uid) && r.votes.some((v) => v.vote === null)
+    && now - r.createdAt >= OWNER_CONFIRM_AFTER_MS && r.expiresAt > now)
+    .map((r) => {
+      const pay = r.payload.review!.payment!;
+      return { requestId: r.requestId, from: pay.senderName ?? '?', to: pay.receiverName ?? '?', amountMinor: pay.amountMinor, currencyCode: pay.currencyCode ?? null };
     });
 }
 

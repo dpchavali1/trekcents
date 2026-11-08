@@ -6,7 +6,7 @@ import { todayIn } from '../../src/domain/dates';
 import { changedAllocations, participationBoundary, type Expense } from '../../src/domain/allocate';
 import { parseRevokeAccess } from '../../src/domain/groupCommands';
 import {
-  OWNER_INACTIVE_MS, REMINDER_AFTER_MS, REQUEST_EXPIRY_MS, parseCancel, parseDeleteAccount, parseGroupOnly,
+  OWNER_CONFIRM_AFTER_MS, OWNER_INACTIVE_MS, REMINDER_AFTER_MS, REQUEST_EXPIRY_MS, parseCancel, parseDeleteAccount, parseGroupOnly,
   parseLeaveGroup, parsePreviewMembership, parseProposeResolution, parseRenameGroup, parseRequestExpenseChange, parseRequestParticipantChange, parseRespond, parseSetApprovalRequired,
   parseTransferOwnership, resolutionEntries, type AdjustmentEntry, type RequestKind, type RequestStatus, type ResolutionMethod,
 } from '../../src/domain/membershipCommands';
@@ -14,7 +14,7 @@ import { repaymentFields } from '../../src/domain/repayment';
 import type { AccessDoc, ExpenseDoc } from '../../src/domain/schema';
 import { summarize, type PersonTotals } from '../../src/domain/settle';
 import { OWNER, READ, accessGuard, requireAccess } from './access';
-import { consentFor, createRequestStmts, expenseBinding, expenseReview, expenseVoters, participantImpact, votersForParticipants, type FiledKind, type NewRequest } from './approvals';
+import { consentFor, createRequestStmts, expenseBinding, expenseReview, expenseVoters, isRepayment, participantImpact, votersForParticipants, type FiledKind, type NewRequest } from './approvals';
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type ChangeRef, type Finalize, type Versioned,
 } from './command';
@@ -87,6 +87,7 @@ const COPY: Record<string, string> = {
   rejected: 'A change you were part of was declined.',
   expired: 'A change request expired without enough approvals.',
   reminder: 'A change in your group is still waiting for your approval.',
+  confirmedByOwner: 'A group owner confirmed a payment made to you.',
   // Says nothing about whose access ended: a phone reset since may now belong to someone else.
   removed: 'Open MoniSplit to check for updates.',
   owner: 'Group ownership changed.',
@@ -558,6 +559,59 @@ export async function cancelRequest(env: Env, uid: string, data: unknown, now: n
       auditStmt(db, { groupId: row.group_id, type: 'REQUEST_CANCELLED', actorUid: uid, at: now, subjectId: req.requestId })]);
   } else if (row.status !== 'cancelled') {
     throw commandError('failed-precondition', 'REQUEST_CLOSED', 'This request is closed.');
+  }
+  return viewOf(db, req.requestId);
+}
+
+// A group owner confirms a payment for a receiver who hasn't answered: once the receiver has had OWNER_CONFIRM_AFTER_MS
+// (the first reminder), so an unresponsive receiver can't hold a real payment hostage. Never by the payer (whoever filed it
+// or whoever is the sender), never in place of the owner's own vote, and the receiver is told and the audit names both.
+export async function confirmPaymentAsOwner(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer) {
+  const db = env.DB;
+  const req = parse(parseCancel, data);
+  const first = await getRequest(db, req.requestId);
+  if (!first) throw commandError('permission-denied', 'ACCESS_DENIED', 'No access.');
+  const groupId = first.group_id;
+  const op = { groupId, operationId: req.operationId, uid, type: 'confirmPaymentAsOwner', request: req };
+  const outcome = await withRetry(async () => {
+    const me = await requireAccess(db, uid, groupId, READ);
+    if (me.role !== 'owner') throw commandError('permission-denied', 'NOT_ELIGIBLE', 'Only a group owner can confirm for someone else.');
+    const begun = await beginOperation<Versioned<{ requestId: string }>>(db, op);
+    if ('replay' in begun) return { waiting: [] as string[], done: true };
+    const row = (await getRequest(db, req.requestId))!;
+    const payload = JSON.parse(row.payload_json) as Payload;
+    const expense = payload.expense as { categoryId?: string; explicitParticipantIds?: string[]; payerParticipantId?: string } | undefined;
+    if ((row.kind as FiledKind) !== 'EXPENSE_CREATE' || !expense?.categoryId || !isRepayment(expense as { categoryId: string })) {
+      throw commandError('failed-precondition', 'NOT_ELIGIBLE', 'Only a payment can be confirmed for someone else.');
+    }
+    const payer = await db.prepare('SELECT claimed_by_uid FROM participants WHERE group_id = ? AND participant_id = ?')
+      .bind(groupId, expense.payerParticipantId ?? '').first<{ claimed_by_uid: string | null }>();
+    if (row.requested_by === uid || payer?.claimed_by_uid === uid) {
+      throw commandError('permission-denied', 'NOT_ELIGIBLE', "You can't confirm your own payment.");
+    }
+    const votes = await getVotes(db, req.requestId);
+    if (votes.some((v) => v.uid === uid)) throw commandError('failed-precondition', 'NOT_ELIGIBLE', 'Answer this one yourself.');
+    if (row.status !== 'pending') throw commandError('failed-precondition', 'REQUEST_CLOSED', 'This request is closed.');
+    if (row.expires_at <= now) {
+      await db.batch(closeStmts(db, req.requestId, 'expired', now));
+      throw commandError('failed-precondition', 'REQUEST_CLOSED', 'This request expired.');
+    }
+    if (now - row.created_at < OWNER_CONFIRM_AFTER_MS) {
+      throw commandError('failed-precondition', 'TOO_EARLY', 'The receiver still has time to answer.');
+    }
+    const waiting = votes.filter((v) => v.vote == null).map((v) => v.uid);
+    const record = recordOperation(db, op, begun.requestHash, { revision: 1, doc: { requestId: req.requestId } }, now);
+    const guard = db.prepare(`UPDATE change_requests SET reminders = CASE WHEN status = 'pending' THEN reminders ELSE NULL END WHERE request_id = ?`).bind(req.requestId);
+    await db.batch([accessGuard(db, groupId, uid, me.revision), guard,
+      ...waiting.map((u) => db.prepare('UPDATE change_request_votes SET vote = ?, voted_at = ? WHERE request_id = ? AND uid = ? AND vote IS NULL')
+        .bind('approve', now, req.requestId, u)),
+      auditStmt(db, { groupId, type: 'REQUEST_OWNER_CONFIRMED', actorUid: uid, at: now, subjectId: req.requestId, after: { onBehalfOf: waiting } }),
+      record]);
+    return { waiting, done: false };
+  });
+  if (!outcome.done) {
+    await notify(env, groupId, outcome.waiting, 'confirmedByOwner', now, defer);
+    await finalizeIfReady(env, req.requestId, now, defer);
   }
   return viewOf(db, req.requestId);
 }

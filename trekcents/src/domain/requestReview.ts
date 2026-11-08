@@ -10,6 +10,7 @@ export interface ReviewPayload { before?: ExpenseSnap | null; after?: ExpenseSna
 
 export interface PaymentSnap {
   senderName: string | null; receiverName: string | null; expenseDate: string; amountMinor: number; currencyCode: string;
+  senderParticipantId?: string; receiverParticipantId?: string | null;
 }
 
 type Tx = (key: string, params?: readonly unknown[]) => string;

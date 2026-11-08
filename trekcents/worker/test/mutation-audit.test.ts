@@ -41,7 +41,7 @@ const KIND: Record<string, 'group' | 'request' | 'self' | 'token'> = {
   v2CreateWebLinkCode: 'self', v2RecoverAccount: 'token', v2StartEmailEnroll: 'self', v2VerifyEmailEnroll: 'self', v2GetSignInMethods: 'self',
   v2RegisterPushToken: 'self', v2UnregisterPushToken: 'self', v2OpenPushRef: 'token',
   v2PreviewMembership: 'group', v2LeaveGroup: 'group', v2DeleteGroup: 'group', v2RemoveMember: 'group', v2ProposeResolution: 'group',
-  v2RespondToRequest: 'request', v2CancelRequest: 'request', v2ListRequests: 'group', v2TransferOwnership: 'group',
+  v2RespondToRequest: 'request', v2ConfirmPaymentAsOwner: 'request', v2CancelRequest: 'request', v2ListRequests: 'group', v2TransferOwnership: 'group',
   v2ClaimOwnership: 'group', v2SetApprovalRequired: 'group', v2RenameGroup: 'group', v2RequestExpenseChange: 'group', v2RequestParticipantChange: 'group', v2DeleteAccount: 'self',
   v2CreateGuestLink: 'group', v2ListGuestLinks: 'group', v2RevokeGuestLink: 'group',
   v2CreateInvite: 'group', v2ListInvites: 'group', v2RevokeInvite: 'group', v2PreviewInvite: 'token', v2RedeemInvite: 'token', v2RedeemLegacyCode: 'token',
@@ -115,6 +115,7 @@ function bodies(f: Awaited<ReturnType<typeof fixture>>): Record<string, unknown>
     v2ProposeResolution: { ...o(), targetUid: bob.uid, method: 'WRITE_OFF', version: 1 },
     v2RespondToRequest: { operationId: op(), requestId: f.requestId, approve: true },
     v2CancelRequest: { operationId: op(), requestId: f.requestId },
+    v2ConfirmPaymentAsOwner: { operationId: op(), requestId: f.requestId },
     v2ListRequests: { groupId: g },
     v2TransferOwnership: { ...o(), successorUid: bob.uid },
     v2ClaimOwnership: o(),
@@ -206,7 +207,7 @@ describe('mutation audit: group-scoped commands', () => {
     const f = await fixture();
     const before = await snapshot(f.g);
     const failures: string[] = [];
-    for (const name of ['v2RevokeAccess', 'v2SetLink', 'v2ResolveClaim', 'v2SetClaimApproval', 'v2DeleteGroup', 'v2RemoveMember', 'v2TransferOwnership', 'v2SetApprovalRequired', 'v2RenameGroup']) {
+    for (const name of ['v2RevokeAccess', 'v2SetLink', 'v2ResolveClaim', 'v2SetClaimApproval', 'v2DeleteGroup', 'v2RemoveMember', 'v2TransferOwnership', 'v2SetApprovalRequired', 'v2RenameGroup', 'v2ConfirmPaymentAsOwner']) {
       const body = bodies(f)[name] as Record<string, unknown>;
       const r = await direct(f.bob, name, name === 'v2TransferOwnership' ? { ...body, successorUid: f.bob.uid } : 'targetUid' in body ? { ...body, targetUid: f.alice.uid } : body);
       if (r.ok || !DENIED.includes(r.code ?? '')) failures.push(`${name}: ${r.ok ? 'SUCCEEDED' : r.code}`);
@@ -217,7 +218,7 @@ describe('mutation audit: group-scoped commands', () => {
 
   it('a request id from another group is not enough: the caller needs access to that request\'s group', async () => {
     const f = await fixture();
-    for (const name of ['v2RespondToRequest', 'v2CancelRequest']) {
+    for (const name of ['v2RespondToRequest', 'v2CancelRequest', 'v2ConfirmPaymentAsOwner']) {
       const r = await direct(f.eve, name, name === 'v2RespondToRequest' ? { operationId: op(), requestId: f.requestId, approve: true } : { operationId: op(), requestId: f.requestId });
       expect([name, r.code]).toEqual([name, 'ACCESS_DENIED']);
     }
