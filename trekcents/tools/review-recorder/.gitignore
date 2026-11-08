@@ -1,0 +1,3 @@
+build/
+*.xcodeproj/
+Host/Info.plist
