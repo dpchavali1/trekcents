@@ -21,15 +21,22 @@ export const accountSnapshot = (): AccountSnapshot => ({ uid: account, generatio
 export const isCurrentAccount = (s: AccountSnapshot) => s.generation === accountGeneration;
 export const accountHeaders = (): Record<string, string> => (account ? { 'X-Expected-Account': account } : {});
 
+// Public endpoints whose reply is the same for every account (and for none): a reply arriving after the account changed
+// is still valid, so it is never rejected as STALE_ACCOUNT. /v1/config carries the remote kill list, which main.tsx
+// fetches at startup while the session restore may already call setAccount (review 11-07 #110).
+const ACCOUNT_INDEPENDENT = new Set(['/v1/config']);
+const boundToAccount = (path: string) => !path.startsWith('/v1/auth/') && !ACCOUNT_INDEPENDENT.has(path);
+
 export async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = accountHeaders();
   const started = accountGeneration;
   if (method === 'POST') { headers['Content-Type'] = 'application/json'; if (csrf) headers['X-TrekCents-CSRF'] = csrf; }
   const res = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', cache: 'no-store', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS), body: body === undefined ? undefined : JSON.stringify(body) });
   const json = await res.json().catch(() => null) as { data?: T; error?: { details?: { code?: string; server?: { revision: number; doc: unknown }; date?: string; requestId?: unknown; balanceMinor?: unknown; currencyCode?: unknown; groups?: unknown } } } | null;
-  // Auth endpoints run their own flow (SessionProvider has its own generation); anything else finishing after the account
-  // changed must not hand its data to callers, or expire or re-read the session of the account signed in since.
-  if (started !== accountGeneration && !path.startsWith('/v1/auth/')) throw { status: 0, code: 'STALE_ACCOUNT' } satisfies ApiError;
+  // Auth endpoints run their own flow (SessionProvider has its own generation) and public ones belong to no account;
+  // anything else finishing after the account changed must not hand its data to callers, or expire or re-read the
+  // session of the account signed in since.
+  if (started !== accountGeneration && boundToAccount(path)) throw { status: 0, code: 'STALE_ACCOUNT' } satisfies ApiError;
   if (!res.ok || !json || json.data === undefined) {
     // A rejected authenticated request means the page must stop showing private data.
     // Auth endpoints have their own flow (including expected 401s for bad sign-in codes).

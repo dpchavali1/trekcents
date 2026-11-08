@@ -1,7 +1,9 @@
 // Review 11-07 findings 1 and 2: a request started for one account must not act for the account signed in after it.
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { accountSnapshot, request, setAccount } from '../src/auth/api';
+import { accountSnapshot, getConfig, request, setAccount } from '../src/auth/api';
+import { isEnabled, setRemoteOff } from '../../src/config/features';
+import { refreshKillList } from '../../src/config/killSwitch';
 import { SessionProvider, useSession } from '../src/auth/session';
 import { clearLocalReceipts, holdForApproval, localReceipts, restoreLocalReceipts, setReceiptVault, uploadReceipt } from '../src/receipts/upload';
 import type { VaultRecord } from '../src/receipts/vault';
@@ -103,5 +105,19 @@ describe('SessionProvider across an account switch', () => {
     await waitFor(() => expect(held).toHaveLength(2));
     await act(async () => { held[1](expiredReply()); await current; });
     expect(await screen.findByText('out')).toBeInTheDocument();
+  });
+
+  it('the public config fetched across a setAccount still applies its kill list', async () => {
+    let finish!: (r: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; })));
+    const write = vi.fn(async () => {});
+    // main.tsx starts the refresh while SessionProvider restores the session and calls setAccount.
+    const refreshing = refreshKillList({ fetchConfig: getConfig, write });
+    setAccount('account-A');
+    finish(json(200, { data: { featuresOff: ['groupInsights'] } }));
+    await refreshing;
+    expect(write).toHaveBeenCalledWith(JSON.stringify(['groupInsights']));
+    expect(isEnabled('groupInsights')).toBe(false);
+    setRemoteOff([]);
   });
 });
