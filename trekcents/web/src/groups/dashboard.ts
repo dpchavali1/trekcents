@@ -56,10 +56,3 @@ export function filterExpenses(list: readonly ExpenseDoc[], f: Filters, facts: (
     .filter((e) => matchesFilters(e, f, facts(e)))
     .sort((a, b) => (a.expenseDate < b.expenseDate ? 1 : a.expenseDate > b.expenseDate ? -1 : a.expenseId < b.expenseId ? -1 : 1));
 }
-
-/** Fixed-height windowing: which rows to mount for a scroll position. */
-export function visibleRange(count: number, scrollTop: number, viewport: number, rowHeight: number, overscan = 5) {
-  const start = Math.max(0, Math.floor(scrollTop / rowHeight) - overscan);
-  const end = Math.min(count, Math.ceil((scrollTop + viewport) / rowHeight) + overscan);
-  return { start, end };
-}
