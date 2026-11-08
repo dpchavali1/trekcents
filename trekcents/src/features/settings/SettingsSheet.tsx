@@ -533,7 +533,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         {faultSwitchAvailable ? <ListGroup title="Developer: fault switch">
           <ListRow
             icon="settings" label={eraseFaults ? `Fail next ${eraseFaults} erase${eraseFaults > 1 ? 's' : ''}` : 'Erase works normally'}
-            description="Tap to cycle 0, 1, 2. Makes erasing this phone's account data fail (delete, sign out, reset, switch). Restart clears it."
+            description="Tap to cycle 0, 1, 2. Makes erasing this phone's account data fail (delete, sign out, reset, switch), also at the next launch. Kept across restarts."
             onPress={() => { const next = (eraseFaults + 1) % 3; armFault('erase', next); setEraseFaults(next); }} testID="dev-fault-erase"
           />
         </ListGroup> : null}

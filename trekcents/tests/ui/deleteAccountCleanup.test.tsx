@@ -84,6 +84,24 @@ test('the dev fault switch, armed in Settings, fails the next two erases and the
   expect(mockClearPayHandles).toHaveBeenCalledTimes(1); // only the erase that got past the switch reached storage
 });
 
+// Open item 4: the erase failed at launch (AppDataProvider's boot), so the app starts gated instead of on the Boot error
+// screen, and the gate retries the launch step (which keeps a staged recovery), not a reset.
+test('an erase that failed at launch opens on the erase screen and retries the launch step', async () => {
+  const h = await makeApp();
+  const retryErase = jest.fn().mockRejectedValueOnce(new Error('disk')).mockResolvedValue(undefined);
+  Object.assign(h.app, { eraseFailed: true, retryErase });
+  const user = userEvent.setup();
+  await render(<ErasePendingGate><Text>private home</Text></ErasePendingGate>, { wrapper: h.wrapper });
+  expect(screen.getByTestId('erase-pending-gate')).toBeOnTheScreen();
+  expect(screen.queryByText('private home')).toBeNull();
+  await user.press(screen.getByTestId('erase-pending-retry'));
+  expect(await screen.findByText(/Still couldn't erase it/)).toBeOnTheScreen();
+  await user.press(screen.getByTestId('erase-pending-retry'));
+  expect(await screen.findByText('private home')).toBeOnTheScreen();
+  expect(retryErase).toHaveBeenCalledTimes(2);
+  expect(mockClearPayHandles).not.toHaveBeenCalled(); // no reset of its own: the launch step does the erasing
+});
+
 test('a clean erase closes Settings without the erase screen', async () => {
   const h = await makeApp();
   const dropUid = jest.fn(); const setEraseFailed = jest.fn();

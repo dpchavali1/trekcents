@@ -19,6 +19,7 @@ jest.mock('../../src/features/expenses/itemStore', () => ({ clearAllItems: () =>
 jest.mock('../../src/features/expenses/entryDraft', () => ({ clearAllDrafts: () => mockClearAllDrafts() }));
 jest.mock('../../src/features/settings/payHandles', () => ({ clearPayHandles: () => mockClearPayHandles() }));
 jest.mock('../../src/share/state', () => ({ clearShareState: async () => undefined }));
+jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null, setItem: async () => undefined })); // fault switch
 // Inventory gap G4: view-only link URLs, CSV exports and the OCR / share caches outlived an account switch or deletion.
 const mockClearGuestLinks = jest.fn(async () => undefined);
 const mockSwept: string[] = [];

@@ -8,6 +8,7 @@ import { createCaptureRepo } from '../../src/data/captureDrafts';
 import { createRepo } from '../../src/data/repo';
 import type { SessionDeps } from '../../src/data/session';
 import { AppDataTestProvider, type AppData } from '../../src/features/app/AppData';
+import { resetPhoneIdentity } from '../../src/features/app/switchDeps';
 import { ThemeProvider } from '../../src/theme';
 import { fakeCaptureFiles, type FakeCaptureFiles } from '../data/captureFiles';
 import { openTestDb, seedGroup, testDeps, type TestDb } from '../data/harness';
@@ -81,6 +82,8 @@ export async function makeApp(opts: { call?: (name: string, data: unknown) => Pr
   const actions = createGroupActions({ session, call: opts.call ?? null, repo, groups, now: deps.now, uuid: deps.uuid });
   const app = { db, repo, captures, groups, actions, deps, uid: 'u1', adoptUid: () => undefined, dropUid: () => undefined, sync: () => undefined, withSyncPaused: async <T,>(task: () => Promise<T>) => task(), focusGroup: () => undefined, cloudConfigured: true,
     eraseFailed: false, setEraseFailed: (_failed: boolean) => undefined,
+    // Like the provider after an in-app deletion; a launch-time failure is faked per test.
+    retryErase: () => resetPhoneIdentity(db, deps.now, null),
     deletionPending: false, setDeletionPending: (_pending: boolean) => undefined };
 
   // Bumps `version` like the real provider, so screens re-read SQLite. `eraseFailed` is state too; app.setEraseFailed

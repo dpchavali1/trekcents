@@ -139,6 +139,18 @@ export async function reconcileProfile(deps: SwitchDeps, localUid: string | null
   return { uid, wiped: true };
 }
 
+// reconcileProfile at launch, where a failed erase (SwitchCleanupError) must not fail boot: the app runs as no account
+// with nothing private shown (ErasePendingGate) and the journal or owner mismatch still in place, so calling this again
+// retries exactly the same step. Any other error still fails boot.
+export async function launchProfile(deps: SwitchDeps, localUid: string | null): Promise<{ uid: string | null; eraseFailed: boolean }> {
+  try {
+    return { uid: (await reconcileProfile(deps, localUid)).uid, eraseFailed: false };
+  } catch (e) {
+    if (e instanceof SwitchCleanupError) return { uid: null, eraseFailed: true };
+    throw e;
+  }
+}
+
 // After a create/join signed this phone in: the data so far (anonymous drafts) becomes that account's.
 export async function claimProfile(db: SqlDb, uid: string): Promise<void> {
   if (!(await owner(db))) await setOwner(db, uid);

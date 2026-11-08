@@ -10,16 +10,17 @@ All five steps are merged. Not yet "addressed" in practice until the open items 
 | # | Recommendation | Done | Left |
 |---|----------------|------|------|
 | 1 | Centralize business-policy checks | Payments: `worker/src/policy.ts` (allowed? / who consents? / apply now? / approval still valid?) used by direct create/update/delete/restore, `requestExpenseChange` and finalize incl. owner-assisted confirm; departed-receiver request bypass closed; matrix test `worker/test/policy-matrix.test.ts` (#134). | Non-payment rules (participant changes, departed people in ordinary expenses) not yet in the module. **Worker prod deploy pending.** Payer-left payment stays receiver-changeable (owner decision 11-08). |
-| 2 | Interruption tests between workflow steps | CSV import vs account change (#118); photo upload vs switch, stale 401 after a switch (#136, fix in `cloud.ts`); server delete ok + local cleanup fails (#120, #137 fault switch); killed mid-deletion resumes (#136, journal bound to its account + fail closed in #138); retried operation no duplicate (existing `tests/data/store.test.ts` AT-020 + worker replay tests). | Erase failure at launch: a cleanup failure inside `reconcileProfile` fails boot (`Boot` error screen) instead of showing ErasePendingGate. |
+| 2 | Interruption tests between workflow steps | CSV import vs account change (#118); photo upload vs switch, stale 401 after a switch (#136, fix in `cloud.ts`); server delete ok + local cleanup fails (#120, #137 fault switch); killed mid-deletion resumes (#136, journal bound to its account + fail closed in #138); retried operation no duplicate (existing `tests/data/store.test.ts` AT-020 + worker replay tests). | Launch-time erase failure fixed on `fix/launch-erase-gate` (boot gates instead of failing; open item 4); needs merge + app builds + device check. |
 | 3 | Data inventory | `docs/DATA_INVENTORY.md` (#132): per category storage, readers, deletion mechanism, test; updated by #136/#138. | Keep it updated per data-storing PR (AGENTS.md rule). |
-| 4 | Recorded device checks before release | Record format + section 7 scenarios in `docs/DEVICE_QA_CHECKLIST.md` (#127); dev-only fault switch for the erase-failure item (#137, debug builds only). | **No device run recorded yet.** Installed builds (9dc3d84) predate #136–#138. Launch-time erase failure can't be forced yet (switch is in memory). |
+| 4 | Recorded device checks before release | Record format + section 7 scenarios in `docs/DEVICE_QA_CHECKLIST.md` (#127); dev-only fault switch for the erase-failure item (#137, debug builds only). | **No device run recorded yet.** Installed builds (9dc3d84) predate #136–#138. Launch-time erase failure can be forced once `fix/launch-erase-gate` is merged (switch count persisted; new section 7 item). |
 
 ### Open items (in order)
 
 1. Worker + web prod deploy (G1–G3, step 3); rebuild `web/dist` first (worker deploy ships it).
 2. App builds from main a784287 (Android `scripts/build-android.sh`, iOS `scripts/build-ios.sh`), install on SM-S948U1 + HV.
 3. Run section 7 on both phones and record it under "Release runs"; erase-failure item on a debug build with the fault switch.
-4. Fix the launch-time erase failure (show ErasePendingGate, not the boot error); then a persisted fault to device-check it.
+4. ~~Fix the launch-time erase failure (show ErasePendingGate, not the boot error); then a persisted fault to device-check it.~~
+   Done on `fix/launch-erase-gate`; its device check is the new section 7 item, run with item 3.
 5. Native-speaker review of the hi/te strings from #120, #121 and #136 (6 strings).
 6. Optional: extend the policy module to non-payment expense rules.
 
@@ -112,3 +113,12 @@ All five steps are merged. Not yet "addressed" in practice until the open items 
   in the gate. P2: a storage failure after the server confirmed deletion made `requestDeletion` throw (Settings stuck
   busy, uid kept); it now still returns 'deleted' so the erase runs/gates, and Settings catches a pre-call journal failure.
 - 11-08: #137 merged f6d7dfd, #138 merged a784287 (local verify: lint + tsc + jest 193 suites; CI blocked by billing). "Where things stand" rewritten with the open items.
+- 11-08: open item 4 on branch `fix/launch-erase-gate`. Boot calls `launchProfile` (src/data/wipe.ts): a
+  `SwitchCleanupError` from `reconcileProfile` now starts the app as no account with ErasePendingGate up (journal or
+  owner mismatch left in place; the pending deletion is not read, so it isn't dropped as uid null) instead of the Boot
+  error screen; other boot errors still fail boot. The gate's retry is `app.retryErase`: a reset after an in-app
+  deletion (as before), or the launch step again after a launch failure (keeps a staged recovery/sign-in account rather
+  than resetting it). The fault switch count is saved in AsyncStorage (`dev.faultSwitch`, debug only) and loaded at boot
+  before the erase. Red before fix: tests/data/launchErase (4), faultSwitch persistence (2), deleteAccountCleanup launch
+  gate (1). App lint + tsc + jest 194 suites green. New section 7 item (erase fails again at launch). Needs merge, app
+  builds, device run.
