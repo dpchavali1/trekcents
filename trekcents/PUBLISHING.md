@@ -237,7 +237,7 @@ Each store upload needs a higher build number than the last one. Before each rel
 - iOS: raise the build number (`CURRENT_PROJECT_VERSION`) on the `MoniSplit` and `MoniSplitShareExtension` targets in Xcode. `ios/` is hand-maintained, so `app.json` does not reach it. Keep `ios.buildNumber` in `app.json` in step as a record.
 - For a user-visible new version, also change `version` in `app.json` (Android) and the Marketing Version in Xcode (iOS).
 
-Deploy the Worker first (`scripts/deploy.sh production`), then build and upload the apps again as in steps 4 to 6. Record the build in `BUILD_STATUS.md`.
+Deploy the Worker first (`scripts/deploy.sh production`), then build the apps as in step 4. Before uploading them (steps 5 and 6), run `docs/DEVICE_QA_CHECKLIST.md` on those exact builds and record the run under "Release runs" there (at least section 7). Do not upload a build without a recorded run. Record the build in `BUILD_STATUS.md`.
 
 ## If something goes wrong
 

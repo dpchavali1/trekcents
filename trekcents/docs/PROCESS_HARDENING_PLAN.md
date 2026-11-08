@@ -25,4 +25,8 @@ on its own must not break when combined with approvals, account switching, offli
 
 ## Status
 
-- 11-08: plan written. Nothing started.
+- 11-08: plan written.
+- 11-08: step 1 (device record) done on branch `docs/device-release-record`: `docs/DEVICE_QA_CHECKLIST.md` gained
+  "How results are recorded", section 7 (11-08 interruption/deletion/cross-device scenarios) and "Release runs" with
+  the 9dc3d84 run opened (no items run yet; device OS versions to fill in); PUBLISHING.md "Updating the app later"
+  now requires a recorded run before upload. Next: run section 7 on the 9dc3d84 builds; then step 2 (data inventory).

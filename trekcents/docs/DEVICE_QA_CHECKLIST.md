@@ -2,7 +2,21 @@
 
 Context: follows the 2026-10-11 app review (removed from docs/; in git history). All 11 findings are fixed, deployed to staging and production, and covered by automated tests. Automated mocks do not establish the results below; run them on real hardware with a release or preview build (not Expo Go). Prefer staging (https://staging.monisplit.com) with a preview build pointed at it.
 
-Setup: one iPhone and one Android phone (A, B), plus the web app in a browser (W). Record pass/fail and notes next to each item.
+Setup: one iPhone and one Android phone (A, B), plus the web app in a browser (W).
+
+## How results are recorded (required before a store release)
+
+A release ships only after a run of this checklist against the exact builds being uploaded is recorded in
+"Release runs" below. Ticking a box with no run behind it is not a result.
+
+- One run per build pair. Header: date, app version + build (Android versionCode, iOS build), source commit, API
+  (prod or staging), and each device's model + OS version.
+- One row per item run: section/item, expected, result (`pass` / `fail` / `blocked` / `not run`), and evidence (note,
+  screenshot path) or the issue/PR filed for a failure.
+- A passing automated test (mocks, jsdom, worker tests) is never a device result; leave the item `not run`.
+- Items that need a forced storage or filesystem failure stay `blocked` until a dev-only fault switch exists
+  (docs/PROCESS_HARDENING_PLAN.md step 5). Do not mark them passed because the normal path worked.
+- Minimum for every release: section 7, plus any section whose feature changed since the last recorded run.
 
 ## 1. Leaving a group and removing a person (findings 1-3)
 - [ ] A pays 300.00 split automatically among 4 people; B repays 75.00 (B's balance is zero). B leaves. Balances for everyone are unchanged afterwards.
@@ -57,9 +71,55 @@ Devices: one low-end Android (smallest screen you have, 360x640 if possible) and
 - [ ] Reinstall + recovery flow.
 - [ ] Web sign-in by emailed code on production and staging; Google sign-in on production.
 
+## 7. Interruptions, deletion and cross-device state (11-08 review, every release)
+Each item lists what it establishes. "Slow" means throttle the network (Android developer options / iOS Network Link
+Conditioner "Very Bad Network") so the step is still in flight when you act.
+- [ ] Switch accounts during a slow operation: start saving an expense with a photo on A as account X, switch to
+  account Y before it finishes. Nothing from X's save (expense, photo, error banner) appears under Y, and Y is not
+  signed out. *Old work cannot continue as the new account.*
+- [ ] (Web) Start a Splitwise CSV import, sign out and in as another account mid-import. The import stops with
+  "Import stopped: N added…"; no rows land in the second account (#118).
+- [ ] Delete the account on A, force-quit the app while it is erasing, reopen. Only "Your account was deleted" +
+  "Erase now" shows until the erase finishes; no group, expense or Inbox content appears first (#120).
+- [ ] `blocked` until the fault switch: server deletion succeeds but local erase fails. The erase gate stays up and
+  "Erase now" retries.
+- [ ] Record a payment from A to B, B confirms, settle up, B leaves. Every remaining member's balance is unchanged
+  after B leaves. Then try to edit or delete that payment, directly and through a request: both are refused (#117).
+- [ ] With approval on, approve a change on B; A (and W) show the same expense, balances and request status after
+  refresh, with no duplicate expense or payment. *Both clients converge on the same financial state.*
+- [ ] Owner-assisted confirm: receiver does not answer for 2 days; owner confirms. Balances match a receiver
+  confirmation; note what the request and activity show about the owner confirming for the receiver (#116; the
+  server audits it as `REQUEST_OWNER_CONFIRMED`).
+- [ ] Interrupt a receipt upload (airplane mode mid-upload, then force-quit), reopen and reconnect. The photo ends up
+  on the right expense under the right account, once; it is not lost and not attached elsewhere.
+- [ ] Delete an account that had a pending approval in a shared group. On the other phone the request and history
+  show "Former member", not the real name (#119).
+- [ ] Large text at max + VoiceOver / TalkBack through: payment confirmation, owner-assisted confirm, the erase gate,
+  and account recovery. Every control is reachable and announced; nothing is clipped.
+- [ ] Help: the share-privacy topic shows the Save-for-later line (#121). hi/te strings for #120/#121 are drafts:
+  native-speaker read.
+
+## Release runs
+
+Newest first. Copy the template for each build pair you test.
+
+### Template
+Date · version/build (Android vc / iOS build) · commit · API · A: model, OS · B: model, OS · W: browser
+
+| Item | Expected | Result | Evidence / issue |
+|------|----------|--------|------------------|
+| 7.1 switch during slow save | no X data under Y; Y stays signed in | not run | |
+
+### 2026-11-08 · 1.0.0 (Android vc 9 / iOS build 2) · 9dc3d84 · prod
+A: SM-S948U1 (Android, OS version not recorded) · B: HV iPhone 13 Pro Max (iOS, OS version not recorded) · W: —
+
+Builds installed 11-08 (docs/APP_WEB_LOGIC_POLICY_REVIEW_2026-11-08_PROGRESS.md). No items run yet.
+
 ## Known gaps / not covered here
 - Staging Google OAuth client not set up (staging shows "Google sign-in is not set up").
-- Expo SDK 58 upgrade pending (clears last bundled advisory, decode-uri-component via expo-router).
+- Expo SDK 58 upgrade is done (`expo` ~58.0.16); whether it cleared the decode-uri-component advisory has not been
+  rechecked.
+- No dev-only fault switch yet, so forced storage/filesystem failures cannot be run on a device (see section 7).
 - An expense dated on or before a leaver's boundary, added later, still includes them (documented limitation of finding 1 fix).
 
 ## Per-person invites (docs/PER_PERSON_INVITES_DESIGN.md)
