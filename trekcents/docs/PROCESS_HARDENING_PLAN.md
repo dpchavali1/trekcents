@@ -34,3 +34,6 @@ on its own must not break when combined with approvals, account switching, offli
   phone, web, third parties) with 10 gaps G1–G10; AGENTS.md rule to keep it current. Policy breaches to fix first:
   G1 (`operations.result_json` names survive account deletion), G2 (push 90d prune), G4 (phone cleanup misses guest
   links, CSV exports, caches). G3 is a wording-or-cron choice. Next: fix PRs for G1/G2/G4, then step 3.
+- 11-08: step 2 merged (#128, 9605d74). G1 fixed on `fix/g1-operations-redaction`: `deleteAccount` rewrites participant
+  `displayName` in `operations.result_json` (worker/src/membership.ts `redactedOperations`); test red before fix;
+  worker 49 files / 563 tests + tsc green. Needs worker prod deploy. Next: G2 (push 90d prune), then G4.

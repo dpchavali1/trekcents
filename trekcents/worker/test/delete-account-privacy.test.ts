@@ -83,6 +83,21 @@ describe('deleteAccount leaves no live credential or readable name behind', () =
     expect(JSON.stringify(await all('SELECT * FROM audit WHERE group_id = ?', g))).not.toMatch(/Bala|Bobby/);
   });
 
+  // Inventory gap G1: operation results are kept for idempotent replay and carry participant docs with the name.
+  it('erases the name from saved operation results, keeping everyone else', async () => {
+    const { alice, g, bob } = await trip();
+    const cur = await one("SELECT revision FROM participants WHERE group_id = ? AND participant_id = 'pB'", g);
+    expect((await call(alice, 'v2UpdateParticipant', { operationId: op(), groupId: g, participantId: 'pB', expectedRevision: cur.revision, displayName: 'Bobby Real' })).status).toBe(200);
+    const ops = async () => JSON.stringify(await all('SELECT result_json FROM operations WHERE group_id = ?', g));
+    const before = await ops();
+    expect(before).toMatch(/Bobby Real/);
+    expect((await call(bob, 'v2DeleteAccount', { confirm: true })).data.deleted).toBe(true);
+    const after = await ops();
+    expect(after).not.toMatch(/Bala|Bobby/);
+    expect(after).toMatch(/Former member/);
+    expect(after.match(/Chitra/g)?.length ?? 0).toBe(before.match(/Chitra/g)?.length ?? 0); // other people's names stay
+  });
+
   it('erases the name of someone who left the group before deleting their account, and tells synced phones', async () => {
     const { g, carol } = await trip();
     expect((await call(carol, 'v2LeaveGroup', { operationId: op(), groupId: g })).status).toBe(200);
