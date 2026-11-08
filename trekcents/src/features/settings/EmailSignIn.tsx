@@ -8,6 +8,7 @@ import {
 import { cloudErrorMessage, toCommandErrorCode } from '../../data/session';
 import type { CommandErrorCode } from '../../domain/commandErrors';
 import { nativeSwitchDeps } from '../app/switchDeps';
+import { SwitchCleanupError } from '../../data/wipe';
 import { useAppData } from '../app/AppData';
 
 function codeOf(e: unknown): CommandErrorCode | null {
@@ -23,6 +24,7 @@ function sendErrorText(e: unknown): string {
 }
 
 function verifyErrorText(e: unknown): string {
+  if (e instanceof SwitchCleanupError) return tr("Couldn't finish clearing the previous account's data from this phone, so you weren't switched. Try again, or close and reopen the app.");
   const code = codeOf(e);
   if (code === 'EMAIL_CODE_INVALID' || code === 'AUTH_REQUIRED') return tr("That code isn't valid or has expired. Request a new one.");
   if (code === 'RATE_LIMITED' || code === 'EMAIL_IN_USE' || code === 'EMAIL_ALREADY_ENROLLED') return errorMessage(cloudErrorMessage(code));

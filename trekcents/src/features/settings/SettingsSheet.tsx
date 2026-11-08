@@ -14,7 +14,7 @@ import { cloudErrorMessage } from '../../data/session';
 import { formatLinkCode, requestWebLinkCode } from '../../data/webLink';
 import { getSignInMethods, type SignInMethods } from '../../data/emailAuth';
 import { EmailSignIn } from './EmailSignIn';
-import { beginSwitch, finishSwitch, wipeAllData } from '../../data/wipe';
+import { beginSwitch, finishSwitch, SwitchCleanupError, wipeAllData } from '../../data/wipe';
 import { nativeSwitchDeps } from '../app/switchDeps';
 import { nativeReceiptFiles } from '../../data/receiptFiles';
 import { sweepReceiptFiles } from '../../data/receipts';
@@ -50,6 +50,7 @@ const LANGUAGE_NAMES = { en: 'English', hi: 'हिन्दी', te: 'తెల
 // Recovery never merges: if this phone's current account already has trips the server refuses, and the code is not used
 // up, so the same code works after resetting the phone.
 function recoverErrorText(e: unknown): string {
+  if (e instanceof SwitchCleanupError) return tr("Couldn't finish clearing the previous account's data from this phone, so you weren't switched. Try again, or close and reopen the app.");
   const code = (e as { details?: { code?: unknown } } | null)?.details?.code;
   if (code === 'IDENTITY_IN_USE') return tr("This phone's current account already has trips, so it can't switch accounts. Use \"Reset MoniSplit on this phone\" first, then enter the same code again.");
   if (code === 'USE_EMAIL_SIGN_IN') return tr("This account signs in with email. Use \"Sign in with email\" above instead of a code; your other phone stays signed in.");
