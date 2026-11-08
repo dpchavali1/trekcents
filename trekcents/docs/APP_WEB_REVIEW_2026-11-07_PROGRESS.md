@@ -1,0 +1,21 @@
+# App/web review 2026-11-07 — progress
+
+Source: `docs/APP_WEB_REVIEW_2026-11-07.md` (reproductions in `docs/review-2026-11-07/`). Owner chose (11-07): fix all 8 findings and do all the UX recommendations, as six PRs in the report's order. Each fix PR branches from `main`, except D, which builds on C because both touch `web/src/routes/Spending.tsx` and `web/src/groups/store.ts`. This file lives on the `review-11-07-docs` branch/PR and is updated after each PR.
+
+| PR | Findings | Branch | Status |
+|---|---|---|---|
+| A | #1 P1 late web save puts A's photo under B; #2 P2 A's stale 401 signs out B | `review-1107-account-generation` | not started |
+| B | #4 P2 native switch ignores private-storage cleanup failures | `review-1107-native-switch-cleanup` | not started |
+| C | #3 P2 duplicate names in payer/split; #5 P2 stale My spending totals + Retry | `review-1107-labels-stale-spending` | not started |
+| D | #6 P2 empty polls recompute summaries; #7 P3 unbounded fan-out + retained stores | `review-1107-poll-perf` (on C) | not started |
+| E | #8 P3 legacy JS cluster + `visibleRange` | `review-1107-legacy-removal` | not started |
+| F | UX recommendations (Get the app in hero, personal balance primary, compact Home actions, progressive expense review, vector icons, freshness labels) | `review-1107-ux` | not started |
+
+## Decisions
+
+- #4: the report's short-term fix (fail the switch closed on private-storage cleanup errors, keep the journal for retry) unless scoping keys by account is small. Storage keys are not renamed for cosmetic reasons.
+- UX: no rebrand; keep blue/cyan. No direct placeholder App Store link (use `/get`).
+
+## Follow-ups
+
+(none yet)
