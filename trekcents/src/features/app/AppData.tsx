@@ -16,6 +16,7 @@ import { createOutboxSend } from '../../data/expenseTransport';
 import { createGroupActions, type GroupActions } from '../../data/groupActions';
 import { createGroupStore, type GroupStore } from '../../data/groups';
 import { startPoller, type Poller } from '../../data/poller';
+import { FeedHealth } from '../../data/feedHealth';
 import { createCursorStore, createMemberWatch } from '../../data/syncCursor';
 import { nativeDeps, openAppDatabase } from '../../data/native';
 import { rememberPushBinding, releaseStalePushBinding, startPushRegistration } from '../../data/push';
@@ -50,6 +51,8 @@ export interface AppData {
   actions: GroupActions;
   deps: DataDeps;
   uid: string | null;
+  /** Incoming Worker feed status; account-scoped and separate from outgoing operation acknowledgments. */
+  feedHealth: FeedHealth;
   // After a create/join signed this phone in.
   adoptUid(uid: string): void;
   // After "Reset MoniSplit on this phone" deleted the cloud identity: stop syncing as that user.
@@ -115,6 +118,8 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
   const [boot, setBoot] = useState<Boot>({ kind: 'loading' });
   const [mustUpdate, setUpdateRequired] = useState(false);
   const [uid, setUid] = useState<string | null>(null);
+  // A new identity never inherits previous account/group freshness, even for coincidentally identical IDs.
+  const feedHealth = useMemo(() => new FeedHealth(), [uid]);
   const [eraseFailed, setEraseFailed] = useState(false);
   const [deletionPending, setDeletionPending] = useState(false);
   const [version, setVersion] = useState(0);
@@ -267,6 +272,8 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
         recurring: (g, doc) => core.repo.upsertServerRecurring(g, doc),
         receiptRemoved: (g, id) => core.repo.removeServerReceipt(g, id),
         requestResolved: (g, doc) => core.repo.applyRequestResolved(g, doc),
+        feedCompleted: (g, at) => feedHealth.succeeded(g, at),
+        feedFailed: (g) => feedHealth.failed(g),
         changed,
         // Access loss shows through /me/groups (revoked); log the rest.
         error: (_where, e) => {
@@ -313,7 +320,7 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
       await Promise.allSettled([worker?.settled(), photoWorker?.settled(), poller?.settled(), sweeping]);
     };
     return stop;
-  }, [core, uid, changed, syncGeneration, mustUpdate]);
+  }, [core, uid, changed, feedHealth, syncGeneration, mustUpdate]);
 
   // Membership changes (create, join, remove) also re-pick the followed groups.
   const notify = useCallback(() => {
@@ -360,6 +367,7 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
         ...core,
         deps: nativeDeps,
         uid,
+        feedHealth,
         adoptUid,
         dropUid,
         eraseFailed,
@@ -374,7 +382,7 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
         focusGroup,
         cloudConfigured: getCloud() !== null,
       },
-    [core, uid, eraseFailed, deletionPending, version, adoptUid, dropUid, retryErase, notify, sync, withSyncPaused, focusGroup],
+    [core, uid, feedHealth, eraseFailed, deletionPending, version, adoptUid, dropUid, retryErase, notify, sync, withSyncPaused, focusGroup],
   );
 
   if (mustUpdate && updateRequired) return <>{updateRequired}</>;
