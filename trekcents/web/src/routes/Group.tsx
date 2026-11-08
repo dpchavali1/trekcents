@@ -138,7 +138,8 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
   const rawSnap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   // Group-scoped labels, so two people with the same name can be told apart wherever money is assigned or shown.
   // The store keeps a collection's array when it did not change and the whole snapshot when a poll brought nothing, so
-  // labels, dashboard and insights below recompute only on a real change.
+  // labels, dashboard and insights below recompute only on a real change. Exports get rawSnap: their Name column is the
+  // raw name and they add the labels in a column of their own.
   const labelled = useMemo(() => withParticipantLabels(rawSnap.participants), [rawSnap.participants]);
   const snap = useMemo(() => ({ ...rawSnap, participants: labelled }), [rawSnap, labelled]);
   const sync = useCallback(() => store.sync(), [store]);
@@ -642,7 +643,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
           </label>
             </div>
           </div>
-          <ExportPanel id="expense-export" open={toolsOpen === 'export'} groupId={groupId} snap={snap} refresh={sync} canLink={canWrite && isEnabled('guestLinks')} isOwner={role === 'owner'} />
+          <ExportPanel id="expense-export" open={toolsOpen === 'export'} groupId={groupId} snap={rawSnap} refresh={sync} canLink={canWrite && isEnabled('guestLinks')} isOwner={role === 'owner'} />
           {anyFilter && (
             <ul className="list chip-row" aria-label={t('Active filters')}>
               {activeChips.map((c) => <li key={c.key}><span className="chip">{c.label} <button type="button" className="chip-x" aria-label={t('Remove filter: {0}', [c.label])} onClick={() => { setFilters({ ...filters, [c.key]: '' }); setLimit(PAGE_SIZE); }}><Icon name="x" /></button></span></li>)}
