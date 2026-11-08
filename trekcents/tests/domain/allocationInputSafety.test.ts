@@ -2,17 +2,24 @@
 // must fail with a domain error instead of throwing a low-level division-by-zero exception.
 import { AllocationFailure, largestRemainder } from '../../src/domain/allocate';
 
-const failure = (code: string) => expect.objectContaining({ detail: { code } });
+const expectFailure = (run: () => unknown, code: string) => {
+  try { run(); } catch (error) {
+    expect(error).toBeInstanceOf(AllocationFailure);
+    expect((error as AllocationFailure).detail.code).toBe(code);
+    return;
+  }
+  throw new Error(`Expected AllocationFailure: ${code}`);
+};
 
 describe('largestRemainder input safety', () => {
   test.each([NaN, Infinity, -Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1])(
     'rejects an invalid amount %s before BigInt conversion', (amount) => {
-      expect(() => largestRemainder(amount, new Map([['a', 1n]]))).toThrow(failure('INVALID_AMOUNT'));
+      expectFailure(() => largestRemainder(amount, new Map([['a', 1n]])), 'INVALID_AMOUNT');
     },
   );
 
   test('retains the existing explicit negative-amount domain error', () => {
-    expect(() => largestRemainder(-1, new Map([['a', 1n]]))).toThrow(failure('NEGATIVE_AMOUNT'));
+    expectFailure(() => largestRemainder(-1, new Map([['a', 1n]])), 'NEGATIVE_AMOUNT');
   });
 
   test.each([
@@ -21,7 +28,7 @@ describe('largestRemainder input safety', () => {
     new Map([['a', 0n], ['b', 0n]]),
     new Map([['a', 2n], ['b', -1n]]),
   ])('rejects empty, zero-total or negative-weight allocations', (weights) => {
-    expect(() => largestRemainder(101, weights)).toThrow(failure('BAD_WEIGHTS'));
+    expectFailure(() => largestRemainder(101, weights), 'BAD_WEIGHTS');
   });
 
   test('handles zero amounts with valid weights without introducing cents', () => {
