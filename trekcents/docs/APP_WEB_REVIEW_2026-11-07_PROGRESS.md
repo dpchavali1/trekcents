@@ -19,10 +19,19 @@ Each fix was checked as a real problem first, then fixed with a regression test 
 - #112 (`22ee8b4`): web and app CSV export get the raw names, so Name keeps the original. The screens still show labels.
 - #113 (merge `697cd8e` + `aeeb0aa`): `useToday` advances the expense date filters at midnight in the group's time zone and on focus.
 
+## Merged 2026-11-07
+
+#110–#115 squash-merged in order. Main is now cd4770f. GitHub Actions didn't run because the billing limit blocked it. Checked locally on the merged main instead:
+- App: tsc and lint clean, Jest 2263 passed (1 skipped), node tests 1 passed.
+- Web: tsc clean, vitest 412 passed, build OK.
+- Browser end-to-end tests were not run.
+
+#113's conflicts after #112's squash were resolved in favor of #113's versions. Main's copies of those four files were identical to #112's.
+
 ## Next
 
-1. Review and merge, in this order: #110, #111, #112, then retarget #113 to main and merge it, then #114, #115, and #109 (this doc) last.
-2. After merging, deploy web (#110, #112, #113, #115). The worker deploy ships `web/dist`, so rebuild it first. Then make app builds (#111, #112, #115).
+1. ~~Merge~~ done.
+2. Deploy web (#110, #112, #113, #115). The worker deploy ships `web/dist`, so rebuild it first. Then make app builds (#111, #112, #115).
 3. Device checks: switch cleanup failure (#111); duplicate names (#112); expense entry with keyboard open and large text, More options with VoiceOver/TalkBack, and the row camera icon (#115).
 4. Review the hi/te wording in #111, #112 (web) and #115.
 
