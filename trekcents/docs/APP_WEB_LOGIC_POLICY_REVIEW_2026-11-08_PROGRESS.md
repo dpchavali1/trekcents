@@ -1,6 +1,6 @@
 # 11-08 logic/policy review: fix progress
 
-Report: `docs/APP_WEB_LOGIC_POLICY_REVIEW_2026-11-08.md`. #1 on branch `fix/payment-request-receiver-left`, #2 on `fix/web-import-account-bound` (separate PRs, opened 11-08).
+Report: `docs/APP_WEB_LOGIC_POLICY_REVIEW_2026-11-08.md`. #1 merged as #117 (469a28e), #2 as #118 (26fd516) on 11-08; GitHub Actions did not run (billing), verified locally only. Worker + web deployed to prod 11-08 (version fd96af89, smoke ok).
 
 | # | Finding | Status |
 |---|---------|--------|
@@ -14,4 +14,4 @@ Verified 11-08: worker 49 files / 558 tests, web 56 files / 417 tests, web build
 
 Known, out of scope for #1: a departed *sender's* payment, or an ordinary expense involving a departed person, can still be changed (same on direct and request paths now); see the device checklist's backdated-expense limitation.
 
-Pending: deploy worker + web; hi/te not needed (import strings are English-only on web).
+Pending: hi/te not needed (import strings are English-only on web).
