@@ -15,7 +15,7 @@ import { formatLinkCode, requestWebLinkCode } from '../../data/webLink';
 import { getSignInMethods, type SignInMethods } from '../../data/emailAuth';
 import { EmailSignIn } from './EmailSignIn';
 import { beginSwitch, finishSwitch, SwitchCleanupError, wipeAllData } from '../../data/wipe';
-import { nativeSwitchDeps } from '../app/switchDeps';
+import { nativeSwitchDeps, resetPhoneIdentity } from '../app/switchDeps';
 import { nativeReceiptFiles } from '../../data/receiptFiles';
 import { sweepReceiptFiles } from '../../data/receipts';
 import { useAppLock } from '../../security/AppLockGate';
@@ -258,8 +258,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
 
   // Data, credential and owner record go together; a crash part-way is finished on the next launch.
   async function resetSwitch() {
-    await beginSwitch(app.db, 'reset', app.uid);
-    await finishSwitch(nativeSwitchDeps(app.db, app.deps.now));
+    await resetPhoneIdentity(app.db, app.deps.now, app.uid);
   }
 
   // 'data' keeps the cloud identity, so groups can sync back down. 'reset' also deletes the identity.
@@ -316,14 +315,16 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
     }
     // The last owner of groups other people are in: nobody takes over automatically, so ask before going on.
     if (r.value.ownerless) { setBusy(false); setOwnerless(r.value.ownerless); return; }
+    // The account is gone on the server whatever happens next: never run as it again. If this phone's copy can't be fully
+    // erased, the app shows only the erase-retry screen (ErasePendingGate) until it is; the journal also retries at launch.
+    let erased = true;
     try {
-      await app.withSyncPaused(async () => {
-        await resetSwitch();
-        app.dropUid();
-      });
+      await app.withSyncPaused(resetSwitch);
     } catch {
-      // The account is already gone; a failed local cleanup is retried by "Remove downloaded trip data".
+      erased = false;
     }
+    app.dropUid();
+    app.setEraseFailed(!erased);
     setBusy(false);
     setDeleteOpen(false);
     app.changed();

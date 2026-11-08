@@ -53,6 +53,10 @@ export interface AppData {
   adoptUid(uid: string): void;
   // After "Reset MoniSplit on this phone" deleted the cloud identity: stop syncing as that user.
   dropUid(): void;
+  // The account was deleted on the server but this phone's copy of its data couldn't be fully erased: ErasePendingGate
+  // shows only the retry screen until it is. Not persisted: the switch journal finishes the erase at the next launch.
+  eraseFailed: boolean;
+  setEraseFailed(failed: boolean): void;
   version: number;
   changed(): void;
   // Run the outbox and photo queues now (after a save, on foreground).
@@ -102,6 +106,7 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
   const [boot, setBoot] = useState<Boot>({ kind: 'loading' });
   const [mustUpdate, setUpdateRequired] = useState(false);
   const [uid, setUid] = useState<string | null>(null);
+  const [eraseFailed, setEraseFailed] = useState(false);
   const [version, setVersion] = useState(0);
   const changed = useCallback(() => setVersion((v) => v + 1), []);
 
@@ -323,6 +328,8 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
         uid,
         adoptUid,
         dropUid,
+        eraseFailed,
+        setEraseFailed,
         version,
         changed: notify,
         sync,
@@ -330,7 +337,7 @@ export function AppDataProvider({ children, fallback, updateRequired }: { childr
         focusGroup,
         cloudConfigured: getCloud() !== null,
       },
-    [core, uid, version, adoptUid, dropUid, notify, sync, withSyncPaused, focusGroup],
+    [core, uid, eraseFailed, version, adoptUid, dropUid, notify, sync, withSyncPaused, focusGroup],
   );
 
   if (mustUpdate && updateRequired) return <>{updateRequired}</>;

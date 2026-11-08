@@ -5,7 +5,7 @@ import { nativeCaptureFiles } from '../../data/captureFiles';
 import { nativeReceiptFiles } from '../../data/receiptFiles';
 import { sweepReceiptFiles } from '../../data/receipts';
 import type { SqlDb } from '../../data/sql';
-import { SwitchCleanupError, type SwitchDeps } from '../../data/wipe';
+import { beginSwitch, finishSwitch, SwitchCleanupError, type SwitchDeps } from '../../data/wipe';
 import { clearAllItems } from '../expenses/itemStore';
 import { clearAllDrafts } from '../expenses/entryDraft';
 import { clearPayHandles } from '../settings/payHandles';
@@ -28,3 +28,10 @@ export const nativeSwitchDeps = (db: SqlDb, now: () => number): SwitchDeps => ({
     if (failed) throw new SwitchCleanupError(failed.reason);
   },
 });
+
+// Data, credential and owner record go together: journaled first, so a crash part-way is finished on the next launch.
+// Throws (SwitchCleanupError or a storage error) with the journal still in place; calling it again retries.
+export async function resetPhoneIdentity(db: SqlDb, now: () => number, from: string | null): Promise<void> {
+  await beginSwitch(db, 'reset', from);
+  await finishSwitch(nativeSwitchDeps(db, now));
+}

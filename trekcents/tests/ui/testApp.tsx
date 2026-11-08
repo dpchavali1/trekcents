@@ -79,12 +79,16 @@ export async function makeApp(opts: { call?: (name: string, data: unknown) => Pr
   await groups.upsertMembership('u1', 'g1', opts.role ?? 'owner', false);
   const session: SessionDeps = { currentUid: async () => 'u1', signInAnonymously: async () => 'u1' };
   const actions = createGroupActions({ session, call: opts.call ?? null, repo, groups, now: deps.now, uuid: deps.uuid });
-  const app = { db, repo, captures, groups, actions, deps, uid: 'u1', adoptUid: () => undefined, dropUid: () => undefined, sync: () => undefined, withSyncPaused: async <T,>(task: () => Promise<T>) => task(), focusGroup: () => undefined, cloudConfigured: true };
+  const app = { db, repo, captures, groups, actions, deps, uid: 'u1', adoptUid: () => undefined, dropUid: () => undefined, sync: () => undefined, withSyncPaused: async <T,>(task: () => Promise<T>) => task(), focusGroup: () => undefined, cloudConfigured: true,
+    eraseFailed: false, setEraseFailed: (_failed: boolean) => undefined };
 
-  // Bumps `version` like the real provider, so screens re-read SQLite.
+  // Bumps `version` like the real provider, so screens re-read SQLite. `eraseFailed` is state too; app.setEraseFailed
+  // is told about each change (tests may replace it with a spy).
   function Wrapper({ children }: { children: ReactNode }) {
     const [version, setVersion] = useState(0);
-    const value = useMemo<AppData>(() => ({ ...app, version, changed: () => setVersion((v) => v + 1) }), [version]);
+    const [eraseFailed, setErase] = useState(app.eraseFailed);
+    const value = useMemo<AppData>(() => ({ ...app, version, changed: () => setVersion((v) => v + 1), eraseFailed,
+      setEraseFailed: (f: boolean) => { app.setEraseFailed(f); setErase(f); } }), [version, eraseFailed]);
     return (
       <ThemeProvider scheme="light">
         <AppDataTestProvider value={value}>{children}</AppDataTestProvider>
