@@ -1,0 +1,17 @@
+# 11-08 logic/policy review: fix progress
+
+Report: `docs/APP_WEB_LOGIC_POLICY_REVIEW_2026-11-08.md`. #1 on branch `fix/payment-request-receiver-left`, #2 on `fix/web-import-account-bound` (separate PRs, opened 11-08).
+
+| # | Finding | Status |
+|---|---------|--------|
+| 1 | Requests bypass departed-receiver payment rule | Fixed locally. `paymentChangeConfirmers` (worker/src/approvals.ts) is the one payment rule; used by direct update/delete, `requestExpenseChange`, and the approved (finalize) path of create/update/delete/restore. Tests: `worker/test/review-2026-11-08.test.ts` (red before fix). |
+| 2 | Web CSV import continues under another account | Fixed locally. `SplitwiseImportPanel` snapshots the account at start, aborts the in-flight request on unmount, stops on account change / `STALE_ACCOUNT` / `ACCOUNT_CHANGED` / 401, reports "Import stopped: N added…" (re-import skips saved rows as duplicates). `call`/`createExpense` take an optional `AbortSignal`. Tests: `web/test/splitwise-import-account.test.tsx` (red before fix). |
+| 3 | Deleted account's name kept in approval snapshots | Not started |
+| 4 | Native deletion ignores local cleanup failure | Not started |
+| 5 | Privacy policy vs guest links / Capture Inbox / Sentry | Not started |
+
+Verified 11-08: worker 49 files / 558 tests, web 56 files / 417 tests, web build, app lint + tsc, worker + web tsc.
+
+Known, out of scope for #1: a departed *sender's* payment, or an ordinary expense involving a departed person, can still be changed (same on direct and request paths now); see the device checklist's backdated-expense limitation.
+
+Pending: deploy worker + web; hi/te not needed (import strings are English-only on web).
