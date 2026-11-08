@@ -1,0 +1,53 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { request, setAccount } from '../src/auth/api';
+import { clearLocalReceipts, localReceipts, restoreLocalReceipts, setReceiptVault, uploadReceipt } from '../src/receipts/upload';
+import type { VaultRecord } from '../src/receipts/vault';
+import { GroupStore } from '../src/groups/store';
+
+afterEach(() => { clearLocalReceipts(); setAccount(null); vi.unstubAllGlobals(); });
+
+it('reproduces an old save completion filing private photo bytes under the newly signed-in account', async () => {
+  const rows = new Map<string, VaultRecord>();
+  setReceiptVault({ put: async r => { rows.set(r.receiptId, r); }, remove: async id => { rows.delete(id); }, load: async () => [], clear: async () => { rows.clear(); } });
+  let finish!: (response: Response) => void;
+  const saveReply = new Promise<Response>(resolve => { finish = resolve; });
+  vi.stubGlobal('fetch', vi.fn((url: string) => url.includes('v2CreateExpense') ? saveReply : Promise.resolve(new Response(JSON.stringify({ error: { details: { code: 'ACCESS_DENIED' } } }), { status: 403 }))));
+  setAccount('account-A');
+  await restoreLocalReceipts('account-A');
+  // ExpenseDialog.run awaits the save, then its after callback starts this upload.
+  const pending = request('POST', '/v1/call/v2CreateExpense', {}).then(() => uploadReceipt('group-A', 'expense-A', 'receipt-A', { blob: new Blob(['A-private-photo']), byteSize: 15, sha256: 'a'.repeat(64) }));
+  clearLocalReceipts();
+  setAccount('account-B');
+  await restoreLocalReceipts('account-B');
+  finish(new Response(JSON.stringify({ data: { revision: 1 } }), { status: 200 }));
+  await pending;
+  expect(rows.get('receipt-A')?.uid).toBe('account-B');
+  expect(await localReceipts()[0].processed.blob.text()).toBe('A-private-photo');
+});
+
+it('reproduces a stale account A 401 expiring the page after account B signs in', async () => {
+  let finish!: (response: Response) => void;
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { finish = resolve; })));
+  const expired = vi.fn();
+  window.addEventListener('trekcents:session-expired', expired);
+  try {
+    setAccount('account-A');
+    const pending = request('GET', '/v1/me/groups').catch(() => {});
+    setAccount('account-B');
+    finish(new Response(JSON.stringify({ error: { details: { code: 'AUTH_REQUIRED' } } }), { status: 401 }));
+    await pending;
+    expect(expired).toHaveBeenCalledOnce();
+  } finally { window.removeEventListener('trekcents:session-expired', expired); }
+});
+
+it('reproduces snapshot invalidation on an empty poll', async () => {
+  const store = new GroupStore('group-A', async () => ({ items: [], nextSeq: 0, hasMore: false }));
+  await store.sync();
+  const before = store.getSnapshot();
+  const changed = vi.fn();
+  store.subscribe(changed);
+  await store.sync();
+  expect(changed).toHaveBeenCalledOnce();
+  expect(store.getSnapshot().expenses).not.toBe(before.expenses);
+  store.dispose();
+});
