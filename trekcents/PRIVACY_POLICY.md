@@ -27,7 +27,7 @@ On the web you can sign in with an email address (the same one-time code) or wit
 
 If an account has no email sign-in yet (an older anonymous phone account), you can link your phone to a web account, or recover the account on a new phone, with a single-use code that expires after 5 minutes; only a hash of that code is stored. Accounts with email sign-in do not need a code. A web sign-in uses secure, HttpOnly cookies that last up to 30 days (or 7 days of inactivity), and your browser stores your language and theme choices. The app does not use cookies for advertising or tracking.
 
-MoniSplit's server also uses your network address (IP address) briefly to limit repeated requests and prevent abuse. Those rate-limit records are deleted within about 24 hours, and the server's logs do not contain IP addresses or email addresses.
+MoniSplit's server also uses your network address (IP address) briefly to limit repeated requests and prevent abuse. Those rate-limit records are deleted within 2 days, and the server's logs do not contain IP addresses or email addresses.
 
 ## Camera and photos
 
@@ -71,13 +71,13 @@ If you contact us for help, we may open a support case that holds a short summar
 
 ## Keeping and deleting data
 
-Group data stays until it is deleted. To remove a group's data, email us at support@monisplit.com with the group code and we will delete it. An operator schedules the deletion and carries it out after a 7-day waiting period, during which it can be cancelled; deleting a group also removes its bill photos. You can also delete individual expenses, and their bill photos, inside the app. A deleted expense stays in the group's history, so it can be restored and everyone can see who deleted it; it is removed from the history only when the whole group's data is deleted. A bill photo is kept for 30 days after its expense is deleted; photos that were replaced or never attached are removed within about a day, and unfinished uploads within 7 days.
+Group data stays until it is deleted. To remove a group's data, email us at support@monisplit.com with the group code and we will delete it. An operator schedules the deletion and carries it out after a 7-day waiting period, during which it can be cancelled; deleting a group also removes its bill photos. You can also delete individual expenses, and their bill photos, inside the app. A deleted expense stays in the group's history, so it can be restored and everyone can see who deleted it; it is removed from the history only when the whole group's data is deleted. A bill photo is kept for 30 days after its expense is deleted and removed within a day after that; photos that were replaced or never attached are removed within 2 days, and unfinished uploads within 8 days.
 
 **Deleting your account.** In the app (Settings) and on the web you can delete your account. This is only possible once all your balances in your groups are settled, and if you are the only owner of a group that has other members, MoniSplit asks you either to hand the group to someone else or to confirm that it may continue without an owner. Deleting your account removes your notification token, sessions, sign-in email, saved display name, link and recovery codes, and your device record from MoniSplit's server, and revokes your access to your groups; invite and guest links you created stop working. In every group you were ever in, including ones you left earlier, your name is replaced with "Former member", including in the history of name changes. The expenses you added, their bill photos, and the group's history of them stay in the group so that the group's totals remain correct; they carry only an internal identifier that is no longer connected to any name, email or account. On your phone, the app also erases its local data, any pending shared items and your Inbox.
 
 **Exporting.** You can export a group's expenses as a CSV file from the app or the web. There is no single "download all my data" feature; email us if you need a copy of data tied to your account.
 
-**Other short-lived data.** Sign-in codes and sessions are deleted about 24 hours after they expire. You can also remove downloaded trip data, or reset MoniSplit, on your own phone at any time from Settings.
+**Other short-lived data.** Sign-in codes and sessions are deleted within 2 days after they expire. You can also remove downloaded trip data, or reset MoniSplit, on your own phone at any time from Settings.
 
 **App lock.** If you turn on app lock, your phone's own biometric or screen-lock check is used. MoniSplit stores only a setting that app lock is on, never your fingerprint or face data.
 

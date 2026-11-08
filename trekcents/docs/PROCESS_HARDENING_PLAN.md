@@ -44,3 +44,8 @@ on its own must not break when combined with approvals, account switching, offli
   (src/features/app/switchDeps.ts) erases guest link URLs (fail closed) and sweeps OCR, share and CSV export caches;
   tests/data/switchCleanup red before fix; app lint + tsc + jest 189 suites green. Needs app builds + device check.
   Next: G3 decision (policy wording vs cron), then step 3 (policy module; fold in G7).
+- 11-08: G4 merged (#131, b796611). G3: owner chose wording (option a). PRIVACY_POLICY.md retention timings now match
+  the daily cron (rate limits and sign-in rows "within 2 days", receipt grace +1 day); branch
+  `docs/g3-retention-wording`; web privacyPage test green. Needs web (+worker, which ships web/dist) prod deploy.
+  Pending deploys: G1 + G2 + G3 (worker + web), G4 (app builds). Next: step 3 (policy module; fold in G7) in a fresh
+  session.
