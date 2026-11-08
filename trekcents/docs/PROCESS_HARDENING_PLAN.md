@@ -37,3 +37,6 @@ on its own must not break when combined with approvals, account switching, offli
 - 11-08: step 2 merged (#128, 9605d74). G1 fixed on `fix/g1-operations-redaction`: `deleteAccount` rewrites participant
   `displayName` in `operations.result_json` (worker/src/membership.ts `redactedOperations`); test red before fix;
   worker 49 files / 563 tests + tsc green. Needs worker prod deploy. Next: G2 (push 90d prune), then G4.
+- 11-08: G1 merged (#129, fa68ccf). G2 fixed on `fix/g2-push-token-prune`: daily cron `cleanupExpiredAuth` deletes
+  `push_tokens` with `updated_at` > 90d (worker/src/cleanup.ts); PRIVACY_POLICY.md wording matches; test red before fix;
+  worker 49 files / 564 tests + tsc green. Needs worker + web prod deploy (/privacy is built from the .md). Next: G4.

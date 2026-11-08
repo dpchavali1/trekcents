@@ -18,4 +18,16 @@ describe('cleanupExpiredAuth', () => {
     const rl = await env.DB.prepare("SELECT key FROM rate_limits WHERE key LIKE 'cleanup-%'").all<{ key: string }>();
     expect(rl.results.map((x) => x.key)).toEqual(['cleanup-live-rl']);
   });
+
+  // Inventory gap G2: the policy deletes tokens unused for 90 days, but the prune only ran when someone registered.
+  it('deletes push tokens not refreshed for 90 days, with no registration needed', async () => {
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    await env.DB.prepare('INSERT INTO push_tokens (token, uid, updated_at) VALUES (?, ?, ?), (?, ?, ?)')
+      .bind('cleanup-stale-push', 'u', now - 91 * day, 'cleanup-live-push', 'u', now - 89 * day).run();
+    const r = await cleanupExpiredAuth(env.DB, now);
+    expect(r.pushTokens).toBeGreaterThanOrEqual(1);
+    const left = await env.DB.prepare("SELECT token FROM push_tokens WHERE token LIKE 'cleanup-%'").all<{ token: string }>();
+    expect(left.results.map((x) => x.token)).toEqual(['cleanup-live-push']);
+  });
 });

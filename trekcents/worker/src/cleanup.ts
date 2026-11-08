@@ -1,4 +1,6 @@
-// Daily housekeeping for short-lived auth rows. Rows are kept for a grace period after expiry so in-flight requests and
+import { STALE_MS as PUSH_TOKEN_STALE_MS } from './push';
+
+// Daily housekeeping for short-lived auth rows (and push tokens past their 90 days). Rows are kept for a grace period after expiry so in-flight requests and
 // support lookups still see them; revoked sessions follow the same rule.
 const GRACE_MS = 24 * 60 * 60 * 1000;
 // A flow lives 10 minutes and is rejected once expired, so only unexpired rows are in flight; keep a short margin for clock skew.
@@ -16,5 +18,6 @@ export async function cleanupExpiredAuth(db: D1Database, now: number): Promise<R
     linkCodes: await run('DELETE FROM link_codes WHERE expires_at < ?1', cutoff),
     recoveryCodes: await run('DELETE FROM recovery_codes WHERE expires_at < ?1', cutoff),
     rateLimits: await run('DELETE FROM rate_limits WHERE window_start < ?1', now - RATE_LIMIT_MAX_AGE_MS),
+    pushTokens: await run('DELETE FROM push_tokens WHERE updated_at < ?1', now - PUSH_TOKEN_STALE_MS),
   };
 }
