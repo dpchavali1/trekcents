@@ -17,8 +17,9 @@ test('the published policy carries every section of PRIVACY_POLICY.md', () => {
 
 test('the support page carries the contact address and links to the policy', () => {
   const support = readFileSync(new URL('../../SUPPORT.md', import.meta.url), 'utf8');
-  const html = renderPrivacyHtml(support);
+  const html = renderPrivacyHtml(support, 'https://monisplit.com/support');
   expect(html).toContain('<title>MoniSplit Support</title>');
+  expect(html).toContain('<link rel="canonical" href="https://monisplit.com/support">');
   expect(html).toContain('<a href="mailto:support@monisplit.com">support@monisplit.com</a>');
   expect(html).toContain('<a href="/privacy">privacy policy</a>');
   expect(html).not.toMatch(/style=|<script|\]\(/);

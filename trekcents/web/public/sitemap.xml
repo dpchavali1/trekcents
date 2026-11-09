@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The public pages only. Keep in step with PUBLIC_PAGES in src/components/usePageMeta.ts and the static pages in vite.config.ts. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://monisplit.com/</loc></url>
+  <url><loc>https://monisplit.com/help</loc></url>
+  <url><loc>https://monisplit.com/get</loc></url>
+  <url><loc>https://monisplit.com/privacy</loc></url>
+  <url><loc>https://monisplit.com/support</loc></url>
+</urlset>

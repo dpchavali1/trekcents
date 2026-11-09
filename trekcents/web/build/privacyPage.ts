@@ -15,7 +15,8 @@ const inline = (s: string) =>
     .replace(/\[([^\]]+)\]\((\/[\w/-]*|https:\/\/[^\s()]+)\)/g, '<a href="$2">$1</a>')
     .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, (m) => `<a href="mailto:${m}">${m}</a>`);
 
-export function renderPrivacyHtml(md: string): string {
+/** `canonical` is the page's public URL, so search engines index one address for it (not /privacy.html as well). */
+export function renderPrivacyHtml(md: string, canonical?: string): string {
   const out: string[] = [];
   let title = 'Privacy Policy';
   let list = false;
@@ -48,7 +49,7 @@ export function renderPrivacyHtml(md: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)}</title>
-<link rel="stylesheet" href="/privacy.css">
+${canonical ? `<link rel="canonical" href="${escape(canonical)}">\n` : ''}<link rel="stylesheet" href="/privacy.css">
 </head>
 <body>
 <main>
@@ -81,7 +82,7 @@ export const privacyPage = (pages: Record<string, string>): Plugin => ({
   },
   generateBundle() {
     for (const [fileName, source] of Object.entries(pages))
-      this.emitFile({ type: 'asset', fileName, source: renderPrivacyHtml(readFileSync(source, 'utf8')) });
+      this.emitFile({ type: 'asset', fileName, source: renderPrivacyHtml(readFileSync(source, 'utf8'), `https://monisplit.com/${fileName.replace(/\.html$/, '')}`) });
     this.emitFile({ type: 'asset', fileName: 'privacy.css', source: PRIVACY_CSS });
   },
 });
