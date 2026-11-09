@@ -12,7 +12,7 @@
     "predev": "node scripts/copy-ocr.mjs",
     "dev": "vite --configLoader runner",
     "prebuild": "node scripts/copy-ocr.mjs",
-    "build": "tsc --noEmit && vite build --configLoader runner",
+    "build": "tsc --noEmit && vite build --configLoader runner && node scripts/prerender.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --configLoader runner",

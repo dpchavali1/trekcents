@@ -90,6 +90,7 @@ deletion holds the app behind `ErasePendingGate` until it succeeds.
 | IndexedDB `trekcents-receipts` (pending photos, uid-tagged) | `clearLocal`; kept on mere session expiry by design; request expiry +1d | web/test/receipt-vault, account-generation |
 | localStorage pay handles `v2:<uid>`, item memory | `clearLocal` / `forget` | web/test/pins-payme |
 | localStorage pinned groups `:<uid>` (group ids) | **never** | none |
+| localStorage `monisplit.signedIn` = "1" (no account id; hides the pre-rendered signed-out Home) | `clearLocal` / `forget` | web/test/auth.test.tsx |
 | localStorage language, theme, font, what's new, kill list | never (not personal) | — |
 | sessionStorage invite token, filters, votes | invite token after use; rest tab lifetime only | none |
 

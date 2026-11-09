@@ -69,6 +69,6 @@ export function initLanguage(): Promise<void> {
 
 /** Re-renders on language change; returns the active language. */
 export function useLanguage(): Language {
-  useSyncExternalStore(subscribe, languageVersion);
+  useSyncExternalStore(subscribe, languageVersion, languageVersion);
   return currentLanguage();
 }

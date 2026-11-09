@@ -38,11 +38,14 @@ describe('web sign-in', () => {
     const verify = fetchMock.mock.calls.find((c) => c[0] === '/api/v1/auth/verify' || c[0] === '/api/v1/auth/email/verify')!;
     expect(JSON.parse(verify[1]!.body as string)).toEqual({ email: 'a@b.co', code: '123456' });
     expect(verify[1]).toMatchObject({ credentials: 'same-origin', cache: 'no-store' });
+    // The pre-render gate's "signed in last time" flag: set while signed in, gone after sign-out.
+    expect(localStorage.getItem('monisplit.signedIn')).toBe('1');
 
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     const logout = fetchMock.mock.calls.find((c) => c[0] === '/api/v1/auth/logout')!;
     expect((logout[1]!.headers as Record<string, string>)['X-TrekCents-CSRF']).toBe('tok');
     expect(await screen.findByRole('link', { name: 'Sign in to get started' })).toBeInTheDocument();
+    expect(localStorage.getItem('monisplit.signedIn')).toBeNull();
   });
 
   it('shows one generic message for a bad code and does not reveal which part failed', async () => {

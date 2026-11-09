@@ -9,6 +9,18 @@ type State = { status: 'loading' } | { status: 'out' } | { status: 'unavailable'
 interface Ctx { state: State; refresh: () => Promise<void>; signOut: () => Promise<void>; forget: () => void }
 const SessionContext = createContext<Ctx | null>(null);
 const CHANNEL = 'trekcents-auth';
+// "This browser was signed in last time": no account id, only read by public/prerender-gate.js so a signed-in visitor
+// never sees the pre-rendered signed-out Home flash before the app starts. Removed with the rest on sign-out.
+export const SIGNED_IN_KEY = 'monisplit.signedIn';
+const markSignedIn = (on: boolean) => {
+  try { if (on) localStorage.setItem(SIGNED_IN_KEY, '1'); else localStorage.removeItem(SIGNED_IN_KEY); } catch { /* storage unavailable */ }
+};
+
+/** Build-time pre-rendering only: the signed-out state, with no session request. */
+export function SignedOutSession({ children }: { children: ReactNode }) {
+  const value = useMemo<Ctx>(() => ({ state: { status: 'out' }, refresh: async () => {}, signOut: async () => {}, forget: () => {} }), []);
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: 'loading' });
@@ -20,7 +32,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const clearLocal = useCallback((expired = false) => {
     generation.current++;
     uid.current = null;
-    setCsrf(null); setAccount(null); clearStores(); clearLocalReceipts({ keepVault: expired }); clearAllItems(); setState({ status: 'out' });
+    setCsrf(null); setAccount(null); clearStores(); clearLocalReceipts({ keepVault: expired }); clearAllItems(); markSignedIn(false); setState({ status: 'out' });
   }, []);
 
   const refresh = useCallback(async () => {
@@ -33,6 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setAccount(session.uid);
       void restoreLocalReceipts(session.uid);
       setCsrf(session.csrfToken);
+      markSignedIn(true);
       setState({ status: 'in', session });
     } catch (e) {
       if (current !== generation.current) return;
