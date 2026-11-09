@@ -4,6 +4,10 @@ User-agent: *
 Allow: /
 Disallow: /v1/
 Disallow: /api/
+# The page calls these two on startup. Google obeys robots.txt while rendering, so blocking them made Home show
+# "Could not reach MoniSplit" to Googlebot and Search Console called it a soft 404. The longer Allow wins.
+Allow: /api/v1/auth/session
+Allow: /api/v1/config
 Disallow: /join/
 Disallow: /g/
 Disallow: /groups/
