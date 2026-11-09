@@ -132,3 +132,6 @@ All five steps are merged. Not yet "addressed" in practice until the open items 
   SM-S948U1 vc10, HV build 3 (open item 2 done). Worker + web prod deployed again 21:07 UTC (acba3bda), help bundle
   verified live. Next: section 7 run on these builds; debug build with the fault switch for the erase-failure items;
   hi/te review now also covers #141's new help text; Play AAB vc10 and iOS build 3 upload when ready.
+- 11-08: Play AAB vc10 (1.0.0) built from main 7aa450c (includes #143–#154, newer than the dc78888 phone build),
+  signed with the upload key (cert SHA-256 54:6A:CF:…:D0:B9), file SHA-256 1ab1b189…56d92; uploaded to Play by the
+  owner with en/hi/te release notes (hi/te notes need the native-speaker review). iOS build 3 upload still pending.
