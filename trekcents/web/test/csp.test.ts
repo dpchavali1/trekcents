@@ -38,7 +38,13 @@ describe('production CSP', () => {
   });
 
   it('the built page needs no inline script, inline style or third-party origin', () => {
-    const html = readFileSync(join(__dirname, '../index.html'), 'utf8');
+    const page = readFileSync(join(__dirname, '../index.html'), 'utf8');
+    // The one JSON-LD block is search-result data the browser never runs; it must parse, and is set aside for the checks below.
+    const ldJson = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g;
+    const blocks = [...page.matchAll(ldJson)];
+    expect(blocks).toHaveLength(1);
+    expect(JSON.parse(blocks[0][1])['@type']).toBe('SoftwareApplication');
+    const html = page.replace(ldJson, '');
     expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>\s*\S/);
     expect(html).not.toMatch(/<style|style="|\son\w+=/);
     // Link-preview tags must be absolute (chat apps drop a relative og:image); the page itself never loads them.

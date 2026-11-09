@@ -1,0 +1,16 @@
+# Public pages: /, /help, /get, /privacy, /support. Everything else is signed-in, a private invite or the API.
+# Staging is kept out by the X-Robots-Tag header in _headers, not here.
+User-agent: *
+Allow: /
+Disallow: /v1/
+Disallow: /api/
+Disallow: /join/
+Disallow: /g/
+Disallow: /groups/
+Disallow: /account
+Disallow: /spending
+Disallow: /sign-in
+Disallow: /link
+Disallow: /recover
+
+Sitemap: https://monisplit.com/sitemap.xml

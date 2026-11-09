@@ -8,6 +8,7 @@ import { t, useLanguage } from '../i18n';
 import { OfflineBanner } from './OfflineBanner';
 import { Preferences } from './Preferences';
 import { useDocumentTitle } from './useDocumentTitle';
+import { usePageMeta } from './usePageMeta';
 
 const PAGE_TITLES: [RegExp, string][] = [
   [/^\/account$/, 'Account'], [/^\/help$/, 'Help'], [/^\/sign-in$/, 'Sign in'], [/^\/link$/, 'Link my phone'],
@@ -81,6 +82,7 @@ export function Layout() {
   const known = pathname === '/' || fixed !== undefined || isGroup;
   // The group page sets its own title once it knows the group's name.
   useDocumentTitle(isGroup ? null : fixed ? t(fixed) : pathname === '/' ? (state.status === 'in' ? t('Your groups') : '') : known ? '' : t('Page not found'));
+  usePageMeta(pathname);
   useFocusHeading(pathname, hash !== '');
   return (
     <>
