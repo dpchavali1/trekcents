@@ -100,13 +100,16 @@ describe('header account menu', () => {
 });
 
 describe('signed-out Home', () => {
-  it('offers the app tour video after how it works', async () => {
+  it('leads with the app tour video in the hero, right after the headline', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(401, { error: { details: { code: 'AUTH_REQUIRED' } } })));
     app('/');
-    const tour = (await screen.findByRole('heading', { name: 'MoniSplit in 28 seconds' })).closest('section')!;
-    expect(tour.querySelector('video source')).toHaveAttribute('src', '/promo/monisplit-v1-en.mp4');
-    expect(screen.getByRole('heading', { name: 'Capture first. Review once. Settle clearly.' }).compareDocumentPosition(tour))
-      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const h1 = await screen.findByRole('heading', { level: 1, name: 'Stop entering expenses. Just share them.' });
+    const video = h1.closest('section')!.querySelector('video')!;
+    expect(video.querySelector('source')).toHaveAttribute('src', '/promo/monisplit-v1-en.mp4');
+    const follows = (a: Node, b: Node) => a.compareDocumentPosition(b) === Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(follows(h1, video)).toBe(true);
+    expect(follows(video, screen.getByRole('link', { name: /Sign in to get started/ }))).toBe(true);
+    expect(follows(video, screen.getByRole('heading', { name: 'Capture first. Review once. Settle clearly.' }))).toBe(true);
   });
 });
 

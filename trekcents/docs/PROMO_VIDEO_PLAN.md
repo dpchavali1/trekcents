@@ -39,9 +39,11 @@ week-long cache like `/ocr/*`, and put a version in the filename when re-cutting
 
 Where, in order:
 
-1. Signed-out Home (`web/src/routes/Home.tsx`, the `state.status === 'out'` branch): a "See it in 25 seconds"
-   section between `brand-how` and `<Highlights />`. Keep `CaptureHeroDemo` in the hero; it already tells
-   the capture story.
+1. Signed-out Home (`web/src/routes/Home.tsx`, the `state.status === 'out'` branch): the video IS the hero
+   visual (owner, 11-08: scrolling past static pictures to reach it made no sense). Wide screens: beside the
+   headline and pitch, at most 72vh tall. Phones: right under the headline, at most 56svh, so headline and video
+   share the first screen (checked 360x740 and 390x844 in en/hi/te). `CaptureHeroDemo` and the separate tour
+   section are gone.
 2. `/get` (`web/build/getPage.ts`, static): not done. Phones are redirected straight to the store, so only
    desktop visitors would see it.
 3. Help: not done, see Status (#103 removed videos from Help).
