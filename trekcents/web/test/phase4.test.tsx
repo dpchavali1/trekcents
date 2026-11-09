@@ -99,6 +99,17 @@ describe('header account menu', () => {
   });
 });
 
+describe('signed-out Home', () => {
+  it('offers the app tour video after how it works', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(401, { error: { details: { code: 'AUTH_REQUIRED' } } })));
+    app('/');
+    const tour = (await screen.findByRole('heading', { name: 'MoniSplit in 28 seconds' })).closest('section')!;
+    expect(tour.querySelector('video source')).toHaveAttribute('src', '/promo/monisplit-v1-en.mp4');
+    expect(screen.getByRole('heading', { name: 'Capture first. Review once. Settle clearly.' }).compareDocumentPosition(tour))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+});
+
 describe('/account', () => {
   it('holds name, sign-in methods and a danger zone with a danger delete button', async () => {
     mock({ methods: { email: 'a@b.co', providers: ['email'] } }); app('/account');

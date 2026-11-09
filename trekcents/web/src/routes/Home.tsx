@@ -10,6 +10,7 @@ import { recalledVotes } from '../groups/membership';
 import { prepareCreateGroup, loadGroups, type GroupSummary } from '../groups/api';
 import { roleLabel, t, useLanguage } from '../i18n';
 import { Highlights } from './Highlights';
+import { PromoVideo } from '../components/PromoVideo';
 import { WhatsNew } from '../components/WhatsNew';
 import { call } from '../auth/api';
 import { pinnedFirst, readPins, setPinned } from '../groups/localPrefs';
@@ -161,6 +162,11 @@ function HomeView() {
           <li><span>02</span><div><strong>{t('Check it')}</strong><p>{t('Review the amount, group and split before anything is added.')}</p></div></li>
           <li><span>03</span><div><strong>{t('Split it')}</strong><p>{t('Everyone can see what they owe and settle with a clear record.')}</p></div></li>
         </ol>
+      </section>
+      <section className="brand-tour stack" aria-labelledby="brand-tour-title">
+        <span className="eyebrow">{t('See it in action')}</span>
+        <h2 id="brand-tour-title">{t('MoniSplit in 28 seconds')}</h2>
+        <PromoVideo />
       </section>
       <Highlights />
       </>
