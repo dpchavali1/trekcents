@@ -32,5 +32,10 @@ it('robots.txt and the sitemap agree with the public page list', () => {
   for (const path of ['/get', '/privacy', '/support']) expect(sitemap).toContain(`<loc>https://monisplit.com${path}</loc>`);
   expect(robotsTxt).toContain('Sitemap: https://monisplit.com/sitemap.xml');
   expect(robotsTxt).toMatch(/^Disallow: \/join\/$/m);
+  // Startup calls must stay crawlable, or the rendered Home is the "Could not reach MoniSplit" screen (soft 404).
+  for (const call of ['/api/v1/auth/session', '/api/v1/config']) expect(robotsTxt).toMatch(new RegExp(`^Allow: ${call}$`, 'm'));
+  const apiSrc = readFileSync(join(__dirname, '../src/auth/api.ts'), 'utf8');
+  expect(apiSrc).toContain("request<SessionInfo>('GET', '/v1/auth/session')");
+  expect(apiSrc).toContain("request<unknown>('GET', '/v1/config')");
   expect(robotsTxt).not.toMatch(/^Disallow: \/(help|get|privacy|support)?$/m);
 });
