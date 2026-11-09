@@ -30,6 +30,8 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Not a module and not deferred: it must run before the first paint (see the file). -->
+    <script src="/prerender-gate.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
