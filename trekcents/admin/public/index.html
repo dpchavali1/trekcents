@@ -15,68 +15,7 @@
   <h1><img src="/favicon.png" alt="" width="32" height="32">MoniSplit admin</h1>
   <p id="status" role="status">Checking sign-in…</p>
   <p id="signin" hidden><a class="button" href="/admin-api/v1/auth/start">Sign in with Google</a></p>
-  <section id="session" hidden>
-    <dl>
-      <dt>Signed in as</dt><dd id="who"></dd>
-      <dt>Role</dt><dd id="role"></dd>
-      <dt>Environment</dt><dd id="env"></dd>
-    </dl>
-    <button id="logout" type="button">Sign out</button>
-    <p><a class="button" href="/app/">Open the insights dashboard</a></p>
-    <h2>Health</h2>
-    <pre id="health" aria-live="polite"></pre>
-    <h2>Lookup</h2>
-    <form id="lookup">
-      <label>Kind
-        <select id="kind"><option value="email">Account by email</option><option value="uid">Account by uid</option><option value="group">Group by id</option></select>
-      </label>
-      <label>Exact value <input id="q" required maxlength="255" autocomplete="off"></label>
-      <button type="submit">Look up</button>
-    </form>
-    <pre id="result" aria-live="polite"></pre>
-    <h2>Diagnose</h2>
-    <form id="diagnose">
-      <label>Check
-        <select id="dkind"><option value="integrity">Group integrity (group id)</option><option value="sync">Push and sync (uid)</option><option value="sessions">Sessions (uid)</option><option value="invites">Invites (group id)</option></select>
-      </label>
-      <label>Exact value <input id="dq" required maxlength="64" autocomplete="off"></label>
-      <button type="submit">Run</button>
-    </form>
-    <pre id="dresult" aria-live="polite"></pre>
-    <section id="ops" hidden>
-      <h2>Actions</h2>
-      <p>Each action needs a reason and is written to the audit log. Do not paste expense details anywhere.</p>
-      <form id="act">
-        <label>Action
-          <select id="akind"><option value="sessions-all">Revoke all sessions (uid)</option><option value="push">Clear push tokens (uid)</option><option value="invite">Revoke invite (group id, invite id)</option><option value="gdel" data-min="ops">Schedule group deletion in 7 days (group id; confirm word is the group id)</option><option value="gcancel" data-min="ops">Cancel scheduled group deletion (group id; CANCEL)</option><option value="lock" data-min="sec">Lock account (uid; LOCK)</option><option value="unlock" data-min="sec">Unlock account (uid; UNLOCK)</option></select>
-        </label>
-        <label>uid or group id <input id="a1" required maxlength="64" autocomplete="off"></label>
-        <label>Invite id (invite only) <input id="a2" maxlength="64" autocomplete="off"></label>
-        <label>Reason
-          <select id="reason"><option>SUPPORT_CASE</option><option>USER_REQUEST</option><option>COMPROMISE</option><option>ABUSE</option><option>OTHER</option></select>
-        </label>
-        <label>Type the confirm word (REVOKE, CLEAR, CANCEL, LOCK, UNLOCK, or the group id for a deletion) <input id="confirm" required maxlength="64" autocomplete="off"></label>
-        <button type="submit">Run action</button>
-      </form>
-      <pre id="aresult" aria-live="polite"></pre>
-      <h2 data-min="ops">Maintenance</h2>
-      <p data-min="ops">Dry runs change nothing. A scheduled deletion is carried out by the daily job after 7 days and can be cancelled until then. Group deletion needs a sign-in within the last 15 minutes.</p>
-      <button id="gpreview" type="button" data-min="ops">Dry run: what deleting the group in the field above would remove</button>
-      <button id="glist" type="button" data-min="ops">List scheduled deletions</button>
-      <button id="mdry" type="button" data-min="ops">Dry run: retention purge</button>
-      <pre id="mresult" aria-live="polite"></pre>
-      <h2>Cases</h2>
-      <form id="newcase">
-        <label>Category <select id="ccat"></select></label>
-        <label>Summary (no private content) <input id="csum" required maxlength="200" autocomplete="off"></label>
-        <label>Account uid (optional) <input id="cuid" maxlength="64" autocomplete="off"></label>
-        <label>Group id (optional) <input id="cgrp" maxlength="64" autocomplete="off"></label>
-        <button type="submit">Open case</button>
-      </form>
-      <button id="cases" type="button">Refresh open cases</button>
-      <pre id="cresult" aria-live="polite"></pre>
-    </section>
-  </section>
+  <p id="go" hidden><a class="button" href="/app/">Open the admin dashboard</a></p>
 </main>
 <script src="/admin.js"></script>
 </body>

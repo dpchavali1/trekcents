@@ -1,7 +1,9 @@
+import { Fragment, useState } from 'react';
 import { api } from '../api';
 import { Stack } from '../charts';
 import { ago, num } from '../format';
-import { Card, Failure, Loading, Pill } from '../ui';
+import { atLeast, link } from '../nav';
+import { Card, Failure, IdLink, Loading, Pill } from '../ui';
 import { useLoad } from '../useLoad';
 
 function Integrity() {
@@ -15,7 +17,7 @@ function Integrity() {
             <li><Pill ok={s.data!.orphanAccessRows === 0}>{s.data!.orphanAccessRows} orphaned access rows</Pill><span className="muted">left behind by groups that no longer exist</span></li>
           </ul>
           {Object.keys(s.data!.byCode).length ? <ul className="legend">{Object.entries(s.data!.byCode).map(([k, v]) => <li key={k}><code>{k}</code> <strong>{v}</strong></li>)}</ul> : null}
-          {s.data!.affected.length ? <details><summary>Affected groups</summary><ul className="plain">{s.data!.affected.map((a) => <li key={a.groupId}><code>{a.groupId}</code> {a.codes.join(', ')}</li>)}</ul></details> : null}
+          {s.data!.affected.length ? <details><summary>Affected groups</summary><ul className="plain">{s.data!.affected.map((a) => <li key={a.groupId}><IdLink id={a.groupId} href={link.group(a.groupId)} /> {a.codes.join(', ')}</li>)}</ul></details> : null}
         </>
       )}
     </Card>
@@ -36,7 +38,23 @@ function AuditChain() {
   );
 }
 
-export default function Operations() {
+/** What the daily retention purge would remove right now. Nothing changes; the read is audited. */
+function PurgeDryRun() {
+  const [runs, setRuns] = useState(0);
+  const r = useLoad(() => (runs ? api.maintenanceDryRun() : Promise.resolve(null)), [runs]);
+  return (
+    <Card title="Retention purge dry run" aside={<button type="button" className="ghost small" onClick={() => setRuns(runs + 1)}>{runs ? 'Run again' : 'Run dry run'}</button>}>
+      {!runs ? <p className="muted">Shows what the daily purge would delete. Changes nothing.</p>
+        : r.loading ? <Loading /> : r.error ? <Failure error={r.error} onRetry={r.reload} /> : (
+          <dl className="facts">
+            {Object.entries(r.data?.wouldRemove ?? {}).map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{typeof v === 'number' ? num(v) : String(v)}</dd></Fragment>)}
+          </dl>
+        )}
+    </Card>
+  );
+}
+
+export default function Operations({ role }: { role: string }) {
   const h = useLoad(api.health);
   const j = useLoad(api.jobs);
   return (
@@ -58,8 +76,9 @@ export default function Operations() {
           )}
         </Card>
       </div>
-      <Integrity />
-      <AuditChain />
+      {atLeast(role, 'OPERATIONS_ADMIN') ? <Integrity /> : null}
+      {atLeast(role, 'OPERATIONS_ADMIN') ? <PurgeDryRun /> : null}
+      {atLeast(role, 'SECURITY_ADMIN') ? <AuditChain /> : null}
       <Card title="Job history" aside={<button type="button" className="ghost" onClick={j.reload}>Refresh</button>}>
         {j.loading ? <Loading /> : j.error ? <Failure error={j.error} /> : (
           <div className="table-wrap">

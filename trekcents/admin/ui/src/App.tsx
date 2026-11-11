@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import { api, type Session } from './api';
+import { atLeast, parseRoute, roleName, type Route } from './nav';
 import Accounts from './pages/Accounts';
 import Admins from './pages/Admins';
 import DangerZone from './pages/DangerZone';
@@ -11,47 +12,72 @@ import Security from './pages/Security';
 import Support from './pages/Support';
 import { useLoad } from './useLoad';
 
-type PageProps = { csrf: string; role: string };
-const PAGES: { id: string; label: string; view: ComponentType<PageProps>; needs: string }[] = [
-  { id: 'overview', label: 'Overview', view: Overview, needs: 'SUPPORT_READONLY' },
-  { id: 'growth', label: 'Growth', view: Growth, needs: 'SUPPORT_READONLY' },
-  { id: 'groups', label: 'Groups', view: Groups, needs: 'SUPPORT_READONLY' },
-  { id: 'accounts', label: 'Accounts', view: Accounts, needs: 'SUPPORT_READONLY' },
-  { id: 'operations', label: 'Operations', view: Operations, needs: 'SUPPORT_READONLY' },
-  { id: 'support', label: 'Support', view: Support, needs: 'SUPPORT_READONLY' },
-  { id: 'security', label: 'Security and audit', view: Security, needs: 'SECURITY_ADMIN' },
-  { id: 'admins', label: 'Admins', view: Admins, needs: 'SECURITY_ADMIN' },
-  { id: 'danger', label: 'Danger zone', view: DangerZone, needs: 'OPERATIONS_ADMIN' },
+export type PageProps = { csrf: string; role: string; param: string | null };
+interface Page { id: string; label: string; view: ComponentType<PageProps>; needs: string }
+const SECTIONS: { label: string; pages: Page[] }[] = [
+  { label: 'Monitor', pages: [
+    { id: 'overview', label: 'Overview', view: Overview, needs: 'SUPPORT_READONLY' },
+    { id: 'growth', label: 'Growth', view: Growth, needs: 'SUPPORT_READONLY' },
+    { id: 'operations', label: 'Operations', view: Operations, needs: 'SUPPORT_READONLY' },
+  ] },
+  { label: 'Support', pages: [
+    { id: 'support', label: 'Cases', view: Support, needs: 'SUPPORT_READONLY' },
+    { id: 'accounts', label: 'Accounts', view: Accounts, needs: 'SUPPORT_READONLY' },
+    { id: 'groups', label: 'Groups', view: Groups, needs: 'SUPPORT_READONLY' },
+  ] },
+  { label: 'Administration', pages: [
+    { id: 'security', label: 'Security and audit', view: Security, needs: 'SECURITY_ADMIN' },
+    { id: 'admins', label: 'Admins', view: Admins, needs: 'SECURITY_ADMIN' },
+    { id: 'danger', label: 'Danger zone', view: DangerZone, needs: 'OPERATIONS_ADMIN' },
+  ] },
 ];
-const RANK = ['SUPPORT_READONLY', 'SUPPORT_OPERATOR', 'OPERATIONS_ADMIN', 'SECURITY_ADMIN'];
 
-const current = () => PAGES.find((p) => p.id === window.location.hash.slice(2))?.id ?? 'overview';
-
-function Shell({ session }: { session: Session }) {
-  const [page, setPage] = useState<string>(current());
+const useRoute = (): Route => {
+  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   useEffect(() => {
-    const on = () => setPage(current());
+    const on = () => setRoute(parseRoute(window.location.hash));
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
-  const visible = PAGES.filter((p) => RANK.indexOf(session.admin.role) >= RANK.indexOf(p.needs));
-  const View = (visible.find((p) => p.id === page) ?? visible[0]).view;
+  return route;
+};
+
+function Shell({ session }: { session: Session }) {
+  const route = useRoute();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const role = session.admin.role;
+  const sections = SECTIONS.map((s) => ({ ...s, pages: s.pages.filter((p) => atLeast(role, p.needs)) })).filter((s) => s.pages.length);
+  const visible = sections.flatMap((s) => s.pages);
+  const page = visible.find((p) => p.id === route.page) ?? visible[0];
+  const View = page.view;
+  // Close the phone menu after navigating, and move focus to the page so keyboard and screen-reader users land on it.
+  useEffect(() => { setMenuOpen(false); document.getElementById('main')?.focus({ preventScroll: true }); }, [route.page, route.param]);
   return (
     <div className="shell">
+      <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
       <aside className="side">
-        <div className="brand"><img src="/favicon.png" alt="" width="28" height="28" /><span>MoniSplit admin</span></div>
-        <nav aria-label="Sections">
-          {visible.map((p) => <a key={p.id} href={`#/${p.id}`} aria-current={p.id === page ? 'page' : undefined}>{p.label}</a>)}
-          <a href="/">Support tools</a>
-        </nav>
-        <div className="who">
+        <div className="brand">
+          <img src="/favicon.png" alt="" width="28" height="28" /><span>MoniSplit admin</span>
           <span className="env">{session.environment}</span>
-          <span className="muted">{session.admin.email}</span>
-          <span className="muted">{session.admin.role}</span>
-          <button type="button" className="ghost" onClick={() => { void api.logout(session.csrf).finally(() => window.location.assign('/')); }}>Sign out</button>
+          <button type="button" className="ghost menu-toggle" aria-expanded={menuOpen} aria-controls="side-nav" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? 'Close' : 'Menu'}</button>
+        </div>
+        <div id="side-nav" className={`side-body${menuOpen ? ' open' : ''}`}>
+          <nav aria-label="Sections">
+            {sections.map((s) => (
+              <div key={s.label} className="nav-group">
+                <span className="nav-label">{s.label}</span>
+                {s.pages.map((p) => <a key={p.id} href={`#/${p.id}`} aria-current={p.id === page.id ? 'page' : undefined}>{p.label}</a>)}
+              </div>
+            ))}
+          </nav>
+          <div className="who">
+            <span className="muted">{session.admin.email}</span>
+            <span>{roleName(role)}</span>
+            <button type="button" className="ghost" onClick={() => { void api.logout(session.csrf).finally(() => window.location.assign('/')); }}>Sign out</button>
+          </div>
         </div>
       </aside>
-      <main id="main"><View csrf={session.csrf} role={session.admin.role} /></main>
+      <main id="main" tabIndex={-1}><View key={page.id} csrf={session.csrf} role={role} param={route.page === page.id ? route.param : null} /></main>
     </div>
   );
 }

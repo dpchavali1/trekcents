@@ -62,6 +62,7 @@ export default function Growth() {
         <Trend metric="identities_created" title="New sign-in identities per day" />
         <Trend metric="users_active_1d" title="Active users per day" />
         <Trend metric="groups_created" title="Groups created per day" />
+        <Trend metric="expenses_created" title="Expenses added per day" />
         <SignInMix />
       </div>
       <Card title="Retention by first-seen week">
