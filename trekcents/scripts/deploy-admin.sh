@@ -20,7 +20,7 @@ esac
 
 cd "$(dirname "$0")/.."
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then echo "Uncommitted changes in tracked files." >&2; exit 1; fi
-if grep -q 'REPLACE_' worker/wrangler.admin.toml; then
+if grep -v '^[[:space:]]*#' worker/wrangler.admin.toml | grep -q 'REPLACE_'; then  # comments mention REPLACE_ on purpose
   echo "worker/wrangler.admin.toml still has REPLACE_ placeholders (Access team domain / AUD). See the OWNER notes at its top." >&2; exit 1
 fi
 if [ "$ENV_NAME" = production ]; then
