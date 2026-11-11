@@ -73,7 +73,7 @@ function Shell({ session }: { session: Session }) {
           <div className="who">
             <span className="muted">{session.admin.email}</span>
             <span>{roleName(role)}</span>
-            <button type="button" className="ghost" onClick={() => { void api.logout(session.csrf).finally(() => window.location.assign('/')); }}>Sign out</button>
+            <button type="button" className="ghost" onClick={() => { markAutoSignInTried(); void api.logout(session.csrf).finally(() => window.location.assign('/')); }}>Sign out</button>
           </div>
         </div>
       </aside>
@@ -83,6 +83,8 @@ function Shell({ session }: { session: Session }) {
 }
 
 const ACCESS_LOGIN = '/admin-api/v1/auth/access';
+/** An explicit sign-out must stay signed out: mark the automatic sign-in as already tried for this tab. */
+function markAutoSignInTried() { try { sessionStorage.setItem('ms-admin-auto-signin', '1'); } catch { /* storage blocked: auto sign-in is off anyway */ } }
 /** True if this tab already tried the automatic sign-in (and marks it tried). Storage blocked counts as tried: show the button. */
 function autoTried(): boolean {
   try {
