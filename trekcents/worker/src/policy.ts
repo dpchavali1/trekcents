@@ -50,7 +50,7 @@ async function receiverOf(db: D1Database, groupId: string, doc: ExpenseDoc): Pro
       WHERE p.group_id = ? AND p.participant_id = ?`).bind(groupId, receiver).first<ReceiverRow>();
 }
 
-// (a) for payments: the receiver must be someone who can confirm. One who left can't, nor can a person nobody is signed in as.
+// (a) for payments: the receiver must still be in the group. One who left can't confirm, and nobody may for them.
 async function assertPaymentAllowed(db: D1Database, c: Change) {
   for (const doc of paymentsTouched(c)) {
     const r = await receiverOf(db, c.groupId, doc);
@@ -59,24 +59,31 @@ async function assertPaymentAllowed(db: D1Database, c: Change) {
       throw commandError('failed-precondition', 'RECEIVER_LEFT', 'This person has left the group, so they can\'t confirm this payment.',
         { participantIds: [r.pid] });
     }
-    if (!r.live) assertLinked([r.pid]);
   }
 }
 
-// (b) for payments: the receivers' accounts, minus the actor (a receiver agrees by making the change). Only meaningful after
-// assertPaymentAllowed, which guarantees every receiver here has a live account.
+// (b) for payments: the receivers' accounts, minus the actor (a receiver agrees by making the change). A receiver who hasn't
+// joined has no account to ask, so the group's owners confirm in their place: many groups keep people who never install the
+// app, and their payments must still be recordable. An owner recording one needs nobody; an editor's waits for an owner.
+// Once that person joins, payments to them go back to asking them.
 async function paymentConsent(db: D1Database, c: Change): Promise<string[]> {
   const uids = new Set<string>();
+  let owners: string[] | null = null;
   for (const doc of paymentsTouched(c)) {
     const r = await receiverOf(db, c.groupId, doc);
-    if (r?.live && r.live !== c.actorUid) uids.add(r.live);
+    if (r?.live) { if (r.live !== c.actorUid) uids.add(r.live); continue; }
+    owners ??= (await db.prepare("SELECT uid FROM access WHERE group_id = ? AND role = 'owner' AND revoked_at IS NULL")
+      .bind(c.groupId).all<{ uid: string }>()).results.map((o) => o.uid);
+    if (owners.includes(c.actorUid)) continue;
+    assertLinked(owners.length ? [] : [r!.pid]); // an ownerless group has nobody to stand in
+    for (const o of owners) uids.add(o);
   }
   return [...uids];
 }
 
 // ---------------------------------------------------------------- the four questions
 
-// (a) Is the change allowed at all, whoever agrees? Throws the refusal (RECEIVER_LEFT, UNLINKED_CONSENT_REQUIRED).
+// (a) Is the change allowed at all, whoever agrees? Throws the refusal (RECEIVER_LEFT).
 export async function assertAllowed(db: D1Database, c: Change): Promise<void> {
   await assertPaymentAllowed(db, c);
 }

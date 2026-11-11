@@ -331,12 +331,26 @@ describe('5. nobody consents for an unlinked participant, the owner included', (
     expect((await call(bob, 'v2DeleteExpense', { operationId: op(), groupId: g, expenseId: 'u3', expectedRevision: ok.revision })).code).toBe('APPROVAL_REQUIRED');
   });
 
-  it('a repayment to a placeholder needs a receiver who can confirm it; money a signed-in receiver got needs nobody', async () => {
+  it('a repayment to someone who has not joined is confirmed by an owner in their place', async () => {
     const { alice, g, bob } = await trip();
-    unlinked(await add(bob, g, pay('r1', 'pB', 'pC')));
-    unlinked(await add(alice, g, pay('r2', 'pB', 'pC')));
-    expect((await one("SELECT COUNT(*) n FROM change_requests WHERE group_id = ?", g)).n).toBe(0);
+    // An editor's payment to a placeholder waits for the owner, never for nobody.
+    const filed = await add(bob, g, pay('r1', 'pB', 'pC'));
+    expect(filed.code).toBe('APPROVAL_REQUIRED');
+    const req = await one("SELECT request_id FROM change_requests WHERE group_id = ? AND subject_id = 'r1' AND status = 'pending'", g);
+    const votes = await env.DB.prepare('SELECT uid, vote FROM change_request_votes WHERE request_id = ? ORDER BY uid').bind(req.request_id).all<{ uid: string; vote: string | null }>();
+    expect(votes.results).toEqual(expect.arrayContaining([{ uid: alice.uid, vote: null }, { uid: bob.uid, vote: 'approve' }]));
+    expect(await one("SELECT 1 x FROM expenses WHERE group_id = ? AND expense_id = 'r1'", g)).toBeNull();
+    // The owner recording one is the owner's own confirmation.
+    expect((await add(alice, g, pay('r2', 'pB', 'pC'))).status).toBe(200);
+    // Money a signed-in receiver got needs nobody.
     expect((await add(alice, g, pay('r3', 'pC', 'pA'))).status).toBe(200);
+  });
+
+  it('a repayment to a placeholder in a group with no owner is still refused', async () => {
+    const { g, bob } = await trip();
+    await env.DB.prepare("UPDATE access SET role = 'editor', revision = revision + 1 WHERE group_id = ?").bind(g).run();
+    unlinked(await add(bob, g, pay('r1', 'pB', 'pC')));
+    expect((await one("SELECT COUNT(*) n FROM change_requests WHERE group_id = ?", g)).n).toBe(0);
   });
 
   it('a departing member cannot hand their balance to a placeholder', async () => {

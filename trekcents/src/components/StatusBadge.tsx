@@ -17,16 +17,22 @@ export function statusText(status: UserSyncStatus): string {
   return tr(LABEL[status].text);
 }
 
-export function StatusBadge({ status, count, testID }: { status: UserSyncStatus; count?: number; testID?: string }) {
+// `detail` replaces the generic text with the specific reason ("Waiting for Asha"); tone 'waiting' shows a change that is
+// fine and only waits for someone else, so it isn't painted as an error.
+export function StatusBadge({ status, count, testID, detail }: {
+  status: UserSyncStatus; count?: number; testID?: string; detail?: { text: string; tone: 'waiting' | 'bad' } | null;
+}) {
   const t = useTheme();
-  const [fg, bg] = {
+  const [fg, bg] = detail?.tone === 'waiting' ? [t.warn, t.warnBg] : {
     WAITING: [t.warn, t.warnBg],
     SYNCING: [t.cyan, t.cyanSoft],
     SYNCED: [t.good, t.goodBg],
     NEEDS_ATTENTION: [t.bad, t.badBg],
   }[status];
-  const { icon, text } = LABEL[status];
-  const label = count && status !== 'SYNCED' ? `${count} ${status === 'NEEDS_ATTENTION' ? tr("need attention") : tr("waiting to upload")}` : tr(text);
+  const { icon: base, text } = LABEL[status];
+  const icon: IconName = detail?.tone === 'waiting' ? 'clock' : base;
+  const label = detail ? detail.text
+    : count && status !== 'SYNCED' ? `${count} ${status === 'NEEDS_ATTENTION' ? tr("need attention") : tr("waiting to upload")}` : tr(text);
   return (
     <View
       testID={testID}

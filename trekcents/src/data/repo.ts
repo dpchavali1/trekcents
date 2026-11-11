@@ -64,6 +64,8 @@ export interface ExpenseView {
   deleted: boolean;
   status: UserSyncStatus;
   reason: string | null;
+  // Why it needs attention (the outbox's last_error_code, e.g. APPROVAL_SENT): lets the list say "Waiting for Asha".
+  attentionCode?: string | null;
   serverRevision: number | null;
   receipt: ReceiptView | null;
   // The server's copy (null until it first syncs): what balances count while a payment change awaits confirmation.
@@ -670,7 +672,8 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
       const group = JSON.parse(g.server_json) as GroupDoc;
       const participants = await readParticipants(db, groupId, uid);
       const views = await api.listExpenses(uid, groupId);
-      const { expenses, waiting, heldIds } = balanceExpenses(views, uid, participants, confirmsOnServer(groupId, group));
+      const mine = await db.getFirstAsync<{ role: string }>('SELECT role FROM memberships WHERE uid = ? AND group_id = ?', [uid, groupId]);
+      const { expenses, waiting, heldIds } = balanceExpenses(views, uid, participants, confirmsOnServer(groupId, group), mine?.role === 'owner');
       return {
         summary: summarize(expenses, participants, group.accountingStartDate),
         pendingCount: views.filter((v) => v.status !== 'SYNCED' && !heldIds.has(v.expense.expenseId)).length,
@@ -998,9 +1001,9 @@ function receiptView(receiptId: string, local: ReceiptLocalRow | undefined, serv
 }
 
 // Worst state across an entity's unsynced operations wins.
-function combinedStatus(ops: readonly OutboxRow[]): { status: UserSyncStatus; reason: string | null } {
+function combinedStatus(ops: readonly OutboxRow[]): { status: UserSyncStatus; reason: string | null; attentionCode?: string | null } {
   const attention = ops.find((o) => o.state === 'NEEDS_ATTENTION');
-  if (attention) return { status: 'NEEDS_ATTENTION', reason: attention.last_error_message ?? attention.last_error_code };
+  if (attention) return { status: 'NEEDS_ATTENTION', reason: attention.last_error_message ?? attention.last_error_code, attentionCode: attention.last_error_code };
   if (ops.some((o) => o.state === 'SYNCING')) return { status: 'SYNCING', reason: null };
   if (ops.length) return { status: userStatus(ops[0].state), reason: null };
   return { status: 'SYNCED', reason: null };

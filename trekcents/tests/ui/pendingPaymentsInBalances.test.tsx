@@ -28,6 +28,8 @@ async function recordSuggestedPayment(user: ReturnType<typeof userEvent.setup>, 
 test('the sender records a payment offline: balances, suggested payments and Home still show it owed', async () => {
   const h = await makeApp({ role: 'owner', call: offline });
   await h.app.repo.upsertServerParticipant('g1', person('b', { claimedByUid: 'u1' })); // I am B, the sender
+  // A has joined (another account), so A, not an owner, confirms the payment (worker policy.ts paymentConsent).
+  await h.app.repo.upsertServerParticipant('g1', person('a', { claimedByUid: 'u2', revision: 5 }));
   await h.app.repo.addExpense('u1', expenseInput('e1', 1000), 'op1'); // B owes A 500
   const user = userEvent.setup();
   await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });

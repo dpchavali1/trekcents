@@ -168,7 +168,9 @@ export function Dashboard({
                   <Body style={[{ fontWeight: '700' }, tabularNums]}>{money(next.amountMinor)}</Body>
                 </View>
                 {nextWaiting ? (
-                  <Body small muted testID="next-waiting">{tr("You paid {0} {1}. Waiting for {0} to confirm.", [next.to, money(nextWaiting.amountMinor)])}</Body>
+                  <Body small muted testID="next-waiting">{isLinked && !isLinked(next.toId)
+                    ? tr("You paid {0} {1}. {0} hasn't joined, so a group owner confirms it.", [next.to, money(nextWaiting.amountMinor)])
+                    : tr("You paid {0} {1}. Waiting for {0} to confirm.", [next.to, money(nextWaiting.amountMinor)])}</Body>
                 ) : null}
                 <View style={buttonRow}>
                   {recordButton(next, `next-paid-${next.fromId}-${next.toId}`)}
@@ -192,6 +194,8 @@ export function Dashboard({
               <Body small key={w.expenseId} testID={`waiting-${w.expenseId}`}>
                 {w.removal
                   ? tr("Removing {0}'s payment of {2} to {1}. Waiting for {1} to confirm.", [w.from, w.to, money(w.amountMinor)])
+                  : isLinked && !isLinked(w.toId)
+                  ? tr("{0} paid {1} {2}. {1} hasn't joined, so a group owner confirms it.", [w.from, w.to, money(w.amountMinor)])
                   : tr("{0} paid {1} {2}. Waiting for {1} to confirm.", [w.from, w.to, money(w.amountMinor)])}
               </Body>
             ))}

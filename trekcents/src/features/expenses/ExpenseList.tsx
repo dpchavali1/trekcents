@@ -46,6 +46,26 @@ const PERIODS: readonly [DatePeriod, string][] = [['', 'Any time'], ['last7', 'L
 const FLAGS: readonly [RowFlag, string][] = [['', 'All'], ['receipt', 'With receipt'], ['unsynced', 'Not synced yet'], ['attention', 'Needs attention']];
 
 // What every row needs besides its own expense; stable while the group's data is, so memoized rows skip.
+// The specific reason a row needs attention, when it has one, instead of a generic red "Needs attention": a payment sent for
+// confirmation is only waiting ("Waiting for Asha"), not failed. Null keeps the generic badge.
+export function attentionDetail(v: Pick<ExpenseView, 'status' | 'attentionCode' | 'expense'>, participants: readonly ParticipantDoc[],
+  name: (id?: string) => string): { text: string; tone: 'waiting' | 'bad' } | null {
+  if (v.status !== 'NEEDS_ATTENTION' || !v.attentionCode) return null;
+  const receiverId = isSettlement(v.expense) ? v.expense.explicitParticipantIds?.[0] : undefined;
+  const joined = !!participants.find((p) => p.participantId === receiverId)?.claimedByUid;
+  switch (v.attentionCode) {
+    case 'APPROVAL_SENT':
+      if (!receiverId) return { text: tr("Waiting for approval"), tone: 'waiting' };
+      return { text: joined ? tr("Waiting for {0}", [name(receiverId)]) : tr("Waiting for a group owner"), tone: 'waiting' };
+    case 'UNLINKED_CONSENT_REQUIRED':
+      return receiverId ? { text: tr("{0} hasn't joined", [name(receiverId)]), tone: 'bad' } : null;
+    case 'RECEIVER_LEFT':
+      return receiverId ? { text: tr("{0} left the group", [name(receiverId)]), tone: 'bad' } : null;
+    default:
+      return null;
+  }
+}
+
 interface RowContext {
   participants: readonly ParticipantDoc[];
   name: (id?: string) => string;
@@ -247,6 +267,7 @@ const ExpenseRow = memo(function ExpenseRow({ v, animate, ctx }: { v: ExpenseVie
   const addedOn = addedOnIfLate(v.authorship?.createdAt, e.expenseDate, accountingStartDate, timeZone);
   const late = addedOn ? ` · ${tr('added {0}', [dayLabel(addedOn, today)])}` : '';
   const editedBy = v.authorship && isEdited(v.authorship) ? whoName(v.authorship.updatedByUid, { me, people: participants }) : null;
+  const detail = attentionDetail(v, participants, name);
   return (
           <FadeIn animate={animate}>
           <Pressable
@@ -261,7 +282,7 @@ const ExpenseRow = memo(function ExpenseRow({ v, animate, ctx }: { v: ExpenseVie
               padding: 12,
               borderRadius: 12,
               borderWidth: 1,
-              borderColor: v.status === 'NEEDS_ATTENTION' ? t.bad : t.line,
+              borderColor: v.status === 'NEEDS_ATTENTION' && detail?.tone !== 'waiting' ? t.bad : t.line,
               backgroundColor: t.surface,
               gap: 6,
               opacity: pressed ? 0.85 : 1,
@@ -294,7 +315,7 @@ const ExpenseRow = memo(function ExpenseRow({ v, animate, ctx }: { v: ExpenseVie
                 {tr('Edited by {0}', [editedBy])}
               </Text>
             ) : null}
-            {v.status !== 'SYNCED' ? <StatusBadge status={v.status} /> : null}
+            {v.status !== 'SYNCED' ? <StatusBadge status={v.status} detail={detail} testID={`expense-status-${e.expenseId}`} /> : null}
           </Pressable>
           </FadeIn>
   );

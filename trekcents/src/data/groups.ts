@@ -159,7 +159,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
         let summary: ReturnType<typeof summarize> | null = null;
         try {
           // Same rule as the group Overview: a payment someone else must confirm doesn't count until they do.
-          summary = summarize(balanceExpenses(views, uid, everyone, confirmsOnServer(r.group_id, group)).expenses, everyone, group.accountingStartDate);
+          summary = summarize(balanceExpenses(views, uid, everyone, confirmsOnServer(r.group_id, group), r.role === 'owner').expenses, everyone, group.accountingStartDate);
           totalMinor = summary.totalMinor;
         } catch { /* an expense the summary cannot read: fall back to the plain sum */ }
         if (me && summary && r.state !== 'REVOKED') {
