@@ -31,4 +31,5 @@ Trigger: the Operations alert "55 rows belong to groups that no longer exist" ha
 - [x] Plan
 - [x] Worker: `orphanGroupCounts` / `deleteOrphanGroupRows` in `groupData.ts`, routes, alert, tests
 - [x] Admin UI: Housekeeping card on Operations
-- [ ] Staging deploy + clean the staging orphans, then prod
+- [x] Merged 26abce6 (#168); admin prod deployed 2026-11-11 (64ecfdbc), staging skipped by owner
+- [ ] Owner: click through Operations on prod, clean the 55 orphaned rows
