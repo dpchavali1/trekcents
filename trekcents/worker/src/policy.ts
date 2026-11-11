@@ -92,15 +92,16 @@ async function ownersFor(db: D1Database, c: Change, unjoined: readonly string[])
 // Everyone affected by the entry the approval rule asks. A payment's receiver who hasn't joined is stood in for by the owners,
 // as in paymentConsent, so an editor's payment to them can still be changed or removed once an owner agrees; anyone else who
 // hasn't joined still refuses the change (UNLINKED_CONSENT_REQUIRED), as for an ordinary expense.
+// Only the version in which that person is the payment's receiver is exempted.
 async function affectedConsent(db: D1Database, c: Change): Promise<string[]> {
-  const unjoined = new Set<string>();
+  const receiverIn = new Map<ExpenseDoc, string>();
   for (const doc of docsOf(c)) {
     if (!isRepayment(doc)) continue;
     const r = await receiverOf(db, c.groupId, doc);
-    if (r && !r.live) unjoined.add(r.pid);
+    if (r && !r.live) receiverIn.set(doc, r.pid);
   }
-  const voters = await expenseVoters(db, c.groupId, docsOf(c), c.actorUid, unjoined);
-  return [...voters, ...await ownersFor(db, c, [...unjoined])];
+  const voters = await expenseVoters(db, c.groupId, docsOf(c), c.actorUid, (d) => receiverIn.get(d) ?? null);
+  return [...voters, ...await ownersFor(db, c, [...new Set(receiverIn.values())])];
 }
 
 // ---------------------------------------------------------------- the four questions
