@@ -41,6 +41,12 @@ test('a number with more decimals than the currency allows is rejected, not spli
 test('label alone on a line takes the figure from the next line', () => {
   expect(total(['Subtotal', '40.00', 'Total', '43.20'])?.amountMinor).toBe(4320);
   expect(total(['Visit us again', 'Total', '84.20'])?.amountMinor).toBe(8420);
+  // A figure with its currency after it, or as a code, is still a figure.
+  expect(total(['Total', '43,20 €'], 'EUR')?.amountMinor).toBe(4320);
+  expect(total(['Total', 'EUR 43.20'], 'EUR')?.amountMinor).toBe(4320);
+  expect(total(['Total', '43.20 EUR'], 'EUR')?.amountMinor).toBe(4320);
+  expect(total(['Total', '₹ 1,250.00 INR'], 'INR')?.amountMinor).toBe(125000);
+  expect(total(['Subtotal', 'Total', '40.00 EUR', '43.20 EUR'], 'EUR')?.amountMinor).toBe(4320);
 });
 
 // A right-aligned totals table often comes back from OCR as the label column, then the amount column.

@@ -1,7 +1,7 @@
 // Picks the bill total out of OCR lines so the expense form can warn when the typed amount differs.
 // Pure: no React or native imports, so web and mobile share it. A missed warning is acceptable;
 // a wrong one erodes trust, so anything without a total label returns null.
-import { cleanAmount, hasCommaMarker } from '../share/amounts';
+import { cleanAmount, hasCommaMarker, ISO_CODES } from '../share/amounts';
 import { repairOcrText } from '../share/ocr';
 import { FINAL, lastCommaAmount } from '../share/receipt';
 import { parseAmountToMinor } from './money';
@@ -42,10 +42,12 @@ function amountsIn(line: string, eu: boolean): string[] {
 }
 
 const NEXT_LINE_LABEL = /(?:total|due|payable|amount)\s*[:\-]?\s*$/i;
-// A line that is only a figure: how a right-aligned amount column reads.
-const AMOUNT_ONLY = /^(?:[₹€£$]|Rs\.?)?\s*\d[\d,.'’]*$/;
+// A line that is only a figure, with its currency before or after it ("43.20", "₹1,250.00", "43,20 €",
+// "EUR 43.20"): how a right-aligned amount column reads.
+const CUR = `(?:[₹€£$¥]|Rs\\.?|\\b(?:${ISO_CODES.join('|')})\\b)`;
+const AMOUNT_ONLY = new RegExp(`^(?:${CUR}\\s*)*\\d[\\d,.'’]*(?:\\s*${CUR})*$`, 'i');
 // A label with no figure of its own ("GST (18% on 100.00)" still counts: its figure is not at the end).
-const isLabel = (l: string) => /\p{L}/u.test(l) && !/\d\s*$/.test(l);
+const isLabel = (l: string) => /\p{L}/u.test(l) && !/\d\s*$/.test(l) && !AMOUNT_ONLY.test(l);
 
 /**
  * The figure for a label printed alone, or null. OCR often reads a totals table as the label column, then the
