@@ -548,6 +548,20 @@ describe('support operations (Phase 4)', () => {
     expect(open.cases).toHaveLength(0);
   });
 
+  it('never reissues a case ref after the case and its create audit are both purged', async () => {
+    const who = await op();
+    // What retention leaves after 365 + 730 days: case 950 is gone and so is its create audit (the audit table is
+    // append-only here, so the case is written with no audit row), and neither table remembers the highest ref.
+    await env.DB.prepare(`INSERT INTO support_cases (case_ref, category, status, summary, opened_by, created_at, updated_at, closed_at) VALUES (950, 'other', 'closed', 's', 'a', 1, 1, 1)`).run();
+    await env.DB.prepare('DELETE FROM support_cases WHERE case_ref = 950').run();
+    const made = await (await body(who, '/admin-api/v1/cases/create', { category: 'invite', summary: 's' })).json() as { id: number };
+    expect(made.id).toBe(951);
+    await env.DB.batch([ // the retention tests below count cases from 901 up
+      env.DB.prepare('DELETE FROM support_case_events WHERE case_ref = 951'),
+      env.DB.prepare('DELETE FROM support_cases WHERE case_ref = 951'),
+    ]);
+  });
+
   it('integrity check passes a clean group and reports ids, not content', async () => {
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO access (group_id, uid, role, joined_at, revision, updated_at, updated_by) VALUES (?, ?, 'owner', 1, 1, 1, ?)`).bind(GID, UID, UID),

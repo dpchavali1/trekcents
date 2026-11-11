@@ -72,8 +72,10 @@ async function expenseAffected(db: D1Database, groupId: string, docs: ExpenseDoc
   return { pids, shape };
 }
 
-export async function expenseVoters(db: D1Database, groupId: string, docs: ExpenseDoc[], actorUid: string): Promise<string[]> {
-  return votersForParticipants(db, groupId, (await expenseAffected(db, groupId, docs)).pids, actorUid);
+// `skip`: people someone else agrees for (an unjoined payment receiver, whose owners stand in; see policy.ts).
+export async function expenseVoters(db: D1Database, groupId: string, docs: ExpenseDoc[], actorUid: string, skip: ReadonlySet<string> = new Set()): Promise<string[]> {
+  const { pids } = await expenseAffected(db, groupId, docs);
+  return votersForParticipants(db, groupId, [...pids].filter((p) => !skip.has(p)), actorUid);
 }
 
 // What a request was reviewed against: who pays and shares in each version of the expense, and who must agree. Stored with the

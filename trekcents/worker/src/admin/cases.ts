@@ -40,10 +40,13 @@ export async function createCase(env: AdminEnv, session: AdminSession, body: Rec
   const summary = text(body.summary, 200, 'Summary');
   const uid = opt(body.accountUid, UID, 'account uid');
   const groupId = opt(body.groupId, GROUP_ID, 'group id');
-  // The ref is chosen before the batch so the audit row (hashed up front) can name it. Taking the highest ref ever audited
-  // too means a purged closed case's number is never handed out again; a concurrent create collides on the primary key and retries.
+  // The ref is chosen before the batch so the audit row (hashed up front) can name it. Both tables are purged (closed cases
+  // after 365 days, audits after 730), so the high-water mark is support_cases' AUTOINCREMENT counter in sqlite_sequence,
+  // which SQLite raises on an explicit insert too and never lowers: a purged case's number is never handed out again.
+  // A concurrent create collides on the primary key and retries.
   return commitWithAudit(env.DB, now, async () => {
     const top = await env.DB.prepare(`SELECT MAX(n) AS n FROM (SELECT MAX(case_ref) AS n FROM support_cases
+      UNION ALL SELECT seq FROM sqlite_sequence WHERE name = 'support_cases'
       UNION ALL SELECT MAX(CAST(target_id AS INTEGER)) FROM admin_audit WHERE action = 'case.create')`).first<{ n: number | null }>();
     const id = (top?.n ?? 0) + 1;
     return {
