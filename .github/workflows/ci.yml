@@ -65,7 +65,9 @@ jobs:
       - run: pnpm -C worker test
       - run: pnpm -C web run typecheck
       - run: pnpm -C web test
-      - run: pnpm -C admin/ui run typecheck
+      # The admin dashboard is published from its build output, so CI builds it (tsc + vite) and runs its tests.
+      - run: pnpm -C admin/ui test
+      - run: pnpm -C admin/ui run build
 
   # Spec 38/39: real browsers against the real Worker (local D1/R2, mock sign-in) served over local HTTPS.
   e2e:

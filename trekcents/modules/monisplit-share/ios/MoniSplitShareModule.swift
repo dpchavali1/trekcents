@@ -62,9 +62,15 @@ public final class MoniSplitShareModule: Module {
     }
 
     // Reset, account switch, sign-out: the snapshot and every pending envelope and attachment.
+    // Throws when the store is still there afterwards, so the JS reset/switch stays journaled and retries. No App Group
+    // (nothing could have been stored) or an already-absent store is success.
     AsyncFunction("clearAll") {
       guard let root = self.root else { return }
-      try? FileManager.default.removeItem(at: root)
+      do {
+        try FileManager.default.removeItem(at: root)
+      } catch {
+        if FileManager.default.fileExists(atPath: root.path) { throw error }
+      }
     }
 
     AsyncFunction("listPending") { () -> [[String: String]] in

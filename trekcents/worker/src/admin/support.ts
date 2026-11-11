@@ -1,7 +1,6 @@
 import { commandError } from '../errors';
 import { sha256Hex } from '../crypto';
-import { parseAction, requireRecentAuth, withIdempotency, type ActionBody } from './actions';
-import { writeAudit } from './audit';
+import { parseAction, requireRecentAuth, runAdminAction } from './actions';
 import type { AdminSession } from './auth';
 import type { AdminEnv } from './env';
 
@@ -37,9 +36,7 @@ export async function previewSessions(env: AdminEnv, uid: string, now: number) {
   };
 }
 
-async function audit(env: AdminEnv, session: AdminSession, a: ActionBody, now: number, requestId: string, action: string, targetType: string, targetId: string, after: unknown) {
-  await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action, targetType, targetId, reasonCode: a.reasonCode, reasonText: a.reasonText, after, requestId }, now);
-}
+const accountRef = async (uid: string) => (await sha256Hex(uid)).slice(0, 16);
 
 /** scope "all" revokes every live session of the uid (needs a recent sign-in); scope "one" revokes the session matching `ref`. */
 export async function revokeSessions(env: AdminEnv, session: AdminSession, body: Record<string, unknown>, now: number, requestId: string) {
@@ -49,13 +46,20 @@ export async function revokeSessions(env: AdminEnv, session: AdminSession, body:
   if (scope !== 'all' && scope !== 'one') throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'scope must be all or one.');
   if (scope === 'all') requireRecentAuth(session, now);
   const action = `session.revoke.${scope}`;
-  const { result } = await withIdempotency(env, session, a.idempotencyKey, action, now, async () => {
+  return runAdminAction(env, session, a, action, now, requestId, async () => {
     const db = env.DB;
-    let web = 0, native = 0;
+    let statements: D1PreparedStatement[];
+    let revoked: { web: number; native: number };
     if (scope === 'all') {
-      const w = await db.prepare('UPDATE web_sessions SET revoked_at = ?1 WHERE uid = ?2 AND revoked_at IS NULL').bind(now, uid).run();
-      const n = await db.prepare('UPDATE native_sessions SET revoked_at = ?1 WHERE uid = ?2 AND revoked_at IS NULL').bind(now, uid).run();
-      web = w.meta.changes ?? 0; native = n.meta.changes ?? 0;
+      const [w, n] = await Promise.all([
+        db.prepare('SELECT COUNT(*) AS n FROM web_sessions WHERE uid = ? AND revoked_at IS NULL').bind(uid).first<{ n: number }>(),
+        db.prepare('SELECT COUNT(*) AS n FROM native_sessions WHERE uid = ? AND revoked_at IS NULL').bind(uid).first<{ n: number }>(),
+      ]);
+      revoked = { web: w?.n ?? 0, native: n?.n ?? 0 }; // counted just before the batch revokes them
+      statements = [
+        db.prepare('UPDATE web_sessions SET revoked_at = ?1 WHERE uid = ?2 AND revoked_at IS NULL').bind(now, uid),
+        db.prepare('UPDATE native_sessions SET revoked_at = ?1 WHERE uid = ?2 AND revoked_at IS NULL').bind(now, uid),
+      ];
     } else {
       const ref = body.ref;
       if (typeof ref !== 'string' || !REF.test(ref) || ref.length > 10) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid session ref.');
@@ -64,28 +68,27 @@ export async function revokeSessions(env: AdminEnv, session: AdminSession, body:
         UNION ALL SELECT 'native', session_id FROM native_sessions WHERE uid = ?1 AND revoked_at IS NULL AND substr(session_id, 1, ?3) = ?2`).bind(uid, ref, ref.length).all<{ kind: string; id: string }>();
       if (hits.results.length !== 1) throw commandError('not-found', 'INVALID_ARGUMENT', 'No single matching session.');
       const hit = hits.results[0];
-      if (hit.kind === 'web') await db.prepare('UPDATE web_sessions SET revoked_at = ?1 WHERE session_id_hash = ?2 AND uid = ?3').bind(now, hit.id, uid).run();
-      else await db.prepare('UPDATE native_sessions SET revoked_at = ?1 WHERE session_id = ?2 AND uid = ?3').bind(now, hit.id, uid).run();
-      web = hit.kind === 'web' ? 1 : 0; native = hit.kind === 'native' ? 1 : 0;
+      statements = [hit.kind === 'web'
+        ? db.prepare('UPDATE web_sessions SET revoked_at = ?1 WHERE session_id_hash = ?2 AND uid = ?3').bind(now, hit.id, uid)
+        : db.prepare('UPDATE native_sessions SET revoked_at = ?1 WHERE session_id = ?2 AND uid = ?3').bind(now, hit.id, uid)];
+      revoked = { web: hit.kind === 'web' ? 1 : 0, native: hit.kind === 'native' ? 1 : 0 };
     }
-    const out = { uid, scope, revoked: { web, native } };
-    await audit(env, session, a, now, requestId, action, 'account', (await sha256Hex(uid)).slice(0, 16), out.revoked);
-    return out;
+    return { statements, audit: { targetType: 'account', targetId: await accountRef(uid), after: revoked }, result: { uid, scope, revoked } };
   });
-  return result;
 }
 
 /** Push cleanup: deletes the uid's stored push tokens. They re-register the next time the app opens. */
 export async function clearPushTokens(env: AdminEnv, session: AdminSession, body: Record<string, unknown>, now: number, requestId: string) {
   const a = parseAction(body, 'CLEAR');
   const uid = uidParam(body.uid);
-  const { result } = await withIdempotency(env, session, a.idempotencyKey, 'push.clear', now, async () => {
-    const r = await env.DB.prepare('DELETE FROM push_tokens WHERE uid = ?').bind(uid).run();
-    const out = { uid, removed: r.meta.changes ?? 0 };
-    await audit(env, session, a, now, requestId, 'push.clear', 'account', (await sha256Hex(uid)).slice(0, 16), { removed: out.removed });
-    return out;
+  return runAdminAction(env, session, a, 'push.clear', now, requestId, async () => {
+    const removed = (await env.DB.prepare('SELECT COUNT(*) AS n FROM push_tokens WHERE uid = ?').bind(uid).first<{ n: number }>())?.n ?? 0;
+    return {
+      statements: [env.DB.prepare('DELETE FROM push_tokens WHERE uid = ?').bind(uid)],
+      audit: { targetType: 'account', targetId: await accountRef(uid), after: { removed } },
+      result: { uid, removed },
+    };
   });
-  return result;
 }
 
 export async function previewInvites(env: AdminEnv, groupId: string, now: number) {
@@ -107,14 +110,14 @@ export async function revokeInvite(env: AdminEnv, session: AdminSession, body: R
   const groupId = body.groupId, inviteId = body.inviteId;
   if (typeof groupId !== 'string' || !GROUP_ID.test(groupId)) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid group id.');
   if (typeof inviteId !== 'string' || !REF.test(inviteId)) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid invite id.');
-  const { result } = await withIdempotency(env, session, a.idempotencyKey, 'invite.revoke', now, async () => {
+  return runAdminAction(env, session, a, 'invite.revoke', now, requestId, async () => {
     const inv = await env.DB.prepare('SELECT revoked_at FROM invites WHERE invite_id = ? AND group_id = ?').bind(inviteId, groupId).first<{ revoked_at: number | null }>();
     if (!inv) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown invite.');
     const already = inv.revoked_at !== null;
-    if (!already) await env.DB.prepare('UPDATE invites SET revoked_at = ? WHERE invite_id = ? AND group_id = ? AND revoked_at IS NULL').bind(now, inviteId, groupId).run();
-    const out = { groupId, inviteId, alreadyRevoked: already };
-    await audit(env, session, a, now, requestId, 'invite.revoke', 'invite', inviteId, { groupId, alreadyRevoked: already });
-    return out;
+    return {
+      statements: already ? [] : [env.DB.prepare('UPDATE invites SET revoked_at = ? WHERE invite_id = ? AND group_id = ? AND revoked_at IS NULL').bind(now, inviteId, groupId)],
+      audit: { targetType: 'invite', targetId: inviteId, after: { groupId, alreadyRevoked: already } },
+      result: { groupId, inviteId, alreadyRevoked: already },
+    };
   });
-  return result;
 }

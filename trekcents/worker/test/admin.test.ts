@@ -3,7 +3,9 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { b64url, sha256Hex } from '../src/crypto';
 import { resetAccessCache } from '../src/admin/access';
 import { auditHashInput, GENESIS_HASH } from '../src/admin/audit';
-import { ADMIN_ROLES, ADMIN_SESSION_COOKIE, ADMIN_FLOW_COOKIE, SESSION_TTL_MS } from '../src/admin/auth';
+import { ADMIN_ROLES, ADMIN_SESSION_COOKIE, ADMIN_FLOW_COOKIE, SESSION_TTL_MS, type AdminRole, type AdminSession } from '../src/admin/auth';
+import { setAdminDisabled, setAdminRole } from '../src/admin/admins';
+import { lockAccount } from '../src/admin/maintenance';
 import type { AdminEnv } from '../src/admin/env';
 import { collectDailyMetrics, recordJob } from '../src/admin/metrics';
 import { auditCheckpoint } from '../src/admin/ops';
@@ -1099,5 +1101,122 @@ describe('growth and security views (admin v2, phase 2)', () => {
     expect(body.rows.every((r) => r.action === 'list.locks')).toBe(true);
     expect((await call('/admin-api/v1/security/audit?action=x%27%3B--', { headers: { Cookie: sec.cookie } })).status).toBe(400);
     expect(await auditActions()).toEqual(expect.arrayContaining(['list.locks', 'view.audit-log']));
+  });
+});
+
+// docs/PROJECT_REVIEW_2026-11-11.md findings 1, 2 and 4: the handlers are called directly so a test can step between
+// one request's reads and its commit, which HTTP calls through a serialised D1 cannot do.
+describe('admin actions commit atomically (review 2026-11-11)', () => {
+  const sessionOf = (adminId: string, role: AdminRole = 'SECURITY_ADMIN'): AdminSession =>
+    ({ adminId, email: adminId + '@example.com', role, sessionHash: 'h-' + adminId, reauthAt: now, expiresAt: now + 3_600_000 });
+  const seedSec = (id: string, role = 'SECURITY_ADMIN') =>
+    env.DB.prepare('INSERT INTO admin_users (admin_id, email, google_sub, role, created_at) VALUES (?1, ?2, ?3, ?4, 1)').bind(id, id + '@example.com', 'sub-' + id, role).run();
+  const activeSecurity = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_users WHERE role = 'SECURITY_ADMIN' AND disabled_at IS NULL AND google_sub IS NOT NULL").first<{ n: number }>())!.n;
+  const count = async (sql: string) => (await env.DB.prepare(sql).first<{ n: number }>())!.n;
+  /** An env whose first batch() first runs `before` to completion: the other request commits between this one's reads and its writes. */
+  const interleaved = (before: () => Promise<unknown>): AdminEnv => {
+    let fired = false;
+    const db = new Proxy(env.DB, {
+      get(target, prop) {
+        if (prop === 'batch') return async (stmts: D1PreparedStatement[]) => {
+          if (!fired) { fired = true; await before(); }
+          return target.batch(stmts);
+        };
+        const v = Reflect.get(target, prop);
+        return typeof v === 'function' ? v.bind(target) : v;
+      },
+    });
+    return { ...adminEnv(), DB: db };
+  };
+  const act = (confirm: string, extra: Record<string, unknown>) => ({ reasonCode: 'OTHER', idempotencyKey: idem(), confirm, ...extra });
+
+  beforeEach(async () => {
+    await env.DB.batch(['account_locks', 'admin_idempotency', 'web_sessions', 'native_sessions'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  });
+
+  it('two security admins demoting each other at once leave one security admin', async () => {
+    await seedSec('adm_sec_aaaa'); await seedSec('adm_sec_bbbb');
+    const aDemotesB = () => setAdminRole(adminEnv(), sessionOf('adm_sec_aaaa'), act('CHANGE', { adminId: 'adm_sec_bbbb', role: 'SUPPORT_READONLY' }), now, 'r-a');
+    const bDemotesA = setAdminRole(interleaved(aDemotesB), sessionOf('adm_sec_bbbb'), act('CHANGE', { adminId: 'adm_sec_aaaa', role: 'SUPPORT_READONLY' }), now, 'r-b');
+    await expect(bDemotesA).rejects.toMatchObject({ code: 'ACCESS_DENIED' });
+    expect(await activeSecurity()).toBe(1);
+    expect((await env.DB.prepare("SELECT role FROM admin_users WHERE admin_id = 'adm_sec_aaaa'").first<{ role: string }>())!.role).toBe('SECURITY_ADMIN');
+    expect(await auditActions()).toEqual(['admin.role']); // only the winner's change is recorded
+  });
+
+  it('a demote racing a disable (and a disable racing a disable) leave one security admin', async () => {
+    await seedSec('adm_sec_cccc'); await seedSec('adm_sec_dddd');
+    const cDisablesD = () => setAdminDisabled(adminEnv(), sessionOf('adm_sec_cccc'), act('DISABLE', { adminId: 'adm_sec_dddd' }), now, 'r-c', true);
+    await expect(setAdminRole(interleaved(cDisablesD), sessionOf('adm_sec_dddd'), act('CHANGE', { adminId: 'adm_sec_cccc', role: 'SUPPORT_READONLY' }), now, 'r-d'))
+      .rejects.toMatchObject({ code: 'ACCESS_DENIED' });
+    expect(await activeSecurity()).toBe(1);
+
+    await seedSec('adm_sec_eeee');
+    const cDisablesE = () => setAdminDisabled(adminEnv(), sessionOf('adm_sec_cccc'), act('DISABLE', { adminId: 'adm_sec_eeee' }), now, 'r-c2', true);
+    await expect(setAdminDisabled(interleaved(cDisablesE), sessionOf('adm_sec_eeee'), act('DISABLE', { adminId: 'adm_sec_cccc' }), now, 'r-e', true))
+      .rejects.toMatchObject({ code: 'ACCESS_DENIED' });
+    expect(await activeSecurity()).toBe(1);
+  });
+
+  it('the in-batch guard holds even if the early check is passed by stale reads', async () => {
+    // B's own live-role read happens before A's commit; only the guards inside B's batch can stop it.
+    await seedSec('adm_sec_ffff'); await seedSec('adm_sec_gggg');
+    const db = env.DB;
+    const aDemotes = db.prepare("UPDATE admin_users SET role = 'SUPPORT_READONLY' WHERE admin_id = 'adm_sec_gggg'");
+    const bEnv = interleaved(() => aDemotes.run());
+    await expect(setAdminRole(bEnv, sessionOf('adm_sec_gggg'), act('CHANGE', { adminId: 'adm_sec_ffff', role: 'SUPPORT_READONLY' }), now, 'r-g'))
+      .rejects.toMatchObject({ code: 'ACCESS_DENIED' }); // the retry sees B's role changed
+    expect(await activeSecurity()).toBe(1);
+  });
+
+  it('a failed audit write leaves no lock, no session revoke and no idempotency record', async () => {
+    await seedSec('adm_sec_hhhh');
+    await env.DB.prepare('INSERT INTO web_sessions (session_id_hash, uid, created_at, last_seen_at, expires_at, absolute_expires_at) VALUES (?1, ?2, ?3, ?3, ?4, ?4)')
+      .bind('wsh_audit_fail_1', 'uid_audit_fail', now, now + 86_400_000).run();
+    await env.DB.exec("CREATE TRIGGER test_audit_fail BEFORE INSERT ON admin_audit BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END");
+    try {
+      await expect(lockAccount(adminEnv(), sessionOf('adm_sec_hhhh'), act('LOCK', { uid: 'uid_audit_fail' }), now, 'r-h')).rejects.toBeTruthy();
+    } finally {
+      await env.DB.exec('DROP TRIGGER test_audit_fail');
+    }
+    expect(await count("SELECT COUNT(*) AS n FROM account_locks WHERE uid = 'uid_audit_fail'")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM web_sessions WHERE uid = 'uid_audit_fail' AND revoked_at IS NOT NULL")).toBe(0);
+    expect(await count('SELECT COUNT(*) AS n FROM admin_idempotency')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS n FROM admin_audit')).toBe(0);
+  });
+
+  it('refuses a key reused for another target instead of replaying the first result', async () => {
+    await seedSec('adm_sec_iiii');
+    const s = sessionOf('adm_sec_iiii');
+    const key = 'reuse-key-0001';
+    const lockA = { reasonCode: 'OTHER', idempotencyKey: key, confirm: 'LOCK', uid: 'uid_target_aaa' };
+    expect(await lockAccount(adminEnv(), s, lockA, now, 'r-1')).toMatchObject({ uid: 'uid_target_aaa', locked: true });
+    // The same key and body replays without a second audit row.
+    expect(await lockAccount(adminEnv(), s, { ...lockA }, now, 'r-2')).toMatchObject({ uid: 'uid_target_aaa' });
+    expect(await count('SELECT COUNT(*) AS n FROM admin_audit')).toBe(1);
+    // The same key for account B (or a different reason) is refused, and B stays unlocked.
+    await expect(lockAccount(adminEnv(), s, { ...lockA, uid: 'uid_target_bbb' }, now, 'r-3')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(lockAccount(adminEnv(), s, { ...lockA, reasonCode: 'ABUSE' }, now, 'r-4')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    expect(await count("SELECT COUNT(*) AS n FROM account_locks WHERE uid = 'uid_target_bbb'")).toBe(0);
+  });
+
+  it('two simultaneous calls with one key execute once and both get its result', async () => {
+    await seedSec('adm_sec_jjjj');
+    const s = sessionOf('adm_sec_jjjj');
+    const body = { reasonCode: 'OTHER', idempotencyKey: 'twin-key-0001', confirm: 'LOCK', uid: 'uid_twin_target' };
+    // The second request reads "no key yet" and then the first commits before its batch.
+    const first = () => lockAccount(adminEnv(), s, { ...body }, now, 'r-first');
+    const second = await lockAccount(interleaved(first), s, { ...body }, now, 'r-second');
+    expect(second).toMatchObject({ uid: 'uid_twin_target', locked: true });
+    expect(await count("SELECT COUNT(*) AS n FROM admin_audit WHERE action = 'account.lock'")).toBe(1);
+    expect(await count('SELECT COUNT(*) AS n FROM admin_idempotency')).toBe(1);
+  });
+
+  it('an expired key record gives way to a new action under the same key', async () => {
+    await seedSec('adm_sec_kkkk');
+    await env.DB.prepare('INSERT INTO admin_idempotency (idem_key, admin_id, action, result_json, expires_at) VALUES (?, ?, ?, ?, ?)').bind('old-key-00001', 'adm_sec_kkkk', 'account.lock', '{}', now - 1).run();
+    expect(await lockAccount(adminEnv(), sessionOf('adm_sec_kkkk'), { reasonCode: 'OTHER', idempotencyKey: 'old-key-00001', confirm: 'LOCK', uid: 'uid_fresh_target' }, now, 'r-k'))
+      .toMatchObject({ uid: 'uid_fresh_target', locked: true });
+    expect(await count("SELECT COUNT(*) AS n FROM account_locks WHERE uid = 'uid_fresh_target'")).toBe(1);
   });
 });

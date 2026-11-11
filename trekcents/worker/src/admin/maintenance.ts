@@ -1,8 +1,7 @@
 import { commandError } from '../errors';
 import { sha256Hex } from '../crypto';
 import { groupDataCounts } from '../groupData';
-import { parseAction, requireRecentAuth, withIdempotency } from './actions';
-import { writeAudit } from './audit';
+import { parseAction, requireRecentAuth, runAdminAction } from './actions';
 import type { AdminSession } from './auth';
 import type { AdminEnv } from './env';
 
@@ -39,69 +38,91 @@ export async function listGroupDeletions(env: AdminEnv) {
   return { deletions: results.map(shape) };
 }
 
-const audit = (env: AdminEnv, session: AdminSession, a: { reasonCode: string; reasonText?: string }, now: number, requestId: string, action: string, targetType: string, targetId: string, after: unknown) =>
-  writeAudit(env.DB, { adminId: session.adminId, role: session.role, action, targetType, targetId, reasonCode: a.reasonCode, reasonText: a.reasonText, after, requestId }, now);
+const accountRef = async (uid: string) => (await sha256Hex(uid)).slice(0, 16);
 
 /** The typed confirmation is the group id itself, and the admin must have signed in recently. The group is deleted 7 days later by the consumer cron. */
 export async function scheduleGroupDeletion(env: AdminEnv, session: AdminSession, body: Record<string, unknown>, now: number, requestId: string) {
   const groupId = groupParam(body.groupId);
   const a = parseAction(body, groupId);
   requireRecentAuth(session, now);
-  const { result } = await withIdempotency(env, session, a.idempotencyKey, 'group.delete.schedule', now, async () => {
+  return runAdminAction(env, session, a, 'group.delete.schedule', now, requestId, async () => {
     const counts = await groupDataCounts(env.DB, groupId);
     if (!counts.groups) throw commandError('not-found', 'INVALID_ARGUMENT', 'Not found.');
+    const prev = await env.DB.prepare('SELECT status FROM group_deletions WHERE group_id = ?').bind(groupId).first<{ status: string }>();
+    // A cancelled row may be scheduled again; a scheduled (or done) one may not be replaced (cancel it first).
+    if (prev && prev.status !== 'cancelled') throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'Deletion is already scheduled for this group.');
     const executeAfter = now + DELETION_GRACE_MS;
-    // A cancelled row may be scheduled again; a scheduled one may not be replaced (cancel it first).
-    const r = await env.DB.prepare(
-      `INSERT INTO group_deletions (group_id, status, scheduled_by, scheduled_at, execute_after, reason_code) VALUES (?1, 'scheduled', ?2, ?3, ?4, ?5)
-       ON CONFLICT(group_id) DO UPDATE SET status = 'scheduled', scheduled_by = ?2, scheduled_at = ?3, execute_after = ?4, reason_code = ?5, cancelled_at = NULL WHERE status = 'cancelled'`,
-    ).bind(groupId, session.adminId, now, executeAfter, a.reasonCode).run();
-    if (!(r.meta.changes ?? 0)) throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'Deletion is already scheduled for this group.');
-    const out = { groupId, executeAfter, counts };
-    await audit(env, session, a, now, requestId, 'group.delete.schedule', 'group', groupId, { executeAfter, counts });
-    return out;
+    return {
+      statements: [
+        env.DB.prepare(
+          `INSERT INTO group_deletions (group_id, status, scheduled_by, scheduled_at, execute_after, reason_code) VALUES (?1, 'scheduled', ?2, ?3, ?4, ?5)
+           ON CONFLICT(group_id) DO UPDATE SET status = CASE WHEN status = 'cancelled' THEN 'scheduled' ELSE NULL END,
+             scheduled_by = ?2, scheduled_at = ?3, execute_after = ?4, reason_code = ?5, cancelled_at = NULL`,
+        ).bind(groupId, session.adminId, now, executeAfter, a.reasonCode), // NULL status aborts the batch if someone scheduled it meanwhile
+      ],
+      audit: { targetType: 'group', targetId: groupId, after: { executeAfter, counts } },
+      result: { groupId, executeAfter, counts },
+    };
   });
-  return result;
 }
 
 export async function cancelGroupDeletion(env: AdminEnv, session: AdminSession, body: Record<string, unknown>, now: number, requestId: string) {
   const a = parseAction(body, 'CANCEL');
   const groupId = groupParam(body.groupId);
-  const { result } = await withIdempotency(env, session, a.idempotencyKey, 'group.delete.cancel', now, async () => {
-    const r = await env.DB.prepare("UPDATE group_deletions SET status = 'cancelled', cancelled_at = ?2 WHERE group_id = ?1 AND status = 'scheduled'").bind(groupId, now).run();
-    if (!(r.meta.changes ?? 0)) throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'No scheduled deletion for this group.');
+  return runAdminAction(env, session, a, 'group.delete.cancel', now, requestId, async () => {
+    const row = await env.DB.prepare('SELECT status FROM group_deletions WHERE group_id = ?').bind(groupId).first<{ status: string }>();
+    if (row?.status !== 'scheduled') throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'No scheduled deletion for this group.');
     const out = { groupId, cancelled: true };
-    await audit(env, session, a, now, requestId, 'group.delete.cancel', 'group', groupId, out);
-    return out;
+    return {
+      // Aborts (NULL status) if the cron executed it or another admin cancelled it since the read.
+      statements: [env.DB.prepare("UPDATE group_deletions SET status = CASE WHEN status = 'scheduled' THEN 'cancelled' ELSE NULL END, cancelled_at = ?2 WHERE group_id = ?1").bind(groupId, now)],
+      audit: { targetType: 'group', targetId: groupId, after: out },
+      result: out,
+    };
   });
-  return result;
 }
+
+const liveSessionCounts = async (db: D1Database, uid: string) => {
+  const [w, n] = await Promise.all([
+    db.prepare('SELECT COUNT(*) AS n FROM web_sessions WHERE uid = ? AND revoked_at IS NULL').bind(uid).first<{ n: number }>(),
+    db.prepare('SELECT COUNT(*) AS n FROM native_sessions WHERE uid = ? AND revoked_at IS NULL').bind(uid).first<{ n: number }>(),
+  ]);
+  return { web: w?.n ?? 0, native: n?.n ?? 0 };
+};
+const revokeAllStmts = (db: D1Database, uid: string, now: number) => [
+  db.prepare('UPDATE web_sessions SET revoked_at = ?1 WHERE uid = ?2 AND revoked_at IS NULL').bind(now, uid),
+  db.prepare('UPDATE native_sessions SET revoked_at = ?1 WHERE uid = ?2 AND revoked_at IS NULL').bind(now, uid),
+];
 
 /** Locks the account (every request is refused from now on) and revokes its sessions. Needs a recent sign-in. */
 export async function lockAccount(env: AdminEnv, session: AdminSession, body: Record<string, unknown>, now: number, requestId: string) {
   const a = parseAction(body, 'LOCK');
   const uid = uidParam(body.uid);
   requireRecentAuth(session, now);
-  const { result } = await withIdempotency(env, session, a.idempotencyKey, 'account.lock', now, async () => {
+  return runAdminAction(env, session, a, 'account.lock', now, requestId, async () => {
     const db = env.DB;
-    await db.prepare('INSERT OR IGNORE INTO account_locks (uid, locked_at, locked_by, reason_code) VALUES (?1, ?2, ?3, ?4)').bind(uid, now, session.adminId, a.reasonCode).run();
-    const w = await db.prepare('UPDATE web_sessions SET revoked_at = ?1 WHERE uid = ?2 AND revoked_at IS NULL').bind(now, uid).run();
-    const n = await db.prepare('UPDATE native_sessions SET revoked_at = ?1 WHERE uid = ?2 AND revoked_at IS NULL').bind(now, uid).run();
-    const out = { uid, locked: true, revoked: { web: w.meta.changes ?? 0, native: n.meta.changes ?? 0 } };
-    await audit(env, session, a, now, requestId, 'account.lock', 'account', (await sha256Hex(uid)).slice(0, 16), out.revoked);
-    return out;
+    // Counted just before the batch revokes them: the audit records what was live at that moment.
+    const revoked = await liveSessionCounts(db, uid);
+    return {
+      statements: [
+        db.prepare('INSERT OR IGNORE INTO account_locks (uid, locked_at, locked_by, reason_code) VALUES (?1, ?2, ?3, ?4)').bind(uid, now, session.adminId, a.reasonCode),
+        ...revokeAllStmts(db, uid, now),
+      ],
+      audit: { targetType: 'account', targetId: await accountRef(uid), after: revoked },
+      result: { uid, locked: true, revoked },
+    };
   });
-  return result;
 }
 
 export async function unlockAccount(env: AdminEnv, session: AdminSession, body: Record<string, unknown>, now: number, requestId: string) {
   const a = parseAction(body, 'UNLOCK');
   const uid = uidParam(body.uid);
-  const { result } = await withIdempotency(env, session, a.idempotencyKey, 'account.unlock', now, async () => {
-    const r = await env.DB.prepare('DELETE FROM account_locks WHERE uid = ?').bind(uid).run();
-    const out = { uid, locked: false, wasLocked: (r.meta.changes ?? 0) > 0 };
-    await audit(env, session, a, now, requestId, 'account.unlock', 'account', (await sha256Hex(uid)).slice(0, 16), { wasLocked: out.wasLocked });
-    return out;
+  return runAdminAction(env, session, a, 'account.unlock', now, requestId, async () => {
+    const wasLocked = !!(await env.DB.prepare('SELECT 1 AS x FROM account_locks WHERE uid = ?').bind(uid).first());
+    return {
+      statements: [env.DB.prepare('DELETE FROM account_locks WHERE uid = ?').bind(uid)],
+      audit: { targetType: 'account', targetId: await accountRef(uid), after: { wasLocked } },
+      result: { uid, locked: false, wasLocked },
+    };
   });
-  return result;
 }

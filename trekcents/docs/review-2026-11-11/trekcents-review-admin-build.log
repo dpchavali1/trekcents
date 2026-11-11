@@ -1,0 +1,14 @@
+
+> monisplit-admin-ui@ build /Users/dchavali/GitHub/trekcents/trekcents/admin/ui
+> tsc --noEmit && vite build --configLoader runner
+
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 29 modules transformed.
+rendering chunks...
+computing gzip size...
+../public/app/index.html                   0.52 kB │ gzip:  0.32 kB
+../public/app/assets/index-BQfCT50A.css    7.04 kB │ gzip:  2.15 kB
+../public/app/assets/index-DP0Vxr8i.js   260.07 kB │ gzip: 78.28 kB
+
+✓ built in 259ms

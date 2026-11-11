@@ -1,0 +1,53 @@
+
+> trekcents-web@ e2e /Users/dchavali/GitHub/trekcents/trekcents/web
+> node scripts/copy-ocr.mjs && vite build --configLoader runner && playwright test --project=chromium
+
+vite v8.3.4 building client environment for production...
+transforming...
+✓ 440 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/get.js                                 0.39 kB
+dist/support.html                           2.00 kB │ gzip:   0.98 kB
+dist/index.html                             3.04 kB │ gzip:   1.15 kB
+dist/get.html                               6.06 kB │ gzip:   1.57 kB
+dist/privacy.html                          17.29 kB │ gzip:   6.25 kB
+dist/privacy.css                            0.68 kB │ gzip:   0.39 kB
+dist/get.css                                1.14 kB │ gzip:   0.57 kB
+dist/assets/index-BuEfJS18.css             38.02 kB │ gzip:   8.31 kB
+dist/assets/rolldown-runtime-C0FnF6B9.js    1.29 kB │ gzip:   0.71 kB
+dist/assets/RecoverPhone-wj91bTBn.js        2.22 kB │ gzip:   1.06 kB
+dist/assets/LinkPhone-B3u9OAGi.js           2.26 kB │ gzip:   1.17 kB
+dist/assets/SignIn-WTy6EuCx.js              3.11 kB │ gzip:   1.34 kB
+dist/assets/Join-D9hv24_Y.js                5.56 kB │ gzip:   1.98 kB
+dist/assets/Spending-CYp0VKOj.js            6.84 kB │ gzip:   2.74 kB
+dist/assets/Account-LdZ4bs4m.js             7.58 kB │ gzip:   2.72 kB
+dist/assets/src-SuYvKHvm.js                17.24 kB │ gzip:   7.31 kB
+dist/assets/ExpenseDialog-CK_YOVj_.js      78.68 kB │ gzip:  28.39 kB
+dist/assets/i18n-BZvaX_VB.js              102.42 kB │ gzip:  34.30 kB
+dist/assets/Group-PRO43saG.js             139.11 kB │ gzip:  39.52 kB
+dist/assets/Help-DJN33GZH.js              139.75 kB │ gzip:  34.33 kB
+dist/assets/hi-CgXZdVGX.js                250.08 kB │ gzip:  56.03 kB
+dist/assets/te-C7zWhi5W.js                273.00 kB │ gzip:  56.93 kB
+dist/assets/index-D-FyPhd0.js             359.58 kB │ gzip: 118.94 kB
+
+✓ built in 177ms
+[2m[WebServer] [22m(node:78026) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+[2m[WebServer] [22m(node:78071) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[2m[WebServer] [22m(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 6 tests using 1 worker
+
+(node:78084) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:78084) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [chromium] › e2e/layout-a11y.spec.ts:51:3 › 320px, light: no horizontal scroll and no serious axe violations on every main screen (8.1s)
+  ✓  2 [chromium] › e2e/layout-a11y.spec.ts:51:3 › 320px, dark: no horizontal scroll and no serious axe violations on every main screen (7.5s)
+  ✓  3 [chromium] › e2e/layout-a11y.spec.ts:152:1 › 320px with the largest text step: an expense row still shows its title, date, photo button, amount and Edit (7.3s)
+  ✓  4 [chromium] › e2e/two-browser.spec.ts:72:1 › two people, one group: join, edit, conflict, revoke (8.1s)
+  ✓  5 [chromium] › e2e/two-browser.spec.ts:240:1 › sign out, then Back does not restore the private page (1.9s)
+  ✓  6 [chromium] › e2e/two-browser.spec.ts:259:1 › payment confirmation arrives on the other browser without a reload; adding a person nobody can agree for is refused (16.6s)
+
+  6 passed (56.0s)

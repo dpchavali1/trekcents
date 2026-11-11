@@ -49,7 +49,7 @@ async function get<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function send(csrf: string, path: string, body: Record<string, unknown>) {
+async function send(csrf: string, path: string, body: Record<string, unknown>): Promise<unknown> {
   const res = await fetch(`/admin-api/v1${path}`, {
     method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(body),
   });
@@ -58,6 +58,28 @@ async function send(csrf: string, path: string, body: Record<string, unknown>) {
     try { message = ((await res.json()) as { error?: { message?: string } }).error?.message ?? message; } catch { /* non-JSON error body */ }
     throw new ApiError(res.status, message);
   }
+  try { return await res.json(); } catch { return null; }
+}
+
+/** Server keys live 24 hours; renew well before, so a stale retry is never mistaken for a fresh action. */
+const KEY_REUSE_MS = 12 * 60 * 60_000;
+const pendingKeys = new Map<string, { key: string; at: number }>();
+
+/**
+ * One idempotency key per confirmed action, kept until the server gives a definite answer. Retrying the very same action
+ * (same route, target, payload, reason) after a lost response or a 5xx reuses the key, so the server replays its result
+ * instead of acting twice. Any change to the request is a different action and gets a new key; the server refuses a key
+ * reused for another request.
+ */
+export function idempotencyKeyFor(request: Record<string, unknown>, now = Date.now()): { key: string; settle: (definite: boolean) => void } {
+  const id = JSON.stringify(Object.keys(request).sort().map((k) => [k, request[k]]));
+  let entry = pendingKeys.get(id);
+  if (!entry || now - entry.at > KEY_REUSE_MS) {
+    entry = { key: crypto.randomUUID().replace(/-/g, ''), at: now };
+    pendingKeys.set(id, entry);
+  }
+  const mine = entry;
+  return { key: mine.key, settle: (definite) => { if (definite && pendingKeys.get(id) === mine) pendingKeys.delete(id); } };
 }
 
 export const api = {
@@ -81,8 +103,18 @@ export const api = {
   deletionPreview: (id: string) => get<DeletionPreview>(`/groups/deletion/preview?id=${encodeURIComponent(id)}`),
   /** Case operations: no typed confirm, the server audits each one. */
   async post(csrf: string, path: string, body: Record<string, unknown>) { await send(csrf, path, body); },
-  async act(csrf: string, path: string, body: Record<string, unknown>, confirm: string, reasonCode: string) {
-    await send(csrf, path, { ...body, confirm, reasonCode, idempotencyKey: crypto.randomUUID().replace(/-/g, '') });
+  async act(csrf: string, path: string, body: Record<string, unknown>, confirm: string, reasonCode: string): Promise<unknown> {
+    const request = { ...body, confirm, reasonCode };
+    const { key, settle } = idempotencyKeyFor({ path, ...request });
+    try {
+      const out = await send(csrf, path, { ...request, idempotencyKey: key });
+      settle(true);
+      return out;
+    } catch (e) {
+      // A 4xx is a definite refusal (nothing ran); a network failure or 5xx may have committed, so keep the key for the retry.
+      settle(e instanceof ApiError && e.status >= 400 && e.status < 500);
+      throw e;
+    }
   },
   async logout(csrf: string) {
     await fetch('/admin-api/v1/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } });

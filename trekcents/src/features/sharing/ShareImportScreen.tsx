@@ -118,7 +118,7 @@ export function ShareImportScreen() {
   // A different account on this phone must never see the previous account's shared item.
   useEffect(() => {
     if (startUid.current !== app.uid) {
-      void clearShareState();
+      clearShareState().catch(() => undefined); // best effort here: the owner-hash check still refuses the other account's item, and reset/switch retry the erase
       router.replace('/');
     }
   }, [app.uid]);

@@ -1,0 +1,76 @@
+// Defect reproductions, not desired-behavior regression tests.
+// From the app directory, with Node 24:
+// node --experimental-transform-types --import ./scripts/register-ts.mjs --input-type=module < docs/review-2026-11-11/admin-reproductions.mjs.txt
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync, readdirSync } from 'node:fs';
+import { setAdminRole } from './worker/src/admin/admins.ts';
+import { lockAccount } from './worker/src/admin/maintenance.ts';
+
+const now = Date.now();
+function setup() {
+  const sql = new DatabaseSync(':memory:');
+  for (const f of readdirSync(new URL('./worker/migrations/', import.meta.url)).filter(f => f.endsWith('.sql')).sort()) {
+    sql.exec(readFileSync(new URL('./worker/migrations/' + f, import.meta.url), 'utf8'));
+  }
+  let beforeRun = async () => {};
+  const prepare = (query, binds = []) => ({
+    bind(...values) { return prepare(query, values); },
+    async first(column) { const r = sql.prepare(query).get(...binds) ?? null; return column ? r?.[column] : r; },
+    async all() { return { results: sql.prepare(query).all(...binds), success: true }; },
+    async run() {
+      await beforeRun(query);
+      const r = sql.prepare(query).run(...binds);
+      return { success: true, results: [], meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
+    },
+  });
+  const DB = { prepare, async batch(stmts) {
+    sql.exec('BEGIN');
+    try { const out = []; for (const s of stmts) out.push(await s.run()); sql.exec('COMMIT'); return out; }
+    catch (e) { sql.exec('ROLLBACK'); throw e; }
+  } };
+  for (const id of ['admin_aaa', 'admin_bbb']) {
+    sql.prepare('INSERT INTO admin_users (admin_id,email,google_sub,role,created_at) VALUES (?,?,?, ?,?)')
+      .run(id, id + '@example.test', 'sub-' + id, 'SECURITY_ADMIN', now);
+  }
+  return { sql, env: { DB }, hook(fn) { beforeRun = fn; } };
+}
+const session = adminId => ({ adminId, role: 'SECURITY_ADMIN', reauthAt: now });
+const body = (id, key) => ({ adminId: id, role: 'SUPPORT_READONLY', reasonCode: 'OTHER', confirm: 'CHANGE', idempotencyKey: key });
+
+{
+  const t = setup();
+  let fired = false;
+  t.hook(async query => {
+    if (!fired && query.startsWith('UPDATE admin_users SET role')) {
+      fired = true;
+      await setAdminRole(t.env, session('admin_bbb'), body('admin_aaa', 'race-key-b'), now, 'request-b');
+    }
+  });
+  await setAdminRole(t.env, session('admin_aaa'), body('admin_bbb', 'race-key-a'), now, 'request-a');
+  const count = t.sql.prepare("SELECT COUNT(*) AS n FROM admin_users WHERE role='SECURITY_ADMIN' AND disabled_at IS NULL AND google_sub IS NOT NULL").get().n;
+  assert.equal(count, 0);
+  console.log('REPRODUCED: two mutually demoting admins leave zero security admins');
+  t.sql.close();
+}
+{
+  const t = setup();
+  t.hook(async query => { if (query.includes('INSERT INTO admin_audit')) throw new Error('simulated audit write failure'); });
+  const request = { uid: 'account_target', reasonCode: 'OTHER', confirm: 'LOCK', idempotencyKey: 'audit-key-001' };
+  await assert.rejects(lockAccount(t.env, session('admin_aaa'), request, now, 'lock-request'), /audit write failure/);
+  assert.equal(t.sql.prepare('SELECT COUNT(*) AS n FROM account_locks').get().n, 1);
+  assert.equal(t.sql.prepare('SELECT COUNT(*) AS n FROM admin_audit').get().n, 0);
+  assert.equal(t.sql.prepare('SELECT COUNT(*) AS n FROM admin_idempotency').get().n, 0);
+  console.log('REPRODUCED: failed lock response leaves account locked with no audit or idempotency record');
+  t.sql.close();
+}
+{
+  const t = setup();
+  const request = { uid: 'account_first', reasonCode: 'OTHER', confirm: 'LOCK', idempotencyKey: 'same-key-001' };
+  await lockAccount(t.env, session('admin_aaa'), request, now, 'first');
+  const replay = await lockAccount(t.env, session('admin_aaa'), { ...request, uid: 'account_second' }, now, 'second');
+  assert.equal(replay.uid, 'account_first');
+  assert.equal(t.sql.prepare("SELECT COUNT(*) AS n FROM account_locks WHERE uid='account_second'").get().n, 0);
+  console.log('REPRODUCED: same key with a different target silently replays the first target');
+  t.sql.close();
+}
