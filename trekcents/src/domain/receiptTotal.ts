@@ -99,8 +99,40 @@ export function findReceiptTotal(lines: readonly string[], currencyCode: string)
   });
 
   const found = best as { score: number; minor: number } | null;
-  if (!found) return null;
+  if (!found) {
+    const sum = text.some((l) => PLAIN.test(l)) ? columnSumTotal(text, currencyCode, eu) : null;
+    return sum === null ? null : { amountMinor: sum, confidence: 'MEDIUM' };
+  }
   return { amountMinor: found.minor, confidence: found.score >= 10 ? 'HIGH' : 'MEDIUM' };
+}
+
+/**
+ * A totals column OCR read apart from its labels ("20,338.14 / 3,660.87 / 23,999.01"): in a run of three or more
+ * bare figures, the largest is among the last two and is the sum of two others (subtotal + tax). The last such
+ * run wins. Only called when no labelled total was found and the bill says "Total" somewhere.
+ */
+function columnSumTotal(text: readonly string[], currencyCode: string, eu: boolean): number | null {
+  let found: number | null = null;
+  for (let i = 0; i < text.length; ) {
+    let j = i;
+    const vals: number[] = [];
+    while (j < text.length && AMOUNT_ONLY.test(text[j])) {
+      const a = amountsIn(text[j], eu)[0];
+      const p = a ? parseAmountToMinor(a, currencyCode) : null;
+      if (!p?.ok) break;
+      vals.push(p.value);
+      j++;
+    }
+    if (vals.length >= 3) {
+      const max = Math.max(...vals);
+      const tail = vals.slice(-2).includes(max);
+      const parts = vals.filter((v) => v < max);
+      const adds = parts.some((a, x) => parts.some((b, y) => x !== y && Math.abs(a + b - max) <= 1));
+      if (tail && adds) found = max;
+    }
+    i = j > i ? j : i + 1;
+  }
+  return found;
 }
 
 /** True when the two amounts differ but use the same digits with exactly two swapped (48.20 vs 84.20). */
