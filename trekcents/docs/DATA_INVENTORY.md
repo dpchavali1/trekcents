@@ -57,6 +57,7 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | `support_cases`, `support_case_events` (uid, summary, notes) | admin roles | 365d after close | cron | admin.test.ts |
 | `admin_audit` (target uid, reason) | security admin | 730d (delete trigger enforces) | cron | admin.test.ts |
 | `admin_users`, `admin_sessions` (operator email, Google sub) | security admin | sessions to expiry | cron; manual disable | admin.test.ts |
+| `admin_idempotency` (admin id, key, `request_hash` = SHA-256 of action + fields: target uid, invited operator email, reason text; result) | the worker only (key reuse check) | 24h (`expires_at`) | cron `purgeExpired` deletes expired rows | admin.test.ts ("an expired key record…", maintenance dry-run) |
 | `group_deletions`, `metrics_daily` (counts), `job_runs` | admins | metrics forever; job_runs 90d | cron | admin.test.ts |
 
 ## Phone (app + iOS share extension)
@@ -92,6 +93,7 @@ deletion holds the app behind `ErasePendingGate` until it succeeds.
 | localStorage pinned groups `:<uid>` (group ids) | **never** | none |
 | localStorage `monisplit.signedIn` = "1" (no account id; hides the pre-rendered signed-out Home) | `clearLocal` / `forget` | web/test/auth.test.tsx |
 | localStorage language, theme, font, what's new, kill list | never (not personal) | — |
+| Memory only: view-only report link URLs (bearer tokens) this tab made, keyed by uid + group (`groups/guestLinkReuse`) | reload; `clearHeldGuestLinks` on sign-out, session expiry and account change; a copy in flight when the account changes stops without making or holding a link | web/test/guest-link-reuse |
 | sessionStorage invite token, filters, votes | invite token after use; rest tab lifetime only | none |
 
 ## Third parties

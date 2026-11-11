@@ -64,6 +64,20 @@ describe('shareableGuestLink', () => {
     await shareableGuestLink('u1', 'g1', 'https://w', NOW);
     expect(creates()).toBe(2);
   });
+
+  it('stops, without making a link, when the account changes while the held link is checked', async () => {
+    await shareableGuestLink('u1', 'g1', 'https://w', NOW);
+    listed = Object.assign(new Error('stale'), { status: 0, code: 'STALE_ACCOUNT' });
+    await expect(shareableGuestLink('u1', 'g1', 'https://w', NOW)).rejects.toMatchObject({ code: 'STALE_ACCOUNT' });
+    expect(creates()).toBe(1);
+
+    // Signed out (or switched) while the list was in flight, even though the list itself came back.
+    listed = [live('l1')];
+    const pending = shareableGuestLink('u1', 'g1', 'https://w', NOW);
+    clearHeldGuestLinks();
+    await expect(pending).rejects.toMatchObject({ code: 'STALE_ACCOUNT' });
+    expect(creates()).toBe(1);
+  });
 });
 
 describe('ExportPanel copy with view-only link', () => {

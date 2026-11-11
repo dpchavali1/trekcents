@@ -66,6 +66,19 @@ function columnAmount(text: readonly string[], row: number): string | null {
   return at >= 0 && at < k ? text[e + 1 + at] : null;
 }
 
+/**
+ * How strongly a line is labelled as the payable total: 12 final-payable, 10 strong, 6 plain "Total", 0 for none.
+ * A part of the bill or money handed over ("Total items", "Total savings", "Total tax") is 0.
+ */
+function labelScore(line: string): number {
+  if (!line || CARD_LINE.test(line)) return 0;
+  // A final-payable label ("Total including tip", "Grand Total (incl. tax)") outranks every other total and
+  // may name the tip or tax it includes; sharing and itemization read the same line (see finalTotalRow).
+  const final = FINAL.test(line);
+  if (final ? NOT_IN_FINAL.test(line.replace(FINAL, '')) : NOT_TOTAL.test(line)) return 0;
+  return final ? 12 : STRONG.test(line) ? 10 : PLAIN.test(line) ? 6 : 0;
+}
+
 export function findReceiptTotal(lines: readonly string[], currencyCode: string): ReceiptTotal | null {
   const text = lines.map((l) => repairOcrText(l).trim());
   const eu = hasCommaMarker(text.join('\n'));
@@ -80,12 +93,7 @@ export function findReceiptTotal(lines: readonly string[], currencyCode: string)
   };
 
   text.forEach((line, row) => {
-    if (!line || CARD_LINE.test(line)) return;
-    // A final-payable label ("Total including tip", "Grand Total (incl. tax)") outranks every other total and
-    // may name the tip or tax it includes; sharing and itemization read the same line (see finalTotalRow).
-    const final = FINAL.test(line);
-    if (final ? NOT_IN_FINAL.test(line.replace(FINAL, '')) : NOT_TOTAL.test(line)) return;
-    const score = final ? 12 : STRONG.test(line) ? 10 : PLAIN.test(line) ? 6 : 0;
+    const score = labelScore(line);
     if (score === 0) return;
     let amounts = amountsIn(line, eu);
     // The label sat alone on its line; its figure is in the amount column read after the labels.
@@ -107,7 +115,7 @@ export function findReceiptTotal(lines: readonly string[], currencyCode: string)
 }
 
 const columnTotalOf = (text: readonly string[], currencyCode: string, eu: boolean) =>
-  text.some((l) => PLAIN.test(l)) ? columnSumTotal(text, currencyCode, eu) : null;
+  text.some((l) => labelScore(l) > 0) ? columnSumTotal(text, currencyCode, eu) : null;
 
 /**
  * The bill total from a totals column read apart from its labels (see columnSumTotal), in minor units, or null.
@@ -121,7 +129,8 @@ export function columnReceiptTotal(lines: readonly string[], currencyCode: strin
 /**
  * A totals column OCR read apart from its labels ("20,338.14 / 3,660.87 / 23,999.01"): in a run of three or more
  * bare figures, the largest is among the last two and is the sum of two others (subtotal + tax). The last such
- * run wins. Only called when no labelled total was found and the bill says "Total" somewhere.
+ * run wins. Only called when no labelled total was found and the bill has a payable-total label somewhere
+ * ("Total items" or "Total tax" alone does not count).
  */
 function columnSumTotal(text: readonly string[], currencyCode: string, eu: boolean): number | null {
   let found: number | null = null;

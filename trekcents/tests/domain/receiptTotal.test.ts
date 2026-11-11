@@ -62,6 +62,10 @@ test('a totals column read apart from its labels is found by its arithmetic', ()
   // Figures that do not add up, or no total label anywhere: nothing.
   expect(total(['Page total', 'Date 01/02', '10.00', '20.00', '45.00'])).toBeNull();
   expect(total(['Items', '10.00', '0.80', '10.80'])).toBeNull();
+  // A "total" label that is a part of the bill, not what is paid, doesn't open the arithmetic fallback.
+  expect(total(['Total items: 3', 'Unit price', '10.00', '20.00', '30.00'])).toBeNull();
+  expect(total(['Total savings', '10.00', '20.00', '30.00'])).toBeNull();
+  expect(total(['Total tax', '10.00', '20.00', '30.00'])).toBeNull();
 });
 
 // A right-aligned totals table often comes back from OCR as the label column, then the amount column.

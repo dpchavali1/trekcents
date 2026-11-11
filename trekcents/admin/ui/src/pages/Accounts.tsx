@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type AccountView } from '../api';
 import { ago, date } from '../format';
 import { atLeast, link } from '../nav';
@@ -119,13 +119,19 @@ function Account({ a, csrf, role, onChanged }: { a: AccountView; csrf: string; r
 export default function Accounts({ csrf, role, param }: { csrf: string; role: string; param: string | null }) {
   const [q, setQ] = useState(param ?? '');
   const [state, setState] = useState<{ loading: boolean; error: unknown; accounts: AccountView[] | null; term: string }>({ loading: false, error: null, accounts: null, term: '' });
+  // Only the latest lookup may fill the workspace: an earlier one finishing last (Back/Forward between two accounts)
+  // would otherwise show, and point the revoke/clear/lock controls at, an account the URL no longer names.
+  const latest = useRef(0);
   const search = async (raw: string) => {
     const term = raw.trim();
     if (!term) return;
+    const mine = ++latest.current;
     // A refresh of the same term keeps the workspace on screen, so an action's result message is not lost.
     setState((s) => ({ loading: true, error: null, accounts: s.term === term ? s.accounts : null, term }));
-    try { setState({ loading: false, error: null, accounts: (await api.lookupAccount(term.includes('@') ? 'email' : 'uid', term)).accounts, term }); }
-    catch (e) { setState({ loading: false, error: e, accounts: null, term }); }
+    try {
+      const { accounts } = await api.lookupAccount(term.includes('@') ? 'email' : 'uid', term);
+      if (mine === latest.current) setState({ loading: false, error: null, accounts, term });
+    } catch (e) { if (mine === latest.current) setState({ loading: false, error: e, accounts: null, term }); }
   };
   // A link from a group, case or another account opens that uid directly.
   useEffect(() => { if (param) { setQ(param); void search(param); } }, [param]); // eslint-disable-line react-hooks/exhaustive-deps

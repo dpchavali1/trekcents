@@ -68,17 +68,39 @@ async function assertPaymentAllowed(db: D1Database, c: Change) {
 // Once that person joins, payments to them go back to asking them.
 async function paymentConsent(db: D1Database, c: Change): Promise<string[]> {
   const uids = new Set<string>();
-  let owners: string[] | null = null;
+  const unjoined: string[] = [];
   for (const doc of paymentsTouched(c)) {
     const r = await receiverOf(db, c.groupId, doc);
     if (r?.live) { if (r.live !== c.actorUid) uids.add(r.live); continue; }
-    owners ??= (await db.prepare("SELECT uid FROM access WHERE group_id = ? AND role = 'owner' AND revoked_at IS NULL")
-      .bind(c.groupId).all<{ uid: string }>()).results.map((o) => o.uid);
-    if (owners.includes(c.actorUid)) continue;
-    assertLinked(owners.length ? [] : [r!.pid]); // an ownerless group has nobody to stand in
-    for (const o of owners) uids.add(o);
+    unjoined.push(r!.pid);
   }
+  for (const o of await ownersFor(db, c, unjoined)) uids.add(o);
   return [...uids];
+}
+
+// The owners who confirm in place of these unjoined payment receivers: none needed when there are none or an owner is acting;
+// refused when the group has no owner to stand in.
+async function ownersFor(db: D1Database, c: Change, unjoined: readonly string[]): Promise<string[]> {
+  if (!unjoined.length) return [];
+  const owners = (await db.prepare("SELECT uid FROM access WHERE group_id = ? AND role = 'owner' AND revoked_at IS NULL")
+    .bind(c.groupId).all<{ uid: string }>()).results.map((o) => o.uid);
+  if (owners.includes(c.actorUid)) return [];
+  assertLinked(owners.length ? [] : [...unjoined]);
+  return owners;
+}
+
+// Everyone affected by the entry the approval rule asks. A payment's receiver who hasn't joined is stood in for by the owners,
+// as in paymentConsent, so an editor's payment to them can still be changed or removed once an owner agrees; anyone else who
+// hasn't joined still refuses the change (UNLINKED_CONSENT_REQUIRED), as for an ordinary expense.
+async function affectedConsent(db: D1Database, c: Change): Promise<string[]> {
+  const unjoined = new Set<string>();
+  for (const doc of docsOf(c)) {
+    if (!isRepayment(doc)) continue;
+    const r = await receiverOf(db, c.groupId, doc);
+    if (r && !r.live) unjoined.add(r.pid);
+  }
+  const voters = await expenseVoters(db, c.groupId, docsOf(c), c.actorUid, unjoined);
+  return [...voters, ...await ownersFor(db, c, [...unjoined])];
 }
 
 // ---------------------------------------------------------------- the four questions
@@ -100,13 +122,13 @@ async function inCreatorGrace(db: D1Database, c: Change): Promise<boolean> {
 // Everyone the group's approval rule asks (people affected, when approval is on), on the given path.
 async function approvalConsent(db: D1Database, c: Change, path: Path): Promise<string[]> {
   if (c.action === 'create') return [];
-  if (path === 'request') return expenseVoters(db, c.groupId, docsOf(c), c.actorUid);
+  if (path === 'request') return affectedConsent(db, c);
   if (!(await approvalOn(db, c.groupId))) return [];
   // Putting an expense back brings other people's debts back, so it needs the same agreement as deleting it did (no creator
   // grace: undoing a deletion they agreed to is not undoing your own mistake). A payment's own rule covers restoring one.
-  if (c.action === 'restore') return isRepayment(c.next!) ? [] : expenseVoters(db, c.groupId, docsOf(c), c.actorUid);
+  if (c.action === 'restore') return isRepayment(c.next!) ? [] : affectedConsent(db, c);
   if (await inCreatorGrace(db, c)) return [];
-  return expenseVoters(db, c.groupId, docsOf(c), c.actorUid);
+  return affectedConsent(db, c);
 }
 
 // (b) Who has to agree, besides the actor. Call assertAllowed first (decide does); on its own an empty list means only that

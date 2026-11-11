@@ -346,6 +346,24 @@ describe('5. nobody consents for an unlinked participant, the owner included', (
     expect((await add(alice, g, pay('r3', 'pC', 'pA'))).status).toBe(200);
   });
 
+  it("an editor's request to remove a payment to someone who has not joined goes to the owner", async () => {
+    const { alice, g, bob } = await trip();
+    const r = (await add(alice, g, pay('r1', 'pB', 'pC'))).data;
+    const del = { groupId: g, operationId: op(), expenseId: 'r1', expectedRevision: r.revision, kind: 'delete' };
+    expect((await call(bob, 'v2DeleteExpense', { operationId: op(), groupId: g, expenseId: 'r1', expectedRevision: r.revision })).code).toBe('APPROVAL_REQUIRED');
+    const filed = await call(bob, 'v2RequestExpenseChange', del);
+    expect(filed.status).toBe(200);
+    const req = await one("SELECT request_id FROM change_requests WHERE group_id = ? AND subject_id = 'r1' AND status = 'pending'", g);
+    const votes = await env.DB.prepare('SELECT uid FROM change_request_votes WHERE request_id = ? AND vote IS NULL').bind(req.request_id).all<{ uid: string }>();
+    expect(votes.results.map((v) => v.uid)).toEqual([alice.uid]);
+    expect((await call(alice, 'v2RespondToRequest', { operationId: op(), requestId: req.request_id, approve: true })).data.status).toBe('approved');
+    expect((await one("SELECT deleted_at FROM expenses WHERE group_id = ? AND expense_id = 'r1'", g)).deleted_at).not.toBeNull();
+    // With group approvals on, the same: the owner stands in, nobody is asked for the placeholder.
+    await approvalOn(alice, g);
+    const r2 = (await add(alice, g, pay('r2', 'pB', 'pC'))).data;
+    expect((await call(bob, 'v2RequestExpenseChange', { ...del, operationId: op(), expenseId: 'r2', expectedRevision: r2.revision })).status).toBe(200);
+  });
+
   it('a repayment to a placeholder in a group with no owner is still refused', async () => {
     const { g, bob } = await trip();
     await env.DB.prepare("UPDATE access SET role = 'editor', revision = revision + 1 WHERE group_id = ?").bind(g).run();
