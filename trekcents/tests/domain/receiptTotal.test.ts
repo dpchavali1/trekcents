@@ -49,6 +49,21 @@ test('label alone on a line takes the figure from the next line', () => {
   expect(total(['Subtotal', 'Total', '40.00 EUR', '43.20 EUR'], 'EUR')?.amountMinor).toBe(4320);
 });
 
+// ML Kit's real read of a PDF receipt (personal lines removed): the labels sit among other columns, "Total" is
+// followed by the unit price, and the totals column is a bare run of figures much later. That run adds up
+// (subtotal + tax = total), so its largest figure is the total.
+test('a totals column read apart from its labels is found by its arithmetic', () => {
+  const lines = ['Receipt', 'Invoice number', 'Date paid', 'November 4, 2026', 'Description', 'Claude Ultra', 'Nov 4-Dec 4, 2026',
+    'Payment history', 'Visa - 4737', 'Tax Invoice', '23,999.01 paid on November 4, 2026', 'Bill to', 'Subtotal', 'Qty',
+    'Total excluding tax', 'Date', '1', 'November 4, 2026', 'Unit price', 'GST - India (18% on 20,338.14)', 'Total', 'Amount paid',
+    '₹20,338.14', 'Amount paid', '23,999.01', 'Tax', '18%', 'A', 'Amount', '20,338.14', 'F20,338.14', '20,338.14', '3,660.87',
+    '23,999.01', '23,999.01', 'Receipt number', '2040-5672-', '3104', 'Page 1 of 1'];
+  expect(total(lines, 'INR')).toEqual({ amountMinor: 2399901, confidence: 'MEDIUM' });
+  // Figures that do not add up, or no total label anywhere: nothing.
+  expect(total(['Page total', 'Date 01/02', '10.00', '20.00', '45.00'])).toBeNull();
+  expect(total(['Items', '10.00', '0.80', '10.80'])).toBeNull();
+});
+
 // A right-aligned totals table often comes back from OCR as the label column, then the amount column.
 // "Total" then pairs with its own row's figure, not the first figure after the labels (the subtotal).
 test('labels and amounts read as two columns pair row by row', () => {
