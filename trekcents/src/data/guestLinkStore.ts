@@ -26,20 +26,35 @@ async function readJson<T>(key: string, fallback: T): Promise<T> {
   } catch { return fallback; }
 }
 
+// Every change to storage (remember, prune, clear) runs one at a time, so two read-modify-writes of the index or of
+// one group's record can't drop each other's entry, and a clear can't run between a record write and its index entry.
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+// The index entry is written before the record, and the record is skipped if the index can't be read or written:
+// clearing finds records only through the index, so a record it can't find must never exist. An index entry whose
+// record is missing is harmless (deleting it again succeeds). Reading the index fails closed for the same reason.
 async function write(uid: string, groupId: string, links: StoredGuestLink[]): Promise<void> {
   const key = keyOf(uid, groupId);
   try {
     if (!links.length) { await SecureStore.deleteItemAsync(key, OPTS); return; }
-    await SecureStore.setItemAsync(key, JSON.stringify(links), OPTS);
-    const index = await readJson<string[]>(INDEX, []);
+    const raw = await SecureStore.getItemAsync(INDEX, OPTS);
+    const index = raw ? (JSON.parse(raw) as string[]) : [];
     if (!index.includes(key)) await SecureStore.setItemAsync(INDEX, JSON.stringify([...index, key]), OPTS);
-  } catch { /* best effort: the link was already shown to the user */ }
+    await SecureStore.setItemAsync(key, JSON.stringify(links), OPTS);
+  } catch { /* best effort: the link was already shown to the user; at worst it isn't offered again */ }
 }
 
 /** Keep a link this phone just made. */
-export async function rememberGuestLink(uid: string, groupId: string, link: Omit<StoredGuestLink, 'savedAt'>, savedAt: number): Promise<void> {
-  const links = await readJson<StoredGuestLink[]>(keyOf(uid, groupId), []);
-  await write(uid, groupId, [...links.filter((l) => l.linkId !== link.linkId), { ...link, savedAt }]);
+export function rememberGuestLink(uid: string, groupId: string, link: Omit<StoredGuestLink, 'savedAt'>, savedAt: number): Promise<void> {
+  return serial(async () => {
+    const links = await readJson<StoredGuestLink[]>(keyOf(uid, groupId), []);
+    await write(uid, groupId, [...links.filter((l) => l.linkId !== link.linkId), { ...link, savedAt }]);
+  });
 }
 
 /**
@@ -47,15 +62,17 @@ export async function rememberGuestLink(uid: string, groupId: string, link: Omit
  * `listedAt`), newest expiry first. Links the list should know about but doesn't are dropped from storage; a link
  * saved after the list was requested is kept (not returned), so a slow, older list can't delete a new link.
  */
-export async function liveStoredLinks(uid: string, groupId: string, server: readonly GuestLinkInfo[], now: number, listedAt: number): Promise<StoredGuestLink[]> {
-  const live = new Map(server.filter((l) => l.mine && l.revokedAt == null && l.expiresAt > now).map((l) => [l.linkId, l]));
-  const listed = new Set(server.map((l) => l.linkId));
-  const links = await readJson<StoredGuestLink[]>(keyOf(uid, groupId), []);
-  // The server's expiry wins over what was stored.
-  const kept = links.filter((l) => live.has(l.linkId)).map((l) => ({ ...l, expiresAt: live.get(l.linkId)!.expiresAt }));
-  const newer = links.filter((l) => !listed.has(l.linkId) && (l.savedAt ?? 0) >= listedAt);
-  if (kept.length + newer.length !== links.length) await write(uid, groupId, [...kept, ...newer]);
-  return kept.sort((a, b) => b.expiresAt - a.expiresAt);
+export function liveStoredLinks(uid: string, groupId: string, server: readonly GuestLinkInfo[], now: number, listedAt: number): Promise<StoredGuestLink[]> {
+  return serial(async () => {
+    const live = new Map(server.filter((l) => l.mine && l.revokedAt == null && l.expiresAt > now).map((l) => [l.linkId, l]));
+    const listed = new Set(server.map((l) => l.linkId));
+    const links = await readJson<StoredGuestLink[]>(keyOf(uid, groupId), []);
+    // The server's expiry wins over what was stored.
+    const kept = links.filter((l) => live.has(l.linkId)).map((l) => ({ ...l, expiresAt: live.get(l.linkId)!.expiresAt }));
+    const newer = links.filter((l) => !listed.has(l.linkId) && (l.savedAt ?? 0) >= listedAt);
+    if (kept.length + newer.length !== links.length) await write(uid, groupId, [...kept, ...newer]);
+    return kept.sort((a, b) => b.expiresAt - a.expiresAt);
+  });
 }
 
 /** The stored link to share again, if one has at least MIN_REUSE_MS left. */
@@ -68,7 +85,11 @@ export function reusableLink(links: readonly StoredGuestLink[], now: number): St
  * rest of this file it throws: the switch cleanup must fail closed and retry. Every key is tried; a key that could not
  * be deleted stays in the index so the retry can still find it.
  */
-export async function clearGuestLinks(): Promise<void> {
+export function clearGuestLinks(): Promise<void> {
+  return serial(clearAll);
+}
+
+async function clearAll(): Promise<void> {
   const raw = await SecureStore.getItemAsync(INDEX, OPTS); // a read failure throws: nothing is deleted blind
   const index = raw ? (JSON.parse(raw) as string[]) : [];
   const failed: string[] = [];
