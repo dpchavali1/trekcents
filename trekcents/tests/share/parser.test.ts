@@ -222,3 +222,14 @@ describe('Share to MoniSplit parser', () => {
     });
   });
 });
+
+// ML Kit's real read of a PDF receipt (personal lines removed): "Amount paid" is followed by the unit price and the
+// totals column is a bare run of figures much later. The run adds up (subtotal + tax), so its largest is the total,
+// the same rule the scan reader uses.
+test('a totals column read apart from its labels gives the total, not the unit price', () => {
+  const lines = require('./fixtures/receipt-scrambled-columns.json') as string[];
+  const c = parseSharedText(lines.join('\n'), 'col', 0, { sourceKind: 'IMAGE' });
+  expect(c.amountText).toBe('23999.01');
+  expect(c.currencyCode).toBe('INR');
+  expect(c.confidence.amount).not.toBe('LOW');
+});

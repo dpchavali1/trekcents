@@ -1,4 +1,5 @@
-import { parseAmountToMinor } from '../domain/money';
+import { minorToDecimalString, parseAmountToMinor } from '../domain/money';
+import { columnReceiptTotal } from '../domain/receiptTotal';
 import { chooseAmount, cleanAmount, type AmountChoice } from './amounts';
 import { normalizeMerchant } from './merchants';
 import { upiDetailAmount } from './upiAmount';
@@ -41,6 +42,13 @@ export const PARSER_VERSION = 'share-parser-v2';
 export const CANDIDATE_TTL_MS = 30 * 60 * 1000;
 
 const stamp = (now: number) => ({ parserVersion: PARSER_VERSION, createdAt: now, expiresAt: now + CANDIDATE_TTL_MS });
+
+// The total of a totals column read apart from its labels, as amount text; the receipt's currency sets the decimals.
+function columnTotalText(lines: readonly string[], text: string): string | null {
+  const code = receiptCurrency(text)?.code ?? 'USD';
+  const minor = columnReceiptTotal(lines, code);
+  return minor === null ? null : minorToDecimalString(minor, code);
+}
 
 export const MAX_SHARED_TEXT = 8_000;
 
@@ -296,7 +304,9 @@ export function parseSharedText(
     rejectedReason: reason,
     ...stamp(now),
   });
-  const total = isReceipt ? receiptTotal(lines) : null;
+  // No line pairs a total label with its figure: a totals column that adds up (the scan reader's rule) still gives
+  // the total, before the generic search could take a unit price beside "Amount paid".
+  const total = (isReceipt ? receiptTotal(lines) : null) ?? columnTotalText(lines, text);
   const cur = total ? receiptCurrency(text) : null;
   // A UPI app's payment detail screen is read by its layout (payee row + debited-from row), not by symbol
   // search: the recognizer misreads or drops its rupee sign too often (see upiAmount.ts).
