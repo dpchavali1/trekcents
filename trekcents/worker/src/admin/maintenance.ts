@@ -1,9 +1,12 @@
 import { commandError } from '../errors';
 import { sha256Hex } from '../crypto';
-import { groupDataCounts } from '../groupData';
+import { deleteOrphanStmts, groupDataCounts, orphanGroupCounts } from '../groupData';
 import { parseAction, requireRecentAuth, runAdminAction } from './actions';
+import { writeAudit } from './audit';
 import type { AdminSession } from './auth';
 import type { AdminEnv } from './env';
+import { recordJob } from './metrics';
+import { purgeExpired } from './retention';
 
 const UID = /^[A-Za-z0-9_-]{8,64}$/;
 const GROUP_ID = /^[A-Za-z0-9_-]{4,64}$/;
@@ -80,6 +83,38 @@ export async function cancelGroupDeletion(env: AdminEnv, session: AdminSession, 
       result: out,
     };
   });
+}
+
+/** Rows left behind by groups that no longer exist, per table. Counts only. */
+export async function previewOrphans(env: AdminEnv) {
+  const counts = await orphanGroupCounts(env.DB);
+  return { counts, total: Object.values(counts).reduce((a, b) => a + b, 0) };
+}
+
+/**
+ * Deletes every orphaned group row in one batch. Needs a recent sign-in and the word CLEAN. The audit records the counts
+ * read just before the batch. Receipt photo bytes are not touched here (the admin Worker has no R2 binding): with their
+ * rows gone, the consumer's daily receipt sweep removes them as strays.
+ */
+export async function cleanOrphans(env: AdminEnv, session: AdminSession, body: Record<string, unknown>, now: number, requestId: string) {
+  const a = parseAction(body, 'CLEAN');
+  requireRecentAuth(session, now);
+  return runAdminAction(env, session, a, 'maintenance.orphans.clean', now, requestId, async () => {
+    const { counts, total } = await previewOrphans(env);
+    const out = { removed: counts, total };
+    return { statements: total ? deleteOrphanStmts(env.DB) : [], audit: { targetType: 'maintenance', targetId: 'orphans', after: out }, result: out };
+  });
+}
+
+/**
+ * Runs the daily retention purge now, for when the cron run failed or is overdue. Recorded as an `admin.purge` job run so the
+ * job alert clears, and audited with who asked. The purge is idempotent, so no replay record is kept.
+ */
+export async function runPurgeNow(env: AdminEnv, session: AdminSession, body: Record<string, unknown>, now: number, requestId: string) {
+  const a = parseAction(body, 'PURGE');
+  const removed = await recordJob(env, 'admin.purge', () => purgeExpired(env, now), () => now);
+  await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'maintenance.purge.manual', after: removed, reasonCode: a.reasonCode, reasonText: a.reasonText, requestId }, now);
+  return { removed };
 }
 
 const liveSessionCounts = async (db: D1Database, uid: string) => {

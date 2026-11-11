@@ -9,7 +9,8 @@ cache or third party) updates this file in the same PR, including the deletion p
 
 Built 11-08 from main 66340ec (docs/PROCESS_HARDENING_PLAN.md step 2). Paths: `worker/src/` unless prefixed; app
 `src/`, web `web/src/`. DA = account deletion (`deleteAccount`, membership.ts ~910-985). GD = group deletion
-(`deleteGroupRows`, groupData.ts; owner `deleteGroup` or admin-scheduled cron, groupDeletion.ts). FM = name replaced
+(`deleteGroupRows`, groupData.ts; owner `deleteGroup` or admin-scheduled cron, groupDeletion.ts; rows a past deletion
+left behind go via the admin orphan cleanup, `deleteOrphanStmts`, tested in admin.test.ts). FM = name replaced
 with "Former member".
 
 ## Server (Cloudflare Worker)

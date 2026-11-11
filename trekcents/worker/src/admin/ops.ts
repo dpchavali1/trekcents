@@ -1,4 +1,5 @@
 import { sha256Hex } from '../crypto';
+import { orphanGroupCounts } from '../groupData';
 import type { AdminEnv } from './env';
 import { GENESIS_HASH } from './audit';
 import { dayStart, recentJobs } from './metrics';
@@ -68,8 +69,8 @@ export async function evaluateAlerts(env: AdminEnv, now: number): Promise<{ aler
   const failedReceipts = Object.entries(health.receipts).filter(([k]) => /fail|error/i.test(k)).reduce((n, [, v]) => n + v, 0);
   if (failedReceipts > 0) alerts.push({ id: 'receipts-failed', severity: 'warning', title: 'Receipt processing failures', detail: `${failedReceipts} receipts are in a failed state.` });
   if (health.cleanup.expiredAuthFlows > 1000) alerts.push({ id: 'auth-flows-backlog', severity: 'warning', title: 'Expired sign-in flows are piling up', detail: `${health.cleanup.expiredAuthFlows} rows; the consumer cleanup job may not be running.` });
-  const orphan = (await env.DB.prepare('SELECT COUNT(*) AS n FROM access WHERE group_id NOT IN (SELECT group_id FROM groups)').first<{ n: number }>())?.n ?? 0;
-  if (orphan > 0) alerts.push({ id: 'orphan-access', severity: 'info', title: 'Orphaned access rows', detail: `${orphan} rows belong to groups that no longer exist.` });
+  const orphan = Object.values(await orphanGroupCounts(env.DB)).reduce((a, b) => a + b, 0);
+  if (orphan > 0) alerts.push({ id: 'orphan-rows', severity: 'info', title: 'Orphaned group data', detail: `${orphan} rows belong to groups that no longer exist. Clean them up under Operations → Housekeeping.` });
   const locked = (await env.DB.prepare('SELECT COUNT(*) AS n FROM account_locks').first<{ n: number }>())?.n ?? 0;
   if (locked > 0) alerts.push({ id: 'accounts-locked', severity: 'info', title: 'Locked accounts', detail: `${locked} accounts are currently locked.` });
   const order = { critical: 0, warning: 1, info: 2 } as const;

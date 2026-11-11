@@ -15,7 +15,7 @@ export interface Health {
 export interface Job { job: string; startedAt: number; durationMs: number; ok: boolean; detail: Record<string, unknown> }
 export interface GroupRow { groupId: string; createdAt: number; currency: string; members: number; participants: number; expenses: number; lastActivityAt: number | null; deletion: string | null }
 export interface GroupPage { page: number; pageSize: number; hasMore: boolean; groups: GroupRow[] }
-export interface IntegritySummary { groupsChecked: number; groupsWithIssues: number; byCode: Record<string, number>; affected: { groupId: string; codes: string[] }[]; orphanAccessRows: number; truncated: boolean }
+export interface IntegritySummary { groupsChecked: number; groupsWithIssues: number; byCode: Record<string, number>; affected: { groupId: string; codes: string[] }[]; orphanAccessRows: number; orphanRows: number; truncated: boolean }
 
 export interface Alert { id: string; severity: 'critical' | 'warning' | 'info'; title: string; detail: string }
 export interface AuditVerify { ok: boolean; rowsChecked: number; firstId: number | null; firstBadId: number | null; truncated: boolean; checkpoint: { lastId: number; ok: boolean } | null }
@@ -113,6 +113,7 @@ export const api = {
   accountSessions: (uid: string) => get<{ uid: string; sessions: SessionRow[]; pushTokens: number; note: string }>(`/accounts/sessions?uid=${encodeURIComponent(uid)}`),
   accountSync: (uid: string) => get<SyncView>(`/accounts/sync?uid=${encodeURIComponent(uid)}`),
   maintenanceDryRun: () => get<{ wouldRemove: Record<string, number> }>('/maintenance/dry-run'),
+  orphans: () => get<{ counts: Record<string, number>; total: number }>('/maintenance/orphans'),
   cases: (status: string) => get<{ cases: CaseRow[] }>(`/cases?status=${status}`),
   caseDetail: (id: number) => get<{ case: CaseRow; events: CaseEvent[] }>(`/cases/get?id=${id}`),
   audit: (page: number, action: string, admin: string) => get<AuditPage>(`/security/audit?page=${page}&action=${encodeURIComponent(action)}&admin=${encodeURIComponent(admin)}`),

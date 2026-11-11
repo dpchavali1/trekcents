@@ -113,6 +113,8 @@ const SAMPLE_BODIES: Record<string, unknown> = {
   '/admin-api/v1/groups/deletion/cancel': { groupId: 'grp_sample', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0005', confirm: 'CANCEL' },
   '/admin-api/v1/accounts/lock': { uid: 'uid_sample_001', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0006', confirm: 'LOCK' },
   '/admin-api/v1/accounts/unlock': { uid: 'uid_sample_001', reasonCode: 'OTHER', idempotencyKey: 'sample-key-0007', confirm: 'UNLOCK' },
+  '/admin-api/v1/maintenance/purge/run': { reasonCode: 'OTHER', idempotencyKey: 'sample-key-0021', confirm: 'PURGE' },
+  '/admin-api/v1/maintenance/orphans/clean': { reasonCode: 'OTHER', idempotencyKey: 'sample-key-0022', confirm: 'CLEAN' },
   '/admin-api/v1/cases/create': { category: 'other', summary: 'sample' },
   '/admin-api/v1/cases/note': { id: 1, note: 'sample' },
   '/admin-api/v1/cases/status': { id: 1, status: 'waiting' },
@@ -806,6 +808,57 @@ describe('maintenance: scheduled group deletion and account lock (Phase 6)', () 
     expect(out.wouldRemove.idempotencyKeys).toBe(1);
     expect(await n("SELECT COUNT(*) AS n FROM admin_idempotency WHERE idem_key = 'stale-key-0001'")).toBe(1);
     expect(await auditActions()).not.toContain('maintenance.purge');
+  });
+
+  // G loses only its groups row (as a legacy partial delete would leave it); KEEP stays whole and has a live request with a vote.
+  const orphanG = async () => {
+    const req = (id: string, g: string) => env.DB.prepare("INSERT INTO change_requests (request_id, group_id, kind, requested_by, status, expires_at, payload_json, created_at) VALUES (?, ?, 'k', ?, 'open', 9, '{}', 1)").bind(id, g, UID);
+    const vote = (id: string) => env.DB.prepare('INSERT INTO change_request_votes (request_id, uid) VALUES (?, ?)').bind(id, UID);
+    await env.DB.batch([req('rq_gone', G), vote('rq_gone'), req('rq_keep', KEEP), vote('rq_keep'), vote('rq_missing'), env.DB.prepare('DELETE FROM groups WHERE group_id = ?').bind(G)]);
+  };
+
+  it('previews orphaned group rows per table, and is audited', async () => {
+    await orphanG();
+    const who = await ops();
+    const op = await signedIn('op@example.com', 'SUPPORT_OPERATOR');
+    expect((await get(op, '/maintenance/orphans')).status).toBe(403);
+    const out = await (await get(who, '/maintenance/orphans')).json() as { counts: Record<string, number>; total: number };
+    expect(out.counts).toEqual({ access: 1, participants: 1, receipts: 1, change_requests: 1, change_request_votes: 2 });
+    expect(out.total).toBe(6);
+    expect(await auditActions()).toContain('preview.orphans');
+    const alerts = await (await get(who, '/ops/alerts')).json() as { alerts: { id: string; detail: string }[] };
+    expect(alerts.alerts.find((a) => a.id === 'orphan-rows')?.detail).toContain('6 rows');
+  });
+
+  it('cleaning needs CLEAN, a reason and a recent sign-in, removes only orphaned rows, and replays on the same key', async () => {
+    await orphanG();
+    const who = await ops();
+    const ok = act({ confirm: 'CLEAN' });
+    expect((await send(who, '/maintenance/orphans/clean', { ...ok, confirm: 'DELETE' })).status).toBe(400);
+    expect((await send(who, '/maintenance/orphans/clean', { ...ok, reasonCode: undefined })).status).toBe(400);
+    now = NOW + 16 * 60_000;
+    expect((await send(who, '/maintenance/orphans/clean', ok)).status).toBe(403);
+    now = NOW;
+    const first = await (await send(who, '/maintenance/orphans/clean', ok)).json() as { total: number; removed: Record<string, number> };
+    expect(first).toMatchObject({ total: 6, removed: { access: 1, change_request_votes: 2 } });
+    for (const t of GROUP_TABLES) expect(await n(`SELECT COUNT(*) AS n FROM ${t} WHERE group_id = ?`, G), t).toBe(0);
+    for (const t of ['groups', 'access', 'participants', 'receipts', 'change_requests']) expect(await n(`SELECT COUNT(*) AS n FROM ${t} WHERE group_id = ?`, KEEP), t).toBe(1);
+    expect(await n("SELECT COUNT(*) AS n FROM change_request_votes WHERE request_id = 'rq_keep'")).toBe(1);
+    expect(await (await send(who, '/maintenance/orphans/clean', ok)).json()).toEqual(first); // replay, not a second run
+    expect((await auditActions()).filter((a) => a === 'maintenance.orphans.clean')).toHaveLength(1);
+    expect((await (await get(who, '/maintenance/orphans')).json() as { total: number }).total).toBe(0);
+  });
+
+  it('runs the retention purge on request, records it as an admin.purge job and audits who asked', async () => {
+    await env.DB.prepare("DELETE FROM job_runs WHERE job = 'admin.purge'").run();
+    await env.DB.prepare('INSERT INTO admin_idempotency (idem_key, admin_id, action, result_json, expires_at) VALUES (?, ?, ?, ?, ?)').bind('stale-key-0002', 'a', 'x', '{}', NOW - 1).run();
+    const who = await ops();
+    expect((await send(who, '/maintenance/purge/run', act({ confirm: 'CLEAN' }))).status).toBe(400);
+    const out = await (await send(who, '/maintenance/purge/run', act({ confirm: 'PURGE' }))).json() as { removed: { idempotencyKeys: number } };
+    expect(out.removed.idempotencyKeys).toBeGreaterThanOrEqual(1);
+    expect(await n("SELECT COUNT(*) AS n FROM admin_idempotency WHERE idem_key = 'stale-key-0002'")).toBe(0);
+    expect(await n("SELECT COUNT(*) AS n FROM job_runs WHERE job = 'admin.purge' AND ok = 1")).toBe(1);
+    expect(await auditActions()).toEqual(expect.arrayContaining(['maintenance.purge', 'maintenance.purge.manual']));
   });
 });
 
