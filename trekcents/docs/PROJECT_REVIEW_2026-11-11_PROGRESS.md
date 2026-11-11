@@ -14,7 +14,7 @@ Verified locally 2026-11-11: worker 590/590, app jest 1203 passed / 1 skipped, a
 
 ## Pending
 
-- Deploy: worker migration 0025 must be applied before the new admin Worker runs (deploy-admin.sh does migrations then deploy). Admin deploy, then the consumer deploy picks up the same migration (shared D1).
+- Deploy: admin staging deployed (e611b7b1). Admin production deployed 2026-11-11 from fd1b75c (version b22a0824) with `ALLOW_UNVERIFIED_CI=1`, because Actions billing still blocks CI (runs fail in 3s). The script's local gates passed: worker 590/590, admin/ui 6/6 + build. Prod D1 backed up (`backups/trekcents-20261111T170801Z.sql`), then migration 0025 applied to the shared prod D1. The consumer Worker needs no separate migration step.
 - iOS: the Swift change is not compiled yet. Build with `scripts/build-ios.sh`, then device-check that reset/switch removes the App Group `MoniSplitShare` folder.
 - Live dashboard smoke after deploy: sign in and load `/app/`. The script cannot curl it because Cloudflare Access is in front.
 - Not done (out of scope): consumer `groupDeletion.ts` still writes its audit row after the delete batch. Review improvements 3–6 are also not done.
