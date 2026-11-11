@@ -364,6 +364,17 @@ describe('5. nobody consents for an unlinked participant, the owner included', (
     expect((await call(bob, 'v2RequestExpenseChange', { ...del, operationId: op(), expenseId: 'r2', expectedRevision: r2.revision })).status).toBe(200);
   });
 
+  it('the owner stands in only for the version where the placeholder receives the payment', async () => {
+    const { alice, g, bob } = await trip();
+    const r = (await add(alice, g, pay('r1', 'pB', 'pC'))).data;
+    const req = (expense: object) => call(bob, 'v2RequestExpenseChange', { groupId: g, operationId: op(), expenseId: 'r1', expectedRevision: r.revision, kind: 'update', expense });
+    // Turned into an ordinary expense shared with C: C would owe money, and nobody may agree to that for them.
+    unlinked(await req(exp('r1', { payerParticipantId: 'pB', explicitParticipantIds: ['pB', 'pC'] })));
+    // C becoming the payer is not C receiving a payment either.
+    unlinked(await req(pay('r1', 'pC', 'pB')));
+    expect((await one("SELECT COUNT(*) n FROM change_requests WHERE group_id = ?", g)).n).toBe(0);
+  });
+
   it('a repayment to a placeholder in a group with no owner is still refused', async () => {
     const { g, bob } = await trip();
     await env.DB.prepare("UPDATE access SET role = 'editor', revision = revision + 1 WHERE group_id = ?").bind(g).run();
