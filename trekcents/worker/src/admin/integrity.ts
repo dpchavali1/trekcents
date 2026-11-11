@@ -1,4 +1,5 @@
 import { commandError } from '../errors';
+import { orphanGroupCounts } from '../groupData';
 import type { AdminEnv } from './env';
 
 const GROUP_ID = /^[A-Za-z0-9_-]{4,64}$/;
@@ -87,6 +88,7 @@ export async function integritySummary(env: AdminEnv) {
     for (const i of r.issues) byCode[i.code] = (byCode[i.code] ?? 0) + 1;
     affected.push({ groupId: g.group_id, codes });
   }
-  const orphanAccessRows = (await db.prepare('SELECT COUNT(*) AS n FROM access WHERE group_id NOT IN (SELECT group_id FROM groups)').first<{ n: number }>())?.n ?? 0;
-  return { groupsChecked: groups.length, groupsWithIssues: affected.length, byCode, affected: affected.slice(0, 50), orphanAccessRows, truncated: groups.length >= FLEET_LIMIT };
+  const orphans = await orphanGroupCounts(db);
+  const orphanRows = Object.values(orphans).reduce((a, b) => a + b, 0);
+  return { groupsChecked: groups.length, groupsWithIssues: affected.length, byCode, affected: affected.slice(0, 50), orphanAccessRows: orphans.access ?? 0, orphanRows, truncated: groups.length >= FLEET_LIMIT };
 }

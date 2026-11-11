@@ -13,7 +13,7 @@ import { clearPushTokens, previewInvites, previewSessions, revokeInvite, revokeS
 import { auditLog, lockedAccounts, retentionCohorts } from './security';
 import { syncSnapshot } from './sync';
 import { featureOverview, migrationStatus } from './release';
-import { cancelGroupDeletion, listGroupDeletions, lockAccount, previewGroupDeletion, scheduleGroupDeletion, unlockAccount } from './maintenance';
+import { cancelGroupDeletion, cleanOrphans, listGroupDeletions, lockAccount, previewGroupDeletion, previewOrphans, runPurgeNow, scheduleGroupDeletion, unlockAccount } from './maintenance';
 import { purgeExpired } from './retention';
 import { healthSnapshot } from './health';
 import { writeAudit } from './audit';
@@ -183,6 +183,22 @@ export const ROUTES: Route[] = [
       await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'preview.maintenance', requestId }, now);
       return Response.json({ wouldRemove: out });
     },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/maintenance/purge/run', minRole: 'OPERATIONS_ADMIN', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await runPurgeNow(env, session, await readBody(request), now, requestId)); },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/maintenance/orphans', minRole: 'OPERATIONS_ADMIN', mutating: false,
+    async handler({ env, now, requestId, session }) {
+      const out = await previewOrphans(env);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'preview.orphans', requestId }, now);
+      return Response.json(out);
+    },
+  },
+  {
+    method: 'POST', path: '/admin-api/v1/maintenance/orphans/clean', minRole: 'OPERATIONS_ADMIN', mutating: true,
+    async handler({ env, request, session, now, requestId }) { return Response.json(await cleanOrphans(env, session, await readBody(request), now, requestId)); },
   },
   {
     method: 'GET', path: '/admin-api/v1/insights/overview', minRole: 'SUPPORT_READONLY', mutating: false,
