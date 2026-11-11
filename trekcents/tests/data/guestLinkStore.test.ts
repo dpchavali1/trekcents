@@ -2,11 +2,11 @@
 // cleared on sign-out.
 const mockSecure = new Map<string, string>();
 const mockOptions: unknown[] = [];
-const mockFail = { get: new Set<string>(), del: new Set<string>() };
+const mockFail = { get: new Set<string>(), del: new Set<string>(), set: new Set<string>() };
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'this-device-only',
   getItemAsync: async (k: string) => { if (mockFail.get.has(k)) throw new Error('keychain locked'); return mockSecure.get(k) ?? null; },
-  setItemAsync: async (k: string, v: string, o: unknown) => { mockOptions.push(o); mockSecure.set(k, v); },
+  setItemAsync: async (k: string, v: string, o: unknown) => { if (mockFail.set.has(k)) throw new Error('keychain full'); mockOptions.push(o); mockSecure.set(k, v); },
   deleteItemAsync: async (k: string) => { if (mockFail.del.has(k)) throw new Error('keychain locked'); mockSecure.delete(k); },
 }));
 
@@ -19,7 +19,7 @@ const info = (linkId: string, over: Partial<GuestLinkInfo> = {}): GuestLinkInfo 
   ({ linkId, mine: true, createdAt: NOW - DAY, expiresAt: NOW + 30 * DAY, revokedAt: null, ...over });
 const link = (linkId: string, expiresAt = NOW + 30 * DAY) => ({ linkId, url: `https://api.test/g/tok-${linkId}`, expiresAt });
 
-beforeEach(() => { mockSecure.clear(); mockOptions.length = 0; mockFail.get.clear(); mockFail.del.clear(); });
+beforeEach(() => { mockSecure.clear(); mockOptions.length = 0; mockFail.get.clear(); mockFail.del.clear(); mockFail.set.clear(); });
 
 test('stores this-device-only, and returns only links the server still lists as live and mine', async () => {
   await rememberGuestLink('u1', 'g1', link('a'), NOW - DAY);
@@ -89,4 +89,30 @@ test('a list requested before a link was saved does not delete it (slow first lo
   // A list requested after the save that still lacks it does prune it.
   expect(await liveStoredLinks('u1', 'g1', [], NOW + 30, NOW + 25)).toEqual([]);
   expect(await liveStoredLinks('u1', 'g1', [info('new')], NOW + 40, NOW + 35)).toEqual([]);
+});
+
+test('a link is not stored when its index entry cannot be written, so clearing never misses a stored link', async () => {
+  mockFail.set.add('guestlinks.index');
+  await rememberGuestLink('u1', 'g1', link('a'), NOW - DAY); // best effort: does not throw
+  expect(mockSecure.has('guestlinks.u1.g1')).toBe(false);
+  mockFail.set.clear();
+  await clearGuestLinks();
+  expect([...mockSecure.keys()]).toEqual([]);
+});
+
+test('a link is not stored when the index cannot be read', async () => {
+  await rememberGuestLink('u1', 'g1', link('a'), NOW - DAY);
+  mockFail.get.add('guestlinks.index');
+  await rememberGuestLink('u1', 'g2', link('b'), NOW - DAY);
+  expect(mockSecure.has('guestlinks.u1.g2')).toBe(false);
+});
+
+test('links saved at the same time for different groups all land in the index, and a clear in between misses none', async () => {
+  const saves = ['g1', 'g2', 'g3'].map((g, i) => rememberGuestLink('u1', g, link(`l${i}`), NOW - DAY));
+  const cleared = clearGuestLinks();
+  const later = rememberGuestLink('u1', 'g4', link('l4'), NOW - DAY);
+  await Promise.all([...saves, cleared, later]);
+  // The clear ran after the first three saves and before the fourth: only g4 is left, and it is indexed.
+  expect([...mockSecure.keys()].sort()).toEqual(['guestlinks.index', 'guestlinks.u1.g4']);
+  expect(JSON.parse(mockSecure.get('guestlinks.index')!)).toEqual(['guestlinks.u1.g4']);
 });

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clearPayHandles } from '../groups/localPrefs';
 import { clearStores } from '../groups/store';
+import { clearHeldGuestLinks } from '../groups/guestLinkReuse';
 import { clearLocalReceipts, restoreLocalReceipts } from '../receipts/upload';
 import { clearAllItems } from '../routes/itemStore';
 import { getSession, logoutRequest, setAccount, setCsrf, type SessionInfo } from './api';
@@ -32,7 +33,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const clearLocal = useCallback((expired = false) => {
     generation.current++;
     uid.current = null;
-    setCsrf(null); setAccount(null); clearStores(); clearLocalReceipts({ keepVault: expired }); clearAllItems(); markSignedIn(false); setState({ status: 'out' });
+    setCsrf(null); setAccount(null); clearStores(); clearHeldGuestLinks(); clearLocalReceipts({ keepVault: expired }); clearAllItems(); markSignedIn(false); setState({ status: 'out' });
   }, []);
 
   const refresh = useCallback(async () => {
@@ -40,7 +41,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const session = await getSession();
       if (current !== generation.current) return;
-      if (uid.current && uid.current !== session.uid) { clearStores(); clearLocalReceipts(); clearAllItems(); }
+      if (uid.current && uid.current !== session.uid) { clearStores(); clearHeldGuestLinks(); clearLocalReceipts(); clearAllItems(); }
       uid.current = session.uid;
       setAccount(session.uid);
       void restoreLocalReceipts(session.uid);
