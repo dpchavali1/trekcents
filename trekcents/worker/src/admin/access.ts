@@ -46,5 +46,5 @@ export async function requireAccess(request: Request, env: AdminEnv, fetcher: Fe
   if (!team || !aud) throw denied();
   const base = `https://${team}`;
   const jwks = await accessJwks(`${base}/cdn-cgi/access/certs`, fetcher, now);
-  return verifyAccessJwt(request.headers.get('Cf-Access-Jwt-Assertion'), jwks, { aud, iss: base, now });
+  return await verifyAccessJwt(request.headers.get('Cf-Access-Jwt-Assertion'), jwks, { aud, iss: base, now });
 }
