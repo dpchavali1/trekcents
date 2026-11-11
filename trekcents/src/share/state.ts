@@ -168,9 +168,11 @@ export function clearIncomingShare(): void {
 }
 
 // Reset / account switch: also forget the recent-group hint.
+// Rejects when the iOS App Group store could not be erased (an already-absent store is success), so a reset or switch
+// stays journaled and is retried rather than finishing with a pending envelope, snapshot or owner binding still on disk.
 export async function clearShareState(): Promise<void> {
   clearIncomingShare();
   await AsyncStorage.multiRemove([RECENT_KEY, IMPORTED_KEY, MERCHANT_KEY]).catch(() => undefined);
   // iOS: the group snapshot and any pending envelope in the App Group go with the data they belong to.
-  await getShareBridge()?.clearAll().catch(() => undefined);
+  await getShareBridge()?.clearAll();
 }

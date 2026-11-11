@@ -291,8 +291,10 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         await app.captures.purgeOrphans(0).catch(() => undefined); // the wipe removed the draft rows; their images go too
         await clearAllItems().catch(() => undefined);
         await clearAllDrafts().catch(() => undefined);
-        await clearShareState(); // a pending shared item must not outlive the data it was meant for
-        await clearGuestLinks();
+        // Both are tried; either failing fails the delete so it can be retried (a pending shared item must not outlive its data).
+        const erased = await Promise.allSettled([clearShareState(), clearGuestLinks()]);
+        const failed = erased.find((r) => r.status === 'rejected');
+        if (failed) throw failed.reason;
       });
       app.changed();
       setConfirmWipe(null);

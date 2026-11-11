@@ -18,7 +18,9 @@ jest.mock('../../src/data/receipts', () => ({ sweepReceiptFiles: async () => und
 jest.mock('../../src/features/expenses/itemStore', () => ({ clearAllItems: () => mockClearAllItems() }));
 jest.mock('../../src/features/expenses/entryDraft', () => ({ clearAllDrafts: () => mockClearAllDrafts() }));
 jest.mock('../../src/features/settings/payHandles', () => ({ clearPayHandles: () => mockClearPayHandles() }));
-jest.mock('../../src/share/state', () => ({ clearShareState: async () => undefined }));
+// Review 11-11 #5: the iOS App Group store (pending shared envelope, group snapshot, owner binding) fails closed too.
+const mockClearShareState = jest.fn(async () => undefined);
+jest.mock('../../src/share/state', () => ({ clearShareState: () => mockClearShareState() }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: async () => null, setItem: async () => undefined })); // fault switch
 // Inventory gap G4: view-only link URLs, CSV exports and the OCR / share caches outlived an account switch or deletion.
 const mockClearGuestLinks = jest.fn(async () => undefined);
@@ -55,7 +57,7 @@ const journal = async (db: Awaited<ReturnType<typeof openTestDb>>) =>
   (await db.getFirstAsync<{ value: string }>("SELECT value FROM profile WHERE key = 'switch'", []))?.value;
 
 beforeEach(() => {
-  for (const f of [mockClearAllItems, mockClearAllDrafts, mockClearPayHandles, mockDismissNotifications, mockClearGuestLinks]) f.mockReset().mockResolvedValue(undefined);
+  for (const f of [mockClearAllItems, mockClearAllDrafts, mockClearPayHandles, mockDismissNotifications, mockClearGuestLinks, mockClearShareState]) f.mockReset().mockResolvedValue(undefined);
   mockSwept.length = 0;
 });
 
@@ -71,6 +73,7 @@ describe.each([
   ['expense drafts', mockClearAllDrafts],
   ['payment handles', mockClearPayHandles],
   ['view-only links', mockClearGuestLinks],
+  ['the iOS share store', mockClearShareState],
 ])('failing to erase %s', (_name, failing) => {
   test('blocks the switch and keeps the journal; a later retry finishes it', async () => {
     const { db, creds, deps } = await recoveringPhone();
@@ -80,7 +83,7 @@ describe.each([
     expect(creds).toMatchObject({ current: 'old', staged: 'acct' }); // B's credential is not committed
     expect(await journal(db)).toBeDefined();
     // The other stores were still tried, so as little as possible is left behind.
-    for (const f of [mockClearAllItems, mockClearAllDrafts, mockClearPayHandles, mockClearGuestLinks]) expect(f).toHaveBeenCalled();
+    for (const f of [mockClearAllItems, mockClearAllDrafts, mockClearPayHandles, mockClearGuestLinks, mockClearShareState]) expect(f).toHaveBeenCalled();
 
     // Next launch (or tapping again): the cleanup succeeds and the switch completes.
     expect(await reconcileProfile(deps(), null)).toEqual({ uid: 'acct', wiped: true });

@@ -29,8 +29,8 @@ export const nativeSwitchDeps = (db: SqlDb, now: () => number): SwitchDeps => ({
     // Item memory, expense drafts and the person's own payment handles are keyed without an account, so the next account
     // would read them; view-only link URLs this phone made could be re-shared. All are tried, and any failure fails the
     // switch closed (it stays journaled and is retried).
-    const erased = await Promise.allSettled([clearAllItems(), clearAllDrafts(), clearPayHandles(), clearGuestLinks()]);
-    await clearShareState(); // a pending shared item must not outlive the data it was meant for
+    // A pending shared item (iOS App Group envelope, snapshot, owner binding) must not outlive the data it was meant for.
+    const erased = await Promise.allSettled([clearAllItems(), clearAllDrafts(), clearPayHandles(), clearGuestLinks(), clearShareState()]);
     // Cache copies (OCR scans, shared screenshots, exported group reports): best effort, the OS may purge them anyway.
     sweepOcrTemps();
     sweepShareCaches();

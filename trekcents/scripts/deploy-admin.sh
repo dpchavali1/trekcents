@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Manual deploy of the admin console Worker (ADR-005): migrations -> wrangler deploy.
+# Manual deploy of the admin console Worker (ADR-005): tests -> dashboard build -> D1 backup -> migrations -> wrangler deploy.
 #
 # Usage:  scripts/deploy-admin.sh staging|production [--yes]
 #
@@ -37,9 +37,36 @@ if [ "$ENV_NAME" = production ]; then
 fi
 ( cd worker && pnpm exec wrangler whoami ) >/dev/null 2>&1 || { echo "Not logged in to Cloudflare. Run: (cd worker && pnpm exec wrangler login)" >&2; exit 1; }
 
+ROOT="$(pwd)"
+# The worker imports the app's shared domain code and its tests serve web/dist, so all four projects are installed.
+pnpm install --frozen-lockfile
 pnpm install --frozen-lockfile -C worker
+pnpm install --frozen-lockfile -C web
+pnpm install --frozen-lockfile -C admin/ui
+pnpm -C web run build
 pnpm -C worker run typecheck
 pnpm -C worker test
+
+# The dashboard is published from git-ignored admin/public/app/, so it is always rebuilt from this commit: a fresh checkout
+# has none, and an old checkout's would be stale. The build empties the folder first (vite emptyOutDir).
+pnpm -C admin/ui test
+pnpm -C admin/ui run build
+APP="admin/public/app"
+[ -s "$APP/index.html" ] || { echo "Dashboard build produced no $APP/index.html." >&2; exit 1; }
+MISSING=0
+for ref in $(grep -oE '/app/assets/[^"'"'"' )]+' "$APP/index.html" | sort -u); do
+  [ -s "$APP/${ref#/app/}" ] || { echo "Dashboard asset missing: $ref" >&2; MISSING=1; }
+done
+grep -qE '/app/assets/[^"]+\.js' "$APP/index.html" || { echo "Dashboard index.html references no script." >&2; MISSING=1; }
+[ "$MISSING" -eq 0 ] || exit 1
+echo "Dashboard built: $(ls "$APP/assets" | wc -l | tr -d ' ') assets."
+
+# Migrations are forward-only; this dump is the way back (docs/RUNBOOK_BACKUP_ROLLBACK.md). Same as scripts/deploy.sh.
+mkdir -p "$ROOT/backups"
+BACKUP="$ROOT/backups/$DB-$(date -u +%Y%m%dT%H%M%SZ).sql"
+( cd worker && pnpm exec wrangler d1 export "$DB" "${WRANGLER_ENV[@]}" --remote --output "$BACKUP" )
+[ -s "$BACKUP" ] || { echo "backup is empty: $BACKUP" >&2; exit 1; }
+echo "backup: $BACKUP"
 ( cd worker && pnpm exec wrangler d1 migrations apply "$DB" "${WRANGLER_ENV[@]}" --remote )
 ( cd worker && pnpm exec wrangler deploy -c wrangler.admin.toml "${WRANGLER_ENV[@]}" )
 echo "Deployed admin ($ENV_NAME). Sign in once to bind your Google account to your seeded admin_users row."

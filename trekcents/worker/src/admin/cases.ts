@@ -1,5 +1,6 @@
 import { commandError } from '../errors';
-import { writeAudit } from './audit';
+import { commitWithAudit } from './audit';
+import { actorGuard } from './actions';
 import type { AdminSession } from './auth';
 import type { AdminEnv } from './env';
 
@@ -39,13 +40,23 @@ export async function createCase(env: AdminEnv, session: AdminSession, body: Rec
   const summary = text(body.summary, 200, 'Summary');
   const uid = opt(body.accountUid, UID, 'account uid');
   const groupId = opt(body.groupId, GROUP_ID, 'group id');
-  const row = await env.DB.prepare(
-    `INSERT INTO support_cases (category, status, summary, account_uid, group_id, opened_by, created_at, updated_at) VALUES (?, 'open', ?, ?, ?, ?, ?, ?) RETURNING case_ref`,
-  ).bind(category, summary, uid, groupId, session.adminId, now, now).first<{ case_ref: number }>();
-  const id = row!.case_ref;
-  await env.DB.prepare(`INSERT INTO support_case_events (case_ref, ts, admin_id, kind, note) VALUES (?, ?, ?, 'opened', NULL)`).bind(id, now, session.adminId).run();
-  await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'case.create', targetType: 'case', targetId: String(id), after: { category }, requestId }, now);
-  return { ref: `MS-${id}`, id };
+  // The ref is chosen before the batch so the audit row (hashed up front) can name it. Taking the highest ref ever audited
+  // too means a purged closed case's number is never handed out again; a concurrent create collides on the primary key and retries.
+  return commitWithAudit(env.DB, now, async () => {
+    const top = await env.DB.prepare(`SELECT MAX(n) AS n FROM (SELECT MAX(case_ref) AS n FROM support_cases
+      UNION ALL SELECT MAX(CAST(target_id AS INTEGER)) FROM admin_audit WHERE action = 'case.create')`).first<{ n: number | null }>();
+    const id = (top?.n ?? 0) + 1;
+    return {
+      statements: [
+        actorGuard(env.DB, session),
+        env.DB.prepare(`INSERT INTO support_cases (case_ref, category, status, summary, account_uid, group_id, opened_by, created_at, updated_at) VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?)`)
+          .bind(id, category, summary, uid, groupId, session.adminId, now, now),
+        env.DB.prepare(`INSERT INTO support_case_events (case_ref, ts, admin_id, kind, note) VALUES (?, ?, ?, 'opened', NULL)`).bind(id, now, session.adminId),
+      ],
+      entry: { adminId: session.adminId, role: session.role, action: 'case.create', targetType: 'case', targetId: String(id), after: { category }, requestId },
+      result: { ref: `MS-${id}`, id },
+    };
+  });
 }
 
 export async function listCases(env: AdminEnv, url: URL) {
@@ -72,27 +83,36 @@ export async function addNote(env: AdminEnv, session: AdminSession, body: Record
   const c = await env.DB.prepare('SELECT status FROM support_cases WHERE case_ref = ?').bind(id).first<{ status: Status }>();
   if (!c) throw commandError('not-found', 'INVALID_ARGUMENT', 'Not found.');
   if (c.status === 'closed') throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'The case is closed.');
-  await env.DB.batch([
-    env.DB.prepare(`INSERT INTO support_case_events (case_ref, ts, admin_id, kind, note) VALUES (?, ?, ?, 'note', ?)`).bind(id, now, session.adminId, note),
-    env.DB.prepare('UPDATE support_cases SET updated_at = ? WHERE case_ref = ?').bind(now, id),
-  ]);
   // The note text lives only on the case; the audit row records that a note was added.
-  await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'case.note', targetType: 'case', targetId: String(id), requestId }, now);
-  return { id };
+  return commitWithAudit(env.DB, now, async () => ({
+    statements: [
+      actorGuard(env.DB, session),
+      env.DB.prepare(`INSERT INTO support_case_events (case_ref, ts, admin_id, kind, note) VALUES (?, ?, ?, 'note', ?)`).bind(id, now, session.adminId, note),
+      env.DB.prepare('UPDATE support_cases SET updated_at = ? WHERE case_ref = ?').bind(now, id),
+    ],
+    entry: { adminId: session.adminId, role: session.role, action: 'case.note', targetType: 'case', targetId: String(id), requestId },
+    result: { id },
+  }));
 }
 
 export async function setStatus(env: AdminEnv, session: AdminSession, body: Record<string, unknown>, now: number, requestId: string) {
   const id = caseRef(body.id);
   const status = body.status;
   if (typeof status !== 'string' || !(CASE_STATUSES as readonly string[]).includes(status)) throw bad('Invalid status.');
-  const c = await env.DB.prepare('SELECT status FROM support_cases WHERE case_ref = ?').bind(id).first<{ status: Status }>();
-  if (!c) throw commandError('not-found', 'INVALID_ARGUMENT', 'Not found.');
-  if (c.status !== status) {
-    await env.DB.batch([
-      env.DB.prepare('UPDATE support_cases SET status = ?1, updated_at = ?2, closed_at = ?3 WHERE case_ref = ?4').bind(status, now, status === 'closed' ? now : null, id),
+  return commitWithAudit(env.DB, now, async () => {
+    // Read on every attempt, so a retry after a concurrent change records the status it actually replaced.
+    const c = await env.DB.prepare('SELECT status FROM support_cases WHERE case_ref = ?').bind(id).first<{ status: Status }>();
+    if (!c) throw commandError('not-found', 'INVALID_ARGUMENT', 'Not found.');
+    const change = c.status === status ? [] : [
+      // Optimistic: aborts (NULL status) if the status changed since the read above.
+      env.DB.prepare('UPDATE support_cases SET status = CASE WHEN status = ?5 THEN ?1 ELSE NULL END, updated_at = ?2, closed_at = ?3 WHERE case_ref = ?4')
+        .bind(status, now, status === 'closed' ? now : null, id, c.status),
       env.DB.prepare(`INSERT INTO support_case_events (case_ref, ts, admin_id, kind, note) VALUES (?, ?, ?, 'status', ?)`).bind(id, now, session.adminId, `${c.status} -> ${status}`),
-    ]);
-  }
-  await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'case.status', targetType: 'case', targetId: String(id), before: { status: c.status }, after: { status }, requestId }, now);
-  return { id, status };
+    ];
+    return {
+      statements: [actorGuard(env.DB, session), ...change],
+      entry: { adminId: session.adminId, role: session.role, action: 'case.status', targetType: 'case', targetId: String(id), before: { status: c.status }, after: { status }, requestId },
+      result: { id, status },
+    };
+  });
 }

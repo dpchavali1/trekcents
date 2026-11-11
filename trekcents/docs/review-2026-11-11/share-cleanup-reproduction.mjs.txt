@@ -1,0 +1,20 @@
+// From the app folder, Node 24:
+// node --input-type=module < docs/review-2026-11-11/share-cleanup-reproduction.mjs.txt
+// Executes the actual TS module with native/storage boundaries stubbed; no Expo device API is invoked.
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import ts from 'typescript';
+let called = false;
+const source = readFileSync('src/share/state.ts', 'utf8');
+const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
+const exports = {};
+vm.runInNewContext(output, { exports, require(name) {
+  if (name === '@react-native-async-storage/async-storage') return { multiRemove: async () => {} };
+  if (name === 'expo-sharing') return { clearSharedPayloads() {} };
+  if (name === '../data/shareBridge') return { getShareBridge: () => ({ async clearAll() { called = true; throw new Error('simulated native deletion failure'); } }) };
+  throw new Error('Unexpected dependency: ' + name);
+} });
+await exports.clearShareState();
+assert.equal(called, true);
+console.log('REPRODUCED: clearShareState resolves successfully after the native share-container erasure rejects');

@@ -1,0 +1,13 @@
+
+> monisplit-admin-ui@ test /Users/dchavali/GitHub/trekcents/trekcents/admin/ui
+> vitest run --configLoader runner
+
+
+ RUN  v5.0.5 /Users/dchavali/GitHub/trekcents/trekcents/admin/ui
+
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  10:07:24
+   Duration  270ms (tests 67%, transform 16%, import 11%, worker 5%)
+
