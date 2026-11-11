@@ -82,11 +82,24 @@ function Shell({ session }: { session: Session }) {
   );
 }
 
+const ACCESS_LOGIN = '/admin-api/v1/auth/access';
+/** True if this tab already tried the automatic sign-in (and marks it tried). Storage blocked counts as tried: show the button. */
+function autoTried(): boolean {
+  try {
+    if (sessionStorage.getItem('ms-admin-auto-signin')) return true;
+    sessionStorage.setItem('ms-admin-auto-signin', '1');
+    return false;
+  } catch { return true; }
+}
+
 export default function App() {
   const s = useLoad(api.session);
   if (s.loading) return <p className="center muted" role="status">Checking sign-in…</p>;
   if (s.error || !s.data) {
-    return <div className="center"><h1>MoniSplit admin</h1><p>Sign in to continue.</p><a className="button" href="/admin-api/v1/auth/start">Sign in with Google</a></div>;
+    // Cloudflare Access already signed this browser in: try that once per tab (it falls back to Google when it can't), then show the button.
+    if (!autoTried()) { window.location.assign(ACCESS_LOGIN); return <p className="center muted" role="status">Signing in…</p>; }
+    return <div className="center"><h1>MoniSplit admin</h1><p>Sign in to continue.</p><a className="button" href={ACCESS_LOGIN}>Sign in</a></div>;
   }
+  try { sessionStorage.removeItem('ms-admin-auto-signin'); } catch { /* re-arm the automatic sign-in for when this session ends */ }
   return <Shell session={s.data} />;
 }

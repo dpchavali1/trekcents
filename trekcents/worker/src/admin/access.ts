@@ -40,11 +40,11 @@ async function accessJwks(url: string, fetcher: Fetch, now: number): Promise<Jwk
 }
 export const resetAccessCache = () => { cached = null; };
 
-/** Throws unless the request carries a valid Access JWT for this application. Unconfigured means closed. */
-export async function requireAccess(request: Request, env: AdminEnv, fetcher: Fetch, now: number): Promise<void> {
+/** Throws unless the request carries a valid Access JWT for this application. Unconfigured means closed. Returns the e-mail it proves, if any. */
+export async function requireAccess(request: Request, env: AdminEnv, fetcher: Fetch, now: number): Promise<{ email?: string }> {
   const team = env.ACCESS_TEAM_DOMAIN?.trim(), aud = env.ACCESS_AUD?.trim();
   if (!team || !aud) throw denied();
   const base = `https://${team}`;
   const jwks = await accessJwks(`${base}/cdn-cgi/access/certs`, fetcher, now);
-  await verifyAccessJwt(request.headers.get('Cf-Access-Jwt-Assertion'), jwks, { aud, iss: base, now });
+  return verifyAccessJwt(request.headers.get('Cf-Access-Jwt-Assertion'), jwks, { aud, iss: base, now });
 }
