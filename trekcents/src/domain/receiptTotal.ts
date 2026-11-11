@@ -100,10 +100,22 @@ export function findReceiptTotal(lines: readonly string[], currencyCode: string)
 
   const found = best as { score: number; minor: number } | null;
   if (!found) {
-    const sum = text.some((l) => PLAIN.test(l)) ? columnSumTotal(text, currencyCode, eu) : null;
+    const sum = columnTotalOf(text, currencyCode, eu);
     return sum === null ? null : { amountMinor: sum, confidence: 'MEDIUM' };
   }
   return { amountMinor: found.minor, confidence: found.score >= 10 ? 'HIGH' : 'MEDIUM' };
+}
+
+const columnTotalOf = (text: readonly string[], currencyCode: string, eu: boolean) =>
+  text.some((l) => PLAIN.test(l)) ? columnSumTotal(text, currencyCode, eu) : null;
+
+/**
+ * The bill total from a totals column read apart from its labels (see columnSumTotal), in minor units, or null.
+ * Sharing uses it when no line pairs a total label with its figure, so share and scan read such a bill alike.
+ */
+export function columnReceiptTotal(lines: readonly string[], currencyCode: string): number | null {
+  const text = lines.map((l) => repairOcrText(l).trim());
+  return columnTotalOf(text, currencyCode, hasCommaMarker(text.join('\n')));
 }
 
 /**
