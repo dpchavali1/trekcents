@@ -93,6 +93,8 @@ const TAX_PART = /\b(?:(?:sales\s+)?tax\w*|vat|iva|igv|tva|mwst|ust|btw|moms|[cs
 // Rounding goes either way ("Round off 0.50" adds), so only its printed sign counts.
 const ROUNDING = /\bround(?:ing|ed)?(?:\s*-?\s*off)?\b/i;
 const INCLUDED =/\b(?:incl(?:uded|\.)?|inclusive|included)\b/i;
+// The amount before tax printed again ("Total excluding tax", "Taxable value"): a restatement, not a charge.
+const PRE_TAX = /\b(?:excl(?:uding|\.)?|exclusive\s+of|before|pre-?)\s*(?:sales\s+)?(?:tax(?:es)?|vat|gst)\b|\btaxable\s+(?:value|amount)\b/i;
 const PERCENT = /\d+(?:[.,]\d+)?\s*%/g;
 const NEGATIVE = /(?:^|\s)[-–]\s*(?:[₹€£$]|rs\.?)?\s*\d|\(\s*(?:[₹€£$]|rs\.?)?\s*\d[\d.,]*\s*\)/i;
 
@@ -134,7 +136,7 @@ function billArithmetic(text: readonly string[]): { off: boolean; sum: number | 
   for (let i = start + 1; i < end; i++) {
     const l = text[i];
     const v = money(l);
-    if (v === null || INCLUDED.test(l)) continue;
+    if (v === null || INCLUDED.test(l) || PRE_TAX.test(l)) continue;
     if (totalLine(l)) {
       // An intermediate total is checked too, then the sum restarts from it (a tip follows).
       if (misses(v)) return { off: true, sum: null };

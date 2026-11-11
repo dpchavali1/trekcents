@@ -42,6 +42,27 @@ function amountsIn(line: string, eu: boolean): string[] {
 }
 
 const NEXT_LINE_LABEL = /(?:total|due|payable|amount)\s*[:\-]?\s*$/i;
+// A line that is only a figure: how a right-aligned amount column reads.
+const AMOUNT_ONLY = /^(?:[₹€£$]|Rs\.?)?\s*\d[\d,.'’]*$/;
+// A label with no figure of its own ("GST (18% on 100.00)" still counts: its figure is not at the end).
+const isLabel = (l: string) => /\p{L}/u.test(l) && !/\d\s*$/.test(l);
+
+/**
+ * The figure for a label printed alone, or null. OCR often reads a totals table as the label column, then the
+ * amount column ("Subtotal / Tax / Total / 40.00 / 3.20 / 43.20"), so the label pairs with the figure in its own
+ * row of that column, not the first figure after it. When the column has fewer figures than there are labels,
+ * they line up from the bottom (a heading above the labels has no figure).
+ */
+function columnAmount(text: readonly string[], row: number): string | null {
+  let s = row;
+  while (s > 0 && isLabel(text[s - 1])) s--;
+  let e = row;
+  while (e + 1 < text.length && isLabel(text[e + 1])) e++;
+  let k = 0;
+  while (e + 1 + k < text.length && AMOUNT_ONLY.test(text[e + 1 + k])) k++;
+  const at = k >= e - s + 1 ? row - s : row - (e - k + 1);
+  return at >= 0 && at < k ? text[e + 1 + at] : null;
+}
 
 export function findReceiptTotal(lines: readonly string[], currencyCode: string): ReceiptTotal | null {
   const text = lines.map((l) => repairOcrText(l).trim());
@@ -65,9 +86,10 @@ export function findReceiptTotal(lines: readonly string[], currencyCode: string)
     const score = final ? 12 : STRONG.test(line) ? 10 : PLAIN.test(line) ? 6 : 0;
     if (score === 0) return;
     let amounts = amountsIn(line, eu);
-    // The label sat alone on its line and the figure is on the next one.
-    if (amounts.length === 0 && NEXT_LINE_LABEL.test(line) && row + 1 < text.length && !NOT_TOTAL.test(text[row + 1]) && !CARD_LINE.test(text[row + 1])) {
-      amounts = amountsIn(text[row + 1], eu);
+    // The label sat alone on its line; its figure is in the amount column read after the labels.
+    if (amounts.length === 0 && NEXT_LINE_LABEL.test(line)) {
+      const figure = columnAmount(text, row);
+      if (figure) amounts = amountsIn(figure, eu);
     }
     // The last figure on a label line is the total ("Total 3 items 84.20" is excluded above).
     const last = amounts[amounts.length - 1];

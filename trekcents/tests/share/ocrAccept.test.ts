@@ -39,6 +39,8 @@ describe('billArithmeticOff', () => {
     ['a rounding line', ['Subtotal 9.98', 'Rounding 0.02', 'Total 10.00']],
     ['unlabelled included tax', ['Subtotal 22,50 €', 'IVA 10% 2,05', 'Total a pagar 22,50 €']],
     ['tax already included', ['Subtotal 120.00', 'VAT included 20.00', 'Total 120.00']],
+    ['a pre-tax total restating the subtotal', ['Subtotal ₹20,338.14', 'Total excluding tax ₹20,338.14', 'GST - India (18% on ₹20,338.14) ₹3,660.87', 'Total ₹23,999.01', 'Amount paid ₹23,999.01']],
+    ['a before-tax amount', ['Subtotal 100.00', 'Amount before tax 100.00', 'Taxable value 100.00', 'VAT 20.00', 'Total 120.00']],
     ['a tip after an intermediate total', ['Subtotal 50.00', 'Tax 5.00', 'Total 55.00', 'Tip 10.00', 'Total with tip 65.00']],
     ['one-cent rounding per line', ['Subtotal 10.00', 'CGST 0.25', 'SGST 0.25', 'Total 10.51']],
     ['decimal commas', ['Zwischensumme 10,00 €', 'Subtotal 10,00 €', 'MwSt 1,90 €', 'Total 11,90 €']],

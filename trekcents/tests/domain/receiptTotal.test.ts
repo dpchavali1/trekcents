@@ -40,6 +40,21 @@ test('a number with more decimals than the currency allows is rejected, not spli
 
 test('label alone on a line takes the figure from the next line', () => {
   expect(total(['Subtotal', '40.00', 'Total', '43.20'])?.amountMinor).toBe(4320);
+  expect(total(['Visit us again', 'Total', '84.20'])?.amountMinor).toBe(8420);
+});
+
+// A right-aligned totals table often comes back from OCR as the label column, then the amount column.
+// "Total" then pairs with its own row's figure, not the first figure after the labels (the subtotal).
+test('labels and amounts read as two columns pair row by row', () => {
+  const head = ['Claude Ultra 1 ₹20,338.14 18% ₹20,338.14'];
+  const labels = ['Subtotal', 'Total excluding tax', 'GST - India (18% on ₹20,338.14)', 'Total'];
+  const amounts = ['₹20,338.14', '₹20,338.14', '₹3,660.87', '₹23,999.01'];
+  // The bold last row read as its own block, after the others.
+  expect(total([...head, ...labels, ...amounts, 'Amount paid', '₹23,999.01'], 'INR')?.amountMinor).toBe(2399901);
+  // All five labels, then all five amounts.
+  expect(total([...head, ...labels, 'Amount paid', ...amounts, '₹23,999.01'], 'INR')?.amountMinor).toBe(2399901);
+  // A heading above the labels has no amount of its own: amounts line up from the bottom.
+  expect(total(['Summary', 'Subtotal', 'Tax', 'Total', '10.00', '0.80', '10.80'])?.amountMinor).toBe(1080);
 });
 
 test('a total with no label (or only part-of-bill labels) returns null', () => {
