@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, ApiError, REASONS, ROLES, type AdminRow } from '../api';
+import { roleName } from '../nav';
 import { Card, Failure, Loading, Pill } from '../ui';
 import { useLoad } from '../useLoad';
 
@@ -38,8 +39,8 @@ export default function Admins({ csrf }: { csrf: string }) {
                   <tr key={r.id}>
                     <td>{r.email}</td>
                     <td>
-                      <select aria-label={`Role for ${r.email}`} value={r.role} onChange={(e) => start({ title: `Change ${r.email} to ${e.target.value}`, word: 'CHANGE', path: '/admins/role', body: { adminId: r.id, role: e.target.value } })}>
-                        {ROLES.map((x) => <option key={x} value={x}>{x}</option>)}
+                      <select aria-label={`Role for ${r.email}`} value={r.role} onChange={(e) => start({ title: `Change ${r.email} to ${roleName(e.target.value)}`, word: 'CHANGE', path: '/admins/role', body: { adminId: r.id, role: e.target.value } })}>
+                        {ROLES.map((x) => <option key={x} value={x}>{roleName(x)}</option>)}
                       </select>
                     </td>
                     <td>{r.disabled ? <Pill ok={false}>disabled</Pill> : r.bound ? <Pill ok>active</Pill> : <Pill ok={false}>invited, not signed in</Pill>}</td>
@@ -54,9 +55,9 @@ export default function Admins({ csrf }: { csrf: string }) {
         )}
       </Card>
       <Card title="Invite an admin">
-        <form className="form" onSubmit={(e) => { e.preventDefault(); start({ title: `Invite ${invite.email} as ${invite.role}`, word: 'INVITE', path: '/admins/invite', body: { email: invite.email, role: invite.role } }); }}>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); start({ title: `Invite ${invite.email} as ${roleName(invite.role)}`, word: 'INVITE', path: '/admins/invite', body: { email: invite.email, role: invite.role } }); }}>
           <label>Email<input type="email" required maxLength={255} value={invite.email} onChange={(e) => setInvite({ ...invite, email: e.target.value })} autoComplete="off" /></label>
-          <label>Role<select value={invite.role} onChange={(e) => setInvite({ ...invite, role: e.target.value })}>{ROLES.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
+          <label>Role<select value={invite.role} onChange={(e) => setInvite({ ...invite, role: e.target.value })}>{ROLES.map((x) => <option key={x} value={x}>{roleName(x)}</option>)}</select></label>
           <button type="submit">Review invite</button>
         </form>
         <p className="muted">The person signs in with the Google account that has this email; the first sign-in binds it.</p>

@@ -34,6 +34,18 @@ export interface AuditPage { page: number; hasMore: boolean; rows: AuditRow[] }
 export interface LockRow { uid: string; at: number; by: string | null; reasonCode: string | null }
 export interface Deletion { groupId: string; status: string; scheduledAt: number; executeAfter: number; reasonCode: string; cancelledAt: number | null; doneAt: number | null }
 export interface DeletionPreview { groupId: string; counts: Record<string, number>; schedule: Deletion | null; wouldExecuteAfter: number }
+export interface GroupView {
+  groupId: string; currency: string; createdAt: number; revision: number; nextSeq: number; lastActivityAt: number; claimApproval: boolean;
+  counts: { members: number; owners: number; participants: number; expenses: number; deletedExpenses: number; activeInvites: number };
+  receipts: Record<string, number>;
+}
+export interface GroupIntegrity { groupId: string; result: 'PASS' | 'ISSUES'; issues: { code: string; entityType: string; entityId: string }[]; scanned: { expenses: number; truncated: boolean } }
+export interface InviteRow { inviteId: string; role: string; createdAt: number; expiresAt: number; uses: number; maxUses: number; state: string }
+export interface SessionRow { kind: 'web' | 'native'; ref: string; createdAt: number; lastUsedAt: number }
+export interface SyncView {
+  uid: string; deviceLastSeenAt: number | null; push: { registered: boolean; tokens: number; newestAt: number | null; stale: boolean };
+  groups: { groupId: string; role: string; serverRevision: number; nextSeq: number; updatedAt: number }[];
+}
 export const CASE_CATEGORIES = ['sign-in', 'account-recovery', 'invite', 'sync', 'receipt', 'notification', 'deletion', 'membership', 'settlement', 'other'] as const;
 export const CASE_STATUSES = ['open', 'waiting', 'closed'] as const;
 export const ROLES = ['SUPPORT_READONLY', 'SUPPORT_OPERATOR', 'OPERATIONS_ADMIN', 'SECURITY_ADMIN'] as const;
@@ -95,6 +107,12 @@ export const api = {
   admins: () => get<{ admins: AdminRow[] }>('/admins'),
   retention: () => get<{ cohorts: Cohort[] }>('/insights/retention'),
   lookupAccount: (kind: 'email' | 'uid', q: string) => get<{ accounts: AccountView[] }>(`/accounts/lookup?${kind}=${encodeURIComponent(q)}`),
+  lookupGroup: (id: string) => get<GroupView>(`/groups/lookup?id=${encodeURIComponent(id)}`),
+  groupIntegrity: (id: string) => get<GroupIntegrity>(`/groups/integrity?id=${encodeURIComponent(id)}`),
+  groupInvites: (id: string) => get<{ groupId: string; invites: InviteRow[] }>(`/groups/invites?id=${encodeURIComponent(id)}`),
+  accountSessions: (uid: string) => get<{ uid: string; sessions: SessionRow[]; pushTokens: number; note: string }>(`/accounts/sessions?uid=${encodeURIComponent(uid)}`),
+  accountSync: (uid: string) => get<SyncView>(`/accounts/sync?uid=${encodeURIComponent(uid)}`),
+  maintenanceDryRun: () => get<{ wouldRemove: Record<string, number> }>('/maintenance/dry-run'),
   cases: (status: string) => get<{ cases: CaseRow[] }>(`/cases?status=${status}`),
   caseDetail: (id: number) => get<{ case: CaseRow; events: CaseEvent[] }>(`/cases/get?id=${id}`),
   audit: (page: number, action: string, admin: string) => get<AuditPage>(`/security/audit?page=${page}&action=${encodeURIComponent(action)}&admin=${encodeURIComponent(admin)}`),
@@ -102,7 +120,7 @@ export const api = {
   deletions: () => get<{ deletions: Deletion[] }>('/groups/deletions'),
   deletionPreview: (id: string) => get<DeletionPreview>(`/groups/deletion/preview?id=${encodeURIComponent(id)}`),
   /** Case operations: no typed confirm, the server audits each one. */
-  async post(csrf: string, path: string, body: Record<string, unknown>) { await send(csrf, path, body); },
+  post: (csrf: string, path: string, body: Record<string, unknown>) => send(csrf, path, body),
   async act(csrf: string, path: string, body: Record<string, unknown>, confirm: string, reasonCode: string): Promise<unknown> {
     const request = { ...body, confirm, reasonCode };
     const { key, settle } = idempotencyKeyFor({ path, ...request });

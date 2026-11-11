@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ApiError, type DeletionPreview } from '../api';
 import { date, num } from '../format';
 import { Card, ConfirmPanel, Failure, Loading, Pill } from '../ui';
@@ -6,17 +6,20 @@ import { useLoad } from '../useLoad';
 
 type Pending = { title: string; word: string; path: string; body: Record<string, unknown> };
 
-export default function DangerZone({ csrf }: { csrf: string }) {
+export default function DangerZone({ csrf, param }: { csrf: string; param: string | null }) {
   const list = useLoad(api.deletions);
   const [groupId, setGroupId] = useState('');
   const [preview, setPreview] = useState<DeletionPreview | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
 
-  const look = async () => {
+  const look = async (id = groupId) => {
     setPreview(null); setMessage(null);
-    try { setPreview(await api.deletionPreview(groupId.trim())); } catch (e) { setMessage(e instanceof ApiError && e.status === 404 ? 'No such group.' : 'Could not preview that group.'); }
+    try { setPreview(await api.deletionPreview(id.trim())); } catch (e) { setMessage(e instanceof ApiError && e.status === 404 ? 'No such group.' : 'Could not preview that group.'); }
   };
+
+  // Arriving from a group workspace previews that group (a read; scheduling still needs the typed confirm).
+  useEffect(() => { if (param) { setGroupId(param); void look(param); } }, [param]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>

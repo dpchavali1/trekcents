@@ -13,6 +13,15 @@ export function ago(ms: number | null, now = Date.now()): string {
 
 export const date = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
+/**
+ * Color for a change. `good` says which direction is good news for this metric (users up, locked accounts down); a metric
+ * with no good direction stays neutral, so a rising problem count is never shown as success.
+ */
+export function deltaTone(diff: number, good?: 'up' | 'down'): 'good' | 'bad' | 'neutral' {
+  if (diff === 0 || !good) return 'neutral';
+  return (diff > 0) === (good === 'up') ? 'good' : 'bad';
+}
+
 /** Change from the previous value to the latest, or null when there is nothing to compare. */
 export function delta(series: number[] | undefined): { diff: number; up: boolean } | null {
   if (!series || series.length < 2) return null;

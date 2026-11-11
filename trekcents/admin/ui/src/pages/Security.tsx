@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { ago, date } from '../format';
-import { Card, ConfirmPanel, Failure, Loading } from '../ui';
+import { link, roleName } from '../nav';
+import { Card, ConfirmPanel, Failure, IdLink, Loading } from '../ui';
 import { useLoad } from '../useLoad';
 
 type Pending = { title: string; word: string; path: string; body: Record<string, unknown> };
@@ -29,7 +30,7 @@ export default function Security({ csrf }: { csrf: string }) {
               <tbody>
                 {locks.data!.locks.map((l) => (
                   <tr key={l.uid}>
-                    <td><code>{l.uid.slice(0, 8)}</code></td><td>{date(l.at)} ({ago(l.at)})</td><td>{emailOf(l.by)}</td><td>{l.reasonCode ?? '–'}</td>
+                    <td><IdLink id={l.uid} href={link.account(l.uid)} /></td><td>{date(l.at)} ({ago(l.at)})</td><td>{emailOf(l.by)}</td><td>{l.reasonCode ?? '–'}</td>
                     <td><button type="button" className="ghost" onClick={() => setPending({ title: `Unlock account ${l.uid.slice(0, 8)}`, word: 'UNLOCK', path: '/accounts/unlock', body: { uid: l.uid } })}>Unlock</button></td>
                   </tr>
                 ))}
@@ -61,8 +62,8 @@ export default function Security({ csrf }: { csrf: string }) {
                 <tbody>
                   {log.data!.rows.map((r) => (
                     <tr key={r.id}>
-                      <td>{r.id}</td><td>{new Date(r.at).toISOString().replace('T', ' ').slice(0, 19)}</td><td>{emailOf(r.adminId)}{r.role ? <span className="muted"> {r.role}</span> : null}</td>
-                      <td><code>{r.action}</code></td><td>{r.targetType ? <>{r.targetType} <code>{r.targetId?.slice(0, 12)}</code></> : '–'}</td><td>{r.reasonCode ?? '–'}</td>
+                      <td>{r.id}</td><td>{new Date(r.at).toISOString().replace('T', ' ').slice(0, 19)}</td><td>{emailOf(r.adminId)}{r.role ? <span className="muted"> {roleName(r.role)}</span> : null}</td>
+                      <td><code>{r.action}</code></td><td>{r.targetType ? <>{r.targetType} {r.targetType === 'group' && r.targetId ? <IdLink id={r.targetId} href={link.group(r.targetId)} /> : <code>{r.targetId?.slice(0, 12)}</code>}</> : '–'}</td><td>{r.reasonCode ?? '–'}</td>
                     </tr>
                   ))}
                   {log.data!.rows.length === 0 ? <tr><td colSpan={6} className="muted">No matching entries.</td></tr> : null}
