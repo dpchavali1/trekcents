@@ -193,6 +193,28 @@ describe('login and session', () => {
     await seed('owner@example.com', 'SECURITY_ADMIN', { sub: 'real-sub' });
     expect((await login('owner@example.com', 'attacker-sub')).status).toBe(401);
   });
+  it('single sign-in: a bound admin proved by Cloudflare Access gets a session with no Google screen, but must still re-auth for destructive actions', async () => {
+    await seed('owner@example.com', 'OPERATIONS_ADMIN', { sub: 'sub-owner' });
+    const res = await call('/admin-api/v1/auth/access', { access: await accessToken({ email: 'Owner@Example.com' }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toBe('/');
+    const cookie = cookieOf(res, ADMIN_SESSION_COOKIE)!;
+    const s = await call('/admin-api/v1/session', { headers: { Cookie: cookie } });
+    expect(s.status).toBe(200);
+    const { csrf } = await s.json() as { csrf: string };
+    const clean = await call('/admin-api/v1/maintenance/orphans/clean', { method: 'POST', headers: { Cookie: cookie, Origin: ORIGIN, 'X-CSRF-Token': csrf },
+      body: { reasonCode: 'OTHER', idempotencyKey: 'access-key-0001', confirm: 'CLEAN' } });
+    expect(clean.status).toBe(403); // reauth_at = 0: "Confirm it is you" (Google) first
+  });
+  it('single sign-in falls back to Google for an unbound, unknown or disabled admin, or a token without an e-mail', async () => {
+    await seed('fresh@example.com', 'SUPPORT_READONLY');
+    await seed('gone@example.com', 'SUPPORT_READONLY', { sub: 'sub-g', disabled: true });
+    for (const over of [{ email: 'fresh@example.com' }, { email: 'stranger@example.com' }, { email: 'gone@example.com' }, { email: undefined }]) {
+      const res = await call('/admin-api/v1/auth/access', { access: await accessToken(over) });
+      expect(res.headers.get('Location'), String(over.email)).toBe('/admin-api/v1/auth/start');
+      expect(cookieOf(res, ADMIN_SESSION_COOKIE)).toBeNull();
+    }
+  });
   it('denies a disabled admin, even with a bound sub', async () => {
     await seed('gone@example.com', 'SUPPORT_READONLY', { sub: 'sub-g', disabled: true });
     expect((await login('gone@example.com', 'sub-g')).status).toBe(401);

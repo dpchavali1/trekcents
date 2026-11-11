@@ -106,14 +106,33 @@ export async function finishLogin(request: Request, env: AdminEnv, fetcher: Fetc
   }
   if (admin.disabled_at !== null) return deny('DISABLED', admin.admin_id, admin.role);
   if (bound) await writeAudit(env.DB, { adminId: admin.admin_id, role: admin.role, action: 'admin.bind_identity', targetType: 'admin', targetId: admin.admin_id, requestId }, now);
+  return issueSession(env, admin, now, requestId, now, 'google');
+}
 
+export const START_PATH = '/admin-api/v1/auth/start';
+
+/**
+ * Single sign-in: Cloudflare Access has already proved this e-mail on every request, so an enabled admin whose Google account
+ * is already bound (first sign-in still goes through Google) gets a session without a second Google screen. Its reauth_at is
+ * 0: destructive actions still need "Confirm it is you" (Google, prompt=login, same bound account). Anyone else, or a token
+ * without an e-mail, falls through to the Google flow.
+ */
+export async function accessLogin(env: AdminEnv, email: string | undefined, now: number, requestId: string): Promise<Response> {
+  const admin = email
+    ? await env.DB.prepare('SELECT * FROM admin_users WHERE lower(email) = ? AND google_sub IS NOT NULL AND disabled_at IS NULL').bind(email).first<AdminRow>()
+    : null;
+  if (!admin) return new Response(null, { status: 302, headers: { Location: START_PATH } });
+  return issueSession(env, admin, now, requestId, 0, 'cloudflare-access');
+}
+
+async function issueSession(env: AdminEnv, admin: AdminRow, now: number, requestId: string, reauthAt: number, via: string): Promise<Response> {
   const token = randomToken(32);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM admin_sessions WHERE expires_at <= ?').bind(now),
     env.DB.prepare('INSERT INTO admin_sessions (session_hash, admin_id, env, created_at, expires_at, reauth_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(await sha256Hex(token), admin.admin_id, adminEnvName(env), now, now + SESSION_TTL_MS, now),
+      .bind(await sha256Hex(token), admin.admin_id, adminEnvName(env), now, now + SESSION_TTL_MS, reauthAt),
   ]);
-  await writeAudit(env.DB, { adminId: admin.admin_id, role: admin.role, action: 'auth.login', requestId }, now);
+  await writeAudit(env.DB, { adminId: admin.admin_id, role: admin.role, action: 'auth.login', after: { via }, requestId }, now);
   const headers = new Headers({ Location: '/' });
   headers.append('Set-Cookie', setCookie(ADMIN_SESSION_COOKIE, token, SESSION_TTL_MS / 1000).replace('SameSite=Lax', 'SameSite=Strict'));
   headers.append('Set-Cookie', clearCookie(ADMIN_FLOW_COOKIE));
