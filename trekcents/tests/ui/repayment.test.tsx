@@ -5,7 +5,7 @@ import React from 'react';
 import { Share } from 'react-native';
 import { GroupScreen } from '../../src/features/groups/GroupScreen';
 
-async function open(role: 'owner' | 'viewer' = 'owner') {
+async function open(role: 'owner' | 'editor' | 'viewer' = 'owner') {
   const h = await makeApp({ role });
   await h.app.repo.addExpense('u1', expenseInput('e1', 1000, { description: 'Dinner' }), 'op1'); // A paid; B owes A 500
   const user = userEvent.setup();
@@ -16,16 +16,18 @@ async function open(role: 'owner' | 'viewer' = 'owner') {
 const live = async (h: Awaited<ReturnType<typeof makeApp>>) => (await h.app.repo.listExpenses('u1', 'g1')).filter((v) => !v.deleted);
 
 test('Mark as paid asks first, then records a repayment that waits for the receiver; Undo takes it back', async () => {
-  const { h, user } = await open();
+  // An editor records it; A hasn't joined, so a group owner confirms in A's place (worker policy.ts paymentConsent).
+  const { h, user } = await open('editor');
   expect(await screen.findByText('B pays A')).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
   expect(screen.getByText('Record this payment?')).toBeOnTheScreen();
+  expect(screen.getByText("B paid A ₹5.00. A hasn't joined, so a group owner has to confirm it before balances change. You can undo it right after.")).toBeOnTheScreen();
   expect(await live(h)).toHaveLength(1); // nothing yet
   await user.press(screen.getByRole('button', { name: 'Record payment' }));
 
-  expect(await screen.findByText('Saved on this phone: B paid A ₹5.00. A has to confirm it before it counts.')).toBeOnTheScreen();
-  // A isn't this account, so it counts only once A confirms it (UX_REFRESH_PLAN phase 0).
-  expect(await screen.findByText('B paid A ₹5.00. Waiting for A to confirm.')).toBeOnTheScreen();
+  expect(await screen.findByText("Saved on this phone: B paid A ₹5.00. A hasn't joined, so a group owner has to confirm it before it counts.")).toBeOnTheScreen();
+  // Not this account's to confirm, so it counts only once an owner confirms it (UX_REFRESH_PLAN phase 0).
+  expect(await screen.findByText("B paid A ₹5.00. A hasn't joined, so a group owner confirms it.")).toBeOnTheScreen();
   expect(screen.getByText('B pays A')).toBeOnTheScreen();
   const repaid = (await live(h)).find((v) => v.expense.categoryId === 'settlement')!;
   expect(repaid.expense).toMatchObject({ payerParticipantId: 'b', explicitParticipantIds: ['a'], convertedGroupAmountMinor: 500, splitMode: 'EXPLICIT_EQUAL' });
@@ -35,6 +37,17 @@ test('Mark as paid asks first, then records a repayment that waits for the recei
   await waitFor(async () => expect(await live(h)).toHaveLength(1));
   expect(await screen.findByText('B pays A')).toBeOnTheScreen();
   await waitFor(() => expect(screen.queryByTestId('waiting-payments')).not.toBeOnTheScreen());
+});
+
+test('an owner recording a payment to someone who has not joined is the confirmation: it counts straight away', async () => {
+  const { h, user } = await open();
+  await user.press(await screen.findByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
+  expect(screen.getByText("B paid A ₹5.00. This updates everyone's balances. You can undo it right after, or delete it later.")).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Record payment' }));
+  expect(await screen.findByText('Saved on this phone: B paid A ₹5.00.')).toBeOnTheScreen();
+  await waitFor(() => expect(screen.queryByText('B pays A')).not.toBeOnTheScreen());
+  expect(screen.queryByTestId('waiting-payments')).not.toBeOnTheScreen();
+  expect((await live(h)).filter((v) => v.expense.categoryId === 'settlement')).toHaveLength(1);
 });
 
 test('Cancel in the confirmation records nothing', async () => {
@@ -48,7 +61,7 @@ test('a recorded payment shows in the list as who paid whom and can be deleted a
   const { h, user } = await open();
   await user.press(await screen.findByRole('button', { name: 'Mark as paid: B pays A ₹5.00' }));
   await user.press(screen.getByRole('button', { name: 'Record payment' }));
-  await screen.findByText('Saved on this phone: B paid A ₹5.00. A has to confirm it before it counts.');
+  await screen.findByText('Saved on this phone: B paid A ₹5.00.');
   await user.press(screen.getByRole('button', { name: 'OK' }));
 
   await screen.findByTestId('expense-e1');

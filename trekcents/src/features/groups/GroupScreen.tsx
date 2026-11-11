@@ -263,7 +263,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   const initialPayer = d.lastPayer && active.some((p) => p.participantId === d.lastPayer) ? d.lastPayer : null;
   const liveExpenses = expenses.filter((v) => !v.deleted).map((v) => v.expense);
   // What the report and export count as balances: the Overview's rule (payments awaiting confirmation held back).
-  const balanceList = balanceExpenses(expenses, feed.me, detail.participants, onServer).expenses;
+  const balanceList = balanceExpenses(expenses, feed.me, detail.participants, onServer, detail.role === 'owner').expenses;
   // Shared in the cloud (not the sample, not a phone-only trip): it has members to account to.
   const shared = !sample && app.cloudConfigured && g.createdByUid !== LOCAL_UID;
   const dueCount = d.recurring.reduce((n, v) => n + v.due.length, 0);
@@ -303,8 +303,14 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
     if (r.ok) setIncoming((list) => list.filter((x) => x.requestId !== id));
   }
 
-  // A payment counts straight away only when you record money you received; anyone else's needs the receiver to confirm it.
-  const receiverConfirms = (x: TransferRow) => onServer && detail.participants.find((p) => p.participantId === x.toId)?.claimedByUid !== app.uid;
+  // Who has to confirm a payment before it counts (worker policy.ts): nobody when you record money you received; the receiver
+  // when they have joined; a group owner in place of a receiver who hasn't (nobody when an owner records it).
+  const confirmer = (x: TransferRow): 'none' | 'receiver' | 'owner' => {
+    if (!onServer) return 'none';
+    const claimed = detail.participants.find((p) => p.participantId === x.toId)?.claimedByUid;
+    if (claimed) return claimed === app.uid ? 'none' : 'receiver';
+    return detail.role === 'owner' ? 'none' : 'owner';
+  };
   const repayRole = repay ? paymentRole(repay, myParticipantId, isLinked(repay.toId)) : null;
 
   async function recordRepayment() {
@@ -321,9 +327,12 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
       // Only saved on this phone so far, and a payment someone else receives counts only once they confirm it (worker
       // approvals.ts), so neither the notice nor the requests claim it is done.
       const amount = formatMoney(repay.amountMinor, g.groupCurrencyCode);
-      setNotice(receiverConfirms(repay)
+      const who = confirmer(repay);
+      setNotice(who === 'receiver'
         ? rememberMessage("Saved on this phone: {0} paid {1} {2}. {1} has to confirm it before it counts.", [repay.from, repay.to, amount])
-        : rememberMessage("Saved on this phone: {0} paid {1} {2}.", [repay.from, repay.to, amount]), receiverConfirms(repay) ? 'info' : 'good');
+        : who === 'owner'
+        ? rememberMessage("Saved on this phone: {0} paid {1} {2}. {1} hasn't joined, so a group owner has to confirm it before it counts.", [repay.from, repay.to, amount])
+        : rememberMessage("Saved on this phone: {0} paid {1} {2}.", [repay.from, repay.to, amount]), who === 'none' ? 'good' : 'info');
       // The server closes a request this payment covers once the payment is confirmed; until then it is shown as waiting.
       const coveredIds = incoming.filter((x) => x.fromParticipantId === repay.fromId && x.toParticipantId === repay.toId && x.amountMinor <= repay.amountMinor).map((x) => x.requestId);
       setCovered((s) => new Set([...s, ...coveredIds]));
@@ -585,8 +594,10 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
         tone="primary"
         message={!repay ? '' : repayRole === 'ask'
           ? tr("This sends {0} a request to confirm that {1} paid them {2}. Balances change once {0} confirms. You can undo it right after.", [repay.to, repay.from, formatMoney(repay.amountMinor, g.groupCurrencyCode)])
-          : receiverConfirms(repay)
+          : confirmer(repay) === 'receiver'
           ? tr("{0} paid {1} {2}. {1} has to confirm it before balances change. You can undo it right after.", [repay.from, repay.to, formatMoney(repay.amountMinor, g.groupCurrencyCode)])
+          : confirmer(repay) === 'owner'
+          ? tr("{0} paid {1} {2}. {1} hasn't joined, so a group owner has to confirm it before balances change. You can undo it right after.", [repay.from, repay.to, formatMoney(repay.amountMinor, g.groupCurrencyCode)])
           : tr("{0} paid {1} {2}. This updates everyone's balances. You can undo it right after, or delete it later.", [repay.from, repay.to, formatMoney(repay.amountMinor, g.groupCurrencyCode)])}
         confirmLabel={repayRole === 'ask' ? tr("Send request") : repayRole === 'receiver' ? tr("Confirm received") : tr("Record payment")}
         busy={repayBusy}

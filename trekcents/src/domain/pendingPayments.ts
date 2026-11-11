@@ -36,13 +36,19 @@ const terms = (e: PaymentLike) =>
 
 // True when this view shows a change of mine that the server will file as a request for another person's confirmation.
 // `onServer` is false for a phone-only group or a sample: nothing there syncs, so nothing can ever be confirmed and every
-// payment counts straight away (data/sample.ts confirmsOnServer).
-export function awaitsConfirmation<E extends Expense>(v: BalanceView<E>, myUid: string | null, participants: readonly Claimable[], onServer = true): boolean {
+// payment counts straight away (data/sample.ts confirmsOnServer). `iAmOwner`: a group owner confirms in place of a receiver who
+// hasn't joined (worker policy.ts paymentConsent), so an owner's change to such a payment needs nobody else.
+export function awaitsConfirmation<E extends Expense>(v: BalanceView<E>, myUid: string | null, participants: readonly Claimable[], onServer = true,
+  iAmOwner = false): boolean {
   if (!onServer || v.status === 'SYNCED') return false;
   const cur = v.confirmed && !v.confirmed.deletedAt ? v.confirmed : null;
   const next = v.deleted ? null : v.expense;
-  const someoneElse = (e: PaymentLike | null) =>
-    isPayment(e) && (!myUid || participants.find((p) => p.participantId === e.explicitParticipantIds![0])?.claimedByUid !== myUid);
+  const someoneElse = (e: PaymentLike | null) => {
+    if (!isPayment(e)) return false;
+    if (!myUid) return true;
+    const claimed = participants.find((p) => p.participantId === e.explicitParticipantIds![0])?.claimedByUid;
+    return claimed ? claimed !== myUid : !iAmOwner;
+  };
   if (!someoneElse(cur) && !someoneElse(next)) return false;
   // Same money terms (a note or receipt change) needs nobody's confirmation.
   return !(isPayment(cur) && isPayment(next) && terms(cur) === terms(next));
@@ -54,12 +60,13 @@ export function balanceExpenses<E extends Expense>(
   myUid: string | null,
   participants: readonly Claimable[],
   onServer: boolean,
+  iAmOwner = false,
 ): { expenses: E[]; waiting: WaitingPayment[]; heldIds: Set<string> } {
   const expenses: E[] = [];
   const waiting: WaitingPayment[] = [];
   const heldIds = new Set<string>();
   for (const v of views) {
-    if (!awaitsConfirmation(v, myUid, participants, onServer)) {
+    if (!awaitsConfirmation(v, myUid, participants, onServer, iAmOwner)) {
       if (!v.deleted) expenses.push(v.expense);
       continue;
     }

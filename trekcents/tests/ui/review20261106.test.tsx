@@ -20,7 +20,8 @@ const { goodBg: GOOD_BG, badBg: BAD_BG } = light;
 
 describe('#3 a payment is not shown as done before the receiver confirms it', () => {
   test('recording a payment for a request saves it on this phone, says who has to confirm, and keeps the request', async () => {
-    const h = await makeApp({ role: 'owner', call: async (name) => {
+    // An editor records it; A hasn't joined, so a group owner confirms in A's place (worker policy.ts paymentConsent).
+    const h = await makeApp({ role: 'editor', call: async (name) => {
       if (name === 'v2ListSettlementRequests') return { incoming: [{ requestId: 'r1', groupId: 'g1', fromParticipantId: 'b', toParticipantId: 'a', amountMinor: 500, currencyCode: 'INR', status: 'pending', createdAt: 0 }], sent: [] };
       if (name === 'v2CreateExpense') return new Promise(() => undefined); // offline: the payment never reaches the server
       return name === 'v2ListRequests' ? { approvalRequired: false, requests: [] } : {};
@@ -30,10 +31,10 @@ describe('#3 a payment is not shown as done before the receiver confirms it', ()
     await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
 
     await user.press(await screen.findByTestId('request-act-r1'));
-    expect(screen.getByText("B paid A ₹5.00. A has to confirm it before balances change. You can undo it right after.")).toBeOnTheScreen();
+    expect(screen.getByText("B paid A ₹5.00. A hasn't joined, so a group owner has to confirm it before balances change. You can undo it right after.")).toBeOnTheScreen();
     await user.press(within(screen.getByTestId('confirm-repayment')).getByRole('button', { name: 'Record payment' }));
 
-    expect(await screen.findByText('Saved on this phone: B paid A ₹5.00. A has to confirm it before it counts.')).toBeOnTheScreen();
+    expect(await screen.findByText("Saved on this phone: B paid A ₹5.00. A hasn't joined, so a group owner has to confirm it before it counts.")).toBeOnTheScreen();
     expect(screen.queryByText(/^Recorded:/)).not.toBeOnTheScreen();
     expect(screen.getByText('A asked for ₹5.00. You recorded a payment for it; A has to confirm it before the request closes.')).toBeOnTheScreen();
     expect(screen.queryByTestId('request-act-r1')).not.toBeOnTheScreen(); // no second payment for the same request
