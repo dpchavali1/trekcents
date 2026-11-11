@@ -1116,7 +1116,7 @@ describe('in-place re-authentication (admin v2, phase 3)', () => {
     expect(loc.searchParams.get('prompt')).toBe('login');
     nonce = loc.searchParams.get('nonce')!;
     googleClaims = { sub, email };
-    return call(`/admin-api/v1/auth/callback?code=c&state=${loc.searchParams.get('state')}`, { headers: { Cookie: `${who.cookie}; ${cookieOf(start, ADMIN_FLOW_COOKIE)!}` } });
+    return call(`/admin-api/v1/auth/callback?code=c&state=${loc.searchParams.get('state')}`, { headers: { Cookie: cookieOf(start, ADMIN_FLOW_COOKIE)! } }); // Strict session cookie is not sent on Google's cross-site redirect
   }
   const reauthAt = async () => (await env.DB.prepare('SELECT reauth_at FROM admin_sessions').first<{ reauth_at: number }>())!.reauth_at;
 

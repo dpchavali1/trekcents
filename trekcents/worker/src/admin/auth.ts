@@ -82,9 +82,10 @@ export async function finishLogin(request: Request, env: AdminEnv, fetcher: Fetc
   } catch { return deny('GOOGLE_REJECTED'); }
 
   if (flow.reauth) {
-    const session = await loadSession(request, env, now);
-    // The cookie that started the flow must still be the live session, and Google must vouch for the very account bound to this admin.
-    const bound = session && session.sessionHash === flow.reauth
+    // Google's redirect back is a cross-site navigation, so the SameSite=Strict session cookie is not sent here. The sealed flow
+    // cookie (Lax) names the session that started it; that session must still be live, and Google must vouch for its bound account.
+    const session = await sessionByHash(env, flow.reauth, now);
+    const bound = session
       ? await env.DB.prepare('SELECT 1 AS ok FROM admin_users WHERE admin_id = ? AND google_sub = ?').bind(session.adminId, claims.sub).first()
       : null;
     if (!session || !bound) return deny('REAUTH_MISMATCH', session?.adminId ?? null, session?.role ?? null);
@@ -143,7 +144,10 @@ async function issueSession(env: AdminEnv, admin: AdminRow, now: number, request
 export async function loadSession(request: Request, env: AdminEnv, now: number): Promise<AdminSession | null> {
   const token = readCookie(request, ADMIN_SESSION_COOKIE);
   if (!token) return null;
-  const hash = await sha256Hex(token);
+  return sessionByHash(env, await sha256Hex(token), now);
+}
+
+async function sessionByHash(env: AdminEnv, hash: string, now: number): Promise<AdminSession | null> {
   const row = await env.DB.prepare(
     `SELECT s.admin_id, s.reauth_at, s.expires_at, u.email, u.role FROM admin_sessions s JOIN admin_users u ON u.admin_id = s.admin_id
      WHERE s.session_hash = ? AND s.env = ? AND s.expires_at > ? AND u.disabled_at IS NULL AND u.google_sub IS NOT NULL`,
