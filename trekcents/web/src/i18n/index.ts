@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { addTranslations, applyLanguage, currentLanguage, languageVersion, subscribe, tr, type Language } from '@shared/i18n/core';
+import { addTranslations, applyLanguage, currentLanguage, isLanguage, languageVersion, pickLanguage, subscribe, tr, type Language } from '@shared/i18n/core';
 
 export type { Language };
 export const LANGUAGES: readonly { code: Language; label: string }[] = [
@@ -62,9 +62,14 @@ export function setLanguage(lang: Language): Promise<void> {
 export function initLanguage(): Promise<void> {
   let saved: string | null = null;
   try { saved = localStorage.getItem(KEY); } catch { /* storage unavailable */ }
-  const fromBrowser = navigator.language?.slice(0, 2);
-  const pick = [saved, fromBrowser].find((c): c is Language => c === 'en' || c === 'hi' || c === 'te') ?? 'en';
-  return setLanguage(pick).catch(() => apply('en', false));
+  // A saved choice wins; otherwise the browser's language list, in order. A detected language is not saved,
+  // so it keeps following the browser until the visitor picks one.
+  const browser = navigator.languages?.length ? navigator.languages : [navigator.language];
+  const pick = pickLanguage(saved, browser);
+  wanted = pick;
+  return loadLanguage(pick)
+    .then(() => { if (wanted === pick) apply(pick, isLanguage(saved)); })
+    .catch(() => apply('en', false));
 }
 
 /** Re-renders on language change; returns the active language. */

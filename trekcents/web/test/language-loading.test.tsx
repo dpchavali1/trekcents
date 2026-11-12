@@ -22,3 +22,28 @@ describe('lazy language loading', () => {
     expect(core.currentLanguage()).toBe('hi');
   });
 });
+
+describe('start-up language', () => {
+  async function start(saved: string | null, languages: string[]) {
+    vi.resetModules();
+    localStorage.clear();
+    if (saved) localStorage.setItem('trekcents.lang', saved);
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(languages);
+    const i18n = await import('../src/i18n');
+    const core = await import('@shared/i18n/core');
+    await i18n.initLanguage();
+    vi.restoreAllMocks();
+    return core.currentLanguage();
+  }
+
+  it('uses the first supported browser language and does not save it', async () => {
+    expect(await start(null, ['ta-IN', 'te-IN', 'en-US'])).toBe('te');
+    expect(localStorage.getItem('trekcents.lang')).toBeNull();
+  });
+  it('a saved choice always wins', async () => {
+    expect(await start('en', ['hi-IN'])).toBe('en');
+  });
+  it('falls back to English', async () => {
+    expect(await start(null, ['fr-FR'])).toBe('en');
+  });
+});

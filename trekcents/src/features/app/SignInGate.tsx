@@ -1,6 +1,7 @@
 import { BrandMark } from '../../components/BrandMark';
 import { tr, useLanguage } from '../../i18n/index';
 import { MONISPLIT_COPY } from '../../brand';
+import { LanguagePicker } from '../../i18n/LanguagePicker';
 // Sign-in first (identity isolation, decided 2026-10-16): nobody uses the app without an email account. A phone
 // with no account signs in (or creates one) with an email code; a device-only account adds email to the account it
 // already has, so every group stays. The gate can't be dismissed. Builds with no cloud have nothing to sign in to
@@ -101,6 +102,8 @@ export function SignInGate({ children }: { children: ReactNode }) {
       <Heading level={1}>MoniSplit</Heading>
       <Body muted small>{tr(MONISPLIT_COPY.promise)}</Body>
       {body}
+      {/* The language can be chosen before signing in; each choice is written in its own script. */}
+      <View style={{ paddingTop: 12 }} testID="sign-in-gate-language"><LanguagePicker compact /></View>
     </ScrollView>
   );
 

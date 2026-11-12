@@ -10,6 +10,17 @@ export const currentLanguage = () => language;
 export const languageVersion = () => selectionVersion;
 export const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 export function applyLanguage(next: Language) { selectionVersion++; language = next; listeners.forEach(fn => fn()); }
+export const isLanguage = (code: unknown): code is Language => code === 'en' || code === 'hi' || code === 'te';
+/** Start-up language: a saved choice always wins; otherwise the first device/browser language the app supports,
+ *  in the device's own order ("te-IN" → te, "en-GB" → en); otherwise English. */
+export function pickLanguage(saved: string | null | undefined, deviceLanguages: readonly (string | null | undefined)[]): Language {
+  if (isLanguage(saved)) return saved;
+  for (const tag of deviceLanguages) {
+    const code = tag?.toLowerCase().split(/[-_]/)[0];
+    if (isLanguage(code)) return code;
+  }
+  return 'en';
+}
 // Only authored messages enter this lookup. Interpolated user text is never
 // looked up, even if a person is named "Other" or "Cancel".
 export type Message = { kind: 'message'; key: string; params: readonly unknown[] };

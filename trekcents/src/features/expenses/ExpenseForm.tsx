@@ -45,6 +45,12 @@ export function categoryLabel(id: string, categories?: readonly Category[]): str
   return (BUILT_IN_CATEGORIES.find((c) => c.id === id) ? tr(BUILT_IN_CATEGORIES.find((c) => c.id === id)!.label) : categories?.find((c) => c.categoryId === id)?.label ?? id);
 }
 
+// A quick pick's text in the app language: what the chip shows is what the tap writes into the description.
+// Recent descriptions and custom categories are the user's own words and stay as typed.
+export function quickPickText(q: QuickPick): string {
+  return q.kind !== 'RECENT' && BUILT_IN_CATEGORIES.some(c => c.id === q.categoryId) ? tr(q.label) : q.label;
+}
+
 // "Everyone sharing on this date" or the chosen names.
 export function splitLabel(ids: readonly string[] | null | undefined, people: readonly { participantId: string; displayName: string }[]) {
   if (!ids) return tr("Everyone sharing on this date");
@@ -230,16 +236,19 @@ export const ExpenseForm = forwardRef<
         <View style={{ gap: 8 }}>
           <Text style={label}>{tr("Or tap one")}</Text>
           <ChipRow>
-            {quickPicks.visible.map((q) => (
-              <Chip
-                key={`${q.kind}-${q.label}`}
-                label={q.kind !== 'RECENT' && BUILT_IN_CATEGORIES.some(c => c.id === q.categoryId) ? tr(q.label) : q.label}
-                selected={state.description === q.label && state.chosenCategoryId === q.categoryId}
-                // Prefills, stays editable (AT-018).
-                onPress={() => onChange({ description: q.label, chosenCategoryId: q.categoryId })}
-                testID={`${testID}-pick-${q.label}`}
-              />
-            ))}
+            {quickPicks.visible.map((q) => {
+              const text = quickPickText(q);
+              return (
+                <Chip
+                  key={`${q.kind}-${q.label}`}
+                  label={text}
+                  selected={state.description === text && state.chosenCategoryId === q.categoryId}
+                  // Prefills, stays editable (AT-018).
+                  onPress={() => onChange({ description: text, chosenCategoryId: q.categoryId })}
+                  testID={`${testID}-pick-${q.label}`}
+                />
+              );
+            })}
             {quickPicks.moreCount ? (
               <Chip label={tr("More ({0})", [quickPicks.moreCount])} onPress={quickPicks.onMore} testID={`${testID}-more`} />
             ) : null}
