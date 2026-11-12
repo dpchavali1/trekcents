@@ -2,7 +2,7 @@ import { locale, tr } from '../../i18n/index';
 // Overview (spec 2.4): total and "who pays whom" first, everything else
 // behind collapsible sections. Plain-language labels (spec 2.1).
 import React, { type ReactNode } from 'react';
-import { Share, Text, View } from 'react-native';
+import { Share, Text, View, type ViewStyle } from 'react-native';
 import { Collapsible } from '../../components/Collapsible';
 import { Body, Button, Card, Heading, Notice } from '../../components/ui';
 import { formatMoney } from '../../i18n/money';
@@ -91,7 +91,7 @@ export function Dashboard({
   const me = model.people.find((person) => person.participantId === myParticipantId);
   const role = (x: TransferRow) => paymentRole(x, myParticipantId, isLinked?.(x.toId) ?? false);
   // The record button for a suggested payment, worded for who is pressing it; hidden while one for the pair waits.
-  const recordButton = (x: TransferRow, testID: string) => {
+  const recordButton = (x: TransferRow, testID: string, style?: ViewStyle) => {
     if (!onMarkPaid || waitingPaymentFor(model.waiting, x)) return null;
     const amount = money(x.amountMinor);
     const r = role(x);
@@ -99,23 +99,37 @@ export function Dashboard({
       : r === 'receiver' ? [tr("Confirm received"), tr("Confirm you received {0} from {1}", [amount, x.from])]
       : r === 'ask' ? [tr("Ask {0} to confirm", [x.to]), tr("Ask {0} to confirm that {1} paid {2}", [x.to, x.from, amount])]
       : [tr("Mark as paid"), tr("Mark as paid: {0} pays {1} {2}", [x.from, x.to, amount])];
-    return <Button title={title} tone="secondary" size="sm" onPress={() => onMarkPaid(x)} accessibilityLabel={label} testID={testID} />;
+    return <Button title={title} tone="secondary" size="sm" onPress={() => onMarkPaid(x)} accessibilityLabel={label} testID={testID} style={style} />;
   };
-  const requestButton = (x: TransferRow, testID: string) => onRequest && x.toId === myParticipantId ? (
+  const requestButton = (x: TransferRow, testID: string, style?: ViewStyle) => onRequest && x.toId === myParticipantId ? (
     <Button
       title={tr("Request in app")} tone="secondary" size="sm" onPress={() => onRequest(x)}
-      accessibilityLabel={tr("Send {0} a settlement request in the app", [x.from])} testID={testID}
+      accessibilityLabel={tr("Send {0} a settlement request in the app", [x.from])} testID={testID} style={style}
     />
   ) : null;
-  const remindButton = (x: TransferRow, testID: string) => onRemind && x.fromId !== myParticipantId ? (
+  const remindButton = (x: TransferRow, testID: string, style?: ViewStyle) => onRemind && x.fromId !== myParticipantId ? (
     <Button
       title={tr("Remind")} tone="secondary" size="sm" onPress={() => onRemind(x)}
-      accessibilityLabel={tr("Send a reminder to {0}", [x.from])} testID={testID}
+      accessibilityLabel={tr("Send a reminder to {0}", [x.from])} testID={testID} style={style}
     />
   ) : null;
   const next = myTransfers(model.transfers, myParticipantId)[0];
   const nextWaiting = next ? waitingPaymentFor(model.waiting, next) : null;
   const buttonRow = { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm } as const;
+  // One full-width main action, then the ways to nudge the payer side by side at equal width.
+  const paymentActions = (x: TransferRow, prefix: string, paidPrefix: string) => {
+    const pair = `${x.fromId}-${x.toId}`;
+    const record = recordButton(x, `${paidPrefix}-${pair}`);
+    const request = requestButton(x, `${prefix}request-${pair}`, { flex: 1 });
+    const remind = remindButton(x, `${prefix}remind-${pair}`, { flex: 1 });
+    if (!record && !request && !remind) return null;
+    return (
+      <View style={{ gap: space.sm }}>
+        {record}
+        {request || remind ? <View style={{ flexDirection: 'row', gap: space.sm }}>{request}{remind}</View> : null}
+      </View>
+    );
+  };
   if (part === 'top') return (
     <View style={{ gap: space.md }}>
       <Card>
@@ -175,11 +189,7 @@ export function Dashboard({
                     ? tr("You paid {0} {1}. {0} hasn't joined, so a group owner confirms it.", [next.to, money(nextWaiting.amountMinor)])
                     : tr("You paid {0} {1}. Waiting for {0} to confirm.", [next.to, money(nextWaiting.amountMinor)])}</Body>
                 ) : null}
-                <View style={buttonRow}>
-                  {recordButton(next, `next-paid-${next.fromId}-${next.toId}`)}
-                  {requestButton(next, `next-request-${next.fromId}-${next.toId}`)}
-                  {remindButton(next, `next-remind-${next.fromId}-${next.toId}`)}
-                </View>
+                {paymentActions(next, 'next-', 'next-paid')}
               </View>
             ) : null}
           </View>
@@ -208,17 +218,13 @@ export function Dashboard({
           </View>
         ) : null}
         {model.transfers.length ? (
-          model.transfers.map((transfer) => (
-            <View key={`${transfer.fromId}-${transfer.toId}`} style={{ gap: 6 }}>
+          model.transfers.map((transfer, i) => (
+            <View key={`${transfer.fromId}-${transfer.toId}`} style={[{ gap: 6 }, i > 0 && { borderTopWidth: 1, borderTopColor: t.line, paddingTop: space.md }]}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
                 <Body style={{ flexShrink: 1 }}>{tr("{0} pays {1}", [transfer.from, transfer.to])}</Body>
                 <Body style={{ fontWeight: '700' }}>{money(transfer.amountMinor)}</Body>
               </View>
-              <View style={buttonRow}>
-                {recordButton(transfer, `mark-paid-${transfer.fromId}-${transfer.toId}`)}
-                {requestButton(transfer, `request-${transfer.fromId}-${transfer.toId}`)}
-                {remindButton(transfer, `remind-${transfer.fromId}-${transfer.toId}`)}
-              </View>
+              {paymentActions(transfer, '', 'mark-paid')}
             </View>
           ))
         ) : (
