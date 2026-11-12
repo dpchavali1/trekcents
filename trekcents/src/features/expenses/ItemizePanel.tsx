@@ -12,6 +12,7 @@ import type { OcrProgress } from '../../share/ocr';
 import { nativeTextRecognizer } from '../../share/ocrNative';
 import { mergeLayoutRows, parseReceiptItems } from '../../share/receiptItems';
 import { draftFromReceipt, EXTRA_KINDS, EXTRA_LABEL, itemizeErrorText, newItemRow, type DraftResult, type ItemDraft, type ItemRow } from './itemizeForm';
+import { space } from '../../theme';
 
 export function ItemizePanel({
   draft,
@@ -79,7 +80,7 @@ export function ItemizePanel({
   };
 
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: space.md }}>
       <Body small muted>{tr("Add each item and pick who had it. Tax, service and tip follow what each person had.")}</Body>
       {receiptUri && nativeTextRecognizer ? (
         <Button title={tr("Read items from the receipt photo")} tone="secondary" size="sm" icon="receipt" busy={reading} onPress={() => void scan()} testID="itemize-scan" />

@@ -13,6 +13,7 @@ import { formatMoney } from '../../i18n/money';
 import { useAppData } from '../app/AppData';
 import { dateLabel } from '../format';
 import { canStop, fieldsOf, skipThrough, stopAfter, templateSummary } from './recurringModel';
+import { space } from '../../theme';
 
 type Confirm = { kind: 'stop' | 'remove' | 'discard'; view: RecurringView };
 
@@ -60,7 +61,7 @@ export function RecurringSheet({ visible, groupId, views, today, readOnly, onAdd
         const d = v.doc;
         const id = d.recurringId;
         const removed = d.archivedAt != null;
-        return <View key={id} style={{ gap: 8, paddingVertical: 8 }} testID={`recurring-${id}`}>
+        return <View key={id} style={{ gap: space.sm, paddingVertical: space.sm }} testID={`recurring-${id}`}>
           <Body style={{ fontWeight: '700' }}>{`${d.description} · ${formatMoney(d.originalAmountMinor, d.originalCurrencyCode)}`}</Body>
           <Body small muted>{removed ? tr("Removed on this phone") : templateSummary(d, today)}</Body>
           {v.status !== 'SYNCED' ? <StatusBadge status={v.status} /> : null}
@@ -70,7 +71,7 @@ export function RecurringSheet({ visible, groupId, views, today, readOnly, onAdd
             <Button title={tr("Discard my change")} tone="secondary" onPress={() => setConfirm({ kind: 'discard', view: v })} />
           </Notice> : null}
           {v.due.map((date) => (
-            <View key={date} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }} testID={`recurring-${id}-due-${date}`}>
+            <View key={date} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }} testID={`recurring-${id}-due-${date}`}>
               <Body style={{ flexGrow: 1 }}>{tr("Due {0}", [dateLabel(date)])}</Body>
               {!readOnly ? <>
                 <Button title={tr("Add")} size="sm" onPress={() => onAdd(v, date)} accessibilityLabel={tr("Add {0} for {1}", [d.description, dateLabel(date)])} testID={`recurring-${id}-add-${date}`} />
@@ -78,7 +79,7 @@ export function RecurringSheet({ visible, groupId, views, today, readOnly, onAdd
               </> : null}
             </View>
           ))}
-          {!readOnly && !removed && !v.attentionOperationId ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {!readOnly && !removed && !v.attentionOperationId ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             <Button title={tr("Edit")} size="sm" tone="secondary" onPress={() => onEdit(v)} testID={`recurring-${id}-edit`} />
             {canStop(d, today) ? <Button title={tr("Stop")} size="sm" tone="secondary" onPress={() => setConfirm({ kind: 'stop', view: v })} testID={`recurring-${id}-stop`} /> : null}
             <Button title={tr("Remove")} size="sm" tone="danger" onPress={() => setConfirm({ kind: 'remove', view: v })} testID={`recurring-${id}-remove`} />

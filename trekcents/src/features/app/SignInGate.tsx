@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body, Button, Heading, Notice } from '../../components/ui';
 import { cloudCall } from '../../data/cloud';
 import { getSignInMethods, type SignInMethods } from '../../data/emailAuth';
-import { GUTTER, useTheme } from '../../theme';
+import { GUTTER, useTheme, space } from '../../theme';
 import { EmailSignIn } from '../settings/EmailSignIn';
 import { useAppData, useLive } from './AppData';
 
@@ -96,7 +96,7 @@ export function SignInGate({ children }: { children: ReactNode }) {
       testID="sign-in-gate"
       keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: t.bg }}
-      contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32 + keyboard, gap: 12 }}
+      contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32 + keyboard, gap: space.md }}
     >
       <BrandMark size={64} />
       <Heading level={1}>MoniSplit</Heading>
@@ -108,7 +108,7 @@ export function SignInGate({ children }: { children: ReactNode }) {
   );
 
   if (check.kind === 'checking') {
-    return frame(<View style={{ paddingVertical: 24 }}><ActivityIndicator color={t.accent} accessibilityLabel={tr("Checking your account")} /></View>);
+    return frame(<View style={{ paddingVertical: space.xl }}><ActivityIndicator color={t.accent} accessibilityLabel={tr("Checking your account")} /></View>);
   }
   if (check.kind === 'offline') {
     return frame(<>

@@ -33,6 +33,7 @@ import { isEdited } from '../../domain/history';
 import { LOCAL_UID, isSample } from '../../data/sample';
 import { HistorySheet } from '../history/HistorySheet';
 import { whenLabel, whoName, type HistoryContext } from '../history/historyModel';
+import { space, radius } from '../../theme';
 
 
 export function ExpenseSheet({
@@ -282,7 +283,7 @@ export function ExpenseSheet({
               <Notice tone="bad">
                 <Body small>{awaitingConfirmation ?? (view.reason ? errorMessage(view.reason) : tr("The server did not accept this change."))}</Body>
                 {attention ? (
-                  <View style={{ gap: 8 }}>
+                  <View style={{ gap: space.sm }}>
                     {attention.last_error_code === 'APPROVAL_SENT' ? null : (
                       <Button
                         title={conflict ? tr("Keep mine (send it again)") : tr("Try again")}
@@ -298,7 +299,7 @@ export function ExpenseSheet({
               </Notice>
             ) : null}
             {view.receipt ? (
-              <View style={{ gap: 8 }}>
+              <View style={{ gap: space.sm }}>
                 {view.receipt.status === 'READY' ? (
                   photo ? (
                     <>
@@ -309,7 +310,7 @@ export function ExpenseSheet({
                         onPress={() => setZooming(true)}
                         testID="photo-open"
                       >
-                        <Image source={{ uri: photo.url }} style={{ width: '100%', aspectRatio: 3 / 4, borderRadius: 12 }} resizeMode="contain" />
+                        <Image source={{ uri: photo.url }} style={{ width: '100%', aspectRatio: 3 / 4, borderRadius: radius.md }} resizeMode="contain" />
                       </Pressable>
                       {zooming && <PhotoZoomModal visible uri={photo.url} label={tr("Bill photo for {0}", [e.description])} onClose={() => setZooming(false)} />}
                     </>

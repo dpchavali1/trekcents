@@ -8,6 +8,7 @@ import { cloudErrorMessage } from '../../data/session';
 import type { ParticipantDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
 import type { Claims } from './useClaims';
+import { space } from '../../theme';
 
 // A member's pick is a claim the owner approves (identity isolation item 2); until then this card says so. An owner's
 // proposal (item 3) is asked here too, and links only if this member accepts it.
@@ -43,11 +44,11 @@ export function WhoAreYou({ groupId, people, canAddPerson, claims, isOwner = fal
   if (proposed) {
     return (
       <Frame bare={bare}>
-        <View style={{ gap: 8 }} testID="who-proposed">
+        <View style={{ gap: space.sm }} testID="who-proposed">
           <Body small>{tr('The owner says you are {0}. Is that right?', [proposed.displayName])}</Body>
           <Body small muted>{tr('Only say yes if it’s you. Your account will be {0} in this group.', [proposed.displayName])}</Body>
           {problem ? <Body small>{problem}</Body> : null}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             <Button title={tr('Yes, that’s me')} size="sm" busy={busy === proposed.participantId} onPress={() => pick(proposed.participantId)} style={{ flexGrow: 1 }} testID="who-accept" />
             {/* Re-sending the current link (or none) declines and keeps that link. */}
             <Button title={tr('Not me')} tone="secondary" size="sm" busy={busy === 'cancel'} onPress={() => pick(myLinked, 'cancel')} style={{ flexGrow: 1 }} testID="who-decline" />
@@ -60,7 +61,7 @@ export function WhoAreYou({ groupId, people, canAddPerson, claims, isOwner = fal
   if (waitingFor) {
     return (
       <Frame bare={bare}>
-        <View style={{ gap: 8 }} testID="who-waiting">
+        <View style={{ gap: space.sm }} testID="who-waiting">
           <Body small>{tr('Waiting for the owner to confirm you’re {0}.', [waitingFor.displayName])}</Body>
           <Body small muted>{tr('Your own balance shows here once they confirm.')}</Body>
           {problem ? <Body small>{problem}</Body> : null}
@@ -77,12 +78,12 @@ export function WhoAreYou({ groupId, people, canAddPerson, claims, isOwner = fal
 
   return (
     <Frame bare={bare}>
-      <View style={{ gap: 8 }} testID="who-are-you">
+      <View style={{ gap: space.sm }} testID="who-are-you">
         <Body style={{ fontWeight: '700' }}>{tr('Which one is you?')}</Body>
         <Body small>{tr('Pick your name so everyone can see who added or changed each expense.')}</Body>
         {!isOwner ? <Body small muted>{tr('The owner confirms it’s you, then your own balance shows here.')}</Body> : null}
         {problem ? <Body small>{problem}</Body> : null}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
           {open.map((p) => (
             <Button key={p.participantId} title={p.displayName} tone="secondary" size="sm" busy={busy === p.participantId}
               accessibilityLabel={tr('I’m {0}', [p.displayName])}

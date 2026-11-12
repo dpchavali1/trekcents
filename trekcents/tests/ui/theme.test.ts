@@ -1,6 +1,6 @@
 // AT-032 (dark mode half) and spec 2.5: every text/background token pair
 // reaches 4.5:1 in both themes.
-import { CONTRAST_PAIRS, dark, light, type Palette } from '../../src/theme/tokens';
+import { CONTRAST_PAIRS, NON_TEXT_PAIRS, dark, light, type Palette } from '../../src/theme/tokens';
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -26,6 +26,16 @@ test.each([
 ] as const)('%s theme text pairs are at least 4.5:1', (_name, p: Palette) => {
   const failing = CONTRAST_PAIRS.map(([fg, bg]) => ({ pair: `${fg}/${bg}`, ratio: contrast(p[fg] as string, p[bg] as string) }))
     .filter((x) => x.ratio < 4.5)
+    .map((x) => `${x.pair} ${x.ratio.toFixed(2)}`);
+  expect(failing).toEqual([]);
+});
+
+test.each([
+  ['light', light],
+  ['dark', dark],
+] as const)('%s theme control borders are at least 3:1', (_name, p: Palette) => {
+  const failing = NON_TEXT_PAIRS.map(([fg, bg]) => ({ pair: `${fg}/${bg}`, ratio: contrast(p[fg] as string, p[bg] as string) }))
+    .filter((x) => x.ratio < 3)
     .map((x) => `${x.pair} ${x.ratio.toFixed(2)}`);
   expect(failing).toEqual([]);
 });

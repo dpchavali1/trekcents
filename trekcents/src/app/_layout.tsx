@@ -19,7 +19,7 @@ import { ShareInboxGate } from '../features/sharing/ShareInboxGate';
 import { ShareOwnerBinding } from '../features/sharing/ShareOwnerBinding';
 import { ShareSnapshotSync } from '../features/sharing/ShareSnapshotSync';
 import { BrandMark } from '../components/BrandMark';
-import { GUTTER, ThemeProvider, useTheme } from '../theme';
+import { GUTTER, ThemeProvider, useTheme, space } from '../theme';
 
 initSentry(); // no-op unless EXPO_PUBLIC_SENTRY_DSN is set
 sweepOcrTemps(); // OCR copies a killed or crashed scan left in cache; no scan can be running yet
@@ -27,7 +27,7 @@ sweepOcrTemps(); // OCR copies a killed or crashed scan left in cache; no scan c
 function Boot({ error }: { error: Error | null }) {
   const t = useTheme();
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: 'center', padding: GUTTER, gap: 12 }}>
+    <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: 'center', padding: GUTTER, gap: space.md }}>
       {error ? (
         <>
           <Heading level={2}>{tr('MoniSplit couldn’t open its data')}</Heading>
@@ -47,7 +47,7 @@ function Boot({ error }: { error: Error | null }) {
 function UpdateRequired() {
   const t = useTheme();
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: 'center', padding: GUTTER, gap: 12 }}>
+    <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: 'center', padding: GUTTER, gap: space.md }}>
       <Heading level={2}>{tr('Please update MoniSplit')}</Heading>
       <Body muted>{tr('This version is no longer supported. Update from the app store to keep syncing. Nothing on your phone was deleted.')}</Body>
     </View>

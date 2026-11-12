@@ -338,6 +338,11 @@ describe('Home: Capture', () => {
     await fireEvent.press(await screen.findByTestId('capture'));
     expect(await screen.findByText('You can only view your groups, so there is none to add an expense to.')).toBeTruthy();
     expect(screen.queryByTestId('capture-scan')).toBeNull();
+    // Not a dead end: the menu leads straight to making (or joining) a group.
+    expect(screen.getByTestId('capture-join')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('capture-new-group'));
+    expect(await screen.findByTestId('create-group')).toBeTruthy();
+    expect(screen.queryByTestId('capture-menu')).toBeNull();
   });
 });
 

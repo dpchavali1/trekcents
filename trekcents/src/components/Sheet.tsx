@@ -5,7 +5,7 @@ import { tr } from '../i18n/index';
 import React, { type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GUTTER, radius, shadow, type as fontSize, leading, useTheme } from '../theme';
+import { GUTTER, radius, shadow, type as fontSize, leading, useTheme, space } from '../theme';
 import { useReduceMotion } from '../theme/motion';
 import { useAppLock } from '../security/AppLockGate';
 import { KeyboardAwareScroll, useKeyboardHeight } from './keyboard';
@@ -22,6 +22,7 @@ export function Sheet({
   takeover,
   onBack,
   full,
+  onShow,
 }: {
   visible: boolean;
   title: string;
@@ -36,6 +37,8 @@ export function Sheet({
   full?: boolean;
   /** Replaces the sheet with full-screen content inside the same native Modal (a second Modal can land behind this one on Android). */
   takeover?: ReactNode;
+  /** Called once the native Modal has finished presenting: the earliest moment a second sheet or the camera can open on top (a nested Modal made visible before its parent is up is never shown on Android). */
+  onShow?: () => void;
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -53,7 +56,7 @@ export function Sheet({
   const { locked, concealed } = useAppLock();
   const shield = concealed && !locked;
   return (
-    <Modal visible={visible && !locked} transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onBack ?? onClose} statusBarTranslucent>
+    <Modal visible={visible && !locked} transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onBack ?? onClose} onShow={onShow} statusBarTranslucent>
       {takeover && !shield ? <View style={{ flex: 1, backgroundColor: '#000' }}>{takeover}</View> : null}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -78,7 +81,7 @@ export function Sheet({
               paddingBottom: keyboard ? 8 : insets.bottom + 8,
             }}
           >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: onBack ? 8 : GUTTER, paddingRight: 8, paddingTop: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: onBack ? 8 : GUTTER, paddingRight: space.sm, paddingTop: space.md }}>
               {onBack ? <IconButton icon="chevronLeft" accessibilityLabel={tr("Back")} onPress={onBack} testID={testID ? `${testID}-back` : undefined} /> : null}
               <View style={{ flex: 1 }}>
                 <Heading level={3}>{title}</Heading>
@@ -92,7 +95,7 @@ export function Sheet({
             >
               {children}
             </KeyboardAwareScroll>
-            {footer ? <View style={{ paddingHorizontal: GUTTER, paddingTop: 8, gap: 10 }}>{footer}</View> : null}
+            {footer ? <View style={{ paddingHorizontal: GUTTER, paddingTop: space.sm, gap: 10 }}>{footer}</View> : null}
           </View>
         </View>
       </KeyboardAvoidingView>

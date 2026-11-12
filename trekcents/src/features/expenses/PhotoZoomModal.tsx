@@ -8,6 +8,7 @@ import { Button } from '../../components/ui';
 import { FIT, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, clampView, toggleZoom, zoomAt, type Size, type View as ZoomView } from '../../domain/zoom';
 import { useAppLock } from '../../security/AppLockGate';
 import { useReduceMotion } from '../../theme/motion';
+import { space } from '../../theme';
 
 const DOUBLE_TAP_MS = 300;
 const TAP_SLOP = 10;
@@ -117,7 +118,7 @@ export function PhotoZoomModal({ visible, uri, label, onClose }: { visible: bool
             style={{ width: '100%', height: '100%', transform: [{ translateX: view.x }, { translateY: view.y }, { scale: view.scale }] }}
           />
         </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', paddingTop: 12, paddingHorizontal: 16, paddingBottom: bottom }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'center', paddingTop: space.md, paddingHorizontal: space.lg, paddingBottom: bottom }}>
           <Button title={tr("Zoom out")} tone="secondary" onPress={() => zoomTo(viewRef.current.scale / ZOOM_STEP)} disabled={view.scale <= MIN_ZOOM} testID="photo-zoom-out" />
           <Button title={tr("Zoom in")} tone="secondary" onPress={() => zoomTo(viewRef.current.scale * ZOOM_STEP)} disabled={view.scale >= MAX_ZOOM} testID="photo-zoom-in" />
           <Button title={tr("Fit")} tone="secondary" onPress={() => setView(FIT)} disabled={view.scale === MIN_ZOOM} testID="photo-zoom-fit" />

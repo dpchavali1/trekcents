@@ -10,7 +10,7 @@ import type { Expense, JoiningPolicy } from '../../domain/allocate';
 import { compareDates, type LocalDate } from '../../domain/dates';
 import { LIMITS } from '../../domain/groupCommands';
 import type { ParticipantDoc } from '../../domain/schema';
-import { type as fontSize, useTheme } from '../../theme';
+import { type as fontSize, useTheme, space } from '../../theme';
 import { useAppData } from '../app/AppData';
 import { StepButton } from '../expenses/ExpenseForm';
 import { dateLabel, dayLabel, pluralMessage, shiftDate } from '../format';
@@ -141,7 +141,7 @@ export function AddPersonSheet({
       />
       {sameName ? <Body small muted>{tr("Someone is already called {0}. That's fine; they stay separate people.", [trimmed])}</Body> : null}
 
-      <View style={{ gap: 8 }}>
+      <View style={{ gap: space.sm }}>
         <Text style={label}>{tr("What should they share?")}</Text>
         <ChipRow>
           <Chip label={tr("Share from joining day onward")} selected={policy === 'PROSPECTIVE'} onPress={() => setPolicy('PROSPECTIVE')} testID="add-person-prospective" />
@@ -149,7 +149,7 @@ export function AddPersonSheet({
         </ChipRow>
         {policy === 'PROSPECTIVE' ? (
           <View style={{ gap: 6 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.xs }}>
               <Text style={[label, { flexGrow: 1 }]}>{tr("Joining day")}</Text>
               {compareDates(from, accountingStartDate) > 0 ? (
                 <StepButton label={tr("Previous day")} icon="chevronLeft" onPress={() => setFrom(shiftDate(from, -1))} testID="add-person-date-prev" />

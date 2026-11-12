@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, View } from 'react-native';
 import { Body } from '../../components/ui';
 import { tr } from '../../i18n';
-import { space, useTheme } from '../../theme';
+import { space, useTheme, radius } from '../../theme';
 import type { DuplicateLevel } from '../../share/duplicate';
 import type { SharedExpenseCandidate } from '../../share/parser';
 
@@ -22,7 +22,7 @@ export function MultiShareList({
 }) {
   const t = useTheme();
   return (
-    <View style={{ gap: 8 }} testID="share-multi-list">
+    <View style={{ gap: space.sm }} testID="share-multi-list">
       {items.map((item, i) => {
         const done = added.has(i);
         const on = checked.has(i);
@@ -42,10 +42,10 @@ export function MultiShareList({
             accessibilityState={{ checked: on || done, disabled: done }}
             accessibilityLabel={`${name}, ${amount}${item.transactionDate ? `, ${item.transactionDate}` : ''}${note ? `, ${note}` : ''}`}
             testID={`share-multi-item-${i}`}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, padding: space.sm, borderRadius: 12, borderWidth: 1, borderColor: on ? t.accent : t.line, opacity: done ? 0.6 : 1 }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, padding: space.sm, borderRadius: radius.md, borderWidth: 1, borderColor: on ? t.accent : t.line, opacity: done ? 0.6 : 1 }}
           >
             <View
-              style={{ width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: on || done ? t.accent : t.line, backgroundColor: on || done ? t.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}
+              style={{ width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: on || done ? t.accent : t.lineStrong, backgroundColor: on || done ? t.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}
             >
               {on || done ? <Body small style={{ color: t.bg }}>{'✓'}</Body> : null}
             </View>

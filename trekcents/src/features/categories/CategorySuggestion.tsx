@@ -5,6 +5,7 @@ import { Body, Button, Notice } from '../../components/ui';
 import { MAX_CUSTOM_CATEGORIES, normalize, suggestCustomCategory } from '../../domain/categories';
 import type { EntryContext } from '../expenses/entryForm';
 import { useAppData } from '../app/AppData';
+import { space } from '../../theme';
 
 export function CategorySuggestion({ description, chosenCategoryId, ctx, onPick }: { description: string; chosenCategoryId: string | null; ctx: EntryContext; onPick: (id: string) => void }) {
   useLanguage();
@@ -31,9 +32,9 @@ export function CategorySuggestion({ description, chosenCategoryId, ctx, onPick 
     } catch (e) { setProblem(errorMessage((e as Error).message)); app.changed(); }
     finally { setBusy(false); }
   }
-  return <View style={{ gap: 8 }} testID="category-suggestion">
+  return <View style={{ gap: space.sm }} testID="category-suggestion">
     <Body>{tr("New category “{0}”?", [label])}</Body>
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
       <Button title={tr("Create")} tone="secondary" onPress={() => choose(true)} busy={busy} disabled={full} testID="category-create" />
       <Button title={tr("Keep in Other")} tone="secondary" onPress={() => choose(false)} busy={busy} testID="category-keep-other" />
     </View>

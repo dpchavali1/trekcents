@@ -7,7 +7,7 @@ import { Sheet } from '../../components/Sheet';
 import { Body, Button, Chip, ChipRow, Notice } from '../../components/ui';
 import { FREQUENCIES, MAX_INTERVALS, type Frequency } from '../../domain/recurrence';
 import type { ParticipantDoc, RecurringDoc } from '../../domain/schema';
-import { type as fontSize, useTheme } from '../../theme';
+import { type as fontSize, useTheme, space } from '../../theme';
 import { useAppData } from '../app/AppData';
 import { CategoryPicker } from '../categories/CategoryPicker';
 import { emptyEntry, fieldsTouchedBy, validateEntry, type EntryContext, type EntryError, type EntryState } from '../expenses/entryForm';
@@ -106,14 +106,14 @@ export function TemplateSheet({ ctx, payers, today, initialPayerId, template, se
         equalOnly
         testID="template"
       />
-      <View style={{ gap: 8 }}>
+      <View style={{ gap: space.sm }}>
         <Text style={label}>{tr("Repeats")}</Text>
         <ChipRow>
           {FREQUENCIES.map((f) => (
             <Chip key={f} label={frequencyLabel(f)} selected={schedule.frequency === f} onPress={() => setSchedule((s) => ({ frequency: f, interval: Math.min(s.interval, MAX_INTERVALS[f]) }))} testID={`template-frequency-${f}`} />
           ))}
         </ChipRow>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <StepButton label={tr("Closer together")} icon="chevronLeft" onPress={() => setSchedule((s) => ({ ...s, interval: Math.max(1, s.interval - 1) }))} testID="template-interval-less" />
           <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', flexGrow: 1, textAlign: 'center' }} testID="template-schedule">{scheduleLabel(schedule)}</Text>
           <StepButton label={tr("Further apart")} icon="chevronRight" onPress={() => setSchedule((s) => ({ ...s, interval: Math.min(MAX_INTERVALS[s.frequency], s.interval + 1) }))} testID="template-interval-more" />

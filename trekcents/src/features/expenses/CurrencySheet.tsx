@@ -10,7 +10,7 @@ import { Body, Field } from '../../components/ui';
 import { allCurrencyCodes, PINNED_CURRENCIES } from '../../domain/currencies';
 import { CURRENCY_NAMES, searchCurrencies } from '../../domain/currencyNames';
 import { formatMoneyCode } from '../../i18n/money';
-import { TOUCH, type as fontSize, useTheme } from '../../theme';
+import { TOUCH, type as fontSize, useTheme, space } from '../../theme';
 
 const CODES = allCurrencyCodes();
 const currencyName = (code: string) => locale() === 'en-IN' ? CURRENCY_NAMES[code] ?? code : typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames([locale()], { type: 'currency' }).of(code) ?? code : code;
@@ -66,7 +66,7 @@ export function CurrencySheet({
               close();
             }}
             testID={`${testID}-${code}`}
-            style={{ minHeight: TOUCH, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.line, gap: 2 }}
+            style={{ minHeight: TOUCH, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: t.line, gap: 2 }}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               {code === selected ? <Icon name="check" size={18} color={t.accent} strokeWidth={2.4} /> : null}

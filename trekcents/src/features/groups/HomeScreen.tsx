@@ -8,6 +8,7 @@ import { cloudErrorMessage } from '../../data/session';
 import { isEnabled } from '../../config/features';
 import { useFeatures } from '../../config/useFeatures';
 import { readDefaultCurrency } from '../settings/defaultCurrency';
+import { readRecentGroup, writeRecentGroup } from '../../share/state';
 // Home (spec 2.2, 2.3): the first of the two top-level screens. Everything
 // else here opens as a sheet.
 import { router } from 'expo-router';
@@ -98,11 +99,14 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   // From every active group, not the searched list: typing in Home search must not change where a bill can go.
   const hasGroup = all.some((c) => !c.revoked && !isSample(c.groupId));
   const scanTargets = [...activeAll].sort((a, b) => Number(b.pinned) - Number(a.pinned)).filter((c) => !c.revoked && c.role !== 'viewer' && !isSample(c.groupId));
-  // One destination for Scan bill and Enter manually, always shown: the first (pinned first) until the person picks one.
+  // One destination for Scan bill and Enter manually, never a silent default: the only group, else the one picked here,
+  // else the group last added to (preselected and named on the Scan button), else nothing until the person picks one.
   const [destId, setDestId] = useState<string | null>(null);
-  const dest = scanTargets.find((c) => c.groupId === destId) ?? scanTargets[0];
+  const recent = useLive(async (a) => (a.uid ? readRecentGroup(a.uid) : null), []);
+  const dest = scanTargets.length === 1 ? scanTargets[0] : scanTargets.find((c) => c.groupId === (destId ?? recent.value));
   const addIn = (groupId: string, mode: 'scan' | 'add') => {
     close();
+    if (app.uid) void writeRecentGroup(app.uid, groupId);
     router.push({ pathname: '/group/[id]', params: mode === 'scan' ? { id: groupId, scan: '1' } : { id: groupId, add: '1' } });
   };
   const openPaste = () => {
@@ -140,7 +144,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <ScrollView
-        contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, gap: 16 }}
+        contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, gap: space.lg }}
         testID="home"
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -156,12 +160,12 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         <TipCard today={today} when={hasGroup && !cards.error} onShowHelp={(help) => setOpen({ kind: 'settings', help })} />
 
         {/* One primary action. With no group yet, "Create your first group" below is the primary one instead. */}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md }}>
           <Button title={tr("Add expense")} icon="plus" tone={hasGroup ? 'primary' : 'secondary'} onPress={() => setOpen({ kind: 'capture' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="capture" />
           {pending > 0 ? <Button title={tr("Inbox ({0})", [pending])} tone="secondary" onPress={openInbox} style={{ flexGrow: 1, flexBasis: 140 }} testID="home-inbox" /> : null}
         </View>
 
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md }}>
           <Button title={tr("New group")} icon="plus" tone="secondary" size="sm" onPress={() => setOpen({ kind: 'create' })} style={{ flexGrow: 1, flexBasis: 120 }} testID="new-group" />
           <Button title={tr("Join with code")} tone="secondary" size="sm" onPress={() => setOpen({ kind: 'join' })} style={{ flexGrow: 1, flexBasis: 120 }} testID="join-group" />
           {hasGroup ? (
@@ -268,26 +272,32 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
       {open.kind === 'capture' ? (
         <Sheet visible title={tr("Add expense")} onClose={close} testID="capture-menu">
           <Body muted>{tr("Nothing is added to a group until you review it and tap Add expense.")}</Body>
-          {!dest ? (
-            <Notice tone="info">{activeAll.some((c) => !c.revoked && !isSample(c.groupId))
-              ? tr("You can only view your groups, so there is none to add an expense to.")
-              : tr("Create or join a group first, then you can add an expense to it.")}</Notice>
+          {!scanTargets.length ? (
+            <>
+              <Notice tone="info">{activeAll.some((c) => !c.revoked && !isSample(c.groupId))
+                ? tr("You can only view your groups, so there is none to add an expense to.")
+                : tr("Create or join a group first, then you can add an expense to it.")}</Notice>
+              {/* Not a dead end: the way to a group is right here. */}
+              <Button title={tr("New group")} icon="plus" onPress={() => setOpen({ kind: 'create' })} testID="capture-new-group" />
+              <Button title={tr("Join with code")} tone="secondary" onPress={() => setOpen({ kind: 'join' })} testID="capture-join" />
+            </>
           ) : (
             <>
               {scanTargets.length === 1 ? (
-                <Body testID="capture-dest">{tr("Adds to {0}", [dest.name])}</Body>
+                <Body testID="capture-dest">{tr("Adds to {0}", [scanTargets[0].name])}</Body>
               ) : (
                 <View style={{ gap: space.sm }}>
                   <Body>{tr("Add to which group?")}</Body>
                   <ChipRow>
                     {scanTargets.map((c) => (
-                      <Chip key={c.groupId} label={c.name} selected={c.groupId === dest.groupId} onPress={() => setDestId(c.groupId)} testID={`capture-dest-${c.groupId}`} />
+                      <Chip key={c.groupId} label={c.name} selected={c.groupId === dest?.groupId} onPress={() => setDestId(c.groupId)} testID={`capture-dest-${c.groupId}`} />
                     ))}
                   </ChipRow>
                 </View>
               )}
-              <Button title={tr("Scan bill")} onPress={() => addIn(dest.groupId, 'scan')} testID="capture-scan" />
-              <Button title={tr("Enter manually")} tone="secondary" onPress={() => addIn(dest.groupId, 'add')} testID="capture-manual" />
+              {/* With several groups the button names where the bill goes, so it never lands somewhere unseen. */}
+              <Button title={dest && scanTargets.length > 1 ? tr("Scan bill into {0}", [dest.name]) : tr("Scan bill")} disabled={!dest} onPress={() => dest && addIn(dest.groupId, 'scan')} testID="capture-scan" />
+              <Button title={tr("Enter manually")} tone="secondary" disabled={!dest} onPress={() => dest && addIn(dest.groupId, 'add')} testID="capture-manual" />
             </>
           )}
           <Button title={tr("Paste transaction")} tone="secondary" onPress={openPaste} testID="capture-paste" />

@@ -15,7 +15,7 @@ import { tr } from '../../i18n';
 import { useAppLock } from '../../security/AppLockGate';
 import { ENVELOPE_SCHEMA_V1 } from '../../share/envelope';
 import { importLedger } from '../../share/state';
-import { GUTTER, type as fontSize, useTheme } from '../../theme';
+import { GUTTER, type as fontSize, useTheme, space, radius, TOUCH } from '../../theme';
 import { useAppData } from '../app/AppData';
 import { candidateFromEnvelope, extraCandidatesFromEnvelope } from '../inbox/draftCandidate';
 import { importCacheFileUri, removeCacheFile, sweepImportDir, verifyAttachment } from './shareCache';
@@ -113,8 +113,8 @@ export function ShareInboxGate() {
     : [tr("A shared item couldn't be saved yet"), tr('MoniSplit will try again next time you open it.')];
   return (
     <View accessibilityLiveRegion="polite" testID="share-inbox-banner"
-      style={{ position: 'absolute', top: top + 8, left: GUTTER, right: GUTTER, backgroundColor: t.goodBg, borderRadius: 12, padding: 12 }}>
-      <Pressable accessibilityRole="button" onPress={go} style={{ minHeight: 44, justifyContent: 'center' }}>
+      style={{ position: 'absolute', top: top + space.sm, left: GUTTER, right: GUTTER, backgroundColor: t.goodBg, borderRadius: radius.md, padding: space.md }}>
+      <Pressable accessibilityRole="button" onPress={go} style={{ minHeight: TOUCH, justifyContent: 'center' }}>
         <Text style={{ color: t.good, fontSize: fontSize.body, fontWeight: '700' }}>{title}</Text>
         <Text style={{ color: t.good, fontSize: fontSize.body }}>{hint}</Text>
       </Pressable>

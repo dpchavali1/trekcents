@@ -99,7 +99,7 @@ export function PasteScreen() {
     return <ShareSession pasted payloads={[payload]} initialGroupId={null} groupUnavailable={false} remaining={0} />;
   }
 
-  const shell = { flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 } as const;
+  const shell = { flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: space.lg } as const;
   if (stage === 'saved' || stage === 'duplicate') {
     return (
       <View style={shell} testID="paste-saved">

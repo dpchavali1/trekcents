@@ -39,7 +39,7 @@ export function HelpList({ initialEntry }: { initialEntry?: string } = {}) {
       ) : topic ? (
         <>
           <Pressable accessibilityRole="button" onPress={() => setTopicId(null)} testID="help-back"
-            style={{ minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}>
+            style={{ minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', gap: space.xs, alignSelf: 'flex-start' }}>
             <Icon name="chevronLeft" size={20} color={t.cyan} />
             <Text style={{ color: t.cyan, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.semibold }}>{tr("All topics")}</Text>
           </Pressable>
