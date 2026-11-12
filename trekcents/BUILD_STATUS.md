@@ -1,5 +1,10 @@
 > **Status note (2026-10-22):** see the entry below for the latest Android APK (R3GL70JYLRW) and iOS device build (HV). No Android AAB has been built since Expo SDK 58 landed on `main`. Rebuild the AAB and run the upgrade matrix before submission.
 
+# Android AAB for Play — November 11, 2026 (vc12)
+
+- **AAB:** `scripts/build-android.sh aab` (Node 24.21.0) from branch `release-vc12` (off `main` at `4ad0494`, #185): versionCode 12 bump. Adds everything since vc11 (`2601988`), including the design review DR-1..DR-6 (#176–#181), #183, #184 (Scan bill shows Take a photo / Choose from gallery, no auto camera) and #185 (payment actions layout). Version 1.0.0, **versionCode 12** (checked with `bundletool dump manifest`), `https://monisplit.com` in the Hermes bundle (no staging string). Signed with the upload key (`CN=MoniSplit`, SHA-256 `54:6A:CF:AB…:D0:B9`, same as vc6–vc11). File SHA-256 `fa520787f640a618f4f92930b67bc19349d21ed9f3c3b887c07f35ff7fad223e`, 58 MB. Copied to `dist/MoniSplit-1.0.0-vc12-2026-11-11.aab` (git-ignored). Upload to Play Console is manual.
+- **iOS:** Release device build from `main` at `4ad0494` installed on HV 11-11 (`scripts/build-ios.sh device` + `xcrun devicectl device install app`).
+
 # Android AAB for Play — November 11, 2026 (vc11)
 
 - **AAB:** `scripts/build-android.sh aab` (Node 24.21.0) from branch `release-vc11` (off `main` at `2601988`, #174): versionCode 11 bump. Adds everything since vc10 (`7aa450c`), including #156–#174. Version 1.0.0, **versionCode 11** (checked with `bundletool dump manifest`), `https://monisplit.com` in the Hermes bundle (no staging string). Signed with the upload key (`CN=MoniSplit`, SHA-256 `54:6A:CF:AB…:D0:B9`, same as vc6–vc10). File SHA-256 `ad08543831e0ead79a7660bbc34ca3de04b8e1941e90f297919562959362569f`, 58 MB. Copied to `dist/MoniSplit-1.0.0-vc11-2026-11-11.aab` (git-ignored). Upload to Play Console is manual.
