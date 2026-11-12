@@ -401,30 +401,37 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
 
   return (
     <div className="stack full">
-      <section className="card stack full group-overview group-head">
+      <section className="stack full group-overview group-head">
         <Link className="back-link" to="/"><Icon name="arrow-left" size={16} /> {t('Back to groups')}</Link>
-        <span className="eyebrow">{t('Group overview')}</span>
-        <h1>{g.name}</h1>
-        {role === 'owner' && <RenameGroup groupId={groupId} name={g.name} onRenamed={(m) => { setNotice(m); void store.sync().catch(() => undefined); }} />}
-        <div className="group-meta">
-          {role && <span className="chip">{t('Your role: {0}', [roleLabel(role)])}</span>}
-          {(updatedAt || !online || snap.status === 'OFFLINE_STALE') && (
-            <span className="sync-line" aria-live="polite">
-              {!online && <><span className="chip warn"><Icon name="cloud-off" size={14} /> {t('Offline · showing saved balances')}</span>{' '}</>}
-              {online && snap.status === 'OFFLINE_STALE' && <><span className="chip warn"><Icon name="cloud-off" size={14} /> {t('Could not refresh · showing saved balances')}</span>{' '}</>}
-              {updatedAt && <small>{t('Updated {0}', [updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])}</small>}
-            </span>
-          )}
-        </div>
-        {role === 'viewer' && <p>{t('View only: you can see this group but not change it.')}</p>}
-        {role === null && <span className="skeleton group-primary-action" role="status" aria-label={t('Checking your access…')} />}
-        {canWrite && <button type="button" className="btn group-primary-action" aria-keyshortcuts="N" title={t('Shortcut: N')} onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')} <Icon name="plus" size={16} /></button>}
-        {canWrite && snap.group && (
-          <div className="actions-row">
-            <button type="button" className="btn secondary" onClick={() => { setNotice(null); setCapture('upload'); }}>{t('Upload receipt')}</button>
-            <button type="button" className="btn secondary" onClick={() => { setNotice(null); setCapture('paste'); }}>{t('Paste transaction')}</button>
+        <div className="group-head-row">
+          <div className="group-head-main">
+            <div className="group-title-row">
+              <h1>{g.name}</h1>
+              {role === 'owner' && <RenameGroup groupId={groupId} name={g.name} onRenamed={(m) => { setNotice(m); void store.sync().catch(() => undefined); }} />}
+            </div>
+            <div className="group-meta">
+              {role && <span className="chip role-meta">{t('Your role: {0}', [roleLabel(role)])}</span>}
+              {(updatedAt || !online || snap.status === 'OFFLINE_STALE') && (
+                <span className="sync-line" aria-live="polite">
+                  {!online && <><span className="chip warn"><Icon name="cloud-off" size={14} /> {t('Offline · showing saved balances')}</span>{' '}</>}
+                  {online && snap.status === 'OFFLINE_STALE' && <><span className="chip warn"><Icon name="cloud-off" size={14} /> {t('Could not refresh · showing saved balances')}</span>{' '}</>}
+                  {updatedAt && <small>{t('Updated {0}', [updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])}</small>}
+                </span>
+              )}
+            </div>
+            {role === 'viewer' && <p className="group-meta">{t('View only: you can see this group but not change it.')}</p>}
           </div>
-        )}
+          <div className="group-actions">
+            {role === null && <span className="skeleton group-primary-action" role="status" aria-label={t('Checking your access…')} />}
+            {canWrite && <button type="button" className="btn group-primary-action" aria-keyshortcuts="N" title={t('Shortcut: N')} onClick={() => { setNotice(null); setEditing('new'); }}>{t('Add expense')} <Icon name="plus" size={16} /></button>}
+            {canWrite && snap.group && (
+              <>
+                <button type="button" className="btn secondary" onClick={() => { setNotice(null); setCapture('upload'); }}>{t('Upload receipt')}</button>
+                <button type="button" className="btn secondary" onClick={() => { setNotice(null); setCapture('paste'); }}>{t('Paste transaction')}</button>
+              </>
+            )}
+          </div>
+        </div>
         {/* One region under the header: save/remind results, sync state and the pending-votes banner. */}
         <div className="status-region full">
           {notice && (
