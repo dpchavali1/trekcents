@@ -87,9 +87,9 @@ describe('#5 a failed trip PDF says so and can be retried', () => {
     await user.press(screen.getByTestId('share-trip-pdf')); // a second tap while busy makes no second PDF
     expect(share).toHaveBeenCalledTimes(1);
     fail(new Error('printing failed'));
-    expect(await screen.findByText("Couldn't make the trip PDF. Try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("Couldn't make the group PDF. Try again.")).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(screen.queryByText("Couldn't make the trip PDF. Try again.")).not.toBeOnTheScreen());
+    await waitFor(() => expect(screen.queryByText("Couldn't make the group PDF. Try again.")).not.toBeOnTheScreen());
     expect(share).toHaveBeenCalledTimes(2);
     h.db.kill();
   });

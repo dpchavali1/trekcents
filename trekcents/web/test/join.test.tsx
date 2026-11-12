@@ -94,6 +94,32 @@ describe('Home', () => {
     expect(c.body).toMatchObject({ name: 'Trip', groupCurrencyCode: 'USD', participants: [{ displayName: 'Asha' }] });
     expect(c.body.creatorParticipantId).toBe(c.body.participants[0].participantId);
   });
+
+  it('purpose chips suggest a group name, keep a typed one, and are not sent', async () => {
+    const calls = mockApi(true, (url) => {
+      if (url === '/api/v1/me/groups') return ok([]);
+      if (url === '/api/v1/call/v2CreateGroup') return ok({});
+    });
+    app('/');
+    const name = await screen.findByLabelText('Group name');
+    const home = screen.getByRole('button', { name: 'Home' });
+    await userEvent.click(home);
+    expect(home).toHaveAttribute('aria-pressed', 'true');
+    expect(name).toHaveValue('Our flat');
+    expect(name).toHaveAttribute('placeholder', 'Our flat');
+    await userEvent.click(screen.getByRole('button', { name: 'Work' }));
+    expect(name).toHaveValue('Team lunch');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Flat 4B');
+    await userEvent.click(screen.getByRole('button', { name: 'Event' }));
+    expect(name).toHaveValue('Flat 4B');
+    await userEvent.type(screen.getByLabelText('Your name in this group'), 'Asha');
+    await userEvent.click(screen.getByRole('button', { name: 'Create group' }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('v2CreateGroup'))).toBe(true));
+    const c = calls.find((x) => x.url.endsWith('v2CreateGroup'))!;
+    expect(c.body).toMatchObject({ name: 'Flat 4B' });
+    expect(JSON.stringify(c.body)).not.toMatch(/purpose/i);
+  });
 });
 
 describe('/join/:token', () => {

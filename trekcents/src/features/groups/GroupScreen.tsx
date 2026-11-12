@@ -453,7 +453,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
             <IconButton icon="more" accessibilityLabel={tr("More options for this group")} onPress={() => setSheet('more')} testID="group-more" />
           </View>
           <Heading level={1}>{g.name}</Heading>
-          {sample ? <Notice tone="info">{tr("Local sample trip. Read-only example; nothing is sent to the cloud.")}</Notice> : null}
+          {sample ? <Notice tone="info">{tr("Local sample group. Read-only example; nothing is sent to the cloud.")}</Notice> : null}
           {isCloudSample(groupId) ? <CloudSampleNotice groupId={groupId} onDeleted={goHome} /> : null}
           {!sample && app.uid && app.cloudConfigured && !detail.revoked ? (
             <Body muted small testID="group-feed-freshness">

@@ -492,7 +492,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
               <label className="field">{t('Reminder tone')}{' '}
                 <select value={remindTone} onChange={(e) => setRemindTone(e.target.value as typeof remindTone)}>
                   <option value="friendly">{t('Friendly')}</option>
-                  <option value="tripOver">{t('Trip is over')}</option>
+                  <option value="tripOver">{t('Wrapping up')}</option>
                   <option value="gentle">{t('Gentle nudge')}</option>
                 </select>
               </label>
@@ -548,7 +548,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 {(() => {
                   const go = (id: string) => jumpTo('people', id, 'input,select,button');
                   const steps = [
-                    { done: snap.participants.length > 1, label: t('Add the people on this trip (below).'), action: t('Add person'), run: () => go('add-person') },
+                    { done: snap.participants.length > 1, label: t('Add the people in this group (below).'), action: t('Add person'), run: () => go('add-person') },
                     { done: hasInvite || snap.participants.some((p) => p.claimedByUid && p.claimedByUid !== uid), label: t('Create an invite link so they can see and add expenses (below).'), action: t('Create invite link'), run: () => go('invite-someone') },
                     { done: liveExpenses(snap).length > 0, label: t('Add the first expense.'), action: t('Add first expense'), run: () => { setNotice(null); setEditing('new'); } },
                   ];
@@ -764,7 +764,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
               topCategory: dash.categories[0] ? { label: dash.categories[0].label, minor: dash.categories[0].minor } : null,
               topPayer: payer ? { name: payer.name, paidMinor: payer.totals.paidMinor } : null, day: (d: string) => d, money,
             };
-            const labels = { heading: t('Trip wrap-up: {0}'), total: t('Total'), perPerson: t('Per person'), days: t('Days'), biggest: t('Biggest expense'), priciestDay: t('Priciest day'), topCategory: t('Top category'), paidMost: t('Paid the most') };
+            const labels = { heading: t('Group wrap-up: {0}'), total: t('Total'), perPerson: t('Per person'), days: t('Days'), biggest: t('Biggest expense'), priciestDay: t('Priciest day'), topCategory: t('Top category'), paidMost: t('Paid the most') };
             const pdf = () => printHtml(printableHtml(tripSummaryDoc({
               ...input, generatedOn: new Date().toISOString().slice(0, 10),
               people: dash.people.map((p) => ({ name: p.name, paidMinor: p.totals.paidMinor, shareMinor: p.totals.shareMinor, balanceMinor: p.totals.balanceMinor })),
@@ -773,8 +773,8 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
             }, { ...labels, subtitle: t('Created {0} with MoniSplit'), people: t('People'), name: t('Name'), paid: t('Paid'), share: t('Share'), balance: t('Balance'),
               toSettle: t('To settle'), allSettled: t('All settled up'), byCategory: t('By category'), disclaimer: t('Suggested only. MoniSplit never moves money.') })));
             return <>
-              <button type="button" className="btn secondary" onClick={() => void navigator.clipboard.writeText(tripWrapUpText(input, labels)).then(() => setNotice(t('Copied'))).catch(() => setNotice(t('Could not copy the reminder.'), true))}>{t('Copy trip wrap-up')}</button>
-              <button type="button" className="btn secondary" onClick={pdf}>{t('Print or save trip PDF')}</button>
+              <button type="button" className="btn secondary" onClick={() => void navigator.clipboard.writeText(tripWrapUpText(input, labels)).then(() => setNotice(t('Copied'))).catch(() => setNotice(t('Could not copy the reminder.'), true))}>{t('Copy group wrap-up')}</button>
+              <button type="button" className="btn secondary" onClick={pdf}>{t('Print or save group PDF')}</button>
             </>;
           })()}
         </>}

@@ -10,6 +10,7 @@ import { createGroupRequest, newCreateGroupDraft, type CreateGroupDraft } from '
 import { cloudErrorMessage } from '../../data/session';
 import { PINNED_CURRENCIES } from '../../domain/currencies';
 import { LIMITS } from '../../domain/groupCommands';
+import { GROUP_PURPOSES, nameForPurpose, purposeExample, type GroupPurpose } from '../../domain/groupPurposes';
 import { type as fontSize, useTheme } from '../../theme';
 import { useAppData } from '../app/AppData';
 import { CurrencySheet } from '../expenses/CurrencySheet';
@@ -23,6 +24,13 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
   const app = useAppData();
   const t = useTheme();
   const [name, setName] = useState('');
+  // Only suggests a name; the purpose is not saved anywhere.
+  const [purpose, setPurpose] = useState<GroupPurpose | null>(null);
+  const choosePurpose = (next: GroupPurpose) => {
+    const to = purpose === next ? null : next;
+    setName((n) => nameForPurpose(n, purpose ? tr(purposeExample(purpose)) : null, to ? tr(purposeExample(to)) : null));
+    setPurpose(to);
+  };
   const [currency, setCurrency] = useState<string>('INR');
   const [currencyReady, setCurrencyReady] = useState(false);
   const currencyPicked = useRef(false);
@@ -59,6 +67,7 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
 
   function reset() {
     setName('');
+    setPurpose(null);
     currencyPicked.current = false;
     setCurrencyReady(false);
     void readDefaultCurrency().then((code) => { if (!currencyPicked.current) setCurrency(code); setCurrencyReady(true); }).catch(() => { if (!currencyPicked.current) setCurrency('INR'); setCurrencyReady(true); });
@@ -121,12 +130,20 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
         </>
       }
     >
+      <View style={{ gap: 8 }}>
+        <Text style={{ color: t.ink2, fontSize: fontSize.small, fontWeight: '700' }}>{tr("What's it for?")}</Text>
+        <ChipRow>
+          {GROUP_PURPOSES.map((p) => (
+            <Chip key={p.id} label={tr(p.label)} selected={purpose === p.id} onPress={() => choosePurpose(p.id)} testID={`purpose-${p.id}`} />
+          ))}
+        </ChipRow>
+      </View>
       <Field
         ref={nameRef}
         label={tr("Group name")}
         value={name}
         onChangeText={setName}
-        placeholder={tr("Goa weekend")}
+        placeholder={tr(purposeExample(purpose))}
         maxLength={LIMITS.groupName + 10}
         error={errors.name}
         testID="group-name"

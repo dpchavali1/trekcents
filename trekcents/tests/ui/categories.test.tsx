@@ -60,7 +60,7 @@ test('manual pick remembers only after confirmation; declining still assigns thi
   expect((await h.app.repo.categoryContext('u1', 'g1')).overrides).toEqual([]);
   await user.press(screen.getByTestId('entry-category'));
   await user.press(screen.getByTestId('category-sheet-gifts'));
-  await user.press(screen.getByRole('button', { name: 'Remember for this trip' }));
+  await user.press(screen.getByRole('button', { name: 'Remember for this group' }));
   await waitFor(async () => expect(classify('Cab', await h.app.repo.categoryContext('u1', 'g1')).categoryId).toBe('gifts'));
 });
 

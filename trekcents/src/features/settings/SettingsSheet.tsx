@@ -55,7 +55,7 @@ const LANGUAGE_NAMES = { en: 'English', hi: 'हिन्दी', te: 'తెల
 function recoverErrorText(e: unknown): string {
   if (e instanceof SwitchCleanupError) return tr("Couldn't finish clearing the previous account's data from this phone, so you weren't switched. Try again, or close and reopen the app.");
   const code = (e as { details?: { code?: unknown } } | null)?.details?.code;
-  if (code === 'IDENTITY_IN_USE') return tr("This phone's current account already has trips, so it can't switch accounts. Use \"Reset MoniSplit on this phone\" first, then enter the same code again.");
+  if (code === 'IDENTITY_IN_USE') return tr("This phone's current account already has groups, so it can't switch accounts. Use \"Reset MoniSplit on this phone\" first, then enter the same code again.");
   if (code === 'USE_EMAIL_SIGN_IN') return tr("This account signs in with email. Use \"Sign in with email\" above instead of a code; your other phone stays signed in.");
   return code === 'RECOVERY_CODE_INVALID' || code === 'RATE_LIMITED' ?errorMessage(cloudErrorMessage(code)) : tr("Couldn't recover. Check your connection and try again.");
 }
@@ -375,7 +375,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
           <>
             <ListGroup>
               <ListRow icon="user" label={accountTitle} description={accountSub} onPress={() => setSection('account')} testID="settings-account" />
-              {needsEmail ? <ListRow icon="alert" label={tr("Add email to recover your trips")} onPress={() => { setEmailMode('enroll'); setSection('account'); }} testID="settings-add-email" /> : null}
+              {needsEmail ? <ListRow icon="alert" label={tr("Add email to recover your groups")} onPress={() => { setEmailMode('enroll'); setSection('account'); }} testID="settings-add-email" /> : null}
             </ListGroup>
             <ListGroup title={tr("Everyday")}>
               <ListRow icon="balance" label={tr("Default currency")} value={defaultCurrency} description={tr("For new groups")} onPress={() => setCurrencyPicker(true)} testID="default-currency" />
@@ -415,7 +415,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         <Heading level={3}>{tr("Sign-in")}</Heading>
         <Body muted>
           {!app.cloudConfigured
-            ? tr("No cloud account. Your trips are stored on this phone only; uninstalling the app deletes them. Export a CSV from a trip to keep a copy.")
+            ? tr("No cloud account. Your groups are stored on this phone only; uninstalling the app deletes them. Export a CSV from a group to keep a copy.")
             : !app.uid
             ? tr("You're not signed in. Sign in with email to get the groups you use on the web or another phone. Creating or joining a group also signs this phone in.")
             : methods?.email
@@ -458,11 +458,11 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         {/* Code-based recovery is the fallback for accounts without email; it stays closed until asked for. */}
         {app.cloudConfigured && !methods?.email ? (
           <>
-            <Button title={tr("Recover my trips with a code")} tone="quiet" onPress={() => { setRecovering((r) => !r); setRecoverError(null); }} testID="recover-open" />
+            <Button title={tr("Recover my groups with a code")} tone="quiet" onPress={() => { setRecovering((r) => !r); setRecoverError(null); }} testID="recover-open" />
             {recovering ? (
               <>
                 <Body muted>{tr("If your account has email sign-in, use \"Sign in with email\" above instead: no code is needed and your other phones stay signed in.")}</Body>
-                <Body muted>{tr("Otherwise, on the web, sign in and open monisplit.com/recover to get a code. Recovering replaces the trips now on this phone with your account's trips.")}</Body>
+                <Body muted>{tr("Otherwise, on the web, sign in and open monisplit.com/recover to get a code. Recovering replaces the groups now on this phone with your account's groups.")}</Body>
                 {pending.value ? <Notice tone="warn">{tr("Changes still waiting to upload will be lost.")}</Notice> : null}
                 <Field
                   label={tr("8-digit recovery code")} testID="recover-code" value={recoverCode} keyboardType="number-pad"
@@ -523,7 +523,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
 
         {section === 'data' ? <>
         {pending.error ? <Notice tone="warn">{tr("Couldn't read changes waiting to upload. Close and reopen Settings to try again.")}</Notice> : pending.value === undefined ? <Body muted>{tr("Checking changes waiting to upload…")}</Body> : pending.value > 0 ? <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice> : <Notice tone="good">{tr("No changes waiting to upload from this phone.")}</Notice>}
-        {app.cloudConfigured ? null : <Body muted>{tr("This build saves trips on this phone only.")}</Body>}
+        {app.cloudConfigured ? null : <Body muted>{tr("This build saves groups on this phone only.")}</Body>}
         <ListGroup>
           {app.cloudConfigured ? <ListRow icon="upload" label={tr("Try uploading now")} value={syncValue} onPress={() => app.sync()} testID="settings-sync" /> : null}
           <ListRow
@@ -541,14 +541,14 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         </ListGroup> : null}
         {/* Destructive actions last and red; what each one removes is spelled out in its confirmation. */}
         <ListGroup title={tr("Remove from this phone")}>
-          <ListRow icon="removed" tone="danger" label={tr("Remove downloaded trip data")} description={tr("Cloud trips can download again.")} onPress={() => setConfirmWipe('data')} testID="wipe-data" />
-          <ListRow icon="removed" tone="danger" label={tr("Reset MoniSplit on this phone")} description={tr("Signs this phone out and deletes its trips.")} onPress={() => setConfirmWipe('reset')} testID="reset-app" />
+          <ListRow icon="removed" tone="danger" label={tr("Remove downloaded group data")} description={tr("Cloud groups can download again.")} onPress={() => setConfirmWipe('data')} testID="wipe-data" />
+          <ListRow icon="removed" tone="danger" label={tr("Reset MoniSplit on this phone")} description={tr("Signs this phone out and deletes its groups.")} onPress={() => setConfirmWipe('reset')} testID="reset-app" />
         </ListGroup>
         </> : null}
         {section === 'help' ? <>
           <HelpList initialEntry={helpEntry} />
           <ListGroup title={tr("More help")}>
-            {onTrySample ? <ListRow icon="play" label={tr("Try with a sample group")} description={tr("A made-up trip with every kind of split. Delete it any time.")} onPress={onTrySample} testID="settings-try-sample" /> : null}
+            {onTrySample ? <ListRow icon="play" label={tr("Try with a sample group")} description={tr("A made-up group with every kind of split. Delete it any time.")} onPress={onTrySample} testID="settings-try-sample" /> : null}
             <ListRow icon="mail" label={tr("Contact us")} description={tr("Tell us what you tapped and what you expected.")} onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="help-contact" />
           </ListGroup>
         </> : null}
@@ -576,10 +576,10 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
       <CurrencySheet visible={currencyPicker} title={tr("Default currency for new groups")} selected={defaultCurrency} onPick={chooseDefaultCurrency} onClose={() => setCurrencyPicker(false)} testID="default-currency-sheet" />
       <ConfirmSheet
         visible={recoverConfirm}
-        title={tr("Replace trips on this phone?")}
-        message={pending.value ? tr("Recovery removes trips stored on this phone and {0} waiting to upload, then downloads trips from the recovered account. Changes that have not uploaded will be lost.", [plural(pending.value, 'change')]) : tr("Recovery removes trips stored on this phone, then downloads trips from the recovered account. This phone's local-only trips cannot be recovered after replacement.")}
+        title={tr("Replace groups on this phone?")}
+        message={pending.value ? tr("Recovery removes groups stored on this phone and {0} waiting to upload, then downloads groups from the recovered account. Changes that have not uploaded will be lost.", [plural(pending.value, 'change')]) : tr("Recovery removes groups stored on this phone, then downloads groups from the recovered account. This phone's local-only groups cannot be recovered after replacement.")}
         confirmLabel={recoverFinishPending ? tr("Try again") : tr("Replace and recover")}
-        cancelLabel={tr("Keep trips on this phone")}
+        cancelLabel={tr("Keep groups on this phone")}
         busy={busy}
         onConfirm={() => void recoverTrips()}
         onCancel={() => setRecoverConfirm(false)}
@@ -608,21 +608,21 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
       <ConfirmSheet
         visible={confirmWipe !== null}
         testID="confirm-wipe"
-        title={confirmWipe === 'signout' ? tr("Sign out of MoniSplit?") : confirmWipe === 'reset' ? tr("Reset MoniSplit on this phone?") : tr("Remove trip data from this phone?")}
+        title={confirmWipe === 'signout' ? tr("Sign out of MoniSplit?") : confirmWipe === 'reset' ? tr("Reset MoniSplit on this phone?") : tr("Remove group data from this phone?")}
         message={confirmWipe === 'signout'
           ? (methods && !methods.email && !methods.providers.length
-            ? tr("This account has no email sign-in, so its trips can't come back after you sign out. Add email sign-in first, then sign out.")
+            ? tr("This account has no email sign-in, so its groups can't come back after you sign out. Add email sign-in first, then sign out.")
             : pending.value
-            ? tr("This signs this phone out and removes its trips, including {0} not yet uploaded. Sign in again with email to get your cloud trips back.", [plural(pending.value, 'change')])
-            : tr("This signs this phone out and removes its trips from this phone. Sign in again with email to get your cloud trips back."))
+            ? tr("This signs this phone out and removes its groups, including {0} not yet uploaded. Sign in again with email to get your cloud groups back.", [plural(pending.value, 'change')])
+            : tr("This signs this phone out and removes its groups from this phone. Sign in again with email to get your cloud groups back."))
           : confirmWipe === 'reset'
           ? (pending.value
-            ? tr("This deletes every trip and {0} not yet uploaded, and signs this phone out. Your cloud trips come back only if you sign in again with email. It can't be undone.", [plural(pending.value, 'change')])
-            : tr("This deletes every trip stored on this phone and signs it out. Your cloud trips come back only if you sign in again with email. It can't be undone."))
+            ? tr("This deletes every group and {0} not yet uploaded, and signs this phone out. Your cloud groups come back only if you sign in again with email. It can't be undone.", [plural(pending.value, 'change')])
+            : tr("This deletes every group stored on this phone and signs it out. Your cloud groups come back only if you sign in again with email. It can't be undone."))
           : (pending.value
-            ? tr("This removes every trip and {0} not yet uploaded from this phone. Cloud trips can download again. It can't be undone.", [plural(pending.value, 'change')])
-            : tr("This removes every trip stored on this phone. Cloud trips are not deleted and can download again."))}
-        confirmLabel={confirmWipe === 'signout' ? tr("Sign out") : confirmWipe === 'reset' ? tr("Reset MoniSplit") : tr("Remove trip data")}
+            ? tr("This removes every group and {0} not yet uploaded from this phone. Cloud groups can download again. It can't be undone.", [plural(pending.value, 'change')])
+            : tr("This removes every group stored on this phone. Cloud groups are not deleted and can download again."))}
+        confirmLabel={confirmWipe === 'signout' ? tr("Sign out") : confirmWipe === 'reset' ? tr("Reset MoniSplit") : tr("Remove group data")}
         cancelLabel={tr("Keep my data")}
         busy={busy}
         onConfirm={() => confirmWipe && void wipe(confirmWipe)}

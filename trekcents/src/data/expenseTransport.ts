@@ -90,7 +90,7 @@ export function syncReason(code: CommandErrorCode, entity: EntityType = 'expense
     case 'PAYER_BEFORE_JOIN':
       return entity === 'participant'
         ? 'They already paid for something before that date. Change that expense first.'
-        : 'The person who paid had not joined the trip by this date.';
+        : 'The person who paid had not joined the group by this date.';
     default:
       return cloudErrorMessage(code);
   }

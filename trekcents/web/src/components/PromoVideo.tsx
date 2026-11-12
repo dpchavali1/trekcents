@@ -6,7 +6,7 @@ const VERSION = 'v1';
 // What the video shows, slide by slide. It has no audio, so this is the full text alternative.
 const SLIDES: readonly (readonly [string, string])[] = [
   ['Just share the payment', 'MoniSplit reads it. You confirm before it is added'],
-  ['Every trip, one glance', 'See who owes you across all your groups'],
+  ['Every group, one glance', 'See who owes you across all your groups'],
   ['Add expenses your way', 'Scan a bill, paste a payment, or type it'],
   ['A bill in seconds', 'Amount, who paid, done. Shares worked out'],
   ['Split it any way', 'Equally, by shares or by percentage'],
