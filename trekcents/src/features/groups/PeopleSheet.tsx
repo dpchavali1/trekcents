@@ -71,6 +71,11 @@ export function PeopleSheet({
       testID="people-sheet"
       footer={readOnly ? null : <Button title={tr("Add person")} icon="userPlus" tone="secondary" onPress={onAddPerson} testID="people-add" />}
     >
+      {isOwner && !readOnly && canLink && docs.some((p) => p.isActive && !p.claimedByUid && !hasLeftGroup(p)) ? (
+        <Notice tone="info">
+          <Body small testID="people-invite-hint">{tr("Send each person their own link with Invite under their name. It joins them as that person, so you don't have to confirm who they are.")}</Body>
+        </Notice>
+      ) : null}
       {people.map((v) => (
         <PersonRow
           key={v.participant.participantId}
@@ -211,6 +216,12 @@ function PersonRow({
       <Body style={{ fontWeight: '700' }}>{shown + (isMe ? tr(' (you)') : '') + (claims.ownerIds.includes(p.participantId) ? tr(" (owner)") : '') + (!p.isActive ? tr(" (no longer sharing)") : hasLeftGroup(p) ? tr(" (left)") : '')}</Body>
       <Body small muted>{late ? tr("Shares from {0}", [dayLabel(from, today)]) : tr("Shares from the start of the group")}</Body>
       {view.status !== 'SYNCED' ? <StatusBadge status={view.status} /> : null}
+      {/* Right under the name, so an owner finds it: their own link links them at once, with no claim to confirm. */}
+      {isOwner && !readOnly && p.isActive && !p.claimedByUid && !hasLeftGroup(p) && view.status === 'SYNCED' ? (
+        <View style={{ flexDirection: 'row' }}>
+          <Button title={lastInvite ? tr("Send {0} a new link", [shown]) : tr("Invite {0}", [shown])} icon="share" tone="secondary" size="sm" busy={busy} onPress={invitePerson} testID={`person-${p.participantId}-invite`} />
+        </View>
+      ) : null}
 
       {view.status === 'NEEDS_ATTENTION' && view.attentionOperationId ? (
         <Notice tone="bad">
@@ -275,9 +286,6 @@ function PersonRow({
       ) : null}
       {isOwner && p.claimedByUid && !isMe && !hasLeftGroup(p) ? (
         <Button title={tr("Remove from group")} tone="quiet" size="sm" onPress={() => onRemove(p.claimedByUid!, shown)} testID={`person-${p.participantId}-remove`} />
-      ) : null}
-      {isOwner && !readOnly && p.isActive && !p.claimedByUid && !hasLeftGroup(p) && view.status === 'SYNCED' ? (
-        <Button title={lastInvite ? tr("Send {0} a new link", [shown]) : tr("Invite {0}", [shown])} tone="secondary" size="sm" busy={busy} onPress={invitePerson} testID={`person-${p.participantId}-invite`} />
       ) : null}
       {isOwner && !readOnly && p.isActive && !p.claimedByUid && !hasLeftGroup(p) ? (
         confirmRemove ? (

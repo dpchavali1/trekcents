@@ -27,13 +27,21 @@ export function normalizeHandle(method: PayMethod, raw: string): string | null {
   return ok ? v : null;
 }
 
-// Methods that can settle this group's currency, for handles the person has saved.
+const settles = (m: PayMethod, currencyCode: string) => {
+  const only = METHOD_CURRENCY[m];
+  return only ? only === currencyCode : PAYPAL_CURRENCIES.has(currencyCode);
+};
+
+// Every method, the ones that settle this currency first, and the method made for it ahead of PayPal (UPI for rupees,
+// Venmo for dollars). Used to order the Payment details form and the pay lines in a reminder.
+export function payMethodOrder(currencyCode: string): PayMethod[] {
+  const rank = (m: PayMethod) => (METHOD_CURRENCY[m] === currencyCode ? 0 : settles(m, currencyCode) ? 1 : 2);
+  return [...PAY_METHODS].sort((a, b) => rank(a) - rank(b));
+}
+
+// Methods that can settle this group's currency, for handles the person has saved, in payMethodOrder.
 export function methodsFor(handles: PayHandles, currencyCode: string): PayMethod[] {
-  return PAY_METHODS.filter((m) => {
-    if (!handles[m]) return false;
-    const only = METHOD_CURRENCY[m];
-    return only ? only === currencyCode : PAYPAL_CURRENCIES.has(currencyCode);
-  });
+  return payMethodOrder(currencyCode).filter((m) => !!handles[m] && settles(m, currencyCode));
 }
 
 export function payLink(method: PayMethod, handle: string, amountMinor: number, currencyCode: string, note: string, payeeName: string): string {

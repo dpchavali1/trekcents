@@ -153,6 +153,22 @@ test('reminderMessage names the debtor, the creditor, the amount and the group, 
   const row = { fromId: 'b', toId: 'a', from: 'Balu', to: 'Asha', amountMinor: 500 };
   expect(reminderMessage(row, '₹5.00', 'Goa trip')).toBe("Hi Balu, MoniSplit shows you owe Asha ₹5.00 for “Goa trip”. Once it's paid, it can be marked as paid in the app.");
 });
+test('reminderPayLines puts the UPI ID in plain text next to the upi:// link, and only methods for the currency', () => {
+  const { reminderPayLines, reminderMessage } = require('../../src/features/dashboard/dashboardModel');
+  const handles = { venmo: 'samlee1', paypal: 'samlee', upi: 'asha@okaxis' };
+  const row = { from: 'Balu', to: 'Asha', amountMinor: 235000 };
+  expect(reminderPayLines(handles, row, 'INR', 'Goa trip')).toEqual([
+    'UPI ID: asha@okaxis',
+    'Pay via UPI: upi://pay?pa=asha%40okaxis&pn=Asha&am=2350.00&cu=INR&tn=Goa%20trip',
+  ]);
+  expect(reminderPayLines(handles, row, 'USD', 'Trip')).toEqual([
+    'Pay via Venmo: https://venmo.com/samlee1?txn=pay&amount=2350.00&note=Trip',
+    'Pay via PayPal: https://www.paypal.me/samlee/2350.00USD',
+  ]);
+  expect(reminderPayLines({}, row, 'INR', 'Goa trip')).toEqual([]);
+  const m = reminderMessage(row, '₹2,350', 'Goa trip', reminderPayLines(handles, row, 'INR', 'Goa trip'));
+  expect(m.split('\n').slice(1)).toEqual(['UPI ID: asha@okaxis', expect.stringMatching(/^Pay via UPI: upi:\/\/pay\?/)]);
+});
 test('reminderMessage tones all carry the names, amount and group, and the pay lines', () => {
   const { reminderMessage } = require('../../src/features/dashboard/dashboardModel');
   const row = { from: 'Balu', to: 'Asha', amountMinor: 500 };

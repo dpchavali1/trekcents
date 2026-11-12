@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { normalizeHandle, PAY_METHODS, payMethodLabel, type PayHandles, type PayMethod } from '../../domain/payLinks';
+import { normalizeHandle, PAY_METHODS, payMethodLabel, payMethodOrder, type PayHandles, type PayMethod } from '../../domain/payLinks';
 import { tr } from '../../i18n/index';
 import { Body, Button, Field, Heading } from '../../components/ui';
 import { readPayHandles, writePayHandles } from './payHandles';
+import { readDefaultCurrency } from './defaultCurrency';
 
 const PLACEHOLDER: Record<PayMethod, string> = { venmo: '@username', paypal: 'paypal.me/username', upi: 'name@bank' };
 
@@ -12,6 +13,13 @@ export function PayHandlesForm() {
   const [text, setText] = useState<Record<PayMethod, string>>({ venmo: '', paypal: '', upi: '' });
   const [bad, setBad] = useState<PayMethod[]>([]);
   const [saved, setSaved] = useState(false);
+  // Ordered for the currency new groups use (UPI first for rupees, the default), so the method people use comes first.
+  const [order, setOrder] = useState<PayMethod[]>(() => payMethodOrder('INR'));
+  useEffect(() => {
+    let live = true;
+    void readDefaultCurrency().then((c) => { if (live) setOrder(payMethodOrder(c)); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
   useEffect(() => {
     let live = true;
     void readPayHandles().then((h) => { if (live) setText({ venmo: h.venmo ?? '', paypal: h.paypal ?? '', upi: h.upi ?? '' }); });
@@ -35,7 +43,7 @@ export function PayHandlesForm() {
     <View style={{ gap: 10 }}>
       <Heading level={3}>{tr("Get paid back")}</Heading>
       <Body muted small>{tr("Add where friends can pay you. Your reminders will include a link that opens their payment app with the amount filled in. These stay on this phone.")}</Body>
-      {PAY_METHODS.map((m) => (
+      {order.map((m) => (
         <Field
           key={m}
           label={payMethodLabel(m)}

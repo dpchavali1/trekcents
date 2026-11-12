@@ -1,4 +1,12 @@
-import { methodsFor, normalizeHandle, payLink } from '../../src/domain/payLinks';
+import { methodsFor, normalizeHandle, payLink, payMethodOrder } from '../../src/domain/payLinks';
+
+test('methods are ordered for the group currency: UPI first for rupees, Venmo first for dollars', () => {
+  expect(payMethodOrder('INR')).toEqual(['upi', 'venmo', 'paypal']);
+  expect(payMethodOrder('USD')).toEqual(['venmo', 'paypal', 'upi']);
+  expect(payMethodOrder('EUR')).toEqual(['paypal', 'venmo', 'upi']);
+  expect(payMethodOrder('AED')).toEqual(['venmo', 'paypal', 'upi']);
+  expect(methodsFor({ upi: 'sam@okbank', paypal: 'samlee', venmo: 'samlee1' }, 'USD')).toEqual(['venmo', 'paypal']);
+});
 
 test('handles are cleaned up, and anything unusable is rejected', () => {
   expect(normalizeHandle('venmo', ' @Sam-Lee ')).toBe('Sam-Lee');

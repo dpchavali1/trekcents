@@ -11,7 +11,15 @@ import type { Claims } from './useClaims';
 
 // A member's pick is a claim the owner approves (identity isolation item 2); until then this card says so. An owner's
 // proposal (item 3) is asked here too, and links only if this member accepts it.
-export function WhoAreYou({ groupId, people, canAddPerson, claims }: { groupId: string; people: readonly ParticipantDoc[]; canAddPerson: boolean; claims: Claims }) {
+function Frame({ bare, children }: { bare: boolean; children: React.ReactNode }) {
+  return bare ? <>{children}</> : <Notice tone="info">{children}</Notice>;
+}
+
+// `bare` drops the notice frame, for when it sits inside the group's "Needs your attention" card. An owner's own pick
+// links straight away, so only members are told the owner confirms it.
+export function WhoAreYou({ groupId, people, canAddPerson, claims, isOwner = false, bare = false }: {
+  groupId: string; people: readonly ParticipantDoc[]; canAddPerson: boolean; claims: Claims; isOwner?: boolean; bare?: boolean;
+}) {
   useLanguage();
   const app = useAppData();
   const [busy, setBusy] = useState<string | null>(null);
@@ -34,7 +42,7 @@ export function WhoAreYou({ groupId, people, canAddPerson, claims }: { groupId: 
 
   if (proposed) {
     return (
-      <Notice tone="info">
+      <Frame bare={bare}>
         <View style={{ gap: 8 }} testID="who-proposed">
           <Body small>{tr('The owner says you are {0}. Is that right?', [proposed.displayName])}</Body>
           <Body small muted>{tr('Only say yes if it’s you. Your account will be {0} in this group.', [proposed.displayName])}</Body>
@@ -45,19 +53,20 @@ export function WhoAreYou({ groupId, people, canAddPerson, claims }: { groupId: 
             <Button title={tr('Not me')} tone="secondary" size="sm" busy={busy === 'cancel'} onPress={() => pick(myLinked, 'cancel')} style={{ flexGrow: 1 }} testID="who-decline" />
           </View>
         </View>
-      </Notice>
+      </Frame>
     );
   }
 
   if (waitingFor) {
     return (
-      <Notice tone="info">
+      <Frame bare={bare}>
         <View style={{ gap: 8 }} testID="who-waiting">
           <Body small>{tr('Waiting for the owner to confirm you’re {0}.', [waitingFor.displayName])}</Body>
+          <Body small muted>{tr('Your own balance shows here once they confirm.')}</Body>
           {problem ? <Body small>{problem}</Body> : null}
           <Button title={tr('Cancel request')} tone="quiet" size="sm" busy={busy === 'cancel'} onPress={() => pick(null)} testID="who-cancel" />
         </View>
-      </Notice>
+      </Frame>
     );
   }
 
@@ -67,10 +76,11 @@ export function WhoAreYou({ groupId, people, canAddPerson, claims }: { groupId: 
   }
 
   return (
-    <Notice tone="info">
+    <Frame bare={bare}>
       <View style={{ gap: 8 }} testID="who-are-you">
         <Body style={{ fontWeight: '700' }}>{tr('Which one is you?')}</Body>
         <Body small>{tr('Pick your name so everyone can see who added or changed each expense.')}</Body>
+        {!isOwner ? <Body small muted>{tr('The owner confirms it’s you, then your own balance shows here.')}</Body> : null}
         {problem ? <Body small>{problem}</Body> : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {open.map((p) => (
@@ -82,6 +92,6 @@ export function WhoAreYou({ groupId, people, canAddPerson, claims }: { groupId: 
         <Button title={tr('Not in this list')} tone="quiet" size="sm" onPress={notListed} testID="who-not-listed" />
         {canAddPerson ? <Body small muted>{tr('You can add yourself with Add person, then choose “This is me” in People.')}</Body> : null}
       </View>
-    </Notice>
+    </Frame>
   );
 }
