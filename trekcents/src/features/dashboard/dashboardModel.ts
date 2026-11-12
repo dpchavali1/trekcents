@@ -8,6 +8,7 @@ import { buildInsights, type InsightExpense, type Insights } from '../../domain/
 import type { ParticipantDoc } from '../../domain/schema';
 import { suggestTransfers, type GroupSummary } from '../../domain/settle';
 import type { WaitingPayment } from '../../domain/pendingPayments';
+import { methodsFor, payLink, payMethodLabel, type PayHandles } from '../../domain/payLinks';
 
 export interface PersonRow {
   participantId: string;
@@ -64,6 +65,16 @@ export const reminderMessage = (transfer: TransferRow, amount: string, groupName
     : tr("Hi {0}, MoniSplit shows you owe {1} {2} for “{3}”. Once it's paid, it can be marked as paid in the app.", a);
   return [body, ...payLines].join('\n');
 };
+
+// The pay lines a reminder carries for the handles the person owed saved on this phone, ordered for the group's
+// currency (UPI first for rupees). Chat apps often don't make a upi:// link tappable, so the UPI ID also goes in as plain
+// text the friend can copy into GPay, PhonePe or Paytm.
+export function reminderPayLines(handles: PayHandles, transfer: Pick<TransferRow, 'to' | 'amountMinor'>, currencyCode: string, note: string): string[] {
+  return methodsFor(handles, currencyCode).flatMap((m) => {
+    const link = tr("Pay via {0}: {1}", [payMethodLabel(m), payLink(m, handles[m]!, transfer.amountMinor, currencyCode, note, transfer.to)]);
+    return m === 'upi' ? [tr("UPI ID: {0}", [handles.upi!]), link] : [link];
+  });
+}
 
 // What this account can do about a suggested payment (docs/UX_REFRESH_PLAN.md phase 1). The sender says "I paid" and
 // the receiver then confirms it; the receiver confirms money received, which counts straight away; any other editor

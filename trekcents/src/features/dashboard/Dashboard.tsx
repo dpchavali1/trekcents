@@ -23,6 +23,7 @@ export function Dashboard({
   today,
   pendingCount,
   part,
+  attention,
   actions,
   onShareEarlier,
   onMarkPaid,
@@ -42,6 +43,8 @@ export function Dashboard({
   // The expense rows sit between the two parts, as a virtualized list owned by the screen: 'top' ends with the
   // "All expenses" heading, 'bottom' is everything after the rows.
   part: 'top' | 'bottom';
+  // "Needs your attention" and hints: after the balance and "Your next payment", before the shortcuts.
+  attention?: ReactNode;
   // Group shortcuts (invite, people, requests, activity), shown right under the balance.
   actions?: ReactNode;
   // Editors only (spec 3.5): offered on the "People who joined later" card.
@@ -182,6 +185,8 @@ export function Dashboard({
           </View>
         </Card>
       ) : null}
+
+      {attention}
 
       {actions}
 

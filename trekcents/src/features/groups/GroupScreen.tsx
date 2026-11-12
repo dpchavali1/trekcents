@@ -15,13 +15,13 @@ import { Icon } from '../../components/Icon';
 import { cloudErrorMessage } from '../../data/session';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { useKeyboardHeight } from '../../components/keyboard';
-import { Body, Button, Heading, IconButton, Notice, Skeleton } from '../../components/ui';
+import { Body, Button, Heading, IconButton, ListGroup, ListRow, LoadError, Notice, Skeleton } from '../../components/ui';
 import type { ExpenseView, RecurringView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
 import { GUTTER, TOUCH, type as fontSize, leading, space, useTheme, weight } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
 import { useFeedFreshness } from '../app/useFeedFreshness';
-import { buildDashboard, paymentRole, reminderMessage, reminderToneLabel, REMINDER_TONES, type ReminderTone, type TransferRow } from '../dashboard/dashboardModel';
+import { buildDashboard, paymentRole, reminderMessage, reminderPayLines, reminderToneLabel, REMINDER_TONES, type ReminderTone, type TransferRow } from '../dashboard/dashboardModel';
 import { AllocationFailure, editorParticipants } from '../../domain/allocate';
 import { Dashboard } from '../dashboard/Dashboard';
 import { EntryCard } from '../expenses/EntryCard';
@@ -34,7 +34,7 @@ import { repaymentFields } from '../../domain/repayment';
 import { isSettlement } from '../../domain/settle';
 import { balanceExpenses } from '../../domain/pendingPayments';
 import { formatMoney } from '../../i18n/money';
-import { methodsFor, payLink, payMethodLabel } from '../../domain/payLinks';
+import type { PayHandles } from '../../domain/payLinks';
 import { readPayHandles } from '../settings/payHandles';
 import type { EntryContext, EntryState } from '../expenses/entryForm';
 import { dateLabel, plural } from '../format';
@@ -62,11 +62,36 @@ import { entryFromTemplate } from '../recurring/recurringModel';
 import { ReportSheet } from '../report/ReportSheet';
 import { isCloudSample } from '../../data/sampleGroup';
 import { CloudSampleNotice } from './CloudSampleNotice';
+import { NeedsAttention, type AttentionItem } from './NeedsAttention';
 
 export function goHome() {
   if (router.canGoBack()) router.back();
   else router.replace('/');
 }
+
+// "Back" at the top of the group screen, also while it loads or can't be opened, so there is always a way out.
+function BackRow({ children }: { children?: React.ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginLeft: -space.sm }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={tr("Back to your groups")}
+        onPress={goHome}
+        testID="back"
+        style={({ pressed }) => ({ minWidth: TOUCH, minHeight: TOUCH, paddingRight: space.sm, flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.7 : 1 })}
+      >
+        <Icon name="chevronLeft" color={t.accent} />
+        <Text style={{ color: t.accent, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.semibold }}>{tr("Back")}</Text>
+      </Pressable>
+      <View style={{ flex: 1 }} />
+      {children}
+    </View>
+  );
+}
+
+// A read that failed for lack of a connection, as opposed to anything else; neither shows the raw error text.
+const looksOffline = (e: Error) => /network|offline|fetch|timed? ?out|connection/i.test(e.message);
 
 // Opened from Home's Add expense menu: startScan opens the Add expense card on the existing scan sheet (Scan bill),
 // startAdd opens it ready to type (Enter manually).
@@ -88,6 +113,16 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   const keyboard = useKeyboardHeight();
   // The suggested payment a reminder is being written for; the sheet offers a few tones.
   const [remindFor, setRemindFor] = useState<TransferRow | null>(null);
+  // The pay handles saved on this phone, read when the reminder sheet opens so its preview shows the pay lines it sends.
+  const [remindHandles, setRemindHandles] = useState<PayHandles>({});
+  useEffect(() => {
+    if (!remindFor) return;
+    let live = true;
+    void readPayHandles().then((h) => { if (live) setRemindHandles(h); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [remindFor]);
+  // "Take over as owner" asks once more before it sends the request.
+  const [claimArmed, setClaimArmed] = useState(false);
   const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'rename' | 'recurring' | 'guest-links' | 'report'>('none');
   // Recurring expenses (roadmap G4): the template being edited (doc null = new) and the occurrence being added.
   const [template, setTemplate] = useState<{ view: RecurringView | null; seed?: EntryState } | null>(null);
@@ -193,18 +228,35 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
 
   if (data.value === undefined && !data.error) {
     return (
-      <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24 }}>
+      <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 8, gap: space.md }}>
+        <BackRow />
         <Skeleton testID="group-loading" />
       </View>
     );
   }
+  // A read that failed is not a missing group: it says so, offers Try again, and never shows the raw error. Only a group
+  // this phone doesn't have is "not on this phone".
   if (!d || !ctx) {
+    const failed = !d && data.error;
     return (
-      <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 }}>
-        <Heading level={2}>{tr("This group isn’t on this phone")}</Heading>
-        <Body muted>{data.error ? data.error.message : tr("It may have been removed from this phone.")}</Body>
-        <Button title={tr("Back to your groups")} onPress={goHome} />
-        {data.error ? <Button title={tr("Try again")} tone="secondary" onPress={data.retry} testID="group-retry" /> : null}
+      <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 8, gap: 16 }}>
+        <BackRow />
+        {failed ? (
+          <>
+            <Heading level={2}>{tr("Couldn't open this group")}</Heading>
+            <LoadError
+              message={looksOffline(failed) ? tr("Check your connection, then try again.") : tr("Something went wrong reading this group on this phone. Try again.")}
+              onRetry={data.retry}
+              testID="group-error"
+            />
+          </>
+        ) : (
+          <>
+            <Heading level={2}>{tr("This group isn’t on this phone")}</Heading>
+            <Body muted>{tr("It may have been removed from this phone.")}</Body>
+          </>
+        )}
+        <Button title={tr("Back to your groups")} tone={failed ? 'secondary' : 'primary'} onPress={goHome} />
       </View>
     );
   }
@@ -255,6 +307,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
           ? undefined
           : (id) => setShareEarlier(detail.participants.find((p) => p.participantId === id) ?? null)
       }
+      attention={attention}
       actions={actionStrip}
     />
   );
@@ -275,15 +328,16 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   // Coach hints wait for anything that needs action or confirms something just done.
   const coachClear = !notice && !dueCount && !askWho && !(isOwner && claims.waiting.length) && !incoming.length;
 
-  // Opens the share sheet with a reminder. When the sender is the one owed and has saved payment handles that fit the
-  // group's currency, the message also carries a pay link per method.
+  // The reminder text. When the sender is the one owed and has saved payment handles that fit the group's currency, it
+  // also carries a pay line per method, UPI first for rupees, with the UPI ID in plain text (reminderPayLines).
+  const reminderText = (x: TransferRow, tone: ReminderTone, handles: PayHandles) => {
+    const payLines = myParticipantId && x.toId === myParticipantId ? reminderPayLines(handles, x, g.groupCurrencyCode, g.name) : [];
+    return reminderMessage(x, formatMoney(x.amountMinor, g.groupCurrencyCode), g.name, payLines, tone);
+  };
+  // Opens the share sheet with a reminder; the handles are read again so a change made meanwhile is sent.
   async function remind(x: TransferRow, tone: ReminderTone) {
-    const me = detail.participants.find((p) => p.claimedByUid === app.uid)?.participantId;
-    const handles = me && x.toId === me ? await readPayHandles() : {};
-    const note = g.name;
-    const payLines = methodsFor(handles, g.groupCurrencyCode).map((m) =>
-      tr("Pay via {0}: {1}", [payMethodLabel(m), payLink(m, handles[m]!, x.amountMinor, g.groupCurrencyCode, note, x.to)]));
-    await Share.share({ message: reminderMessage(x, formatMoney(x.amountMinor, g.groupCurrencyCode), g.name, payLines, tone) }).catch(() => undefined);
+    const handles = await readPayHandles().catch(() => ({}));
+    await Share.share({ message: reminderText(x, tone, handles) }).catch(() => undefined);
   }
 
   // Sends the request through the server; a retry of the same suggestion reuses its operation id, so it is one request.
@@ -400,12 +454,101 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
     setOptionBusy(true);
     const r = await app.actions.claimOwnership(groupId);
     setOptionBusy(false);
+    setClaimArmed(false);
     setSheet('none');
     if (!r.ok) return setNotice(rememberMessage("Couldn't change that: {0}", [errorMessage(r.code)]), 'bad');
     setNotice(tr("Sent. The group can approve you as the new owner under Requests."), 'info');
     await requests.reload();
     app.changed();
   }
+
+  // Everything that waits on this account, as one card under the balance and "Your next payment" (design review H2),
+  // most urgent first: who you are (it unlocks your balance), payments only an owner can still confirm, money someone asked
+  // you for, people waiting to be confirmed, then recurring costs due. Each keeps its own buttons.
+  const attentionItems: AttentionItem[] = [];
+  if (askWho) attentionItems.push({ key: 'who', node: <WhoAreYou groupId={groupId} people={detail.participants} canAddPerson={!readOnly} claims={claims} isOwner={isOwner} bare /> });
+  if (isOwner && !readOnly) {
+    for (const c of ownerConfirmables(requests.list, app.uid, myParticipantId, app.deps.now())) {
+      const amount = formatMoney(c.amountMinor, c.currencyCode ?? g.groupCurrencyCode);
+      const armed = ownerArmed === c.requestId;
+      attentionItems.push({ key: `owner-${c.requestId}`, node: (
+        <>
+          <Body small>{armed
+            ? tr("Confirm that {1} received {2} from {0}? It counts in balances, and {1} is told you confirmed it.", [c.from, c.to, amount])
+            : tr("{0} says they paid {1} {2}. {1} hasn't answered in 2 days. As the owner you can confirm it for them.", [c.from, c.to, amount])}</Body>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Button title={armed ? tr("Yes, confirm") : tr("Confirm for {0}", [c.to])} tone="secondary" size="sm"
+              busy={respondBusy === c.requestId} disabled={!!respondBusy}
+              onPress={() => (armed ? void confirmAsOwner(c) : setOwnerArmed(c.requestId))} testID={`owner-confirm-${c.requestId}`} />
+            {armed ? <Button title={tr("Cancel")} tone="quiet" size="sm" disabled={!!respondBusy} onPress={() => setOwnerArmed(null)} /> : null}
+          </View>
+        </>
+      ) });
+    }
+  }
+  if (!detail.revoked) {
+    for (const rq of incoming) {
+      const toName = detail.participants.find((p) => p.participantId === rq.toParticipantId)?.displayName ?? '';
+      const fromName = detail.participants.find((p) => p.participantId === rq.fromParticipantId)?.displayName ?? '';
+      const amount = formatMoney(rq.amountMinor, rq.currencyCode);
+      const waiting = covered.has(rq.requestId);
+      attentionItems.push({ key: `request-${rq.requestId}`, node: (
+        <>
+          <Body small>{waiting
+            ? tr("{0} asked for {1}. You recorded a payment for it; {0} has to confirm it before the request closes.", [toName, amount])
+            : tr("{0} asked for {1}. This is only a request: nothing changes until a payment is recorded.", [toName, amount])}</Body>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {!readOnly && !waiting && rq.currencyCode === g.groupCurrencyCode ? (
+              <Button
+                title={tr("Record payment")} tone="secondary" size="sm"
+                onPress={() => setRepay({ fromId: rq.fromParticipantId, toId: rq.toParticipantId, from: fromName, to: toName, amountMinor: rq.amountMinor })}
+                testID={`request-act-${rq.requestId}`}
+              />
+            ) : null}
+            <Button title={tr("Dismiss")} tone="quiet" size="sm" onPress={() => void dismissRequest(rq.requestId)} testID={`request-dismiss-${rq.requestId}`} />
+          </View>
+        </>
+      ) });
+    }
+  }
+  if (isOwner && claims.waiting.length) {
+    attentionItems.push({ key: 'claims', node: (
+      <>
+        <Body small>{plural(claims.waiting.length, 'person is waiting for you to confirm who they are', 'people are waiting for you to confirm who they are')}</Body>
+        <View style={{ flexDirection: 'row' }}>
+          <Button title={tr("Review")} tone="secondary" size="sm" onPress={() => setSheet('people')} testID="claims-review" />
+        </View>
+      </>
+    ) });
+  }
+  if (dueCount && !readOnly) {
+    attentionItems.push({ key: 'recurring', node: (
+      <>
+        <Body small>{plural(dueCount, 'recurring expense due', 'recurring expenses due')}</Body>
+        <View style={{ flexDirection: 'row' }}>
+          <Button title={tr("Review")} tone="secondary" size="sm" onPress={() => setSheet('recurring')} testID="recurring-due" />
+        </View>
+      </>
+    ) });
+  }
+  const attention = (
+    <>
+      <NeedsAttention items={attentionItems} />
+      <CoachHint
+        id="firstExpense"
+        text="Add what you paid for and MoniSplit works out who owes whom."
+        when={coachClear && !readOnly && !entryOpen && !liveExpenses.length}
+      />
+      <CoachHint
+        id="afterManual"
+        text="Tip: share a payment screenshot to MoniSplit to add the next one faster."
+        when={coachClear && !readOnly && !entryOpen && addedManually}
+      />
+    </>
+  );
+
+  // A payment to confirm is already asked in "Your next payment", so it alone doesn't make Requests the loud button too.
+  const votesBeyondPayments = requests.needsVote > (readOnly ? 0 : paymentConfirmations(requests.list, app.uid).length);
 
   // Balance and your next payment first; these shortcuts follow, quieter than either (UX_REFRESH_PLAN phase 1). Requests
   // stays filled while it needs your vote.
@@ -419,7 +562,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
       <Button title={tr('Activity')} icon="clock" tone="quiet" size="sm" onPress={() => setSheet('activity')} testID="group-activity" />
     ) : null}
     {shared && !detail.revoked && requests.pending > 0 ? (
-      <Button title={tr("Requests ({0})", [requests.pending])} tone={requests.needsVote ? 'primary' : 'quiet'} size="sm" onPress={() => setSheet('requests')} testID="group-requests" />
+      <Button title={tr("Requests ({0})", [requests.pending])} tone={votesBeyondPayments ? 'primary' : 'quiet'} size="sm" onPress={() => setSheet('requests')} testID="group-requests" />
     ) : null}
   </View>
   );
@@ -438,20 +581,9 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
         footer={dashboard ? dashboardPart('bottom') : null}
         header={<>
         <View style={{ gap: space.sm }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginLeft: -space.sm }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={tr("Back to your groups")}
-              onPress={goHome}
-              testID="back"
-              style={({ pressed }) => ({ minWidth: TOUCH, minHeight: TOUCH, paddingRight: space.sm, flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.7 : 1 })}
-            >
-              <Icon name="chevronLeft" color={t.accent} />
-              <Text style={{ color: t.accent, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.semibold }}>{tr("Back")}</Text>
-            </Pressable>
-            <View style={{ flex: 1 }} />
+          <BackRow>
             <IconButton icon="more" accessibilityLabel={tr("More options for this group")} onPress={() => setSheet('more')} testID="group-more" />
-          </View>
+          </BackRow>
           <Heading level={1}>{g.name}</Heading>
           {sample ? <Notice tone="info">{tr("Local sample group. Read-only example; nothing is sent to the cloud.")}</Notice> : null}
           {isCloudSample(groupId) ? <CloudSampleNotice groupId={groupId} onDeleted={goHome} /> : null}
@@ -466,6 +598,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
             <Body muted>{`${plural(active.length, 'person', 'people')} · ${g.groupCurrencyCode}`}</Body>
             {status && status.status !== 'SYNCED' ? <StatusBadge status={status.status} count={status.count} testID="group-status" /> : null}
           </View>
+          {detail.role === 'viewer' && !detail.revoked ? <Body muted small>{tr("You can view this group. Ask the organizer for an editor invite to add expenses.")}</Body> : null}
         </View>
 
         {notice ? (
@@ -476,95 +609,23 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
           </Notice>
         ) : null}
 
-        {dueCount && !readOnly ? (
-          <Notice tone="info">
-            <Body small>{plural(dueCount, 'recurring expense due', 'recurring expenses due')}</Body>
-            <Button title={tr("Review")} tone="secondary" size="sm" onPress={() => setSheet('recurring')} testID="recurring-due" />
-          </Notice>
-        ) : null}
-
-        {askWho ? <WhoAreYou groupId={groupId} people={detail.participants} canAddPerson={!readOnly} claims={claims} /> : null}
-
-        {isOwner && claims.waiting.length ? (
-          <Notice tone="info">
-            <Body small>{plural(claims.waiting.length, 'person is waiting for you to confirm who they are', 'people are waiting for you to confirm who they are')}</Body>
-            <Button title={tr("Review")} tone="secondary" size="sm" onPress={() => setSheet('people')} testID="claims-review" />
-          </Notice>
-        ) : null}
-
-        {isOwner && !readOnly ? ownerConfirmables(requests.list, app.uid, myParticipantId, app.deps.now()).map((c) => {
-          const amount = formatMoney(c.amountMinor, c.currencyCode ?? g.groupCurrencyCode);
-          const armed = ownerArmed === c.requestId;
-          return (
-            <Notice key={c.requestId} tone="info">
-              <Body small>{armed
-                ? tr("Confirm that {1} received {2} from {0}? It counts in balances, and {1} is told you confirmed it.", [c.from, c.to, amount])
-                : tr("{0} says they paid {1} {2}. {1} hasn't answered in 2 days. As the owner you can confirm it for them.", [c.from, c.to, amount])}</Body>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                <Button title={armed ? tr("Yes, confirm") : tr("Confirm for {0}", [c.to])} tone="secondary" size="sm"
-                  busy={respondBusy === c.requestId} disabled={!!respondBusy}
-                  onPress={() => (armed ? void confirmAsOwner(c) : setOwnerArmed(c.requestId))} testID={`owner-confirm-${c.requestId}`} />
-                {armed ? <Button title={tr("Cancel")} tone="quiet" size="sm" disabled={!!respondBusy} onPress={() => setOwnerArmed(null)} /> : null}
-              </View>
-            </Notice>
-          );
-        }) : null}
-
         {detail.revoked ? (
           <Notice tone="bad">
             <Body small>{tr("Your access to this group was removed. You can still read what this phone kept, but nothing can be changed.")}</Body>
             <Button title={tr("Remove from this phone")} tone="secondary" onPress={() => setSheet('remove')} />
           </Notice>
         ) : null}
-        {detail.role === 'viewer' && !detail.revoked ? <Notice tone="info">{tr("You can view this group. Ask the organizer for an editor invite to add expenses.")}</Notice> : null}
-
-        {incoming.length > 0 && !detail.revoked ? incoming.map((rq) => {
-          const toName = detail.participants.find((p) => p.participantId === rq.toParticipantId)?.displayName ?? '';
-          const fromName = detail.participants.find((p) => p.participantId === rq.fromParticipantId)?.displayName ?? '';
-          const amount = formatMoney(rq.amountMinor, rq.currencyCode);
-          const waiting = covered.has(rq.requestId);
-          return (
-            <Notice key={rq.requestId} tone="info">
-              <Body small>{waiting
-                ? tr("{0} asked for {1}. You recorded a payment for it; {0} has to confirm it before the request closes.", [toName, amount])
-                : tr("{0} asked for {1}. This is only a request: nothing changes until a payment is recorded.", [toName, amount])}</Body>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {!readOnly && !waiting && rq.currencyCode === g.groupCurrencyCode ? (
-                  <Button
-                    title={tr("Record payment")} tone="secondary" size="sm"
-                    onPress={() => setRepay({ fromId: rq.fromParticipantId, toId: rq.toParticipantId, from: fromName, to: toName, amountMinor: rq.amountMinor })}
-                    testID={`request-act-${rq.requestId}`}
-                  />
-                ) : null}
-                <Button title={tr("Dismiss")} tone="quiet" size="sm" onPress={() => void dismissRequest(rq.requestId)} testID={`request-dismiss-${rq.requestId}`} />
-              </View>
-            </Notice>
-          );
-        }) : null}
-
-        <CoachHint
-          id="firstExpense"
-          text="Add what you paid for and MoniSplit works out who owes whom."
-          when={coachClear && !readOnly && !entryOpen && !liveExpenses.length}
-        />
-        <CoachHint
-          id="afterManual"
-          text="Tip: share a payment screenshot to MoniSplit to add the next one faster."
-          when={coachClear && !readOnly && !entryOpen && addedManually}
-        />
 
         {dashboard ? (
           dashboardPart('top')
-        ) : d.needsUpdate ? (
-          <View style={{ gap: 12 }}>
-            {actionStrip}
-            <Notice tone="warn">{tr("This group has an expense from a newer version of MoniSplit. Update MoniSplit to see this group's balances.")}</Notice>
-          </View>
         ) : (
-          <>
+          <View style={{ gap: 12 }}>
+            {attention}
             {actionStrip}
-            <Notice tone="info">{tr("Getting the latest people for this group… The overview appears once they arrive.")}</Notice>
-          </>
+            {d.needsUpdate
+              ? <Notice tone="warn">{tr("This group has an expense from a newer version of MoniSplit. Update MoniSplit to see this group's balances.")}</Notice>
+              : <Notice tone="info">{tr("Getting the latest people for this group… The overview appears once they arrive.")}</Notice>}
+          </View>
         )}
         </>}
       />
@@ -633,42 +694,63 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
           <Button key={tone} title={reminderToneLabel(tone)} tone={tone === 'friendly' ? 'primary' : 'secondary'} testID={`remind-${tone}`}
             onPress={() => { const x = remindFor; setRemindFor(null); void remind(x, tone); }} />
         )) : null}
-        {remindFor ? <Body muted selectable>{reminderMessage(remindFor, formatMoney(remindFor.amountMinor, g.groupCurrencyCode), g.name)}</Body> : null}
+        {remindFor ? <Body muted selectable testID="remind-preview">{reminderText(remindFor, 'friendly', remindHandles)}</Body> : null}
       </Sheet>
-      <Sheet visible={sheet === 'more'} title={g.name} onClose={() => { setSheet('none'); setOptionError(null); }} testID="group-more-sheet">
+      <Sheet visible={sheet === 'more'} title={g.name} onClose={() => { setSheet('none'); setOptionError(null); setClaimArmed(false); }} testID="group-more-sheet">
         {optionError ? <Notice tone="bad"><Body small>{tr(optionError)}</Body></Notice> : null}
-        {dashboardModel && dashboardModel.totalMinor > 0 ? (
-          <Button title={tr("Open group report")} icon="receipt" tone="secondary" onPress={() => setSheet('report')} testID="open-report" />
-        ) : null}
-        {!readOnly ? (
-          <Button title={tr("Add person")} icon="userPlus" tone="secondary" onPress={() => setSheet('add-person')} testID="add-person-open" />
-        ) : null}
-        <Button title={tr("Share and export")} icon="share" tone="secondary" testID="export-open" onPress={() => setSheet('export')} />
-        {guestLinksOn && !readOnly ? (
-          <Button title={tr("View-only report links")} icon="share" tone="secondary" testID="guest-links-open" onPress={() => setSheet('guest-links')} />
-        ) : null}
-        <Button title={tr("Manage categories")} icon="tag" tone="secondary" testID="manage-categories-open" onPress={() => setSheet('categories')} />
-        {recurringOn && !sample ? (
-          <Button title={tr("Recurring expenses")} icon="sync" tone="secondary" testID="recurring-open" onPress={() => setSheet('recurring')} />
-        ) : null}
+        {/* Grouped by what each option is about (design review M6); ownership and leaving come last, apart from the rest. */}
+        <ListGroup title={tr("Money and reports")}>
+          {dashboardModel && dashboardModel.totalMinor > 0 ? (
+            <ListRow label={tr("Open group report")} icon="receipt" onPress={() => setSheet('report')} testID="open-report" />
+          ) : null}
+          <ListRow label={tr("Share and export")} icon="share" testID="export-open" onPress={() => setSheet('export')} />
+          {guestLinksOn && !readOnly ? (
+            <ListRow label={tr("View-only report links")} icon="share" testID="guest-links-open" onPress={() => setSheet('guest-links')} />
+          ) : null}
+          {recurringOn && !sample ? (
+            <ListRow label={tr("Recurring expenses")} icon="sync" testID="recurring-open" onPress={() => setSheet('recurring')} />
+          ) : null}
+        </ListGroup>
+        <ListGroup title={tr("People")}>
+          {!readOnly ? (
+            <ListRow label={tr("Add person")} icon="userPlus" onPress={() => setSheet('add-person')} testID="add-person-open" />
+          ) : null}
+          {/* While requests are open the group screen has its own Requests button; this one stays for the history. */}
+          {shared && !detail.revoked && !requests.pending ? (
+            <ListRow label={tr("Requests")} icon="clock" testID="requests-open" onPress={() => setSheet('requests')} />
+          ) : null}
+        </ListGroup>
+        <ListGroup title={tr("Group settings")}>
+          <ListRow label={tr("Manage categories")} icon="tag" testID="manage-categories-open" onPress={() => setSheet('categories')} />
+          {shared && !detail.revoked && detail.role === 'owner' ? (
+            <ListRow
+              label={requests.list?.approvalRequired ? tr("Approval for edits and deletes: on") : tr("Approval for edits and deletes: off")}
+              description={tr("When on, deleting or changing an expense asks everyone else to approve first.")}
+              busy={optionBusy} testID="approval-toggle" onPress={() => void toggleApproval()}
+            />
+          ) : null}
+          {shared && !detail.revoked && detail.role === 'owner' ? (
+            <ListRow label={tr("Rename group")} testID="rename-group-open" onPress={() => setSheet('rename')} />
+          ) : null}
+        </ListGroup>
         {shared && !detail.revoked ? (
-          <>
-            <Button title={requests.pending ? tr("Requests ({0})", [requests.pending]) : tr("Requests")} icon="clock" tone="secondary" testID="requests-open" onPress={() => setSheet('requests')} />
+          <ListGroup title={tr("Ownership and leaving")}>
             {detail.role === 'owner' ? (
-              <>
-                <Button
-                  title={requests.list?.approvalRequired ? tr("Approval for edits and deletes: on") : tr("Approval for edits and deletes: off")}
-                  tone="secondary" busy={optionBusy} testID="approval-toggle" onPress={() => void toggleApproval()}
-                />
-                <Body small muted>{tr("When on, deleting or changing an expense asks everyone else to approve first.")}</Body>
-                <Button title={tr("Rename group")} tone="secondary" testID="rename-group-open" onPress={() => setSheet('rename')} />
-                <Button title={tr("Make someone else owner")} tone="secondary" testID="transfer-owner-open" onPress={() => setSheet('transfer-owner')} />
-              </>
+              <ListRow label={tr("Make someone else owner")} testID="transfer-owner-open" onPress={() => setSheet('transfer-owner')} />
             ) : (
-              <Button title={tr("Take over as owner")} tone="secondary" busy={optionBusy} testID="claim-owner" onPress={() => void claimOwner()} />
+              <ListRow label={tr("Take over as owner")} busy={optionBusy} testID="claim-owner" onPress={() => setClaimArmed(true)} />
             )}
-            <Button title={tr("Leave group")} tone="danger" testID="leave-group" onPress={() => { setSheet('none'); setMembership({ uid: null, name: tr("You") }); }} />
-          </>
+            <ListRow label={tr("Leave group")} tone="danger" testID="leave-group" onPress={() => { setSheet('none'); setClaimArmed(false); setMembership({ uid: null, name: tr("You") }); }} />
+          </ListGroup>
+        ) : null}
+        {claimArmed && shared && !detail.revoked && detail.role !== 'owner' ? (
+          <Notice tone="info">
+            <Body small>{tr("Ask the group to make you an owner? The others approve it under Requests; nothing changes until they do.")}</Body>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Button title={tr("Send request")} size="sm" busy={optionBusy} onPress={() => void claimOwner()} testID="claim-owner-confirm" />
+              <Button title={tr("Cancel")} tone="quiet" size="sm" disabled={optionBusy} onPress={() => setClaimArmed(false)} testID="claim-owner-cancel" />
+            </View>
+          </Notice>
         ) : null}
       </Sheet>
       {sheet === 'requests' ? <RequestsSheet requests={requests} currencyCode={g.groupCurrencyCode} onClose={() => setSheet('none')} onChanged={() => void requests.reload()} /> : null}
