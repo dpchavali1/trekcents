@@ -21,7 +21,7 @@ jest.mock('../../src/features/sharing/shareFile', () => ({ shareCsv: jest.fn(asy
 beforeEach(async () => { await AsyncStorage.clear(); await setLanguage('en'); jest.clearAllMocks(); });
 afterEach(async () => { await act(async () => { await setLanguage('en'); }); });
 
-const summaryLabels = { coverage: 'PARTIAL', asOf: 'As of', period: 'Period', total: 'Total', paid: 'Paid', share: 'Share', balance: 'Balance', transfers: 'Suggested transfers', disclaimer: 'Suggested only; no payment sent.' };
+const summaryLabels = { coverage: 'PARTIAL', asOf: 'As of', period: 'Period', total: 'Total', paid: 'Paid', share: 'Share', balance: 'Balance', transfers: 'Suggested payments', disclaimer: 'Suggested only. MoniSplit never moves money.' };
 async function snapshot(h: Awaited<ReturnType<typeof makeApp>>, groupId = 'g1', uid = 'u1'): Promise<ExportSnapshot> {
   return { detail: (await h.app.groups.groupDetail(uid, groupId))!, expenses: await h.app.repo.listExpenses(uid, groupId),
     categories: new Map((await h.app.repo.categoryContext(uid, groupId)).categories.map(c => [c.categoryId, c.label])),
@@ -113,7 +113,7 @@ test('preview precedes copy/share, excludes secrets and CSV never claims complet
   await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper }); await screen.findByTestId('group');
   await user.press(screen.getByTestId('group-more')); await user.press(screen.getByTestId('export-open'));
   const preview = screen.getByTestId('summary-preview').props.children;
-  expect(preview).toContain('Suggested only; no payment sent.');
+  expect(preview).toContain('Suggested only. MoniSplit never moves money.');
   expect(preview).toContain('INR 125.00'); expect(preview).toContain('PARTIAL');
   expect(preview).not.toContain('u1'); expect(preview).not.toContain('op1'); expect(preview).not.toContain('e1');
   expect(Clipboard.setStringAsync).not.toHaveBeenCalled(); expect(share).not.toHaveBeenCalled();

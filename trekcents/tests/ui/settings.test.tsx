@@ -74,7 +74,7 @@ describe('Share MoniSplit', () => {
     await user.press(screen.getByTestId('about-share-app'));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const { message } = share.mock.calls[0][0] as { message: string };
-    expect(message).toBe('Try MoniSplit, shared expenses without the work.\nhttps://monisplit.com/get');
+    expect(message).toBe('Try MoniSplit. Shared expenses, without the work.\nhttps://monisplit.com/get');
     expect(screen.queryByText(/Couldn't open sharing/)).toBeNull();
     share.mockRestore();
   });

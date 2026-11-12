@@ -81,7 +81,7 @@ export function Dashboard({
       ...wrapInput(), generatedOn: dayLabel(today, today),
       people: model.people, transfers: model.transfers, categories: model.byCategory,
     }, { ...wrapLabels(), subtitle: tr("Created {0} with MoniSplit"), people: tr("People"), name: tr("Name"), paid: tr("Paid"), share: tr("Share"), balance: tr("Balance"),
-      toSettle: tr("To settle"), allSettled: tr("All settled up"), byCategory: tr("By category"), disclaimer: tr("Suggested only; no payment sent.") }), locale());
+      toSettle: tr("To settle"), allSettled: tr("All settled up"), byCategory: tr("By category"), disclaimer: tr("Suggested only. MoniSplit never moves money.") }), locale());
     setPdf('busy');
     shareTripPdf(html).then(() => setPdf('idle'), () => setPdf('failed'));
   };

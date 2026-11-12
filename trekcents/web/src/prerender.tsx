@@ -2,6 +2,7 @@ import { renderToString } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { SignedOutSession } from './auth/session';
 import { Layout } from './components/Layout';
+import { MONISPLIT_COPY } from '../../src/brand';
 import { PUBLIC_PAGES } from './components/usePageMeta';
 import { Help } from './routes/Help';
 import { Home } from './routes/Home';
@@ -10,7 +11,7 @@ import { Home } from './routes/Home';
 // previews that run no JavaScript still read the page. The browser app does not hydrate this markup; createRoot
 // replaces it, and public/prerender-gate.js drops it first when it is not what the app will show.
 export const PRERENDERED: Record<string, { file: string; title: string }> = {
-  '/': { file: 'index.html', title: 'MoniSplit: Stop entering expenses. Just share them.' },
+  '/': { file: 'index.html', title: `MoniSplit: ${MONISPLIT_COPY.hero}` },
   '/help': { file: 'help.html', title: 'Help · MoniSplit' },
 };
 

@@ -26,7 +26,7 @@ export function ExportSheet({ snapshot, onClose, guestGroupId, isOwner = false }
   const coverage = snapshot?.sample ? tr("Local sample data") : tr("PARTIAL: cached data only. Expenses from other phones may be missing. Includes pending changes.");
   let summary = ''; let previewError: string | false = false;
   if (snapshot) {
-    try { summary = exportSummary(snapshot, { coverage, asOf: tr("As of"), period: tr("Period"), total: tr("Total"), paid: tr("Paid"), share: tr("Share"), balance: tr("Balance"), transfers: tr("Suggested transfers"), disclaimer: tr("Suggested only; no payment sent.") }); }
+    try { summary = exportSummary(snapshot, { coverage, asOf: tr("As of"), period: tr("Period"), total: tr("Total"), paid: tr("Paid"), share: tr("Share"), balance: tr("Balance"), transfers: tr("Suggested payments"), disclaimer: tr("Suggested only. MoniSplit never moves money.") }); }
     catch (e) {
       previewError = e instanceof AllocationFailure && e.detail.code === 'UNSUPPORTED_SHAPE'
         ? tr("This group has an expense from a newer version of MoniSplit. Update MoniSplit to see this group's balances.")

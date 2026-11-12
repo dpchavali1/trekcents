@@ -20,7 +20,7 @@ export function ExportPanel({ id, open, groupId, snap, refresh, canLink, isOwner
       setFailed((e as ApiError | null)?.code === 'LIMIT_REACHED' ? guestLinkError(e, isOwner) : t('Could not share. Your data is unchanged. Try again.'));
     }
   };
-  const labels = () => ({ coverage: t('Complete'), asOf: t('As of'), period: t('Period'), total: t('Total'), paid: t('Paid'), share: t('Share'), balance: t('Balance'), transfers: t('Suggested transfers'), disclaimer: t('Suggested only; no payment has been made.') });
+  const labels = () => ({ coverage: t('Complete'), asOf: t('As of'), period: t('Period'), total: t('Total'), paid: t('Paid'), share: t('Share'), balance: t('Balance'), transfers: t('Suggested payments'), disclaimer: t('Suggested only. MoniSplit never moves money.') });
   const summary = () => buildSummary(groupId, snap, Date.now(), labels());
   const settlementLabels = () => ({ heading: t('Settle up: {0}'), total: t('Total'), paidSuffix: t('paid {0}'), toSettle: t('To settle'), allSettled: t('All settled up'), viewLink: t('View balances') });
   // Reuses a still-live link this tab made (guestLinkReuse), so repeated copies don't spend the group's link allowance.

@@ -486,7 +486,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 onAct={(x) => startRepay(x, g.accountingTimeZone)} onNotice={setNotice} />
             )}
             <h2>{t('Settle up')}</h2>
-            <p className="hint">{t('MoniSplit does not move money. Pay outside the app, then record it here.')}</p>
+            <p className="hint">{t('MoniSplit never moves money. Pay outside the app, then record it here.')}</p>
             {canWrite && dash.transfers.length > 0 && <OfflineReason id="settle-offline" />}
             {canWrite && dash.transfers.length > 0 && (
               <label className="field">{t('Reminder tone')}{' '}
@@ -771,7 +771,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
               transfers: dash.transfers.map((x) => ({ from: names.get(x.fromParticipantId) ?? '', to: names.get(x.toParticipantId) ?? '', amountMinor: x.amountMinor })),
               categories: dash.categories,
             }, { ...labels, subtitle: t('Created {0} with MoniSplit'), people: t('People'), name: t('Name'), paid: t('Paid'), share: t('Share'), balance: t('Balance'),
-              toSettle: t('To settle'), allSettled: t('All settled up'), byCategory: t('By category'), disclaimer: t('Suggested only; no payment has been made.') })));
+              toSettle: t('To settle'), allSettled: t('All settled up'), byCategory: t('By category'), disclaimer: t('Suggested only. MoniSplit never moves money.') })));
             return <>
               <button type="button" className="btn secondary" onClick={() => void navigator.clipboard.writeText(tripWrapUpText(input, labels)).then(() => setNotice(t('Copied'))).catch(() => setNotice(t('Could not copy the reminder.'), true))}>{t('Copy trip wrap-up')}</button>
               <button type="button" className="btn secondary" onClick={pdf}>{t('Print or save trip PDF')}</button>

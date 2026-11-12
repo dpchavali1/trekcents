@@ -109,7 +109,7 @@ describe('signed-out Home', () => {
     const follows = (a: Node, b: Node) => a.compareDocumentPosition(b) === Node.DOCUMENT_POSITION_FOLLOWING;
     expect(follows(h1, video)).toBe(true);
     expect(follows(video, screen.getByRole('link', { name: /Sign in to get started/ }))).toBe(true);
-    expect(follows(video, screen.getByRole('heading', { name: 'Capture first. Review once. Settle clearly.' }))).toBe(true);
+    expect(follows(video, screen.getByRole('heading', { name: 'Spend together. Settle clearly.' }))).toBe(true);
   });
 });
 

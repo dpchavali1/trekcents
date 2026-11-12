@@ -1,5 +1,6 @@
 import { BrandMark } from '../../components/BrandMark';
 import { tr } from '../../i18n/index';
+import { MONISPLIT_COPY } from '../../brand';
 // A sample trip from an older version still shows (reached from its card); new phones aren't offered one (sign-in first).
 import { isSample, SAMPLE_UID } from '../../data/sample';
 import { isCloudSample } from '../../data/sampleGroup';
@@ -190,7 +191,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         {cards.value && !all.length ? (
           <View style={{ gap: 6, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line }}>
             <Body>{tr("No groups on this phone yet.")}</Body>
-            <Body muted small>{tr("Shared expenses, without the work.")}</Body>
+            <Body muted small>{tr(MONISPLIT_COPY.promise)}</Body>
             <Body muted small>{tr("Start one for your next trip, or join with the invite link a friend sent you.")}</Body>
             <Button title={tr("Create your first group")} icon="plus" onPress={() => setOpen({ kind: 'create' })} testID="empty-new-group" />
           </View>

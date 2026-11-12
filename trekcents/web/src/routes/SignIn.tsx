@@ -3,6 +3,7 @@ import { Navigate } from 'react-router';
 import { getAuthMethods, startEmail, verifyEmail, type ApiError } from '../auth/api';
 import { useSession } from '../auth/session';
 import { pendingInvite } from '../groups/api';
+import { MONISPLIT_COPY } from '../../../src/brand';
 import { t, useLanguage } from '../i18n';
 
 export function SignIn() {
@@ -35,7 +36,7 @@ export function SignIn() {
   return (
     <div className="auth-layout">
       <section className="auth-intro stack">
-        <span className="eyebrow">{t('Shared expenses, without the work.')}</span>
+        <span className="eyebrow">{t(MONISPLIT_COPY.promise)}</span>
         <h1>{t('A clearer way to share the cost.')}</h1>
         <p>{t('Your groups, expenses, and balances are ready whenever you are.')}</p>
       </section>

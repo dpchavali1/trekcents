@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { SessionUnavailable } from '../auth/Unavailable';
 import { Link, useNavigate } from 'react-router';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
-import { APP_STORE_LIVE } from '../../../src/brand';
+import { APP_STORE_LIVE, MONISPLIT_COPY } from '../../../src/brand';
 import { useSession } from '../auth/session';
 import { SIGN_IN_REQUIRED } from './EmailSignIn';
 import type { ApiError } from '../auth/api';
@@ -143,8 +143,8 @@ function HomeView() {
       {/* The tour is the hero visual: beside the pitch on wide screens, right under the headline on phones. */}
       <section className="video-hero">
         <div className="video-hero-head stack">
-          <span className="eyebrow">{t('Shared expenses, without the work.')}</span>
-          <h1>{t('Stop entering expenses. Just share them.')}</h1>
+          <span className="eyebrow">{t(MONISPLIT_COPY.promise)}</span>
+          <h1>{t(MONISPLIT_COPY.hero)}</h1>
         </div>
         <div className="video-hero-media"><PromoVideo /></div>
         <div className="video-hero-body stack">
@@ -158,7 +158,7 @@ function HomeView() {
       </section>
       <section className="brand-how stack" aria-labelledby="brand-how-title">
         <span className="eyebrow">{t('How MoniSplit feels different')}</span>
-        <h2 id="brand-how-title">{t('Capture first. Review once. Settle clearly.')}</h2>
+        <h2 id="brand-how-title">{t(MONISPLIT_COPY.payoff)}</h2>
         <ol className="brand-how-list">
           <li><span>01</span><div><strong>{t('Share it')}</strong><p>{t('Send a payment confirmation or screenshot to MoniSplit from your phone.')}</p></div></li>
           <li><span>02</span><div><strong>{t('Check it')}</strong><p>{t('Review the amount, group and split before anything is added.')}</p></div></li>

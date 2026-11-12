@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { MONISPLIT_COPY } from '../../../src/brand';
 
 const ORIGIN = 'https://monisplit.com';
 
@@ -6,7 +7,7 @@ const ORIGIN = 'https://monisplit.com';
 // "Page not found") gets noindex: the Worker answers any path with index.html and a 200, so without it Google
 // would index empty shells and soft 404s. Keep in step with public/sitemap.xml.
 export const PUBLIC_PAGES: Record<string, string> = {
-  '/': 'Shared expenses, without the work. Share a payment, screenshot or receipt. MoniSplit prepares the expense, and you decide what gets added.',
+  '/': `${MONISPLIT_COPY.promise} Share a payment, screenshot or receipt. MoniSplit prepares the expense, and you decide what gets added.`,
   '/help': 'MoniSplit help: groups, adding expenses from payments and receipts, splitting, settling up, and your data.',
 };
 
