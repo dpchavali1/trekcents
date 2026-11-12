@@ -195,9 +195,9 @@
     "hi": "खर्च पहले इस फ़ोन पर सहेजे जाते हैं। क्लाउड शेयरिंग उपलब्ध होने पर ऐप ऑनलाइन होते ही बदलाव अपलोड होते हैं।",
     "te": "ఖర్చులు ముందుగా ఈ ఫోన్‌లో సేవ్ అవుతాయి. క్లౌడ్ షేరింగ్ అందుబాటులో ఉంటే యాప్ ఆన్‌లైన్‌లో ఉన్నప్పుడు మార్పులు అప్‌లోడ్ అవుతాయి."
   },
-  "Suggested payments are records for your group. MoniSplit does not transfer money.": {
-    "hi": "सुझाए गए भुगतान आपके समूह के रिकॉर्ड हैं। MoniSplit पैसे नहीं भेजता।",
-    "te": "సూచించిన చెల్లింపులు మీ గ్రూప్ రికార్డులు. MoniSplit డబ్బు బదిలీ చేయదు."
+  "Suggested payments are records for your group. MoniSplit never moves money.": {
+    "hi": "सुझाए गए भुगतान आपके समूह के रिकॉर्ड हैं। MoniSplit कभी पैसे नहीं भेजता।",
+    "te": "సూచించిన చెల్లింపులు మీ గ్రూప్ రికార్డులు. MoniSplit ఎప్పుడూ డబ్బు పంపదు."
   },
   "For a copy of a group's expenses, open that group and choose Export from its More menu. CSV export is not a complete restorable backup.": {
     "hi": "समूह के खर्चों की प्रति के लिए वह समूह खोलें और अधिक मेनू से निर्यात चुनें। CSV निर्यात पूरा पुनर्स्थापित होने वाला बैकअप नहीं है।",
@@ -1071,13 +1071,13 @@
     "hi": "अगली यात्रा के लिए समूह बनाएँ या मित्र के आमंत्रण लिंक से जुड़ें।",
     "te": "మీ తర్వాతి యాత్ర కోసం గ్రూప్ ప్రారంభించండి లేదా మిత్రుడి ఆహ్వాన లింక్‌తో చేరండి."
   },
-  "Suggested only; no payment sent.": {
-    "hi": "केवल सुझाव; कोई भुगतान नहीं भेजा गया।",
-    "te": "సూచన మాత్రమే; చెల్లింపు పంపలేదు."
+  "Suggested only. MoniSplit never moves money.": {
+    "hi": "केवल सुझाव। MoniSplit कभी पैसे नहीं भेजता।",
+    "te": "సూచన మాత్రమే. MoniSplit ఎప్పుడూ డబ్బు పంపదు."
   },
-  "Suggested transfers": {
-    "hi": "सुझाए हस्तांतरण",
-    "te": "సూచించిన బదిలీలు"
+  "Suggested payments": {
+    "hi": "सुझाए गए भुगतान",
+    "te": "సూచించిన చెల్లింపులు"
   },
   "Synced": {
     "hi": "सिंक हुआ",
@@ -4799,9 +4799,9 @@
     "hi": "MoniSplit शेयर करें",
     "te": "MoniSplit షేర్ చేయండి"
   },
-  "Try MoniSplit, shared expenses without the work.": {
-    "hi": "MoniSplit आज़माएँ, साझा खर्च बिना झंझट के।",
-    "te": "MoniSplit ప్రయత్నించండి, షేర్డ్ ఖర్చులు ఇబ్బంది లేకుండా."
+  "Try MoniSplit.": {
+    "hi": "MoniSplit आज़माएँ।",
+    "te": "MoniSplit ప్రయత్నించండి."
   },
   "Couldn't open sharing. Send this link instead: {0}": {
     "hi": "शेयर नहीं खुल सका। इसके बजाय यह लिंक भेजें: {0}",

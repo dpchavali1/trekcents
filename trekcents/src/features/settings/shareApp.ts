@@ -1,5 +1,5 @@
 import { Share } from 'react-native';
-import { GET_APP_URL } from '../../brand';
+import { GET_APP_URL, MONISPLIT_COPY } from '../../brand';
 import { reportShareAppFailure } from '../../data/diagnostics';
 import { tr } from '../../i18n/index';
 
@@ -8,7 +8,7 @@ import { tr } from '../../i18n/index';
 // in one message. An image share can't carry a tappable link on Android, and a QR in a chat can't be scanned with
 // the phone showing it; the QR lives on the Show QR screen for sharing in person.
 export function shareMessage(): string {
-  return `${tr("Try MoniSplit, shared expenses without the work.")}\n${GET_APP_URL}`;
+  return `${tr("Try MoniSplit.")} ${tr(MONISPLIT_COPY.promise)}\n${GET_APP_URL}`;
 }
 
 /** Opens the share sheet with the message. Returns false when the sheet couldn't open (nothing was sent). */

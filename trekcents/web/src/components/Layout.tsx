@@ -4,6 +4,7 @@ import { BrandWordmark } from './BrandWordmark';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useSession } from '../auth/session';
 import { signedInAs } from '../auth/signedInAs';
+import { MONISPLIT_COPY } from '../../../src/brand';
 import { t, useLanguage } from '../i18n';
 import { OfflineBanner } from './OfflineBanner';
 import { Preferences } from './Preferences';
@@ -90,7 +91,7 @@ export function Layout() {
       <OfflineBanner />
       <header className="bar">
         <div className="bar-inner">
-          <Link to="/" className="brand"><BrandMark /><span><BrandWordmark compact /><small>{t('Shared expenses, without the work.')}</small></span></Link>
+          <Link to="/" className="brand"><BrandMark /><span><BrandWordmark compact /><small>{t(MONISPLIT_COPY.promise)}</small></span></Link>
           <div className="bar-tools">
             <Preferences />
             <AccountMenu />

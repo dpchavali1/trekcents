@@ -48,7 +48,7 @@ export function Help() {
     <div className="stack">
       <section className="card stack">
         <h1>{t('Help')}</h1>
-        <p>{t('Suggested payments are records for your group. MoniSplit does not transfer money.')}</p>
+        <p>{t('Suggested payments are records for your group. MoniSplit never moves money.')}</p>
         <p><a className="link" href="mailto:support@monisplit.com">{t('Contact us')}</a> · <a className="link" href="/privacy">{t('Privacy policy')}</a></p>
         <label className="stack help-search">
           <span>{t('Search help')}</span>

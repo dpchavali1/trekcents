@@ -128,7 +128,7 @@ describe('settle rows', () => {
     const row = (await screen.findByText('B pays A ₹5.00')).closest('li')!;
     expect(row).toHaveClass('settle-row', 'mine');
     expect(within(row).getByText('You')).toBeInTheDocument();
-    expect(screen.getByText('MoniSplit does not move money. Pay outside the app, then record it here.')).toBeInTheDocument();
+    expect(screen.getByText('MoniSplit never moves money. Pay outside the app, then record it here.')).toBeInTheDocument();
     const more = row.querySelector('details.more')!;
     expect(more.querySelector('summary')).toHaveTextContent('More');
     expect(within(more as HTMLElement).getByRole('button', { name: 'Send a reminder to B', hidden: true })).toBeInTheDocument();

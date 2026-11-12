@@ -1,5 +1,6 @@
 import { BrandMark } from '../../components/BrandMark';
 import { tr, useLanguage } from '../../i18n/index';
+import { MONISPLIT_COPY } from '../../brand';
 // Sign-in first (identity isolation, decided 2026-10-16): nobody uses the app without an email account. A phone
 // with no account signs in (or creates one) with an email code; a device-only account adds email to the account it
 // already has, so every group stays. The gate can't be dismissed. Builds with no cloud have nothing to sign in to
@@ -98,7 +99,7 @@ export function SignInGate({ children }: { children: ReactNode }) {
     >
       <BrandMark size={64} />
       <Heading level={1}>MoniSplit</Heading>
-      <Body muted small>{tr("Shared expenses, without the work.")}</Body>
+      <Body muted small>{tr(MONISPLIT_COPY.promise)}</Body>
       {body}
     </ScrollView>
   );

@@ -554,7 +554,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         </> : null}
         {section === 'about' ? <>
           <Body>{tr("MoniSplit helps friends and family share costs and see who owes whom.")}</Body>
-          <Body>{tr("Suggested payments are records for your group. MoniSplit does not transfer money.")}</Body>
+          <Body>{tr("Suggested payments are records for your group. MoniSplit never moves money.")}</Body>
           <Heading level={3}>{tr("What makes it different")}</Heading>
           {visibleHighlights().map((x) => (
             <React.Fragment key={x.id}>

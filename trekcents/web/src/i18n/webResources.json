@@ -1603,9 +1603,9 @@
     "hi": "और",
     "te": "మరిన్ని"
   },
-  "MoniSplit does not move money. Pay outside the app, then record it here.": {
-    "hi": "MoniSplit पैसे नहीं भेजता। ऐप के बाहर भुगतान करें, फिर यहाँ दर्ज करें।",
-    "te": "MoniSplit డబ్బు పంపదు. యాప్ బయట చెల్లించి, ఇక్కడ నమోదు చేయండి."
+  "MoniSplit never moves money. Pay outside the app, then record it here.": {
+    "hi": "MoniSplit कभी पैसे नहीं भेजता। ऐप के बाहर भुगतान करें, फिर यहाँ दर्ज करें।",
+    "te": "MoniSplit ఎప్పుడూ డబ్బు పంపదు. యాప్ బయట చెల్లించి, ఇక్కడ నమోదు చేయండి."
   },
   "Filters": {
     "hi": "फ़िल्टर",
@@ -1926,10 +1926,6 @@
   "How MoniSplit feels different": {
     "hi": "MoniSplit अलग क्यों लगता है",
     "te": "MoniSplit ఎందుకు భిన్నంగా అనిపిస్తుంది"
-  },
-  "Capture first. Review once. Settle clearly.": {
-    "hi": "पहले कैप्चर करें। एक बार जाँचें। साफ़ हिसाब चुकाएँ।",
-    "te": "ముందు క్యాప్చర్ చేయండి. ఒక్కసారి పరిశీలించండి. స్పష్టంగా లెక్క తేల్చండి."
   },
   "Share it": {
     "hi": "इसे साझा करें",
