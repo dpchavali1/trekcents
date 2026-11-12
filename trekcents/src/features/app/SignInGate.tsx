@@ -7,12 +7,14 @@ import { LanguagePicker } from '../../i18n/LanguagePicker';
 // already has, so every group stays. The gate can't be dismissed. Builds with no cloud have nothing to sign in to
 // and pass straight through (development only).
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useLinkingURL } from 'expo-linking';
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Keyboard, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body, Button, Heading, Notice } from '../../components/ui';
-import { cloudCall } from '../../data/cloud';
+import { apiBaseUrl, cloudCall } from '../../data/cloud';
 import { getSignInMethods, type SignInMethods } from '../../data/emailAuth';
+import { fetchInviteGroupName, inviteTokenFromUrl } from '../../data/inviteName';
 import { GUTTER, useTheme, space } from '../../theme';
 import { EmailSignIn } from '../settings/EmailSignIn';
 import { useAppData, useLive } from './AppData';
@@ -58,6 +60,19 @@ export function SignInGate({ children }: { children: ReactNode }) {
     const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
     return () => { show.remove(); hide.remove(); };
   }, []);
+  // An invite link that opened the app waits behind this gate (join/[token] opens after sign-in), so say which
+  // group it is for before asking for an email (design review DR-5). The name is the only thing the server shares
+  // with a signed-out phone; without it the gate still says there is an invite.
+  const inviteToken = inviteTokenFromUrl(useLinkingURL());
+  const showsSignIn = gated && check.kind === 'needs';
+  const [invite, setInvite] = useState<{ token: string; name: string | null } | null>(null);
+  useEffect(() => {
+    if (!inviteToken || !showsSignIn) return;
+    let live = true;
+    void fetchInviteGroupName(apiBaseUrl(), inviteToken).then((name) => { if (live) setInvite({ token: inviteToken, name }); });
+    return () => { live = false; };
+  }, [inviteToken, showsSignIn]);
+  const inviteName = invite?.token === inviteToken ? invite.name : null;
   const hasGroups = useLive(async (a) => !!(await a.db.getFirstAsync('SELECT 1 FROM groups LIMIT 1', [])), []);
   const pending = useLive((a) => (a.uid ? a.repo.pendingOperationCount(a.uid) : Promise.resolve(0)), []);
 
@@ -118,6 +133,12 @@ export function SignInGate({ children }: { children: ReactNode }) {
   }
   const enrolling = !!uid && mode === 'enroll';
   return frame(<>
+    {inviteToken ? (
+      <View testID="sign-in-gate-invite" style={{ gap: 4, paddingTop: 8 }}>
+        <Heading level={2}>{inviteName ? tr("You're joining {0}", [inviteName]) : tr("You've been invited to a group")}</Heading>
+        <Body muted>{tr("Sign in first, then you can join.")}</Body>
+      </View>
+    ) : null}
     <Heading level={2}>{enrolling ? tr("Add email sign-in") : tr("Sign in with email")}</Heading>
     <Body muted>
       {enrolling

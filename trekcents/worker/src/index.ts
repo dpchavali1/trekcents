@@ -33,7 +33,8 @@ import { configResponse } from './config';
 import { noindexOnStaging } from './noindex';
 import { overEdgeLimit } from './edgeLimit';
 import { getProfile, setProfile } from './profile';
-import { createInvite, listInvites, previewInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
+import { createInvite, inviteGroupName, listInvites, previewInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
+import { INVITE_TOKEN } from '../../src/domain/groupCommands';
 
 // Mutations will be `POST /v1/call/:name` (same names and bodies as the Firebase callables), added in C2+.
 export type Handler = (env: Env, uid: string, data: unknown, now: number, ip: string, origin: string, defer?: (p: Promise<unknown>) => void) => Promise<unknown>;
@@ -121,7 +122,16 @@ async function route(request: Request, env: Env, ctx: ExecutionContext, url: URL
         return Response.json({ data: await getChanges(env.DB, uid, feed[1], url.searchParams.get('since'), url.searchParams.get('limit')) });
       }
       const guestLink = /^\/g\/([^/]{1,64})$/.exec(url.pathname);
-      if (request.method === 'GET' && guestLink) return guestPage(env, guestLink[1], now, request.headers.get('CF-Connecting-IP') ?? 'unknown');
+      if (request.method === 'GET' && guestLink) return guestPage(env, guestLink[1], now, request.headers.get('CF-Connecting-IP') ?? 'unknown', request.headers.get('Accept-Language'));
+      // Signed out: an invite's group name only, for the sign-in screen (invites.ts inviteGroupName). POST so the token
+      // travels in the body, never in a URL that logs keep.
+      if (request.method === 'POST' && url.pathname === '/v1/invites/name') {
+        const body = await readJson(request) as { token?: unknown } | null;
+        const token = typeof body?.token === 'string' && INVITE_TOKEN.test(body.token) ? body.token : null;
+        const name = token ? await inviteGroupName(env, token, now, ip) : null;
+        if (name == null) throw commandError('not-found', 'INVITE_INVALID', 'Invite is not valid.');
+        return Response.json({ data: { groupName: name } }, { headers: { 'cache-control': 'no-store' } });
+      }
       const joinLink = /^\/join\/([^/]{1,64})$/.exec(url.pathname);
       if (request.method === 'GET' && joinLink) {
         if (url.searchParams.get('web') === '1' && env.ASSETS) return env.ASSETS.fetch(request);

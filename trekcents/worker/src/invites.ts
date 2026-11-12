@@ -184,6 +184,28 @@ export async function previewInvite(env: Env, uid: string, data: unknown, now: n
   };
 }
 
+// The signed-out form of the preview: only the group's name, so the sign-in screen can say which group an invite is
+// for before asking for an email. The token already lets its holder join (after signing in) and then see the name,
+// so this reveals nothing more; no inviter, member count, role or person. It is null exactly when the signed-in
+// preview would fail for a non-member (INVITE_INVALID), and the caller shows the same response either way.
+export async function inviteGroupName(env: Env, token: string, now: number, ip: string): Promise<string | null> {
+  const db = env.DB;
+  await consumeRate(db, RATES.inviteNameIp, ip, now);
+  const inv = await db.prepare('SELECT * FROM invites WHERE token_hash = ?').bind(await sha256Hex(token)).first<InviteRow>();
+  if (!inv) return null;
+  const [issuer, group, bound] = await Promise.all([
+    accessOf(db, inv.group_id, inv.created_by),
+    db.prepare('SELECT name FROM groups WHERE group_id = ?').bind(inv.group_id).first<{ name: string }>(),
+    inv.participant_id == null ? null
+      : db.prepare('SELECT 1 AS ok FROM participants WHERE group_id = ? AND participant_id = ? AND is_active = 1')
+        .bind(inv.group_id, inv.participant_id).first<{ ok: number }>(),
+  ]);
+  if (!group) return null;
+  if (inv.revoked_at != null || inv.expires_at <= now || inv.uses >= inv.max_uses || !issuerCanInvite(issuer, inv)) return null;
+  if (inv.participant_id != null && (!bound || issuer.role !== 'owner')) return null;
+  return group.name;
+}
+
 export async function redeemInvite(env: Env, uid: string, data: unknown, now: number, ip = '', _origin = '', defer?: Defer): Promise<JoinResult> {
   const db = env.DB;
   const { token } = parse(parseRedeemInvite, data);

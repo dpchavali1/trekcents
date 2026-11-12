@@ -73,8 +73,15 @@ describe('guest links', () => {
     const link = await createGuestLink(on, alice.uid, { groupId: g }, NOW);
     const r = await guestPage(on, link.token, NOW + 1000, '198.51.100.3');
     expect(r.status).toBe(200);
-    expect(r.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'");
+    expect(r.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+    expect(r.headers.get('content-language')).toBe('en');
     const html = await r.text();
+    expect(html).toContain('<html lang="en">');
+    expect(html).toContain('<title>Bapatla · Group report · MoniSplit</title>');
+    expect(html).toContain('rel="icon" type="image/svg+xml" href="data:image/svg+xml,');
+    expect(html).toContain('<span>MoniSplit</span>'); // the wordmark
+    expect(html).toContain('--accent: #1330D4'); // brand blue, not the old green palette
+    expect(html).not.toContain('#1f6f5c');
     expect(html).not.toMatch(/<script/i);
     expect(html).toContain('Toddy &lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html).toContain('1,200.00'); // total
@@ -83,9 +90,29 @@ describe('guest links', () => {
     expect(html).toContain('Everything else (1 expense) was split equally among everyone.');
     expect(html).toContain('Food &amp; drinks'); // built-in label
     expect(html).toContain('Boat &amp; &lt;ride&gt;'); // the group's own label, escaped
-    expect(html).toContain('Pay ₹300.00'); // Chitra: share of the boat only
+    // A statement, not an instruction: the page can't pay anyone.
+    expect(html).toContain('Owes ₹300.00'); // Chitra: share of the boat only
+    expect(html).not.toMatch(/>Pay ₹/);
+    expect(html).toMatch(/Gets back ₹/);
     for (const id of ['summary', 'people', 'charts', 'expenses', 'p-0', 'e-0', 'e-1', 'f-all', 'f-1']) expect(html).toContain(`id="${id}"`);
     expect(html).toMatch(/#f-0:checked ~ \.ex > li:not\(\.k0\)/);
+
+    // The viewer's language: Hindi and Telugu from Accept-Language, names and amounts as typed.
+    const hi = await guestPage(on, link.token, NOW + 1000, '198.51.100.3', 'hi-IN,hi;q=0.9,en;q=0.8');
+    expect(hi.headers.get('content-language')).toBe('hi');
+    const hiHtml = await hi.text();
+    expect(hiHtml).toContain('<html lang="hi">');
+    expect(hiHtml).toContain('<title>Bapatla · समूह रिपोर्ट · MoniSplit</title>');
+    expect(hiHtml).toContain('₹300.00 देने हैं'); // "Owes ₹300.00"
+    expect(hiHtml).toContain('इनसे नहीं लिया गया: Chitra'); // "Not charged: Chitra"
+    expect(hiHtml).toContain('Boat &amp; &lt;ride&gt;'); // the group's own label stays as typed
+    expect(hiHtml).not.toContain('Who pays whom');
+    const te = await (await guestPage(on, link.token, NOW + 1000, '198.51.100.3', 'te')).text();
+    expect(te).toContain('<html lang="te">');
+    expect(te).toContain('₹300.00 చెల్లించాలి');
+    expect(te).toContain('సారాంశం'); // "Summary"
+    const fr = await guestPage(on, link.token, NOW + 1000, '198.51.100.3', 'fr-FR,fr;q=0.9');
+    expect(fr.headers.get('content-language')).toBe('en');
   });
 
   it('last at most 30 days, as the privacy policy promises', async () => {

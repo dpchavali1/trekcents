@@ -5,7 +5,7 @@ import type { ParticipantDoc } from '../../../src/domain/schema';
 import type { ApiError } from '../auth/api';
 import { SIGN_IN_REQUIRED } from './EmailSignIn';
 import { useSession } from '../auth/session';
-import { INVITE_TOKEN, clearInvite, linkSelf, loadParticipants, previewInvite, redeemInvite, stashInvite, type InvitePreview } from '../groups/api';
+import { INVITE_TOKEN, clearInvite, inviteGroupName, linkSelf, loadParticipants, previewInvite, redeemInvite, stashInvite, type InvitePreview } from '../groups/api';
 import { t, useLanguage } from '../i18n';
 
 // The token is read only to call the API. It is never rendered, logged or put in the title, and every
@@ -52,6 +52,16 @@ function JoinView({ token }: { token: string }) {
   const [invalid, setInvalid] = useState(!INVITE_TOKEN.test(token));
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const signedIn = state.status === 'in';
+  const signedOut = state.status === 'out';
+  // Signed out: the group's name before the email step (design review DR-5). A failure keeps the generic text; it
+  // doesn't mark the link invalid, since a member's own expired link still opens their group after sign-in.
+  const [groupName, setGroupName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!signedOut || invalid) return;
+    let live = true;
+    inviteGroupName(token).then((name) => { if (live) setGroupName(name); }, () => {});
+    return () => { live = false; };
+  }, [signedOut, invalid, token]);
 
   useEffect(() => {
     if (!signedIn || invalid) return;
@@ -118,7 +128,9 @@ function JoinView({ token }: { token: string }) {
   if (state.status === 'out') {
     return (
       <Shell>
-        <p>{t('You were invited to split expenses on MoniSplit. Sign in to see which group it is before you join.')}</p>
+        {groupName
+          ? <><p><strong>{t("You're joining {0}", [groupName])}</strong></p><p>{t('Sign in with your email to join. New to MoniSplit? This creates your account.')}</p></>
+          : <p>{t('You were invited to split expenses on MoniSplit. Sign in to see which group it is before you join.')}</p>}
         <button type="button" className="btn" onClick={() => { stashInvite(token); navigate('/sign-in'); }}>{t('Sign in to continue')}</button>
         <LinkHint />
       </Shell>

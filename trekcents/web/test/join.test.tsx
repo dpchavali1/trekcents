@@ -123,12 +123,36 @@ describe('Home', () => {
 });
 
 describe('/join/:token', () => {
-  it('signed out: generic landing, no API lookup, token never shown', async () => {
+  it('signed out: generic landing when the name lookup fails, no signed-in preview, token never shown', async () => {
     const calls = mockApi(false, () => undefined);
     app(`/join/${TOKEN}`);
     await screen.findByRole('button', { name: 'Sign in to continue' });
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/v1/invites/name')).toBe(true));
+    expect(screen.getByText(/Sign in to see which group it is/)).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(TOKEN);
     expect(calls.filter((c) => c.url.includes('Invite'))).toEqual([]);
+  });
+
+  it('signed out: names the group before asking for an email, with the token in the body and not the URL', async () => {
+    const calls = mockApi(false, (url) => (url === '/api/v1/invites/name' ? ok({ groupName: 'Flat 4B' }) : undefined));
+    app(`/join/${TOKEN}`);
+    expect(await screen.findByText("You're joining Flat 4B")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in to continue' })).toBeInTheDocument();
+    const lookup = calls.find((c) => c.url === '/api/v1/invites/name')!;
+    expect(lookup.body).toEqual({ token: TOKEN });
+    expect(calls.every((c) => !c.url.includes(TOKEN))).toBe(true);
+    // The sign-in page carries the name on (a pending invite), instead of greeting a newcomer with "Welcome back".
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in to continue' }));
+    await screen.findByRole('button', { name: 'Email me a code' });
+    await waitFor(() => expect(document.querySelector('.eyebrow + h2#signin-email')?.previousElementSibling).toHaveTextContent("You're joining Flat 4B"));
+    expect(screen.queryByText('Welcome back')).toBeNull();
+  });
+
+  it('the sign-in page greets neutrally without an invite', async () => {
+    mockApi(false, (url) => (url === '/api/v1/auth/methods' ? ok({ email: true }) : undefined));
+    app('/sign-in');
+    expect(await screen.findByText('Welcome')).toBeInTheDocument();
+    expect(screen.queryByText('Welcome back')).toBeNull();
   });
 
   it('a malformed token gets the same generic message and no API call', async () => {
