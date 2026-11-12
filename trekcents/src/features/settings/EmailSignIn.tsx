@@ -137,9 +137,9 @@ export function EmailSignIn({ mode, methods, hasGroups, pending, onSignedIn, onE
         autoCorrect={false} autoComplete="email" error={error} onChangeText={(v) => { setEmail(v); setError(null); }}
       />
       {unreachable ? (
-        <Notice tone="warn">{tr("This phone's account has groups and no other way to sign in. If this email belongs to a different account, this phone can't reach those groups again, and its trips are replaced with that account's trips.")}</Notice>
+        <Notice tone="warn">{tr("This phone's account has groups and no other way to sign in. If this email belongs to a different account, this phone can't reach those groups again, and they are replaced with that account's groups.")}</Notice>
       ) : replacing ? (
-        <Notice tone="info">{tr("If this email belongs to a different account, the trips on this phone are replaced with that account's trips.")}</Notice>
+        <Notice tone="info">{tr("If this email belongs to a different account, the groups on this phone are replaced with that account's groups.")}</Notice>
       ) : null}
       {replacing && pending ? <Notice tone="warn">{tr("Changes still waiting to upload will be lost.")}</Notice> : null}
       <Button title={tr("Send code")} busy={busy} onPress={() => void send()} testID="email-send" />

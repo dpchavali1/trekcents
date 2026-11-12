@@ -24,7 +24,7 @@ export async function createWebLinkCode(env: Env, uid: string, _data: unknown, n
   });
 }
 
-const webInUse = identityInUse("This web account already has its own trips, so it can't take over a phone's account. Sign in on the web with a new account to link this phone.");
+const webInUse = identityInUse("This web account already has its own groups, so it can't take over a phone's account. Sign in on the web with a new account to link this phone.");
 // The web uid must be a throwaway: no group history (fresh.ts) and not itself a phone's account.
 const webUsed = (p: string) => `(${hasHistory(p)} OR EXISTS (SELECT 1 FROM devices WHERE uid = ${p}))`;
 

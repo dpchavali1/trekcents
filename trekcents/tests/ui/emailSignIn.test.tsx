@@ -95,7 +95,7 @@ test('an account that already has email sign-in is not offered a second sign-in 
   await open({ email: 'me@example.test', providers: ['email'] });
   expect(await screen.findByText(/sign in at monisplit.com with me@example.test/)).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'Sign in with email' })).not.toBeOnTheScreen();
-  expect(screen.queryByRole('button', { name: 'Recover my trips with a code' })).not.toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Recover my groups with a code' })).not.toBeOnTheScreen();
 });
 
 test('2.7: an account with email sign-in is told to sign in on the web with it, with no link code offered', async () => {

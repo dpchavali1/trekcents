@@ -13,7 +13,7 @@ import { usePageMeta } from './usePageMeta';
 
 const PAGE_TITLES: [RegExp, string][] = [
   [/^\/account$/, 'Account'], [/^\/help$/, 'Help'], [/^\/sign-in$/, 'Sign in'], [/^\/link$/, 'Link my phone'],
-  [/^\/recover$/, 'Recover your trips on a new phone'], [/^\/join\//, 'Join a group'],
+  [/^\/recover$/, 'Recover your groups on a new phone'], [/^\/join\//, 'Join a group'],
 ];
 
 /** On a route change, move focus to the page heading so keyboard and screen-reader users start at the top of the new page. */

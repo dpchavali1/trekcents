@@ -2,7 +2,7 @@ import { buildSamplePlan, expectedBalances, personId, replay } from '../src/doma
 import { applyPlanSteps, isCloudSample } from '../src/data/sampleGroup';
 
 const NOW = Date.UTC(2026, 9, 18, 12);
-const plan = (currency = 'INR') => buildSamplePlan({ runId: 'abc123', now: NOW, currency, timeZone: 'Asia/Kolkata', youName: 'You', groupName: 'Sample trip' });
+const plan = (currency = 'INR') => buildSamplePlan({ runId: 'abc123', now: NOW, currency, timeZone: 'Asia/Kolkata', youName: 'You', groupName: 'Sample group' });
 const NAMES: Record<string, string> = {
   expense: 'v2CreateExpense', update: 'v2UpdateExpense', delete: 'v2DeleteExpense', addPerson: 'v2AddParticipant', recurring: 'v2CreateRecurring',
 };

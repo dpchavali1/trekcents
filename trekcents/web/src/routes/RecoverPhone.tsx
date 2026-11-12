@@ -33,15 +33,15 @@ export function RecoverPhone() {
   const email = state.session.methods?.email;
   if (email) return (
     <section className="card stack full">
-      <h1>{t('Recover your trips on a new phone')}</h1>
+      <h1>{t('Recover your groups on a new phone')}</h1>
       <p>{t('This account signs in with {0}. On the new phone, open Settings, choose "Sign in with email" and use that address. Your groups appear there, and your other phones stay signed in.', [email])}</p>
     </section>
   );
 
   return (
     <section className="card stack full">
-      <h1>{t('Recover your trips on a new phone')}</h1>
-      <p>{t('Installed MoniSplit on a new phone, or reinstalled it? Get a code here, then open Settings on the phone and choose "Recover my trips".')}</p>
+      <h1>{t('Recover your groups on a new phone')}</h1>
+      <p>{t('Installed MoniSplit on a new phone, or reinstalled it? Get a code here, then open Settings on the phone and choose "Recover my groups".')}</p>
       <p>{t('Your groups move to that phone, and MoniSplit stops working on any other phone signed in as you. The code works once.')}</p>
       {error && <p role="alert" className="error">{error}</p>}
       {code && (

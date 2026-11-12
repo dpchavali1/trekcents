@@ -56,7 +56,7 @@ export interface Dashboard {
 export type ReminderTone = 'friendly' | 'tripOver' | 'gentle';
 export const REMINDER_TONES: readonly ReminderTone[] = ['friendly', 'tripOver', 'gentle'];
 export const reminderToneLabel = (tone: ReminderTone) =>
-  tone === 'tripOver' ? tr("Trip is over") : tone === 'gentle' ? tr("Gentle nudge") : tr("Friendly");
+  tone === 'tripOver' ? tr("Wrapping up") : tone === 'gentle' ? tr("Gentle nudge") : tr("Friendly");
 export const reminderMessage = (transfer: TransferRow, amount: string, groupName: string, payLines: readonly string[] = [], tone: ReminderTone = 'friendly') => {
   const a = [transfer.from, transfer.to, amount, groupName];
   const body = tone === 'tripOver' ? tr("Hi {0}, “{3}” has wrapped up. Here's what's left to settle: you owe {1} {2}. Whenever you get a chance, thanks!", a)

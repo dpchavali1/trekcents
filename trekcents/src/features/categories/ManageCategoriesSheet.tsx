@@ -72,7 +72,7 @@ export function ManageCategoriesSheet({ visible, groupId, settings, expenses, re
         </View>;
       })}
       <Body style={{ fontWeight: '700' }}>{tr("Remembered choices")}</Body>
-      {!overrides.length ? <Body small muted>{tr("No remembered choices in this trip.")}</Body> : null}
+      {!overrides.length ? <Body small muted>{tr("No remembered choices in this group.")}</Body> : null}
       {overrides.map((v) => {
         const o = v.doc as CategoryOverrideDoc;
         const label = builtInCategories().find((c) => c.categoryId === o.categoryId)?.label ? tr(builtInCategories().find((c) => c.categoryId === o.categoryId)!.label) : (custom.find((c) => (c.doc as CategoryDoc).categoryId === o.categoryId)?.doc as CategoryDoc | undefined)?.label ?? tr("Other");

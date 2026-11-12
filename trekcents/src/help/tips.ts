@@ -49,9 +49,9 @@ export const TIPS: Tip[] = [
     te: 'ఎవరికైనా నగదు లేదా UPIతో తిరిగి ఇచ్చారా? గ్రూప్ లెక్కలు సరిగ్గా ఉండేలా “చెల్లించినట్లు గుర్తించండి” నొక్కండి.',
   }),
   t('join-dates', 'join-dates', {
-    en: 'Someone joined the trip late? They only share costs from the day they joined.',
-    hi: 'कोई यात्रा में देर से जुड़ा? वह सिर्फ़ जुड़ने के दिन से खर्च बाँटता है।',
-    te: 'ఎవరైనా ట్రిప్‌లో ఆలస్యంగా చేరారా? వారు చేరిన రోజు నుండే ఖర్చులు పంచుకుంటారు.',
+    en: 'Someone joined the group late? They only share costs from the day they joined.',
+    hi: 'कोई समूह में देर से जुड़ा? वह सिर्फ़ जुड़ने के दिन से खर्च बाँटता है।',
+    te: 'ఎవరైనా గ్రూప్‌లో ఆలస్యంగా చేరారా? వారు చేరిన రోజు నుండే ఖర్చులు పంచుకుంటారు.',
   }),
   t('share-several', 'share-several', {
     en: 'A screenshot with many payments? Share it and tick the ones to add, up to 20 at once.',

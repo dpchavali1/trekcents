@@ -23,6 +23,6 @@ test('trying the sample again after removing it brings it back', async () => {
   await h.app.groups.removeFromPhone(SAMPLE_UID, SAMPLE_GROUP);
   expect(await h.app.groups.groupDetail(SAMPLE_UID, SAMPLE_GROUP)).toBeNull();
   await ensureSampleTrip(h.app.repo, h.app.groups);
-  expect((await h.app.groups.groupDetail(SAMPLE_UID, SAMPLE_GROUP))?.group.name).toBe('Sample trip');
+  expect((await h.app.groups.groupDetail(SAMPLE_UID, SAMPLE_GROUP))?.group.name).toBe('Sample group');
   expect((await h.app.repo.listExpenses(SAMPLE_UID, SAMPLE_GROUP)).length).toBe(4);
 });

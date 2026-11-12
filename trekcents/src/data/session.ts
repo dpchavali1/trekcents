@@ -144,7 +144,7 @@ export function cloudErrorMessage(code: CommandErrorCode): string {
     case 'GROUP_OWNERLESS':
       return "This group has no owner, and nobody can take it over.";
     case 'IDENTITY_IN_USE':
-      return "This account already has its own trips, so it can't be combined with another. Nothing was changed.";
+      return "This account already has its own groups, so it can't be combined with another. Nothing was changed.";
     case 'ACCOUNT_CHANGED':
       return 'This phone is signed in to a different account now. Nothing was changed.';
     case 'EMAIL_IN_USE':

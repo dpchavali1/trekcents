@@ -102,7 +102,7 @@ export async function addParticipant(env: Env, uid: string, data: unknown, now: 
     }
     if (results.length >= LIMITS.participants) throw commandError('resource-exhausted', 'LIMIT_REACHED', 'Too many participants.');
     const eff = nextEffectiveFrom(req.joiningPolicy, req.effectiveFromDate, group.start_date);
-    if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the trip starts.');
+    if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the group starts.');
 
     const row = newRow(req.groupId, req, eff, uid, now);
     const everyone = (await db.prepare('SELECT * FROM participants WHERE group_id = ?').bind(req.groupId).all<ParticipantRow>()).results;
@@ -153,7 +153,7 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
     const curDoc = participantDoc(cur);
     const policy = req.joiningPolicy ?? curDoc.joiningPolicy;
     const eff = nextEffectiveFrom(policy, req.effectiveFromDate ?? curDoc.effectiveFromDate, start);
-    if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the trip starts.');
+    if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the group starts.');
 
     // Payer-date invariant (AT-007): moving the join date later must not strand an expense this person paid.
     if (compareDates(eff, effectiveFrom(curDoc, start)) > 0) {
@@ -227,7 +227,7 @@ export async function previewParticipantChange(db: D1Database, groupId: string, 
     if (cur) throw commandError('already-exists', 'INVALID_ARGUMENT', 'Participant id already used.');
     const policy = body.joiningPolicy as JoiningPolicy;
     const eff = nextEffectiveFrom(policy, body.effectiveFromDate as string, group.start_date);
-    if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the trip starts.');
+    if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the group starts.');
     const row = newRow(groupId, { participantId: pid, displayName: body.displayName as string, joiningPolicy: policy }, eff, uid, now);
     return { pid, name: row.display_name, impact: await participantImpact(db, groupId, [...results, row], uid, pid) };
   }
@@ -235,7 +235,7 @@ export async function previewParticipantChange(db: D1Database, groupId: string, 
   if (cur.revision !== body.expectedRevision) throw commandError('aborted', 'CONFLICT', 'Participant changed.', { server: { revision: cur.revision, doc: participantDoc(cur) } });
   const policy = (body.joiningPolicy as JoiningPolicy | undefined) ?? (cur.joining_policy as JoiningPolicy);
   const eff = nextEffectiveFrom(policy, (body.effectiveFromDate as string | undefined) ?? cur.effective_from, group.start_date);
-  if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the trip starts.');
+  if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the group starts.');
   const after = results.map((p) => (p.participant_id === pid ? { ...p, joining_policy: policy, effective_from: eff } : p));
   return { pid, name: cur.display_name, impact: await participantImpact(db, groupId, after, uid, null) };
 }

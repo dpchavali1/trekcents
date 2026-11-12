@@ -26,7 +26,7 @@ async function open() {
 }
 const enter = async (user: ReturnType<typeof userEvent.setup>, code: string) => {
   await user.press(screen.getByTestId('settings-account'));
-  await user.press(screen.getByRole('button', { name: 'Recover my trips with a code' }));
+  await user.press(screen.getByRole('button', { name: 'Recover my groups with a code' }));
   await user.type(screen.getByLabelText('8-digit recovery code'), code);
   await user.press(screen.getByRole('button', { name: 'Recover' }));
   if (code.length === 8) await user.press(screen.getByRole('button', { name: 'Replace and recover' }));
@@ -66,11 +66,11 @@ test('a lost answer after the new credential arrived still finishes the switch',
 test('canceling the replacement keeps local trips and never uses the recovery code', async () => {
   const { h, user, adopt } = await open();
   await user.press(screen.getByTestId('settings-account'));
-  await user.press(screen.getByRole('button', { name: 'Recover my trips with a code' }));
+  await user.press(screen.getByRole('button', { name: 'Recover my groups with a code' }));
   await user.type(screen.getByLabelText('8-digit recovery code'), '12345678');
   await user.press(screen.getByRole('button', { name: 'Recover' }));
-  expect(screen.getByText('Replace trips on this phone?')).toBeOnTheScreen();
-  await user.press(screen.getByRole('button', { name: 'Keep trips on this phone' }));
+  expect(screen.getByText('Replace groups on this phone?')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Keep groups on this phone' }));
   expect(recover).not.toHaveBeenCalled();
   expect(adopt).not.toHaveBeenCalled();
   expect((await h.db.getAllAsync('SELECT group_id FROM groups', [])).length).toBeGreaterThan(0);
@@ -97,7 +97,7 @@ test('recovery refused because this phone\'s account already has trips says to r
   const { h, user, adopt } = await open();
   recover.mockRejectedValue(Object.assign(new Error('x'), { code: 'failed-precondition', details: { code: 'IDENTITY_IN_USE' } }));
   await enter(user, '12345678');
-  expect(await screen.findByText(/already has trips, so it can't switch accounts\. Use "Reset MoniSplit on this phone" first/)).toBeOnTheScreen();
+  expect(await screen.findByText(/already has groups, so it can't switch accounts\. Use "Reset MoniSplit on this phone" first/)).toBeOnTheScreen();
   expect(adopt).not.toHaveBeenCalled();
   expect((await h.db.getAllAsync('SELECT group_id FROM groups', [])).length).toBeGreaterThan(0);
 });

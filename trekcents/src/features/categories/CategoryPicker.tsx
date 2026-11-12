@@ -36,9 +36,9 @@ export function CategoryPicker({ groupId, visible, categories, description, sele
           setRemember({ phrase, categoryId, label: options.find((c) => c.categoryId === categoryId)!.label, builtIn: options.find((c) => c.categoryId === categoryId)!.isBuiltIn });
         }
       }} onClose={onClose} />
-    {remember ? <ConfirmSheet visible testID="remember-category" title={tr("Remember this for this trip?")}
+    {remember ? <ConfirmSheet visible testID="remember-category" title={tr("Remember this for this group?")}
       message={tr("Use {0} whenever “{1}” appears in a future description in this group? Saved expenses stay as they are.", [remember.builtIn ? tr(remember.label) : remember.label, remember.phrase])}
-      confirmLabel={tr("Remember for this trip")} cancelLabel={tr("Just this expense")} busy={busy} onCancel={() => setRemember(null)}
+      confirmLabel={tr("Remember for this group")} cancelLabel={tr("Just this expense")} busy={busy} onCancel={() => setRemember(null)}
       onConfirm={async () => {
         if (!app.uid || busy) return;
         setBusy(true); setProblem(null);

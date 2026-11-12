@@ -73,7 +73,7 @@ export function Dashboard({
       day: (d: string) => dayLabel(d, today), money,
     };
   };
-  const wrapLabels = () => ({ heading: tr("Trip wrap-up: {0}"), total: tr("Total"), perPerson: tr("Per person"), days: tr("Days"), biggest: tr("Biggest expense"), priciestDay: tr("Priciest day"), topCategory: tr("Top category"), paidMost: tr("Paid the most") });
+  const wrapLabels = () => ({ heading: tr("Group wrap-up: {0}"), total: tr("Total"), perPerson: tr("Per person"), days: tr("Days"), biggest: tr("Biggest expense"), priciestDay: tr("Priciest day"), topCategory: tr("Top category"), paidMost: tr("Paid the most") });
   const wrapUp = () => tripWrapUpText(wrapInput(), wrapLabels());
   const sharePdf = () => {
     if (pdf === 'busy') return;
@@ -266,9 +266,9 @@ export function Dashboard({
           {model.insights.largest.map((e) => (
             <Row key={e.expenseId} label={e.label || tr("No description")} detail={dayLabel(e.date, today)} amount={money(e.minor)} />
           ))}
-          <Button title={tr("Share trip wrap-up")} tone="secondary" testID="share-wrap-up" onPress={() => void Share.share({ message: wrapUp() }).catch(() => undefined)} />
-          {pdf === 'failed' ? <Notice tone="bad">{tr("Couldn't make the trip PDF. Try again.")}</Notice> : null}
-          <Button title={pdf === 'failed' ? tr("Try again") : tr("Share trip PDF")} tone="secondary" testID="share-trip-pdf" onPress={sharePdf}
+          <Button title={tr("Share group wrap-up")} tone="secondary" testID="share-wrap-up" onPress={() => void Share.share({ message: wrapUp() }).catch(() => undefined)} />
+          {pdf === 'failed' ? <Notice tone="bad">{tr("Couldn't make the group PDF. Try again.")}</Notice> : null}
+          <Button title={pdf === 'failed' ? tr("Try again") : tr("Share group PDF")} tone="secondary" testID="share-trip-pdf" onPress={sharePdf}
             busy={pdf === 'busy'} disabled={pdf === 'busy'} />
         </Collapsible>
       ) : null}

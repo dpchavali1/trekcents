@@ -75,7 +75,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
     setSampleError(null);
     const currencyCode = await readDefaultCurrency().catch(() => 'INR');
     const r = await app.actions.createSampleGroup({
-      currencyCode, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, youName: tr("You"), groupName: tr("Sample trip"),
+      currencyCode, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, youName: tr("You"), groupName: tr("Sample group"),
     });
     setSampleBusy(false);
     if (!r.ok) { setSampleError(cloudErrorMessage(r.code)); return; }
@@ -192,7 +192,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           <View style={{ gap: 6, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line }}>
             <Body>{tr("No groups on this phone yet.")}</Body>
             <Body muted small>{tr(MONISPLIT_COPY.promise)}</Body>
-            <Body muted small>{tr("Start one for your next trip, or join with the invite link a friend sent you.")}</Body>
+            <Body muted small>{tr("Start one for a trip, a shared home or any cost you share, or join with the invite link a friend sent you.")}</Body>
             <Button title={tr("Create your first group")} icon="plus" onPress={() => setOpen({ kind: 'create' })} testID="empty-new-group" />
           </View>
         ) : null}

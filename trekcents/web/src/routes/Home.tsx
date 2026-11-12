@@ -3,6 +3,7 @@ import { SessionUnavailable } from '../auth/Unavailable';
 import { Link, useNavigate } from 'react-router';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
 import { APP_STORE_LIVE, MONISPLIT_COPY } from '../../../src/brand';
+import { GROUP_PURPOSES, nameForPurpose, purposeExample, type GroupPurpose } from '../../../src/domain/groupPurposes';
 import { useSession } from '../auth/session';
 import { SIGN_IN_REQUIRED } from './EmailSignIn';
 import type { ApiError } from '../auth/api';
@@ -36,6 +37,13 @@ function GroupRow({ g, pinned, onPin }: { g: GroupSummary; pinned?: boolean; onP
 
 function CreateGroup({ onCreated, defaultName = '', collapsed, focusKey }: { onCreated: (groupId: string) => void; defaultName?: string; collapsed: boolean; focusKey: number }) {
   const [name, setName] = useState('');
+  // Only suggests a name; the purpose is not saved anywhere.
+  const [purpose, setPurpose] = useState<GroupPurpose | null>(null);
+  const choosePurpose = (next: GroupPurpose) => {
+    const to = purpose === next ? null : next;
+    setName((n) => nameForPurpose(n, purpose ? t(purposeExample(purpose)) : null, to ? t(purposeExample(to)) : null));
+    setPurpose(to);
+  };
   const [yourName, setYourName] = useState(defaultName);
   // The profile name arrives after first render; fill it in only while the field is still empty.
   useEffect(() => { if (defaultName) setYourName((v) => v || defaultName); }, [defaultName]);
@@ -53,7 +61,7 @@ function CreateGroup({ onCreated, defaultName = '', collapsed, focusKey }: { onC
     const input = { name: name.trim(), currency, yourName: yourName.trim() };
     const key = JSON.stringify(input);
     if (attempt.current?.key !== key) attempt.current = { key, send: prepareCreateGroup(input) };
-    try { const { send } = attempt.current; const { groupId } = send; await send(); attempt.current = null; setName(''); onCreated(groupId); }
+    try { const { send } = attempt.current; const { groupId } = send; await send(); attempt.current = null; setName(''); setPurpose(null); onCreated(groupId); }
     catch (e) {
       const needsEmail = (e as ApiError).code === 'SIGN_IN_REQUIRED';
       setError(needsEmail ? t(SIGN_IN_REQUIRED) : t('Could not create the group. Check the details and try again.'));
@@ -65,11 +73,19 @@ function CreateGroup({ onCreated, defaultName = '', collapsed, focusKey }: { onC
     <form id="create-group" className={`card stack full create-card${collapsed ? ' is-collapsed' : ''}`} onSubmit={submit}>
       <span className="eyebrow">{t('Start here')}</span>
       <h2>{t('Create a group')}</h2>
-      <p>{t('Give your trip or shared space a name. You can add people and expenses next.')}</p>
+      <p>{t('Give your group a name. You can add people and expenses next.')}</p>
       {error && <p role="alert" className="error">{error}</p>}
       {needsEmail && <Link className="link" to="/account">{t('Open your account')}</Link>}
+      <div className="field" role="group" aria-labelledby="purpose-label">
+        <span id="purpose-label">{t("What's it for?")}</span>
+        <div className="help-chips purpose-chips">
+          {GROUP_PURPOSES.map((p) => (
+            <button key={p.id} type="button" className="help-chip" aria-pressed={purpose === p.id} onClick={() => choosePurpose(p.id)}>{t(p.label)}</button>
+          ))}
+        </div>
+      </div>
       <label className="field">{t('Group name')}
-        <input ref={nameRef} required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+        <input ref={nameRef} required maxLength={60} value={name} placeholder={t(purposeExample(purpose))} onChange={(e) => setName(e.target.value)} />
       </label>
       <label className="field">{t('Your name in this group')}
         <input required maxLength={40} value={yourName} aria-describedby="your-name-hint" onChange={(e) => setYourName(e.target.value)} />

@@ -26,7 +26,7 @@ export async function createRecoveryCode(env: Env, uid: string, now: number) {
   });
 }
 
-const callerInUse = identityInUse('This phone is signed in to an account that already has trips. Reset this phone in Settings first, then use the same code again.');
+const callerInUse = identityInUse('This phone is signed in to an account that already has groups. Reset this phone in Settings first, then use the same code again.');
 // The caller must be a throwaway: no group history (fresh.ts) and no web login of its own.
 const callerUsed = (p: string) => `(${hasHistory(p)} OR EXISTS (SELECT 1 FROM web_identities WHERE uid = ${p}))`;
 

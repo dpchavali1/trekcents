@@ -261,6 +261,9 @@ th { color: var(--ink2); font-weight: 750; }
 .help-chips { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
 .help-chip { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
 .help-chip[aria-pressed="true"] { border: 2px solid var(--accent); background: var(--accent-soft); font-weight: 700; }
+/* Create-group purpose chips sit inside a bold .field label; keep unpicked chips at body weight. */
+.purpose-chips .help-chip { font-weight: 500; }
+.purpose-chips .help-chip[aria-pressed="true"] { font-weight: 700; }
 .help-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .help-tile { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm); min-height: 88px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; text-align: left; cursor: pointer; transition: transform .18s ease, border-color .18s ease; }
 .help-tile:hover { transform: translateY(-2px); border-color: var(--accent); }

@@ -48,5 +48,5 @@ export async function ensureSampleTrip(repo: Repo, groups: GroupStore) {
     ['Hotel', 300000, '2025-01-01', 0, 'stay'], ['Lunch', 150000, '2025-01-03', 1, 'food'],
     ['Cab', 200000, '2025-01-04', 2, 'travel'], ['Dinner', 200000, '2025-01-05', 3, 'food'],
   ];
-  await ensureLocalGroup(repo, groups, SAMPLE_GROUP, 'Sample trip', 'INR', '2025-01-01', ['Asha', 'Bala', 'Charan', 'Divya'], sampleExpenses, { Divya: '2025-01-04' });
+  await ensureLocalGroup(repo, groups, SAMPLE_GROUP, 'Sample group', 'INR', '2025-01-01', ['Asha', 'Bala', 'Charan', 'Divya'], sampleExpenses, { Divya: '2025-01-04' });
 }
