@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { renameGroup } from '../groups/membership';
+import { Icon } from '../components/Icon';
 import { t } from '../i18n';
 import { serverMessage } from './ExpenseDialog';
 
@@ -22,9 +23,9 @@ export function RenameGroup({ groupId, name, onRenamed }: { groupId: string; nam
     } catch (err) { setError(serverMessage(err)); } finally { setBusy(false); }
   }
 
-  if (!open) return <button type="button" className="btn secondary" onClick={() => { setValue(name); setError(null); setOpen(true); }}>{t('Rename group')}</button>;
+  if (!open) return <button type="button" className="icon-btn" aria-label={t('Rename group')} title={t('Rename group')} onClick={() => { setValue(name); setError(null); setOpen(true); }}><Icon name="pencil" size={18} /></button>;
   return (
-    <form className="stack" onSubmit={(e) => void save(e)} aria-label={t('Rename group')}>
+    <form className="stack rename-form" onSubmit={(e) => void save(e)} aria-label={t('Rename group')}>
       <label className="field">{t('Group name')}
         <input value={value} maxLength={60} disabled={busy} autoFocus onChange={(e) => { setValue(e.target.value); setError(null); }} />
       </label>
