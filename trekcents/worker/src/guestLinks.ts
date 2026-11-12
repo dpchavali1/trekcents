@@ -10,6 +10,8 @@ import { serverAccepts } from './config';
 import { randomToken, sha256Hex } from './crypto';
 import type { GroupRow, ParticipantRow } from './docs';
 import { renderGuestPage } from './guestReport';
+import { BRAND_CSP_IMG } from './brandPage';
+import { guestLanguage } from './guestStrings';
 import type { Env } from './env';
 import { commandError } from './errors';
 
@@ -96,11 +98,12 @@ const HEADERS = {
   'cache-control': 'no-store',
   'referrer-policy': 'no-referrer',
   'x-robots-tag': 'noindex',
-  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
+  'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; ${BRAND_CSP_IMG}`,
 };
 const notFound = () => new Response('Not found.', { status: 404, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
 
-export async function guestPage(env: Env, token: string, now: number, ip: string): Promise<Response> {
+// `acceptLanguage` picks the page language (en, hi or te; English when none of them is asked for).
+export async function guestPage(env: Env, token: string, now: number, ip: string, acceptLanguage?: string | null): Promise<Response> {
   if (!serverAccepts(env, 'guestLinks') || !INVITE_TOKEN.test(token)) return notFound();
   try {
     await consumeRate(env.DB, RATES.guestPageIp, ip, now);
@@ -120,7 +123,9 @@ export async function guestPage(env: Env, token: string, now: number, ip: string
   if (!group) return notFound();
   try {
     const labels = new Map(categories.results.map((c) => [c.category_id, c.label]));
-    return new Response(renderGuestPage(group, participants.results, expenses.results.map((r) => JSON.parse(r.doc_json) as ReportExpense), labels, now), { headers: HEADERS });
+    const lang = guestLanguage(acceptLanguage);
+    return new Response(renderGuestPage(group, participants.results, expenses.results.map((r) => JSON.parse(r.doc_json) as ReportExpense), labels, now, lang),
+      { headers: { ...HEADERS, 'content-language': lang, vary: 'Accept-Language' } });
   } catch {
     return new Response('This group cannot be shown right now.', { status: 500, headers: { 'cache-control': 'no-store' } });
   }

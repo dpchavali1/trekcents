@@ -38,6 +38,13 @@ async function enterEmailAndCode(user: User, email: string, confirm: string) {
   await user.press(screen.getByRole('button', { name: confirm }));
 }
 
+// The link that opened the app (expo-linking): an invite link waits behind the gate.
+let mockLinkUrl: string | null = null;
+jest.mock('expo-linking', () => ({ useLinkingURL: () => mockLinkUrl }));
+const realFetch = global.fetch;
+beforeEach(() => { mockLinkUrl = null; global.fetch = realFetch; });
+const INVITE = 'AbCdEfGhIjKlMnOpQrStUv';
+
 beforeEach(() => AsyncStorage.clear());
 
 test('a phone with no account must sign in with email before anything else, and no sample trip is offered', async () => {
@@ -96,6 +103,38 @@ test('a device-only account can sign in to the email account it already uses, wa
   expect(await screen.findByText('Home screen')).toBeOnTheScreen();
   expect(adopt).toHaveBeenCalledWith('acct');
   expect(await h.db.getAllAsync('SELECT group_id FROM groups', [])).toEqual([]);
+});
+
+test('an invite link that opened the app names its group on the gate, from a signed-out lookup with the token in the body', async () => {
+  mockLinkUrl = `monisplit://join/${INVITE}`;
+  const fetchMock = jest.fn(async () => new Response(JSON.stringify({ data: { groupName: 'Flat 4B' } }), { status: 200 }));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  await open({ uid: null });
+  expect(await screen.findByText("You're joining Flat 4B")).toBeOnTheScreen();
+  expect(screen.getByText('Sign in first, then you can join.')).toBeOnTheScreen();
+  expect(screen.getByText('Sign in with email')).toBeOnTheScreen();
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe('https://api.example.test/v1/invites/name');
+  expect(url).not.toContain(INVITE);
+  expect(JSON.parse(init.body as string)).toEqual({ token: INVITE });
+});
+
+test('when the group name can’t be fetched, the gate still says there is an invite', async () => {
+  mockLinkUrl = `https://monisplit.com/join/${INVITE}`;
+  global.fetch = jest.fn(async () => new Response('{}', { status: 404 })) as unknown as typeof fetch;
+  await open({ uid: null });
+  expect(await screen.findByText("You've been invited to a group")).toBeOnTheScreen();
+  expect(screen.queryByText(/You're joining/)).not.toBeOnTheScreen();
+});
+
+test('no invite link, no invite message and no lookup', async () => {
+  mockLinkUrl = 'monisplit://scan';
+  const fetchMock = jest.fn();
+  global.fetch = fetchMock as unknown as typeof fetch;
+  await open({ uid: null });
+  expect(await screen.findByText('Sign in with email')).toBeOnTheScreen();
+  expect(screen.queryByTestId('sign-in-gate-invite')).not.toBeOnTheScreen();
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 test('a build with no cloud has nothing to sign in to and is not gated', async () => {

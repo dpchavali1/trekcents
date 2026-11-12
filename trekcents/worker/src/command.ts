@@ -89,6 +89,8 @@ export const RATES = {
   // Separate from joins so looking at a link never uses up the right to join it.
   previewPerUid: { name: 'preview', limit: 30, windowMs: 3600_000 },
   previewPerIp: { name: 'previewIp', limit: 60, windowMs: 3600_000 },
+  // The signed-out name lookup (inviteGroupName): its own bucket, so it never uses up a signed-in preview.
+  inviteNameIp: { name: 'inviteNameIp', limit: 60, windowMs: 3600_000 },
   createGuestLink: { name: 'createGuestLink', limit: 20, windowMs: 24 * 3600_000 },
   // The public page: one address can look at many links, but not forever.
   guestPageIp: { name: 'guestPageIp', limit: 120, windowMs: 3600_000 },

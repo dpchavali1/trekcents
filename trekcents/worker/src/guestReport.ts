@@ -7,80 +7,87 @@ import { formatMoney } from '../../src/domain/money';
 import { buildGroupReport, type ReportExpense, type ReportPerson, type ReportSplit } from '../../src/domain/report';
 import type { GroupRow, ParticipantRow } from './docs';
 import { participantDoc } from './docs';
+import { BRAND_CSS, BRAND_HEADER, FAVICON_LINK } from './brandPage';
+import { guestTr, type GuestLanguage } from './guestStrings';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 const PALETTE = 7;
-const pct = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 0 });
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+// `lang` is the viewer's language (guestLanguage, from Accept-Language). Names, descriptions and custom categories
+// are shown as typed; amounts keep the app's money format.
 export function renderGuestPage(
   group: GroupRow,
   participants: ParticipantRow[],
   expenses: ReportExpense[],
   categoryLabels: ReadonlyMap<string, string>,
   asOf: number,
+  lang: GuestLanguage = 'en',
 ): string {
+  const t = guestTr(lang);
+  const pct = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 });
+  const plural = (n: number, one: string, many: string) => t(n === 1 ? one : many, [n]);
   const r = buildGroupReport(expenses, participants.map(participantDoc), group.start_date);
   const rows = new Map(participants.map((p) => [p.participant_id, p]));
   const name = (id: string) => {
     const p = rows.get(id);
-    return esc(p ? (p.left_date != null ? `${p.display_name} (left)` : p.display_name) : '?');
+    return p ? (p.left_date != null ? t('{0} (left)', [esc(p.display_name)]) : esc(p.display_name)) : '?';
   };
   const names = (ids: readonly string[]) => ids.map(name).join(', ');
   const money = (minor: number) => esc(formatMoney(minor, group.currency_code));
-  const builtIn = new Map<string, string>(BUILT_IN_CATEGORIES.map((c) => [c.id, c.label]));
+  const builtIn = new Map<string, string>(BUILT_IN_CATEGORIES.map((c) => [c.id, t(c.label)]));
   const category = (id: string) => esc(categoryLabels.get(id) ?? builtIn.get(id) ?? id);
   const exIdx = new Map(r.expenses.map((e, i) => [e.expenseId, i]));
   const pIdx = new Map(r.people.map((p, i) => [p.participantId, i]));
   const catIdx = new Map(r.byCategory.map((b, i) => [b.key, i]));
   const split = (id: string) => r.expenses[exIdx.get(id)!]!;
-  const desc = (s: ReportSplit) => (s.description ? esc(s.description) : 'No description');
+  const desc = (s: ReportSplit) => (s.description ? esc(s.description) : t('No description'));
   const when = new Date(asOf).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 
+  // A statement, not an action: the page can't pay anyone, so a debtor "owes" rather than being told to "pay".
   const final = (p: ReportPerson) =>
-    `<b class="${p.final === 'pay' ? 'bad' : p.final === 'get' ? 'good' : ''}">${p.final === 'pay' ? `Pay ${money(-p.balanceMinor)}` : p.final === 'get' ? `Get ${money(p.balanceMinor)}` : 'Settled'}</b>`;
+    `<b class="${p.final === 'pay' ? 'bad' : p.final === 'get' ? 'good' : ''}">${p.final === 'pay' ? t('Owes {0}', [money(-p.balanceMinor)]) : p.final === 'get' ? t('Gets back {0}', [money(p.balanceMinor)]) : t('Settled')}</b>`;
   const personLink = (id: string) => `<a href="#p-${pIdx.get(id)}">${name(id)}</a>`;
-  const paidBy = (s: ReportSplit) => `Paid by ${names(s.payers.map((p) => p.participantId))}`;
+  const paidBy = (s: ReportSplit) => t('Paid by {0}', [names(s.payers.map((p) => p.participantId))]);
   const sharedBy = (s: ReportSplit) =>
     s.unequal
-      ? `Shared by ${s.shares.map((x) => `${name(x.participantId)} ${money(x.minor)}`).join(', ')}`
-      : `Shared by ${names(s.shares.map((x) => x.participantId))} · ${money(s.shares[0]?.minor ?? 0)} each`;
+      ? t('Shared by {0}', [s.shares.map((x) => `${name(x.participantId)} ${money(x.minor)}`).join(', ')])
+      : `${t('Shared by {0}', [names(s.shares.map((x) => x.participantId))])} · ${t('{0} each', [money(s.shares[0]?.minor ?? 0)])}`;
   const line = (label: string, amount: string) => `<li><span>${label}</span><b>${amount}</b></li>`;
   // A link row to an expense's detail (in the Expenses section), with an optional amount override (a person's part).
   const exRow = (s: ReportSplit, minor = s.amountMinor) =>
-    `<li><span><a href="#e-${exIdx.get(s.expenseId)}">${desc(s)}</a><small>${esc(s.date)} · ${paidBy(s)}${s.special ? ` <span class="chip">${plural(s.shares.length, 'person', 'people')}</span>` : ''}</small></span><b>${money(minor)}</b></li>`;
+    `<li><span><a href="#e-${exIdx.get(s.expenseId)}">${desc(s)}</a><small>${esc(s.date)} · ${paidBy(s)}${s.special ? ` <span class="chip">${plural(s.shares.length, '{0} person', '{0} people')}</span>` : ''}</small></span><b>${money(minor)}</b></li>`;
   const exList = (items: { s: ReportSplit; minor?: number }[], total?: number) =>
-    `<ul>${items.map((x) => exRow(x.s, x.minor)).join('')}${total != null ? line('<strong>Total</strong>', money(total)) : ''}</ul>`;
+    `<ul>${items.map((x) => exRow(x.s, x.minor)).join('')}${total != null ? line(`<strong>${t('Total')}</strong>`, money(total)) : ''}</ul>`;
   const bucketList = (ids: readonly string[], minor: number) => exList(ids.map((id) => ({ s: split(id) })), minor);
 
   const summary = `
-<section id="summary" class="card"><h2>Summary</h2>
-  <div class="tile"><span class="muted">Total spent</span><strong class="big">${money(r.totalMinor)}</strong>${r.byCategory.length ? `<small class="muted">${r.byCategory.map((b) => `${category(b.key)} ${pct.format(b.fraction)}`).join(' · ')}</small>` : ''}</div>
+<section id="summary" class="card"><h2>${t('Summary')}</h2>
+  <div class="tile"><span class="muted">${t('Total spent')}</span><strong class="big">${money(r.totalMinor)}</strong>${r.byCategory.length ? `<small class="muted">${r.byCategory.map((b) => `${category(b.key)} ${pct.format(b.fraction)}`).join(' · ')}</small>` : ''}</div>
   <div class="scroll"><table>
-    <thead><tr><th scope="col">Name</th><th scope="col">Paid</th><th scope="col">Share</th><th scope="col">Balance</th></tr></thead>
+    <thead><tr><th scope="col">${t('Name')}</th><th scope="col">${t('Paid')}</th><th scope="col">${t('Share')}</th><th scope="col">${t('Balance')}</th></tr></thead>
     <tbody>${r.people.map((p) => `<tr><th scope="row">${personLink(p.participantId)}</th><td>${money(p.paidMinor)}</td><td>${money(p.shareMinor)}</td><td>${final(p)}</td></tr>`).join('')}</tbody>
   </table></div>
-  <h3>Who pays whom</h3>
-  ${r.transfers.length ? `<ul>${r.transfers.map((t) => `<li><span>${name(t.fromParticipantId)} pays ${name(t.toParticipantId)}</span><b>${money(t.amountMinor)}</b></li>`).join('')}</ul>` : '<p>Everyone is even.</p>'}
-  ${r.expenseCount ? `<h3>Good to know</h3>
-  ${r.callouts.length ? `<ul>${r.callouts.map((s) => `<li class="callout"><span><a href="#e-${exIdx.get(s.expenseId)}">${desc(s)}</a><small>${paidBy(s)}</small><small>${sharedBy(s)}</small>${s.notCharged.length ? `<small class="bad">Not charged: ${names(s.notCharged)}</small>` : ''}</span><b>${money(s.amountMinor)}</b></li>`).join('')}</ul>` : ''}
-  ${r.callouts.length && r.equalCount ? `<p>Everything else (${plural(r.equalCount, 'expense', 'expenses')}) was split equally among everyone.</p>` : ''}
-  ${r.callouts.length ? '' : '<p>Every expense was split equally among everyone.</p>'}
-  ${r.highestSpender ? `<p>${name(r.highestSpender.participantId)} paid the most: ${money(r.highestSpender.paidMinor)} (${pct.format(r.highestSpender.fraction)} of the total)</p>` : ''}
-  ${r.nonPayers.length ? `<p>Paid nothing: ${names(r.nonPayers)}</p>` : ''}` : ''}
+  <h3>${t('Who pays whom')}</h3>
+  ${r.transfers.length ? `<ul>${r.transfers.map((x) => `<li><span>${t('{0} pays {1}', [name(x.fromParticipantId), name(x.toParticipantId)])}</span><b>${money(x.amountMinor)}</b></li>`).join('')}</ul>` : `<p>${t('Everyone is even. Nobody needs to pay anyone.')}</p>`}
+  ${r.expenseCount ? `<h3>${t('Good to know')}</h3>
+  ${r.callouts.length ? `<ul>${r.callouts.map((s) => `<li class="callout"><span><a href="#e-${exIdx.get(s.expenseId)}">${desc(s)}</a><small>${paidBy(s)}</small><small>${sharedBy(s)}</small>${s.notCharged.length ? `<small class="bad">${t('Not charged: {0}', [names(s.notCharged)])}</small>` : ''}</span><b>${money(s.amountMinor)}</b></li>`).join('')}</ul>` : ''}
+  ${r.callouts.length && r.equalCount ? `<p>${t('Everything else ({0}) was split equally among everyone.', [plural(r.equalCount, '{0} expense', '{0} expenses')])}</p>` : ''}
+  ${r.callouts.length ? '' : `<p>${t('Every expense was split equally among everyone.')}</p>`}
+  ${r.highestSpender ? `<p>${t('{0} paid the most: {1} ({2} of the total)', [name(r.highestSpender.participantId), money(r.highestSpender.paidMinor), pct.format(r.highestSpender.fraction)])}</p>` : ''}
+  ${r.nonPayers.length ? `<p>${t('Paid nothing: {0}', [names(r.nonPayers)])}</p>` : ''}` : ''}
 </section>`;
 
   const byPaid = [...r.people].sort((a, b) => b.paidMinor - a.paidMinor);
   const people = `
-<section id="people" class="card"><h2>By person</h2>
-  ${byPaid.map((p) => `<details id="p-${pIdx.get(p.participantId)}"><summary><span>${name(p.participantId)}</span><span class="muted">paid ${money(p.paidMinor)}</span>${final(p)}</summary>
-    <h4>How it adds up</h4>
-    <ul>${line('Share', money(p.shareMinor))}${line('Paid', money(p.paidMinor))}${p.settledMinor > 0 ? line('Already paid back', money(p.settledMinor)) : ''}${p.settledMinor < 0 ? line('Already received', money(-p.settledMinor)) : ''}<li><span></span>${final(p)}</li></ul>
-    <h4>Expenses ${name(p.participantId)} paid</h4>
-    ${p.paid.length ? exList(p.paid.map((x) => ({ s: split(x.expenseId), minor: x.minor })), p.paidMinor) : '<p>Paid nothing.</p>'}
-    <h4>Their share of each expense</h4>
-    ${p.shares.length ? exList(p.shares.map((x) => ({ s: split(x.expenseId), minor: x.minor }))) : '<p>No shares.</p>'}
+<section id="people" class="card"><h2>${t('By person')}</h2>
+  ${byPaid.map((p) => `<details id="p-${pIdx.get(p.participantId)}"><summary><span>${name(p.participantId)}</span><span class="muted">${t('paid {0}', [money(p.paidMinor)])}</span>${final(p)}</summary>
+    <h4>${t('How it adds up')}</h4>
+    <ul>${line(t('Share'), money(p.shareMinor))}${line(t('Paid'), money(p.paidMinor))}${p.settledMinor > 0 ? line(t('Already paid back'), money(p.settledMinor)) : ''}${p.settledMinor < 0 ? line(t('Already received'), money(-p.settledMinor)) : ''}<li><span></span>${final(p)}</li></ul>
+    <h4>${t('Expenses {0} paid', [name(p.participantId)])}</h4>
+    ${p.paid.length ? exList(p.paid.map((x) => ({ s: split(x.expenseId), minor: x.minor })), p.paidMinor) : `<p>${t('Paid nothing.')}</p>`}
+    <h4>${t('Their share of each expense')}</h4>
+    ${p.shares.length ? exList(p.shares.map((x) => ({ s: split(x.expenseId), minor: x.minor }))) : `<p>${t('No shares.')}</p>`}
   </details>`).join('')}
 </section>`;
 
@@ -97,50 +104,50 @@ export function renderGuestPage(
   const slot = 100 / Math.max(1, r.byDay.length);
   const w = (n: number) => Math.max(1, n * 100).toFixed(2);
   const charts = `
-<section id="charts" class="card"><h2>Charts</h2>
-  ${r.expenseCount ? `<h3>Where it went</h3>
+<section id="charts" class="card"><h2>${t('Charts')}</h2>
+  ${r.expenseCount ? `<h3>${t('Where it went')}</h3>
   ${doughnut}
   ${r.byCategory.map((b, i) => `<details class="row"><summary><span><i class="sw w${i % PALETTE}"></i>${category(b.key)}</span><b>${money(b.minor)} · ${pct.format(b.fraction)}</b></summary>${bucketList(b.expenseIds, b.minor)}</details>`).join('')}
-  <h3>Paid vs share</h3>
-  <p class="muted"><i class="sw w0"></i>Paid <i class="sw w1"></i>Share</p>
-  <ul>${r.people.map((p) => `<li class="pair"><span><a href="#p-${pIdx.get(p.participantId)}">${name(p.participantId)}</a><small>Paid ${money(p.paidMinor)} · Share ${money(p.shareMinor)}</small></span><svg viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true"><rect class="f0" x="0" y="0" height="9" rx="2" width="${w(p.paidMinor / max)}"/><rect class="f1" x="0" y="12" height="9" rx="2" width="${w(p.shareMinor / max)}"/></svg></li>`).join('')}</ul>
-  <h3>Spending by day</h3>
+  <h3>${t('Paid vs share')}</h3>
+  <p class="muted"><i class="sw w0"></i>${t('Paid')} <i class="sw w1"></i>${t('Share')}</p>
+  <ul>${r.people.map((p) => `<li class="pair"><span><a href="#p-${pIdx.get(p.participantId)}">${name(p.participantId)}</a><small>${t('Paid')} ${money(p.paidMinor)} · ${t('Share')} ${money(p.shareMinor)}</small></span><svg viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true"><rect class="f0" x="0" y="0" height="9" rx="2" width="${w(p.paidMinor / max)}"/><rect class="f1" x="0" y="12" height="9" rx="2" width="${w(p.shareMinor / max)}"/></svg></li>`).join('')}</ul>
+  <h3>${t('Spending by day')}</h3>
   <svg class="days" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true">${r.byDay.map((b, i) => {
     const h = Math.max(2, (b.minor / dayMax) * 120);
     return `<rect class="f0" x="${(i * slot + slot * 0.15).toFixed(2)}" y="${(120 - h).toFixed(2)}" width="${(slot * 0.7).toFixed(2)}" height="${h.toFixed(2)}" rx="1"/>`;
   }).join('')}</svg>
-  ${r.byDay.map((b) => `<details class="row"><summary><span>${esc(b.key)}</span><b>${money(b.minor)}</b></summary>${bucketList(b.expenseIds, b.minor)}</details>`).join('')}` : '<p>No expenses yet.</p>'}
+  ${r.byDay.map((b) => `<details class="row"><summary><span>${esc(b.key)}</span><b>${money(b.minor)}</b></summary>${bucketList(b.expenseIds, b.minor)}</details>`).join('')}` : `<p>${t('No expenses yet.')}</p>`}
 </section>`;
 
   const expensesSection = `
-<section id="expenses" class="card"><h2>Expenses</h2>
+<section id="expenses" class="card"><h2>${t('Expenses')}</h2>
   ${r.expenseCount ? `<div class="filter">
-    <input type="radio" name="cat" id="f-all" checked><label for="f-all">All</label>
+    <input type="radio" name="cat" id="f-all" checked><label for="f-all">${t('All')}</label>
     ${r.byCategory.map((b, i) => `<input type="radio" name="cat" id="f-${i}"><label for="f-${i}">${category(b.key)}</label>`).join('')}
-    <ul class="ex">${r.expenses.map((s, i) => `<li class="k${catIdx.get(s.categoryId)}"><details id="e-${i}"><summary><span><strong>${desc(s)}</strong><small>${esc(s.date)} · ${paidBy(s)}${s.special ? ` <span class="chip">${plural(s.shares.length, 'person', 'people')}</span>` : ''}</small></span><b>${money(s.amountMinor)}</b></summary>
+    <ul class="ex">${r.expenses.map((s, i) => `<li class="k${catIdx.get(s.categoryId)}"><details id="e-${i}"><summary><span><strong>${desc(s)}</strong><small>${esc(s.date)} · ${paidBy(s)}${s.special ? ` <span class="chip">${plural(s.shares.length, '{0} person', '{0} people')}</span>` : ''}</small></span><b>${money(s.amountMinor)}</b></summary>
       <p class="muted">${category(s.categoryId)}</p>
-      <h4>Paid</h4><ul>${s.payers.map((p) => line(personLink(p.participantId), money(p.minor))).join('')}</ul>
-      <h4>Split</h4><ul>${s.shares.map((p) => line(personLink(p.participantId), money(p.minor))).join('')}</ul>
-      ${s.notCharged.length ? `<p class="bad">Not charged: ${names(s.notCharged)}</p>` : ''}
+      <h4>${t('Paid')}</h4><ul>${s.payers.map((p) => line(personLink(p.participantId), money(p.minor))).join('')}</ul>
+      <h4>${t('Split')}</h4><ul>${s.shares.map((p) => line(personLink(p.participantId), money(p.minor))).join('')}</ul>
+      ${s.notCharged.length ? `<p class="bad">${t('Not charged: {0}', [names(s.notCharged)])}</p>` : ''}
     </details></li>`).join('')}</ul>
-  </div>` : '<p>No expenses yet.</p>'}
+  </div>` : `<p>${t('No expenses yet.')}</p>`}
 </section>`;
 
   // One rule per category: when its radio is checked, hide the other categories' rows (a linked row stays visible).
   const filterCss = r.byCategory.map((_, i) => `#f-${i}:checked ~ .ex > li:not(.k${i})`).join(',\n  ');
 
   return `<!doctype html>
-<html lang="en">
+<html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>${esc(group.name)} · group report</title>
+<title>${esc(group.name)} · ${t('Group report')} · MoniSplit</title>
+${FAVICON_LINK}
 <style>
-  :root { color-scheme: light dark; --bg: #f7f7f5; --fg: #1c1c1a; --muted: #5f5f5a; --good: #1f6f5c; --bad: #a33a2b; --card: #fff; --line: #e3e3de; --track: #ecece7; --link: #1f5f8b;
-    --c0: #2f7d6d; --c1: #d08a2e; --c2: #5b6fb3; --c3: #b5546a; --c4: #6f9a3a; --c5: #8a5fb0; --c6: #3d8fb8; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #121211; --fg: #ededea; --muted: #a3a39d; --good: #5cc2a6; --bad: #f08a79; --card: #1d1d1b; --line: #2f2f2c; --track: #2a2a27; --link: #8cc4ea;
-    --c0: #5cc2a6; --c1: #f0b35e; --c2: #92a3e6; --c3: #e88aa0; --c4: #a6d36a; --c5: #c39be6; --c6: #7cc3e6; } }
+  ${BRAND_CSS}
+  :root { --link: var(--accent); --track: var(--tile); }
+  .brand { padding: 0 0 4px; }
   html { scroll-behavior: smooth; scroll-padding-top: 64px; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
   main { max-width: 40rem; margin: 0 auto; padding: 24px 16px 40px; display: grid; gap: 16px; }
@@ -187,14 +194,15 @@ export function renderGuestPage(
 </style>
 </head>
 <body>
-<nav aria-label="Report sections"><a href="#summary">Summary</a><a href="#people">By person</a><a href="#charts">Charts</a><a href="#expenses">Expenses</a></nav>
+<nav aria-label="${t('Report sections')}"><a href="#summary">${t('Summary')}</a><a href="#people">${t('By person')}</a><a href="#charts">${t('Charts')}</a><a href="#expenses">${t('Expenses')}</a></nav>
 <main>
-  <div><h1>${esc(group.name)}</h1><p>Shared group report · updated ${esc(when)}</p></div>
+  ${BRAND_HEADER}
+  <div><h1>${esc(group.name)}</h1><p>${t('Shared group report · updated {0}', [esc(when)])}</p></div>
   ${summary}
   ${people}
   ${charts}
   ${expensesSection}
-  <p class="muted">A read-only view shared by a group member. It is a snapshot of the group's shared expenses and cannot change anything. MoniSplit never moves money.</p>
+  <p class="muted">${t("A read-only view shared by a group member. It is a snapshot of the group's shared expenses and cannot change anything. MoniSplit never moves money.")}</p>
 </main>
 </body>
 </html>`;

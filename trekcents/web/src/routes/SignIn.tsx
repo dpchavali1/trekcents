@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router';
 import { getAuthMethods, startEmail, verifyEmail, type ApiError } from '../auth/api';
 import { useSession } from '../auth/session';
-import { pendingInvite } from '../groups/api';
+import { inviteGroupName, pendingInvite } from '../groups/api';
 import { MONISPLIT_COPY } from '../../../src/brand';
 import { t, useLanguage } from '../i18n';
 
@@ -16,6 +16,15 @@ export function SignIn() {
   const [busy, setBusy] = useState(false);
   const [emailAvailable, setEmailAvailable] = useState(true); // shown unless the server says otherwise
   useEffect(() => { getAuthMethods().then((m) => setEmailAvailable(m.email), () => {}); }, []);
+  // Arriving from an invite: name the group instead of a generic greeting (design review DR-5).
+  const [inviteName, setInviteName] = useState<string | null>(null);
+  useEffect(() => {
+    const invite = pendingInvite();
+    if (!invite) return;
+    let live = true;
+    inviteGroupName(invite).then((name) => { if (live) setInviteName(name); }, () => {});
+    return () => { live = false; };
+  }, []);
 
   // A pending invite resumes after sign-in.
   if (state.status === 'in') { const invite = pendingInvite(); return <Navigate to={invite ? `/join/${invite}` : '/'} replace />; }
@@ -41,7 +50,8 @@ export function SignIn() {
         <p>{t('Your groups, expenses, and balances are ready whenever you are.')}</p>
       </section>
       <section className="card stack auth-card" aria-labelledby="signin-email">
-        <span className="eyebrow">{t('Welcome back')}</span>
+        {/* Neutral: this page can't tell a first visit from a return, and the same email step creates an account. */}
+        <span className="eyebrow">{inviteName ? t("You're joining {0}", [inviteName]) : t('Welcome')}</span>
         <h2 id="signin-email">{t('Sign in')}</h2>
         {error && <p role="alert" className="error">{error}</p>}
         {!emailAvailable ? (
