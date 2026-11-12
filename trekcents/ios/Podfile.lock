@@ -64,6 +64,8 @@ PODS:
     - ExpoModulesCore
   - ExpoLocalAuthentication (58.0.2):
     - ExpoModulesCore
+  - ExpoLocalization (58.0.5):
+    - ExpoModulesCore
   - ExpoLogBox (58.0.12):
     - React-Core
   - ExpoModulesCore (58.0.23):
@@ -2345,6 +2347,7 @@ DEPENDENCIES:
   - ExpoKeepAwake (from `../node_modules/expo-keep-awake/ios`)
   - ExpoLinking (from `../node_modules/expo-linking/ios`)
   - ExpoLocalAuthentication (from `../node_modules/expo-local-authentication/ios`)
+  - ExpoLocalization (from `../node_modules/expo-localization/ios`)
   - "ExpoLogBox (from `../node_modules/@expo/log-box`)"
   - ExpoModulesCore (from `../node_modules/expo-modules-core/ExpoModulesCore.podspec`)
   - ExpoModulesJSI (from `../node_modules/expo-modules-jsi/apple`)
@@ -2495,6 +2498,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-linking/ios"
   ExpoLocalAuthentication:
     :path: "../node_modules/expo-local-authentication/ios"
+  ExpoLocalization:
+    :path: "../node_modules/expo-localization/ios"
   ExpoLogBox:
     :path: "../node_modules/@expo/log-box"
   ExpoModulesCore:
@@ -2732,6 +2737,7 @@ SPEC CHECKSUMS:
   ExpoKeepAwake: 4b1d72985be0a6762469631fb767160859ce4284
   ExpoLinking: c03edf18ed86d0f5f3f2c550ace7dc645cc53c2d
   ExpoLocalAuthentication: 5af371833d4778cbf80264156cf3e6613ee66fb6
+  ExpoLocalization: 25bee9b142408614524db891335bceea271a9418
   ExpoLogBox: 2300905d143a11a7a7d2110dbc7c1f074ca297c9
   ExpoModulesCore: ef5a264463c78b5289a6352adb5cdf932eeb8971
   ExpoModulesJSI: 409f302788ded75f41f3a77f34196b58b3f1de56
