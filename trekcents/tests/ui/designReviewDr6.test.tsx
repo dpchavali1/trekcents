@@ -34,7 +34,7 @@ test('Sheet passes onShow to its native Modal', async () => {
   h.db.kill();
 });
 
-test('Scan bill: the scan sheet waits for the card to be shown, then starts the camera once', async () => {
+test('Scan bill: the scan sheet waits for the card to be shown, then offers camera and gallery without starting the camera', async () => {
   jest.useFakeTimers();
   try {
     const h = await makeApp();
@@ -44,14 +44,11 @@ test('Scan bill: the scan sheet waits for the card to be shown, then starts the 
     await act(async () => { jest.advanceTimersByTime(2000); });
     expect(screen.queryByTestId('photo-sheet')).not.toBeOnTheScreen();
     await act(async () => { showModalAbove(entry); });
-    const photo = await screen.findByTestId('photo-sheet');
+    await screen.findByTestId('photo-sheet');
+    // The owner chooses: the camera only starts from "Take a photo".
     expect(mockCamera).not.toHaveBeenCalled();
-    await act(async () => { showModalAbove(photo); });
-    expect(mockCamera).toHaveBeenCalledTimes(1);
-    // Camera access was refused: the sheet stays with its explanation, and showing it again does not retry by itself.
-    expect(await screen.findByText(/Camera access is off/)).toBeOnTheScreen();
-    await act(async () => { showModalAbove(screen.getByTestId('photo-sheet')); });
-    expect(mockCamera).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Take a photo')).toBeOnTheScreen();
+    expect(screen.getByText('Choose from gallery')).toBeOnTheScreen();
     h.db.kill();
   } finally {
     jest.useRealTimers();

@@ -360,7 +360,7 @@ export function EntryCard({
         onClose={() => setSheet('none')}
         testID="more-sheet"
       />
-      <PhotoSheet scan startCamera={startScan} visible={sheet === 'scan'} onClose={() => setSheet('none')} onAttached={(next, sourceUri) => {
+      <PhotoSheet scan visible={sheet === 'scan'} onClose={() => setSheet('none')} onAttached={(next, sourceUri) => {
         if (scan) onReceiptDiscarded?.(scan);
         setScanDone(null);
         setScanSource(sourceUri);
