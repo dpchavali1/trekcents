@@ -10,7 +10,7 @@ import { newExpenseDraftIds, type ExpenseInput, type ExpenseView, type LocalRece
 import { reportDiagnostic, reportShareEvent } from '../../data/diagnostics';
 import { CategoryPicker } from '../categories/CategoryPicker';
 import { CategorySuggestion } from '../categories/CategorySuggestion';
-import { BUILT_IN_CATEGORIES, builtInCategories } from '../../domain/categories';
+import { builtInCategories } from '../../domain/categories';
 import { formatMoney } from '../../i18n/money';
 import { quickPicks } from '../../domain/quickpicks';
 import type { ParticipantDoc } from '../../domain/schema';
@@ -24,7 +24,7 @@ import { finalTotalOf, useBillTotal } from './useBillTotal';
 import { useDuplicateReceipt } from './useDuplicateReceipt';
 import { useDuplicateExpense } from './useDuplicateExpense';
 import { emptyEntry, fieldsTouchedBy, paidCurrencyOf, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
-import { ExpenseForm, type ExpenseFormHandle } from './ExpenseForm';
+import { ExpenseForm, quickPickText, type ExpenseFormHandle } from './ExpenseForm';
 import { SplitSheet } from './SplitSheet';
 import { PayerSheet } from './PayerSheet';
 import { PhotoSheet } from './PhotoSheet';
@@ -352,10 +352,10 @@ export function EntryCard({
       <PickSheet
         visible={sheet === 'more'}
         title={tr("More suggestions")}
-        options={picks.more.map((q) => ({ key: q.categoryId, label: q.kind !== 'RECENT' && BUILT_IN_CATEGORIES.some(c => c.id === q.categoryId) ? tr(q.label) : q.label }))}
+        options={picks.more.map((q) => ({ key: q.categoryId, label: quickPickText(q) }))}
         onPick={(key) => {
           const q = picks.more.find((m) => m.categoryId === key);
-          if (q) change({ description: q.label, chosenCategoryId: q.categoryId });
+          if (q) change({ description: quickPickText(q), chosenCategoryId: q.categoryId });
         }}
         onClose={() => setSheet('none')}
         testID="more-sheet"

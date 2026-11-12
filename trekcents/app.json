@@ -83,7 +83,8 @@
           "backgroundColor": "#1330D4"
         }
       ],
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-localization"
     ],
     "web": {
       "favicon": "./assets/favicon.png"
