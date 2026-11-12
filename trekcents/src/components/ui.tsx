@@ -83,8 +83,8 @@ export function Button({
           minHeight: TOUCH,
           minWidth: TOUCH,
           borderRadius: RADIUS,
-          paddingHorizontal: small ? space.md : 18,
-          paddingVertical: small ? space.sm : 10,
+          paddingHorizontal: small ? space.md : space.lg,
+          paddingVertical: space.sm,
           flexDirection: 'row',
           gap: space.sm,
           alignItems: 'center',
@@ -171,11 +171,11 @@ export function Chip({
       onPress={onPress}
       style={({ pressed }) => ({
         minHeight: TOUCH,
-        paddingHorizontal: 16,
-        paddingVertical: 8,
+        paddingHorizontal: space.lg,
+        paddingVertical: space.sm,
         borderRadius: radius.pill,
         borderWidth: selected ? 2 : 1,
-        borderColor: selected ? t.accent : t.line,
+        borderColor: selected ? t.accent : t.lineStrong,
         backgroundColor: selected ? t.accentSoft : t.surface,
         flexDirection: 'row',
         alignItems: 'center',
@@ -193,7 +193,7 @@ export function Chip({
 
 // Chips wrap onto new lines; never a horizontal scroller (320 dp, spec 2.5).
 export function ChipRow({ children }: { children: ReactNode }) {
-  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{children}</View>;
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>{children}</View>;
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -280,7 +280,7 @@ export function ListRow({
       {value ? <Text style={{ color: t.ink2, fontSize: fontSize.body, lineHeight: leading.body, flexShrink: 1, maxWidth: '45%', textAlign: 'right' }}>{value}</Text> : null}
       {busy ? <ActivityIndicator color={t.accent} /> : isSwitch ? (
         // Drawn, not a native Switch: the row is the control, so the knob mirrors `checked` and never toggles on its own.
-        <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ width: 46, height: 28, borderRadius: 14, padding: 3, backgroundColor: checked ? t.accent : t.line, alignItems: checked ? 'flex-end' : 'flex-start' }}>
+        <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ width: 46, height: 28, borderRadius: 14, padding: 3, backgroundColor: checked ? t.accent : t.lineStrong, alignItems: checked ? 'flex-end' : 'flex-start' }}>
           <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 1, shadowOffset: { width: 0, height: 1 }, elevation: 1 }} />
         </View>
       ) : onPress ? <Icon name="chevronRight" size={20} color={t.ink3} /> : null}
@@ -347,14 +347,14 @@ export const Field = forwardRef<
           alignItems: 'center',
           minHeight: TOUCH + 4,
           borderWidth: error || hint ? 2 : 1,
-          borderColor: error ? t.bad : hint ? t.warn : t.line,
+          borderColor: error ? t.bad : hint ? t.warn : t.lineStrong,
           borderRadius: RADIUS,
           backgroundColor: t.surface,
           paddingHorizontal: 14,
         }}
       >
         {prefix ? (
-          <Text style={{ color: t.ink2, fontSize: fontSize.input, marginRight: 8 }} importantForAccessibility="no">
+          <Text style={{ color: t.ink2, fontSize: fontSize.input, marginRight: space.sm }} importantForAccessibility="no">
             {prefix}
           </Text>
         ) : null}

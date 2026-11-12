@@ -16,7 +16,7 @@ import { compareDates, todayIn, type LocalDate } from '../../domain/dates';
 import { LIMITS } from '../../domain/groupCommands';
 import { inviteLink } from '../../domain/joinInput';
 import type { ParticipantDoc } from '../../domain/schema';
-import { useTheme } from '../../theme';
+import { useTheme, space } from '../../theme';
 import { useAppData } from '../app/AppData';
 import { dayLabel } from '../format';
 import { claimantName, type Claims } from './useClaims';
@@ -212,7 +212,7 @@ function PersonRow({
   }
 
   return (
-    <View style={{ gap: 6, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.line }} testID={`person-${p.participantId}`}>
+    <View style={{ gap: 6, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: t.line }} testID={`person-${p.participantId}`}>
       <Body style={{ fontWeight: '700' }}>{shown + (isMe ? tr(' (you)') : '') + (claims.ownerIds.includes(p.participantId) ? tr(" (owner)") : '') + (!p.isActive ? tr(" (no longer sharing)") : hasLeftGroup(p) ? tr(" (left)") : '')}</Body>
       <Body small muted>{late ? tr("Shares from {0}", [dayLabel(from, today)]) : tr("Shares from the start of the group")}</Body>
       {view.status !== 'SYNCED' ? <StatusBadge status={view.status} /> : null}
@@ -227,13 +227,13 @@ function PersonRow({
         <Notice tone="bad">
           <Body small>{view.reason ? errorMessage(view.reason) : tr("The server did not accept this change.")}</Body>
           {confirmDiscard ? (
-            <View style={{ gap: 8 }}>
+            <View style={{ gap: space.sm }}>
               <Body small>{tr("Your change to this person is discarded and everyone else’s version is kept. This can’t be undone.")}</Body>
               <Button title={tr("Discard my change")} tone="danger" busy={busy} onPress={() => run(() => app.repo.useLatest(app.uid!, view.attentionOperationId!))} testID={`person-${p.participantId}-discard-yes`} />
               <Button title={tr("Keep my change")} tone="secondary" onPress={() => setConfirmDiscard(false)} />
             </View>
           ) : (
-            <View style={{ gap: 8 }}>
+            <View style={{ gap: space.sm }}>
               <Button title={tr("Try again")} tone="secondary" busy={busy} onPress={() => run(() => app.repo.retryOperation(app.uid!, view.attentionOperationId!, { rebase: true }))} testID={`person-${p.participantId}-retry`} />
               <Button title={tr("Discard my change")} tone="secondary" onPress={() => setConfirmDiscard(true)} testID={`person-${p.participantId}-discard`} />
             </View>
@@ -251,7 +251,7 @@ function PersonRow({
       {proposedToMe ? (
         <Notice tone="info">
           <Body small>{tr("The owner says you are {0}. Is that right?", [shown])}</Body>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             <Button title={tr("Yes, that’s me")} size="sm" busy={busy} onPress={() => link(p.participantId)} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-accept`} />
             <Button title={tr("Not me")} tone="secondary" size="sm" disabled={busy} onPress={() => link(myLinked)} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-decline`} />
           </View>
@@ -266,7 +266,7 @@ function PersonRow({
               ? tr("{0} says they are {1}.", [name, shown])
               : tr("A member who joined {0} says they are {1}.", [joined, shown])}</Body>
             <Body small muted>{tr("Approve only if you know it’s them. Their account will be {0} in this group.", [shown])}</Body>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
               <Button title={tr("Approve")} size="sm" busy={busy} onPress={() => resolve(m.uid, true)} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-approve-${m.uid}`} />
               <Button title={tr("Reject")} tone="secondary" size="sm" disabled={busy} onPress={() => resolve(m.uid, false)} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-reject-${m.uid}`} />
             </View>
@@ -308,7 +308,7 @@ function PersonRow({
         )
       ) : null}
       {readOnly ? null : renaming !== null ? (
-        <View style={{ gap: 8 }}>
+        <View style={{ gap: space.sm }}>
           <Field
             label={tr("New name for {0}", [shown])}
             value={renaming}
@@ -320,13 +320,13 @@ function PersonRow({
             error={error}
             testID={`person-${p.participantId}-name`}
           />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             <Button title={tr("Save name")} onPress={saveName} busy={busy} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-save`} />
             <Button title={tr("Cancel")} tone="secondary" onPress={() => setRenaming(null)} style={{ flexGrow: 1 }} />
           </View>
         </View>
       ) : (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
           <Button
             title={tr("Rename")}
             tone="secondary"

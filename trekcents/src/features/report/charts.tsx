@@ -4,7 +4,7 @@ import React from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import { Body } from '../../components/ui';
-import { TOUCH, useTheme } from '../../theme';
+import { TOUCH, useTheme, space } from '../../theme';
 
 export interface ChartRow {
   key: string;
@@ -42,7 +42,7 @@ export function Doughnut({ rows, onPress, testID }: { rows: readonly ChartRow[];
   const total = rows.reduce((n, x) => n + x.minor, 0);
   let offset = 0;
   return (
-    <View style={{ gap: 8 }} testID={testID}>
+    <View style={{ gap: space.sm }} testID={testID}>
       <View style={{ alignItems: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
           <Circle cx={size / 2} cy={size / 2} r={r} stroke={t.surface2} strokeWidth={stroke} fill="none" />
@@ -96,7 +96,7 @@ export function GroupedBars({
   const width = (m: number) => Math.max(1, (m / max) * 100);
   return (
     <View style={{ gap: 6 }} testID={testID}>
-      <View style={{ flexDirection: 'row', gap: 16 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={{ flexDirection: 'row', gap: space.lg }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Body small muted style={{ color: t.chart[0] }}>■ {paidLabel}</Body>
         <Body small muted style={{ color: t.chart[1] }}>■ {shareLabel}</Body>
       </View>
@@ -107,9 +107,9 @@ export function GroupedBars({
           accessibilityLabel={`${r.label}, ${r.paid}, ${r.share}`}
           onPress={() => onPress(r.key)}
           testID={testID ? `${testID}-${r.key}` : undefined}
-          style={({ pressed }) => ({ minHeight: TOUCH, gap: 4, paddingVertical: 4, opacity: pressed ? 0.7 : 1 })}
+          style={({ pressed }) => ({ minHeight: TOUCH, gap: space.xs, paddingVertical: space.xs, opacity: pressed ? 0.7 : 1 })}
         >
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: space.sm }}>
             <Body small style={{ fontWeight: '700', flexShrink: 1 }}>{r.label}</Body>
             <Body small muted>{`${r.paid} · ${r.share}`}</Body>
           </View>
@@ -130,7 +130,7 @@ export function DayBars({ rows, onPress, testID }: { rows: readonly ChartRow[]; 
   const h = 120;
   const slot = 100 / Math.max(1, rows.length);
   return (
-    <View style={{ gap: 8 }} testID={testID}>
+    <View style={{ gap: space.sm }} testID={testID}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Svg width="100%" height={h} viewBox={`0 0 100 ${h}`} preserveAspectRatio="none">
           {rows.map((r, i) => {

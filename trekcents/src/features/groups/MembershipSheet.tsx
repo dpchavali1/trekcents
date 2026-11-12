@@ -11,6 +11,7 @@ import type { ResolutionMethod } from '../../domain/membershipCommands';
 import { formatMoney } from '../../i18n/money';
 import { useAppData } from '../app/AppData';
 import { transferEntries } from './membershipModel';
+import { space } from '../../theme';
 
 export interface MembershipTarget { uid: string | null; name: string } // uid null: this account is leaving
 
@@ -168,7 +169,7 @@ export function MembershipSheet({
               </>
             ) : null}
             {entries.length > 0 ? (
-              <View style={{ gap: 4 }} testID="resolution-entries">
+              <View style={{ gap: space.xs }} testID="resolution-entries">
                 <Heading level={3}>{method === 'WRITE_OFF' ? tr("Written off") : tr("What will be recorded")}</Heading>
                 {entries.map((e, i) => <Body key={i}>{tr("{0} pays {1} {2}", [e.fromName, e.toName, money(e.amountMinor)])}</Body>)}
               </View>

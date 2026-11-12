@@ -15,7 +15,7 @@ import type { Category } from '../../domain/categories';
 import { BUILT_IN_CATEGORIES } from '../../domain/categories';
 import type { ParticipantDoc } from '../../domain/schema';
 import type { QuickPick } from '../../domain/quickpicks';
-import { TOUCH, type as fontSize, useTheme } from '../../theme';
+import { TOUCH, type as fontSize, useTheme, space, radius } from '../../theme';
 import { formatMoney } from '../../i18n/money';
 import { invertRate } from '../../domain/money';
 import { dateLabel, dayLabel, shiftDate } from '../format';
@@ -190,7 +190,7 @@ export const ExpenseForm = forwardRef<
       />
       {paid === ctx.currencyCode ? null : (
         <View style={{ gap: 6, marginTop: -4 }}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             <Chip label={tr("Use {0}", [ctx.currencyCode])} onPress={() => onChange({ paidCurrency: null, rateText: '' })} testID={`${testID}-currency-reset`} />
           </View>
           <Field
@@ -233,7 +233,7 @@ export const ExpenseForm = forwardRef<
       {possibleDuplicate ? <Notice tone="warn">{tr("This looks like “{0}” on {1}, which is already in this group. Save only if it is a different purchase.", [possibleDuplicate.description || tr("another expense"), possibleDuplicate.date])}</Notice> : null}
 
       {quickPicks ? (
-        <View style={{ gap: 8 }}>
+        <View style={{ gap: space.sm }}>
           <Text style={label}>{tr("Or tap one")}</Text>
           <ChipRow>
             {quickPicks.visible.map((q) => {
@@ -256,7 +256,7 @@ export const ExpenseForm = forwardRef<
         </View>
       ) : null}
 
-      <View style={{ gap: 8 }}>
+      <View style={{ gap: space.sm }}>
         <View ref={payerRef} accessible accessibilityRole="header" accessibilityLabel={err('payer') ? tr("Who paid. {0}", [err('payer')]) : tr("Who paid")}>
           <Text style={label}>{tr("Who paid")}</Text>
         </View>
@@ -310,7 +310,7 @@ export const ExpenseForm = forwardRef<
         accessibilityState={{ expanded: optionsOpen }}
         accessibilityLabel={optionsOpen ? tr("More options") : tr("More options: {0}", [optionsSummary])}
         testID={`${testID}-options`}
-        style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, minHeight: TOUCH }}
+        style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm, minHeight: TOUCH }}
       >
         <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: '700' }}>{tr("More options")}</Text>
         {optionsOpen ? null : <Text style={{ color: t.ink, fontSize: fontSize.body, flexGrow: 1, flexShrink: 1 }} testID={`${testID}-options-summary`}>{optionsSummary}</Text>}
@@ -319,7 +319,7 @@ export const ExpenseForm = forwardRef<
       {optionsOpen ? (
         <>
         <View style={{ gap: 6 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.xs }}>
             <Text style={[label, { flexGrow: 1 }]}>{equalOnly ? tr("First date") : tr("Date")}</Text>
             <StepButton label={tr("Previous day")} icon="chevronLeft" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, -1) })} testID={`${testID}-date-prev`} />
             <Pressable ref={dateRef} onPress={openDatePicker} accessibilityRole="button" accessibilityLabel={tr("Date, {0}", [dayLabel(state.expenseDate, today)])} hitSlop={8} testID={`${testID}-date-pick`}>
@@ -355,7 +355,7 @@ export const ExpenseForm = forwardRef<
 function Row({ label, value, action, onPress, testID }: { label: string; value: string; action?: string; onPress?: () => void; testID?: string }) {
   const t = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, minHeight: TOUCH }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm, minHeight: TOUCH }}>
       <Text style={{ color: t.ink2, fontSize: fontSize.small, fontWeight: '700' }}>{label}:</Text>
       <Text style={{ color: t.ink, fontSize: fontSize.body, flexGrow: 1, flexShrink: 1 }}>{value}</Text>
       {action && onPress ? (
@@ -364,7 +364,7 @@ function Row({ label, value, action, onPress, testID }: { label: string; value: 
           accessibilityLabel={`${action} ${label.toLowerCase()}`}
           onPress={onPress}
           testID={testID}
-          style={{ minHeight: TOUCH, minWidth: TOUCH, justifyContent: 'center', paddingHorizontal: 8 }}
+          style={{ minHeight: TOUCH, minWidth: TOUCH, justifyContent: 'center', paddingHorizontal: space.sm }}
         >
           <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: '700' }}>{action}</Text>
         </Pressable>
@@ -385,7 +385,7 @@ export function StepButton({ label, icon, onPress, testID }: { label: string; ic
       accessibilityLabel={label}
       onPress={onPress}
       testID={testID}
-      style={{ minWidth: TOUCH, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface }}
+      style={{ minWidth: TOUCH, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, borderWidth: 1, borderColor: t.lineStrong, backgroundColor: t.surface }}
     >
       <Icon name={icon} color={t.ink} />
     </Pressable>

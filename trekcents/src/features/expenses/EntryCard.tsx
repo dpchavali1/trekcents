@@ -93,15 +93,14 @@ export function EntryCard({
   const [saved, setSaved] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'none' | 'category' | 'more' | 'scan' | 'currency' | 'split' | 'payers'>('none');
-  // Opened from Capture > Scan bill: present the scan sheet once, after this card's own modal is up. A nested
-  // modal that is already "visible" when its parent opens is never shown on Android.
+  // Opened from Capture > Scan bill: present the scan sheet once, when this card's own modal reports it is up
+  // (Sheet onShow). A nested modal that is already "visible" when its parent opens is never shown on Android.
   const scanOffered = useRef(false);
-  useEffect(() => {
-    if (!startScan || !visible || scanOffered.current) return;
+  const offerScan = () => {
+    if (!startScan || scanOffered.current) return;
     scanOffered.current = true;
-    const id = setTimeout(() => setSheet('scan'), 400);
-    return () => clearTimeout(id);
-  }, [startScan, visible]);
+    setSheet('scan');
+  };
   // A scanned bill waiting for "keep the photo?"; not part of the expense until attached.
   const [scan, setScan] = useState<LocalReceipt | null>(null);
   // The scanned photo as picked: the total is read from it, not from the copy compressed for storage.
@@ -269,6 +268,7 @@ export function EntryCard({
       title={title ?? tr("Add an expense")}
       onClose={close}
       testID="entry-sheet"
+      onShow={offerScan}
       // Save stays on screen however far the form scrolls, with what happened to the last tap right above it.
       footer={
         <>
@@ -360,7 +360,7 @@ export function EntryCard({
         onClose={() => setSheet('none')}
         testID="more-sheet"
       />
-      <PhotoSheet scan visible={sheet === 'scan'} onClose={() => setSheet('none')} onAttached={(next, sourceUri) => {
+      <PhotoSheet scan startCamera={startScan} visible={sheet === 'scan'} onClose={() => setSheet('none')} onAttached={(next, sourceUri) => {
         if (scan) onReceiptDiscarded?.(scan);
         setScanDone(null);
         setScanSource(sourceUri);

@@ -1,6 +1,6 @@
 import { tr } from '../../i18n/index';
 // Home group card (spec 2.3, UX phase 2): initial, name, people, the group's own currency, your position (the card's
-// hero, or the total when you have none), the total, latest activity, and sync state only when
+// hero; the total stays secondary even when you have none), the total, latest activity, and sync state only when
 // something still needs uploading or attention. Options are a visible button, not
 // a long-press.
 import React from 'react';
@@ -56,7 +56,8 @@ export function GroupCard({
             </Text>
           </View>
         </View>
-        {/* Your own position is the card's hero; the group total supports it. Unlinked or removed: the total is all there is. */}
+        {/* Your own position is the card's hero (the only title-size number on Home); the group total is always secondary,
+            even when unlinked or removed and the total is all there is. */}
         {pos ? (
           <View style={{ paddingTop: space.sm, gap: 2 }} testID={`group-position-${card.groupId}`}>
             <Text style={[{ color: pos.tone === 'good' ? t.good : pos.tone === 'bad' ? t.bad : t.ink, fontSize: fontSize.title, lineHeight: leading.title, fontWeight: weight.hero, letterSpacing: -0.5 }, tabularNums]}>{pos.headline}</Text>
@@ -69,7 +70,7 @@ export function GroupCard({
           <View style={{ paddingTop: space.sm, gap: 2 }}>
             <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.medium }}>{tr("Total")}</Text>
             <Text
-              style={[{ color: t.ink, fontSize: fontSize.title, lineHeight: leading.title, fontWeight: weight.hero, letterSpacing: -0.5 }, tabularNums]}
+              style={[{ color: t.ink2, fontSize: fontSize.subheading, lineHeight: leading.subheading, fontWeight: weight.semibold }, tabularNums]}
               adjustsFontSizeToFit
               numberOfLines={1}
               testID={`group-total-${card.groupId}`}

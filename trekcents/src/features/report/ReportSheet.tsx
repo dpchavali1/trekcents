@@ -10,7 +10,7 @@ import type { LocalDate } from '../../domain/dates';
 import { buildGroupReport, type GroupReport, type ReportExpense, type ReportPerson, type ReportSplit } from '../../domain/report';
 import type { ParticipantDoc } from '../../domain/schema';
 import { formatMoney } from '../../i18n/money';
-import { type as fontSize, tabularNums, TOUCH, useTheme } from '../../theme';
+import { type as fontSize, tabularNums, TOUCH, useTheme, space } from '../../theme';
 import { categoryLabel } from '../dashboard/dashboardModel';
 import { dayLabel, plural } from '../format';
 import { DayBars, Doughnut, GroupedBars } from './charts';
@@ -136,14 +136,14 @@ function ExpenseRow({ ctx, split }: { ctx: Ctx; split: ReportSplit }) {
   const paidBy = tr('Paid by {0}', [names(ctx, split.payers.map((p) => p.participantId))]);
   return (
     <TapRow label={`${desc}, ${ctx.money(split.amountMinor)}, ${ctx.day(split.date)}, ${paidBy}`} onPress={() => ctx.open({ kind: 'expense', id: split.expenseId })} testID={`report-expense-${split.expenseId}`}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: space.sm }}>
         <Body style={{ flexShrink: 1, fontWeight: '600' }}>{desc}</Body>
         <Body style={[{ fontWeight: '700' }, tabularNums]}>{ctx.money(split.amountMinor)}</Body>
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm }}>
         <Body small muted>{`${ctx.day(split.date)} · ${paidBy}`}</Body>
         {split.special ? (
-          <Text style={{ color: t.accent, backgroundColor: t.accentSoft, fontSize: fontSize.small, fontWeight: '600', paddingHorizontal: 8, borderRadius: 999 }}>
+          <Text style={{ color: t.accent, backgroundColor: t.accentSoft, fontSize: fontSize.small, fontWeight: '600', paddingHorizontal: space.sm, borderRadius: 999 }}>
             {plural(split.shares.length, 'person', 'people')}
           </Text>
         ) : null}
@@ -169,7 +169,7 @@ function SummaryView({ ctx }: { ctx: Ctx }) {
       <View>
         {r.people.map((p) => (
           <TapRow key={p.participantId} label={`${ctx.name(p.participantId)}, ${tr('Paid {0}', [ctx.money(p.paidMinor)])}, ${tr('Share {0}', [ctx.money(p.shareMinor)])}, ${finalText(ctx, p)}`} onPress={() => ctx.open({ kind: 'person', id: p.participantId })} testID={`report-person-${p.participantId}`}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: space.sm }}>
               <Body style={{ fontWeight: '700', flexShrink: 1 }}>{ctx.name(p.participantId)}</Body>
               <FinalLabel ctx={ctx} person={p} />
             </View>
@@ -181,7 +181,7 @@ function SummaryView({ ctx }: { ctx: Ctx }) {
       <Heading level={3}>{tr('Who pays whom')}</Heading>
       {r.transfers.length ? (
         r.transfers.map((x) => (
-          <View key={`${x.fromParticipantId}-${x.toParticipantId}`} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+          <View key={`${x.fromParticipantId}-${x.toParticipantId}`} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
             <Body style={{ flexShrink: 1 }}>{tr('{0} pays {1}', [ctx.name(x.fromParticipantId), ctx.name(x.toParticipantId)])}</Body>
             <Body style={{ fontWeight: '700' }}>{ctx.money(x.amountMinor)}</Body>
           </View>
@@ -195,7 +195,7 @@ function SummaryView({ ctx }: { ctx: Ctx }) {
           <Heading level={3}>{tr('Good to know')}</Heading>
           {r.callouts.map((s) => (
             <TapRow key={s.expenseId} label={`${s.description || tr('No description')}, ${ctx.money(s.amountMinor)}`} onPress={() => ctx.open({ kind: 'expense', id: s.expenseId })} testID={`report-callout-${s.expenseId}`}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: space.sm }}>
                 <Body style={{ flexShrink: 1, fontWeight: '600' }}>{s.description || tr('No description')}</Body>
                 <Body style={{ fontWeight: '700' }}>{ctx.money(s.amountMinor)}</Body>
               </View>
@@ -249,7 +249,7 @@ function PaidList({ ctx, person }: { ctx: Ctx; person: ReportPerson }) {
         const s = ctx.report.expenses.find((e) => e.expenseId === x.expenseId)!;
         return <ExpenseRow key={x.expenseId} ctx={ctx} split={{ ...s, amountMinor: x.minor }} />;
       })}
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 8 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: space.sm }}>
         <Body style={{ fontWeight: '700' }}>{tr('Total')}</Body>
         <Body style={[{ fontWeight: '700' }, tabularNums]}>{ctx.money(person.paidMinor)}</Body>
       </View>
@@ -322,7 +322,7 @@ function ListDetail({ ctx, title, ids }: { ctx: Ctx; title: string; ids: readonl
 
 function AmountLine({ label, amount, strong }: { label: string; amount: string; strong?: boolean }) {
   return (
-    <View accessible accessibilityLabel={`${label}, ${amount}`} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8 }}>
+    <View accessible accessibilityLabel={`${label}, ${amount}`} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: space.sm }}>
       <Body style={{ flexShrink: 1, fontWeight: strong ? '700' : '400' }}>{label}</Body>
       <Body style={[{ fontWeight: '700' }, tabularNums]}>{amount}</Body>
     </View>
@@ -366,7 +366,7 @@ function PersonDetail({ ctx, person: p }: { ctx: Ctx; person: ReportPerson }) {
             const desc = s.description || tr('No description');
             return (
               <TapRow key={x.expenseId} label={`${desc}, ${ctx.money(x.minor)}`} onPress={() => ctx.open({ kind: 'expense', id: x.expenseId })} testID={`report-share-${x.expenseId}`}>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: space.sm }}>
                   <Body style={{ flexShrink: 1 }}>{desc}</Body>
                   <Body style={[{ fontWeight: '700' }, tabularNums]}>{ctx.money(x.minor)}</Body>
                 </View>

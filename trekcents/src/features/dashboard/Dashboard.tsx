@@ -6,7 +6,7 @@ import { Share, Text, View } from 'react-native';
 import { Collapsible } from '../../components/Collapsible';
 import { Body, Button, Card, Heading, Notice } from '../../components/ui';
 import { formatMoney } from '../../i18n/money';
-import { type as fontSize, tabularNums, useTheme } from '../../theme';
+import { type as fontSize, tabularNums, useTheme, space } from '../../theme';
 import { dayLabel, plural } from '../format';
 import { FadeOnChange } from '../../components/FadeIn';
 import { printableHtml } from '../../domain/printableHtml';
@@ -115,12 +115,12 @@ export function Dashboard({
   ) : null;
   const next = myTransfers(model.transfers, myParticipantId)[0];
   const nextWaiting = next ? waitingPaymentFor(model.waiting, next) : null;
-  const buttonRow = { flexDirection: 'row', flexWrap: 'wrap', gap: 8 } as const;
+  const buttonRow = { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm } as const;
   if (part === 'top') return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: space.md }}>
       <Card>
         {me ? (
-          <View style={{ gap: 4 }} accessible accessibilityLabel={me.balanceMinor < 0 ? tr("You owe {0}", [money(-me.balanceMinor)]) : me.balanceMinor > 0 ? tr("You get back {0}", [money(me.balanceMinor)]) : tr("You're settled up")}>
+          <View style={{ gap: space.xs }} accessible accessibilityLabel={me.balanceMinor < 0 ? tr("You owe {0}", [money(-me.balanceMinor)]) : me.balanceMinor > 0 ? tr("You get back {0}", [money(me.balanceMinor)]) : tr("You're settled up")}>
             <Body muted small>{me.balanceMinor < 0 ? tr("You owe") : me.balanceMinor > 0 ? tr("You get back") : tr("Your balance")}</Body>
             <FadeOnChange value={me.balanceMinor}>
               <Text style={[{ color: me.balanceMinor < 0 ? t.bad : me.balanceMinor > 0 ? t.good : t.ink, fontSize: fontSize.hero, fontWeight: '800' }, tabularNums]}>
@@ -166,7 +166,7 @@ export function Dashboard({
             })}
             {next ? (
               <View style={{ gap: 6 }}>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
                   <Body style={{ flexShrink: 1 }}>{next.fromId === myParticipantId ? tr("You pay {0}", [next.to]) : tr("{0} pays you", [next.from])}</Body>
                   <Body style={[{ fontWeight: '700' }, tabularNums]}>{money(next.amountMinor)}</Body>
                 </View>
@@ -193,7 +193,7 @@ export function Dashboard({
       <Collapsible title={tr("See all payments")} summary={model.transfers.length ? plural(model.transfers.length, 'payment') : tr("Everyone is even")} testID="section-settle">
         {model.waiting.length ? (
           // Recorded here, but the receiver hasn't confirmed: not in the balances or payments below yet.
-          <View style={{ gap: 4 }} testID="waiting-payments">
+          <View style={{ gap: space.xs }} testID="waiting-payments">
             <Body small style={{ fontWeight: '700' }}>{tr("Waiting for confirmation")}</Body>
             {model.waiting.map((w) => (
               <Body small key={w.expenseId} testID={`waiting-${w.expenseId}`}>
@@ -210,7 +210,7 @@ export function Dashboard({
         {model.transfers.length ? (
           model.transfers.map((transfer) => (
             <View key={`${transfer.fromId}-${transfer.toId}`} style={{ gap: 6 }}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
                 <Body style={{ flexShrink: 1 }}>{tr("{0} pays {1}", [transfer.from, transfer.to])}</Body>
                 <Body style={{ fontWeight: '700' }}>{money(transfer.amountMinor)}</Body>
               </View>
@@ -231,12 +231,12 @@ export function Dashboard({
     </View>
   );
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: space.md }}>
       <Collapsible title={tr("Paid / Share / Balance")} summary={tr("By person")} testID="section-people">
         {model.people.map((p) => (
-          <View key={p.participantId} style={{ gap: 2, paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: t.line }}>
+          <View key={p.participantId} style={{ gap: 2, paddingVertical: space.xs, borderBottomWidth: 1, borderBottomColor: t.line }}>
             <Body style={{ fontWeight: '700' }}>{p.name}</Body>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 2 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, rowGap: 2 }}>
               <Body small muted>{tr("Paid {0}", [money(p.paidMinor)])}</Body>
               <Body small muted>{tr("Share {0}", [money(p.shareMinor)])}</Body>
               <Body small style={{ color: p.balanceMinor < 0 ? t.bad : p.balanceMinor > 0 ? t.good : t.ink2, fontWeight: '700' }}>
@@ -298,7 +298,7 @@ export function Dashboard({
 // One insight line read as a single phrase by screen readers.
 function Row({ label, detail, amount }: { label: string; detail: string; amount: string }) {
   return (
-    <View accessible accessibilityLabel={`${label}, ${detail}, ${amount}`} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+    <View accessible accessibilityLabel={`${label}, ${detail}, ${amount}`} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
       <View style={{ flexShrink: 1 }}>
         <Body small>{label}</Body>
         <Body small muted>{detail}</Body>
@@ -315,8 +315,8 @@ export function Bars({ rows, money, empty }: { rows: readonly BarRow[]; money: (
   return (
     <View style={{ gap: 10 }}>
       {rows.map((r, i) => (
-        <View key={r.key} accessible accessibilityLabel={`${r.label}, ${money(r.minor)}`} style={{ gap: 4 }}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+        <View key={r.key} accessible accessibilityLabel={`${r.label}, ${money(r.minor)}`} style={{ gap: space.xs }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
             <Body small style={{ flexShrink: 1 }}>{r.label}</Body>
             <Body small style={{ fontWeight: '700' }}>{money(r.minor)}</Body>
           </View>

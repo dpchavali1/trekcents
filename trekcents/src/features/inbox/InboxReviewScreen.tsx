@@ -9,7 +9,7 @@ import { captureCommitted, type CaptureDraft } from '../../data/captureDrafts';
 import { tr, useLanguage } from '../../i18n';
 import { useAppLock } from '../../security/AppLockGate';
 import { reportDiagnostic } from '../../data/diagnostics';
-import { GUTTER, useTheme } from '../../theme';
+import { GUTTER, useTheme, space } from '../../theme';
 import { useAppData } from '../app/AppData';
 import { ShareSession, type InboxDraftReview } from '../sharing/ShareImportScreen';
 
@@ -64,7 +64,7 @@ export function InboxReviewScreen({ captureId }: { captureId: string }) {
   }, [uid, captureId, lock.locked, captures, groups, repo, db]);
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/inbox'));
-  const shell = { flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 } as const;
+  const shell = { flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: space.lg } as const;
 
   if (lock.locked) return <View style={{ flex: 1, backgroundColor: t.bg }} testID="inbox-review-locked" />;
   if (state.kind === 'loading') {

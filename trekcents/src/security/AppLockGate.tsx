@@ -2,7 +2,7 @@ import { tr } from '../i18n';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, View } from 'react-native';
 import { Body, Button, Heading } from '../components/ui';
-import { GUTTER, useTheme } from '../theme';
+import { GUTTER, useTheme, space } from '../theme';
 import { authenticate, lockAvailable, readLockEnabled, shouldRelock, writeLockEnabled } from './appLock';
 
 export type LockChange = 'ok' | 'unavailable' | 'failed';
@@ -89,7 +89,7 @@ export function AppLockGate({ children, now = Date.now }: { children: ReactNode;
       {concealed ? (
         <View
           testID="lock-screen"
-          style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: t.bg, justifyContent: 'center', padding: GUTTER, gap: 12 }}
+          style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: t.bg, justifyContent: 'center', padding: GUTTER, gap: space.md }}
         >
           {readFailed ? (
             <>

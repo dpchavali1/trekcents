@@ -3,7 +3,11 @@
 import { makeApp } from './testApp';
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import React from 'react';
+import { StyleSheet } from 'react-native';
+import { light, type } from '../../src/theme';
+import { writeRecentGroup } from '../../src/share/state';
 import type { HomeGroupCard } from '../../src/data/groups';
 import { GroupCard, initial } from '../../src/features/groups/GroupCard';
 import { GroupScreen } from '../../src/features/groups/GroupScreen';
@@ -27,11 +31,15 @@ describe('group card', () => {
     h.db.kill();
   });
 
-  test('with no position of your own, the total is still shown large', async () => {
+  test('with no position of your own, the total is shown but stays secondary (never title-size)', async () => {
     const h = await makeApp();
     await render(<GroupCard card={card({ myBalanceMinor: null, settlement: null })} today="2026-11-06" onOpen={() => undefined} onOptions={() => undefined} />, { wrapper: h.wrapper });
     expect(screen.queryByTestId('group-position-gx')).not.toBeOnTheScreen();
-    expect(screen.getByTestId('group-total-gx')).toHaveTextContent(/9,000\.00$/);
+    const total = screen.getByTestId('group-total-gx');
+    expect(total).toHaveTextContent(/9,000\.00$/);
+    const style = StyleSheet.flatten(total.props.style);
+    expect(style.fontSize).toBe(type.subheading);
+    expect(style.color).toBe(light.ink2);
     h.db.kill();
   });
 
@@ -69,26 +77,49 @@ describe('Home: Add expense', () => {
     h.db.kill();
   });
 
-  test('several groups: the first is chosen visibly, and a picked group is used by Scan bill and Enter manually', async () => {
-    const h = await makeApp();
+  const addSecondGroup = async (h: Awaited<ReturnType<typeof makeApp>>) => {
     await h.app.repo.upsertServerGroup('g2', {
       schemaVersion: 2, name: 'Trip g2', groupCurrencyCode: 'INR', currencyExponent: 2, accountingTimeZone: 'Asia/Kolkata',
       accountingStartDate: '2026-01-01', createdAt: 0, createdByUid: 'u1', revision: 1, updatedAt: 0, updatedByUid: 'u1',
     });
     await h.app.groups.upsertMembership('u1', 'g2', 'editor', false);
+  };
+
+  test('several groups and none used yet: nothing is preselected and Scan waits for a pick', async () => {
+    await AsyncStorage.clear();
+    const h = await makeApp();
+    await addSecondGroup(h);
     const user = userEvent.setup();
     await render(<HomeScreen />, { wrapper: h.wrapper });
     await user.press(await screen.findByTestId('capture'));
-    const selected = ['g1', 'g2'].filter((id) => screen.getByTestId(`capture-dest-${id}`).props.accessibilityState?.selected);
-    expect(selected).toHaveLength(1);
-    const other = selected[0] === 'g1' ? 'g2' : 'g1';
-    await user.press(screen.getByTestId(`capture-dest-${other}`));
-    expect(screen.getByTestId(`capture-dest-${other}`).props.accessibilityState?.selected).toBe(true);
+    expect(['g1', 'g2'].filter((id) => screen.getByTestId(`capture-dest-${id}`).props.accessibilityState?.selected)).toEqual([]);
+    expect(screen.getByTestId('capture-scan').props.accessibilityState?.disabled).toBe(true);
     await user.press(screen.getByTestId('capture-scan'));
-    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/group/[id]', params: { id: other, scan: '1' } });
+    expect(router.push).not.toHaveBeenCalled();
+    await user.press(screen.getByTestId('capture-dest-g2'));
+    expect(screen.getByTestId('capture-scan')).toHaveTextContent('Scan bill into Trip g2');
+    await user.press(screen.getByTestId('capture-scan'));
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/group/[id]', params: { id: 'g2', scan: '1' } });
+    h.db.kill();
+  });
+
+  test('several groups: the last-used group is preselected and named; a picked group is used by Scan bill and Enter manually', async () => {
+    await AsyncStorage.clear();
+    await writeRecentGroup('u1', 'g2');
+    const h = await makeApp();
+    await addSecondGroup(h);
+    const user = userEvent.setup();
+    await render(<HomeScreen />, { wrapper: h.wrapper });
+    await user.press(await screen.findByTestId('capture'));
+    expect(await screen.findByText('Scan bill into Trip g2')).toBeOnTheScreen();
+    expect(screen.getByTestId('capture-dest-g2').props.accessibilityState?.selected).toBe(true);
+    await user.press(screen.getByTestId('capture-dest-g1'));
+    expect(screen.getByTestId('capture-dest-g1').props.accessibilityState?.selected).toBe(true);
+    await user.press(screen.getByTestId('capture-scan'));
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/group/[id]', params: { id: 'g1', scan: '1' } });
     await user.press(screen.getByTestId('capture'));
     await user.press(screen.getByTestId('capture-manual'));
-    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/group/[id]', params: { id: other, add: '1' } });
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/group/[id]', params: { id: 'g1', add: '1' } });
     h.db.kill();
   });
 });

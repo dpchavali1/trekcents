@@ -8,6 +8,7 @@ import type { CategorySettingView, ExpenseView } from '../../data/repo';
 import { builtInCategories, MAX_CUSTOM_CATEGORIES } from '../../domain/categories';
 import type { CategoryDoc, CategoryOverrideDoc } from '../../domain/schema';
 import { useAppData } from '../app/AppData';
+import { space } from '../../theme';
 
 export function ManageCategoriesSheet({ visible, groupId, settings, expenses, readOnly, onClose }: {
   visible: boolean; groupId: string; settings: readonly CategorySettingView[]; expenses: readonly ExpenseView[]; readOnly: boolean; onClose: () => void;
@@ -44,7 +45,7 @@ export function ManageCategoriesSheet({ visible, groupId, settings, expenses, re
   return <>
     <Sheet visible={visible && !confirm} title={tr("Manage categories")} testID="manage-categories" onClose={onClose}>
       <Body small muted>{tr("Category changes are saved on this phone first. Amounts and shares stay the same.")}</Body>
-      {!readOnly ? <View style={{ gap: 8 }}>
+      {!readOnly ? <View style={{ gap: space.sm }}>
         <Field label={tr("New category name")} value={name} onChangeText={(v) => { setName(v); createId.current = ''; }} maxLength={40} testID="new-category-name" />
         <Button title={tr("Create category")} tone="secondary" busy={busy} disabled={custom.filter((v) => (v.doc as CategoryDoc).archivedAt == null).length >= MAX_CUSTOM_CATEGORIES}
           onPress={() => {
@@ -57,14 +58,14 @@ export function ManageCategoriesSheet({ visible, groupId, settings, expenses, re
       {custom.filter((v) => (v.doc as CategoryDoc).archivedAt == null).length >= MAX_CUSTOM_CATEGORIES ? <Body small muted>{tr("All 30 custom category slots are used. Archive one to create another.")}</Body> : null}
       {custom.map((v) => {
         const c = v.doc as CategoryDoc;
-        return <View key={c.categoryId} style={{ gap: 8, paddingVertical: 8 }} testID={`category-${c.categoryId}`}>
+        return <View key={c.categoryId} style={{ gap: space.sm, paddingVertical: space.sm }} testID={`category-${c.categoryId}`}>
           <Body>{c.label + (c.archivedAt != null ? tr(" (archived)") : '')}</Body>
           {v.status !== 'SYNCED' ? <StatusBadge status={v.status} /> : null}
           {!readOnly && c.archivedAt == null && v.status !== 'NEEDS_ATTENTION' ? rename?.id === c.categoryId ? <>
             <Field label={tr("New name for {0}", [c.label])} value={rename.name} onChangeText={(name) => setRename({ id: c.categoryId, name })} maxLength={40} testID={`category-${c.categoryId}-name`} />
             <Button title={tr("Save category name")} busy={busy} onPress={() => run(() => app.repo.updateCategory(app.uid!, groupId, { categoryId: c.categoryId, label: rename.name }, opId.current), () => setRename(null))} />
             <Button title={tr("Cancel rename")} tone="secondary" onPress={() => setRename(null)} />
-          </> : <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          </> : <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             <Button title={tr("Rename")} tone="secondary" testID={`category-${c.categoryId}-rename`} onPress={() => { opId.current = app.deps.uuid(); setRename({ id: c.categoryId, name: c.label }); }} />
             <Button title={tr("Archive")} tone="secondary" testID={`category-${c.categoryId}-archive`} onPress={() => { opId.current = app.deps.uuid(); setConfirm({ kind: 'archive', view: v }); }} />
           </View> : null}
@@ -76,7 +77,7 @@ export function ManageCategoriesSheet({ visible, groupId, settings, expenses, re
       {overrides.map((v) => {
         const o = v.doc as CategoryOverrideDoc;
         const label = builtInCategories().find((c) => c.categoryId === o.categoryId)?.label ? tr(builtInCategories().find((c) => c.categoryId === o.categoryId)!.label) : (custom.find((c) => (c.doc as CategoryDoc).categoryId === o.categoryId)?.doc as CategoryDoc | undefined)?.label ?? tr("Other");
-        return <View key={o.overrideId} style={{ gap: 8 }} testID={`override-${o.overrideId}`}>
+        return <View key={o.overrideId} style={{ gap: space.sm }} testID={`override-${o.overrideId}`}>
           <Body>{`“${o.phrase}” → ${o.cleared ? tr('Cleared') : label}`}</Body>
           {v.status !== 'SYNCED' ? <StatusBadge status={v.status} /> : null}
           {!readOnly && !o.cleared ? <Button title={tr("Clear remembered choice")} tone="secondary" onPress={() => { opId.current = app.deps.uuid(); setConfirm({ kind: 'clear', view: v }); }} /> : null}

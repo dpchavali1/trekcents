@@ -10,7 +10,7 @@ import type { Expense } from '../../domain/allocate';
 import type { LocalDate } from '../../domain/dates';
 import { formatMoney } from '../../i18n/money';
 import type { ParticipantDoc } from '../../domain/schema';
-import { useTheme } from '../../theme';
+import { useTheme, space } from '../../theme';
 import { useAppData } from '../app/AppData';
 import { dateLabel, plural, pluralMessage } from '../format';
 import { joinPreview, type JoinPreview } from './joinPreview';
@@ -23,7 +23,7 @@ export function ShareChanges({ preview, currencyCode }: { preview: JoinPreview |
     <View style={{ gap: 6 }} testID="share-changes">
       <Body small muted>{tr("Changes who shares {0} split between everyone:", [plural(preview.expensesAffected, 'expense')])}</Body>
       {preview.changes.map((c) => (
-        <View key={c.participantId} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, borderBottomWidth: 1, borderBottomColor: t.line, paddingVertical: 4 }}>
+        <View key={c.participantId} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm, borderBottomWidth: 1, borderBottomColor: t.line, paddingVertical: space.xs }}>
           <Body style={{ fontWeight: '700', flexShrink: 1 }}>{c.name}</Body>
           <Body>{tr("Share {0} → {1}", [formatMoney(c.beforeMinor, currencyCode), formatMoney(c.afterMinor, currencyCode)])}</Body>
         </View>

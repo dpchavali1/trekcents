@@ -11,6 +11,7 @@ import { formatMoney } from '../../i18n/money';
 import { useAppData } from '../app/AppData';
 import { reviewLines } from '../../domain/requestReview';
 import { requestBuckets } from './membershipModel';
+import { space } from '../../theme';
 
 const POLL_MS = 60_000;
 
@@ -146,7 +147,7 @@ export function RequestsSheet({ requests, currencyCode, onClose, onChanged }: {
       {requests.error ? <Notice tone="bad">{requests.error}</Notice> : null}
       {problem ? <Notice tone="bad">{problem}</Notice> : null}
       {section(tr("Needs your answer"), b.vote, (r) => (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flexDirection: 'row', gap: space.sm }}>
           <Button title={tr("Approve")} busy={busy === r.requestId} onPress={() => void act(r.requestId, () => app.actions.respondToRequest(r.requestId, true))} style={{ flex: 1 }} testID={`approve-${r.requestId}`} />
           <Button title={tr("Reject")} tone="secondary" busy={busy === r.requestId} onPress={() => void act(r.requestId, () => app.actions.respondToRequest(r.requestId, false))} style={{ flex: 1 }} testID={`reject-${r.requestId}`} />
         </View>

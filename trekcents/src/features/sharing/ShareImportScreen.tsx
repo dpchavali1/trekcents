@@ -10,7 +10,7 @@ import { runOcrJob } from '../../data/ocrJob';
 import { nativeReceiptFiles, prepareReceipt } from '../../data/receiptFiles';
 import { debugOcrText, ocrFailureCode, ocrJobDims, reportShareEvent } from '../../data/diagnostics';
 import { todayIn, isLocalDate } from '../../domain/dates';
-import { GUTTER, space, useTheme } from '../../theme';
+import { GUTTER, space, useTheme, radius } from '../../theme';
 import { tr, useLanguage } from '../../i18n';
 import { useAppLock } from '../../security/AppLockGate';
 import { useAppData, useLive } from '../app/AppData';
@@ -465,7 +465,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
 
   if (expired) {
     return (
-      <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 }}>
+      <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: space.lg }}>
         <Heading level={2}>{pasted ? tr("This pasted text has expired") : tr("This shared item has expired")}</Heading>
         <Body muted>{pasted ? tr("For your privacy MoniSplit doesn't keep pasted text for long. Paste it again to continue.") : tr("For your privacy MoniSplit doesn't keep shared items for long. Share it again to continue.")}</Body>
         <Button title={tr("Back to your groups")} onPress={() => cancelAndGoHome(false)} />
@@ -475,7 +475,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
 
   if (input.kind === 'unsupported') {
     return (
-      <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 }}>
+      <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: space.lg }}>
         <Heading level={2}>{tr("Can't use this shared item")}</Heading>
         <Body muted>{failureCopy(input.failure)}</Body>
         <Button title={tr("Back to your groups")} onPress={() => cancelAndGoHome(false)} />
@@ -489,7 +489,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
       router.replace(to);
     };
     return (
-      <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 }} testID="share-saved-later">
+      <View style={{ flex: 1, backgroundColor: t.bg, padding: GUTTER, paddingTop: insets.top + 24, gap: space.lg }} testID="share-saved-later">
         <Heading level={2}>{tr("Saved for later")}</Heading>
         <Body muted>{tr("Nothing was added to a group. Open your Inbox whenever you're ready to review it.")}</Body>
         <Button title={tr("Open Inbox")} onPress={() => done('/inbox')} testID="share-open-inbox" />
@@ -667,7 +667,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
       const dup = findDuplicate(item, d.expenses, today)?.level ?? null;
       if (skipPrompt) {
         return (
-          <View style={{ ...shell, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 }} testID="share-multi-skip">
+          <View style={{ ...shell, padding: GUTTER, paddingTop: insets.top + 24, gap: space.lg }} testID="share-multi-skip">
             <Heading level={2}>{title}</Heading>
             <Button title={qpos + 1 < queue.length ? tr("Skip this one") : tr("Skip and finish")} onPress={() => advance(added)} testID="share-multi-skip-one" />
             <Button title={tr("Stop adding")} tone="secondary" onPress={() => endQueue(added)} testID="share-multi-stop" />
@@ -749,7 +749,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
           duplicates={levels}
           onToggle={(i) => setChecked((c) => { const n = new Set(c); if (n.has(i)) n.delete(i); else n.add(i); return n; })}
         />
-        <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flexDirection: 'row', gap: space.sm }}>
           <Button title={tr("Select all")} tone="secondary" size="sm" onPress={() => setChecked(new Set(items.map((_, i) => i).filter((i) => !added.has(i))))} testID="share-multi-all" />
           <Button title={tr("Clear")} tone="quiet" size="sm" onPress={() => setChecked(new Set())} />
         </View>
@@ -801,7 +801,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
 
   if (step === 'duplicate' && duplicate && group) {
     return (
-      <View style={{ ...shell, padding: GUTTER, paddingTop: insets.top + 24, gap: 16 }} testID="share-duplicate">
+      <View style={{ ...shell, padding: GUTTER, paddingTop: insets.top + 24, gap: space.lg }} testID="share-duplicate">
         <Heading level={2}>{dupLevel === 'EXACT' ? tr("This is very likely already in {0}.", [group.name]) : tr("This may already be in {0}.", [group.name])}</Heading>
         <Body muted>
           {dupLevel === 'EXACT'
@@ -880,7 +880,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
       {groupUnavailable ? <Notice tone="warn">{tr("This group can no longer accept changes from this account.")}</Notice> : null}
 
       {cand.amountText || cand.descriptionSuggestion ? (
-        <View style={{ gap: 4 }}>
+        <View style={{ gap: space.xs }}>
           {cand.amountText ? <Heading level={2}>{cand.currencyCode ? `${cand.currencyCode} ${cand.amountText}` : cand.amountText}</Heading> : null}
           {cand.descriptionSuggestion ? <Body>{cand.descriptionSuggestion}</Body> : null}
         </View>
@@ -896,9 +896,9 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
         </View>
       ) : cand.isReceipt ? <Notice tone="info">{tr("Using the receipt total. Line items are not split.")}</Notice> : null}
       {alternatives.length > 0 || altChoice ? (
-        <View style={{ gap: 8 }} testID="share-alternatives">
+        <View style={{ gap: space.sm }} testID="share-alternatives">
           <Body muted>{tr("We found more than one amount. Tap the one that was paid.")}</Body>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             {[...(altChoice ? [{ amountText: base.amountText!, currencyCode: base.currencyCode!, assumed: base.currencyAssumed }] : []), ...alternatives].map((a) => (
               <Button key={`${a.currencyCode}${a.amountText}`} title={`${a.currencyCode} ${a.amountText}`} tone="secondary" onPress={() => setAltChoice(a.amountText === base.amountText && a.currencyCode === base.currencyCode ? null : a)} />
             ))}
@@ -907,7 +907,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
       ) : null}
       {unreadable ? <Notice tone="info">{tr("We couldn't read the transaction details. You can still enter them manually.")}</Notice> : null}
       {input.kind === 'image' && (ocr.failed || ocr.cancelled) ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, minHeight: 48 }}>
           <Body style={{ flex: 1 }}>{tr("Attach shared image as receipt")}</Body>
           <Switch
             value={attach}
@@ -966,7 +966,7 @@ export function ShareSession({ payloads, initialGroupId, groupUnavailable, remai
       {effectiveGroupId && selected.value === null ? <Notice tone="warn">{tr("This group can no longer accept changes from this account.")}</Notice> : null}
 
       {oneTap && group && ctx ? (
-        <View style={{ gap: 8, padding: space.md, borderRadius: 12, borderWidth: 1, borderColor: t.accent }} testID="share-quick">
+        <View style={{ gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: t.accent }} testID="share-quick">
           <Heading level={2}>{`${formatMoney(cand.amountMinor ?? 0, ctx.currencyCode)} · ${cand.descriptionSuggestion}${categoryLabel ? ` · ${categoryLabel}` : ''} · ${group.name}`}</Heading>
           <Body muted>{tr("Nothing is added until you tap Add expense.")}</Body>
           <Button title={tr("Add expense")} onPress={() => setStep('quick')} testID="share-quick-add" />

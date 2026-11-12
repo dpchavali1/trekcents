@@ -7,7 +7,7 @@ import { ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body, Button, Heading, Notice } from '../../components/ui';
 import { tr, useLanguage } from '../../i18n/index';
-import { GUTTER, useTheme } from '../../theme';
+import { GUTTER, useTheme, space } from '../../theme';
 import { useAppData } from './AppData';
 
 export function ErasePendingGate({ children }: { children: ReactNode }) {
@@ -34,7 +34,7 @@ export function ErasePendingGate({ children }: { children: ReactNode }) {
     <ScrollView
       testID="erase-pending-gate"
       style={{ flex: 1, backgroundColor: t.bg }}
-      contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, gap: 12 }}
+      contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, gap: space.md }}
     >
       <Heading level={1}>{tr("Your account was deleted")}</Heading>
       <Body>{tr("Some of its data is still on this phone and couldn't be erased yet. Nothing else opens until it is.")}</Body>

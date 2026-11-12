@@ -26,7 +26,7 @@ import { plural } from '../format';
 import { GET_APP_URL, SUPPORT_EMAIL } from '../../brand';
 import { shareApp } from './shareApp';
 import { AppQr } from './AppQr';
-import { FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice } from '../../theme';
+import { FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice, space } from '../../theme';
 import { HelpList } from './HelpList';
 import { useTipsRow } from './TipsToggle';
 import { visibleHighlights } from '../../help/highlights';
@@ -481,7 +481,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
 
         {app.cloudConfigured && app.uid ? (
           <>
-            <Heading level={3} style={{ marginTop: 12 }}>{tr("Delete account")}</Heading>
+            <Heading level={3} style={{ marginTop: space.md }}>{tr("Delete account")}</Heading>
             <Body muted>{tr("Removes you from every group for good. Settle your balances first.")}</Body>
             <Button title={tr("Delete my account")} tone="danger" onPress={() => { setDeleteText(''); setDeleteError(null); setOwnerless(null); setDeleteOpen(true); }} testID="delete-account" />
           </>

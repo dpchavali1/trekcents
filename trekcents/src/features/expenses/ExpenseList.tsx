@@ -12,7 +12,7 @@ import { Body, Button, Chip, ChipRow, Field, Heading } from '../../components/ui
 import type { ExpenseView } from '../../data/repo';
 import { conversionText, formatMoney } from '../../i18n/money';
 import type { ParticipantDoc } from '../../domain/schema';
-import { TOUCH, type as fontSize, useTheme } from '../../theme';
+import { TOUCH, type as fontSize, useTheme, space, radius } from '../../theme';
 import { addedOnIfLate } from '../../domain/dates';
 import { dayLabel } from '../format';
 import { isEdited } from '../../domain/history';
@@ -156,12 +156,12 @@ export function ExpenseFeed({
   );
   const active = filtersActive(filters);
   const controls = !views ? null : !all.length ? (
-    <View style={{ gap: 8, marginTop: 12 }}>
+    <View style={{ gap: space.sm, marginTop: space.md }}>
       <Body muted>{onAdd ? tr("No expenses yet. Add the first one, or share a payment confirmation to MoniSplit.") : tr("No expenses yet.")}</Body>
       {onAdd ? <Button title={tr("Add the first expense")} icon="plus" tone="secondary" onPress={onAdd} testID="empty-add-expense" /> : null}
     </View>
   ) : (
-    <View style={{ gap: 8, marginTop: 12, marginBottom: rows.length ? 8 : 0 }}>
+    <View style={{ gap: space.sm, marginTop: space.md, marginBottom: rows.length ? 8 : 0 }}>
       <Field
         label={tr("Search by name or amount")} testID="expense-search" value={filters.text} returnKeyType="search"
         onChangeText={(text) => setFilters((f) => ({ ...f, text }))}
@@ -171,7 +171,7 @@ export function ExpenseFeed({
         onPress={() => setOpen((o) => !o)} testID="expense-filters-toggle"
       />
       {open ? (
-        <View style={{ gap: 8 }}>
+        <View style={{ gap: space.sm }}>
           <Heading level={3}>{tr("Category")}</Heading>
           <ChipRow>
             <Chip label={tr("All categories")} selected={!filters.categoryId} onPress={() => setFilters((f) => ({ ...f, categoryId: '' }))} />
@@ -232,7 +232,7 @@ export function ExpenseFeed({
         </View>
       ) : null}
       {active ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
           <Body muted small>{tr("{0} of {1} expenses", [rows.length, all.length])}</Body>
           <Button title={tr("Clear filters")} tone="quiet" size="sm" onPress={() => setFilters(NO_FILTERS)} testID="expense-filters-clear" />
         </View>
@@ -250,8 +250,8 @@ export function ExpenseFeed({
       ItemSeparatorComponent={Gap}
       // Elements, not component types: a component type defined here would remount the search field on every
       // keystroke and drop its focus.
-      ListHeaderComponent={<View><View style={{ gap: 16 }}>{header}</View>{controls}</View>}
-      ListFooterComponent={footer ? <View style={{ marginTop: 12 }}>{footer}</View> : undefined}
+      ListHeaderComponent={<View><View style={{ gap: space.lg }}>{header}</View>{controls}</View>}
+      ListFooterComponent={footer ? <View style={{ marginTop: space.md }}>{footer}</View> : undefined}
     />
   );
 }
@@ -279,8 +279,8 @@ const ExpenseRow = memo(function ExpenseRow({ v, animate, ctx }: { v: ExpenseVie
             testID={`expense-${e.expenseId}`}
             style={({ pressed }) => ({
               minHeight: TOUCH,
-              padding: 12,
-              borderRadius: 12,
+              padding: space.md,
+              borderRadius: radius.md,
               borderWidth: 1,
               borderColor: v.status === 'NEEDS_ATTENTION' && detail?.tone !== 'waiting' ? t.bad : t.line,
               backgroundColor: t.surface,
@@ -288,7 +288,7 @@ const ExpenseRow = memo(function ExpenseRow({ v, animate, ctx }: { v: ExpenseVie
               opacity: pressed ? 0.85 : 1,
             })}
           >
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
               <Text
                 style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', flexShrink: 1, textDecorationLine: v.deleted ? 'line-through' : 'none' }}
               >

@@ -9,7 +9,7 @@ import { requestDeletion } from '../../data/accountDeletion';
 import { cloudErrorMessage } from '../../data/session';
 import { dropDeletion, pendingDeletion } from '../../data/wipe';
 import { tr, useLanguage } from '../../i18n/index';
-import { GUTTER, useTheme } from '../../theme';
+import { GUTTER, useTheme, space } from '../../theme';
 import { useAppData, type AppData } from './AppData';
 import { resetPhoneIdentity } from './switchDeps';
 
@@ -71,7 +71,7 @@ export function DeletionPendingGate({ children }: { children: ReactNode }) {
     <ScrollView
       testID="deletion-pending-gate"
       style={{ flex: 1, backgroundColor: t.bg }}
-      contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, gap: 12 }}
+      contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, gap: space.md }}
     >
       {notDeleted !== null ? (
         <>

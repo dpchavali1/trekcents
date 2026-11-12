@@ -9,7 +9,7 @@ import { SETTLEMENT_CATEGORY } from '../../domain/categories';
 import type { HistoryEntry, HistoryPage } from '../../domain/history';
 import type { ExpenseView } from '../../data/repo';
 import { cloudErrorMessage, type CloudResult } from '../../data/session';
-import { useTheme } from '../../theme';
+import { useTheme, space } from '../../theme';
 import { useAppData } from '../app/AppData';
 import { changeLines, headline, whenLabel, type HistoryContext } from './historyModel';
 
@@ -95,7 +95,7 @@ function HistoryBody({ groupId, expenseId, title, ctx, expenses, canRestore, onC
       {entries?.map((e) => {
         const fallback = expenses.find((x) => x.expense.expenseId === e.expenseId)?.expense.description;
         return (
-          <View key={e.id} style={{ gap: 4, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.line }} testID={`history-${e.id}`}>
+          <View key={e.id} style={{ gap: space.xs, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: t.line }} testID={`history-${e.id}`}>
             <Body style={{ fontWeight: '700' }}>{headline(e, ctx, fallback)}</Body>
             <Body small muted>{whenLabel(e.at, now)}</Body>
             {changeLines(e, ctx).map((line) => <Body key={line} small>{line}</Body>)}

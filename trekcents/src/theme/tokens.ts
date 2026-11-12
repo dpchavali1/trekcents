@@ -12,6 +12,8 @@ export interface Palette {
   ink2: string;
   ink3: string;
   line: string;
+  /** Control borders (inputs, chips, off toggles, checkboxes): 3:1 on bg, surface and surface2 (WCAG 1.4.11). `line` stays for dividers and cards. */
+  lineStrong: string;
   accent: string;
   accentInk: string;
   accentSoft: string;
@@ -38,6 +40,7 @@ export const light: Palette = {
   ink2: '#38406E',
   ink3: '#4F5A8A',
   line: '#D3DBF0',
+  lineStrong: '#7480B0',
   accent: MONISPLIT_BRAND.blue,
   accentInk: '#FFFFFF',
   accentSoft: '#E0E7FF',
@@ -64,6 +67,7 @@ export const dark: Palette = {
   ink2: '#C4CCEE',
   ink3: '#9AA5D6',
   line: '#2C376B',
+  lineStrong: '#7580B0',
   accent: '#8AA4FF',
   accentInk: '#0A1240',
   accentSoft: '#1C2A6B',
@@ -89,6 +93,11 @@ export const CONTRAST_PAIRS: readonly [keyof Palette, keyof Palette][] = [
   ['accentInk', 'accent'], ['accent', 'surface'], ['accent', 'bg'], ['ink', 'accentSoft'], ['accent', 'accentSoft'],
   ['cyanInk', 'cyan'], ['cyan', 'surface'], ['cyan', 'cyanSoft'],
   ['good', 'goodBg'], ['warn', 'warnBg'], ['bad', 'badBg'], ['bad', 'surface'], ['badInk', 'bad'],
+];
+
+// [control border, background] pairs that must reach 3:1 (WCAG 1.4.11 non-text contrast).
+export const NON_TEXT_PAIRS: readonly [keyof Palette, keyof Palette][] = [
+  ['lineStrong', 'bg'], ['lineStrong', 'surface'], ['lineStrong', 'surface2'],
 ];
 
 // Text size chosen in Settings (1 = default). `type` and `leading` read it on

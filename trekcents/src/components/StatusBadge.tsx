@@ -3,7 +3,7 @@ import { tr } from '../i18n/index';
 import React from 'react';
 import { Text, View } from 'react-native';
 import type { UserSyncStatus } from '../data/outbox';
-import { leading, radius, type as fontSize, useTheme, weight } from '../theme';
+import { leading, radius, type as fontSize, useTheme, weight, space } from '../theme';
 import { Icon, type IconName } from './Icon';
 
 const LABEL: Record<UserSyncStatus, { icon: IconName; text: string }> = {
@@ -38,7 +38,7 @@ export function StatusBadge({ status, count, testID, detail }: {
       testID={testID}
       accessible
       accessibilityLabel={label}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4, alignSelf: 'flex-start' }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: space.xs, alignSelf: 'flex-start' }}
     >
       <Icon name={icon} size={16} color={fg} strokeWidth={2.4} />
       <Text style={{ color: fg, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>{label}</Text>

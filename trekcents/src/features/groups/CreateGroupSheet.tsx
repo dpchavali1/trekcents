@@ -11,7 +11,7 @@ import { cloudErrorMessage } from '../../data/session';
 import { PINNED_CURRENCIES } from '../../domain/currencies';
 import { LIMITS } from '../../domain/groupCommands';
 import { GROUP_PURPOSES, nameForPurpose, purposeExample, type GroupPurpose } from '../../domain/groupPurposes';
-import { type as fontSize, useTheme } from '../../theme';
+import { type as fontSize, useTheme, space } from '../../theme';
 import { useAppData } from '../app/AppData';
 import { CurrencySheet } from '../expenses/CurrencySheet';
 import { validateGroupForm, type GroupFormErrors } from './validateGroupForm';
@@ -149,7 +149,7 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
         testID="group-name"
         returnKeyType="next"
       />
-      <View style={{ gap: 8 }}>
+      <View style={{ gap: space.sm }}>
         <Text style={{ color: t.ink2, fontSize: fontSize.small, fontWeight: '700' }}>{tr("Currency for totals")}</Text>
         <ChipRow>
           {[...PINNED_CURRENCIES, ...(isPinned(currency) ? [] : [currency])].map((c) => (
