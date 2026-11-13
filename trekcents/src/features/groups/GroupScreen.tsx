@@ -879,7 +879,12 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
         />
       ) : null}
       {guestLinksOn && !readOnly ? <GuestLinkSheet visible={sheet === 'guest-links'} groupId={groupId} groupName={g.name} isOwner={isOwner} onClose={() => setSheet('none')} /> : null}
-      <InviteSheet visible={sheet === 'invite'} groupId={groupId} groupName={g.name} onClose={() => setSheet('none')} />
+      <InviteSheet
+        visible={sheet === 'invite'} groupId={groupId} groupName={g.name}
+        people={isOwner && !readOnly && shared && !detail.revoked
+          ? withParticipantLabels(d.people.map((v) => v.participant)).filter((p) => p.isActive && !p.claimedByUid && !hasLeftGroup(p) && d.people.find((v) => v.participant.participantId === p.participantId)?.status === 'SYNCED')
+          : []}
+        onClose={() => setSheet('none')} />
       <PeopleSheet
         visible={sheet === 'people' && !shareEarlier}
         groupId={groupId}

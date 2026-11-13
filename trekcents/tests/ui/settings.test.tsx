@@ -61,6 +61,14 @@ async function openAbout() {
   return user;
 }
 
+// Share MoniSplit lives once, on the Settings hub (the About screen keeps only the QR code).
+async function openHub() {
+  const h = await makeApp();
+  const user = userEvent.setup();
+  await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
+  return user;
+}
+
 describe('Share MoniSplit', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { Share } = require('react-native');
@@ -70,8 +78,8 @@ describe('Share MoniSplit', () => {
 
   test('shares one message with the smart link, so the chat app draws the preview card', async () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
-    const user = await openAbout();
-    await user.press(screen.getByTestId('about-share-app'));
+    const user = await openHub();
+    await user.press(screen.getByTestId('settings-share'));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const { message } = share.mock.calls[0][0] as { message: string };
     expect(message).toBe('Try MoniSplit. Shared expenses, without the work.\nhttps://monisplit.com/get');
@@ -82,8 +90,8 @@ describe('Share MoniSplit', () => {
   test('shows the link to send by hand and reports the step when the share sheet fails', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const share = jest.spyOn(Share, 'share').mockRejectedValue(new Error('no sheet'));
-    const user = await openAbout();
-    await user.press(screen.getByTestId('about-share-app'));
+    const user = await openHub();
+    await user.press(screen.getByTestId('settings-share'));
     expect(await screen.findByText("Couldn't open sharing. Send this link instead: https://monisplit.com/get")).toBeOnTheScreen();
     expect(warn).toHaveBeenCalledWith('[trekcents] share_app_failed', 'share_text', 'unknown');
     warn.mockRestore();

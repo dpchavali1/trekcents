@@ -1,9 +1,9 @@
 import { currentLanguage, errorMessage, rememberMessage, tr, useLanguage } from '../../i18n/index';
 import React, { useEffect, useState } from 'react';
-import { Linking, Platform } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 import { LIMITS } from '../../domain/groupCommands';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
-import { announce, Body, Button, Chip, ChipRow, ErrorText, Field, Heading, ListGroup, ListRow, Notice } from '../../components/ui';
+import { announce, Body, Button, Chip, ChipRow, ErrorText, Field, Heading, ListGroup, ListRow, Notice, SectionLabel } from '../../components/ui';
 import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { clearAllItems } from '../expenses/itemStore';
 import { clearAllDrafts } from '../expenses/entryDraft';
@@ -26,13 +26,14 @@ import { plural } from '../format';
 import { GET_APP_URL, SUPPORT_EMAIL } from '../../brand';
 import { shareApp } from './shareApp';
 import { AppQr } from './AppQr';
-import { DEFAULT_FONT_SCALE, FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice, space } from '../../theme';
+import { DEFAULT_FONT_SCALE, FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice, radius, space, useTheme } from '../../theme';
 import { HelpList } from './HelpList';
 import { useTipsRow } from './TipsToggle';
 import { visibleHighlights } from '../../help/highlights';
 import { nativePush } from '../../data/pushNative';
 import { CurrencySheet } from '../expenses/CurrencySheet';
 import { readDefaultCurrency, writeDefaultCurrency } from './defaultCurrency';
+import { readPayHandles } from './payHandles';
 import { PayHandlesForm } from './PayHandlesForm';
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
@@ -67,6 +68,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
   const tipsRow = useTipsRow();
   const lock = useAppLock();
   const appearance = useThemeChoice();
+  const t = useTheme();
   const font = useFontScale();
   const [fontError, setFontError] = useState(false);
   const [eraseFaults, setEraseFaults] = useState(() => armedFault('erase'));
@@ -100,6 +102,14 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
   const [ownerless, setOwnerless] = useState<{ groupId: string; name: string }[] | null>(null);
   const [appearanceError, setAppearanceError] = useState(false);
   const [section, setSection] = useState<Section>(helpEntry ? 'help' : 'home');
+  // Payment details state for the hub row; re-read whenever the hub is shown again (saving happens in the sub-screen).
+  const [payHandles, setPayHandles] = useState<Awaited<ReturnType<typeof readPayHandles>> | null>(null);
+  useEffect(() => {
+    if (section !== 'home') return;
+    let live = true;
+    void readPayHandles().then((h) => { if (live) setPayHandles(h); });
+    return () => { live = false; };
+  }, [section]);
   // Email sign-in (identity isolation 2.4): how this account signs in elsewhere, shown and used for the leave warning.
   const [emailMode, setEmailMode] = useState<'signin' | 'enroll' | null>(null);
   const [methods, setMethods] = useState<SignInMethods | null>(null);
@@ -363,6 +373,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
     : pending.value > 0 ? tr("{0} waiting", [pending.value])
     : sync?.result === 'ok' ? tr("Up to date")
     : tr("Not synced yet");
+  const payValue = payHandles === null ? undefined : payHandles.upi ? tr("UPI set") : Object.keys(payHandles).length ? tr("Set") : tr("Not set");
   const versionText = tr("Version {0} ({1})", [Constants.expoConfig?.version ?? '', String(Platform.OS === 'ios' ? Constants.expoConfig?.ios?.buildNumber ?? '' : Constants.expoConfig?.android?.versionCode ?? '')]);
 
   return (
@@ -383,7 +394,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
             </ListGroup>
             <ListGroup title={tr("Everyday")}>
               <ListRow icon="balance" label={tr("Default currency")} value={defaultCurrency} description={tr("For new groups")} onPress={() => setCurrencyPicker(true)} testID="default-currency" />
-              <ListRow icon="receipt" label={tr("Payment details")} description={tr("Where friends can pay you back")} onPress={() => setSection('payment')} testID="settings-payment" />
+              <ListRow icon="receipt" label={tr("Payment details")} value={payValue} description={tr("Where friends can pay you back")} onPress={() => setSection('payment')} testID="settings-payment" />
               {tipsRow}
             </ListGroup>
             {currencyError ? <ErrorText>{tr("Default currency could not be saved. Try again.")}</ErrorText> : null}
@@ -416,7 +427,6 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
             {nameState === 'saved' ? <Body small muted>{tr("Saved.")}</Body> : nameState === 'failed' ? <ErrorText>{tr("Couldn't save. Check your connection.")}</ErrorText> : null}
           </>
         ) : null}
-        <Heading level={3}>{tr("Sign-in")}</Heading>
         <Body muted>
           {!app.cloudConfigured
             ? tr("No cloud account. Your groups are stored on this phone only; uninstalling the app deletes them. Export a CSV from a group to keep a copy.")
@@ -434,12 +444,25 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
           <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice>
         ) : null}
 
-        {app.cloudConfigured && app.uid && methods && !methods.email ? (
-          <Button title={tr("Add email sign-in")} tone={needsEmail ? 'primary' : 'secondary'} onPress={() => setEmailMode((m) => (m === 'enroll' ? null : 'enroll'))} testID="email-enroll-open" />
+        {/* The one filled button here: an account without any email or web sign-in can't be recovered. */}
+        {needsEmail ? (
+          <Button title={tr("Add email sign-in")} onPress={() => setEmailMode((m) => (m === 'enroll' ? null : 'enroll'))} testID="email-enroll-open" />
         ) : null}
-        {app.cloudConfigured && !methods?.email ? (
-          <Button title={tr("Sign in with email")} tone="secondary" onPress={() => setEmailMode((m) => (m === 'signin' ? null : 'signin'))} testID="email-signin-open" />
-        ) : null}
+        <ListGroup title={tr("Sign-in")}>
+          {app.cloudConfigured && app.uid && methods && !methods.email && !needsEmail ? (
+            <ListRow icon="mail" label={tr("Add email sign-in")} onPress={() => setEmailMode((m) => (m === 'enroll' ? null : 'enroll'))} testID="email-enroll-open" />
+          ) : null}
+          {app.cloudConfigured && !methods?.email ? (
+            <ListRow icon="mail" label={tr("Sign in with email")} onPress={() => setEmailMode((m) => (m === 'signin' ? null : 'signin'))} testID="email-signin-open" />
+          ) : null}
+          {app.cloudConfigured && app.uid && !methods?.email ? (
+            <ListRow icon="globe" label={tr("Use MoniSplit on the web")} busy={busy} onPress={() => void showWebCode()} testID="web-link" />
+          ) : null}
+          {/* Code-based recovery is the fallback for accounts without email; it stays closed until asked for. */}
+          {app.cloudConfigured && !methods?.email ? (
+            <ListRow icon="sync" label={tr("Recover my groups with a code")} onPress={() => { setRecovering((r) => !r); setRecoverError(null); }} testID="recover-open" />
+          ) : null}
+        </ListGroup>
         {emailMode ? (
           <EmailSignIn
             key={emailMode} mode={emailMode} methods={methods} hasGroups={!!hasGroups.value} pending={pending.value ?? 0}
@@ -447,48 +470,35 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
             onSignedIn={(uid) => { app.adoptUid(uid); app.changed(); onClose(); }}
           />
         ) : null}
-
-        {app.cloudConfigured && app.uid ? (
-          <>
-            {methods?.email
-              ? <Body muted testID="web-email-hint">{tr("To use MoniSplit on the web, sign in at monisplit.com with {0}.", [methods.email])}</Body>
-              : <Button title={tr("Use MoniSplit on the web")} tone="secondary" busy={busy} onPress={() => void showWebCode()} testID="web-link" />}
-            {webCode ? <Notice tone="good">{tr("Enter {0} at monisplit.com/link within 5 minutes.", [formatLinkCode(webCode)])}</Notice> : null}
-            {webCodeError ? <Notice tone="warn">{webCodeError}</Notice> : null}
-            <Button title={tr("Sign out")} tone="dangerQuiet" onPress={() => setConfirmWipe('signout')} testID="sign-out" />
-          </>
-        ) : null}
-
-        {/* Code-based recovery is the fallback for accounts without email; it stays closed until asked for. */}
+        {app.cloudConfigured && app.uid && methods?.email ? <Body muted testID="web-email-hint">{tr("To use MoniSplit on the web, sign in at monisplit.com with {0}.", [methods.email])}</Body> : null}
+        {webCode ? <Notice tone="good">{tr("Enter {0} at monisplit.com/link within 5 minutes.", [formatLinkCode(webCode)])}</Notice> : null}
+        {webCodeError ? <Notice tone="warn">{webCodeError}</Notice> : null}
         {app.cloudConfigured && !methods?.email ? (
           <>
-            <Button title={tr("Recover my groups with a code")} tone="quiet" onPress={() => { setRecovering((r) => !r); setRecoverError(null); }} testID="recover-open" />
-            {recovering ? (
-              <>
-                <Body muted>{tr("If your account has email sign-in, use \"Sign in with email\" above instead: no code is needed and your other phones stay signed in.")}</Body>
-                <Body muted>{tr("Otherwise, on the web, sign in and open monisplit.com/recover to get a code. Recovering replaces the groups now on this phone with your account's groups.")}</Body>
-                {pending.value ? <Notice tone="warn">{tr("Changes still waiting to upload will be lost.")}</Notice> : null}
-                <Field
-                  label={tr("8-digit recovery code")} testID="recover-code" value={recoverCode} keyboardType="number-pad"
-                  maxLength={9} autoComplete="one-time-code" error={recoverError}
-                  onChangeText={(v) => setRecoverCode(v.replace(/[^\d ]/g, ''))}
-                />
-                {recoverFinishPending ? (
-                  <Button title={tr("Try again")} busy={busy} onPress={() => void recoverTrips()} testID="recover-finish" />
-                ) : (
-                  <Button title={tr("Recover")} busy={busy} onPress={confirmRecovery} testID="recover-submit" />
-                )}
-              </>
-            ) : null}
+    {recovering ? (
+      <>
+        <Body muted>{tr("If your account has email sign-in, use \"Sign in with email\" above instead: no code is needed and your other phones stay signed in.")}</Body>
+        <Body muted>{tr("Otherwise, on the web, sign in and open monisplit.com/recover to get a code. Recovering replaces the groups now on this phone with your account's groups.")}</Body>
+        {pending.value ? <Notice tone="warn">{tr("Changes still waiting to upload will be lost.")}</Notice> : null}
+        <Field
+          label={tr("8-digit recovery code")} testID="recover-code" value={recoverCode} keyboardType="number-pad"
+          maxLength={9} autoComplete="one-time-code" error={recoverError}
+          onChangeText={(v) => setRecoverCode(v.replace(/[^\d ]/g, ''))}
+        />
+        {recoverFinishPending ? (
+          <Button title={tr("Try again")} busy={busy} onPress={() => void recoverTrips()} testID="recover-finish" />
+        ) : (
+          <Button title={tr("Recover")} busy={busy} onPress={confirmRecovery} testID="recover-submit" />
+        )}
+      </>
+    ) : null}
           </>
         ) : null}
-
         {app.cloudConfigured && app.uid ? (
-          <>
-            <Heading level={3} style={{ marginTop: space.md }}>{tr("Delete account")}</Heading>
-            <Body muted>{tr("Removes you from every group for good. Settle your balances first.")}</Body>
-            <Button title={tr("Delete my account")} tone="danger" onPress={() => { setDeleteText(''); setDeleteError(null); setOwnerless(null); setDeleteOpen(true); }} testID="delete-account" />
-          </>
+          <ListGroup>
+            <ListRow icon="removed" tone="danger" label={tr("Sign out")} onPress={() => setConfirmWipe('signout')} testID="sign-out" />
+            <ListRow icon="removed" tone="danger" label={tr("Delete my account")} description={tr("Removes you from every group for good. Settle your balances first.")} onPress={() => { setDeleteText(''); setDeleteError(null); setOwnerless(null); setDeleteOpen(true); }} testID="delete-account" />
+          </ListGroup>
         ) : null}
         </> : null}
 
@@ -505,15 +515,17 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         </> : null}
 
         {section === 'appearance' ? <>
-        <Body muted small>{tr("Theme")}</Body>
+        <SectionLabel>{tr("Theme")}</SectionLabel>
         <ChipRow>
           <Chip label={tr("System")} selected={appearance.choice === 'system'} onPress={() => selectTheme('system')} testID="theme-system" />
           <Chip label={tr("Light")} selected={appearance.choice === 'light'} onPress={() => selectTheme('light')} testID="theme-light" />
           <Chip label={tr("Dark")} selected={appearance.choice === 'dark'} onPress={() => selectTheme('dark')} testID="theme-dark" />
         </ChipRow>
         {appearanceError ? <ErrorText>{tr("Theme could not be saved. Try again.")}</ErrorText> : null}
-        <Body muted small>{tr("Text size")}</Body>
-        <Body>{tr("Sample text: this is how MoniSplit will look.")}</Body>
+        <SectionLabel>{tr("Text size")}</SectionLabel>
+        <View style={{ backgroundColor: t.surface2, borderRadius: radius.md, padding: space.md }}>
+          <Body>{tr("Sample text: this is how MoniSplit will look.")}</Body>
+        </View>
         {/* One choice per size, the current one selected (the old Smaller/Larger steppers never showed a selection). */}
         <ChipRow>
           {FONT_SCALES.map((s) => (
@@ -527,7 +539,6 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
             />
           ))}
         </ChipRow>
-        <Body muted small>{tr("Text size {0}%", [Math.round(font.scale * 100)])}</Body>
         {font.effective !== font.scale ? <Body muted small testID="font-os-larger">{tr("Your phone's text size is already larger, so MoniSplit does not make text smaller.")}</Body> : null}
         {fontError ? <ErrorText>{tr("Text size could not be saved. Try again.")}</ErrorText> : null}
         </> : null}
@@ -562,7 +573,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
           <HelpList initialEntry={helpEntry} />
           <ListGroup title={tr("More help")}>
             {onTrySample ? <ListRow icon="play" label={tr("Try with a sample group")} description={tr("A made-up group with every kind of split. Delete it any time.")} onPress={onTrySample} testID="settings-try-sample" /> : null}
-            <ListRow icon="mail" label={tr("Contact us")} description={tr("Tell us what you tapped and what you expected.")} onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="help-contact" />
+            <ListRow icon="mail" label={tr("Contact support")} description={tr("Tell us what you tapped and what you expected.")} onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="help-contact" />
           </ListGroup>
         </> : null}
         {section === 'about' ? <>
@@ -575,13 +586,10 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
               <Body muted small>{x.proof[currentLanguage()]}</Body>
             </React.Fragment>
           ))}
-          <ListGroup title={tr("Share and contact")}>
-            <ListRow icon="share" label={tr("Share MoniSplit")} onPress={() => { void shareApp().then((ok) => setShareFailed(!ok)); }} testID="about-share-app" />
+          <ListGroup title={tr("QR code and privacy")}>
             <ListRow icon="phone" label={tr("Show QR code")} onPress={() => setSection('qr')} testID="about-show-qr" />
-            <ListRow icon="mail" label={tr("Contact us")} value={SUPPORT_EMAIL} onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="about-contact" />
             <ListRow icon="lock" label={tr("Privacy policy")} onPress={() => { void Linking.openURL(PRIVACY_URL).catch(() => undefined); }} testID="about-privacy-policy" />
           </ListGroup>
-          {shareFailed ? <Body muted small>{tr("Couldn't open sharing. Send this link instead: {0}", [GET_APP_URL])}</Body> : null}
           <Body muted small style={{ textAlign: 'center' }} testID="about-version">{versionText}</Body>
         </> : null}
         {section === 'qr' ? <AppQr /> : null}

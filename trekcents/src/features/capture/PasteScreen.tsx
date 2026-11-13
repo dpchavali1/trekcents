@@ -7,7 +7,7 @@ import React, { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import type * as Sharing from 'expo-sharing';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Body, Button, Field, Heading, Notice } from '../../components/ui';
+import { BackRow, Body, Button, Field, Heading, Notice } from '../../components/ui';
 import { tr, useLanguage } from '../../i18n';
 import { MAX_SHARED_TEXT, parseSharedText } from '../../share/parser';
 import { useAppLock } from '../../security/AppLockGate';
@@ -119,9 +119,13 @@ export function PasteScreen() {
       keyboardShouldPersistTaps="handled"
       testID="paste"
     >
+      <BackRow onPress={leave} testID="paste-cancel" />
       <Heading level={1}>{tr("Paste transaction")}</Heading>
       <Body muted>{tr("Paste a bank or card message. MoniSplit reads it on this phone and adds nothing until you review it and tap Add expense.")}</Body>
-      <Button title={tr("Paste")} accessibilityLabel={tr("Paste from clipboard")} onPress={paste} testID="paste-button" />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <Button title={tr("Paste")} accessibilityLabel={tr("Paste from clipboard")} tone="secondary" size="sm" onPress={paste} testID="paste-button" />
+        {!blank ? <Button title={tr("Clear")} tone="quiet" size="sm" onPress={() => { setText(''); setNote(null); setProblem(null); }} testID="paste-clear" /> : null}
+      </View>
       {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}
       <Field
         label={tr("Transaction text")}
@@ -138,8 +142,6 @@ export function PasteScreen() {
       {problem ? <Notice tone="warn">{problem}</Notice> : null}
       <Button title={tr("Review expense")} disabled={blank || !app.uid} onPress={() => setStage('review')} testID="paste-review" />
       <Button title={tr("Save to Inbox")} tone="secondary" disabled={blank || !app.uid} busy={saving} onPress={saveToInbox} testID="paste-save" />
-      {!blank ? <Button title={tr("Clear")} tone="quiet" onPress={() => { setText(''); setNote(null); setProblem(null); }} testID="paste-clear" /> : null}
-      <Button title={tr("Cancel")} tone="quiet" onPress={leave} testID="paste-cancel" />
     </ScrollView>
   );
 }

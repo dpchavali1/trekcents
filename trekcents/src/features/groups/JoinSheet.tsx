@@ -1,9 +1,10 @@
 import { rememberMessage, errorMessage, locale, tr, useLanguage } from '../../i18n/index';
 // "Join with code" (spec 3.4). Accepts an invite link or token, or an old
 // group code; the old code needs an explicit confirmation (AT-043).
+import * as Clipboard from 'expo-clipboard';
 import React, { useEffect, useState } from 'react';
 import { Sheet } from '../../components/Sheet';
-import { Body, Button, Field, Notice } from '../../components/ui';
+import { Body, Button, Chip, ChipRow, Field, Notice } from '../../components/ui';
 import type { InvitePreview } from '../../data/groupActions';
 import { cloudErrorMessage, type CloudResult } from '../../data/session';
 import { parseJoinInput, type JoinInput } from '../../domain/joinInput';
@@ -104,9 +105,24 @@ export function JoinSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkToken]);
 
-  function submit() {
+  // The clipboard is read only on this tap. A whole copied message is fine: the parser finds the link inside it.
+  async function paste() {
     setError(null);
-    const input = parseJoinInput(text);
+    setFailure(null);
+    let clip = '';
+    try {
+      clip = (await Clipboard.getStringAsync()).trim();
+    } catch {
+      return setError(rememberMessage("Couldn't read the clipboard. Type or paste into the box instead."));
+    }
+    if (!clip) return setError(rememberMessage("The clipboard is empty. Copy the invite message first."));
+    setText(clip.slice(0, 1000));
+    submit(clip);
+  }
+
+  function submit(raw: string = text) {
+    setError(null);
+    const input = parseJoinInput(raw);
     if (input.kind === 'invalid') {
       setError(rememberMessage("Paste the invite link you were sent, or type the 8-character group code."));
       return;
@@ -208,7 +224,7 @@ export function JoinSheet({
       footer={
         <>
           {failure ? <Notice tone="bad">{errorMessage(failure)}</Notice> : null}
-          <Button title={tr("Join")} onPress={submit} busy={busy} testID="join-submit" />
+          <Button title={tr("Join")} onPress={() => submit()} busy={busy} testID="join-submit" />
         </>
       }
     >
@@ -224,8 +240,11 @@ export function JoinSheet({
         autoCorrect={false}
         error={error}
         testID="join-input"
-        onSubmitEditing={submit}
+        onSubmitEditing={() => submit()}
       />
+      <ChipRow>
+        <Chip label={tr("Paste")} accessibilityLabel={tr("Paste from clipboard")} onPress={() => void paste()} testID="join-paste" />
+      </ChipRow>
       <Body muted small>{tr("Joining needs internet. Once you’re in, adding expenses works offline.")}</Body>
     </Sheet>
   );
