@@ -81,6 +81,7 @@ deletion holds the app behind `ErasePendingGate` until it succeeds.
 | Receipt photos `Documents/receipts` | grace sweep | `sweepReceiptFiles(…, 0)` | tests/data/receipts, switchCleanup |
 | Caches `share-inbox`, `share-import`, `ocr` | swept when the screen opens / at launch | switch/DA cleanup (`sweepOcrTemps`, `sweepShareCaches`) | switchCleanup |
 | CSV exports `Cache/MoniSplit-*.csv` (full group report) | left to the OS between switches | switch/DA cleanup (`clearCsvExports`) | switchCleanup |
+| Group report PDF `Cache/Print/*.pdf` (expo-print; names, balances, payments) | newest one only (older swept before each print); left to the OS between switches | switch/DA cleanup (`clearTripPdfs`) | switchCleanup |
 | iOS App Group: share envelopes + images (24h), group snapshot (soft 24h, hard 30d), owner binding (14d) | expiry checked only when app or extension runs | `clearAll` via `clearShareState` | tests/share/shareInbox, retention; Swift: none |
 | Push device token (raw FCM/APNs, not Expo) | — | unregister on stop; release on switch | tests/data/push.test.ts |
 

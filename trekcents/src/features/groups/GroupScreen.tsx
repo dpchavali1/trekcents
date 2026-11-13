@@ -769,7 +769,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
           onTransferOwnership={() => { setMembership(null); setSheet('transfer-owner'); }}
         />
       ) : null}
-      {sheet === 'export' ? <ExportSheet snapshot={{ detail: { ...detail, participants: d.rawParticipants }, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample, balances: balanceList }} guestGroupId={guestLinksOn && !readOnly ? groupId : undefined} isOwner={isOwner} onClose={() => setSheet('none')} /> : null}
+      {sheet === 'export' ? <ExportSheet snapshot={{ detail: { ...detail, participants: d.rawParticipants }, expenses, operations: d.operations, categories: new Map(d.categoryContext.categories.map(c => [c.categoryId, c.label])), asOf: app.deps.now(), sample, balances: balanceList }} guestGroupId={guestLinksOn && !readOnly && isOwner ? groupId : undefined} isOwner={isOwner} onClose={() => setSheet('none')} /> : null}
       {dashboard ? (
         <ReportSheet
           visible={sheet === 'report'}

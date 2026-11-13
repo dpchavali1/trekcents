@@ -1,4 +1,4 @@
-import { rememberMessage, tr, useLanguage } from '../../i18n/index';
+import { locale, rememberMessage, tr, useLanguage } from '../../i18n/index';
 import React, { useState } from 'react';
 import { Share } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -15,14 +15,16 @@ import { liveStoredLinks, rememberGuestLink, reusableLink } from '../../data/gue
 
 const GUEST_LINK_DAYS = 30;
 
-// `guestGroupId` is set only when the sender may make view-only links; sharing then reuses a link this phone made
-// (guestLinkStore) or makes a new one. `isOwner` picks the wording when the group is at its link limit.
+// `guestGroupId` is set only when the sender may make view-only links (the owner); sharing then reuses a link this
+// phone made (guestLinkStore) or, after a confirm step with GuestLinkSheet's warning, makes a new one. `isOwner` picks
+// the wording when the group is at its link limit.
 export function ExportSheet({ snapshot, onClose, guestGroupId, isOwner = false }: { snapshot: ExportSnapshot | null; onClose: () => void; guestGroupId?: string; isOwner?: boolean }) {
   useLanguage();
   const app = useAppData();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [confirmLink, setConfirmLink] = useState(false);
   const coverage = snapshot?.sample ? tr("Local sample data") : tr("PARTIAL: cached data only. Expenses from other phones may be missing. Includes pending changes.");
   let summary = ''; let previewError: string | false = false;
   if (snapshot) {
@@ -38,8 +40,10 @@ export function ExportSheet({ snapshot, onClose, guestGroupId, isOwner = false }
     try { await action(); } catch { setError(rememberMessage("Could not share. Your data is unchanged. Try again.")); }
     finally { setBusy(false); }
   }
-  async function shareSettlement(withLink: boolean) {
+  // `confirmed`: the person has seen the warning, so a new link may be made.
+  async function shareSettlement(withLink: boolean, confirmed = false) {
     let link: string | null = null;
+    setConfirmLink(false);
     if (withLink && guestGroupId) {
       // Share again a link this phone made, while it has a week or more left, rather than use up another of the
       // group's live links on every share.
@@ -48,6 +52,7 @@ export function ExportSheet({ snapshot, onClose, guestGroupId, isOwner = false }
       if (!listed.ok) { setError(cloudErrorMessage(listed.code)); return; }
       const held = app.uid ? reusableLink(await liveStoredLinks(app.uid, guestGroupId, listed.value, app.deps.now(), now), now) : null;
       if (held) link = held.url;
+      else if (!confirmed) { setConfirmLink(true); return; }
       else {
         const r = await app.actions.createGuestLink(guestGroupId, GUEST_LINK_DAYS);
         if (!r.ok) { setError(guestLinkError(r.code, isOwner)); return; }
@@ -68,6 +73,14 @@ export function ExportSheet({ snapshot, onClose, guestGroupId, isOwner = false }
     })} />
     <Button title={tr("Share settlement message")} disabled={previewError !== false} busy={busy} testID="share-settlement" onPress={() => void run(() => shareSettlement(false))} />
     {guestGroupId ? <Button title={tr("Share with view-only link")} disabled={previewError !== false} busy={busy} tone="secondary" testID="share-settlement-link" onPress={() => void run(() => shareSettlement(true))} /> : null}
+    {guestGroupId && confirmLink ? (
+      <Notice tone="warn">
+        <Body small testID="share-link-confirm">{tr("Anyone with the link sees this group's full report: balances and every expense, with its description, who paid and how it was split. It works until it expires or you revoke it. Share it only with people you trust.")}</Body>
+        <Body small>{tr("Works until {0}.", [new Date(app.deps.now() + GUEST_LINK_DAYS * 86_400_000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })])}</Body>
+        <Button title={tr("Make link and share")} size="sm" busy={busy} testID="share-link-confirm-yes" onPress={() => void run(() => shareSettlement(true, true))} />
+        <Button title={tr("Cancel")} tone="quiet" size="sm" onPress={() => setConfirmLink(false)} />
+      </Notice>
+    ) : null}
     <Button title={tr("Share summary")} disabled={previewError !== false} busy={busy} tone="secondary" onPress={() => void run(() => Share.share({ message: summary }))} />
     <Button title={snapshot?.sample ? tr("Download sample CSV") : tr("Download PARTIAL CSV")} busy={busy} tone="secondary" testID="download-csv" onPress={() => void run(() => shareCsv(exportCsv(snapshot!), snapshot!.sample))} />
     {error ? <ErrorText>{error}</ErrorText> : null}

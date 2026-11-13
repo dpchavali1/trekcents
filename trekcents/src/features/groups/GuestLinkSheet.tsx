@@ -1,6 +1,7 @@
 import { errorMessage, rememberMessage, tr, useLanguage, locale } from '../../i18n/index';
 // View-only report links. The server keeps only a hash of each token, so only the phone that made a link holds it
-// (guestLinkStore); that phone can share it again, any other device sees expiry and Revoke only.
+// (guestLinkStore); that phone can share it again, any other device sees expiry and Revoke only. Only the owner makes
+// new links; an editor sees and revokes the ones they made before that rule.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Share } from 'react-native';
 import { Sheet } from '../../components/Sheet';
@@ -115,7 +116,10 @@ export function GuestLinkSheet({ visible, groupId, groupName, isOwner, onClose }
           <Button title={tr("Share link")} onPress={() => Share.share({ message: guestLinkMessage(groupName, created.url) })} testID="guest-link-share" />
         </>
       ) : null}
-      <Button title={created ? tr("Make another link") : tr("Share view-only report")} tone={created ? 'secondary' : 'primary'} onPress={create} busy={busy} testID="guest-link-create" />
+      {/* Owner only (owner decision 11-12, enforced by the server); editors still see and revoke links they made before. */}
+      {isOwner
+        ? <Button title={created ? tr("Make another link") : tr("Share view-only report")} tone={created ? 'secondary' : 'primary'} onPress={create} busy={busy} testID="guest-link-create" />
+        : <Body muted testID="guest-link-owner-only">{tr("Only the group owner can make view-only links.")}</Body>}
       {live.length ? <Body muted>{tr("Active links ({0}). Only the phone that made a link can share it again.", [live.length])}</Body> : null}
       {live.map((l) => {
         const url = held.get(l.linkId);

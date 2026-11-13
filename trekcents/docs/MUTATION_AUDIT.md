@@ -73,7 +73,7 @@ All of these first require a valid bearer token (`resolvePrincipal`); a missing 
 | v2CreateInvite | owner or editor (editors get tighter use/expiry bounds; person-bound invites are owner only); per-day rate limit | not idempotent by design: each call is a new token and invite id, separately revocable | groups.test.ts, mutation-audit |
 | v2ListInvites | owner (all) or editor (own) | read | groups.test.ts, mutation-audit |
 | v2RevokeInvite | owner or the invite's creator | second revoke keeps the first `revoked_at` and writes no second audit row | groups.test.ts, mutation-audit |
-| v2CreateGuestLink | owner/editor; feature flag; active-link cap | not idempotent by design: each call is a new link, capped per group | guest-links.test.ts, mutation-audit |
+| v2CreateGuestLink | owner only (11-12); feature flag; active-link cap | not idempotent by design: each call is a new link, capped per group | guest-links.test.ts, mutation-audit |
 | v2ListGuestLinks | owner (all) or creator (own) | read | guest-links.test.ts, mutation-audit |
 | v2RevokeGuestLink | owner or creator | second revoke is a no-op (no second audit row) | guest-links.test.ts, mutation-audit |
 | v2PreviewInvite | token is the authority; own rate limits | read | claims.test.ts |

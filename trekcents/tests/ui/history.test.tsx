@@ -111,6 +111,7 @@ describe('pending claims (owner approval)', () => {
     expect(await screen.findByText('1 person is waiting for you to confirm who they are')).toBeOnTheScreen();
     await user.press(screen.getByTestId('claims-review'));
     expect(await screen.findByText('A says they are B.')).toBeOnTheScreen();
+    expect(screen.getByText('Joined the group 3 Oct 2026.')).toBeOnTheScreen(); // review 11-12 #6: the join day always shows
     expect(screen.queryByText(/u2/)).not.toBeOnTheScreen();
     await user.press(screen.getByTestId('person-b-approve-u2'));
     expect(relevant(server.calls)).toEqual([{ name: 'v2ResolveClaim', data: expect.objectContaining({ groupId: 'g1', targetUid: 'u2', approve: true }) }]);

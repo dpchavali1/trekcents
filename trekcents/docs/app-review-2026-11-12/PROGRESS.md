@@ -45,6 +45,35 @@ ios/build/Build/Products/Release-iphoneos/MoniSplit.app`). New strings need hi/t
 7. Low items from each report, as time allows.
 
 ## Status
-- Not started. Builds from 34a0759 (#188) were installed 11-12: iOS confirmed installed on HV; Android install
+- **Batch 0 (security)**: branch `app-review-batch-0-security`, PR open (not merged; CI blocked by billing).
+  Verified locally: app tsc + expo lint + full jest (206 suites), worker typecheck + vitest (620), web typecheck +
+  vitest (451). After merge: **worker + web prod deploy needed** (owner-only check lives in the worker); app builds
+  + device check pending.
+  - M1 done: InviteSheet "Make a new link" revokes the link it replaces; the sheet lists live group invite links
+    (`v2ListInvites`; owners all, editors their own; one-person links stay in People) with Revoke + confirm; copy now
+    says "until it expires or you turn it off". Test: tests/ui/inviteLinks.test.tsx.
+  - M2 done: worker `createGuestLink` requires OWNER (worker/test/guest-links.test.ts). App + web: "Share with
+    view-only link" / "Copy with view-only link" only for owners; GuestLinkSheet / web panel show "Only the group
+    owner can make view-only links." to editors, who can still list and revoke links they made before. Making a *new*
+    link from Export (app + web) first shows GuestLinkSheet's warning and the expiry; reusing a held link stays one
+    tap. Help text says owner only. Not done: links editors made before this rule keep working until expiry/revoke
+    (max 30 days; the owner sees and can revoke them all) — say if they should be revoked by a migration.
+  - Low sentryScrub done: `LONG_NUMBER` and `HANDLE` moved into sentryScrub.ts (diagnostics.ts imports them);
+    `scrubText` masks UPI handles (`name@okhdfcbank`) and long numbers; test with a bank-SMS line.
+  - Low trip PDF done: `clearTripPdfs` sweeps expo-print's `<cache>/Print/*.pdf` on switch/delete-account cleanup
+    and before each new PDF; not deleted right after sharing (Android's shareAsync settles before the receiver
+    reads it). DATA_INVENTORY row added. Settings "Delete data on this phone" (no switch) still skips cache sweeps,
+    as before.
+  - Low Confirm/Not received: there is no undo after either (the server answer is final; an undo would need a new
+    worker command, so not forced). Instead "Not received" now asks once more ("Yes, not received", danger), like the
+    owner confirm; "Confirm received" stays one tap (the row and its accessibility label name payer and amount).
+  - Low "this is me": the join day now always shows ("Joined the group {0}."). Sign-in type skipped: the server
+    does not send it to the owner, and exposing login method is a separate privacy decision.
+  - New strings needing native hi/te review: "Anyone with the link can join as an editor and add expenses until it
+    expires or you turn it off. Share it only with people in this group.", "Active invite links ({0})", "Turn off
+    this invite link? Nobody else can join with it.", "Only the group owner can make view-only links.", "Make link
+    and share", "Tell {0} you did not receive {1}? Their payment won't count, and they are told.", "Yes, not
+    received", "Joined the group {0}."; web: "Make link and copy"; help entry `view-only` (owner-only sentence).
+- Builds from 34a0759 (#188) were installed 11-12: iOS confirmed installed on HV; Android install
   result not confirmed in the log — re-run `scripts/build-android.sh apk --install` if the phone lacks the
   text-size chips.

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { shareableGuestLink } from '../groups/guestLinkReuse';
+import { LINK_CANCELLED, shareableGuestLink } from '../groups/guestLinkReuse';
 import { useSession } from '../auth/session';
 import { buildCsv, buildSettlementText, buildSummary, canExport, csvFileName, downloadCsv } from '../groups/exportFile';
 import type { GroupSnapshot } from '../groups/store';
@@ -12,11 +12,16 @@ export function ExportPanel({ id, open, groupId, snap, refresh, canLink, isOwner
   const [msg, setMsg] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [manual, setManual] = useState<string | null>(null);
+  // Set while a new view-only link waits for the person to confirm after reading the warning.
+  const [asking, setAsking] = useState<((yes: boolean) => void) | null>(null);
+  const askNewLink = () => new Promise<boolean>((resolve) => setAsking(() => resolve));
+  const answer = (yes: boolean) => { const resolve = asking; setAsking(null); resolve?.(yes); };
   const session = useSession();
   const ready = canExport(snap);
   const guard = async (fn: () => Promise<void> | void) => {
     setFailed(null); setMsg(null); setManual(null);
     try { await fn(); } catch (e) {
+      if ((e as ApiError | null)?.code === LINK_CANCELLED) return;
       setFailed((e as ApiError | null)?.code === 'LIMIT_REACHED' ? guestLinkError(e, isOwner) : t('Could not share. Your data is unchanged. Try again.'));
     }
   };
@@ -27,7 +32,7 @@ export function ExportPanel({ id, open, groupId, snap, refresh, canLink, isOwner
   const settlement = async (withLink: boolean) => {
     const uid = session.state.status === 'in' ? session.state.session.uid : null;
     if (withLink && !uid) throw new Error('not signed in');
-    const link = withLink ? await shareableGuestLink(uid!, groupId, location.origin) : null;
+    const link = withLink ? await shareableGuestLink(uid!, groupId, location.origin, Date.now(), askNewLink) : null;
     return buildSettlementText(groupId, snap, Date.now(), settlementLabels(), link);
   };
   // If the clipboard refuses, the text is shown to select and copy by hand (a link it holds stays held for reuse).
@@ -44,6 +49,14 @@ export function ExportPanel({ id, open, groupId, snap, refresh, canLink, isOwner
         <button type="button" className="btn secondary" disabled={!ready} onClick={() => void guard(async () => { await copy(summary(), t('Copied')); })}>{t('Copy summary')}</button>
         <button type="button" className="btn secondary" disabled={!ready} onClick={() => void guard(async () => { await copy(await settlement(false), t('Copied')); })}>{t('Copy settlement message')}</button>
         {canLink && <button type="button" className="btn secondary" disabled={!ready} onClick={() => void guard(async () => { await copy(await settlement(true), t('Copied, with a view-only link')); })}>{t('Copy with view-only link')}</button>}
+        {asking && (
+          <div className="notice row warn" role="group" aria-label={t('View-only link')}>
+            <p>{t('Anyone with this link can see the group\'s full report: balances and every expense, with its description, who paid and how it was split, until it expires or you turn it off.')}</p>
+            <p>{t('expires {0}', [new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)])}</p>
+            <button type="button" className="btn" onClick={() => answer(true)}>{t('Make link and copy')}</button>
+            <button type="button" className="btn secondary" onClick={() => answer(false)}>{t('Cancel')}</button>
+          </div>
+        )}
         {typeof navigator !== 'undefined' && 'share' in navigator && (
           <button type="button" className="btn secondary" disabled={!ready} onClick={() => void guard(async () => { await navigator.share({ text: summary() }); })}>{t('Share summary')}</button>
         )}

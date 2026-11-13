@@ -159,13 +159,19 @@ test.each([
   h.db.kill();
 });
 
-test('Not received rejects the request', async () => {
+test('Not received asks once more, then rejects the request (review 11-12 #3)', async () => {
   const calls: { name: string; data: any }[] = [];
   const h = await makeApp({ role: 'owner', call: server([paymentRequest()], calls) });
   await h.app.repo.upsertServerParticipant('g1', person('a', { claimedByUid: 'u1' }));
   const user = userEvent.setup();
   await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
   await user.press(await screen.findByTestId('not-received-r1'));
+  expect(await screen.findByText("Tell B you did not receive ₹5.00? Their payment won't count, and they are told.")).toBeOnTheScreen();
+  expect(calls.some((c) => c.name === 'v2RespondToRequest')).toBe(false);
+  await user.press(screen.getByRole('button', { name: 'Cancel' }));
+  expect(await screen.findByText('B says they paid you ₹5.00')).toBeOnTheScreen();
+  await user.press(await screen.findByTestId('not-received-r1'));
+  await user.press(await screen.findByTestId('not-received-confirm-r1'));
   expect(await screen.findByText("Marked as not received. B's payment of ₹5.00 won't count.")).toBeOnTheScreen();
   expect(calls.find((c) => c.name === 'v2RespondToRequest')!.data).toMatchObject({ requestId: 'r1', approve: false });
   h.db.kill();

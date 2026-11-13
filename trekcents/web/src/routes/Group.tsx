@@ -656,7 +656,7 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
           </label>
             </div>
           </div>
-          <ExportPanel id="expense-export" open={toolsOpen === 'export'} groupId={groupId} snap={rawSnap} refresh={sync} canLink={canWrite && isEnabled('guestLinks')} isOwner={role === 'owner'} />
+          <ExportPanel id="expense-export" open={toolsOpen === 'export'} groupId={groupId} snap={rawSnap} refresh={sync} canLink={role === 'owner' && isEnabled('guestLinks')} isOwner={role === 'owner'} />
           {anyFilter && (
             <ul className="list chip-row" aria-label={t('Active filters')}>
               {activeChips.map((c) => <li key={c.key}><span className="chip">{c.label} <button type="button" className="chip-x" aria-label={t('Remove filter: {0}', [c.label])} onClick={() => { setFilters({ ...filters, [c.key]: '' }); setLimit(PAGE_SIZE); }}><Icon name="x" /></button></span></li>)}

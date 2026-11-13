@@ -70,6 +70,14 @@ describe('view-only link panel', () => {
     await waitFor(() => expect(calls.find((c) => c.name === 'v2RevokeGuestLink')?.body).toEqual({ groupId: 'g1', linkId: 'l1' }));
   });
 
+  it('lets only the owner make a link (owner decision 11-12): an editor sees why, and no copy-with-link', async () => {
+    mockApi('editor', () => ok({}));
+    await open();
+    expect(await screen.findByText('Only the group owner can make view-only links.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create view-only link (30 days)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy with view-only link', hidden: true })).toBeNull();
+  });
+
   it('is hidden from viewers and when the flag is off', async () => {
     mockApi('viewer', () => ok({}));
     await open();

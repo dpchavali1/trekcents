@@ -21,6 +21,15 @@ describe('scrubText', () => {
     expect(out).toContain('[email]');
     expect(out).toContain('[amount]');
   });
+
+  it('removes UPI handles and account/phone numbers, as the OCR log redaction does', () => {
+    const sms = 'Rs.450.00 debited from A/c XX1234567890 to asha.k@okhdfcbank UPI Ref 412345678901. Call 98765 43210';
+    const out = scrubText(`Parse failed: ${sms} and pay bob@ybl`);
+    expect(out).not.toMatch(/asha|okhdfcbank|bob@|ybl|1234567890|412345678901|98765 43210|450/);
+    expect(out).toContain('[handle]');
+    expect(out).toContain('[number]');
+    expect(scrubText('Error code 404 at step 12')).toBe('Error code 404 at step 12'); // short numbers stay readable
+  });
 });
 
 describe('scrubEvent', () => {

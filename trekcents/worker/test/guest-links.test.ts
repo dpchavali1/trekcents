@@ -1,4 +1,4 @@
-// Guest links: owner/editor create, a public read-only page serves the group report, revoke/expiry/flag turn it off.
+// Guest links: the owner creates, a public read-only page serves the group report, revoke/expiry/flag turn it off.
 import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { createExpense } from '../src/expenses';
@@ -30,6 +30,12 @@ async function trip() {
   await createExpense(on, alice.uid, { operationId: op(), groupId: g,
     expense: { expenseId: 'r1', ...repaymentFields({ from: 'pB', to: 'pA', amountMinor: 4250, currencyCode: 'INR', date: '2026-11-02', note: 'Repayment', now: 5 }) } }, 30);
   return { alice, g };
+}
+// Editors could make links before the owner-only rule (11-12); such rows still exist, so tests make them directly.
+async function legacyEditorLink(owner: User, editor: User, g: string) {
+  const link = await createGuestLink(on, owner.uid, { groupId: g }, NOW);
+  await env.DB.prepare('UPDATE guest_links SET created_by = ? WHERE link_id = ?').bind(editor.uid, link.linkId).run();
+  return link;
 }
 
 describe('guest links', () => {
@@ -156,7 +162,7 @@ describe('guest links', () => {
     const invite = async () => (await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' })).data.token as string;
     expect((await call(bob, 'v2RedeemInvite', { token: await invite() })).status).toBe(200);
     const bobs = [];
-    for (let i = 0; i < 3; i++) bobs.push(await createGuestLink(on, bob.uid, { groupId: g }, NOW));
+    for (let i = 0; i < 3; i++) bobs.push(await legacyEditorLink(alice, bob, g));
     for (let i = 0; i < 2; i++) await createGuestLink(on, alice.uid, { groupId: g }, NOW);
     await expect(createGuestLink(on, alice.uid, { groupId: g }, NOW)).rejects.toMatchObject({ code: 'LIMIT_REACHED' });
 
@@ -167,6 +173,21 @@ describe('guest links', () => {
 
     expect((await call(bob, 'v2RedeemInvite', { token: await invite() })).status).toBe(200);
     expect((await guestPage(on, bobs[0]!.token, NOW + 1000, '198.51.100.9')).status).toBe(404);
+  });
+
+  it('are made by the owner only; an editor still lists and revokes their own older link', async () => {
+    const { alice, g } = await trip();
+    const bob = await user();
+    const token = (await call(alice, 'v2CreateInvite', { groupId: g, role: 'editor' })).data.token as string;
+    expect((await call(bob, 'v2RedeemInvite', { token })).status).toBe(200);
+    await expect(createGuestLink(on, bob.uid, { groupId: g }, NOW)).rejects.toMatchObject({ code: 'ROLE_FORBIDDEN' });
+    expect(await listGuestLinks(on, bob.uid, { groupId: g }, NOW)).toHaveLength(0);
+
+    const old = await legacyEditorLink(alice, bob, g);
+    expect((await guestPage(on, old.token, NOW + 1000, '198.51.100.10')).status).toBe(200);
+    expect((await listGuestLinks(on, bob.uid, { groupId: g }, NOW)).map((l) => l.linkId)).toEqual([old.linkId]);
+    await revokeGuestLink(on, bob.uid, { groupId: g, linkId: old.linkId }, NOW + 2000);
+    expect((await guestPage(on, old.token, NOW + 3000, '198.51.100.11')).status).toBe(404);
   });
 
   it('leave links made by a member who departed earlier out of the count', async () => {

@@ -56,8 +56,13 @@ export function GuestLinkPanel({ groupId, isOwner = false }: { groupId: string; 
       <div className="notice row warn" role="note">
         <p>{t('Anyone with this link can see the group\'s full report: balances and every expense, with its description, who paid and how it was split, until it expires or you turn it off.')}</p>
       </div>
-      <button type="button" className="btn secondary" disabled={busy} {...offlineProps(online, 'guest-link-offline')} onClick={() => { if (online) void create(); }}>{t('Create view-only link (30 days)')}</button>
-      <OfflineReason id="guest-link-offline" />
+      {/* Owner only (owner decision 11-12, enforced by the server); editors still see and turn off links they made before. */}
+      {isOwner ? (
+        <>
+          <button type="button" className="btn secondary" disabled={busy} {...offlineProps(online, 'guest-link-offline')} onClick={() => { if (online) void create(); }}>{t('Create view-only link (30 days)')}</button>
+          <OfflineReason id="guest-link-offline" />
+        </>
+      ) : <p className="hint">{t('Only the group owner can make view-only links.')}</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {fresh && (

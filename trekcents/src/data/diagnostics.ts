@@ -2,6 +2,7 @@
 // Diagnostics retain only fixed event names and recognized error codes.
 import { Platform } from 'react-native';
 import { isCommandErrorCode } from '../domain/commandErrors';
+import { HANDLE, LONG_NUMBER } from '../security/sentryScrub';
 
 export type DiagnosticEvent = 'sync_failed' | 'receipt_sync_failed' | 'expense_preferences_failed' | 'receipt_cleanup_failed' | 'listener_failed' | 'push_register_failed' | 'capture_cleanup_failed' | 'capture_reconcile_failed' | 'expense_draft_failed';
 const SDK_CODES = new Set([
@@ -93,12 +94,8 @@ export function reportShareEvent(event: ShareEvent, dims: ShareDimensions = {}):
   console.warn('[trekcents]', event, JSON.stringify(safe));
 }
 
-// Six or more digits in a row (single spaces allowed, as on a card number) that are not part of an amount:
-// account, card, phone, UTR and transaction-reference numbers.
-const LONG_NUMBER = /(?<![\d.,])\d(?: ?\d){5,}(?!\d|[.,]\d)/g;
-// UPI handles and email addresses. OCR often splits one around the @ ("vyapar.100000000001 @hdfcbank"), so
-// spaces or tabs (not line breaks) may sit on either side of it.
-const HANDLE = /[\w.+-]+[ \t]*@[ \t]*[\w-]+(?:\.[\w-]+)*/g;
+// LONG_NUMBER (account, card, phone, UTR numbers) and HANDLE (UPI handles, e-mails) are shared with the crash-report
+// scrub (sentryScrub.ts), so both filters catch the same identifiers.
 
 /**
  * Removes identifiers from recognized text while keeping what parser debugging needs: amounts, dates, times,
