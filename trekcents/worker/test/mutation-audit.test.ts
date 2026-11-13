@@ -34,7 +34,7 @@ const one = async (sql: string, ...b: unknown[]) => await env.DB.prepare(sql).bi
 // 'self' = acts only on the caller's own account; 'token' = authority is a secret in the body.
 const KIND: Record<string, 'group' | 'request' | 'self' | 'token'> = {
   v2CreateGroup: 'self', v2AddParticipant: 'group', v2UpdateParticipant: 'group', v2RevokeAccess: 'group', v2LinkSelf: 'group',
-  v2GetProfile: 'self', v2SetProfile: 'self', v2SetLink: 'group', v2ResolveClaim: 'group', v2ListMembers: 'group', v2SetClaimApproval: 'group',
+  v2GetProfile: 'self', v2SetProfile: 'self', v2GetNotificationPrefs: 'self', v2SetNotificationPrefs: 'self', v2SetLink: 'group', v2ResolveClaim: 'group', v2ListMembers: 'group', v2SetClaimApproval: 'group',
   v2CreateExpense: 'group', v2UpdateExpense: 'group', v2DeleteExpense: 'group', v2RestoreExpense: 'group', v2GetHistory: 'group',
   v2IssueReceiptUpload: 'group', v2GetReceiptUrl: 'group', v2CreateCategory: 'group', v2UpdateCategory: 'group', v2SetCategoryOverride: 'group',
   v2CreateRecurring: 'group', v2UpdateRecurring: 'group', v2CreateSettlementRequest: 'group', v2DismissSettlementRequest: 'group', v2ListSettlementRequests: 'self',

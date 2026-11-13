@@ -7,6 +7,7 @@ import { currencyExponent } from '../domain/currencies';
 import type { CreateGroupRequest } from '../domain/groupCommands';
 import { todayIn } from '../domain/dates';
 import type { HistoryPage } from '../domain/history';
+import type { NotificationPrefs } from '../domain/notificationPrefs';
 import type { AccessDoc, ExpenseDoc, GroupDoc, ParticipantDoc, Role } from '../domain/schema';
 import type { Call } from './expenseTransport';
 import type { GroupStore } from './groups';
@@ -36,6 +37,8 @@ export const GROUP_CALLABLES = {
   resolveClaim: 'v2ResolveClaim',
   getProfile: 'v2GetProfile',
   setProfile: 'v2SetProfile',
+  getNotificationPrefs: 'v2GetNotificationPrefs',
+  setNotificationPrefs: 'v2SetNotificationPrefs',
   restore: 'v2RestoreExpense',
 } as const;
 
@@ -325,6 +328,20 @@ export function createGroupActions(d: GroupActionDeps) {
       const call = d.call;
       if (!call) return notConfigured;
       return runCloudCommand(d.session, async () => ((await call(GROUP_CALLABLES.setProfile, { displayName })) as { displayName: string | null }).displayName);
+    },
+
+    // Which push topics this account gets (Settings > Notifications). Stored on the server, which sends the pushes.
+    async getNotificationPrefs(): Promise<CloudResult<NotificationPrefs>> {
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => ((await call(GROUP_CALLABLES.getNotificationPrefs, {})) as { prefs: NotificationPrefs }).prefs);
+    },
+
+    // Sends only the topics changed; the answer is the full stored set.
+    async setNotificationPrefs(prefs: Partial<NotificationPrefs>): Promise<CloudResult<NotificationPrefs>> {
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => ((await call(GROUP_CALLABLES.setNotificationPrefs, { prefs })) as { prefs: NotificationPrefs }).prefs);
     },
 
     // Owner answers a member's "this is me". Approving links them; the person's claimedByUid arrives through the feed.

@@ -136,7 +136,7 @@ const accessOf = (db: D1Database, groupId: string, uid: string) =>
 // Best effort and after the join committed. Generic text only: lock screens show it.
 async function notifyJoin(env: Env, groupId: string, uid: string, now: number) {
   await sendPush(env, await memberTokens(env, groupId, uid).catch(() => []),
-    { body: 'Someone joined your group.', kind: 'joined', groupId }, now);
+    { body: 'Someone joined your group.', kind: 'joined', groupId, topic: 'joined' }, now);
 }
 
 // `defer` hands the push to the runtime (ctx.waitUntil) so it never delays the response; without one it is awaited.

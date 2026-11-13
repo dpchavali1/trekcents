@@ -33,6 +33,7 @@ import { configResponse } from './config';
 import { noindexOnStaging } from './noindex';
 import { overEdgeLimit } from './edgeLimit';
 import { getProfile, setProfile } from './profile';
+import { getNotificationPrefs, setNotificationPrefs } from './notificationPrefs';
 import { createInvite, inviteGroupName, listInvites, previewInvite, redeemInvite, redeemLegacyCode, revokeInvite } from './invites';
 import { INVITE_TOKEN } from '../../src/domain/groupCommands';
 
@@ -40,7 +41,7 @@ import { INVITE_TOKEN } from '../../src/domain/groupCommands';
 export type Handler = (env: Env, uid: string, data: unknown, now: number, ip: string, origin: string, defer?: (p: Promise<unknown>) => void) => Promise<unknown>;
 export const CALLS: Record<string, Handler> = {
   v2CreateGroup: createGroup, v2AddParticipant: addParticipant, v2UpdateParticipant: updateParticipant, v2RevokeAccess: revokeAccess, v2LinkSelf: linkSelf,
-  v2GetProfile: getProfile, v2SetProfile: setProfile,
+  v2GetProfile: getProfile, v2SetProfile: setProfile, v2GetNotificationPrefs: getNotificationPrefs, v2SetNotificationPrefs: setNotificationPrefs,
   v2SetLink: setLink, v2ResolveClaim: resolveClaim, v2ListMembers: listMembers, v2SetClaimApproval: setClaimApproval,
   v2CreateExpense: createExpense, v2UpdateExpense: updateExpense, v2DeleteExpense: deleteExpense, v2RestoreExpense: restoreExpense, v2GetHistory: getHistory,
   v2IssueReceiptUpload: issueReceiptUpload, v2GetReceiptUrl: getReceiptUrl,

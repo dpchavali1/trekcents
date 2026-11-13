@@ -38,6 +38,7 @@ import { CurrencySheet } from '../expenses/CurrencySheet';
 import { readDefaultCurrency, writeDefaultCurrency } from './defaultCurrency';
 import { readPayHandles } from './payHandles';
 import { PayHandlesForm } from './PayHandlesForm';
+import { NotificationChoices } from './NotificationChoices';
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import { environmentOf } from '../../data/environment';
@@ -523,6 +524,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
           {notificationStatus === 'blocked' ? <Notice tone="warn">{tr("Phone notification permission is off. Change it in device settings to receive alerts.")}</Notice> : null}
           {notificationStatus === 'unavailable' ? <Notice tone="info">{tr("Unavailable on this device.")}</Notice> : null}
           <Body muted small>{tr("Group activity alerts depend on this phone's notification permission and a cloud connection.")}</Body>
+          <NotificationChoices />
         </> : null}
 
         {section === 'appearance' ? <>

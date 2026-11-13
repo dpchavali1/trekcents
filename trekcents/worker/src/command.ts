@@ -97,6 +97,8 @@ export const RATES = {
   ledgerWriteUid: { name: 'ledgerWrite', limit: 600, windowMs: 3600_000 },
   ledgerWriteGroup: { name: 'ledgerWriteGroup', limit: 2000, windowMs: 3600_000 },
   receiptUpload: { name: 'receiptUpload', limit: 120, windowMs: 3600_000 },
+  // Settings > Notifications switches: generous for toggling, bounded against a loop.
+  notificationPrefs: { name: 'notificationPrefs', limit: 120, windowMs: 3600_000 },
 } as const;
 export interface RateRule { name: string; limit: number; windowMs: number }
 

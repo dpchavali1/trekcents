@@ -172,6 +172,54 @@ test('Data and sync keeps the routine actions first and the red removals last; N
   await waitFor(() => expect(screen.getByTestId('notification-permission')).toHaveAccessibilityValue({ text: 'Unavailable' }));
 });
 
+test('Notifications: alert switches load from the server, save one topic at a time, and roll back a failed save', async () => {
+  const stored = { expenses: true, joined: false, requests: true, payments: true, renamed: true };
+  let fail: 'offline' | null = null;
+  const calls: [string, unknown][] = [];
+  const h = await makeApp({ call: async (name, data) => {
+    calls.push([name, data]);
+    if (name === 'v2GetNotificationPrefs') return { prefs: { ...stored } };
+    if (name === 'v2SetNotificationPrefs') {
+      if (fail) throw Object.assign(new Error('net'), { code: 'network-error' });
+      Object.assign(stored, (data as { prefs: object }).prefs);
+      return { prefs: { ...stored } };
+    }
+    return {};
+  } });
+  const user = userEvent.setup();
+  await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
+  await user.press(screen.getByTestId('settings-notifications'));
+  await waitFor(() => expect(screen.getByTestId('notify-expenses')).toBeChecked());
+  expect(screen.getByTestId('notify-joined')).not.toBeChecked();
+  for (const k of ['requests', 'payments', 'renamed']) expect(screen.getByTestId(`notify-${k}`)).toBeChecked();
+  await user.press(screen.getByTestId('notify-expenses'));
+  await waitFor(() => expect(calls).toContainEqual(['v2SetNotificationPrefs', { prefs: { expenses: false } }]));
+  await waitFor(() => expect(screen.getByTestId('notify-expenses')).not.toBeChecked());
+  expect(stored.expenses).toBe(false);
+  fail = 'offline';
+  await user.press(screen.getByTestId('notify-renamed'));
+  await waitFor(() => expect(screen.getByTestId('notification-prefs-error')).toHaveTextContent(/offline/));
+  expect(screen.getByTestId('notify-renamed')).toBeChecked();
+  expect(stored.renamed).toBe(true);
+});
+
+test('Notifications: a failed load hides the switches and offers a retry', async () => {
+  let up = false;
+  const h = await makeApp({ call: async (name) => {
+    if (name !== 'v2GetNotificationPrefs') return {};
+    if (!up) throw Object.assign(new Error('net'), { code: 'network-error' });
+    return { prefs: { expenses: true, joined: true, requests: true, payments: true, renamed: true } };
+  } });
+  const user = userEvent.setup();
+  await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
+  await user.press(screen.getByTestId('settings-notifications'));
+  await waitFor(() => expect(screen.getByText(/You're offline. Connect to the internet to see or change your alert choices./)).toBeOnTheScreen());
+  expect(screen.queryByTestId('notify-expenses')).toBeNull();
+  up = true;
+  await user.press(screen.getByTestId('notification-prefs-retry'));
+  await waitFor(() => expect(screen.getByTestId('notify-expenses')).toBeChecked());
+});
+
 test('Hide amounts in Settings is the same switch as Home and the group screen', async () => {
   const h = await makeApp();
   const user = userEvent.setup();

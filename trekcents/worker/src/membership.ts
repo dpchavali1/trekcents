@@ -95,7 +95,7 @@ const COPY: Record<string, string> = {
 };
 async function notify(env: Env, groupId: string, uids: string[], kind: keyof typeof COPY, now: number, defer?: Defer) {
   const task = (async () => {
-    await sendPush(env, await uidTokens(env, groupId, uids), { body: COPY[kind], kind: 'request', groupId }, now);
+    await sendPush(env, await uidTokens(env, groupId, uids), { body: COPY[kind], kind: 'request', groupId, topic: kind === 'confirmedByOwner' ? 'payments' : 'requests' }, now);
   })().catch((e) => log('request-push-failed', { name: errorName(e) }));
   if (defer) defer(task); else await task;
 }
@@ -758,7 +758,7 @@ export async function renameGroup(env: Env, uid: string, data: unknown, now: num
     // The one push that names things (docs/IDENTITY_ISOLATION_DESIGN.md, push privacy): old and new title, live members only.
     const task = (async () => {
       const short = (s: string) => { const c = Array.from(s); return c.length > 40 ? `${c.slice(0, 39).join('')}…` : s; };
-      await sendPush(env, await memberTokens(env, req.groupId, uid), { body: `"${short(renamed.from.trim())}" is now "${short(req.name)}"`, kind: 'renamed', groupId: req.groupId }, now);
+      await sendPush(env, await memberTokens(env, req.groupId, uid), { body: `"${short(renamed.from.trim())}" is now "${short(req.name)}"`, kind: 'renamed', groupId: req.groupId, topic: 'renamed' }, now);
     })().catch((e) => log('rename-push-failed', { name: errorName(e) }));
     if (defer) defer(task); else await task;
   }
@@ -1010,6 +1010,7 @@ export async function deleteAccount(env: Env, uid: string, data: unknown, now: n
       db.prepare('DELETE FROM recovery_codes WHERE uid = ?').bind(uid),
       db.prepare('DELETE FROM change_request_votes WHERE uid = ? AND vote IS NULL').bind(uid),
       db.prepare('DELETE FROM profiles WHERE uid = ?').bind(uid),
+      db.prepare('DELETE FROM notification_prefs WHERE uid = ?').bind(uid),
       db.prepare('DELETE FROM devices WHERE uid = ?').bind(uid),
     ]);
   });
