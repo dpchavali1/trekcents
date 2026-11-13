@@ -19,6 +19,11 @@ ios/build/Build/Products/Release-iphoneos/MoniSplit.app`). New strings need hi/t
 - Standing: global app, keep .00, "Group" naming, UPI local, no picture share, receiver-alone change kept.
 
 ## Batches (PR order)
+0. **Security (security.md, done 11-12; no critical/high)**: M1 "Make a new link" revokes the previous group invite
+   link (as PeopleSheet does) + app list with Revoke; M2 editors can publish a 30-day view-only report from Export:
+   OWNER DECISION PENDING (owner-only links vs notify members) — ask before building; meanwhile add a confirm step
+   with GuestLinkSheet's warning. Lows: sentryScrub reuses diagnostics.ts UPI/number patterns; trip PDF removed on
+   account switch; check undo after Confirm received/Not received; more detail on "this is me" approval.
 1. **Text size + a11y basics**: font-scale rule above; hidden amounts get an accessibilityLabel ("Amounts hidden")
    instead of being read as bullets (HomeSummary Side as one element, GroupCard amount); announce async results
    (Copied, export, hide-amounts toggle) with AccessibilityInfo.announceForAccessibility; Notice live region kept
