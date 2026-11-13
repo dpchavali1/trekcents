@@ -21,7 +21,7 @@ ios/build/Build/Products/Release-iphoneos/MoniSplit.app`). New strings need hi/t
 ## Batches (PR order)
 0. **Security (security.md, done 11-12; no critical/high)**: M1 "Make a new link" revokes the previous group invite
    link (as PeopleSheet does) + app list with Revoke; M2 editors can publish a 30-day view-only report from Export:
-   OWNER DECISION PENDING (owner-only links vs notify members) — ask before building; meanwhile add a confirm step
+   OWNER DECIDED 11-12: owner-only (worker guestLinks.ts:39 must enforce OWNER role, hide Share-with-view-only-link for non-owners in app + web), plus a confirm step
    with GuestLinkSheet's warning. Lows: sentryScrub reuses diagnostics.ts UPI/number patterns; trip PDF removed on
    account switch; check undo after Confirm received/Not received; more detail on "this is me" approval.
 1. **Text size + a11y basics**: font-scale rule above; hidden amounts get an accessibilityLabel ("Amounts hidden")
