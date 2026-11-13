@@ -41,7 +41,7 @@ test('the sender records a payment offline: balances, suggested payments and Hom
   expect(screen.queryByTestId('next-paid-b-a')).not.toBeOnTheScreen(); // no second payment for the same debt
   await user.press(screen.getByTestId('section-settle'));
   expect(screen.getByText('B paid A ₹5.00. Waiting for A to confirm.')).toBeOnTheScreen();
-  expect(screen.getByText('B pays A')).toBeOnTheScreen();
+  expect(screen.queryByText('B pays A')).not.toBeOnTheScreen(); // mine: in "Your payments" only (ux H1)
   expect(screen.queryByText('Everyone is even. Nobody needs to pay anyone.')).not.toBeOnTheScreen();
   expect(screen.queryByText("You're settled up")).not.toBeOnTheScreen();
   expect(screen.getByText('You owe')).toBeOnTheScreen();
