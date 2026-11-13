@@ -95,3 +95,28 @@ test('Requests is a chip, selected only while it needs your vote', async () => {
   expect(within(screen.getByTestId('group-shortcuts')).getByRole('button', { name: 'Requests (1)' })).toBeOnTheScreen();
   h.db.kill();
 });
+
+test('Requests chip has its flag icon, like the other shortcuts, while it does not need your vote', async () => {
+  const voted: RequestView = {
+    requestId: 'r1', groupId: 'g1', kind: 'EXPENSE_DELETE', subjectId: 'e1', requestedBy: 'u2', status: 'pending',
+    createdAt: 0, expiresAt: 1e15, resolvedAt: null, payload: {},
+    votes: [{ uid: 'u2', vote: 'approve' }, { uid: 'u1', vote: 'approve' }, { uid: 'u3', vote: null }],
+  } as RequestView;
+  const h = await makeApp({
+    call: async (name) => {
+      if (name === 'v2ListSettlementRequests') return { incoming: [], sent: [] };
+      return name === 'v2ListRequests' ? { approvalRequired: true, requests: [voted] } : {};
+    },
+  });
+  await h.app.groups.dismissWhoAsk('u1', 'g1');
+  await h.app.repo.addExpense('u1', expenseInput('e1', 1000), 'op1');
+  await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+  const chip = await screen.findByTestId('group-requests', {}, { timeout: 5000 });
+  expect(chip.props.accessibilityState).toMatchObject({ selected: false });
+  // The flag icon's mast path (src/components/Icon.tsx) is drawn inside the chip.
+  type Node = { props?: Record<string, unknown>; children?: unknown[] };
+  const draws = (n: unknown, d: string): boolean =>
+    !!n && typeof n === 'object' && ((n as Node).props?.d === d || ((n as Node).children ?? []).some((c) => draws(c, d)));
+  expect(draws(chip, 'M5 21V4')).toBe(true);
+  h.db.kill();
+});

@@ -587,7 +587,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
         <Chip dense label={tr('Activity')} icon="clock" onPress={() => setSheet('activity')} testID="group-activity" />
       ) : null}
       {shared && !detail.revoked && requests.pending > 0 ? (
-        <Chip dense label={tr("Requests ({0})", [requests.pending])} selected={votesBeyondPayments} onPress={() => setSheet('requests')} testID="group-requests" />
+        <Chip dense label={tr("Requests ({0})", [requests.pending])} icon="flag" selected={votesBeyondPayments} onPress={() => setSheet('requests')} testID="group-requests" />
       ) : null}
     </ChipRow>
   </View>
