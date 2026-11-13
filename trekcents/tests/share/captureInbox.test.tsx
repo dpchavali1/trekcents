@@ -170,6 +170,8 @@ describe('Inbox list', () => {
     const h = await makeApp();
     await render(<h.wrapper><InboxScreen /></h.wrapper>);
     expect(await screen.findByTestId('inbox-empty')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('inbox-empty-paste'));
+    expect(router.push).toHaveBeenCalledWith('/paste');
   });
 
   test('warns from day 25', async () => {

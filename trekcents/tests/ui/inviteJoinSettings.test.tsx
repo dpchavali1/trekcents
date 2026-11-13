@@ -98,7 +98,7 @@ test('Inbox: Back is at the top and there is no bottom Back button', async () =>
   const scroll = screen.getByTestId('inbox');
   const first = within(scroll).getAllByRole('button')[0]!;
   expect(first).toBe(within(scroll).getByTestId('inbox-back'));
-  expect(within(scroll).getAllByRole('button')).toHaveLength(1);
+  expect(within(scroll).getAllByRole('button', { name: 'Back' })).toHaveLength(1);
 });
 
 describe('Settings', () => {
