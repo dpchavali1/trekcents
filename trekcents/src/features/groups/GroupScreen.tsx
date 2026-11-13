@@ -16,7 +16,7 @@ import { cloudErrorMessage } from '../../data/session';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { useKeyboardHeight } from '../../components/keyboard';
 import { announce, Body, Button, Chip, ChipRow, Heading, IconButton, ListGroup, ListRow, LoadError, Notice, Skeleton } from '../../components/ui';
-import { readHideAmounts, writeHideAmounts } from './hideAmounts';
+import { useHideAmounts } from './hideAmounts';
 import type { ExpenseView, RecurringView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
 import { GUTTER, TOUCH, type as fontSize, leading, space, useTheme, weight } from '../../theme';
@@ -169,12 +169,10 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   const requestOps = React.useRef(new Map<string, string>());
   const [undoable, setUndoable] = useState<{ expenseId: string } | null>(null);
   // Home's "Hide amounts" covers this screen too (owner decision 11-12); toggling here changes it for Home as well.
-  const [hideAmounts, setHideAmounts] = useState(false);
-  useEffect(() => { void readHideAmounts().then(setHideAmounts); }, []);
+  const [hideAmounts, setHideAmounts] = useHideAmounts();
   const toggleHide = () => {
     const next = !hideAmounts;
     setHideAmounts(next);
-    void writeHideAmounts(next);
     announce(next ? tr("Amounts hidden") : tr("Amounts shown"));
   };
 

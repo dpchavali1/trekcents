@@ -12,7 +12,7 @@ import { readRecentGroup, writeRecentGroup } from '../../share/state';
 // Home (spec 2.2, 2.3): the first of the two top-level screens. Everything
 // else here opens as a sheet.
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sheet } from '../../components/Sheet';
@@ -25,7 +25,7 @@ import { useFeedFreshness } from '../app/useFeedFreshness';
 import { CreateGroupSheet } from './CreateGroupSheet';
 import { GroupCard } from './GroupCard';
 import { HomeSummary } from './HomeSummary';
-import { readHideAmounts, writeHideAmounts } from './hideAmounts';
+import { useHideAmounts } from './hideAmounts';
 import { summarizePositions } from './homePosition';
 import { JoinSheet } from './JoinSheet';
 import { SettingsSheet } from '../settings/SettingsSheet';
@@ -76,12 +76,10 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const archivedList = all.filter((c) => c.archived && matches(c));
   const searchable = activeAll.length > 4;
   const summary = summarizePositions(all);
-  const [hide, setHide] = useState(false);
-  useEffect(() => { void readHideAmounts().then(setHide); }, []);
+  const [hide, setHide] = useHideAmounts();
   const toggleHide = () => {
     const next = !hide;
     setHide(next);
-    void writeHideAmounts(next);
     announce(next ? tr("Amounts hidden") : tr("Amounts shown"));
   };
   const [confirmDeleteSample, setConfirmDeleteSample] = useState(false);
