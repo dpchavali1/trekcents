@@ -38,6 +38,8 @@ import { CurrencySheet } from '../expenses/CurrencySheet';
 import { readDefaultCurrency, writeDefaultCurrency } from './defaultCurrency';
 import { readPayHandles } from './payHandles';
 import { PayHandlesForm } from './PayHandlesForm';
+import { allGroupsCsv } from '../sharing/exportAll';
+import { shareAllCsv } from '../sharing/shareFile';
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import { environmentOf } from '../../data/environment';
@@ -121,6 +123,25 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
   const [methodsError, setMethodsError] = useState(false);
   const [enrolled, setEnrolled] = useState<string | null>(null);
   const hasGroups = useLive(async (a) => !!(await a.db.getFirstAsync('SELECT 1 FROM groups LIMIT 1', [])), []);
+  // Export all my data: every group on this phone (archived too), in one read-only CSV.
+  const exportable = useLive(async (a) => (a.uid ? (await a.groups.shareGroups(a.uid)).length : 0), []);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportSkipped, setExportSkipped] = useState<string[]>([]);
+  useEffect(() => { if (exportError) announce(errorMessage(exportError)); }, [exportError]);
+  async function exportAll() {
+    if (!app.uid) return;
+    setExportBusy(true); setExportError(null); setExportSkipped([]);
+    try {
+      const r = await allGroupsCsv(app, app.uid);
+      setExportSkipped(r.skipped);
+      if (!r.exported.length) { setExportError(rememberMessage("Couldn't read any group on this phone. Try again.")); return; }
+      // A cancelled share sheet resolves like a finished one; nothing to report then.
+      await shareAllCsv(r.csv);
+    } catch {
+      setExportError(rememberMessage("Could not share. Your data is unchanged. Try again."));
+    } finally { setExportBusy(false); }
+  }
   // The hub's account card shows the name and sign-in email too, so both load on the hub and stay loaded into Account.
   const accountShown = section === 'home' || section === 'account';
   useEffect(() => {
@@ -577,6 +598,16 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
             description={supportCopy === 'copied' ? tr("Copied. It has no names, amounts, email or receipts.") : supportCopy === 'failed' ? tr("Couldn't copy. Try again.") : tr("Copies app version, sync state and counts to paste into a bug report. No names, amounts, email or receipts.")}
           />
         </ListGroup>
+        <ListGroup title={tr("Your data")}>
+          {/* Without onPress the row is a status line: nothing to export yet, and the description says why. */}
+          <ListRow
+            icon="share" label={tr("Export all my data")} busy={exportBusy} testID="export-all"
+            onPress={exportable.value ? () => void exportAll() : undefined}
+            description={exportable.value === 0 ? tr("No groups on this phone yet, so there is nothing to export.") : tr("One CSV file with every group on this phone, archived ones too. It has what this phone has stored, so expenses from other phones may be missing. It is a copy to read and can't be loaded back in.")}
+          />
+        </ListGroup>
+        {exportSkipped.length ? <Notice tone="info">{tr("Left out because they couldn't be read: {0}", [exportSkipped.join(', ')])}</Notice> : null}
+        {exportError ? <ErrorText>{exportError}</ErrorText> : null}
         {/* Debug builds only (never in a store build), so not translated: device checks for storage failures. */}
         {faultSwitchAvailable ? <ListGroup title="Developer: fault switch">
           <ListRow
