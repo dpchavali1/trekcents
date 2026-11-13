@@ -208,14 +208,28 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
 
         <TipCard today={today} when={hasGroup && !cards.error} onShowHelp={(help) => setOpen({ kind: 'settings', help })} />
 
-        {all.length ? (
+        {/* Inbox stays reachable with no groups: the FAB's capture menu is hidden then too. */}
+        {all.length || pending > 0 ? (
           <View style={{ gap: space.sm }}>
-            <Heading level={2}>{tr("Your groups")}</Heading>
+            {all.length ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Heading level={2}>{tr("Your groups")}</Heading>
+                {/* Without a summary (only sample or removed groups), the cards still show amounts, so keep the toggle. */}
+                {!hasGroup && cards.value && !cards.error ? (
+                  <IconButton
+                    icon={hide ? 'eyeOff' : 'eye'}
+                    accessibilityLabel={hide ? tr("Show amounts") : tr("Hide amounts")}
+                    onPress={toggleHide}
+                    testID="home-hide-amounts"
+                  />
+                ) : null}
+              </View>
+            ) : null}
             <ChipRow>
               {/* Dense, and only New group keeps its icon, so the three fit one line on a ~360dp Android phone
                   (Hindi/Telugu and an Inbox chip may still wrap, by design). */}
-              <Chip dense label={tr("New group")} icon="plus" onPress={() => setOpen({ kind: 'create' })} testID="new-group" />
-              <Chip dense label={tr("Join")} accessibilityLabel={tr("Join with link or code")} onPress={() => setOpen({ kind: 'join' })} testID="join-group" />
+              {all.length ? <Chip dense label={tr("New group")} icon="plus" onPress={() => setOpen({ kind: 'create' })} testID="new-group" /> : null}
+              {all.length ? <Chip dense label={tr("Join")} accessibilityLabel={tr("Join with link or code")} onPress={() => setOpen({ kind: 'join' })} testID="join-group" /> : null}
               {hasGroup ? <Chip dense label={tr("My spending")} onPress={() => setOpen({ kind: 'spending' })} testID="my-spending" /> : null}
               {pending > 0 ? <Chip dense label={tr("Inbox ({0})", [pending])} selected onPress={openInbox} testID="home-inbox" /> : null}
             </ChipRow>
