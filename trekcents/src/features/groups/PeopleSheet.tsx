@@ -3,22 +3,21 @@ import { rememberMessage, errorMessage, tr, useLanguage } from '../../i18n/index
 // the server), "Share earlier costs too" for late joiners, and each
 // person's own upload state with Try again / Discard after a refusal.
 import React, { useEffect, useRef, useState } from 'react';
-import { Share, View } from 'react-native';
+import { View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Body, Button, Field, Notice } from '../../components/ui';
 import type { ParticipantView } from '../../data/repo';
-import { apiBaseUrl } from '../../data/cloud';
 import { cloudErrorMessage } from '../../data/session';
 import { hasLeftGroup } from './membershipModel';
 import { effectiveFrom } from '../../domain/allocate';
 import { compareDates, todayIn, type LocalDate } from '../../domain/dates';
 import { LIMITS } from '../../domain/groupCommands';
-import { inviteLink } from '../../domain/joinInput';
 import type { ParticipantDoc } from '../../domain/schema';
 import { useTheme, space } from '../../theme';
 import { useAppData } from '../app/AppData';
 import { dayLabel } from '../format';
+import { sharePersonInvite } from './personInvite';
 import { claimantName, type Claims } from './useClaims';
 import { withParticipantLabels } from '../../domain/participantLabels';
 
@@ -179,15 +178,10 @@ function PersonRow({
   async function invitePerson() {
     setBusy(true);
     setError(null);
-    const r = await app.actions.createInvite(groupId, { participantId: p.participantId, ttlHours: 24 });
-    if (!r.ok) {
-      setBusy(false);
-      return setError(cloudErrorMessage(r.code));
-    }
-    if (lastInvite) await app.actions.revokeInvite(groupId, lastInvite);
-    setLastInvite(r.value.inviteId);
+    const r = await sharePersonInvite(app.actions, groupId, groupName, p, lastInvite);
     setBusy(false);
-    Share.share({ message: tr("Hi {0}, join “{1}” on MoniSplit as yourself (works for 24 hours): {2}", [p.displayName, groupName, inviteLink(r.value.token, apiBaseUrl())]) });
+    if (!r.ok) return setError(cloudErrorMessage(r.code));
+    setLastInvite(r.inviteId);
   }
 
   async function resolve(targetUid: string, approve: boolean) {

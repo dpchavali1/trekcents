@@ -5,24 +5,31 @@ import { errorMessage, tr, useLanguage, locale } from '../../i18n/index';
 // be stopped from the phone.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Share, View } from 'react-native';
+import { useTheme, space } from '../../theme';
 import { Sheet } from '../../components/Sheet';
-import { Body, Button, Notice } from '../../components/ui';
+import { Body, Button, Notice, SectionLabel } from '../../components/ui';
 import { apiBaseUrl } from '../../data/cloud';
 import type { InviteInfo } from '../../data/groupActions';
 import { cloudErrorMessage } from '../../data/session';
 import { inviteLink } from '../../domain/joinInput';
 import { useAppData } from '../app/AppData';
+import { sharePersonInvite } from './personInvite';
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 
-export function InviteSheet({ visible, groupId, groupName, onClose }: { visible: boolean; groupId: string; groupName: string; onClose: () => void }) {
+// `people`: the people in the list who have no account yet (the owner's view only), each with a one-tap Share of their own link.
+export function InviteSheet({ visible, groupId, groupName, people = [], onClose }: { visible: boolean; groupId: string; groupName: string; people?: readonly { participantId: string; displayName: string }[]; onClose: () => void }) {
   useLanguage();
+  const t = useTheme();
   const app = useAppData();
   const [invite, setInvite] = useState<{ inviteId: string; link: string; expiresAt: number } | null>(null);
   const [links, setLinks] = useState<InviteInfo[]>([]);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A person's link made from this sheet, so sharing again turns the earlier one off.
+  const [personLinks, setPersonLinks] = useState<Record<string, string>>({});
+  const [sharing, setSharing] = useState<string | null>(null);
   // Set when "Make a new link" made the new one but could not turn the old one off (e.g. offline between the calls).
   const [oldStillOn, setOldStillOn] = useState<string | null>(null);
 
@@ -54,6 +61,15 @@ export function InviteSheet({ visible, groupId, groupName, onClose }: { visible:
     setBusy(false);
   }
 
+  async function sharePerson(p: { participantId: string; displayName: string }) {
+    setSharing(p.participantId);
+    setFailure(null);
+    const r = await sharePersonInvite(app.actions, groupId, groupName, p, personLinks[p.participantId] ?? null);
+    setSharing(null);
+    if (r.ok) setPersonLinks((m) => ({ ...m, [p.participantId]: r.inviteId }));
+    else setFailure(cloudErrorMessage(r.code));
+  }
+
   async function revoke(inviteId: string) {
     setBusy(true);
     setFailure(null);
@@ -73,7 +89,25 @@ export function InviteSheet({ visible, groupId, groupName, onClose }: { visible:
   const message = invite ? tr("Join “{0}” on MoniSplit to split our expenses: {1}", [groupName, invite.link]) : '';
   return (
     <Sheet visible={visible} title={tr("Invite people")} onClose={onClose} testID="invite-sheet">
+      {people.length ? (
+        <View style={{ gap: space.sm }} testID="invite-people">
+          <SectionLabel>{tr("People already in the list")}</SectionLabel>
+          <Body muted small>{tr("Their own link joins them as that person, so you don't have to confirm who they are.")}</Body>
+          {people.map((p) => (
+            <View key={p.participantId} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.xs, borderBottomWidth: 1, borderBottomColor: t.line }}>
+              <Body style={{ flex: 1, fontWeight: '600' }}>{p.displayName}</Body>
+              <Button
+                title={tr("Share")} icon="share" tone="secondary" size="sm" busy={sharing === p.participantId}
+                accessibilityLabel={tr("Share a link with {0}", [p.displayName])}
+                onPress={() => void sharePerson(p)} testID={`invite-person-${p.participantId}`}
+              />
+            </View>
+          ))}
+          <SectionLabel>{tr("Link for anyone")}</SectionLabel>
+        </View>
+      ) : null}
       <Body muted>{tr("Anyone with the link can join as an editor and add expenses until it expires or you turn it off. Share it only with people in this group.")}</Body>
+      {people.length ? <Body muted small>{tr("They pick who they are; you confirm.")}</Body> : null}
       {invite ? (
         <>
           <Notice tone="good">

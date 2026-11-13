@@ -403,6 +403,25 @@ export function FieldLabel({ children, nativeID, style }: { children: ReactNode;
   );
 }
 
+// "Back" at the top-left of a full screen (Paste, Inbox), where the thumb expects it; 48dp target.
+export function BackRow({ onPress, label, testID }: { onPress: () => void; label?: string; testID?: string }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: -space.sm }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label ?? tr("Back")}
+        onPress={onPress}
+        testID={testID}
+        style={({ pressed }) => ({ minWidth: TOUCH, minHeight: TOUCH, paddingRight: space.sm, flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.7 : 1 })}
+      >
+        <Icon name="chevronLeft" color={t.accent} />
+        <Text style={{ color: t.accent, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.semibold }}>{tr("Back")}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 // A section's title inside a sheet or card ("By group", "Account"): the label look, read as a heading.
 export function SectionLabel({ children, testID }: { children: ReactNode; testID?: string }) {
   const t = useTheme();

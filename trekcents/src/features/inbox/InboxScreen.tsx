@@ -5,7 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { Image, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmSheet } from '../../components/Sheet';
-import { Body, Button, Card, Heading, LoadError, Notice, Skeleton } from '../../components/ui';
+import { BackRow, Body, Button, Card, Heading, LoadError, Notice, Skeleton } from '../../components/ui';
 import { captureDaysLeft, captureExpiresSoon, type CaptureDraft } from '../../data/captureDrafts';
 import { GUTTER, radius, space, useTheme } from '../../theme';
 import { tr, useLanguage } from '../../i18n';
@@ -64,6 +64,7 @@ export function InboxScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <ScrollView contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, gap: space.md }} testID="inbox">
+        <BackRow onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} testID="inbox-back" />
         <Heading level={1}>{tr("Inbox")}</Heading>
         <Body muted>{tr("Things you saved for later. Nothing is added to a group until you review it and tap Add expense. Items are kept on this phone for 30 days.")}</Body>
         {drafts.error ? <LoadError message={tr("Couldn't read your Inbox: {0}", [drafts.error.message])} onRetry={drafts.retry} testID="inbox-error" /> : null}
@@ -91,13 +92,12 @@ export function InboxScreen() {
               </View>
               {captureExpiresSoon(d, now) ? <Notice tone="warn">{tr("Removed from your Inbox in {0} days. Review it before then.", [captureDaysLeft(d, now)])}</Notice> : null}
               <View style={{ flexDirection: 'row', gap: 10 }}>
-                <Button title={tr("Review")} size="sm" onPress={() => router.push({ pathname: '/inbox/[id]', params: { id: d.captureId } })} style={{ flexGrow: 1 }} testID={`inbox-review-${d.captureId}`} />
-                <Button title={tr("Discard")} size="sm" tone="secondary" onPress={() => setConfirm(d)} style={{ flexGrow: 1 }} testID={`inbox-discard-${d.captureId}`} />
+                <Button title={tr("Review")} size="sm" tone="secondary" onPress={() => router.push({ pathname: '/inbox/[id]', params: { id: d.captureId } })} style={{ flexGrow: 1 }} testID={`inbox-review-${d.captureId}`} />
+                <Button title={tr("Discard")} size="sm" tone="quiet" onPress={() => setConfirm(d)} testID={`inbox-discard-${d.captureId}`} />
               </View>
             </Card>
           );
         })}
-        <Button title={tr("Back")} tone="quiet" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} testID="inbox-back" />
       </ScrollView>
       <ConfirmSheet
         visible={confirm !== null}

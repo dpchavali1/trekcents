@@ -170,8 +170,8 @@ ios/build/Build/Products/Release-iphoneos/MoniSplit.app`). New strings need hi/t
     `firstExpense` CoachHint is removed from the group screen (its coach test removed; `CoachId` keeps the id).
   - Test: tests/ui/groupChrome.test.tsx.
   - New strings needing native hi/te review: none (all reused).
-- **Batch 5 (payments + remind)**: branch `app-review-batch-5-payments`, from main d20bc3d (batches 0-4 merged). PR
-  open, not merged (CI blocked by billing). Verified locally: app tsc + expo lint + full jest (211 suites). App builds
+- **Batch 5 (payments + remind)**: branch `app-review-batch-5-payments`, from main d20bc3d (batches 0-4 merged). Merged
+  (PR #195, 414bb3f). Verified locally: app tsc + expo lint + full jest (211 suites). App builds
   + device check pending. RN a11y props checked against the 0.88 docs (no new Expo APIs).
   - ux H6 done: the Remind sheet shows the preview first, three tone `Chip`s above it (`remind-tone-<tone>`, Friendly
     selected on open) re-render it live, then one primary "Send reminder" (`remind-send`; the old per-tone buttons
@@ -199,6 +199,37 @@ ios/build/Build/Products/Release-iphoneos/MoniSplit.app`). New strings need hi/t
     your payment details so friends can pay in one tap.", "Add payment details", "Back to reminder", "Waiting for a
     group owner to confirm", "Ask in app" (also in help `request` entry), "Photo waiting to upload from this phone."
     (key renamed, "↑" dropped from hi/te).
+- **Batch 6 (invite/join, paste/inbox, settings)**: branch `app-review-batch-6-invite-settings`, from main 414bb3f
+  (batches 0-5 merged). PR open, not merged (CI blocked by billing). Verified locally: app tsc + expo lint + full jest.
+  App builds + device check pending. No new Expo APIs (expo-clipboard already used by Paste).
+  - ux H5 done: the Invite sheet (owner of a shared group, not read-only) opens with "People already in the list": each
+    active, synced person with no account and not departed, with a one-tap "Share" (`invite-person-<id>`) that makes
+    their 24 h link and opens the share sheet; sharing again revokes the earlier one. Then "Link for anyone" with the
+    old warning plus "They pick who they are; you confirm." The per-person logic moved to
+    `groups/personInvite.ts` (`sharePersonInvite`), shared with People. Other roles see the sheet as before.
+  - ux M8 done: Join a group has a "Paste" chip (`join-paste`): reads the clipboard on tap only, fills the field and
+    runs the same parse (a whole copied message works; the parser already finds the link inside). Empty/unreadable
+    clipboard and not-an-invite show an inline error (existing copy names the link or the 8-character code).
+  - ux M6 + ui #6 remainder done: new shared `BackRow` in ui.tsx. Paste and Inbox have a top Back (`paste-cancel`,
+    `inbox-back`); the bottom Cancel/Back buttons are gone. Paste: "Paste" is now a small secondary above the field with
+    a small quiet "Clear" beside it (only when there is text); Review expense is the only filled button, Save to Inbox
+    secondary. Inbox cards: Review small secondary, Discard small quiet (confirm sheet unchanged).
+  - ux M7 + ui #14 done: Share MoniSplit and Contact support exist once each (Settings hub); About keeps only Show QR
+    code and Privacy policy (group retitled "QR code and privacy"); Help's "Contact us" is now "Contact support".
+    Payment details row has a value: "UPI set" / "Set" (another method only) / "Not set". Account is ListGroups: a
+    "Sign-in" group (Add email sign-in, Sign in with email, Use MoniSplit on the web, Recover my groups with a code) and
+    a group with Sign out + Delete my account as danger rows; "Add email sign-in" stays a filled button only when
+    `needsEmail`; the Delete account heading is gone. Appearance: Theme/Text size use `SectionLabel` (its first caller),
+    the "Text size 85%" line is gone (chips keep the percent in their accessibility label), sample text sits in a
+    `surface2` box.
+  - Not done: Invite sheet for editors (no per-person link; owner only, as in People); trash IconButton on Inbox cards
+    (no trash icon exists; Discard is a quiet text button); `Chip` text `flexShrink` for "Small (default)" at 320dp;
+    the Join error copy is unchanged.
+  - Test: tests/ui/inviteJoinSettings.test.tsx; settings.test.tsx updated (Share now pressed from the hub).
+  - New strings needing native hi/te review: "People already in the list", "Their own link joins them as that person,
+    so you don't have to confirm who they are.", "Link for anyone", "Share a link with {0}", "They pick who they are;
+    you confirm.", "Couldn't read the clipboard. Type or paste into the box instead.", "The clipboard is empty. Copy
+    the invite message first.", "UPI set", "Set", "Not set", "QR code and privacy".
 - Builds from 34a0759 (#188) were installed 11-12: iOS confirmed installed on HV; Android install
   result not confirmed in the log — re-run `scripts/build-android.sh apk --install` if the phone lacks the
   text-size chips.
