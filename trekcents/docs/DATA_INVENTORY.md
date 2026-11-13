@@ -75,7 +75,7 @@ deletion holds the app behind `ErasePendingGate` until it succeeds.
 | SecureStore guest link URLs `guestlinks.<uid>.<group>` | pruned against server list | switch/DA cleanup (fail closed); Settings sign-out/reset/remove data | tests/data/guestLinkStore, switchCleanup |
 | AsyncStorage pay handles, expense drafts, item memory (no account key) | — | switch cleanup | switchCleanup, ui/payHandlesClear, ui/entryDraft |
 | AsyncStorage share state (recent group, merchant map, imported ids; uid inside) | capped | `clearShareState` | tests/share/retention, merchantMemory |
-| AsyncStorage sign-in gate uid, owner salt, theme, language, lock, tips, what's new, kill list, Home hide amounts (`monisplit.home.hideAmounts.v1`, a flag, no personal data) | forever | never | none |
+| AsyncStorage sign-in gate uid, owner salt, theme, language, lock, tips, what's new, kill list, Home hide amounts (`monisplit.home.hideAmounts.v1`, a flag, no personal data), app lock delay (`trekcents.appLock.delay.v1`, a number, no personal data; cleared with the lock on sign-out and reset) | forever | never | none |
 | AsyncStorage dev fault switch count (`dev.faultSwitch`, debug builds only; a number, no personal data) | until used up | counts down to 0 | data/faultSwitch |
 | Capture Inbox rows + `Documents/captures` images | 30d (purged at launch); 100 items / 100 MB | wipe + `purgeOrphans(0)` | captureDrafts, captureAudit, switchCleanup |
 | Receipt photos `Documents/receipts` | grace sweep | `sweepReceiptFiles(…, 0)` | tests/data/receipts, switchCleanup |

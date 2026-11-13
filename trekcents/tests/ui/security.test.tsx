@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { wipeAllData } from '../../src/data/wipe';
-import { RELOCK_AFTER_MS, shouldRelock } from '../../src/security/appLock';
+import { readRelockAfter, RELOCK_AFTER_MS, shouldRelock } from '../../src/security/appLock';
 import { AppLockGate, useAppLock } from '../../src/security/AppLockGate';
 import { ThemeProvider } from '../../src/theme';
 
@@ -116,4 +116,35 @@ test('clear() turns the lock off and forgets it without asking the phone to conf
   await waitFor(() => expect(screen.getByTestId('clear').props.children).toBe('off'));
   expect(auth).not.toHaveBeenCalled();
   expect(await AsyncStorage.getItem('trekcents.appLock.v1')).toBeNull();
+});
+
+test('the relock delay is the chosen one, and only a longer delay needs the phone to confirm', async () => {
+  expect(shouldRelock(true, 1000, 1000, 0)).toBe(true);
+  expect(shouldRelock(true, 1000, 1000 + 299_999, 300_000)).toBe(false);
+  expect(shouldRelock(true, 1000, 1000 + 300_000, 300_000)).toBe(true);
+  expect(await readRelockAfter()).toBe(RELOCK_AFTER_MS);
+  await AsyncStorage.setItem('trekcents.appLock.delay.v1', '12345');
+  expect(await readRelockAfter()).toBe(RELOCK_AFTER_MS);
+
+  await AsyncStorage.removeItem('trekcents.appLock.delay.v1');
+  let api: ReturnType<typeof useAppLock> | null = null;
+  const Probe = () => { api = useAppLock(); return <Text testID="delay">{String(api.relockAfter)}</Text>; };
+  render(<ThemeProvider scheme="light"><AppLockGate><Probe /></AppLockGate></ThemeProvider>);
+  await waitFor(() => expect(screen.getByTestId('delay').props.children).toBe(String(RELOCK_AFTER_MS)));
+
+  await act(async () => { expect(await api!.setRelockAfter(0)).toBe('ok'); });
+  expect(auth).not.toHaveBeenCalled();
+  expect(await AsyncStorage.getItem('trekcents.appLock.delay.v1')).toBe('0');
+
+  auth.mockResolvedValueOnce({ success: false });
+  await act(async () => { expect(await api!.setRelockAfter(300_000)).toBe('failed'); });
+  expect(screen.getByTestId('delay').props.children).toBe('0');
+
+  await act(async () => { expect(await api!.setRelockAfter(300_000)).toBe('ok'); });
+  expect(auth).toHaveBeenCalledTimes(2);
+  expect(await readRelockAfter()).toBe(300_000);
+
+  await act(async () => { await api!.clear(); });
+  expect(await AsyncStorage.getItem('trekcents.appLock.delay.v1')).toBeNull();
+  expect(screen.getByTestId('delay').props.children).toBe(String(RELOCK_AFTER_MS));
 });

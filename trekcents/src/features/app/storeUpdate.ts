@@ -44,6 +44,21 @@ export async function findStoreUpdate(deps: StoreUpdateDeps): Promise<string | n
   }
 }
 
+// Settings > About > Check for updates: asked for, so a "Not now" doesn't hide the answer, and a failed lookup is
+// reported as unknown rather than "up to date".
+export type StoreCheck = 'available' | 'current' | 'unknown';
+export async function checkStoreUpdate(deps: StoreUpdateDeps): Promise<StoreCheck> {
+  if (deps.platform !== 'android' && deps.platform !== 'ios') return 'unknown';
+  try {
+    const info = await deps.check();
+    if (!info.updateAvailable) return 'current';
+    if (deps.platform === 'ios' && !isNewerVersion(info.storeVersion, deps.currentVersion())) return 'current';
+    return 'available';
+  } catch {
+    return 'unknown';
+  }
+}
+
 // Android: Play's full-screen update, or whichever type Play allows when immediate is not (an explicit IMMEDIATE
 // request fails outright in expo-in-app-updates 0.13). The flags are re-read because they can change after the banner
 // appeared. iOS: the App Store sheet (the flag is absent there and the argument is ignored).

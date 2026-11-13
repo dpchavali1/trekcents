@@ -7,8 +7,8 @@ that would help users?"). Owner said to proceed with all the changes.
 
 | PR | Branch | What | Status |
 |----|--------|------|--------|
-| A | help-settings-refresh | Help: fix stale labels/paths (create, people, remind, repay incl. Confirm received + unjoined receiver, export, view-only links, app lock, account paths, sample, display), new entries (home-screen, hide-amounts, pin-archive, my-spending, owner-tools, pay-details, update, tips, email-signin); tips.ts fixes; drop duplicate top-level Contact support (Help keeps it) | open |
-| B | settings-small-additions | Settings: Hide amounts switch (shares `useHideAmounts`), App lock delay (immediately / 30 s / 5 min), Check for updates in About | todo |
+| A | help-settings-refresh | Help: fix stale labels/paths (create, people, remind, repay incl. Confirm received + unjoined receiver, export, view-only links, app lock, account paths, sample, display), new entries (home-screen, hide-amounts, pin-archive, my-spending, owner-tools, pay-details, update, tips, email-signin); tips.ts fixes; drop duplicate top-level Contact support (Help keeps it) | #203 open |
+| B | settings-small-additions | Settings: Hide amounts switch (shares `useHideAmounts`), App lock delay (Immediately / 30 s / 5 min; longer needs auth; cleared with the lock), Check for updates in About (ignores Home "Not now", says when the store can't be reached); Help lock/hide-amounts/update entries mention them | open (stacked on A) |
 | C | notification-preferences | Per-type notification choices (worker table + `sendPush` filter + Notifications section) | todo |
 | D | export-all-data | Export all my data (every group's CSV) from Settings | todo |
 

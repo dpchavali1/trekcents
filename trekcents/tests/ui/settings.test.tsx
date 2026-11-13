@@ -171,3 +171,45 @@ test('Data and sync keeps the routine actions first and the red removals last; N
   await user.press(screen.getByTestId('settings-notifications'));
   await waitFor(() => expect(screen.getByTestId('notification-permission')).toHaveAccessibilityValue({ text: 'Unavailable' }));
 });
+
+test('Hide amounts in Settings is the same switch as Home and the group screen', async () => {
+  const h = await makeApp();
+  const user = userEvent.setup();
+  await render(<SettingsSheet onClose={jest.fn()} />, { wrapper: h.wrapper });
+  expect(screen.getByTestId('toggle-hide-amounts')).not.toBeChecked();
+  await user.press(screen.getByTestId('toggle-hide-amounts'));
+  expect(screen.getByTestId('toggle-hide-amounts')).toBeChecked();
+  await waitFor(async () => expect(await AsyncStorage.getItem('monisplit.home.hideAmounts.v1')).toBe('1'));
+  await user.press(screen.getByTestId('toggle-hide-amounts'));
+  await waitFor(async () => expect(await AsyncStorage.getItem('monisplit.home.hideAmounts.v1')).toBeNull());
+});
+
+describe('Check for updates', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { UpdateCheck } = require('../../src/features/settings/UpdateCheck');
+  const deps = (check: () => Promise<{ updateAvailable: boolean; storeVersion?: string }>) => ({
+    check, start: jest.fn(async () => true), currentVersion: () => '1.0.0', platform: 'ios',
+    // A version dismissed on Home with "Not now" is still offered when asked for.
+    dismissed: { get: async () => '1.1.0', set: async () => undefined },
+  });
+  const run = async (d: ReturnType<typeof deps>) => {
+    const user = userEvent.setup();
+    await render(<UpdateCheck deps={d} />);
+    await user.press(screen.getByTestId('update-check-run'));
+    return user;
+  };
+  test('says up to date', async () => {
+    await run(deps(async () => ({ updateAvailable: false })));
+    expect(await screen.findByTestId('update-check-current')).toBeOnTheScreen();
+  });
+  test('offers a newer version, even one dismissed on Home', async () => {
+    const d = deps(async () => ({ updateAvailable: true, storeVersion: '1.1.0' }));
+    const user = await run(d);
+    await user.press(await screen.findByTestId('update-check-start'));
+    expect(d.start).toHaveBeenCalled();
+  });
+  test('says it could not ask the store', async () => {
+    await run(deps(async () => { throw new Error('offline'); }));
+    expect(await screen.findByTestId('update-check-unknown')).toBeOnTheScreen();
+  });
+});
