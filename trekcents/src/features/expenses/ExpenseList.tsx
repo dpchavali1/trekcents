@@ -8,16 +8,16 @@ import React, { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, t
 import { Pressable, Text, View, type FlatListProps, type ListRenderItem } from 'react-native';
 import { KeyboardAwareList } from '../../components/keyboard';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Body, Button, Chip, ChipRow, Field, Heading } from '../../components/ui';
+import { Amount, Body, Button, Chip, ChipRow, Field, Heading, HIDDEN_AMOUNT } from '../../components/ui';
 import type { ExpenseView } from '../../data/repo';
 import { conversionText, formatMoney } from '../../i18n/money';
 import type { ParticipantDoc } from '../../domain/schema';
-import { TOUCH, type as fontSize, useTheme, space, radius } from '../../theme';
+import { TOUCH, type as fontSize, leading, useTheme, space, radius, weight } from '../../theme';
 import { addedOnIfLate } from '../../domain/dates';
 import { dayLabel } from '../format';
 import { isEdited } from '../../domain/history';
 import { isSettlement } from '../../domain/settle';
-import { payerIds } from '../../domain/allocate';
+import { allocate, paidAmounts, payerIds, type Expense } from '../../domain/allocate';
 import { listNames } from './entryForm';
 import { compileFilters, filtersActive, involvedIds, NO_FILTERS, type DatePeriod, type RowFlag } from '../../domain/expenseFilter';
 import { categoryLabel } from './ExpenseForm';
@@ -66,6 +66,22 @@ export function attentionDetail(v: Pick<ExpenseView, 'status' | 'attentionCode' 
   }
 }
 
+// ux M2: what an expense means for this account, net of what it paid and its share. Null for payments, deleted rows,
+// when nobody here is me, and when the split can't be worked out (the balances flag that elsewhere).
+export type MyPart = { kind: 'owe' | 'lent'; minor: number } | { kind: 'none' } | null;
+export function myPart(e: ExpenseView['expense'], participants: readonly ParticipantDoc[], accountingStartDate: string, me: string | null, deleted = false): MyPart {
+  if (!me || deleted || isSettlement(e)) return null;
+  try {
+    const share = allocate(e as Expense, participants, accountingStartDate).get(me) ?? 0;
+    const paid = paidAmounts(e as Expense, participants).get(me) ?? 0;
+    if (!share && !paid) return { kind: 'none' };
+    const net = paid - share;
+    return net > 0 ? { kind: 'lent', minor: net } : net < 0 ? { kind: 'owe', minor: -net } : null;
+  } catch {
+    return null;
+  }
+}
+
 interface RowContext {
   participants: readonly ParticipantDoc[];
   name: (id?: string) => string;
@@ -74,6 +90,9 @@ interface RowContext {
   timeZone: string;
   today: string;
   me: string | null;
+  // This account's person in the group, for "You owe / You lent / Not involved".
+  myParticipantId: string | null;
+  hideAmounts: boolean;
   onOpen: (v: ExpenseView) => void;
 }
 
@@ -93,6 +112,8 @@ export interface ExpenseFeedProps {
   onOpen: (v: ExpenseView) => void;
   // Editors only: the empty state's one next action.
   onAdd?: () => void;
+  // Home's "Hide amounts": row amounts show as bullets and are read as "Amounts hidden".
+  hideAmounts?: boolean;
   // Everything above the search field, and below the last row.
   header: ReactNode;
   footer?: ReactNode;
@@ -111,6 +132,7 @@ export function ExpenseFeed({
   categories,
   onOpen,
   onAdd,
+  hideAmounts = false,
   header,
   footer,
   listProps,
@@ -125,9 +147,10 @@ export function ExpenseFeed({
   const openRef = useRef(onOpen);
   useLayoutEffect(() => { openRef.current = onOpen; });
   const openRow = useCallback((v: ExpenseView) => openRef.current(v), []);
+  const myParticipantId = useMemo(() => (me && participants.find((p) => p.claimedByUid === me)?.participantId) || null, [me, participants]);
   const ctx = useMemo<RowContext>(
-    () => ({ participants, name, currencyCode, accountingStartDate, timeZone, today, me, onOpen: openRow }),
-    [participants, name, currencyCode, accountingStartDate, timeZone, today, me, openRow],
+    () => ({ participants, name, currencyCode, accountingStartDate, timeZone, today, me, myParticipantId, hideAmounts, onOpen: openRow }),
+    [participants, name, currencyCode, accountingStartDate, timeZone, today, me, myParticipantId, hideAmounts, openRow],
   );
   const rows = useMemo(
     () => {
@@ -258,7 +281,7 @@ export function ExpenseFeed({
 
 const ExpenseRow = memo(function ExpenseRow({ v, animate, ctx }: { v: ExpenseView; animate: boolean; ctx: RowContext }) {
   const t = useTheme();
-  const { name, participants, currencyCode, accountingStartDate, timeZone, today, me, onOpen } = ctx;
+  const { name, participants, currencyCode, accountingStartDate, timeZone, today, me, myParticipantId, hideAmounts, onOpen } = ctx;
   // "Asha" or "Asha and Balu" when several paid.
   const paidBy = (e: ExpenseView['expense']) => listNames(payerIds(e).map((id) => name(id)));
   const e = v.expense;
@@ -268,11 +291,18 @@ const ExpenseRow = memo(function ExpenseRow({ v, animate, ctx }: { v: ExpenseVie
   const late = addedOn ? ` · ${tr('added {0}', [dayLabel(addedOn, today)])}` : '';
   const editedBy = v.authorship && isEdited(v.authorship) ? whoName(v.authorship.updatedByUid, { me, people: participants }) : null;
   const detail = attentionDetail(v, participants, name);
+  const total = formatMoney(e.convertedGroupAmountMinor, currencyCode);
+  const part = useMemo(() => myPart(e, participants, accountingStartDate, myParticipantId, v.deleted), [e, participants, accountingStartDate, myParticipantId, v.deleted]);
+  const partText = (m: (x: number) => string) => !part ? '' : part.kind === 'none' ? tr("Not involved")
+    : part.kind === 'owe' ? tr("You owe {0}", [m(part.minor)]) : tr("You lent {0}", [m(part.minor)]);
+  const shown = (x: number) => (hideAmounts ? HIDDEN_AMOUNT : formatMoney(x, currencyCode));
+  const said = (x: number) => (hideAmounts ? tr("Amounts hidden") : formatMoney(x, currencyCode));
   return (
           <FadeIn animate={animate}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={tr(repaid ? "{0}, {1}, payment, {3}{4}" : "{0}, {1}, paid by {2}, {3}{4}", [title, formatMoney(e.convertedGroupAmountMinor, currencyCode), paidBy(e), dayLabel(e.expenseDate, today), v.deleted ? tr(', deleted') : ''])
+            accessibilityLabel={tr(repaid ? "{0}, {1}, payment, {3}{4}" : "{0}, {1}, paid by {2}, {3}{4}", [title, said(e.convertedGroupAmountMinor), paidBy(e), dayLabel(e.expenseDate, today), v.deleted ? tr(', deleted') : ''])
+              + (part ? `, ${partText(said)}` : '')
               + (v.receipt && !repaid ? `, ${tr('has a bill photo')}` : '')
               + (editedBy ? `, ${tr('Edited by {0}', [editedBy])}` : '')}
             onPress={() => onOpen(v)}
@@ -284,22 +314,32 @@ const ExpenseRow = memo(function ExpenseRow({ v, animate, ctx }: { v: ExpenseVie
               borderWidth: 1,
               borderColor: v.status === 'NEEDS_ATTENTION' && detail?.tone !== 'waiting' ? t.bad : t.line,
               backgroundColor: t.surface,
-              gap: 6,
+              gap: space.xs,
               opacity: pressed ? 0.85 : 1,
             })}
           >
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
+            {/* ui.md #3: the amount never drops under a long title; amounts line up on the right. */}
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm }}>
               <Text
-                style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', flexShrink: 1, textDecorationLine: v.deleted ? 'line-through' : 'none' }}
+                numberOfLines={2}
+                style={{ flex: 1, color: t.ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.bold, textDecorationLine: v.deleted ? 'line-through' : 'none' }}
               >
                 {title}
               </Text>
-              <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700' }}>{formatMoney(e.convertedGroupAmountMinor, currencyCode)}</Text>
+              <View style={{ flexShrink: 0, alignItems: 'flex-end', maxWidth: '50%' }}>
+                <Amount hidden={hideAmounts} style={{ fontWeight: weight.bold, textAlign: 'right' }} testID={`expense-amount-${e.expenseId}`}>{total}</Amount>
+                {part ? (
+                  <Text testID={`expense-mine-${e.expenseId}`} numberOfLines={1}
+                    style={{ color: part.kind === 'owe' ? t.bad : part.kind === 'lent' ? t.good : t.ink2, fontSize: fontSize.small, lineHeight: leading.small, textAlign: 'right' }}>
+                    {partText(shown)}
+                  </Text>
+                ) : null}
+              </View>
             </View>
             {repaid ? (
               <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{tr("Payment · {0}", [dayLabel(e.expenseDate, today)]) + late}</Text>
             ) : (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.xs }}>
               <Text style={{ color: t.ink2, fontSize: fontSize.small, flexShrink: 1 }}>
                 {tr("{0} paid · {1}{2}", [paidBy(e), dayLabel(e.expenseDate, today), splitHint(e.splitMode)]) + late}
               </Text>

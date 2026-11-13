@@ -77,13 +77,13 @@ test('first screen: balance, your next payment, quiet shortcuts; all payments cl
   await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
 
   const card = await screen.findByTestId('next-payment');
-  expect(within(card).getByText('Your next payment')).toBeOnTheScreen();
+  expect(within(card).getByText('Your payments')).toBeOnTheScreen();
   expect(within(card).getByText('You pay A')).toBeOnTheScreen();
   expect(within(card).getByRole('button', { name: 'I paid A ₹5.00' })).toBeOnTheScreen();
   expect(within(card).queryByRole('button', { name: /Remind/ })).not.toBeOnTheScreen(); // never remind yourself
 
   expect(screen.getByTestId('section-settle')).toBeCollapsed();
-  expect(screen.getByRole('button', { name: 'See all payments, 1 payment' })).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'See all payments, None between others' })).toBeOnTheScreen();
   expect(screen.queryByText('B pays A')).not.toBeOnTheScreen();
   expect(screen.getByText('All expenses')).toBeOnTheScreen();
   expect(within(screen.getByTestId('group-shortcuts')).getByRole('button', { name: 'People (2)' })).toBeOnTheScreen();

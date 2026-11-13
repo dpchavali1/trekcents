@@ -3,10 +3,11 @@ import { locale, tr } from '../../i18n/index';
 // behind collapsible sections. Plain-language labels (spec 2.1).
 import React, { type ReactNode } from 'react';
 import { Share, Text, View, type ViewStyle } from 'react-native';
+import { Icon } from '../../components/Icon';
 import { Collapsible } from '../../components/Collapsible';
-import { Body, Button, Card, Heading, Notice } from '../../components/ui';
+import { Amount, Body, Button, Card, Heading, HIDDEN_AMOUNT, IconButton, Notice, SectionLabel } from '../../components/ui';
 import { formatMoney } from '../../i18n/money';
-import { type as fontSize, tabularNums, useTheme, space } from '../../theme';
+import { type as fontSize, leading, radius, tabularNums, useTheme, space, weight } from '../../theme';
 import { dayLabel, plural } from '../format';
 import { FadeOnChange } from '../../components/FadeIn';
 import { printableHtml } from '../../domain/printableHtml';
@@ -15,6 +16,62 @@ import { tripWrapUpText } from '../../domain/tripWrapUp';
 import { shareTripPdf } from './tripPdf';
 import { myTransfers, paymentRole, waitingPaymentFor, type BarRow, type Dashboard as Model, type TransferRow } from './dashboardModel';
 import type { PaymentConfirmation } from '../groups/membershipModel';
+
+// "Your payments" shows this many before "Show all".
+const MINE_SHOWN = 3;
+
+// The group's anchor, built like Home's summary (ui.md #1): tone icon + coloured label word over a one-line amount on
+// surface2; settled is a check and a sentence at body size, not a hero-sized sentence. Total spent is supporting text.
+function GroupBalance({ balanceMinor, totalMinor, peopleCount, pendingCount, currencyCode, hide, onToggleHide }: {
+  balanceMinor: number | null; totalMinor: number; peopleCount: number; pendingCount: number; currencyCode: string;
+  hide: boolean; onToggleHide?: () => void;
+}) {
+  const t = useTheme();
+  const real = (m: number) => formatMoney(m, currencyCode);
+  const said = (m: number) => (hide ? tr("Amounts hidden") : real(m));
+  const tone = balanceMinor === null || balanceMinor === 0 ? null : balanceMinor > 0 ? 'good' : 'bad';
+  const label = tone === 'good' ? tr("You get back") : tr("You owe");
+  const color = tone === 'good' ? t.good : t.bad;
+  const small = { color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small } as const;
+  return (
+    <View style={{ backgroundColor: t.surface2, borderRadius: radius.lg, padding: space.lg, paddingTop: onToggleHide ? space.sm : space.lg, gap: space.xs }} testID="group-balance">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: onToggleHide ? 48 : undefined }}>
+        <View style={{ flex: 1 }}>
+          {balanceMinor === null ? null : tone ? (
+            <View accessible accessibilityLabel={tr(tone === 'good' ? "You get back {0}" : "You owe {0}", [said(Math.abs(balanceMinor))])} style={{ gap: 2 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                <Icon name={tone === 'good' ? 'arrowIn' : 'arrowOut'} size={16} color={color} strokeWidth={2.4} />
+                {/* Trailing space: Android measures semibold text a little short (as in HomeSummary). */}
+                <Text style={{ color, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>{`${label} `}</Text>
+              </View>
+              <FadeOnChange value={balanceMinor}>
+                <Amount size="title" hidden={hide} testID="group-balance-amount">{real(Math.abs(balanceMinor))}</Amount>
+              </FadeOnChange>
+            </View>
+          ) : (
+            <View accessible style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+              <Icon name="check" size={22} color={t.good} strokeWidth={2.4} />
+              <Text style={{ flex: 1, color: t.ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.semibold }}>{tr("You're settled up")}</Text>
+            </View>
+          )}
+        </View>
+        {onToggleHide ? (
+          <IconButton icon={hide ? 'eyeOff' : 'eye'} accessibilityLabel={hide ? tr("Show amounts") : tr("Hide amounts")} onPress={onToggleHide} testID="group-hide-amounts" />
+        ) : null}
+      </View>
+      <Text style={small} accessible accessibilityLabel={`${tr("Total spent")} ${said(totalMinor)} · ${plural(peopleCount, 'person', 'people')}`}>
+        {tr("Total spent")}{' '}
+        <Text style={[{ color: t.ink, fontWeight: weight.bold }, tabularNums]} testID="dashboard-total">{hide ? HIDDEN_AMOUNT : real(totalMinor)}</Text>
+        {` · ${plural(peopleCount, 'person', 'people')}`}
+      </Text>
+      {pendingCount ? (
+        <Body small style={{ color: t.warn, fontWeight: weight.semibold }}>
+          {tr("↑ Includes {0} saved on this phone, waiting to upload.", [plural(pendingCount, 'change')])}
+        </Body>
+      ) : null}
+    </View>
+  );
+}
 
 export function Dashboard({
   model,
@@ -30,6 +87,8 @@ export function Dashboard({
   onRemind,
   onRequest,
   myParticipantId,
+  hideAmounts = false,
+  onToggleHide,
   isLinked,
   confirmations = [],
   onRespond,
@@ -62,19 +121,26 @@ export function Dashboard({
   // settlementRequests: asks the person in the app (informational; only a recorded payment changes balances). Offered only on money owed to me.
   onRequest?: (transfer: TransferRow) => void;
   myParticipantId?: string | null;
+  // Home's "Hide amounts": amounts show as bullets and are read as "Amounts hidden". What is shared (wrap-up, PDF) is not.
+  hideAmounts?: boolean;
+  onToggleHide?: () => void;
 }) {
   const t = useTheme();
   // Making the PDF takes a moment: one at a time, and a failure says so (closing the share sheet isn't one; it resolves).
   const [pdf, setPdf] = React.useState<'idle' | 'busy' | 'failed'>('idle');
   const [refuseArmed, setRefuseArmed] = React.useState<string | null>(null);
-  const money = (m: number) => formatMoney(m, currencyCode);
+  const [allMine, setAllMine] = React.useState(false);
+  const real = (m: number) => formatMoney(m, currencyCode);
+  // `money` is what the screen shows, `said` what a screen reader says (labels).
+  const money = (m: number) => (hideAmounts ? HIDDEN_AMOUNT : real(m));
+  const said = (m: number) => (hideAmounts ? tr("Amounts hidden") : real(m));
   const wrapInput = () => {
     const payer = [...model.people].sort((a, b) => b.paidMinor - a.paidMinor)[0];
     return {
       groupName, totalMinor: model.totalMinor, peopleCount: model.peopleCount, insights: model.insights,
       topCategory: model.byCategory[0] ? { label: model.byCategory[0].label, minor: model.byCategory[0].minor } : null,
       topPayer: payer ? { name: payer.name, paidMinor: payer.paidMinor } : null,
-      day: (d: string) => dayLabel(d, today), money,
+      day: (d: string) => dayLabel(d, today), money: real,
     };
   };
   const wrapLabels = () => ({ heading: tr("Group wrap-up: {0}"), total: tr("Total"), perPerson: tr("Per person"), days: tr("Days"), biggest: tr("Biggest expense"), priciestDay: tr("Priciest day"), topCategory: tr("Top category"), paidMost: tr("Paid the most") });
@@ -94,7 +160,7 @@ export function Dashboard({
   // The record button for a suggested payment, worded for who is pressing it; hidden while one for the pair waits.
   const recordButton = (x: TransferRow, testID: string, style?: ViewStyle) => {
     if (!onMarkPaid || waitingPaymentFor(model.waiting, x)) return null;
-    const amount = money(x.amountMinor);
+    const amount = said(x.amountMinor);
     const r = role(x);
     const [title, label] = r === 'sender' ? [tr("I paid"), tr("I paid {0} {1}", [x.to, amount])]
       : r === 'receiver' ? [tr("Confirm received"), tr("Confirm you received {0} from {1}", [amount, x.from])]
@@ -114,8 +180,22 @@ export function Dashboard({
       accessibilityLabel={tr("Send a reminder to {0}", [x.from])} testID={testID} style={style}
     />
   ) : null;
-  const next = myTransfers(model.transfers, myParticipantId)[0];
-  const nextWaiting = next ? waitingPaymentFor(model.waiting, next) : null;
+  // ux H1: every suggested payment of mine is in "Your payments" (largest first, three until "Show all"); the
+  // collapsed list keeps only payments between other people, so nothing shows twice.
+  const mine = myTransfers(model.transfers, myParticipantId);
+  const shownMine = allMine ? mine : mine.slice(0, MINE_SHOWN);
+  const others = model.transfers.filter((x) => x.fromId !== myParticipantId && x.toId !== myParticipantId);
+  // One line per payment: who pays whom, the amount right-aligned; one screen-reader stop.
+  const paymentLine = (x: TransferRow, text: string) => (
+    <View accessible accessibilityLabel={`${text}, ${said(x.amountMinor)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+      <Body style={{ flex: 1 }}>{text}</Body>
+      <Amount hidden={hideAmounts}>{real(x.amountMinor)}</Amount>
+    </View>
+  );
+  // ux H2: "Asha +₹1,200 · Balu −₹800", the two people furthest from even.
+  const byPerson = hideAmounts ? tr("By person") : [...model.people].filter((p) => p.balanceMinor)
+    .sort((a, b) => Math.abs(b.balanceMinor) - Math.abs(a.balanceMinor)).slice(0, 2)
+    .map((p) => `${p.name} ${p.balanceMinor > 0 ? '+' : '−'}${real(Math.abs(p.balanceMinor))}`).join(' · ') || tr("Everyone is even");
   const buttonRow = { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm } as const;
   // One full-width main action, then the ways to nudge the payer side by side at equal width.
   const paymentActions = (x: TransferRow, prefix: string, paidPrefix: string) => {
@@ -133,76 +213,69 @@ export function Dashboard({
   };
   if (part === 'top') return (
     <View style={{ gap: space.md }}>
-      <Card>
-        {me ? (
-          <View style={{ gap: space.xs }} accessible accessibilityLabel={me.balanceMinor < 0 ? tr("You owe {0}", [money(-me.balanceMinor)]) : me.balanceMinor > 0 ? tr("You get back {0}", [money(me.balanceMinor)]) : tr("You're settled up")}>
-            <Body muted small>{me.balanceMinor < 0 ? tr("You owe") : me.balanceMinor > 0 ? tr("You get back") : tr("Your balance")}</Body>
-            <FadeOnChange value={me.balanceMinor}>
-              <Text style={[{ color: me.balanceMinor < 0 ? t.bad : me.balanceMinor > 0 ? t.good : t.ink, fontSize: fontSize.hero, fontWeight: '800' }, tabularNums]}>
-                {me.balanceMinor === 0 ? tr("You're settled up") : money(Math.abs(me.balanceMinor))}
-              </Text>
-            </FadeOnChange>
-          </View>
-        ) : null}
-        {/* Group total is supporting information, not a second headline. */}
-        <Body muted small>
-          {tr("Total spent")}{' '}
-          <Text style={[{ color: t.ink, fontWeight: '700' }, tabularNums]} testID="dashboard-total">{money(model.totalMinor)}</Text>
-          {` · ${plural(model.peopleCount, 'person', 'people')}`}
-        </Body>
-        {pendingCount ? (
-          <Body small style={{ color: t.warn, fontWeight: '600' }}>
-            {tr("↑ Includes {0} saved on this phone, waiting to upload.", [plural(pendingCount, 'change')])}
-          </Body>
-        ) : null}
-      </Card>
+      <GroupBalance
+        balanceMinor={me ? me.balanceMinor : null}
+        totalMinor={model.totalMinor}
+        peopleCount={model.peopleCount}
+        pendingCount={pendingCount}
+        currencyCode={currencyCode}
+        hide={hideAmounts}
+        onToggleHide={onToggleHide}
+      />
 
-      {confirmations.length || next ? (
+      {confirmations.length || mine.length ? (
         <Card>
-          <View style={{ gap: 10 }} testID="next-payment">
-            <Heading level={3}>{tr("Your next payment")}</Heading>
+          <View style={{ gap: space.sm }} testID="next-payment">
+            <SectionLabel>{tr("Your payments")}</SectionLabel>
             {confirmations.map((c) => {
-              const amount = c.currencyCode ? formatMoney(c.amountMinor, c.currencyCode) : money(c.amountMinor);
+              const realAmount = c.currencyCode ? formatMoney(c.amountMinor, c.currencyCode) : real(c.amountMinor);
+              const amount = hideAmounts ? HIDDEN_AMOUNT : realAmount;
+              const spoken = hideAmounts ? tr("Amounts hidden") : realAmount;
               // "Not received" tells the payer their payment was refused and can't be taken back, so it asks once more.
               const refusing = refuseArmed === c.requestId;
               return (
-                <View key={c.requestId} style={{ gap: 6 }} testID={`confirm-payment-${c.requestId}`}>
+                <View key={c.requestId} style={{ gap: space.xs }} testID={`confirm-payment-${c.requestId}`}>
                   <Body>{refusing
                     ? tr("Tell {0} you did not receive {1}? Their payment won't count, and they are told.", [c.from, amount])
                     : tr("{0} says they paid you {1}", [c.from, amount])}</Body>
                   {onRespond && refusing ? (
                     <View style={buttonRow}>
                       <Button title={tr("Yes, not received")} tone="danger" size="sm" busy={respondBusy === c.requestId} disabled={!!respondBusy}
-                        accessibilityLabel={tr("You did not receive {0} from {1}", [amount, c.from])}
+                        accessibilityLabel={tr("You did not receive {0} from {1}", [spoken, c.from])}
                         onPress={() => { setRefuseArmed(null); onRespond(c, false); }} testID={`not-received-confirm-${c.requestId}`} />
                       <Button title={tr("Cancel")} tone="quiet" size="sm" disabled={!!respondBusy} onPress={() => setRefuseArmed(null)} />
                     </View>
                   ) : onRespond ? (
                     <View style={buttonRow}>
                       <Button title={tr("Confirm received")} tone="secondary" size="sm" busy={respondBusy === c.requestId} disabled={!!respondBusy}
-                        accessibilityLabel={tr("Confirm you received {0} from {1}", [amount, c.from])}
+                        accessibilityLabel={tr("Confirm you received {0} from {1}", [spoken, c.from])}
                         onPress={() => onRespond(c, true)} testID={`confirm-received-${c.requestId}`} />
                       <Button title={tr("Not received")} tone="quiet" size="sm" disabled={!!respondBusy}
-                        accessibilityLabel={tr("You did not receive {0} from {1}", [amount, c.from])}
+                        accessibilityLabel={tr("You did not receive {0} from {1}", [spoken, c.from])}
                         onPress={() => setRefuseArmed(c.requestId)} testID={`not-received-${c.requestId}`} />
                     </View>
                   ) : null}
                 </View>
               );
             })}
-            {next ? (
-              <View style={{ gap: 6 }}>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
-                  <Body style={{ flexShrink: 1 }}>{next.fromId === myParticipantId ? tr("You pay {0}", [next.to]) : tr("{0} pays you", [next.from])}</Body>
-                  <Body style={[{ fontWeight: '700' }, tabularNums]}>{money(next.amountMinor)}</Body>
+            {shownMine.map((x, i) => {
+              const waiting = waitingPaymentFor(model.waiting, x);
+              return (
+                <View key={`${x.fromId}-${x.toId}`} testID={`my-payment-${x.fromId}-${x.toId}`}
+                  style={[{ gap: space.xs }, (i > 0 || confirmations.length > 0) && { borderTopWidth: 1, borderTopColor: t.line, paddingTop: space.sm }]}>
+                  {paymentLine(x, x.fromId === myParticipantId ? tr("You pay {0}", [x.to]) : tr("{0} pays you", [x.from]))}
+                  {waiting ? (
+                    <Body small muted testID={`next-waiting-${x.fromId}-${x.toId}`}>{isLinked && !isLinked(x.toId)
+                      ? tr("You paid {0} {1}. {0} hasn't joined, so a group owner confirms it.", [x.to, money(waiting.amountMinor)])
+                      : tr("You paid {0} {1}. Waiting for {0} to confirm.", [x.to, money(waiting.amountMinor)])}</Body>
+                  ) : null}
+                  {paymentActions(x, 'next-', 'next-paid')}
                 </View>
-                {nextWaiting ? (
-                  <Body small muted testID="next-waiting">{isLinked && !isLinked(next.toId)
-                    ? tr("You paid {0} {1}. {0} hasn't joined, so a group owner confirms it.", [next.to, money(nextWaiting.amountMinor)])
-                    : tr("You paid {0} {1}. Waiting for {0} to confirm.", [next.to, money(nextWaiting.amountMinor)])}</Body>
-                ) : null}
-                {paymentActions(next, 'next-', 'next-paid')}
-              </View>
+              );
+            })}
+            {mine.length > MINE_SHOWN ? (
+              <Button title={allMine ? tr("Show fewer") : tr("Show all ({0})", [mine.length])} tone="quiet" size="sm"
+                onPress={() => setAllMine((v) => !v)} testID="my-payments-more" />
             ) : null}
           </View>
         </Card>
@@ -212,11 +285,31 @@ export function Dashboard({
 
       {actions}
 
-      <Collapsible title={tr("See all payments")} summary={model.transfers.length ? plural(model.transfers.length, 'payment') : tr("Everyone is even")} testID="section-settle">
+      <Collapsible title={tr("Paid / Share / Balance")} summary={byPerson} testID="section-people">
+        {model.people.map((p) => {
+          const tone = p.balanceMinor > 0 ? 'good' : p.balanceMinor < 0 ? 'bad' : 'muted';
+          const word = (m: string) => (p.balanceMinor > 0 ? tr("Gets back {0}", [m]) : p.balanceMinor < 0 ? tr("Owes {0}", [m]) : tr("Even"));
+          const detail = (m: (x: number) => string) => `${tr("Paid {0}", [m(p.paidMinor)])} · ${tr("Share {0}", [m(p.shareMinor)])}`;
+          return (
+            <View key={p.participantId} accessible accessibilityLabel={`${p.name}, ${word(said(Math.abs(p.balanceMinor)))}, ${detail(said)}`}
+              testID={`person-${p.participantId}`} style={{ gap: space.xs, paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: t.line }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                <Body style={{ flex: 1, fontWeight: weight.semibold }}>{p.name}</Body>
+                <Amount tone={tone} icon={p.balanceMinor > 0 ? 'arrowIn' : p.balanceMinor < 0 ? 'arrowOut' : 'check'}>
+                  {word(money(Math.abs(p.balanceMinor)))}
+                </Amount>
+              </View>
+              <Body small muted>{detail(money)}</Body>
+            </View>
+          );
+        })}
+      </Collapsible>
+
+      <Collapsible title={tr("See all payments")} summary={!model.transfers.length ? tr("Everyone is even") : others.length ? plural(others.length, 'payment') : tr("None between others")} testID="section-settle">
         {model.waiting.length ? (
           // Recorded here, but the receiver hasn't confirmed: not in the balances or payments below yet.
           <View style={{ gap: space.xs }} testID="waiting-payments">
-            <Body small style={{ fontWeight: '700' }}>{tr("Waiting for confirmation")}</Body>
+            <SectionLabel>{tr("Waiting for confirmation")}</SectionLabel>
             {model.waiting.map((w) => (
               <Body small key={w.expenseId} testID={`waiting-${w.expenseId}`}>
                 {w.removal
@@ -229,18 +322,21 @@ export function Dashboard({
             <Body muted small>{tr("Balances change once it is confirmed.")}</Body>
           </View>
         ) : null}
-        {model.transfers.length ? (
-          model.transfers.map((transfer, i) => (
-            <View key={`${transfer.fromId}-${transfer.toId}`} style={[{ gap: 6 }, i > 0 && { borderTopWidth: 1, borderTopColor: t.line, paddingTop: space.md }]}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
-                <Body style={{ flexShrink: 1 }}>{tr("{0} pays {1}", [transfer.from, transfer.to])}</Body>
-                <Body style={{ fontWeight: '700' }}>{money(transfer.amountMinor)}</Body>
-              </View>
-              {paymentActions(transfer, '', 'mark-paid')}
-            </View>
-          ))
-        ) : (
+        {!model.transfers.length ? (
           <Body muted>{tr("Everyone is even. Nobody needs to pay anyone.")}</Body>
+        ) : others.length ? (
+          <View style={{ gap: space.sm }} testID="between-others">
+            {/* Only worth a label when "Your payments" above holds the rest. */}
+            {myParticipantId ? <SectionLabel>{tr("Between others")}</SectionLabel> : null}
+            {others.map((transfer, i) => (
+              <View key={`${transfer.fromId}-${transfer.toId}`} style={[{ gap: space.xs }, i > 0 && { borderTopWidth: 1, borderTopColor: t.line, paddingTop: space.sm }]}>
+                {paymentLine(transfer, tr("{0} pays {1}", [transfer.from, transfer.to]))}
+                {paymentActions(transfer, '', 'mark-paid')}
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Body muted>{tr("None between others")}</Body>
         )}
         <Body muted small>{tr("Suggested payments. MoniSplit never moves money. Mark a payment as paid once it has happened.")}</Body>
       </Collapsible>
@@ -250,27 +346,12 @@ export function Dashboard({
   );
   return (
     <View style={{ gap: space.md }}>
-      <Collapsible title={tr("Paid / Share / Balance")} summary={tr("By person")} testID="section-people">
-        {model.people.map((p) => (
-          <View key={p.participantId} style={{ gap: 2, paddingVertical: space.xs, borderBottomWidth: 1, borderBottomColor: t.line }}>
-            <Body style={{ fontWeight: '700' }}>{p.name}</Body>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, rowGap: 2 }}>
-              <Body small muted>{tr("Paid {0}", [money(p.paidMinor)])}</Body>
-              <Body small muted>{tr("Share {0}", [money(p.shareMinor)])}</Body>
-              <Body small style={{ color: p.balanceMinor < 0 ? t.bad : p.balanceMinor > 0 ? t.good : t.ink2, fontWeight: '700' }}>
-                {p.balanceMinor > 0 ? tr("Gets back {0}", [money(p.balanceMinor)]) : p.balanceMinor < 0 ? tr("Owes {0}", [money(-p.balanceMinor)]) : tr("Even")}
-              </Body>
-            </View>
-          </View>
-        ))}
-      </Collapsible>
-
       <Collapsible title={tr("Where it went")} summary={model.byCategory.length ? plural(model.byCategory.length, 'category', 'categories') : tr("Nothing yet")} testID="section-categories">
-        <Bars rows={model.byCategory} money={money} empty={tr("Add an expense to see categories.")} />
+        <Bars rows={model.byCategory} money={money} said={said} empty={tr("Add an expense to see categories.")} />
       </Collapsible>
 
       <Collapsible title={tr("Spending by day")} summary={model.byDay.length ? plural(model.byDay.length, 'day') : tr("Nothing yet")} testID="section-days">
-        <Bars rows={model.byDay.map((r) => ({ ...r, label: dayLabel(r.key, today) }))} money={money} empty={tr("Add an expense to see daily spending.")} />
+        <Bars rows={model.byDay.map((r) => ({ ...r, label: dayLabel(r.key, today) }))} money={money} said={said} empty={tr("Add an expense to see daily spending.")} />
       </Collapsible>
 
       {model.insights.largest.length ? (
@@ -281,13 +362,13 @@ export function Dashboard({
             <>
               <Heading level={3}>{tr("Most spent at")}</Heading>
               {model.insights.topMerchants.map((m) => (
-                <Row key={m.key} label={m.label} detail={plural(m.count, 'time')} amount={money(m.minor)} />
+                <Row key={m.key} label={m.label} detail={plural(m.count, 'time')} amount={money(m.minor)} spoken={said(m.minor)} />
               ))}
             </>
           ) : null}
           <Heading level={3}>{tr("Biggest expenses")}</Heading>
           {model.insights.largest.map((e) => (
-            <Row key={e.expenseId} label={e.label || tr("No description")} detail={dayLabel(e.date, today)} amount={money(e.minor)} />
+            <Row key={e.expenseId} label={e.label || tr("No description")} detail={dayLabel(e.date, today)} amount={money(e.minor)} spoken={said(e.minor)} />
           ))}
           <Button title={tr("Share group wrap-up")} tone="secondary" testID="share-wrap-up" onPress={() => void Share.share({ message: wrapUp() }).catch(() => undefined)} />
           {pdf === 'failed' ? <Notice tone="bad">{tr("Couldn't make the group PDF. Try again.")}</Notice> : null}
@@ -314,9 +395,9 @@ export function Dashboard({
 }
 
 // One insight line read as a single phrase by screen readers.
-function Row({ label, detail, amount }: { label: string; detail: string; amount: string }) {
+function Row({ label, detail, amount, spoken = amount }: { label: string; detail: string; amount: string; spoken?: string }) {
   return (
-    <View accessible accessibilityLabel={`${label}, ${detail}, ${amount}`} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
+    <View accessible accessibilityLabel={`${label}, ${detail}, ${spoken}`} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
       <View style={{ flexShrink: 1 }}>
         <Body small>{label}</Body>
         <Body small muted>{detail}</Body>
@@ -327,13 +408,13 @@ function Row({ label, detail, amount }: { label: string; detail: string; amount:
 }
 
 // Text-labelled bars: the value is always written out, not shown by length alone.
-export function Bars({ rows, money, empty }: { rows: readonly BarRow[]; money: (m: number) => string; empty: string }) {
+export function Bars({ rows, money, said = money, empty }: { rows: readonly BarRow[]; money: (m: number) => string; said?: (m: number) => string; empty: string }) {
   const t = useTheme();
   if (!rows.length) return <Body muted>{empty}</Body>;
   return (
     <View style={{ gap: 10 }}>
       {rows.map((r, i) => (
-        <View key={r.key} accessible accessibilityLabel={`${r.label}, ${money(r.minor)}`} style={{ gap: space.xs }}>
+        <View key={r.key} accessible accessibilityLabel={`${r.label}, ${said(r.minor)}`} style={{ gap: space.xs }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
             <Body small style={{ flexShrink: 1 }}>{r.label}</Body>
             <Body small style={{ fontWeight: '700' }}>{money(r.minor)}</Body>

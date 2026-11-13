@@ -118,6 +118,36 @@ ios/build/Build/Products/Release-iphoneos/MoniSplit.app`). New strings need hi/t
     network status; the row's status badge still says it is waiting.
   - Test: tests/ui/amountEntry.test.tsx (4 older tests now look for `entry-saved`).
   - New strings needing native hi/te review: "Added “{0}”, {1}.", "Add another".
+- **Batch 3 (group balances)**: branch `app-review-batch-3-balances`, stacked on batch 2 (base
+  `app-review-batch-2-amount`). PR open, not merged (CI blocked by billing). Verified locally: app tsc + expo lint +
+  full jest (209 suites). App builds + device check pending.
+  - ui #1 done: `GroupBalance` (Dashboard.tsx) replaces the hero Card: surface2, arrowIn/arrowOut + coloured small
+    semibold label, `<Amount size="title">` (one line, shrinks to fit), settled = check + "You're settled up" at body
+    size; "Total spent … · n people" and the waiting-to-upload line under it. Eye button (`group-hide-amounts`) at its
+    right.
+  - Owner decision done: GroupScreen reads Home's Hide amounts (`hideAmounts.ts`) and the eye here writes the same
+    preference (announced like Home). Hidden: hero, total, payment rows, waiting lines, By person, row amounts and
+    "You owe/lent", Highlights/bars — bullets on screen, "Amounts hidden" in labels (incl. I paid/Confirm buttons).
+    Not hidden: ExpenseSheet, RepaymentSheet and Remind (opened on purpose), shared wrap-up/PDF.
+  - ux H1 done: "Your payments" (testID `next-payment` kept; SectionLabel) lists every suggested payment of mine,
+    largest first, 3 then "Show all (n)"/"Show fewer", each with its actions (testIDs `next-paid-<pair>` etc. kept;
+    waiting line is now `next-waiting-<pair>`). "See all payments" holds only payments not involving me, under a
+    "Between others" label (label omitted when no person here is me); summary/body "None between others" when all
+    are mine.
+  - ux H2 + ui #9 done: "Paid / Share / Balance" moved from below the expenses to the top part, right after the
+    shortcuts and before "See all payments" (after "Needs your attention", not straight after "Your payments", so
+    attention stays near the top). Collapsed; summary "A +₹40.00 · B −₹10.00" (two furthest from even; "By person"
+    when hidden). Row: name + right-aligned `Amount` with icon and "Gets back/Owes X" / check "Even", then muted
+    "Paid X · Share X"; one screen-reader stop per person.
+  - ui #3 + ux M2 done: expense row title `flex:1` 2 lines, amount column `flexShrink:0` right-aligned tabular
+    (`Amount`), and under it "You owe X" (bad) / "You lent X" (good) / "Not involved" (muted) from `myPart()`
+    (allocate + paidAmounts for this account's person; nothing for payments, deleted rows, unclaimed, or net 0); added
+    to the row's accessibilityLabel. Row gaps → `space.xs`. Not done: moving "Edited by" into the meta line (ui #3
+    last bullet; batch 7).
+  - Test: tests/ui/groupBalances.test.tsx; groupScreenPhase1 + pendingPaymentsInBalances updated for the new
+    heading/summary and for my payment no longer repeating in "See all payments".
+  - New strings needing native hi/te review: "Your payments", "Between others", "None between others", "You lent
+    {0}", "Not involved". ("Your next payment" key is now unused.)
 - Builds from 34a0759 (#188) were installed 11-12: iOS confirmed installed on HV; Android install
   result not confirmed in the log — re-run `scripts/build-android.sh apk --install` if the phone lacks the
   text-size chips.

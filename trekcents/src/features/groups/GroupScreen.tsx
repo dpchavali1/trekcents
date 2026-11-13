@@ -15,7 +15,8 @@ import { Icon } from '../../components/Icon';
 import { cloudErrorMessage } from '../../data/session';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { useKeyboardHeight } from '../../components/keyboard';
-import { Body, Button, Heading, IconButton, ListGroup, ListRow, LoadError, Notice, Skeleton } from '../../components/ui';
+import { announce, Body, Button, Heading, IconButton, ListGroup, ListRow, LoadError, Notice, Skeleton } from '../../components/ui';
+import { readHideAmounts, writeHideAmounts } from './hideAmounts';
 import type { ExpenseView, RecurringView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
 import { GUTTER, TOUCH, type as fontSize, leading, space, useTheme, weight } from '../../theme';
@@ -153,6 +154,15 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   const [incoming, setIncoming] = useState<SettlementRequestView[]>([]);
   const requestOps = React.useRef(new Map<string, string>());
   const [undoable, setUndoable] = useState<{ expenseId: string } | null>(null);
+  // Home's "Hide amounts" covers this screen too (owner decision 11-12); toggling here changes it for Home as well.
+  const [hideAmounts, setHideAmounts] = useState(false);
+  useEffect(() => { void readHideAmounts().then(setHideAmounts); }, []);
+  const toggleHide = () => {
+    const next = !hideAmounts;
+    setHideAmounts(next);
+    void writeHideAmounts(next);
+    announce(next ? tr("Amounts hidden") : tr("Amounts shown"));
+  };
 
   const { actions: cloudActions, uid: myUid } = app;
   const reloadRequests = React.useCallback(async () => {
@@ -281,6 +291,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
     categories: d.categoryContext.categories,
     onOpen: (v: ExpenseView) => setOpenExpense(v.expense.expenseId),
     onAdd: readOnly ? undefined : () => setEntryOpen(true),
+    hideAmounts,
   };
   // The overview above the expense rows ('top') and below them ('bottom'); only called once `dashboard` is set.
   const dashboardModel = dashboard
@@ -298,6 +309,8 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
       onRequest={settlementOn && !readOnly ? sendRequest : undefined}
       onRemind={sample ? undefined : (x) => setRemindFor(x)}
       myParticipantId={myParticipantId}
+      hideAmounts={hideAmounts}
+      onToggleHide={toggleHide}
       isLinked={isLinked}
       confirmations={readOnly ? [] : paymentConfirmations(requests.list, app.uid)}
       onRespond={readOnly ? undefined : (c, approve) => void respond(c, approve)}
