@@ -12,19 +12,22 @@ import { readRecentGroup, writeRecentGroup } from '../../share/state';
 // Home (spec 2.2, 2.3): the first of the two top-level screens. Everything
 // else here opens as a sheet.
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Animated, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { Icon } from '../../components/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sheet } from '../../components/Sheet';
-import { Body, Button, Chip, ChipRow, Field, Heading, IconButton, LoadError, Notice, Skeleton } from '../../components/ui';
+import { Body, Button, Chip, ChipRow, Field, Heading, IconButton, LoadError, Notice, Skeleton, usePressScale } from '../../components/ui';
 import type { HomeGroupCard } from '../../data/groups';
 import { todayIn } from '../../domain/dates';
-import { GUTTER, radius, space, useTheme } from '../../theme';
+import { type as fontSize, GUTTER, leading, radius, space, useTheme, weight } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
 import { useFeedFreshness } from '../app/useFeedFreshness';
-import { plural } from '../format';
 import { CreateGroupSheet } from './CreateGroupSheet';
 import { GroupCard } from './GroupCard';
+import { HomeSummary } from './HomeSummary';
+import { readHideAmounts, writeHideAmounts } from './hideAmounts';
+import { summarizePositions } from './homePosition';
 import { JoinSheet } from './JoinSheet';
 import { SettingsSheet } from '../settings/SettingsSheet';
 import { PersonalSpendingSheet } from '../dashboard/PersonalSpendingSheet';
@@ -34,7 +37,39 @@ import { UpdateBanner } from '../app/UpdateBanner';
 import { CoachHint } from '../app/CoachHint';
 import { TipCard } from '../app/TipCard';
 
-type Open = { kind: 'none' } | { kind: 'create' } | { kind: 'join'; text?: string } | { kind: 'options'; card: HomeGroupCard } | { kind: 'remove'; card: HomeGroupCard } | { kind: 'settings'; help?: string } | { kind: 'capture' } | { kind: 'spending' };
+// Add expense in thumb reach: bottom-right, above the system bar, visible at any scroll depth. At very large text the
+// label is dropped (not truncated) and the button is a 56dp circle; its accessibility label always says Add expense.
+function AddExpenseFab({ bottom, onPress }: { bottom: number; onPress: () => void }) {
+  const t = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const press = usePressScale();
+  const iconOnly = fontScale >= 1.6;
+  return (
+    <Animated.View style={{ position: 'absolute', right: GUTTER, bottom, transform: [{ scale: press.scale }] }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={tr("Add expense")}
+        onPress={onPress}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        testID="capture"
+        style={({ pressed }) => ({
+          minHeight: 56, minWidth: 56, borderRadius: 28, paddingHorizontal: iconOnly ? 0 : space.xl,
+          flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm,
+          backgroundColor: t.accent, opacity: pressed ? 0.9 : 1, borderWidth: 1, borderColor: t.line,
+          elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 },
+        })}
+      >
+        <Icon name="plus" size={24} color={t.accentInk} strokeWidth={2.4} />
+        {iconOnly ? null : (
+          <Text style={{ color: t.accentInk, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.semibold }}>{tr("Add expense")}</Text>
+        )}
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+type Open ={ kind: 'none' } | { kind: 'create' } | { kind: 'join'; text?: string } | { kind: 'options'; card: HomeGroupCard } | { kind: 'remove'; card: HomeGroupCard } | { kind: 'settings'; help?: string } | { kind: 'capture' } | { kind: 'spending' };
 
 export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const app = useAppData();
@@ -67,10 +102,17 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const needle = query.trim().toLowerCase();
   const matches = (c: HomeGroupCard) => !needle || c.name.toLowerCase().includes(needle);
   const activeAll = all.filter((c) => !c.archived);
-  const list = activeAll.filter(matches).sort((a, b) => Number(b.pinned) - Number(a.pinned));
+  // Pinned first, groups you were removed from last (they can't be opened); otherwise the data order.
+  const rank = (c: HomeGroupCard) => (c.pinned ? 0 : c.revoked ? 2 : 1);
+  const list = activeAll.filter(matches).sort((a, b) => rank(a) - rank(b));
   const archivedList = all.filter((c) => c.archived && matches(c));
   const searchable = activeAll.length > 4;
-  const close = () => setOpen({ kind: 'none' });
+  const summary = summarizePositions(all);
+  const [hide, setHide] = useState(false);
+  useEffect(() => { void readHideAmounts().then(setHide); }, []);
+  const toggleHide = () => setHide((v) => { void writeHideAmounts(!v); return !v; });
+  const [confirmDeleteSample, setConfirmDeleteSample] = useState(false);
+  const close = () => { setConfirmDeleteSample(false); setOpen({ kind: 'none' }); };
   async function trySample() {
     setSampleBusy(true);
     setSampleError(null);
@@ -97,7 +139,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
 
   // Scan bill needs a group to add to: the existing scan sheet lives in that group's Add expense.
   // From every active group, not the searched list: typing in Home search must not change where a bill can go.
-  const hasGroup = all.some((c) => !c.revoked && !isSample(c.groupId));
+  const hasGroup = all.some((c) => !c.revoked && !isSample(c.groupId) && !isCloudSample(c.groupId));
   const scanTargets = [...activeAll].sort((a, b) => Number(b.pinned) - Number(a.pinned)).filter((c) => !c.revoked && c.role !== 'viewer' && !isSample(c.groupId));
   // One destination for Scan bill and Enter manually, never a silent default: the only group, else the one picked here,
   // else the group last added to (preselected and named on the Scan button), else nothing until the person picks one.
@@ -141,10 +183,14 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
     close();
   };
 
+  // Order of Home (redesign 2026-11-12): what you're owed or owe across groups, then your groups with the less frequent
+  // actions (New group, Join, My spending, Inbox) as quiet chips, and Add expense as a floating button in thumb reach
+  // that stays put while the list scrolls.
+  const showFab = cards.value !== undefined && !cards.error && all.length > 0;
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <ScrollView
-        contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, gap: space.lg }}
+        contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + (showFab ? 104 : 32), gap: space.lg }}
         testID="home"
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -157,34 +203,29 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
 
         <UpdateBanner />
         <WhatsNewCard />
+
+        {hasGroup && cards.value && !cards.error ? <HomeSummary summary={summary} hide={hide} onToggleHide={toggleHide} /> : null}
+
         <TipCard today={today} when={hasGroup && !cards.error} onShowHelp={(help) => setOpen({ kind: 'settings', help })} />
 
-        {/* One primary action. With no group yet, "Create your first group" below is the primary one instead. */}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md }}>
-          <Button title={tr("Add expense")} icon="plus" tone={hasGroup ? 'primary' : 'secondary'} onPress={() => setOpen({ kind: 'capture' })} style={{ flexGrow: 1, flexBasis: 140 }} testID="capture" />
-          {pending > 0 ? <Button title={tr("Inbox ({0})", [pending])} tone="secondary" onPress={openInbox} style={{ flexGrow: 1, flexBasis: 140 }} testID="home-inbox" /> : null}
-        </View>
+        {all.length ? (
+          <View style={{ gap: space.sm }}>
+            <Heading level={2}>{tr("Your groups")}</Heading>
+            <ChipRow>
+              {/* Dense, and only New group keeps its icon, so the three fit one line on a ~360dp Android phone
+                  (Hindi/Telugu and an Inbox chip may still wrap, by design). */}
+              <Chip dense label={tr("New group")} icon="plus" onPress={() => setOpen({ kind: 'create' })} testID="new-group" />
+              <Chip dense label={tr("Join")} accessibilityLabel={tr("Join with link or code")} onPress={() => setOpen({ kind: 'join' })} testID="join-group" />
+              {hasGroup ? <Chip dense label={tr("My spending")} onPress={() => setOpen({ kind: 'spending' })} testID="my-spending" /> : null}
+              {pending > 0 ? <Chip dense label={tr("Inbox ({0})", [pending])} selected onPress={openInbox} testID="home-inbox" /> : null}
+            </ChipRow>
+          </View>
+        ) : null}
 
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md }}>
-          <Button title={tr("New group")} icon="plus" tone="secondary" size="sm" onPress={() => setOpen({ kind: 'create' })} style={{ flexGrow: 1, flexBasis: 120 }} testID="new-group" />
-          <Button title={tr("Join with code")} tone="secondary" size="sm" onPress={() => setOpen({ kind: 'join' })} style={{ flexGrow: 1, flexBasis: 120 }} testID="join-group" />
-          {hasGroup ? (
-            <Button title={tr("My spending")} tone="quiet" size="sm" onPress={() => setOpen({ kind: 'spending' })} style={{ flexGrow: 1, flexBasis: 120 }} testID="my-spending" />
-          ) : null}
-        </View>
-
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', paddingTop: space.sm }}>
-          <Heading level={2}>{tr("Your groups")}</Heading>
-          {list.length ? <Body muted small>{plural(list.length, 'group')}</Body> : null}
-        </View>
-
-        {app.uid && app.cloudConfigured && (
-          <Body muted small testID="home-feed-freshness">
-            {feed.failed ? tr("Could not refresh · showing saved groups")
-              : feed.at !== null ? tr("Group list updated {0}", [new Date(feed.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])
-                : tr("Checking for group updates…")}
-          </Body>
-        )}
+        {/* Only when something is wrong: a timestamp on every visit is noise. */}
+        {app.uid && app.cloudConfigured && feed.failed ? (
+          <View testID="home-feed-freshness"><Notice tone="warn">{tr("Could not refresh · showing saved groups")}</Notice></View>
+        ) : null}
         {searchable ? (
           <Field label={tr("Search groups")} value={query} onChangeText={setQuery} placeholder={tr("Group name")} autoCapitalize="none" autoCorrect={false} returnKeyType="search" testID="group-search" />
         ) : null}
@@ -193,14 +234,15 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         {cards.error ? <LoadError message={tr("Couldn't read your groups: {0}", [cards.error.message])} onRetry={cards.retry} testID="groups-error" /> : null}
         {cards.value === undefined && !cards.error ? <Skeleton testID="groups-loading" /> : null}
         {cards.value && !all.length ? (
-          <View style={{ gap: 6, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line }}>
-            <Body>{tr("No groups on this phone yet.")}</Body>
-            <Body muted small>{tr(MONISPLIT_COPY.promise)}</Body>
+          <View style={{ gap: space.md, padding: space.lg, borderRadius: radius.lg, backgroundColor: t.surface2 }} testID="home-empty">
+            <Heading level={2}>{tr("No groups on this phone yet.")}</Heading>
+            <Body muted>{tr(MONISPLIT_COPY.promise)}</Body>
             <Body muted small>{tr("Start one for a trip, a shared home or any cost you share, or join with the invite link a friend sent you.")}</Body>
             <Button title={tr("Create your first group")} icon="plus" onPress={() => setOpen({ kind: 'create' })} testID="empty-new-group" />
+            <Button title={tr("Join with link or code")} icon="userPlus" tone="secondary" onPress={() => setOpen({ kind: 'join' })} testID="join-group" />
           </View>
         ) : null}
-        {offerSample && !list.length ? <Button title={tr("Try with a sample group")} tone="secondary" onPress={trySample} busy={sampleBusy} testID="try-sample" /> : null}
+        {offerSample && !list.length ? <Button title={tr("Try with a sample group")} tone="quiet" onPress={trySample} busy={sampleBusy} testID="try-sample" /> : null}
         {sampleBusy && list.length ? <View testID="sample-making"><Notice tone="info">{tr("Making your sample group…")}</Notice></View> : null}
         {sampleError && open.kind !== 'options' ? <Notice tone="bad">{sampleError}</Notice> : null}
         {list.map((card) => (
@@ -208,6 +250,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
             key={card.groupId}
             card={card}
             today={today}
+            hideAmounts={hide}
             onOpen={() => openCard(card)}
             onOptions={() => setOpen({ kind: 'options', card })}
           />
@@ -223,7 +266,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
             />
             {showArchived
               ? archivedList.map((card) => (
-                  <GroupCard key={card.groupId} card={card} today={today} onOpen={() => openCard(card)} onOptions={() => setOpen({ kind: 'options', card })} />
+                  <GroupCard key={card.groupId} card={card} today={today} hideAmounts={hide} onOpen={() => openCard(card)} onOptions={() => setOpen({ kind: 'options', card })} />
                 ))
               : null}
           </>
@@ -231,6 +274,8 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
 
         {!app.cloudConfigured ? <Notice tone="info">{tr("Groups are saved on this phone only. Sharing and joining groups needs a cloud account, which this build doesn’t have yet.")}</Notice> : null}
       </ScrollView>
+
+      {showFab ? <AddExpenseFab bottom={insets.bottom + space.lg} onPress={() => setOpen({ kind: 'capture' })} /> : null}
 
       <CreateGroupSheet visible={open.kind === 'create'} onClose={close} onCreated={openGroup} />
       <JoinSheet key={open.kind === 'join' ? `join:${open.text ?? ''}` : 'join'} visible={open.kind === 'join'} initialText={open.kind === 'join' ? open.text : undefined} onClose={close} onJoined={openGroup} />
@@ -251,10 +296,15 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
             onPress={() => setArchived(open.card, !open.card.archived)}
             testID="options-archive"
           />
-          <Button title={tr("Remove from this phone")} tone="secondary" onPress={() => setOpen({ kind: 'remove', card: open.card })} testID="options-remove" />
+          <Button title={tr("Remove from this phone")} tone="danger" onPress={() => setOpen({ kind: 'remove', card: open.card })} testID="options-remove" />
           {isCloudSample(open.card.groupId) ? (
             <>
-              <Button title={tr("Delete sample group")} tone="secondary" onPress={() => deleteSample(open.card)} busy={sampleBusy} testID="options-delete-sample" />
+              {/* Deleting reaches the server, so it takes a second, explicit tap. */}
+              {confirmDeleteSample ? (
+                <Button title={tr("Yes, delete sample group")} tone="danger" onPress={() => deleteSample(open.card)} busy={sampleBusy} testID="options-delete-sample-confirm" />
+              ) : (
+                <Button title={tr("Delete sample group")} tone="danger" onPress={() => setConfirmDeleteSample(true)} testID="options-delete-sample" />
+              )}
               <Body muted small>{tr("This sample is only yours. Deleting it removes it from the server and this phone.")}</Body>
               {sampleError ? <Notice tone="bad">{sampleError}</Notice> : null}
             </>

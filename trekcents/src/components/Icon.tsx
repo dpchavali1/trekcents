@@ -11,6 +11,12 @@ const ICONS = {
   plus: { paths: ['M12 5v14', 'M5 12h14'] },
   close: { paths: ['M6 6l12 12', 'M18 6L6 18'] },
   check: { paths: ['M5 12.5l4.5 4.5L19 7'] },
+  // Money in (you get back) and money out (you owe), the banking-app convention.
+  arrowIn: { paths: ['M17 7L7 17', 'M16 17H7V8'] },
+  arrowOut: { paths: ['M7 17L17 7', 'M8 7h9v9'] },
+  pin: { paths: ['M12 16v5', 'M9 3h6l-1 6 3 3v2H7v-2l3-3z'] },
+  eye: { paths: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z'], dots: [[12, 12, 3]] },
+  eyeOff: { paths: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z', 'M4 4l16 16'], dots: [[12, 12, 3]] },
   chevronDown: { paths: ['M6 9l6 6 6-6'] },
   chevronLeft: { paths: ['M15 6l-6 6 6 6'] },
   chevronRight: { paths: ['M9 6l6 6-6 6'] },

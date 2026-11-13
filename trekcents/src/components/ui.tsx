@@ -153,6 +153,7 @@ export function Chip({
   onPress,
   accessibilityLabel,
   testID,
+  dense,
 }: {
   label: string;
   selected?: boolean;
@@ -160,6 +161,8 @@ export function Chip({
   onPress: () => void;
   accessibilityLabel?: string;
   testID?: string;
+  /** Tighter side padding, for an action row that should fit one line on a ~360dp phone. Height stays 48dp. */
+  dense?: boolean;
 }) {
   const t = useTheme();
   return (
@@ -171,7 +174,7 @@ export function Chip({
       onPress={onPress}
       style={({ pressed }) => ({
         minHeight: TOUCH,
-        paddingHorizontal: space.lg,
+        paddingHorizontal: dense ? space.md : space.lg,
         paddingVertical: space.sm,
         borderRadius: radius.pill,
         borderWidth: selected ? 2 : 1,
