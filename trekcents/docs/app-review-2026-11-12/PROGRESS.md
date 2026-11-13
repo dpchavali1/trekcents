@@ -230,8 +230,8 @@ ios/build/Build/Products/Release-iphoneos/MoniSplit.app`). New strings need hi/t
     so you don't have to confirm who they are.", "Link for anyone", "Share a link with {0}", "They pick who they are;
     you confirm.", "Couldn't read the clipboard. Type or paste into the box instead.", "The clipboard is empty. Copy
     the invite message first.", "UPI set", "Set", "Not set", "QR code and privacy".
-- **Batch 7 (low items)**: branch `app-review-batch-7-lows`, from main cedb50d (batches 0-6 merged). PR open, not merged
-  (CI blocked by billing). Verified locally: app tsc + expo lint + full jest. App builds + device check pending. Only
+- **Batch 7 (low items)**: branch `app-review-batch-7-lows`, from main cedb50d (batches 0-6 merged). Merged (PR #197,
+  5c632e1). Verified locally: app tsc + expo lint + full jest. App builds + device check pending. Only
   RN core props (`maxFontSizeMultiplier`, `importantForAccessibility`, `accessibilityHint`), no new Expo APIs.
   - a11y #6 (rest) done: `textCap(effective)` = `max(1, 2.5 / effective)` in the theme context (`useFontScale().cap`);
     the shared `CText` in ui.tsx (Body, Heading, Amount, FieldLabel, Chip, Button, ...) sets it as
@@ -263,6 +263,14 @@ ios/build/Build/Products/Release-iphoneos/MoniSplit.app`). New strings need hi/t
   - Test: tests/ui/lowItems.test.tsx; history, homePhase2 and captureInbox tests updated.
   - New strings needing native hi/te review: "Dismiss notice", "Remove bill photo", "Change who paid", "Change split",
     "Change category".
+- **Open decisions settled (11-13, owner delegated: "you decide what is best")**:
+  - Text cap stays 2.5x (2x shrinks the largest phone sizes; no cap breaks layouts).
+  - Inbox empty state gets a "Paste transaction" button (`inbox-empty-paste`, opens /paste; reused string). Done.
+  - ui #13 filters sheet and ui #17 dense Chip size: not changed (no reported problem; would need device checks).
+  - Editor-made view-only links from before the owner-only rule: no migration (expire within 30 days; owner can revoke).
+  - "This is me" approval does not show sign-in type (privacy). No undo after Confirm/Not received (the second
+    "Not received" confirm stays). No 16 body floor (Small default + OS-scale rule cover it). Inbox Review stays
+    secondary; per-person invite links stay owner-only.
 - Builds from 34a0759 (#188) were installed 11-12: iOS confirmed installed on HV; Android install
   result not confirmed in the log — re-run `scripts/build-android.sh apk --install` if the phone lacks the
   text-size chips.

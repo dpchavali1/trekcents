@@ -74,6 +74,7 @@ export function InboxScreen() {
           <View style={{ gap: space.xs, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line }} testID="inbox-empty">
             <Body>{tr("Your Inbox is empty.")}</Body>
             <Body muted small>{tr("Share a screenshot or message to MoniSplit and choose Save for later.")}</Body>
+            <Button title={tr("Paste transaction")} tone="secondary" size="sm" onPress={() => router.push('/paste')} style={{ alignSelf: 'flex-start', marginTop: space.xs }} testID="inbox-empty-paste" />
           </View>
         ) : null}
         {(drafts.value ?? []).map((d) => {
