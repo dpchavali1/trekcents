@@ -200,7 +200,7 @@ ios/build/Build/Products/Release-iphoneos/MoniSplit.app`). New strings need hi/t
     group owner to confirm", "Ask in app" (also in help `request` entry), "Photo waiting to upload from this phone."
     (key renamed, "↑" dropped from hi/te).
 - **Batch 6 (invite/join, paste/inbox, settings)**: branch `app-review-batch-6-invite-settings`, from main 414bb3f
-  (batches 0-5 merged). PR open, not merged (CI blocked by billing). Verified locally: app tsc + expo lint + full jest.
+  (batches 0-5 merged). Merged (PR #196, cedb50d). Verified locally: app tsc + expo lint + full jest.
   App builds + device check pending. No new Expo APIs (expo-clipboard already used by Paste).
   - ux H5 done: the Invite sheet (owner of a shared group, not read-only) opens with "People already in the list": each
     active, synced person with no account and not departed, with a one-tap "Share" (`invite-person-<id>`) that makes
@@ -230,6 +230,39 @@ ios/build/Build/Products/Release-iphoneos/MoniSplit.app`). New strings need hi/t
     so you don't have to confirm who they are.", "Link for anyone", "Share a link with {0}", "They pick who they are;
     you confirm.", "Couldn't read the clipboard. Type or paste into the box instead.", "The clipboard is empty. Copy
     the invite message first.", "UPI set", "Set", "Not set", "QR code and privacy".
+- **Batch 7 (low items)**: branch `app-review-batch-7-lows`, from main cedb50d (batches 0-6 merged). PR open, not merged
+  (CI blocked by billing). Verified locally: app tsc + expo lint + full jest. App builds + device check pending. Only
+  RN core props (`maxFontSizeMultiplier`, `importantForAccessibility`, `accessibilityHint`), no new Expo APIs.
+  - a11y #6 (rest) done: `textCap(effective)` = `max(1, 2.5 / effective)` in the theme context (`useFontScale().cap`);
+    the shared `CText` in ui.tsx (Body, Heading, Amount, FieldLabel, Chip, Button, ...) sets it as
+    `maxFontSizeMultiplier`, so app size x phone size stays within 2.5x (WCAG 1.4.4 asks for 200%). Screens that
+    use a raw `Text` keep the platform default (21 files; not rewritten). List bottom padding: not done (the FAB's
+    icon-only rule already covers the large sizes).
+  - a11y #8 done: JoinBanner announces itself on appear (iOS has no live regions), the open button has the hint "Opens
+    the group", the X reads "Dismiss notice", body line height set. UpdateBanner announces when a newer store version
+    is found. TipCard not announced on purpose (a daily tip should not interrupt Home on every open).
+  - a11y #12 done: GroupCard initial hidden from screen readers (the card label already names the group);
+    HomeSummary divider hidden. Chip text `flexShrink: 1` ("Small (default)" at 320dp, left over from batch 6).
+  - ui #12 + a11y #12 (Row) done: ExpenseForm `Row` is label above (`FieldLabel`, no colon), value + action on one
+    line below; the action's screen-reader label is a whole translated phrase (`actionLabel`: "Change split", "Change
+    who paid", "Change category", "Remove bill photo") instead of a lowercased label. testIDs unchanged.
+  - ui #3 (last bullet) done: "Edited by X" is appended to the expense row's meta line (` · Edited by X`, testID
+    `expense-edited-<id>` kept on the span) instead of its own italic line; the row's screen-reader label already had it.
+  - ui #11 done (partly): RepaymentSheet leads with the amount (`Amount size="heading"`, testID `repayment-amount`),
+    "A paid B" is a plain semibold line, date + StatusBadge share a row. The ListGroup of read-only rows for
+    ExpenseSheet is not done.
+  - ui #16 done (partly): Inbox card amount on its own line (`Amount`), merchant under it as small muted text; gaps on
+    tokens. The empty-state "Paste a transaction" button is not done.
+  - Not done, left as is: ui #13 (filters sheet), ui #15 (PersonalSpending Collapsible), ui #17 (dense Chip type
+    size), `Amount` in Dashboard/ExpenseList money lines beyond the row amounts, a11y #4 (focus indicator),
+    #5 (hi/te line heights), #9 (sheet focus), #10 (Field label double stop), #11 (chip radio groups), ListRow value
+    in the label, CameraCapture caption scrim: each needs device checking or is a wider restyle.
+  - Open owner decisions: (1) total text cap: 2.5x (phone size x app size); 2x is stricter, no cap is today's
+    behaviour. (2) Inbox empty state: add a "Paste a transaction" button? (3) Chip `dense` type size (ui #17) and
+    the filters sheet (ui #13) are visual changes to approve first.
+  - Test: tests/ui/lowItems.test.tsx; history, homePhase2 and captureInbox tests updated.
+  - New strings needing native hi/te review: "Dismiss notice", "Remove bill photo", "Change who paid", "Change split",
+    "Change category".
 - Builds from 34a0759 (#188) were installed 11-12: iOS confirmed installed on HV; Android install
   result not confirmed in the log — re-run `scripts/build-android.sh apk --install` if the phone lacks the
   text-size chips.

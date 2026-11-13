@@ -294,6 +294,8 @@ const ExpenseRow = memo(function ExpenseRow({ v, animate, ctx }: { v: ExpenseVie
   const addedOn = addedOnIfLate(v.authorship?.createdAt, e.expenseDate, accountingStartDate, timeZone);
   const late = addedOn ? ` · ${tr('added {0}', [dayLabel(addedOn, today)])}` : '';
   const editedBy = v.authorship && isEdited(v.authorship) ? whoName(v.authorship.updatedByUid, { me, people: participants }) : null;
+  // ui.md #3: "Edited by" rides on the meta line instead of taking a line of its own.
+  const editedSpan = editedBy ? <Text testID={`expense-edited-${e.expenseId}`}>{` · ${tr('Edited by {0}', [editedBy])}`}</Text> : null;
   const detail = attentionDetail(v, participants, name);
   const total = formatMoney(e.convertedGroupAmountMinor, currencyCode);
   const part = useMemo(() => myPart(e, participants, accountingStartDate, myParticipantId, v.deleted), [e, participants, accountingStartDate, myParticipantId, v.deleted]);
@@ -341,11 +343,15 @@ const ExpenseRow = memo(function ExpenseRow({ v, animate, ctx }: { v: ExpenseVie
               </View>
             </View>
             {repaid ? (
-              <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{tr("Payment · {0}", [dayLabel(e.expenseDate, today)]) + late}</Text>
+              <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small }}>
+                {tr("Payment · {0}", [dayLabel(e.expenseDate, today)]) + late}
+                {editedSpan}
+              </Text>
             ) : (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.xs }}>
-              <Text style={{ color: t.ink2, fontSize: fontSize.small, flexShrink: 1 }}>
+              <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, flexShrink: 1 }}>
                 {tr("{0} paid · {1}{2}", [paidBy(e), dayLabel(e.expenseDate, today), splitHint(e.splitMode)]) + late}
+                {editedSpan}
               </Text>
               {/* Decorative here: the row's own label already says "has a bill photo". */}
               {v.receipt ? <View testID={`expense-photo-${e.expenseId}`} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden><Icon name="camera" size={14} color={t.ink2} /></View> : null}
@@ -353,11 +359,6 @@ const ExpenseRow = memo(function ExpenseRow({ v, animate, ctx }: { v: ExpenseVie
             )}
             {e.rateSource === 'MANUAL' ? (
               <Text style={{ color: t.ink2, fontSize: fontSize.small }}>{conversionText(e, currencyCode)}</Text>
-            ) : null}
-            {editedBy ? (
-              <Text style={{ color: t.ink2, fontSize: fontSize.small, fontStyle: 'italic' }} testID={`expense-edited-${e.expenseId}`}>
-                {tr('Edited by {0}', [editedBy])}
-              </Text>
             ) : null}
             {v.status !== 'SYNCED' ? <StatusBadge status={v.status} detail={detail} testID={`expense-status-${e.expenseId}`} /> : null}
           </Pressable>

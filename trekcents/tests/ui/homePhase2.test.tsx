@@ -27,7 +27,7 @@ describe('group card', () => {
     await render(<GroupCard card={card()} today="2026-11-06" onOpen={() => undefined} onOptions={() => undefined} />, { wrapper: h.wrapper });
     expect(screen.getByTestId('group-position-gx')).toHaveTextContent(/^You owe .*1,500\.00/);
     expect(screen.getByTestId('group-total-gx')).toHaveTextContent(/^Total .*9,000\.00$/);
-    expect(screen.getByTestId('group-initial-gx')).toHaveTextContent('G');
+    expect(screen.getByTestId('group-initial-gx', { includeHiddenElements: true })).toHaveTextContent('G');
     h.db.kill();
   });
 

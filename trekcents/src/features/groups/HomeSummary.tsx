@@ -75,7 +75,7 @@ export function HomeSummary({ summary, hide, onToggleHide }: { summary: Currency
         shown.map((s) => (
           <View key={s.currencyCode} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md }}>
             <Side tone="good" label={tr("You get back")} minor={s.owedMinor} groups={s.owedGroups} currencyCode={s.currencyCode} hide={hide} testID={`home-summary-owed-${s.currencyCode}`} />
-            <View style={{ width: 1, backgroundColor: t.line }} />
+            <View style={{ width: 1, backgroundColor: t.line }} importantForAccessibility="no" accessibilityElementsHidden />
             <Side tone="bad" label={tr("You owe")} minor={s.oweMinor} groups={s.oweGroups} currencyCode={s.currencyCode} hide={hide} testID={`home-summary-owe-${s.currencyCode}`} />
           </View>
         ))

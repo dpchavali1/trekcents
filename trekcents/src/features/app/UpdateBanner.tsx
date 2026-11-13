@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Body, Button, Notice } from '../../components/ui';
+import { announce, Body, Button, Notice } from '../../components/ui';
 import { tr, useLanguage } from '../../i18n/index';
 import { space } from '../../theme';
 import { findStoreUpdate, nativeStoreUpdate, startStoreUpdate, type StoreUpdateDeps } from './storeUpdate';
@@ -19,6 +19,7 @@ export function UpdateBanner({ deps }: { deps?: StoreUpdateDeps }) {
     void findStoreUpdate(store).then((v) => { if (live) setVersion(v); });
     return () => { live = false; };
   }, [store, deps]);
+  useEffect(() => { if (version) announce(tr("A new version of MoniSplit is available.")); }, [version]);
   if (!version) return null;
   const update = async () => {
     setBusy(true);

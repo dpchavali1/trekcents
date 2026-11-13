@@ -2,11 +2,13 @@ import { errorMessage, tr, useLanguage } from '../../i18n/index';
 // One recorded repayment: who paid whom, how much and when, with a confirmed delete. Repayments are not edited:
 // a mistaken one is deleted and recorded again (Activity can restore a deleted one).
 import React, { useEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
-import { Body, Button, Heading, Notice } from '../../components/ui';
+import { Amount, Body, Button, Notice } from '../../components/ui';
 import type { ExpenseView, OutboxRow } from '../../data/repo';
 import { StatusBadge } from '../../components/StatusBadge';
 import type { ParticipantDoc } from '../../domain/schema';
+import { space } from '../../theme';
 import { formatMoney } from '../../i18n/money';
 import { useAppData } from '../app/AppData';
 import { dayLabel } from '../format';
@@ -81,11 +83,14 @@ export function RepaymentSheet({
     onCancel={() => setDiscard(false)} />;
   return (
     <Sheet visible title={tr("Payment")} onClose={onClose} testID="repayment-sheet">
-      <Heading level={2}>{what}</Heading>
-      <Heading level={1}>{money}</Heading>
-      <Body muted>{dayLabel(e.expenseDate, today)}</Body>
+      {/* ui.md #11: the amount leads (as in the expense sheet); who paid whom is a plain line, date and status share a row. */}
+      <Body style={{ fontWeight: '600' }}>{what}</Body>
+      <Amount size="heading" testID="repayment-amount">{money}</Amount>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm }}>
+        <Body muted>{dayLabel(e.expenseDate, today)}</Body>
+        <StatusBadge status={view.status} />
+      </View>
       {e.description && e.description !== tr("Repayment") ? <Body>{e.description}</Body> : null}
-      <StatusBadge status={view.status} />
       {view.status === 'NEEDS_ATTENTION' ? <Notice tone={attention?.last_error_code === 'APPROVAL_SENT' ? 'warn' : 'bad'}>
         <Body>{view.reason ? errorMessage(view.reason) : tr("The server did not accept this change.")}</Body>
         {attention && !readOnly ? <>

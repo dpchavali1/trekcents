@@ -14,11 +14,12 @@ import {
   View,
   type StyleProp,
   type TextInputInstance,
+  type TextProps,
   type TextInputProps,
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { RADIUS, TOUCH, type as fontSize, leading, radius, space, surfaceStyle, tabularNums, useTheme, weight } from '../theme';
+import { RADIUS, TOUCH, type as fontSize, leading, radius, space, surfaceStyle, tabularNums, useFontScale, useTheme, weight } from '../theme';
 import { useReduceMotion } from '../theme/motion';
 import { Icon, type IconName } from './Icon';
 
@@ -27,6 +28,13 @@ import { Icon, type IconName } from './Icon';
  * (Copied, a toggle's new state, a notice that appears): a live region is not announced when it mounts already holding
  * its text on Android, and iOS has no live regions.
  */
+// Text for the shared components: the phone's own text size is capped so it times the app size stays within
+// MAX_TEXT_SCALE (a11y #6). Screens that use a raw `Text` keep the platform default.
+function CText(props: TextProps) {
+  const { cap } = useFontScale();
+  return <Text maxFontSizeMultiplier={cap} {...props} />;
+}
+
 export function announce(message: string) {
   if (message) AccessibilityInfo.announceForAccessibility(message);
 }
@@ -114,7 +122,7 @@ export function Button({
               <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: RADIUS, backgroundColor: 'rgba(0,0,0,0.14)' }} />
             ) : null}
             {busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={small ? 18 : 20} color={fg} strokeWidth={2.2} /> : null}
-            <Text style={{ color: fg, fontSize: small ? fontSize.small : fontSize.body, lineHeight: small ? leading.small : leading.body, fontWeight: weight.semibold, textAlign: 'center', flexShrink: 1 }}>{title}</Text>
+            <CText style={{ color: fg, fontSize: small ? fontSize.small : fontSize.body, lineHeight: small ? leading.small : leading.body, fontWeight: weight.semibold, textAlign: 'center', flexShrink: 1 }}>{title}</CText>
           </>
         )}
       </Pressable>
@@ -199,9 +207,9 @@ export function Chip({
       })}
     >
       {selected ? <Icon name="check" size={18} color={t.accent} strokeWidth={2.4} /> : icon ? <Icon name={icon} size={18} color={t.ink2} /> : null}
-      <Text style={{ color: selected ? t.accent : t.ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: selected ? weight.semibold : weight.medium }}>
+      <CText style={{ flexShrink: 1, color: selected ? t.accent : t.ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: selected ? weight.semibold : weight.medium }}>
         {label}
-      </Text>
+      </CText>
     </Pressable>
   );
 }
@@ -224,9 +232,9 @@ export function ListGroup({ title, children }: { title?: string; children: React
   return (
     <View style={{ gap: space.sm }}>
       {title ? (
-        <Text accessibilityRole="header" style={{ color: t.ink3, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold, letterSpacing: 0.6, textTransform: 'uppercase', paddingHorizontal: space.xs }}>
+        <CText accessibilityRole="header" style={{ color: t.ink3, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold, letterSpacing: 0.6, textTransform: 'uppercase', paddingHorizontal: space.xs }}>
           {title}
-        </Text>
+        </CText>
       ) : null}
       <View style={{ borderWidth: 1, borderColor: t.line, borderRadius: radius.md, backgroundColor: t.surface, overflow: 'hidden' }}>
         {rows.map((row, i) => (
@@ -289,10 +297,10 @@ export function ListRow({
     >
       {icon ? <Icon name={icon} size={22} color={tone === 'danger' ? t.bad : t.accent} /> : null}
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.medium }}>{label}</Text>
-        {description ? <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small }}>{description}</Text> : null}
+        <CText style={{ color: ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.medium }}>{label}</CText>
+        {description ? <CText style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small }}>{description}</CText> : null}
       </View>
-      {value ? <Text style={{ color: t.ink2, fontSize: fontSize.body, lineHeight: leading.body, flexShrink: 1, maxWidth: '45%', textAlign: 'right' }}>{value}</Text> : null}
+      {value ? <CText style={{ color: t.ink2, fontSize: fontSize.body, lineHeight: leading.body, flexShrink: 1, maxWidth: '45%', textAlign: 'right' }}>{value}</CText> : null}
       {busy ? <ActivityIndicator color={t.accent} /> : isSwitch ? (
         // Drawn, not a native Switch: the row is the control, so the knob mirrors `checked` and never toggles on its own.
         <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ width: 46, height: 28, borderRadius: 14, padding: 3, backgroundColor: checked ? t.accent : t.lineStrong, alignItems: checked ? 'flex-end' : 'flex-start' }}>
@@ -307,12 +315,12 @@ export function Heading({ children, level = 2, style }: { children: ReactNode; l
   const t = useTheme();
   const key = level === 1 ? 'title' : level === 2 ? 'heading' : 'subheading';
   return (
-    <Text
+    <CText
       accessibilityRole="header"
       style={[{ color: t.ink, fontSize: fontSize[key], lineHeight: leading[key], fontWeight: weight.bold, letterSpacing: level === 1 ? -0.4 : -0.2 }, style]}
     >
       {children}
-    </Text>
+    </CText>
   );
 }
 
@@ -333,13 +341,13 @@ export function Body({
 }) {
   const t = useTheme();
   return (
-    <Text
+    <CText
       testID={testID}
       selectable={selectable}
       style={[{ color: muted ? t.ink2 : t.ink, fontSize: small ? fontSize.small : fontSize.body, lineHeight: small ? leading.small : leading.body }, style]}
     >
       {children}
-    </Text>
+    </CText>
   );
 }
 
@@ -373,7 +381,7 @@ export function Amount({
   const color = tone === 'good' ? t.good : tone === 'bad' ? t.bad : tone === 'muted' ? t.ink2 : t.ink;
   const heavy = size === 'body' ? weight.semibold : weight.hero;
   const text = (
-    <Text
+    <CText
       testID={testID}
       accessibilityLabel={hidden ? tr("Amounts hidden") : undefined}
       numberOfLines={1}
@@ -382,7 +390,7 @@ export function Amount({
       style={[{ color, fontSize: fontSize[key], lineHeight: leading[key], fontWeight: heavy, letterSpacing: size === 'body' ? 0 : -0.3, flexShrink: 1 }, tabularNums, style]}
     >
       {hidden ? HIDDEN_AMOUNT : children}
-    </Text>
+    </CText>
   );
   if (!icon) return text;
   return (
@@ -397,9 +405,9 @@ export function Amount({
 export function FieldLabel({ children, nativeID, style }: { children: ReactNode; nativeID?: string; style?: StyleProp<TextStyle> }) {
   const t = useTheme();
   return (
-    <Text nativeID={nativeID} style={[{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }, style]}>
+    <CText nativeID={nativeID} style={[{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }, style]}>
       {children}
-    </Text>
+    </CText>
   );
 }
 
@@ -416,7 +424,7 @@ export function BackRow({ onPress, label, testID }: { onPress: () => void; label
         style={({ pressed }) => ({ minWidth: TOUCH, minHeight: TOUCH, paddingRight: space.sm, flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.7 : 1 })}
       >
         <Icon name="chevronLeft" color={t.accent} />
-        <Text style={{ color: t.accent, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.semibold }}>{tr("Back")}</Text>
+        <CText style={{ color: t.accent, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.semibold }}>{tr("Back")}</CText>
       </Pressable>
     </View>
   );
@@ -426,9 +434,9 @@ export function BackRow({ onPress, label, testID }: { onPress: () => void; label
 export function SectionLabel({ children, testID }: { children: ReactNode; testID?: string }) {
   const t = useTheme();
   return (
-    <Text accessibilityRole="header" testID={testID} style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>
+    <CText accessibilityRole="header" testID={testID} style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>
       {children}
-    </Text>
+    </CText>
   );
 }
 
@@ -456,9 +464,9 @@ export const Field = forwardRef<
         }}
       >
         {prefix ? (
-          <Text style={{ color: t.ink2, fontSize: fontSize.input, marginRight: space.sm }} importantForAccessibility="no">
+          <CText style={{ color: t.ink2, fontSize: fontSize.input, marginRight: space.sm }} importantForAccessibility="no">
             {prefix}
-          </Text>
+          </CText>
         ) : null}
         <TextInput
           ref={ref}
@@ -471,7 +479,7 @@ export const Field = forwardRef<
         />
         {trailing}
       </View>
-      {error ? <ErrorText>{error}</ErrorText> : hint ? <Text accessibilityLiveRegion="polite" style={{ color: t.warn, fontSize: fontSize.small, lineHeight: leading.small }}>{hint}</Text> : null}
+      {error ? <ErrorText>{error}</ErrorText> : hint ? <CText accessibilityLiveRegion="polite" style={{ color: t.warn, fontSize: fontSize.small, lineHeight: leading.small }}>{hint}</CText> : null}
     </View>
   );
 });
@@ -483,14 +491,14 @@ export function ErrorText({ children, testID }: { children: ReactNode; testID?: 
       <View style={{ paddingTop: 1 }}>
         <Icon name="alert" size={18} color={t.bad} />
       </View>
-      <Text
+      <CText
         testID={testID}
         accessibilityLiveRegion="polite"
         accessibilityRole="alert"
         style={{ flex: 1, color: t.bad, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}
       >
         {typeof children === 'string' ? errorMessage(children) : children}
-      </Text>
+      </CText>
     </View>
   );
 }
@@ -514,7 +522,7 @@ export function Notice({ tone, children, announce: spoken }: { tone: 'info' | 'w
         <Icon name={icon} size={18} color={fg} strokeWidth={tone === 'bad' ? 2.4 : 2} />
       </View>
       <View style={{ flex: 1, gap: space.sm }}>
-        {typeof children === 'string' ? <Text style={{ color: fg, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>{errorMessage(children)}</Text> : children}
+        {typeof children === 'string' ? <CText style={{ color: fg, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>{errorMessage(children)}</CText> : children}
       </View>
     </View>
   );
