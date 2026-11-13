@@ -16,5 +16,5 @@ test('get back, owe and settled each get one headline and at most one status lin
   expect(positionLines(card({ myBalanceMinor: 100, settlement: { toPay: 0, toReceive: 1 } }))?.status).toBe('1 person owes you');
   expect(positionLines(card({ myBalanceMinor: -4250, settlement: { toPay: 1, toReceive: 0 } }))).toMatchObject({ headline: expect.stringContaining('You owe'), status: '1 payment to settle', tone: 'bad' });
   expect(positionLines(card({ myBalanceMinor: -4250, settlement: { toPay: 2, toReceive: 0 } }))?.status).toBe('2 payments to settle');
-  expect(positionLines(card({ myBalanceMinor: 0, settlement: { toPay: 0, toReceive: 0 } }))).toEqual({ headline: 'All settled', status: '', tone: 'neutral' });
+  expect(positionLines(card({ myBalanceMinor: 0, settlement: { toPay: 0, toReceive: 0 } }))).toEqual({ headline: 'All settled', label: 'All settled', amount: '', status: '', tone: 'neutral' });
 });
