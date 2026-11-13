@@ -33,4 +33,6 @@ Before screenshots: `before-top.png`, `before-scrolled.png`.
 - Malformed join link should say "invalid link" (security #6).
 - Member avatars on cards: needs member initials on `HomeGroupCard`.
 - hi/te strings for the new text were added by Claude: need native review.
-- Device check on iPhone; web Home unchanged.
+- Builds from 2b58e72 installed both phones 11-12. Android Home checked visually by Claude (`after-android.png`: chips on
+  one row, summary label not clipped); owner checked the iPhone layout. Still to test by hand: hide amounts, the FAB
+  flow, empty state. Web Home unchanged.
