@@ -43,7 +43,7 @@ test('a scan used in a discarded draft is not counted for the next, typed expens
   await user.type(screen.getByLabelText('What was it for?'), 'Dinner');
   await user.press(screen.getByRole('button', { name: 'A' }));
   await user.press(screen.getByRole('button', { name: 'Add expense' }));
-  expect(await screen.findByText(/Saved on this phone/)).toBeOnTheScreen();
+  expect(await screen.findByTestId('entry-saved')).toBeOnTheScreen();
   const logged = warn.mock.calls.map((c) => c.join(' ')).join('\n');
   expect(logged).toMatch(/scan_discarded|scan_kept/);
   expect(logged).not.toMatch(/scan_added_expense/);

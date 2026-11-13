@@ -133,7 +133,7 @@ describe('Group screen', () => {
     await user.type(screen.getByLabelText('What was it for?'), 'Dinner');
     await user.press(screen.getByRole('button', { name: 'A' }));
     await user.press(screen.getByRole('button', { name: 'Add expense' }));
-    expect(await screen.findByText(/Saved on this phone; it uploads when you're online\./)).toBeOnTheScreen();
+    expect(await screen.findByTestId('entry-saved')).toHaveTextContent(/Added “/);
     expect(screen.queryByText(/Nothing was added/)).not.toBeOnTheScreen();
     expect(await h.app.repo.listExpenses('u1', 'g1')).toHaveLength(1);
     expect(screen.getByLabelText(amountLabel)).toHaveDisplayValue('');
@@ -193,7 +193,7 @@ describe('Group screen', () => {
     await user.press(screen.getByRole('button', { name: 'B' }));
     await user.press(screen.getByRole('button', { name: 'Add expense' }));
 
-    expect(await screen.findByText(/Saved on this phone; it uploads when you're online\./)).toBeOnTheScreen();
+    expect(await screen.findByTestId('entry-saved')).toHaveTextContent(/Added “/);
     expect(screen.queryByText(/Synced/)).not.toBeOnTheScreen();
     const [view] = await h.app.repo.listExpenses('u1', 'g1');
     expect(view.expense).toMatchObject({

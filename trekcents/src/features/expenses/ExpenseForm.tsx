@@ -7,7 +7,7 @@ import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { AccessibilityInfo, Platform, Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native';
 import { Icon, type IconName } from '../../components/Icon';
-import { Chip, ChipRow, ErrorText, Field, Notice } from '../../components/ui';
+import { Chip, ChipRow, ErrorText, Field, FieldLabel, Notice } from '../../components/ui';
 import { isEnabled } from '../../config/features';
 import { useFeatures } from '../../config/useFeatures';
 import { isShareMode, type PayerContribution, type SplitShare } from '../../domain/allocate';
@@ -15,7 +15,7 @@ import type { Category } from '../../domain/categories';
 import { BUILT_IN_CATEGORIES } from '../../domain/categories';
 import type { ParticipantDoc } from '../../domain/schema';
 import type { QuickPick } from '../../domain/quickpicks';
-import { TOUCH, type as fontSize, useTheme, space, radius } from '../../theme';
+import { TOUCH, type as fontSize, useTheme, space, radius, tabularNums } from '../../theme';
 import { formatMoney } from '../../i18n/money';
 import { invertRate } from '../../domain/money';
 import { dateLabel, dayLabel, shiftDate } from '../format';
@@ -153,7 +153,6 @@ export const ExpenseForm = forwardRef<
   const splitErr = errorOf('split');
   // Readable split preview once the entry is valid; skipped where the split row already shows each amount in this currency.
   const shares = state.shareMode === 'EXACT' && paid === ctx.currencyCode ? null : splitPreview(state, ctx);
-  const label = { color: t.ink2, fontSize: fontSize.small, fontWeight: '700' as const };
   // A date problem (its own error, or a payer who joined later) opens the options so the fix is in view.
   const [moreOpen, setMoreOpen] = useState(false);
   const optionsOpen = moreOpen || !!errorOf('date') || (!!payerErr && 'date' in payerErr && !!payerErr.date);
@@ -172,7 +171,7 @@ export const ExpenseForm = forwardRef<
         error={err('amount')}
         hint={uncertain?.amount && state.amountText === uncertain.amount.value ? uncertain.amount.hint : null}
         testID={`${testID}-amount`}
-        style={{ fontSize: fontSize.heading, fontWeight: '700' }}
+        style={[{ fontSize: fontSize.heading, fontWeight: '700' }, tabularNums]}
         trailing={equalOnly ? null : (
           // The currency sits beside the amount it belongs to; another currency opens the rate fields below.
           <Pressable
@@ -216,6 +215,20 @@ export const ExpenseForm = forwardRef<
           </Text>
         </View>
       )}
+      {/* Right under the amount (ux H3): a scan fills the amount, so it comes before the fields it would overwrite. */}
+      {!photo ? null : photo.attached ? (
+        <>
+          <Row label={tr("Bill photo")} value={tr("Attached")} action={tr("Remove")} onPress={photo.onRemove} testID={`${testID}-photo-remove`} />
+          {photo.duplicate ? <Notice tone="warn">{tr("This photo is already on “{0}”.", [photo.duplicate.description])}</Notice> : null}
+        </>
+      ) : (
+        // Where a scan is offered (Add expense) it replaces the photo-only chip: scanning also lets you keep the photo.
+        <ChipRow>
+          {photo.onScan
+            ? <Chip label={tr("Scan bill")} icon="receipt" onPress={photo.onScan} testID={`${testID}-scan`} />
+            : <Chip label={tr("Add a bill photo")} icon="camera" onPress={photo.onAdd} testID={`${testID}-photo`} />}
+        </ChipRow>
+      )}
       {photo?.scanResult ?? null}
       {photo?.bill ? <BillTotalNote check={photo.bill} amountText={state.amountText} currency={paid} canUse={!state.itemDraft} onUse={(amountText) => onChange({ amountText })} /> : null}
 
@@ -234,7 +247,7 @@ export const ExpenseForm = forwardRef<
 
       {quickPicks ? (
         <View style={{ gap: space.sm }}>
-          <Text style={label}>{tr("Or tap one")}</Text>
+          <FieldLabel>{tr("Or tap one")}</FieldLabel>
           <ChipRow>
             {quickPicks.visible.map((q) => {
               const text = quickPickText(q);
@@ -258,7 +271,7 @@ export const ExpenseForm = forwardRef<
 
       <View style={{ gap: space.sm }}>
         <View ref={payerRef} accessible accessibilityRole="header" accessibilityLabel={err('payer') ? tr("Who paid. {0}", [err('payer')]) : tr("Who paid")}>
-          <Text style={label}>{tr("Who paid")}</Text>
+          <FieldLabel>{tr("Who paid")}</FieldLabel>
         </View>
         <ChipRow>
           {payers.map((p) => (
@@ -320,7 +333,7 @@ export const ExpenseForm = forwardRef<
         <>
         <View style={{ gap: 6 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.xs }}>
-            <Text style={[label, { flexGrow: 1 }]}>{equalOnly ? tr("First date") : tr("Date")}</Text>
+            <FieldLabel style={{ flexGrow: 1 }}>{equalOnly ? tr("First date") : tr("Date")}</FieldLabel>
             <StepButton label={tr("Previous day")} icon="chevronLeft" onPress={() => onChange({ expenseDate: shiftDate(state.expenseDate, -1) })} testID={`${testID}-date-prev`} />
             <Pressable ref={dateRef} onPress={openDatePicker} accessibilityRole="button" accessibilityLabel={tr("Date, {0}", [dayLabel(state.expenseDate, today)])} hitSlop={8} testID={`${testID}-date-pick`}>
               <Text style={{ color: t.ink, fontSize: fontSize.body, fontWeight: '700', minWidth: 96, textAlign: 'center', textDecorationLine: 'underline' }} testID={`${testID}-date`}>
@@ -336,18 +349,6 @@ export const ExpenseForm = forwardRef<
         <Row label={tr("Category")} value={categoryLabel(category.categoryId, ctx.categories) + (tags.category ? ` · ${tr("Suggested")}` : '')} action={tr("Change")} onPress={onChangeCategory} testID={`${testID}-category`} />
         </>
       ) : null}
-
-      {!photo ? null : photo.attached ? (
-        <>
-          <Row label={tr("Bill photo")} value={tr("Attached")} action={tr("Remove")} onPress={photo.onRemove} testID={`${testID}-photo-remove`} />
-          {photo.duplicate ? <Notice tone="warn">{tr("This photo is already on “{0}”.", [photo.duplicate.description])}</Notice> : null}
-        </>
-      ) : (
-        // Where a scan is offered (Add expense) it replaces the photo-only chip: scanning also lets you keep the photo.
-        photo.onScan
-          ? <Chip label={tr("Scan bill")} icon="receipt" onPress={photo.onScan} testID={`${testID}-scan`} />
-          : <Chip label={tr("Add a bill photo")} icon="camera" onPress={photo.onAdd} testID={`${testID}-photo`} />
-      )}
     </View>
   );
 });

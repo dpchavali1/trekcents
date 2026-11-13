@@ -56,7 +56,7 @@ describe('after first manual expense coach', () => {
     await user.type(screen.getByLabelText('What was it for?'), 'Tea');
     await user.press(screen.getByRole('button', { name: 'A' }));
     await user.press(screen.getByRole('button', { name: 'Add expense' }));
-    await screen.findByText(/Saved on this phone/);
+    await screen.findByTestId('entry-saved');
     await user.press(screen.getByTestId('entry-sheet-close'));
     expect(await screen.findByTestId('coach-afterManual')).toBeOnTheScreen();
     await user.press(screen.getByTestId('coach-afterManual-close'));
