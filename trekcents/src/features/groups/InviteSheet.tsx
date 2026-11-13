@@ -4,7 +4,7 @@ import { errorMessage, tr, useLanguage, locale } from '../../i18n/index';
 // group's live links are listed with Revoke (owners see all, editors their own), so a link shared in the wrong chat can
 // be stopped from the phone.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Share } from 'react-native';
+import { Share, View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { Body, Button, Notice } from '../../components/ui';
 import { apiBaseUrl } from '../../data/cloud';
@@ -23,6 +23,8 @@ export function InviteSheet({ visible, groupId, groupName, onClose }: { visible:
   const [confirming, setConfirming] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set when "Make a new link" made the new one but could not turn the old one off (e.g. offline between the calls).
+  const [oldStillOn, setOldStillOn] = useState<string | null>(null);
 
   const fetchLinks = useCallback(() => app.actions.listInvites(groupId), [app, groupId]);
   const load = async () => {
@@ -39,11 +41,14 @@ export function InviteSheet({ visible, groupId, groupName, onClose }: { visible:
   async function create() {
     setBusy(true);
     setFailure(null);
+    setOldStillOn(null);
     const r = await app.actions.createInvite(groupId);
     if (r.ok) {
       // Only one shown link at a time: the one it replaces stops working, like a person's link in PeopleSheet.
-      if (invite) await app.actions.revokeInvite(groupId, invite.inviteId);
+      const old = invite ? await app.actions.revokeInvite(groupId, invite.inviteId) : null;
       setInvite({ inviteId: r.value.inviteId, link: inviteLink(r.value.token, apiBaseUrl()), expiresAt: r.value.expiresAt });
+      // The new link is real either way; if the old one is still on, say so. It stays in the list below with Revoke to retry.
+      if (old && !old.ok) setOldStillOn(old.code);
       await load();
     } else setFailure(cloudErrorMessage(r.code));
     setBusy(false);
@@ -56,6 +61,7 @@ export function InviteSheet({ visible, groupId, groupName, onClose }: { visible:
     setConfirming(null);
     if (r.ok) {
       if (invite?.inviteId === inviteId) setInvite(null);
+      setOldStillOn(null);
       await load();
     } else setFailure(cloudErrorMessage(r.code));
     setBusy(false);
@@ -95,6 +101,13 @@ export function InviteSheet({ visible, groupId, groupName, onClose }: { visible:
           )}
         </Notice>
       ))}
+      {oldStillOn ? (
+        <View testID="invite-old-still-on">
+          <Notice tone="bad">
+            {tr("The new link is ready, but the old one is still on: {0} Turn it off in the list below.", [errorMessage(oldStillOn)])}
+          </Notice>
+        </View>
+      ) : null}
       {failure ? <Notice tone="bad">{errorMessage(failure)}</Notice> : null}
     </Sheet>
   );
