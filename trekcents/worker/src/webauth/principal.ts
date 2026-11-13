@@ -33,7 +33,7 @@ export async function resolvePrincipal(env: Env, request: Request, now: number, 
 }
 
 /** An admin-locked account (Phase 6) is refused on every authenticated request, native and web alike. */
-async function requireNotLocked(env: Env, uid: string) {
+export async function requireNotLocked(env: Env, uid: string) {
   if (await env.DB.prepare('SELECT 1 FROM account_locks WHERE uid = ?').bind(uid).first()) {
     throw commandError('permission-denied', 'ACCESS_DENIED', 'This account is locked. Contact support.');
   }

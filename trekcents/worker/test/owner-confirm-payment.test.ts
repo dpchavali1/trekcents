@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { repaymentFields } from '../../src/domain/repayment';
 import { todayIn } from '../../src/domain/dates';
 import { OWNER_CONFIRM_AFTER_MS } from '../../src/domain/membershipCommands';
+import { confirmPaymentAsOwner } from '../src/membership';
+import { raceBeforeWrite } from './race';
 
 let n = Math.floor(Math.random() * 1e7);
 const next = () => ++n;
@@ -81,6 +83,19 @@ describe('v2ConfirmPaymentAsOwner', () => {
     expect((await confirm(alice, old, opId)).data.status).toBe('approved');
     expect((await confirm(alice, old)).code).toBe('REQUEST_CLOSED');
     expect((await one(`SELECT COUNT(*) c FROM audit WHERE subject_id = ? AND type = 'REQUEST_OWNER_CONFIRMED'`, old)).c).toBe(1);
+  });
+
+  it('does not attribute a concurrent receiver approval to the owner', async () => {
+    const { alice, bob, carol, g } = await trip();
+    const requestId = await claim(bob, g, 'race', 'pB', 'pC', OWNER_CONFIRM_AFTER_MS + 1000);
+    const raced = raceBeforeWrite(env, async () => {
+      const vote = await call(carol, 'v2RespondToRequest', { operationId: op(), requestId, approve: true });
+      expect(vote.data.status).toBe('approved');
+    });
+    await expect(confirmPaymentAsOwner(raced, alice.uid, { operationId: op(), requestId }, Date.now()))
+      .rejects.toMatchObject({ code: 'REQUEST_CLOSED' });
+    expect(await expenseExists(g, 'race')).toBe(true);
+    expect(await one("SELECT 1 FROM audit WHERE subject_id = ? AND type = 'REQUEST_OWNER_CONFIRMED'", requestId)).toBeNull();
   });
 
   it("refuses the owner's own payment and a payment the owner must answer themself", async () => {

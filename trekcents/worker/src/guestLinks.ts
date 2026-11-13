@@ -64,15 +64,22 @@ export async function createGuestLink(env: Env, uid: string, data: unknown, now:
 }
 
 // Owners see every link of the group, editors only their own. Never returns a token or its hash.
-export async function listGuestLinks(env: Env, uid: string, data: unknown, _now: number) {
+export async function listGuestLinks(env: Env, uid: string, data: unknown, now: number) {
   gate(env);
   const db = env.DB;
   const req = parse(parseListInvites, data);
   const access = await requireAccess(db, uid, req.groupId, WRITE);
   const owner = access.role === 'owner';
-  const rows = await db.prepare(`SELECT * FROM guest_links WHERE group_id = ? ${owner ? '' : 'AND created_by = ?'} ORDER BY created_at DESC LIMIT 50`)
-    .bind(...(owner ? [req.groupId] : [req.groupId, uid])).all<LinkRow>();
-  return rows.results.map((r) => ({ linkId: r.link_id, mine: r.created_by === uid, createdAt: r.created_at, expiresAt: r.expires_at, revokedAt: r.revoked_at }));
+  // Inactive history has its own limit so it cannot hide a revocable link.
+  const scope = `group_id = ?1 ${owner ? '' : 'AND created_by = ?3'}`;
+  const active = 'revoked_at IS NULL AND expires_at > ?2';
+  const order = 'ORDER BY created_at DESC, link_id DESC';
+  const args = owner ? [req.groupId, now] : [req.groupId, now, uid];
+  const [live, history] = await db.batch<LinkRow>([
+    db.prepare(`SELECT * FROM guest_links WHERE ${scope} AND (${active}) ${order}`).bind(...args),
+    db.prepare(`SELECT * FROM guest_links WHERE ${scope} AND NOT (${active}) ${order} LIMIT 50`).bind(...args),
+  ]);
+  return [...live.results, ...history.results].map((r) => ({ linkId: r.link_id, mine: r.created_by === uid, createdAt: r.created_at, expiresAt: r.expires_at, revokedAt: r.revoked_at }));
 }
 
 export async function revokeGuestLink(env: Env, uid: string, data: unknown, now: number) {

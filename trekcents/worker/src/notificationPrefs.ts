@@ -2,6 +2,7 @@
 // account only while something is off; sendPush (push.ts) drops a recipient whose topic is off.
 import { consumeRate, parse, RATES } from './command';
 import type { Env } from './env';
+import { commandError } from './errors';
 import { DEFAULT_NOTIFICATION_PREFS, NOTIFICATION_TOPICS, parseSetNotificationPrefs, type NotificationPrefs, type NotificationTopic } from '../../src/domain/notificationPrefs';
 
 type Row = Record<NotificationTopic, number>;
@@ -21,16 +22,20 @@ export async function getNotificationPrefs(env: Env, uid: string, _data: unknown
 export async function setNotificationPrefs(env: Env, uid: string, data: unknown, now: number) {
   const { prefs } = parse(parseSetNotificationPrefs, data);
   await consumeRate(env.DB, RATES.notificationPrefs, uid, now);
+  // Check for either live identity in the write itself, so account deletion can win before this batch.
   // Column names come from NOTIFICATION_TOPICS (code constants), never from the request.
   const keys = NOTIFICATION_TOPICS.filter((k) => prefs[k] !== undefined);
   const values = keys.map((k) => (prefs[k] ? 1 : 0));
-  await env.DB.batch([
-    env.DB.prepare(`INSERT INTO notification_prefs (uid, ${keys.join(', ')}, updated_at) VALUES (?, ${keys.map(() => '?').join(', ')}, ?)
+  const [write] = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO notification_prefs (uid, ${keys.join(', ')}, updated_at) SELECT ?1, ${keys.map(() => '?').join(', ')}, ?
+      WHERE EXISTS (SELECT 1 FROM devices WHERE uid = ?1)
+         OR EXISTS (SELECT 1 FROM web_identities WHERE uid = ?1 AND disabled_at IS NULL)
       ON CONFLICT (uid) DO UPDATE SET ${keys.map((k) => `${k} = excluded.${k}`).join(', ')}, updated_at = excluded.updated_at`)
       .bind(uid, ...values, now),
     // Everything on again is the default: keep no row.
     env.DB.prepare(`DELETE FROM notification_prefs WHERE uid = ? AND ${NOTIFICATION_TOPICS.map((k) => `${k} = 1`).join(' AND ')}`).bind(uid),
   ]);
+  if (write.meta.changes === 0) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign-in required.');
   return { prefs: await read(env, uid) };
 }
 

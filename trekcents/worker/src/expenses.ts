@@ -8,10 +8,10 @@ import type { ExpenseDoc } from '../../src/domain/schema';
 import { SETTLEMENT_CATEGORY } from '../../src/domain/categories';
 import { isShareMode } from '../../src/domain/allocate';
 import { WRITE, accessGuard, requireAccess } from './access';
-import { createRequestStmts, expenseBinding, newExpenseReview } from './approvals';
+import { createRequestStmts, expenseBinding, newExpenseReview, pendingSubjectRequest } from './approvals';
 import { assertDirectAllowed, assertStillApproved, decide, type Change } from './policy';
 import {
-  auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type Finalize, type Versioned,
+  auditStmt, beginOperation, canonical, changeStmts, guardedBump, parse, recordOperation, withRetry, type Finalize, type Operation, type Versioned,
   RATES, consumeRate,
 } from './command';
 import { serverAccepts } from './config';
@@ -115,21 +115,46 @@ export const insertExpenseStmt = (db: D1Database, doc: ExpenseDoc, now: number, 
       revision, created_at, created_by, updated_at, updated_by, client_operation_id) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 1, ?, ?, ?, ?, ?)`)
     .bind(doc.groupId, doc.expenseId, ...cols(doc), JSON.stringify(doc), now, uid, now, uid, operationId);
 
-// Files the request that has to be answered before this change can happen, tells the people who must answer, and tells the
-// caller to wait: nothing is written to the ledger until they agree. A retry finds the same open request.
-async function awaitAgreement(env: Env, kind: 'EXPENSE_CREATE' | 'EXPENSE_RESTORE', uid: string, groupId: string, doc: ExpenseDoc, voters: string[],
-  payload: Record<string, unknown>, now: number, defer?: Defer): Promise<never> {
+type ApprovalResult = Versioned<{ approvalRequestId: string }>;
+const approvalRequired = (requestId: string): never => {
+  throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'Waiting for the others to agree.', { requestId });
+};
+function expenseReplay(result: Versioned<ExpenseDoc> | ApprovalResult): Versioned<ExpenseDoc> {
+  if ('approvalRequestId' in result.doc) return approvalRequired(result.doc.approvalRequestId);
+  return { revision: result.revision, doc: result.doc };
+}
+
+// File the request and bind the original operation to its response in the same batch.
+async function awaitAgreement(env: Env, kind: 'EXPENSE_CREATE' | 'EXPENSE_RESTORE', op: Operation, requestHash: string, accessRevision: number, seq: number,
+  doc: ExpenseDoc, voters: string[], payload: Record<string, unknown>, now: number, defer?: Defer): Promise<never> {
   const db = env.DB;
-  const open = await db.prepare(`SELECT request_id FROM change_requests WHERE group_id = ? AND subject_id = ? AND kind = ? AND status = 'pending'`)
-    .bind(groupId, doc.expenseId, kind).first<{ request_id: string }>();
-  if (open) throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'Waiting for the others to agree.', { requestId: open.request_id });
+  const { groupId, uid } = op;
+  const open = await pendingSubjectRequest(db, groupId, doc.expenseId, kind);
+  if (open) {
+    const filed = JSON.parse(open.payload_json) as Record<string, unknown>;
+    if (open.requested_by !== uid || filed.operationId !== op.operationId) {
+      throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { requestId: open.request_id });
+    }
+    // Requests filed before operation replies were recorded can still be replayed with the original inputs.
+    if (Object.keys(payload).some((key) => canonical(filed[key]) !== canonical(payload[key]))) {
+      throw commandError('already-exists', 'OPERATION_REUSED', 'Operation id already used.');
+    }
+    await recordOperation(db, op, requestHash, { revision: 1, doc: { approvalRequestId: open.request_id } }, now).run();
+    return approvalRequired(open.request_id);
+  }
   const id = crypto.randomUUID();
   const review = await newExpenseReview(db, groupId, doc);
-  await db.batch(createRequestStmts(db, groupId, { id, kind, subjectId: doc.expenseId, requestedBy: uid, now, voters: [...new Set([...voters, uid])].sort(),
-    payload: { ...payload, names: review.names, review, summary: { description: doc.description, amountMinor: doc.convertedGroupAmountMinor, expenseDate: doc.expenseDate },
-      bound: await expenseBinding(db, groupId, [doc]), threshold: 'all' } }));
+  await db.batch([
+    accessGuard(db, groupId, uid, accessRevision),
+    // The expense and the policy reads must still describe the same group state.
+    guardedBump(db, 'groups', 'next_seq', 'group_id = ?', seq, seq, [groupId]),
+    ...createRequestStmts(db, groupId, { id, kind, subjectId: doc.expenseId, requestedBy: uid, now, voters: [...new Set([...voters, uid])].sort(),
+      payload: { ...payload, names: review.names, review, summary: { description: doc.description, amountMinor: doc.convertedGroupAmountMinor, expenseDate: doc.expenseDate },
+        bound: await expenseBinding(db, groupId, [doc]), threshold: 'all' } }),
+    recordOperation(db, op, requestHash, { revision: 1, doc: { approvalRequestId: id } }, now),
+  ]);
   await afterCreate(env, id, uid, now, defer);
-  throw commandError('failed-precondition', 'APPROVAL_REQUIRED', 'Waiting for the others to agree.', { requestId: id });
+  return approvalRequired(id);
 }
 
 // A payment claimed by someone other than its receiver is only filed here as a request; the receiver's confirmation (or an
@@ -159,8 +184,8 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
 
   return withRetry(async () => {
     const me = await requireAccess(db, uid, req.groupId, WRITE);
-    const begun = await beginOperation<Versioned<ExpenseDoc>>(db, op);
-    if ('replay' in begun) return begun.replay;
+    const begun = await beginOperation<Versioned<ExpenseDoc> | ApprovalResult>(db, op);
+    if ('replay' in begun) return expenseReplay(begun.replay);
     // Ids are minted once per add sheet, so an existing one is another operation's expense.
     const cur = await loadExpense(db, req.groupId, req.expense.expenseId);
     if (cur) throw commandError('aborted', 'CONFLICT', 'Expense exists.', serverVersion(cur));
@@ -171,7 +196,7 @@ export async function createExpense(env: Env, uid: string, data: unknown, now: n
     const change: Change = { groupId: req.groupId, action: 'create', cur: null, next: doc, actorUid: uid, now };
     if (!approved) {
       const v = await decide(db, change, 'direct');
-      if (!v.immediate) await awaitAgreement(env, 'EXPENSE_CREATE', uid, req.groupId, doc, v.voters, { expense: req.expense, operationId: req.operationId }, now, defer);
+      if (!v.immediate) await awaitAgreement(env, 'EXPENSE_CREATE', op, begun.requestHash, me.revision, seq, doc, v.voters, { expense: req.expense, operationId: req.operationId }, now, defer);
     } else {
       await assertStillApproved(db, change, fin?.approvers, bound); // e.g. a receiver who left since it was approved: RECEIVER_LEFT
     }
@@ -303,8 +328,8 @@ export async function restoreExpense(env: Env, uid: string, data: unknown, now: 
 
   return withRetry(async () => {
     const me = await requireAccess(db, uid, req.groupId, WRITE);
-    const begun = await beginOperation<Versioned<ExpenseDoc>>(db, op);
-    if ('replay' in begun) return begun.replay;
+    const begun = await beginOperation<Versioned<ExpenseDoc> | ApprovalResult>(db, op);
+    if ('replay' in begun) return expenseReplay(begun.replay);
     const cur = await loadExpense(db, req.groupId, req.expenseId);
     if (!cur) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown expense.');
     // Already back (another phone restored it): same answer as a repeat delete.
@@ -327,7 +352,7 @@ export async function restoreExpense(env: Env, uid: string, data: unknown, now: 
     const change: Change = { groupId: req.groupId, action: 'restore', cur: null, next, actorUid: uid, now };
     if (!approved) {
       const v = await decide(db, change, 'direct');
-      if (!v.immediate) await awaitAgreement(env, 'EXPENSE_RESTORE', uid, req.groupId, next, v.voters, { expenseId: req.expenseId, expectedRevision: req.expectedRevision, operationId: req.operationId }, now, defer);
+      if (!v.immediate) await awaitAgreement(env, 'EXPENSE_RESTORE', op, begun.requestHash, me.revision, seq, next, v.voters, { expenseId: req.expenseId, expectedRevision: req.expectedRevision, operationId: req.operationId }, now, defer);
     } else {
       await assertStillApproved(db, change, fin?.approvers, bound);
     }
