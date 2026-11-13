@@ -410,7 +410,6 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
             {lockMessage ? <Notice tone="warn">{lockMessage}</Notice> : null}
             <ListGroup title={tr("Help and information")}>
               <ListRow icon="help" label={tr("Help and tips")} onPress={() => setSection('help')} testID="settings-help" />
-              <ListRow icon="mail" label={tr("Contact support")} onPress={() => { void Linking.openURL(CONTACT_URL).catch(() => undefined); }} testID="settings-contact" />
               <ListRow icon="share" label={tr("Share MoniSplit")} onPress={() => { void shareApp().then((ok) => setShareFailed(!ok)); }} testID="settings-share" />
               <ListRow icon="info" label={tr("About MoniSplit")} onPress={() => setSection('about')} testID="settings-about" />
             </ListGroup>

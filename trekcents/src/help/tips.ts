@@ -39,9 +39,9 @@ export const TIPS: Tip[] = [
     te: 'ప్రతి నెలా అద్దె లేదా బిల్లులా? వాటిని ఒకసారి పునరావృత ఖర్చుగా సెట్ చేయండి. ప్రతిసారి మీరు “జోడించండి” లేదా “దాటవేయండి” ఎంచుకుంటారు.',
   }, ['advancedSplits', 'recurringExpenses']),
   t('remind', 'remind', {
-    en: 'Someone owes you? Tap Remind in Who pays whom to send them a friendly message.',
-    hi: 'किसी पर आपका बकाया है? “कौन किसे देगा” में “याद दिलाएँ” टैप करके उन्हें एक विनम्र संदेश भेजें।',
-    te: 'ఎవరైనా మీకు ఇవ్వాలా? “ఎవరు ఎవరికి చెల్లించాలి”లో “గుర్తు చేయండి” నొక్కి వారికి స్నేహపూర్వక సందేశం పంపండి.',
+    en: 'Someone owes you? Tap Remind under Your payments in the group to send them a friendly message.',
+    hi: 'किसी पर आपका बकाया है? समूह में “आपके भुगतान” के नीचे “याद दिलाएँ” टैप करके उन्हें एक विनम्र संदेश भेजें।',
+    te: 'ఎవరైనా మీకు ఇవ్వాలా? గ్రూప్‌లో “మీ చెల్లింపులు” కింద “గుర్తు చేయండి” నొక్కి వారికి స్నేహపూర్వక సందేశం పంపండి.',
   }),
   t('repay', 'repay', {
     en: 'Paid someone back in cash or UPI? Tap Mark as paid so the group balances stay right.',
@@ -84,14 +84,14 @@ export const TIPS: Tip[] = [
     te: 'సిగ్నల్ లేదా? ఖర్చులు జోడిస్తూనే ఉండండి. ఆన్‌లైన్ రాగానే అవి వాటంతట అవే అప్‌లోడ్ అవుతాయి.',
   }),
   t('export', 'export', {
-    en: 'Need a copy of all the expenses? Export a group as a CSV file from its More menu.',
-    hi: 'सभी खर्चों की कॉपी चाहिए? समूह के “और” मेन्यू से उसे CSV फ़ाइल के रूप में निर्यात करें।',
-    te: 'అన్ని ఖర్చుల కాపీ కావాలా? గ్రూప్ “మరిన్ని” మెనూ నుండి దాన్ని CSV ఫైల్‌గా ఎగుమతి చేయండి.',
+    en: 'Need a copy of all the expenses? In the group’s More menu, tap Share and export to get a CSV file.',
+    hi: 'सभी खर्चों की कॉपी चाहिए? समूह के “और” मेन्यू में “साझा और निर्यात करें” टैप करके CSV फ़ाइल पाएँ।',
+    te: 'అన్ని ఖర్చుల కాపీ కావాలా? గ్రూప్ “మరిన్ని” మెనూలో “పంచుకోండి మరియు ఎగుమతి చేయండి” నొక్కి CSV ఫైల్ పొందండి.',
   }),
   t('lock', 'lock', {
-    en: 'Want to keep your groups private? Turn on app lock in Settings, then Privacy and security.',
-    hi: 'अपने समूह निजी रखना चाहते हैं? “सेटिंग” में “गोपनीयता और सुरक्षा” खोलकर ऐप लॉक चालू करें।',
-    te: 'మీ గ్రూప్‌లను ప్రైవేట్‌గా ఉంచాలా? “సెట్టింగ్‌లు”లో “గోప్యత మరియు భద్రత”లో యాప్ లాక్ ఆన్ చేయండి.',
+    en: 'Want to keep your groups private? In Settings, under Privacy and device, switch on App lock.',
+    hi: 'अपने समूह निजी रखना चाहते हैं? “सेटिंग” में “गोपनीयता और डिवाइस” के नीचे “ऐप लॉक” चालू करें।',
+    te: 'మీ గ్రూప్‌లను ప్రైవేట్‌గా ఉంచాలా? “సెట్టింగ్‌లు”లో “గోప్యత మరియు పరికరం” కింద “యాప్ లాక్” ఆన్ చేయండి.',
   }),
   t('use-web', 'use-web', {
     en: 'On a computer? You can use your groups at monisplit.com too.',
