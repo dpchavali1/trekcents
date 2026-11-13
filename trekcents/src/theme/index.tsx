@@ -2,11 +2,11 @@ import { useLanguage, restoreLanguage } from '../i18n';
 import React, { createContext, useContext, type ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
 import { dark, light, setFontScale, type Palette } from './tokens';
-import { readFontScale, readThemeChoice, writeFontScale, writeThemeChoice, type ThemeChoice } from './preference';
+import { DEFAULT_FONT_SCALE, readFontScale, readThemeChoice, writeFontScale, writeThemeChoice, type ThemeChoice } from './preference';
 
 export * from './tokens';
 export type { ThemeChoice } from './preference';
-export { FONT_SCALES } from './preference';
+export { DEFAULT_FONT_SCALE, FONT_SCALES } from './preference';
 
 const Ctx = createContext<Palette>(light);
 const FontCtx = createContext<{ scale: number; setScale: (value: number) => Promise<void> }>({ scale: 1, setScale: async () => undefined });
@@ -25,7 +25,8 @@ export function ThemeProvider({ children, scheme }: { children: ReactNode; schem
     await writeThemeChoice(value);
     setChoiceState(value);
   }, []);
-  const [scale, setScaleState] = React.useState(1);
+  // Start at the default so a phone without a stored choice doesn't flash the larger size first.
+  const [scale, setScaleState] = React.useState(DEFAULT_FONT_SCALE);
   setFontScale(scale);
   React.useEffect(() => {
     let active = true;

@@ -26,7 +26,7 @@ import { plural } from '../format';
 import { GET_APP_URL, SUPPORT_EMAIL } from '../../brand';
 import { shareApp } from './shareApp';
 import { AppQr } from './AppQr';
-import { FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice, space } from '../../theme';
+import { DEFAULT_FONT_SCALE, FONT_SCALES, useFontScale, useThemeChoice, type ThemeChoice, space } from '../../theme';
 import { HelpList } from './HelpList';
 import { useTipsRow } from './TipsToggle';
 import { visibleHighlights } from '../../help/highlights';
@@ -70,11 +70,13 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
   const font = useFontScale();
   const [fontError, setFontError] = useState(false);
   const [eraseFaults, setEraseFaults] = useState(() => armedFault('erase'));
-  const stepFont = (delta: number) => {
-    const index = FONT_SCALES.indexOf(font.scale as (typeof FONT_SCALES)[number]);
-    const next = FONT_SCALES[Math.min(FONT_SCALES.length - 1, Math.max(0, index + delta))];
+  const pickFont = (next: number) => {
     setFontError(false);
     void font.setScale(next).catch(() => setFontError(true));
+  };
+  const fontLabel = (s: number) => {
+    const name = s === 0.85 ? tr("Small") : s === 1 ? tr("Medium") : s === 1.15 ? tr("Large") : s === 1.3 ? tr("Larger") : tr("Largest");
+    return s === DEFAULT_FONT_SCALE ? tr("{0} (default)", [name]) : name;
   };
   const pending = useLive((a) => (a.uid ? a.repo.pendingOperationCount(a.uid) : Promise.resolve(0)), []);
   const [busy, setBusy] = useState(false);
@@ -510,10 +512,18 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
         {appearanceError ? <ErrorText>{tr("Theme could not be saved. Try again.")}</ErrorText> : null}
         <Body muted small>{tr("Text size")}</Body>
         <Body>{tr("Sample text: this is how MoniSplit will look.")}</Body>
+        {/* One choice per size, the current one selected (the old Smaller/Larger steppers never showed a selection). */}
         <ChipRow>
-          <Chip label={tr("Smaller")} onPress={() => stepFont(-1)} selected={false} testID="font-smaller" />
-          <Chip label={tr("Larger")} onPress={() => stepFont(1)} selected={false} testID="font-larger" />
-          <Chip label={tr("Default size")} onPress={() => { setFontError(false); void font.setScale(1).catch(() => setFontError(true)); }} selected={font.scale === 1} testID="font-reset" />
+          {FONT_SCALES.map((s) => (
+            <Chip
+              key={s}
+              label={fontLabel(s)}
+              accessibilityLabel={`${fontLabel(s)}, ${tr("Text size {0}%", [Math.round(s * 100)])}`}
+              selected={font.scale === s}
+              onPress={() => pickFont(s)}
+              testID={`font-${Math.round(s * 100)}`}
+            />
+          ))}
         </ChipRow>
         <Body muted small>{tr("Text size {0}%", [Math.round(font.scale * 100)])}</Body>
         {fontError ? <ErrorText>{tr("Text size could not be saved. Try again.")}</ErrorText> : null}
