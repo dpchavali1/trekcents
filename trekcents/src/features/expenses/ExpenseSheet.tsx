@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Body, Button, Notice } from '../../components/ui';
+import { Amount, Body, Button, Notice } from '../../components/ui';
 import { retryReceipt } from '../../data/receipts';
 import type { ExpenseView, LocalReceipt, OutboxRow } from '../../data/repo';
 import { cloudErrorMessage } from '../../data/session';
@@ -261,14 +261,14 @@ export function ExpenseSheet({
           />
         ) : (
           <>
-            <Body style={{ fontSize: 24, fontWeight: '800' }}>{formatMoney(e.convertedGroupAmountMinor, ctx.currencyCode)}</Body>
+            <Amount size="heading" testID="expense-amount">{formatMoney(e.convertedGroupAmountMinor, ctx.currencyCode)}</Amount>
             {e.rateSource === 'MANUAL' ? (
               <Body small muted testID="expense-conversion">{conversionText(e, ctx.currencyCode)}</Body>
             ) : null}
             <Body muted>{tr("Paid by {0} · {1} · {2}", [payer, e.expenseDate, category])}</Body>
             {newer ? null : <Body small muted>{tr("Split: {0}", [splitLabelOf(e, ctx.participants)])}</Body>}
             {hasHistory ? (
-              <View style={{ gap: 6 }}>
+              <View style={{ gap: space.xs }}>
                 <Body small muted testID="expense-authorship">
                   {tr('Added by {0}', [whoName(a!.createdByUid, who)])}
                   {lateAddedOn ? ` · ${tr('added {0}', [lateAddedOn])}` : ''}

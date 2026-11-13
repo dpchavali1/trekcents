@@ -7,7 +7,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Icon } from '../../components/Icon';
 import { groupStatus, StatusBadge } from '../../components/StatusBadge';
-import { IconButton } from '../../components/ui';
+import { HIDDEN_AMOUNT, IconButton } from '../../components/ui';
 import type { HomeGroupCard } from '../../data/groups';
 import { formatMoney } from '../../i18n/money';
 import { type as fontSize, leading, radius, space, tabularNums, surfaceStyle, useTheme, weight } from '../../theme';
@@ -19,8 +19,8 @@ export function initial(name: string): string {
   return (Array.from(name.trim())[0] ?? '?').toLocaleUpperCase();
 }
 
-/** Shown instead of an amount while "Hide amounts" is on. */
-export const HIDDEN_AMOUNT = '••••';
+/** Shown instead of an amount while "Hide amounts" is on (defined with Amount in components/ui). */
+export { HIDDEN_AMOUNT };
 
 export function GroupCard({
   card,

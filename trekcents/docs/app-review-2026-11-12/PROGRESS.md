@@ -97,6 +97,27 @@ ios/build/Build/Products/Release-iphoneos/MoniSplit.app`). New strings need hi/t
   - Test: tests/ui/a11yBasics.test.tsx.
   - New strings needing native hi/te review: "Amounts shown", "Your phone's text size is already larger, so
     MoniSplit does not make text smaller."
+- **Batch 2 (Amount component + entry)**: branch `app-review-batch-2-amount`, stacked on batch 1 (base
+  `app-review-batch-1-a11y`). PR open, not merged (CI blocked by billing). Verified locally: app tsc + expo lint +
+  full jest (208 suites). App builds + device check pending.
+  - ui.tsx: `Amount` (title/heading/body size from the Text size scale, `tabularNums`, one line +
+    `adjustsFontSizeToFit` 0.7, tone good/bad/muted, optional icon; `hidden` shows `HIDDEN_AMOUNT` and is read as
+    "Amounts hidden", the batch 1 string), `FieldLabel` (small semibold ink2, no colon; Field now uses it),
+    `SectionLabel` (same look, `accessibilityRole="header"`). `HIDDEN_AMOUNT` moved to ui.tsx (GroupCard re-exports it).
+  - Adopted: ExpenseSheet view amount is `<Amount size="heading">` (ui #2; gap 6 → `space.xs`); ExpenseForm "Or tap
+    one" / "Who paid" / "Date" use `FieldLabel`, amount input is tabular. Not adopted yet (later batches touch those
+    files): Dashboard, ExpenseList, RepaymentSheet, PersonalSpending, Inbox amounts; `SectionLabel` has no caller yet
+    (Settings/PersonalSpending, batches 6/7). ExpenseForm `Row` label (with colon) left for the Row rework (ui #12).
+    ExpenseSheet does not honour Hide amounts yet (group screen hide is batch 3).
+  - ux H3 done: Add expense focuses the amount on the Sheet's `onShow` (not with Scan bill from Home, a restored draft,
+    a prefilled amount or an auto-submitting card). The Scan bill / Add a bill photo chip (and the attached-photo row)
+    sit right under the amount (after the rate fields when another currency is chosen), in the edit sheet too.
+  - ux H4 done: after a save the footer shows "✓ Added “Dinner”, ₹840.00." (announced) with "Add another" (clears
+    it, focuses the amount) and "Done" (closes); typing brings Add expense back. The "Saved on this phone; it uploads
+    when you're online." clause shows only when the group's feed last failed (`feedHealth`), since the app has no
+    network status; the row's status badge still says it is waiting.
+  - Test: tests/ui/amountEntry.test.tsx (4 older tests now look for `entry-saved`).
+  - New strings needing native hi/te review: "Added “{0}”, {1}.", "Add another".
 - Builds from 34a0759 (#188) were installed 11-12: iOS confirmed installed on HV; Android install
   result not confirmed in the log — re-run `scripts/build-android.sh apk --install` if the phone lacks the
   text-size chips.

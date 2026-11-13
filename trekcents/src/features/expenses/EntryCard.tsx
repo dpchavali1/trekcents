@@ -30,6 +30,7 @@ import { PayerSheet } from './PayerSheet';
 import { PhotoSheet } from './PhotoSheet';
 import { PickSheet } from './PickSheet';
 import { ScanResult } from './ScanResult';
+import { space } from '../../theme';
 
 
 export function EntryCard({
@@ -100,6 +101,13 @@ export function EntryCard({
     if (!startScan || scanOffered.current) return;
     scanOffered.current = true;
     setSheet('scan');
+  };
+  // Once the sheet is up: the scan sheet when asked for, else the amount, so a plain Add expense starts at the keyboard
+  // (ux H3). Not over an entry kept from earlier, a prefilled amount, or a card that saves itself on open.
+  const onShow = () => {
+    if (startScan) return offerScan();
+    if (autoSubmit || fromEarlier || state.amountText) return;
+    form.current?.focus('amount');
   };
   // A scanned bill waiting for "keep the photo?"; not part of the expense until attached.
   const [scan, setScan] = useState<LocalReceipt | null>(null);
@@ -240,7 +248,12 @@ export function EntryCard({
       }
       scanUsed.current = null;
       setFromEarlier(null);
-      setSaved(rememberMessage("Added “{0}”, {1}. Saved on this phone; it uploads when you're online.", [expense.description, formatMoney(expense.convertedGroupAmountMinor, ctx.currencyCode)]));
+      // Short when the group's feed is reaching the server; the "uploads when you're online" clause only when it is not (ux H4).
+      const offline = app.feedHealth.getGroup(ctx.groupId).failed;
+      const added = [expense.description, formatMoney(expense.convertedGroupAmountMinor, ctx.currencyCode)];
+      setSaved(offline
+        ? rememberMessage("Added “{0}”, {1}. Saved on this phone; it uploads when you're online.", added)
+        : rememberMessage("Added “{0}”, {1}.", added));
       draft.current = newExpenseDraftIds(app.deps);
       setReceipt(null);
       if (scan) onReceiptDiscarded?.(scan);
@@ -268,13 +281,27 @@ export function EntryCard({
       title={title ?? tr("Add an expense")}
       onClose={close}
       testID="entry-sheet"
-      onShow={offerScan}
-      // Save stays on screen however far the form scrolls, with what happened to the last tap right above it.
+      onShow={onShow}
+      // Save stays on screen however far the form scrolls, with what happened to the last tap right above it. Right
+      // after a save it is "Add another" and "Done" instead (ux H4); typing in the cleared form brings Add expense back.
       footer={
         <>
           {saveError ? <Notice tone="bad">{tr(saveError)}</Notice> : null}
-          {saved ? <Notice tone="good">{`↑ ${saved}`}</Notice> : null}
-          <Button title={tr("Add expense")} icon="plus" onPress={save} busy={busy} disabled={!currencyConfirmed} testID="entry-save" />
+          {saved ? (
+            <>
+              <View testID="entry-saved"><Notice tone="good" announce={tr(saved)}>{`✓ ${tr(saved)}`}</Notice></View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+                <View style={{ flexGrow: 1, flexBasis: 140 }}>
+                  <Button title={tr("Add another")} icon="plus" tone="secondary" onPress={() => { setSaved(null); form.current?.focus('amount'); }} testID="entry-add-another" />
+                </View>
+                <View style={{ flexGrow: 1, flexBasis: 140 }}>
+                  <Button title={tr("Done")} onPress={close} testID="entry-done" />
+                </View>
+              </View>
+            </>
+          ) : (
+            <Button title={tr("Add expense")} icon="plus" onPress={save} busy={busy} disabled={!currencyConfirmed} testID="entry-save" />
+          )}
         </>
       }
     >

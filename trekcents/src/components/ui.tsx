@@ -18,7 +18,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { RADIUS, TOUCH, type as fontSize, leading, radius, space, surfaceStyle, useTheme, weight } from '../theme';
+import { RADIUS, TOUCH, type as fontSize, leading, radius, space, surfaceStyle, tabularNums, useTheme, weight } from '../theme';
 import { useReduceMotion } from '../theme/motion';
 import { Icon, type IconName } from './Icon';
 
@@ -341,6 +341,76 @@ export function Body({
   );
 }
 
+// What a hidden amount shows (Home's "Hide amounts"); screen readers hear "Amounts hidden" instead.
+export const HIDDEN_AMOUNT = '••••';
+
+/**
+ * A money amount: tabular digits, one line that shrinks to fit (never wraps mid-number), sizes from the Text size
+ * scale. `hidden` shows bullets and is read as "Amounts hidden". `tone` colours it; an `icon` goes before it.
+ * `title` is a screen's main number and `heading` a sheet's (both heaviest weight, as in HomeSummary); `body` sits in rows.
+ */
+export function Amount({
+  children,
+  size = 'body',
+  tone,
+  icon,
+  hidden,
+  testID,
+  style,
+}: {
+  children: string;
+  size?: 'title' | 'heading' | 'body';
+  tone?: 'good' | 'bad' | 'muted';
+  icon?: IconName;
+  hidden?: boolean;
+  testID?: string;
+  style?: StyleProp<TextStyle>;
+}) {
+  const t = useTheme();
+  const key = size;
+  const color = tone === 'good' ? t.good : tone === 'bad' ? t.bad : tone === 'muted' ? t.ink2 : t.ink;
+  const heavy = size === 'body' ? weight.semibold : weight.hero;
+  const text = (
+    <Text
+      testID={testID}
+      accessibilityLabel={hidden ? tr("Amounts hidden") : undefined}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.7}
+      style={[{ color, fontSize: fontSize[key], lineHeight: leading[key], fontWeight: heavy, letterSpacing: size === 'body' ? 0 : -0.3, flexShrink: 1 }, tabularNums, style]}
+    >
+      {hidden ? HIDDEN_AMOUNT : children}
+    </Text>
+  );
+  if (!icon) return text;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+      <Icon name={icon} size={size === 'body' ? 16 : 20} color={color} />
+      {text}
+    </View>
+  );
+}
+
+// The one label style over a form field, chip group or row: small, semibold, secondary ink, no colon (ui.md #12).
+export function FieldLabel({ children, nativeID, style }: { children: ReactNode; nativeID?: string; style?: StyleProp<TextStyle> }) {
+  const t = useTheme();
+  return (
+    <Text nativeID={nativeID} style={[{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }, style]}>
+      {children}
+    </Text>
+  );
+}
+
+// A section's title inside a sheet or card ("By group", "Account"): the label look, read as a heading.
+export function SectionLabel({ children, testID }: { children: ReactNode; testID?: string }) {
+  const t = useTheme();
+  return (
+    <Text accessibilityRole="header" testID={testID} style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>
+      {children}
+    </Text>
+  );
+}
+
 // Label + input + the specific inline error under it (spec 2.5 validation).
 export const Field = forwardRef<
   TextInputInstance,
@@ -351,9 +421,7 @@ export const Field = forwardRef<
   const box = useRef<ViewInstance>(null);
   return (
     <View ref={box} style={{ gap: 6 }}>
-      <Text nativeID={`${input.testID}-label`} style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>
-        {label}
-      </Text>
+      <FieldLabel nativeID={`${input.testID}-label`}>{label}</FieldLabel>
       <View
         style={{
           flexDirection: 'row',
