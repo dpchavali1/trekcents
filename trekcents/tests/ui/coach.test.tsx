@@ -23,24 +23,8 @@ test('a held-back coach stays hidden and is not consumed', async () => {
   expect(await readCoachDue('afterManual')).toBe(true);
 });
 
-describe('first expense coach (Group)', () => {
-  test('shows on an empty group, dismiss persists, does not return', async () => {
-    const h = await makeApp();
-    await h.app.groups.dismissWhoAsk('u1', 'g1');
-    const user = userEvent.setup();
-    const first = await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
-    expect(await screen.findByTestId('coach-firstExpense')).toBeOnTheScreen();
-    await user.press(screen.getByTestId('coach-firstExpense-close'));
-    expect(await readCoachDue('firstExpense')).toBe(false);
-    first.unmount();
-    // Let the unmounted screen's last reads finish before the next one starts.
-    await new Promise<void>((r) => { jest.requireActual('timers').setImmediate(r); });
-    const again = await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
-    await screen.findByTestId('open-entry', {}, { timeout: 5000 });
-    expect(screen.queryByTestId('coach-firstExpense')).not.toBeOnTheScreen();
-    again.unmount();
-  });
-});
+// The Group "first expense" coach is gone: the empty list's Add the first expense / Invite people replace it
+// (app review batch 4, ux M5; tests/ui/groupChrome.test.tsx).
 
 describe('after first manual expense coach', () => {
   test('shows once after a manual save, dismiss persists, does not return', async () => {

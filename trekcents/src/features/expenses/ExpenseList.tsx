@@ -112,6 +112,8 @@ export interface ExpenseFeedProps {
   onOpen: (v: ExpenseView) => void;
   // Editors only: the empty state's one next action.
   onAdd?: () => void;
+  // A group with nobody else yet: the empty state also offers Invite people (ux M5).
+  onInvite?: () => void;
   // Home's "Hide amounts": row amounts show as bullets and are read as "Amounts hidden".
   hideAmounts?: boolean;
   // Everything above the search field, and below the last row.
@@ -132,6 +134,7 @@ export function ExpenseFeed({
   categories,
   onOpen,
   onAdd,
+  onInvite,
   hideAmounts = false,
   header,
   footer,
@@ -182,6 +185,7 @@ export function ExpenseFeed({
     <View style={{ gap: space.sm, marginTop: space.md }}>
       <Body muted>{onAdd ? tr("No expenses yet. Add the first one, or share a payment confirmation to MoniSplit.") : tr("No expenses yet.")}</Body>
       {onAdd ? <Button title={tr("Add the first expense")} icon="plus" tone="secondary" onPress={onAdd} testID="empty-add-expense" /> : null}
+      {onInvite ? <Button title={tr("Invite people")} icon="userPlus" tone="secondary" onPress={onInvite} testID="empty-invite" /> : null}
     </View>
   ) : (
     <View style={{ gap: space.sm, marginTop: space.md, marginBottom: rows.length ? 8 : 0 }}>

@@ -15,7 +15,7 @@ import { Icon } from '../../components/Icon';
 import { cloudErrorMessage } from '../../data/session';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { useKeyboardHeight } from '../../components/keyboard';
-import { announce, Body, Button, Heading, IconButton, ListGroup, ListRow, LoadError, Notice, Skeleton } from '../../components/ui';
+import { announce, Body, Button, Chip, ChipRow, Heading, IconButton, ListGroup, ListRow, LoadError, Notice, Skeleton } from '../../components/ui';
 import { readHideAmounts, writeHideAmounts } from './hideAmounts';
 import type { ExpenseView, RecurringView } from '../../data/repo';
 import { todayIn } from '../../domain/dates';
@@ -37,6 +37,8 @@ import { balanceExpenses } from '../../domain/pendingPayments';
 import { formatMoney } from '../../i18n/money';
 import type { PayHandles } from '../../domain/payLinks';
 import { readPayHandles } from '../settings/payHandles';
+import { readDefaultCurrency } from '../settings/defaultCurrency';
+import { AddExpenseFab, FAB_CLEARANCE } from './AddExpenseFab';
 import type { EntryContext, EntryState } from '../expenses/entryForm';
 import { dateLabel, plural } from '../format';
 import type { ParticipantDoc } from '../../domain/schema';
@@ -112,6 +114,13 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   const settlementOn = isEnabled('settlementRequests') && !isSample(groupId);
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
+  // The phone's default currency (Settings): the header names the group's currency only when it differs.
+  const [defaultCurrency, setDefaultCurrency] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void readDefaultCurrency().then((c) => { if (live) setDefaultCurrency(c); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
   // The suggested payment a reminder is being written for; the sheet offers a few tones.
   const [remindFor, setRemindFor] = useState<TransferRow | null>(null);
   // The pay handles saved on this phone, read when the reminder sheet opens so its preview shows the pay lines it sends.
@@ -291,6 +300,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
     categories: d.categoryContext.categories,
     onOpen: (v: ExpenseView) => setOpenExpense(v.expense.expenseId),
     onAdd: readOnly ? undefined : () => setEntryOpen(true),
+    onInvite: readOnly || active.length > 1 ? undefined : () => setSheet('invite'),
     hideAmounts,
   };
   // The overview above the expense rows ('top') and below them ('bottom'); only called once `dashboard` is set.
@@ -321,6 +331,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
           : (id) => setShareEarlier(detail.participants.find((p) => p.participantId === id) ?? null)
       }
       attention={attention}
+      empty={!d.expenses.some((v) => !v.deleted)}
       actions={actionStrip}
     />
   );
@@ -547,11 +558,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   const attention = (
     <>
       <NeedsAttention items={attentionItems} />
-      <CoachHint
-        id="firstExpense"
-        text="Add what you paid for and MoniSplit works out who owes whom."
-        when={coachClear && !readOnly && !entryOpen && !liveExpenses.length}
-      />
+      {/* No "first expense" coach: the empty list already offers Add the first expense (ux M5). */}
       <CoachHint
         id="afterManual"
         text="Tip: share a payment screenshot to MoniSplit to add the next one faster."
@@ -563,20 +570,22 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   // A payment to confirm is already asked in "Your next payment", so it alone doesn't make Requests the loud button too.
   const votesBeyondPayments = requests.needsVote > (readOnly ? 0 : paymentConfirmations(requests.list, app.uid).length);
 
-  // Balance and your next payment first; these shortcuts follow, quieter than either (UX_REFRESH_PLAN phase 1). Requests
-  // stays filled while it needs your vote.
+  // Balance and your next payment first; these shortcuts follow as Home's dense chips (ui #7). Requests is a selected
+  // chip while it needs your vote, like Home's Inbox chip: the floating Add expense stays the only filled button (ui #4).
   const actionStrip = (
-  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }} testID="group-shortcuts">
-    <Button title={tr("People ({0})", [active.length])} icon="users" tone="quiet" size="sm" onPress={() => setSheet('people')} testID="view-people" />
-    {!readOnly ? (
-      <Button title={tr("Invite")} icon="userPlus" tone="quiet" size="sm" onPress={() => setSheet('invite')} testID="invite" />
-    ) : null}
-    {shared ? (
-      <Button title={tr('Activity')} icon="clock" tone="quiet" size="sm" onPress={() => setSheet('activity')} testID="group-activity" />
-    ) : null}
-    {shared && !detail.revoked && requests.pending > 0 ? (
-      <Button title={tr("Requests ({0})", [requests.pending])} tone={votesBeyondPayments ? 'primary' : 'quiet'} size="sm" onPress={() => setSheet('requests')} testID="group-requests" />
-    ) : null}
+  <View testID="group-shortcuts">
+    <ChipRow>
+      <Chip dense label={tr("People ({0})", [active.length])} icon="users" onPress={() => setSheet('people')} testID="view-people" />
+      {!readOnly ? (
+        <Chip dense label={tr("Invite")} icon="userPlus" onPress={() => setSheet('invite')} testID="invite" />
+      ) : null}
+      {shared ? (
+        <Chip dense label={tr('Activity')} icon="clock" onPress={() => setSheet('activity')} testID="group-activity" />
+      ) : null}
+      {shared && !detail.revoked && requests.pending > 0 ? (
+        <Chip dense label={tr("Requests ({0})", [requests.pending])} selected={votesBeyondPayments} onPress={() => setSheet('requests')} testID="group-requests" />
+      ) : null}
+    </ChipRow>
   </View>
   );
 
@@ -587,7 +596,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
         // Until the people arrive there is no overview and no expense section, as before.
         views={dashboard || d.needsUpdate ? expenses : null}
         listProps={{
-          contentContainerStyle: { padding: GUTTER, paddingTop: insets.top + 8, paddingBottom: insets.bottom + (readOnly ? 40 : 112) + keyboard },
+          contentContainerStyle: { padding: GUTTER, paddingTop: insets.top + 8, paddingBottom: insets.bottom + (readOnly ? 40 : FAB_CLEARANCE) + keyboard },
           keyboardShouldPersistTaps: 'handled',
           testID: 'group',
         }}
@@ -600,17 +609,17 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
           <Heading level={1}>{g.name}</Heading>
           {sample ? <Notice tone="info">{tr("Local sample group. Read-only example; nothing is sent to the cloud.")}</Notice> : null}
           {isCloudSample(groupId) ? <CloudSampleNotice groupId={groupId} onDeleted={goHome} /> : null}
-          {!sample && app.uid && app.cloudConfigured && !detail.revoked ? (
-            <Body muted small testID="group-feed-freshness">
-              {freshness.failed ? tr("Could not refresh · showing saved balances")
-                : freshness.at !== null ? tr("Balances updated {0}", [new Date(freshness.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])
-                  : tr("Checking for balance updates…")}
-            </Body>
+          {/* Like Home: freshness is said only when a refresh failed (ui #8, ux M1b). */}
+          {!sample && app.uid && app.cloudConfigured && !detail.revoked && freshness.failed ? (
+            <Notice tone="warn"><Body small testID="group-feed-freshness">{tr("Could not refresh · showing saved balances")}</Body></Notice>
           ) : null}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-            <Body muted>{`${plural(active.length, 'person', 'people')} · ${g.groupCurrencyCode}`}</Body>
-            {status && status.status !== 'SYNCED' ? <StatusBadge status={status.status} count={status.count} testID="group-status" /> : null}
-          </View>
+          {/* The people count is in the balance and the People chip; the currency only when it isn't the usual one (ux M1c). */}
+          {(defaultCurrency !== null && g.groupCurrencyCode !== defaultCurrency) || (status && status.status !== 'SYNCED') ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.md }}>
+              {defaultCurrency !== null && g.groupCurrencyCode !== defaultCurrency ? <Body muted testID="group-currency">{g.groupCurrencyCode}</Body> : null}
+              {status && status.status !== 'SYNCED' ? <StatusBadge status={status.status} count={status.count} testID="group-status" /> : null}
+            </View>
+          ) : null}
           {detail.role === 'viewer' && !detail.revoked ? <Body muted small>{tr("You can view this group. Ask the organizer for an editor invite to add expenses.")}</Body> : null}
         </View>
 
@@ -632,7 +641,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
         {dashboard ? (
           dashboardPart('top')
         ) : (
-          <View style={{ gap: 12 }}>
+          <View style={{ gap: space.md }}>
             {attention}
             {actionStrip}
             {d.needsUpdate
@@ -642,11 +651,8 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
         )}
         </>}
       />
-      {!readOnly && !entryOpen ? (
-        <View style={{ paddingHorizontal: GUTTER, paddingTop: space.sm, paddingBottom: insets.bottom + space.sm, backgroundColor: t.bg, borderTopWidth: 1, borderTopColor: t.line }}>
-          <Button title={tr("Add expense")} icon="plus" onPress={() => setEntryOpen(true)} testID="open-entry" />
-        </View>
-      ) : null}
+      {/* Home's floating button, not a bottom bar (owner decision 11-12, ui #4). */}
+      {!readOnly && !entryOpen ? <AddExpenseFab bottom={insets.bottom + space.lg} onPress={() => setEntryOpen(true)} testID="open-entry" /> : null}
       {!readOnly ? <EntryCard
         key={groupId}
         ctx={ctx}
