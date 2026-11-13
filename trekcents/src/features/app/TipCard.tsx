@@ -6,7 +6,7 @@ import { isEnabled } from '../../config/features';
 import { useFeatures } from '../../config/useFeatures';
 import { currentLanguage, tr, useLanguage } from '../../i18n/index';
 import { markTipSeen, tipForToday, type Tip, type TipState } from '../../help/tips';
-import { type as fontSize, leading, radius, space, useTheme, weight } from '../../theme';
+import { type as fontSize, leading, radius, space, TOUCH, useTheme, weight } from '../../theme';
 import { readCoachDue } from './coachStore';
 import { readTipState, recordTipSeen, subscribeTipState } from './tipsStore';
 import { readWhatsNewDue } from './whatsNewStore';
@@ -49,8 +49,8 @@ export function TipCard({ today, when = true, onShowHelp }: { today: string; whe
         <Pressable
           accessibilityRole="button"
           onPress={() => { seen(tip); onShowHelp(tip.help); }}
-          hitSlop={8}
-          style={({ pressed }) => ({ alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+          hitSlop={4}
+          style={({ pressed }) => ({ alignSelf: 'flex-start', minHeight: TOUCH, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
           testID="tip-help"
         >
           <Text style={{ color: t.accent, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>{tr("Show me how")}</Text>

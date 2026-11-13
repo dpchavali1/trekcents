@@ -1,10 +1,10 @@
-import { locale, rememberMessage, tr, useLanguage } from '../../i18n/index';
-import React, { useState } from 'react';
+import { errorMessage, locale, rememberMessage, tr, useLanguage } from '../../i18n/index';
+import React, { useEffect, useState } from 'react';
 import { Share } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Sheet } from '../../components/Sheet';
 import { AllocationFailure } from '../../domain/allocate';
-import { Body, Button, ErrorText, Notice } from '../../components/ui';
+import { announce, Body, Button, ErrorText, Notice } from '../../components/ui';
 import { exportCsv, exportSummary, settlementShareText, type ExportSnapshot } from './exportModel';
 import { shareCsv } from './shareFile';
 import { apiBaseUrl } from '../../data/cloud';
@@ -25,6 +25,8 @@ export function ExportSheet({ snapshot, onClose, guestGroupId, isOwner = false }
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [confirmLink, setConfirmLink] = useState(false);
+  // Results appear without moving focus, so screen readers are told (the button title alone is not announced).
+  useEffect(() => { if (error) announce(errorMessage(error)); }, [error]);
   const coverage = snapshot?.sample ? tr("Local sample data") : tr("PARTIAL: cached data only. Expenses from other phones may be missing. Includes pending changes.");
   let summary = ''; let previewError: string | false = false;
   if (snapshot) {
@@ -69,7 +71,7 @@ export function ExportSheet({ snapshot, onClose, guestGroupId, isOwner = false }
     <Body muted>{tr("Review the summary before copying or sharing. Names and expenses are included; receipts and invite codes are excluded.")}</Body>
     {previewError ? <ErrorText>{previewError}</ErrorText> : <Body selectable testID="summary-preview">{summary}</Body>}
     <Button title={copied === summary ? tr("Copied") : tr("Copy summary for WhatsApp")} disabled={previewError !== false} busy={busy} testID="copy-summary" onPress={() => void run(async () => {
-      if (!await Clipboard.setStringAsync(summary)) throw new Error('clipboard'); setCopied(summary);
+      if (!await Clipboard.setStringAsync(summary)) throw new Error('clipboard'); setCopied(summary); announce(tr("Copied"));
     })} />
     <Button title={tr("Share settlement message")} disabled={previewError !== false} busy={busy} testID="share-settlement" onPress={() => void run(() => shareSettlement(false))} />
     {guestGroupId ? <Button title={tr("Share with view-only link")} disabled={previewError !== false} busy={busy} tone="secondary" testID="share-settlement-link" onPress={() => void run(() => shareSettlement(true))} /> : null}

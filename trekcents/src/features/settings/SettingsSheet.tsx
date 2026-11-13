@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Linking, Platform } from 'react-native';
 import { LIMITS } from '../../domain/groupCommands';
 import { ConfirmSheet, Sheet } from '../../components/Sheet';
-import { Body, Button, Chip, ChipRow, ErrorText, Field, Heading, ListGroup, ListRow, Notice } from '../../components/ui';
+import { announce, Body, Button, Chip, ChipRow, ErrorText, Field, Heading, ListGroup, ListRow, Notice } from '../../components/ui';
 import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { clearAllItems } from '../expenses/itemStore';
 import { clearAllDrafts } from '../expenses/entryDraft';
@@ -150,8 +150,10 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
       });
       if (!await Clipboard.setStringAsync(text)) throw new Error('clipboard');
       setSupportCopy('copied');
+      announce(tr("Copied. It has no names, amounts, email or receipts."));
     } catch {
       setSupportCopy('failed');
+      announce(tr("Couldn't copy. Try again."));
     }
   }
   async function saveName() {
@@ -526,13 +528,14 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
           ))}
         </ChipRow>
         <Body muted small>{tr("Text size {0}%", [Math.round(font.scale * 100)])}</Body>
+        {font.effective !== font.scale ? <Body muted small testID="font-os-larger">{tr("Your phone's text size is already larger, so MoniSplit does not make text smaller.")}</Body> : null}
         {fontError ? <ErrorText>{tr("Text size could not be saved. Try again.")}</ErrorText> : null}
         </> : null}
 
         {section === 'language' ? <LanguagePicker /> : null}
 
         {section === 'data' ? <>
-        {pending.error ? <Notice tone="warn">{tr("Couldn't read changes waiting to upload. Close and reopen Settings to try again.")}</Notice> : pending.value === undefined ? <Body muted>{tr("Checking changes waiting to upload…")}</Body> : pending.value > 0 ? <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice> : <Notice tone="good">{tr("No changes waiting to upload from this phone.")}</Notice>}
+        {pending.error ? <Notice tone="warn" announce={tr("Couldn't read changes waiting to upload. Close and reopen Settings to try again.")}>{tr("Couldn't read changes waiting to upload. Close and reopen Settings to try again.")}</Notice> : pending.value === undefined ? <Body muted>{tr("Checking changes waiting to upload…")}</Body> : pending.value > 0 ? <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice> : <Notice tone="good">{tr("No changes waiting to upload from this phone.")}</Notice>}
         {app.cloudConfigured ? null : <Body muted>{tr("This build saves groups on this phone only.")}</Body>}
         <ListGroup>
           {app.cloudConfigured ? <ListRow icon="upload" label={tr("Try uploading now")} value={syncValue} onPress={() => app.sync()} testID="settings-sync" /> : null}

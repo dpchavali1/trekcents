@@ -74,6 +74,29 @@ ios/build/Build/Products/Release-iphoneos/MoniSplit.app`). New strings need hi/t
     this invite link? Nobody else can join with it.", "Only the group owner can make view-only links.", "Make link
     and share", "Tell {0} you did not receive {1}? Their payment won't count, and they are told.", "Yes, not
     received", "Joined the group {0}."; web: "Make link and copy"; help entry `view-only` (owner-only sentence).
+- **Batch 1 (text size + a11y basics)**: branch `app-review-batch-1-a11y`, stacked on batch 0 (base
+  `app-review-batch-0-security`; main merged in for #189). PR open, not merged (CI blocked by billing). Verified
+  locally: app tsc + expo lint + full jest (207 suites). App builds + device check (TalkBack/VoiceOver) pending.
+  - #1 done: `effectiveFontScale(chosen, osFontScale)` (theme/preference.ts) — when the phone's text is enlarged
+    (OS fontScale > 1) a chosen size below 100% is not applied (a chosen larger size still is); ThemeProvider reads
+    `useWindowDimensions().fontScale`, `useFontScale()` now also returns `effective`. `type.small` floored at 14
+    (`leading.small` at 19). Settings shows a note under Text size when the phone's size overrides Small. Body floor
+    (16) not done (owner decision named only `small`).
+  - #2 done: HomeSummary `Side` is one accessible element ("You get back, ₹707.76, in 1 group" / "…, Amounts
+    hidden, …"); GroupCard amount, total and "Total …" meta carry "Amounts hidden" as their label when hidden.
+  - #3 done: shared `announce()` in ui.tsx (AccessibilityInfo.announceForAccessibility). Announced: Home Hide/Show
+    amounts ("Amounts hidden"/"Amounts shown", PR #189's no-summary toggle too), Export "Copied" and Export errors,
+    Settings support-diagnostics copied/failed. Field `hint` is the input's accessibilityHint and a polite live
+    region. Notice keeps its live region and gains an `announce` prop (spoken on appear/change), used by LoadError
+    and the Settings "Couldn't read changes waiting to upload" notice — instead of restructuring every caller to keep
+    the Notice mounted. Not done: JoinBanner/UpdateBanner/TipCard appear announcements (item 8 territory, batch 7).
+  - #6 partly: FAB icon-only rule uses phone scale × effective app scale. Not done: `maxFontSizeMultiplier` cap and
+    list bottom padding (needs a Text wrapper; left for batch 7).
+  - #7 done: TipCard "Show me how" minHeight 48 (hitSlop 8→4). Context label ("Show me how: …") skipped: `tip.help`
+    is an id, not text.
+  - Test: tests/ui/a11yBasics.test.tsx.
+  - New strings needing native hi/te review: "Amounts shown", "Your phone's text size is already larger, so
+    MoniSplit does not make text smaller."
 - Builds from 34a0759 (#188) were installed 11-12: iOS confirmed installed on HV; Android install
   result not confirmed in the log — re-run `scripts/build-android.sh apk --install` if the phone lacks the
   text-size chips.

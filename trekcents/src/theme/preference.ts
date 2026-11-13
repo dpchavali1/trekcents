@@ -19,6 +19,15 @@ export const FONT_SCALES = [0.85, 1, 1.15, 1.3, 1.5] as const;
 export const DEFAULT_FONT_SCALE = 0.85;
 const FONT_KEY = 'monisplit.fontScale.v1';
 
+/**
+ * The app scale actually applied, given the chosen one and the phone's own text size (RN multiplies the two).
+ * Someone who enlarged their phone's text needs it, so a chosen size below 1 is not applied on top of it (owner
+ * decision 2026-11-12); a chosen larger size still is.
+ */
+export function effectiveFontScale(chosen: number, osFontScale: number): number {
+  return osFontScale > 1.001 ? Math.max(chosen, 1) : chosen;
+}
+
 export async function readFontScale(): Promise<number> {
   const value = Number(await AsyncStorage.getItem(FONT_KEY));
   return (FONT_SCALES as readonly number[]).includes(value) ? value : DEFAULT_FONT_SCALE;

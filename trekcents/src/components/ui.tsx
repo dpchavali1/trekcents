@@ -2,9 +2,10 @@ import { errorMessage, tr } from '../i18n';
 // Shared V2 building blocks (spec 2.5): ≥48 dp targets, text that scales
 // with the OS font setting (no fixed heights on text containers), and
 // layouts that wrap at 320 dp instead of scrolling sideways.
-import React, { forwardRef, useRef, useState, type ReactNode } from 'react';
+import React, { forwardRef, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useReveal, type ViewInstance } from './keyboard';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Animated,
   Pressable,
@@ -20,6 +21,15 @@ import {
 import { RADIUS, TOUCH, type as fontSize, leading, radius, space, surfaceStyle, useTheme, weight } from '../theme';
 import { useReduceMotion } from '../theme/motion';
 import { Icon, type IconName } from './Icon';
+
+/**
+ * Speaks a status message with TalkBack/VoiceOver (WCAG 4.1.3). Use for results that appear without moving focus
+ * (Copied, a toggle's new state, a notice that appears): a live region is not announced when it mounts already holding
+ * its text on Android, and iOS has no live regions.
+ */
+export function announce(message: string) {
+  if (message) AccessibilityInfo.announceForAccessibility(message);
+}
 
 type Tone = 'primary' | 'secondary' | 'danger' | 'quiet';
 
@@ -364,7 +374,7 @@ export const Field = forwardRef<
         <TextInput
           ref={ref}
           accessibilityLabel={label}
-          accessibilityHint={error ? errorMessage(error) : undefined}
+          accessibilityHint={error ? errorMessage(error) : hint ?? undefined}
           placeholderTextColor={t.ink3}
           style={[{ flex: 1, color: t.ink, fontSize: fontSize.input, paddingVertical: 10 }, style]}
           {...input}
@@ -372,7 +382,7 @@ export const Field = forwardRef<
         />
         {trailing}
       </View>
-      {error ? <ErrorText>{error}</ErrorText> : hint ? <Text style={{ color: t.warn, fontSize: fontSize.small, lineHeight: leading.small }}>{hint}</Text> : null}
+      {error ? <ErrorText>{error}</ErrorText> : hint ? <Text accessibilityLiveRegion="polite" style={{ color: t.warn, fontSize: fontSize.small, lineHeight: leading.small }}>{hint}</Text> : null}
     </View>
   );
 });
@@ -396,8 +406,11 @@ export function ErrorText({ children, testID }: { children: ReactNode; testID?: 
   );
 }
 
-export function Notice({ tone, children }: { tone: 'info' | 'warn' | 'bad' | 'good'; children: ReactNode }) {
+// `announce`: speak this when the notice appears or its text changes (for notices that appear as the result of
+// something, not ones that are part of the screen from the start).
+export function Notice({ tone, children, announce: spoken }: { tone: 'info' | 'warn' | 'bad' | 'good'; children: ReactNode; announce?: string }) {
   const t = useTheme();
+  useEffect(() => { if (spoken) announce(spoken); }, [spoken]);
   const [fg, bg] = {
     info: [t.cyan, t.cyanSoft],
     warn: [t.warn, t.warnBg],
@@ -431,7 +444,7 @@ export function Skeleton({ rows = 3, testID }: { rows?: number; testID?: string 
 // A read that failed, with the way to run it again right where the data would be.
 export function LoadError({ message, onRetry, testID }: { message: string; onRetry: () => void; testID?: string }) {
   return (
-    <Notice tone="bad">
+    <Notice tone="bad" announce={errorMessage(message)}>
       <ErrorText testID={testID}>{message}</ErrorText>
       <View style={{ flexDirection: 'row' }}>
         <Button title={tr("Try again")} tone="secondary" size="sm" onPress={onRetry} testID={testID ? `${testID}-retry` : undefined} />

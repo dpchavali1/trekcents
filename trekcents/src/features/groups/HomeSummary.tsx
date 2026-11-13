@@ -19,8 +19,11 @@ function Side({ tone, label, minor, groups, currencyCode, hide, testID }: {
 }) {
   const t = useTheme();
   const color = tone === 'good' ? t.good : t.bad;
+  const caption = minor ? tr("in {0}", [plural(groups, 'group')]) : tr("Nothing");
+  // One screen-reader stop per side; hidden amounts are spoken as "Amounts hidden", never as bullet characters.
+  const amount = hide ? tr("Amounts hidden") : formatMoney(minor, currencyCode);
   return (
-    <View style={{ flex: 1, minWidth: 130, gap: 2 }} testID={testID}>
+    <View accessible accessibilityLabel={`${label}, ${amount}, ${caption}`} style={{ flex: 1, minWidth: 130, gap: 2 }} testID={testID}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         <Icon name={tone === 'good' ? 'arrowIn' : 'arrowOut'} size={16} color={color} strokeWidth={2.4} />
         <Text style={{ color, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>{`${label} `}</Text>
@@ -35,7 +38,7 @@ function Side({ tone, label, minor, groups, currencyCode, hide, testID }: {
         {hide ? HIDDEN_AMOUNT : formatMoney(minor, currencyCode)}
       </Text>
       <Text style={{ color: t.ink2, fontSize: fontSize.small, lineHeight: leading.small }}>
-        {minor ? tr("in {0}", [plural(groups, 'group')]) : tr("Nothing")}
+        {caption}
       </Text>
     </View>
   );

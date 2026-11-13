@@ -91,6 +91,7 @@ export function GroupCard({
               adjustsFontSizeToFit
               minimumFontScale={0.7}
               testID={`group-amount-${card.groupId}`}
+              accessibilityLabel={said ?? undefined}
             >
               {hideAmounts ? HIDDEN_AMOUNT : pos.amount}
             </Text>
@@ -105,6 +106,7 @@ export function GroupCard({
               adjustsFontSizeToFit
               numberOfLines={1}
               testID={`group-total-${card.groupId}`}
+              accessibilityLabel={said ?? undefined}
             >
               {total}
             </Text>
@@ -112,7 +114,7 @@ export function GroupCard({
         )}
 
         <View style={{ borderTopWidth: 1, borderTopColor: t.line, paddingTop: space.sm, flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs }}>
-          {pos ? <Text style={[small, tabularNums]} testID={`group-total-${card.groupId}`}>{tr("Total {0}", [total])}</Text> : null}
+          {pos ? <Text style={[small, tabularNums]} testID={`group-total-${card.groupId}`} accessibilityLabel={said ? tr("Total {0}", [said]) : undefined}>{tr("Total {0}", [total])}</Text> : null}
           {pos ? <Text style={small}>·</Text> : null}
           <Text style={[small, { flexShrink: 1 }]} numberOfLines={1}>{latest}</Text>
         </View>
