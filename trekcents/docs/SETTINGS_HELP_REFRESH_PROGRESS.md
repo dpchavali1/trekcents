@@ -1,0 +1,20 @@
+# Settings + Help refresh (started 2026-11-13)
+
+Source: read-only audit of Settings and Help at 35e1bef (owner asked "are settings and help up to date? any settings
+that would help users?"). Owner said to proceed with all the changes.
+
+## PRs
+
+| PR | Branch | What | Status |
+|----|--------|------|--------|
+| A | help-settings-refresh | Help: fix stale labels/paths (create, people, remind, repay incl. Confirm received + unjoined receiver, export, view-only links, app lock, account paths, sample, display), new entries (home-screen, hide-amounts, pin-archive, my-spending, owner-tools, pay-details, update, tips, email-signin); tips.ts fixes; drop duplicate top-level Contact support (Help keeps it) | open |
+| B | settings-small-additions | Settings: Hide amounts switch (shares `useHideAmounts`), App lock delay (immediately / 30 s / 5 min), Check for updates in About | todo |
+| C | notification-preferences | Per-type notification choices (worker table + `sendPush` filter + Notifications section) | todo |
+| D | export-all-data | Export all my data (every group's CSV) from Settings | todo |
+
+## Notes
+
+- Help text lives in `src/help/content.ts` (en/hi/te inline) and is shared with web `/help`; `both` entries must keep
+  web wording too. hi/te button names are copied from `src/i18n/resources.json` so they match the screen.
+- `tests/ui/help.test.tsx` pins the first two groups as `start`, `words`; the new `home` group sits after `words`.
+- hi/te of the new entries still need a native-speaker read (same as earlier help work).
