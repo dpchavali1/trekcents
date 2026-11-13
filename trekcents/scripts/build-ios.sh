@@ -25,8 +25,9 @@ SDK=iphonesimulator; DEST='generic/platform=iOS Simulator'
 OUT="$PWD/build"
 
 # Re-run pod install when Pods/ is missing, out of step with Podfile.lock, or older than the JS dependencies
-# (a dependency upgrade changes node_modules/*/ios podspecs without touching either Pods lockfile).
-if [ ! -d Pods ] || ! diff -q Podfile.lock Pods/Manifest.lock >/dev/null 2>&1 || [ ../pnpm-lock.yaml -nt Pods/Manifest.lock ]; then pod install; fi
+# (a dependency upgrade changes node_modules/*/ios podspecs without touching either Pods lockfile), or when the
+# React Native codegen output that pod install writes into build/generated is gone (e.g. build/ deleted to free space).
+if [ ! -d Pods ] || [ ! -d build/generated/ios ] || ! diff -q Podfile.lock Pods/Manifest.lock >/dev/null 2>&1 || [ ../pnpm-lock.yaml -nt Pods/Manifest.lock ]; then pod install; fi
 LOG="$OUT/xcodebuild.log"; mkdir -p "$OUT"
 if ! EXPO_PUBLIC_API_URL="$API_URL" xcodebuild -workspace MoniSplit.xcworkspace -scheme MoniSplit \
   -configuration Release -sdk "$SDK" -destination "$DEST" -derivedDataPath "$OUT" build >"$LOG" 2>&1; then
