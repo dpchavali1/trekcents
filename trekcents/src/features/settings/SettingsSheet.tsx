@@ -455,7 +455,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
               : <Button title={tr("Use MoniSplit on the web")} tone="secondary" busy={busy} onPress={() => void showWebCode()} testID="web-link" />}
             {webCode ? <Notice tone="good">{tr("Enter {0} at monisplit.com/link within 5 minutes.", [formatLinkCode(webCode)])}</Notice> : null}
             {webCodeError ? <Notice tone="warn">{webCodeError}</Notice> : null}
-            <Button title={tr("Sign out")} tone="secondary" onPress={() => setConfirmWipe('signout')} testID="sign-out" />
+            <Button title={tr("Sign out")} tone="dangerQuiet" onPress={() => setConfirmWipe('signout')} testID="sign-out" />
           </>
         ) : null}
 

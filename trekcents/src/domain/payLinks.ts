@@ -44,6 +44,9 @@ export function methodsFor(handles: PayHandles, currencyCode: string): PayMethod
   return payMethodOrder(currencyCode).filter((m) => !!handles[m] && settles(m, currencyCode));
 }
 
+// Methods that can settle this currency at all (none for, say, dirhams), whatever the person has saved.
+export const settlingMethods = (currencyCode: string): PayMethod[] => PAY_METHODS.filter((m) => settles(m, currencyCode));
+
 export function payLink(method: PayMethod, handle: string, amountMinor: number, currencyCode: string, note: string, payeeName: string): string {
   const amount = minorToDecimalString(amountMinor, currencyCode);
   if (method === 'venmo') return `https://venmo.com/${handle}?txn=pay&amount=${amount}&note=${encodeURIComponent(note)}`;

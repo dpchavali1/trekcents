@@ -31,7 +31,9 @@ export function announce(message: string) {
   if (message) AccessibilityInfo.announceForAccessibility(message);
 }
 
-type Tone = 'primary' | 'secondary' | 'danger' | 'quiet';
+// `dangerQuiet`: an outline in the bad colour, for a destructive action that asks before it acts (Delete payment, Sign
+// out); the filled `danger` is kept for the final confirm (ui #6).
+type Tone = 'primary' | 'secondary' | 'danger' | 'dangerQuiet' | 'quiet';
 
 // Shrinks slightly while pressed (skipped when the phone asks for less motion).
 export function usePressScale() {
@@ -72,9 +74,9 @@ export function Button({
   const t = useTheme();
   const press = usePressScale();
   // Only primary (and danger) are filled; secondary is an outline so the one primary action stands out.
-  const bg = { primary: t.accent, secondary: 'transparent', danger: t.bad, quiet: 'transparent' }[tone];
-  const fg = { primary: t.accentInk, secondary: t.accent, danger: t.badInk, quiet: t.accent }[tone];
-  const outlined = tone === 'secondary';
+  const bg = { primary: t.accent, secondary: 'transparent', danger: t.bad, dangerQuiet: 'transparent', quiet: 'transparent' }[tone];
+  const fg = { primary: t.accentInk, secondary: t.accent, danger: t.badInk, dangerQuiet: t.bad, quiet: t.accent }[tone];
+  const outlined = tone === 'secondary' || tone === 'dangerQuiet';
   const inactive = disabled || busy;
   const small = size === 'sm';
   return (
@@ -99,9 +101,9 @@ export function Button({
           gap: space.sm,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: outlined && pressed ? t.accentSoft : bg,
+          backgroundColor: outlined && pressed ? (tone === 'dangerQuiet' ? t.badBg : t.accentSoft) : bg,
           borderWidth: outlined ? 1 : 0,
-          borderColor: t.accent,
+          borderColor: tone === 'dangerQuiet' ? t.bad : t.accent,
           opacity: disabled ? 0.55 : pressed && tone === 'quiet' ? 0.8 : 1,
         })}
       >
@@ -485,9 +487,16 @@ export function Notice({ tone, children, announce: spoken }: { tone: 'info' | 'w
     bad: [t.bad, t.badBg],
     good: [t.good, t.goodBg],
   }[tone];
+  // ui #5: a tone icon, so the meaning is not carried by colour alone. Decorative: the text says it.
+  const icon: IconName = tone === 'good' ? 'check' : tone === 'info' ? 'info' : 'alert';
   return (
-    <View accessibilityLiveRegion="polite" style={{ backgroundColor: bg, borderRadius: radius.md, padding: space.md, gap: space.sm }}>
-      {typeof children === 'string' ? <Text style={{ color: fg, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>{errorMessage(children)}</Text> : children}
+    <View accessibilityLiveRegion="polite" style={{ backgroundColor: bg, borderRadius: radius.md, padding: space.md, flexDirection: 'row', gap: space.sm }}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ paddingTop: 1 }}>
+        <Icon name={icon} size={18} color={fg} strokeWidth={tone === 'bad' ? 2.4 : 2} />
+      </View>
+      <View style={{ flex: 1, gap: space.sm }}>
+        {typeof children === 'string' ? <Text style={{ color: fg, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>{errorMessage(children)}</Text> : children}
+      </View>
     </View>
   );
 }

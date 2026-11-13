@@ -8,8 +8,9 @@ import { readDefaultCurrency } from './defaultCurrency';
 
 const PLACEHOLDER: Record<PayMethod, string> = { venmo: '@username', paypal: 'paypal.me/username', upi: 'name@bank' };
 
-// Where the person owed money says how to be paid. Blank clears a handle; a bad one is not saved.
-export function PayHandlesForm() {
+// Where the person owed money says how to be paid. Blank clears a handle; a bad one is not saved. `onSaved` gets what
+// was saved (the Remind sheet uses it to go back to its preview).
+export function PayHandlesForm({ onSaved }: { onSaved?: (handles: PayHandles) => void } = {}) {
   const [text, setText] = useState<Record<PayMethod, string>>({ venmo: '', paypal: '', upi: '' });
   const [bad, setBad] = useState<PayMethod[]>([]);
   const [saved, setSaved] = useState(false);
@@ -38,6 +39,7 @@ export function PayHandlesForm() {
     await writePayHandles(handles);
     setText({ venmo: handles.venmo ?? '', paypal: handles.paypal ?? '', upi: handles.upi ?? '' });
     setSaved(true);
+    onSaved?.(handles);
   }
   return (
     <View style={{ gap: 10 }}>

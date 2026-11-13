@@ -120,7 +120,7 @@ test('another editor asks the receiver to confirm, and the copy says balances ch
   expect(sheet.getByText('This sends A a request to confirm that B paid them ₹5.00. Balances change once A confirms. You can undo it right after.')).toBeOnTheScreen();
   await user.press(sheet.getByRole('button', { name: 'Send request' }));
 
-  expect(await screen.findByText('Saved on this phone: B paid A ₹5.00. A has to confirm it before it counts.')).toBeOnTheScreen();
+  expect(await screen.findByText('Waiting for A to confirm')).toBeOnTheScreen();
   expect(await screen.findByText('B paid A ₹5.00. Waiting for A to confirm.')).toBeOnTheScreen();
   expect(screen.getByText('B pays A')).toBeOnTheScreen();
   expect(screen.queryByTestId('mark-paid-b-a')).not.toBeOnTheScreen();

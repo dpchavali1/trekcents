@@ -222,7 +222,7 @@ export function ExpenseSheet({
           ) : canEdit ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {newer ? null : <Button title={tr("Edit")} tone="secondary" onPress={() => setMode('edit')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-edit" />}
-              <Button title={tr("Delete")} tone="secondary" onPress={() => setMode('confirm-delete')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-delete" />
+              <Button title={tr("Delete")} tone="dangerQuiet" onPress={() => setMode('confirm-delete')} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-delete" />
               {repeatSeed ? <Button title={tr("Repeat monthly")} tone="secondary" onPress={() => onRepeat!(repeatSeed)} style={{ flexGrow: 1, flexBasis: 120 }} testID="expense-repeat" /> : null}
             </View>
           ) : null
@@ -330,7 +330,7 @@ export function ExpenseSheet({
                   </Notice>
                 ) : (
                   <Notice tone="warn">
-                    {view.receipt.onThisPhone ? tr("↑ Photo waiting to upload from this phone.") : tr("Photo not uploaded yet by the phone that took it.")}
+                    {view.receipt.onThisPhone ? tr("Photo waiting to upload from this phone.") : tr("Photo not uploaded yet by the phone that took it.")}
                   </Notice>
                 )}
               </View>

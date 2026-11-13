@@ -35,7 +35,8 @@ import { repaymentFields } from '../../domain/repayment';
 import { isSettlement } from '../../domain/settle';
 import { balanceExpenses } from '../../domain/pendingPayments';
 import { formatMoney } from '../../i18n/money';
-import type { PayHandles } from '../../domain/payLinks';
+import { methodsFor, settlingMethods, type PayHandles } from '../../domain/payLinks';
+import { PayHandlesForm } from '../settings/PayHandlesForm';
 import { readPayHandles } from '../settings/payHandles';
 import { readDefaultCurrency } from '../settings/defaultCurrency';
 import { AddExpenseFab, FAB_CLEARANCE } from './AddExpenseFab';
@@ -121,14 +122,18 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
     void readDefaultCurrency().then((c) => { if (live) setDefaultCurrency(c); }).catch(() => undefined);
     return () => { live = false; };
   }, []);
-  // The suggested payment a reminder is being written for; the sheet offers a few tones.
+  // The suggested payment a reminder is being written for. ux H6: the sheet previews the message in the chosen tone
+  // (Friendly first) and can open Payment details in place when I am owed and have none saved.
   const [remindFor, setRemindFor] = useState<TransferRow | null>(null);
-  // The pay handles saved on this phone, read when the reminder sheet opens so its preview shows the pay lines it sends.
-  const [remindHandles, setRemindHandles] = useState<PayHandles>({});
+  const [remindTone, setRemindTone] = useState<ReminderTone>('friendly');
+  const [remindSetup, setRemindSetup] = useState(false);
+  // The pay handles saved on this phone, read when the reminder sheet opens so its preview shows the pay lines it sends;
+  // null until read, so the "Add your UPI ID" nudge does not flash for someone who has one.
+  const [remindHandles, setRemindHandles] = useState<PayHandles | null>(null);
   useEffect(() => {
     if (!remindFor) return;
     let live = true;
-    void readPayHandles().then((h) => { if (live) setRemindHandles(h); }).catch(() => undefined);
+    void readPayHandles().then((h) => { if (live) setRemindHandles(h); }).catch(() => { if (live) setRemindHandles({}); });
     return () => { live = false; };
   }, [remindFor]);
   // "Take over as owner" asks once more before it sends the request.
@@ -317,7 +322,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
       pendingCount={dashboard!.pendingCount}
       onMarkPaid={readOnly || sample ? undefined : setRepay}
       onRequest={settlementOn && !readOnly ? sendRequest : undefined}
-      onRemind={sample ? undefined : (x) => setRemindFor(x)}
+      onRemind={sample ? undefined : (x) => { setRemindTone('friendly'); setRemindSetup(false); setRemindHandles(null); setRemindFor(x); }}
       myParticipantId={myParticipantId}
       hideAmounts={hideAmounts}
       onToggleHide={toggleHide}
@@ -403,13 +408,14 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
       await app.repo.addExpense(app.uid, expense, ids.clientOperationId);
       setUndoable({ expenseId: ids.expenseId });
       // Only saved on this phone so far, and a payment someone else receives counts only once they confirm it (worker
-      // approvals.ts), so neither the notice nor the requests claim it is done.
+      // approvals.ts), so neither the notice nor the requests claim it is done. ux M3: the sheet already explained who
+      // confirms and the waiting row keeps the full sentence, so the notice is one line next to Undo.
       const amount = formatMoney(repay.amountMinor, g.groupCurrencyCode);
       const who = confirmer(repay);
       setNotice(who === 'receiver'
-        ? rememberMessage("Saved on this phone: {0} paid {1} {2}. {1} has to confirm it before it counts.", [repay.from, repay.to, amount])
+        ? rememberMessage("Waiting for {0} to confirm", [repay.to])
         : who === 'owner'
-        ? rememberMessage("Saved on this phone: {0} paid {1} {2}. {1} hasn't joined, so a group owner has to confirm it before it counts.", [repay.from, repay.to, amount])
+        ? rememberMessage("Waiting for a group owner to confirm")
         : rememberMessage("Saved on this phone: {0} paid {1} {2}.", [repay.from, repay.to, amount]), who === 'none' ? 'good' : 'info');
       // The server closes a request this payment covers once the payment is confirmed; until then it is shown as waiting.
       const coveredIds = incoming.filter((x) => x.fromParticipantId === repay.fromId && x.toParticipantId === repay.toId && x.amountMinor <= repay.amountMinor).map((x) => x.requestId);
@@ -626,15 +632,18 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
         {notice ? (
           <Notice tone={notice.tone}>
             <Body small>{tr(notice.text)}</Body>
-            {undoable ? <Button title={tr("Undo")} tone="quiet" onPress={() => void undoRepayment()} testID="notice-undo" /> : null}
-            <Button title={tr("OK")} tone="quiet" onPress={() => { setNotice(null); setUndoable(null); }} testID="notice-ok" />
+            {/* ui #5: one row of quiet small buttons, Undo first (ux M3). */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: space.sm }}>
+              {undoable ? <Button title={tr("Undo")} tone="quiet" size="sm" onPress={() => void undoRepayment()} testID="notice-undo" /> : null}
+              <Button title={tr("OK")} tone="quiet" size="sm" onPress={() => { setNotice(null); setUndoable(null); }} testID="notice-ok" />
+            </View>
           </Notice>
         ) : null}
 
         {detail.revoked ? (
           <Notice tone="bad">
             <Body small>{tr("Your access to this group was removed. You can still read what this phone kept, but nothing can be changed.")}</Body>
-            <Button title={tr("Remove from this phone")} tone="secondary" onPress={() => setSheet('remove')} />
+            <Button title={tr("Remove from this phone")} tone="dangerQuiet" onPress={() => setSheet('remove')} />
           </Notice>
         ) : null}
 
@@ -709,11 +718,28 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
         />
       ) : null}
       <Sheet visible={!!remindFor} title={tr("Send a reminder")} onClose={() => setRemindFor(null)} testID="remind-sheet">
-        {remindFor ? REMINDER_TONES.map((tone) => (
-          <Button key={tone} title={reminderToneLabel(tone)} tone={tone === 'friendly' ? 'primary' : 'secondary'} testID={`remind-${tone}`}
-            onPress={() => { const x = remindFor; setRemindFor(null); void remind(x, tone); }} />
-        )) : null}
-        {remindFor ? <Body muted selectable testID="remind-preview">{reminderText(remindFor, 'friendly', remindHandles)}</Body> : null}
+        {remindFor && remindSetup ? <>
+          <PayHandlesForm onSaved={(h) => { setRemindHandles(h); setRemindSetup(false); }} />
+          <Button title={tr("Back to reminder")} tone="quiet" onPress={() => setRemindSetup(false)} testID="remind-back" />
+        </> : remindFor ? <>
+          <ChipRow>
+            {REMINDER_TONES.map((tone) => (
+              <Chip key={tone} label={reminderToneLabel(tone)} selected={remindTone === tone} onPress={() => setRemindTone(tone)} testID={`remind-tone-${tone}`} />
+            ))}
+          </ChipRow>
+          <Body muted selectable testID="remind-preview">{reminderText(remindFor, remindTone, remindHandles ?? {})}</Body>
+          {/* Pay details stay on this phone (owner decision); this only says the reminder would be more useful with them. */}
+          {remindHandles && myParticipantId && remindFor.toId === myParticipantId
+            && !methodsFor(remindHandles, g.groupCurrencyCode).length && settlingMethods(g.groupCurrencyCode).length ? (
+            <View testID="remind-pay-nudge">
+              <Notice tone="info">
+                <Body small>{g.groupCurrencyCode === 'INR' ? tr("Add your UPI ID so friends can pay in one tap.") : tr("Add your payment details so friends can pay in one tap.")}</Body>
+                <Button title={tr("Add payment details")} tone="secondary" size="sm" onPress={() => setRemindSetup(true)} testID="remind-add-pay" />
+              </Notice>
+            </View>
+          ) : null}
+          <Button title={tr("Send reminder")} onPress={() => { const x = remindFor; const tone = remindTone; setRemindFor(null); void remind(x, tone); }} testID="remind-send" />
+        </> : null}
       </Sheet>
       <Sheet visible={sheet === 'more'} title={g.name} onClose={() => { setSheet('none'); setOptionError(null); setClaimArmed(false); }} testID="group-more-sheet">
         {optionError ? <Notice tone="bad"><Body small>{tr(optionError)}</Body></Notice> : null}

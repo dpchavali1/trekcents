@@ -34,7 +34,7 @@ describe('#3 a payment is not shown as done before the receiver confirms it', ()
     expect(screen.getByText("B paid A ₹5.00. A hasn't joined, so a group owner has to confirm it before balances change. You can undo it right after.")).toBeOnTheScreen();
     await user.press(within(screen.getByTestId('confirm-repayment')).getByRole('button', { name: 'Record payment' }));
 
-    expect(await screen.findByText("Saved on this phone: B paid A ₹5.00. A hasn't joined, so a group owner has to confirm it before it counts.")).toBeOnTheScreen();
+    expect(await screen.findByText('Waiting for a group owner to confirm')).toBeOnTheScreen();
     expect(screen.queryByText(/^Recorded:/)).not.toBeOnTheScreen();
     expect(screen.getByText('A asked for ₹5.00. You recorded a payment for it; A has to confirm it before the request closes.')).toBeOnTheScreen();
     expect(screen.queryByTestId('request-act-r1')).not.toBeOnTheScreen(); // no second payment for the same request
