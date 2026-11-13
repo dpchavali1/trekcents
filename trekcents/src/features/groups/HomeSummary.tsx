@@ -23,7 +23,8 @@ function Side({ tone, label, minor, groups, currencyCode, hide, testID }: {
     <View style={{ flex: 1, minWidth: 130, gap: 2 }} testID={testID}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
         <Icon name={tone === 'good' ? 'arrowIn' : 'arrowOut'} size={16} color={color} strokeWidth={2.4} />
-        <Text style={{ color, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>{label}</Text>
+        <Text style={{ color, fontSize: fontSize.small, lineHeight: leading.small, fontWeight: weight.semibold }}>{`${label} `}</Text>
+        {/* The trailing space: Android measures semibold text a little short and clipped "You get back" to "You get". */}
       </View>
       <Text
         style={[{ color: minor ? t.ink : t.ink2, fontSize: fontSize.heading, lineHeight: leading.heading, fontWeight: weight.hero, letterSpacing: -0.3 }, tabularNums]}

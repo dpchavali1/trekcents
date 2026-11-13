@@ -212,10 +212,12 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
           <View style={{ gap: space.sm }}>
             <Heading level={2}>{tr("Your groups")}</Heading>
             <ChipRow>
-              <Chip label={tr("New group")} icon="plus" onPress={() => setOpen({ kind: 'create' })} testID="new-group" />
-              <Chip label={tr("Join")} icon="userPlus" accessibilityLabel={tr("Join with link or code")} onPress={() => setOpen({ kind: 'join' })} testID="join-group" />
-              {hasGroup ? <Chip label={tr("My spending")} icon="balance" onPress={() => setOpen({ kind: 'spending' })} testID="my-spending" /> : null}
-              {pending > 0 ? <Chip label={tr("Inbox ({0})", [pending])} icon="mail" selected onPress={openInbox} testID="home-inbox" /> : null}
+              {/* Dense, and only New group keeps its icon, so the three fit one line on a ~360dp Android phone
+                  (Hindi/Telugu and an Inbox chip may still wrap, by design). */}
+              <Chip dense label={tr("New group")} icon="plus" onPress={() => setOpen({ kind: 'create' })} testID="new-group" />
+              <Chip dense label={tr("Join")} accessibilityLabel={tr("Join with link or code")} onPress={() => setOpen({ kind: 'join' })} testID="join-group" />
+              {hasGroup ? <Chip dense label={tr("My spending")} onPress={() => setOpen({ kind: 'spending' })} testID="my-spending" /> : null}
+              {pending > 0 ? <Chip dense label={tr("Inbox ({0})", [pending])} selected onPress={openInbox} testID="home-inbox" /> : null}
             </ChipRow>
           </View>
         ) : null}
