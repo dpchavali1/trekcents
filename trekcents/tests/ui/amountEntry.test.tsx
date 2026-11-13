@@ -100,7 +100,7 @@ describe('Add expense', () => {
     await user.press(screen.getByTestId('entry-save'));
 
     const saved = await screen.findByTestId('entry-saved');
-    expect(saved).toHaveTextContent('✓ Added “Dinner”, ₹840.00.');
+    expect(saved).toHaveTextContent('Added “Dinner”, ₹840.00.');
     expect(saved).not.toHaveTextContent(/uploads when you're online/);
     expect(screen.queryByTestId('entry-save')).not.toBeOnTheScreen();
 

@@ -289,7 +289,7 @@ export function EntryCard({
           {saveError ? <Notice tone="bad">{tr(saveError)}</Notice> : null}
           {saved ? (
             <>
-              <View testID="entry-saved"><Notice tone="good" announce={tr(saved)}>{`✓ ${tr(saved)}`}</Notice></View>
+              <View testID="entry-saved"><Notice tone="good" announce={tr(saved)}>{tr(saved)}</Notice></View>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
                 <View style={{ flexGrow: 1, flexBasis: 140 }}>
                   <Button title={tr("Add another")} icon="plus" tone="secondary" onPress={() => { setSaved(null); form.current?.focus('amount'); }} testID="entry-add-another" />
@@ -357,7 +357,7 @@ export function EntryCard({
                   : keep ? tr("Bill photo attached.") : tr("Photo discarded."));
               }}
             />
-          ) : scanDone ? <Notice tone="good">{`✓ ${scanDone}`}</Notice> : undefined,
+          ) : scanDone ? <Notice tone="good">{scanDone}</Notice> : undefined,
           onRemove: () => {
           if (receipt) onReceiptDiscarded?.(receipt);
           setReceipt(null);

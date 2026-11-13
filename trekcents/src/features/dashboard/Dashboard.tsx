@@ -173,13 +173,14 @@ export function Dashboard({
   };
   const requestButton = (x: TransferRow, testID: string, style?: ViewStyle) => onRequest && x.toId === myParticipantId ? (
     <Button
-      title={tr("Request in app")} tone="secondary" size="sm" onPress={() => onRequest(x)}
+      title={tr("Ask in app")} tone="secondary" size="sm" onPress={() => onRequest(x)}
       accessibilityLabel={tr("Send {0} a settlement request in the app", [x.from])} testID={testID} style={style}
     />
   ) : null;
+  // ux M4: when I am owed, a chat reminder (with my pay details) is the main way to get paid, so it is the filled one.
   const remindButton = (x: TransferRow, testID: string, style?: ViewStyle) => onRemind && x.fromId !== myParticipantId ? (
     <Button
-      title={tr("Remind")} tone="secondary" size="sm" onPress={() => onRemind(x)}
+      title={tr("Remind")} tone={x.toId === myParticipantId ? 'primary' : 'secondary'} size="sm" onPress={() => onRemind(x)}
       accessibilityLabel={tr("Send a reminder to {0}", [x.from])} testID={testID} style={style}
     />
   ) : null;
@@ -210,7 +211,7 @@ export function Dashboard({
     return (
       <View style={{ gap: space.sm }}>
         {record}
-        {request || remind ? <View style={{ flexDirection: 'row', gap: space.sm }}>{request}{remind}</View> : null}
+        {request || remind ? <View style={{ flexDirection: 'row', gap: space.sm }}>{remind}{request}</View> : null}
       </View>
     );
   };

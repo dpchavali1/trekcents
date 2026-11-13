@@ -35,7 +35,7 @@ export function CloudSampleNotice({ groupId, onDeleted }: { groupId: string; onD
             </View>
           </>
         ) : (
-          <Button title={tr("Delete sample")} tone="secondary" size="sm" onPress={() => setConfirm(true)} testID="cloud-sample-delete" />
+          <Button title={tr("Delete sample")} tone="dangerQuiet" size="sm" onPress={() => setConfirm(true)} testID="cloud-sample-delete" />
         )}
         {error ? <Body small>{error}</Body> : null}
       </View>

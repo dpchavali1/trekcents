@@ -97,7 +97,7 @@ export function InviteSheet({ visible, groupId, groupName, onClose }: { visible:
               <Button title={tr("Keep it")} tone="quiet" size="sm" onPress={() => setConfirming(null)} />
             </>
           ) : (
-            <Button title={tr("Revoke")} tone="secondary" size="sm" onPress={() => setConfirming(l.inviteId)} testID={`invite-revoke-${l.inviteId}`} />
+            <Button title={tr("Revoke")} tone="dangerQuiet" size="sm" onPress={() => setConfirming(l.inviteId)} testID={`invite-revoke-${l.inviteId}`} />
           )}
         </Notice>
       ))}

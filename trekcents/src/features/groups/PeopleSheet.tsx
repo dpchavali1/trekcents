@@ -287,7 +287,7 @@ function PersonRow({
         />
       ) : null}
       {isOwner && p.claimedByUid && !isMe && !hasLeftGroup(p) ? (
-        <Button title={tr("Remove from group")} tone="quiet" size="sm" onPress={() => onRemove(p.claimedByUid!, shown)} testID={`person-${p.participantId}-remove`} />
+        <Button title={tr("Remove from group")} tone="dangerQuiet" size="sm" onPress={() => onRemove(p.claimedByUid!, shown)} testID={`person-${p.participantId}-remove`} />
       ) : null}
       {isOwner && !readOnly && p.isActive && !p.claimedByUid && !hasLeftGroup(p) ? (
         confirmRemove ? (
@@ -306,7 +306,7 @@ function PersonRow({
             <Button title={tr("Cancel")} tone="secondary" onPress={() => setConfirmRemove(false)} />
           </Notice>
         ) : (
-          <Button title={tr("Remove person")} tone="quiet" size="sm" onPress={() => setConfirmRemove(true)} testID={`person-${p.participantId}-remove-person`} />
+          <Button title={tr("Remove person")} tone="dangerQuiet" size="sm" onPress={() => setConfirmRemove(true)} testID={`person-${p.participantId}-remove-person`} />
         )
       ) : null}
       {readOnly ? null : renaming !== null ? (

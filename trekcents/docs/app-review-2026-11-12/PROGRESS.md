@@ -170,6 +170,35 @@ ios/build/Build/Products/Release-iphoneos/MoniSplit.app`). New strings need hi/t
     `firstExpense` CoachHint is removed from the group screen (its coach test removed; `CoachId` keeps the id).
   - Test: tests/ui/groupChrome.test.tsx.
   - New strings needing native hi/te review: none (all reused).
+- **Batch 5 (payments + remind)**: branch `app-review-batch-5-payments`, from main d20bc3d (batches 0-4 merged). PR
+  open, not merged (CI blocked by billing). Verified locally: app tsc + expo lint + full jest (211 suites). App builds
+  + device check pending. RN a11y props checked against the 0.88 docs (no new Expo APIs).
+  - ux H6 done: the Remind sheet shows the preview first, three tone `Chip`s above it (`remind-tone-<tone>`, Friendly
+    selected on open) re-render it live, then one primary "Send reminder" (`remind-send`; the old per-tone buttons
+    `remind-<tone>` are gone). When the reminder is for money owed to me, the group's currency has a method that can
+    settle it, and no saved handle fits, an info Notice (`remind-pay-nudge`) says "Add your UPI ID so friends can pay
+    in one tap." (rupees; "Add your payment details …" otherwise) with "Add payment details", which shows
+    `PayHandlesForm` inside the same sheet (no nested modal) and returns to the preview on save (new `onSaved` prop),
+    tone kept. Handles stay on this phone (owner decision). Sheet amounts still shown (batch 3 decision).
+  - ux M3 done: the post-save payment notice is one line: "Waiting for {A} to confirm" (reused key) / "Waiting for a
+    group owner to confirm"; the no-confirm case keeps "Saved on this phone: B paid A ₹5.00.". Undo and OK are quiet
+    small buttons in one right-aligned row, Undo first. The confirm sheet and the waiting row keep their sentences.
+    ("Saved on this phone: … has to confirm it before it counts." keys now unused.)
+  - ux M4 done: when I am owed, Remind is filled (primary) and comes before the in-app request, which is now worded
+    "Ask in app" (help entry updated in en/hi/te). Remind for payments between others stays secondary.
+  - ui #6 done: Button `tone="dangerQuiet"` (bad-colour outline, badBg while pressed) on Delete payment, expense
+    Delete, Sign out, the revoked group's Remove from this phone, Delete sample, Revoke (invite + view-only links),
+    Remove from group / Remove person. Filled `danger` stays for final confirms. Not done here: Paste/Inbox button
+    rework (batch 6).
+  - ui #5 done: `Notice` has a leading 18dp tone icon (info → info, warn/bad → alert, bad at stroke 2.4, good →
+    check), hidden from screen readers; body in a `flex:1` column. Live region and `announce` prop unchanged. Typed
+    "✓ " (EntryCard saved/scan) and "↑ " (ExpenseSheet photo notice) prefixes removed; the Dashboard "↑ Includes …"
+    line is not a Notice and stays.
+  - Test: tests/ui/paymentsRemind.test.tsx; repayment, review20261106, groupScreenPhase1, amountEntry updated.
+  - New strings needing native hi/te review: "Send reminder", "Add your UPI ID so friends can pay in one tap.", "Add
+    your payment details so friends can pay in one tap.", "Add payment details", "Back to reminder", "Waiting for a
+    group owner to confirm", "Ask in app" (also in help `request` entry), "Photo waiting to upload from this phone."
+    (key renamed, "↑" dropped from hi/te).
 - Builds from 34a0759 (#188) were installed 11-12: iOS confirmed installed on HV; Android install
   result not confirmed in the log — re-run `scripts/build-android.sh apk --install` if the phone lacks the
   text-size chips.

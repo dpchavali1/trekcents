@@ -134,7 +134,7 @@ export function GuestLinkSheet({ visible, groupId, groupName, isOwner, onClose }
                 <Button title={tr("Keep it")} tone="quiet" size="sm" onPress={() => setConfirming(null)} />
               </>
             ) : (
-              <Button title={tr("Revoke")} tone="secondary" size="sm" onPress={() => setConfirming(l.linkId)} testID={`guest-link-revoke-${l.linkId}`} />
+              <Button title={tr("Revoke")} tone="dangerQuiet" size="sm" onPress={() => setConfirming(l.linkId)} testID={`guest-link-revoke-${l.linkId}`} />
             )}
           </Notice>
         );

@@ -25,7 +25,7 @@ test('Mark as paid asks first, then records a repayment that waits for the recei
   expect(await live(h)).toHaveLength(1); // nothing yet
   await user.press(screen.getByRole('button', { name: 'Record payment' }));
 
-  expect(await screen.findByText("Saved on this phone: B paid A ₹5.00. A hasn't joined, so a group owner has to confirm it before it counts.")).toBeOnTheScreen();
+  expect(await screen.findByText('Waiting for a group owner to confirm')).toBeOnTheScreen();
   // Not this account's to confirm, so it counts only once an owner confirms it (UX_REFRESH_PLAN phase 0).
   expect(await screen.findByText("B paid A ₹5.00. A hasn't joined, so a group owner confirms it.")).toBeOnTheScreen();
   expect(screen.getByText('B pays A')).toBeOnTheScreen();
@@ -105,7 +105,7 @@ test('Remind opens the share sheet with who owes whom, and records nothing', asy
   const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
   const { h, user } = await open('viewer'); // a reminder changes nothing, so viewers can send one too
   await user.press(await screen.findByRole('button', { name: 'Send a reminder to B' }));
-  await user.press(await screen.findByTestId('remind-friendly')); // Remind first asks for a tone
+  await user.press(await screen.findByTestId('remind-send')); // Remind first shows a preview
   expect(share).toHaveBeenCalledWith({ message: expect.stringMatching(/^Hi B, MoniSplit shows you owe A ₹5\.00 for “.+”\./) });
   expect(await live(h)).toHaveLength(1);
   share.mockRestore();

@@ -95,7 +95,7 @@ export function RepaymentSheet({
         </> : null}
       </Notice> : null}
       {view.deleted ? <Notice tone="warn">{tr("Deleted on this phone; waiting to upload.")}</Notice> : null}
-      {!readOnly && !view.deleted ? <Button title={tr("Delete payment")} tone="secondary" onPress={() => setConfirm(true)} testID="repayment-delete" /> : null}
+      {!readOnly && !view.deleted ? <Button title={tr("Delete payment")} tone="dangerQuiet" onPress={() => setConfirm(true)} testID="repayment-delete" /> : null}
     </Sheet>
   );
 }
