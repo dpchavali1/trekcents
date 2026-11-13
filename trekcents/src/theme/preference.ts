@@ -13,16 +13,20 @@ export async function writeThemeChoice(choice: ThemeChoice): Promise<void> {
   else await AsyncStorage.setItem(KEY, choice);
 }
 
-// Text size steps offered in Settings; 1 is the designed size.
+// Text size steps offered in Settings; 1 is the designed size. The OS text setting still applies on top.
 export const FONT_SCALES = [0.85, 1, 1.15, 1.3, 1.5] as const;
+/** Used until the person picks a size (owner decision 2026-11-12: the smaller size reads better as the default). */
+export const DEFAULT_FONT_SCALE = 0.85;
 const FONT_KEY = 'monisplit.fontScale.v1';
 
 export async function readFontScale(): Promise<number> {
   const value = Number(await AsyncStorage.getItem(FONT_KEY));
-  return (FONT_SCALES as readonly number[]).includes(value) ? value : 1;
+  return (FONT_SCALES as readonly number[]).includes(value) ? value : DEFAULT_FONT_SCALE;
 }
 
+// Every explicit choice is stored, including 1, so a person who picked the designed size keeps it; removing the key
+// means "default".
 export async function writeFontScale(scale: number): Promise<void> {
-  if (scale === 1) await AsyncStorage.removeItem(FONT_KEY);
+  if (scale === DEFAULT_FONT_SCALE) await AsyncStorage.removeItem(FONT_KEY);
   else await AsyncStorage.setItem(FONT_KEY, String(scale));
 }
