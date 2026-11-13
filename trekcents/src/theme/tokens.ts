@@ -100,12 +100,13 @@ export const NON_TEXT_PAIRS: readonly [keyof Palette, keyof Palette][] = [
   ['lineStrong', 'bg'], ['lineStrong', 'surface'], ['lineStrong', 'surface2'],
 ];
 
-// Text size chosen in Settings (1 = default). `type` and `leading` read it on
+// Effective app text scale (Settings choice, see `effectiveFontScale`). `type` and `leading` read it on
 // every access, so components re-rendered by the theme context pick it up.
 let fontScale = 1;
 export const setFontScale = (value: number) => { fontScale = value; };
-const scaled = <T extends Record<string, number>>(base: T): T =>
-  Object.defineProperties({} as T, Object.fromEntries(Object.entries(base).map(([key, value]) => [key, { enumerable: true, get: () => Math.round(value * fontScale) }])));
+// `floor`: the smallest value a key may scale down to (the OS text setting still applies on top).
+const scaled = <T extends Record<string, number>>(base: T, floor: Partial<Record<keyof T, number>> = {}): T =>
+  Object.defineProperties({} as T, Object.fromEntries(Object.entries(base).map(([key, value]) => [key, { enumerable: true, get: () => Math.max(floor[key as keyof T] ?? 0, Math.round(value * fontScale)) }])));
 
 export const type = scaled({
   // Spec 2.5: body ~17–18, form ~18, headings 24–32. All scale with the OS setting.
@@ -117,7 +118,7 @@ export const type = scaled({
   body: 17,
   input: 18,
   small: 15,
-});
+}, { small: 14 }); // Labels, hints and errors stay readable at the Small text size (accessibility review 11-12).
 
 // Line heights (~1.2 for big numbers and headings, ~1.4 for reading text).
 export const leading = scaled({
@@ -129,7 +130,7 @@ export const leading = scaled({
   body: 24,
   input: 24,
   small: 20,
-});
+}, { small: 19 });
 
 // Headings 700, labels and buttons 600, body 400; 800 is kept for hero numbers.
 export const weight = { hero: '800', bold: '700', semibold: '600', medium: '500', regular: '400' } as const;

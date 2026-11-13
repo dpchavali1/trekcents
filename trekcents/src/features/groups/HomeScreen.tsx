@@ -17,10 +17,10 @@ import { Animated, Pressable, ScrollView, Text, useWindowDimensions, View } from
 import { Icon } from '../../components/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sheet } from '../../components/Sheet';
-import { Body, Button, Chip, ChipRow, Field, Heading, IconButton, LoadError, Notice, Skeleton, usePressScale } from '../../components/ui';
+import { announce, Body, Button, Chip, ChipRow, Field, Heading, IconButton, LoadError, Notice, Skeleton, usePressScale } from '../../components/ui';
 import type { HomeGroupCard } from '../../data/groups';
 import { todayIn } from '../../domain/dates';
-import { type as fontSize, GUTTER, leading, radius, space, useTheme, weight } from '../../theme';
+import { type as fontSize, GUTTER, leading, radius, space, useFontScale, useTheme, weight } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
 import { useFeedFreshness } from '../app/useFeedFreshness';
 import { CreateGroupSheet } from './CreateGroupSheet';
@@ -42,8 +42,10 @@ import { TipCard } from '../app/TipCard';
 function AddExpenseFab({ bottom, onPress }: { bottom: number; onPress: () => void }) {
   const t = useTheme();
   const { fontScale } = useWindowDimensions();
+  const { effective } = useFontScale();
   const press = usePressScale();
-  const iconOnly = fontScale >= 1.6;
+  // The text people see is the phone's size times the app's (Settings > Text size).
+  const iconOnly = fontScale * effective >= 1.6;
   return (
     <Animated.View style={{ position: 'absolute', right: GUTTER, bottom, transform: [{ scale: press.scale }] }}>
       <Pressable
@@ -110,7 +112,12 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const summary = summarizePositions(all);
   const [hide, setHide] = useState(false);
   useEffect(() => { void readHideAmounts().then(setHide); }, []);
-  const toggleHide = () => setHide((v) => { void writeHideAmounts(!v); return !v; });
+  const toggleHide = () => {
+    const next = !hide;
+    setHide(next);
+    void writeHideAmounts(next);
+    announce(next ? tr("Amounts hidden") : tr("Amounts shown"));
+  };
   const [confirmDeleteSample, setConfirmDeleteSample] = useState(false);
   const close = () => { setConfirmDeleteSample(false); setOpen({ kind: 'none' }); };
   async function trySample() {

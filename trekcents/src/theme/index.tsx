@@ -1,15 +1,16 @@
 import { useLanguage, restoreLanguage } from '../i18n';
 import React, { createContext, useContext, type ReactNode } from 'react';
-import { useColorScheme } from 'react-native';
+import { useColorScheme, useWindowDimensions } from 'react-native';
 import { dark, light, setFontScale, type Palette } from './tokens';
-import { DEFAULT_FONT_SCALE, readFontScale, readThemeChoice, writeFontScale, writeThemeChoice, type ThemeChoice } from './preference';
+import { DEFAULT_FONT_SCALE, effectiveFontScale, readFontScale, readThemeChoice, writeFontScale, writeThemeChoice, type ThemeChoice } from './preference';
 
 export * from './tokens';
 export type { ThemeChoice } from './preference';
-export { DEFAULT_FONT_SCALE, FONT_SCALES } from './preference';
+export { DEFAULT_FONT_SCALE, effectiveFontScale, FONT_SCALES } from './preference';
 
 const Ctx = createContext<Palette>(light);
-const FontCtx = createContext<{ scale: number; setScale: (value: number) => Promise<void> }>({ scale: 1, setScale: async () => undefined });
+// `scale`: the size chosen in Settings; `effective`: what is applied (see effectiveFontScale).
+const FontCtx = createContext<{ scale: number; effective: number; setScale: (value: number) => Promise<void> }>({ scale: 1, effective: 1, setScale: async () => undefined });
 const ChoiceCtx = createContext<{ choice: ThemeChoice; setChoice: (value: ThemeChoice) => Promise<void> }>({ choice: 'system', setChoice: async () => undefined });
 
 // Follows the phone's light/dark setting (spec 2.5 "automatic").
@@ -27,7 +28,9 @@ export function ThemeProvider({ children, scheme }: { children: ReactNode; schem
   }, []);
   // Start at the default so a phone without a stored choice doesn't flash the larger size first.
   const [scale, setScaleState] = React.useState(DEFAULT_FONT_SCALE);
-  setFontScale(scale);
+  const { fontScale: osFontScale } = useWindowDimensions();
+  const effective = effectiveFontScale(scale, osFontScale);
+  setFontScale(effective);
   React.useEffect(() => {
     let active = true;
     void readFontScale().then((stored) => { if (active) setScaleState(stored); }).catch(() => undefined);
@@ -39,7 +42,7 @@ export function ThemeProvider({ children, scheme }: { children: ReactNode; schem
   }, []);
   const system = useColorScheme();
   const mode = scheme ?? (choice === 'system' ? system : choice);
-  const fontValue = React.useMemo(() => ({ scale, setScale }), [scale, setScale]);
+  const fontValue = React.useMemo(() => ({ scale, effective, setScale }), [scale, effective, setScale]);
   return <ChoiceCtx.Provider value={{ choice, setChoice }}><FontCtx.Provider value={fontValue}><Ctx.Provider value={mode === 'dark' ? dark : light}>{children}</Ctx.Provider></FontCtx.Provider></ChoiceCtx.Provider>;
 }
 
