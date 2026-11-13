@@ -1,11 +1,12 @@
 // Which push notifications an account gets, per topic (Settings > Notifications). Shared by the app and the worker.
-// Every topic is on unless the person turned it off. A push with no topic (the "check for updates" notice sent when
-// someone's access to a group ends) is always sent: it is about the person's own access, not group activity.
+// Every topic is on unless the person turned it off. A push with no topic is always sent: the "check for updates"
+// notice when someone's access to a group ends (their own access, not group activity), and a change waiting for
+// their vote plus its reminders (muting those would leave payments unrecorded and all-vote removals stuck).
 //
 // Topic  -> server push kinds (worker callers of sendPush)
 //   expenses -> 'expense'   an expense you added or paid was changed, deleted or restored (expenses.ts)
 //   joined   -> 'joined'    someone joined your group (invites.ts)
-//   requests -> 'request'   a change needs your approval, a reminder, approved / declined / expired, ownership changed (membership.ts)
+//   requests -> 'request'   results only: approved / declined / expired, ownership changed (membership.ts); shown as "Request results"
 //   payments -> 'settlement' (settlementRequests.ts) and 'request' confirmedByOwner (an owner confirmed a payment made to you)
 //   renamed  -> 'renamed'   a group's name changed (membership.ts renameGroup)
 import { record, ValidationError } from './groupCommands';

@@ -11,7 +11,7 @@ import { useAppData } from '../app/AppData';
 const ROWS: Record<NotificationTopic, { icon: IconName; label: () => string; description: () => string }> = {
   expenses: { icon: 'receipt', label: () => tr("Changes to your expenses"), description: () => tr("When someone else edits, deletes or restores an expense you added or paid") },
   joined: { icon: 'userPlus', label: () => tr("People joining"), description: () => tr("When someone joins one of your groups") },
-  requests: { icon: 'flag', label: () => tr("Approvals and requests"), description: () => tr("Changes waiting for your approval, reminders, and their results. If off, check Requests in each group so nothing expires waiting for you.") },
+  requests: { icon: 'flag', label: () => tr("Request results"), description: () => tr("When a change you were part of is approved, declined or expires, or a group's owner changes") },
   payments: { icon: 'balance', label: () => tr("Payments"), description: () => tr("When someone asks you to settle up, or a group owner confirms a payment made to you") },
   renamed: { icon: 'tag', label: () => tr("Group name changes"), description: () => tr("When a group you're in is renamed") },
 };
@@ -57,7 +57,8 @@ export function NotificationChoices() {
     setLoad((l) => (l.state === 'ready' ? { state: 'ready', prefs: { ...l.prefs, [topic]: next } } : l));
     const r = await app.actions.setNotificationPrefs({ [topic]: next });
     setSaving((s) => ({ ...s, [topic]: false }));
-    if (r.ok) setLoad({ state: 'ready', prefs: r.value });
+    // Take only this topic from the reply: replies to two quick taps can arrive out of order.
+    if (r.ok) setLoad((l) => (l.state === 'ready' ? { state: 'ready', prefs: { ...l.prefs, [topic]: r.value[topic] } } : l));
     else {
       setLoad((l) => (l.state === 'ready' ? { state: 'ready', prefs: { ...l.prefs, [topic]: !next } } : l));
       setSaveError(r.code === 'OFFLINE' ? tr("You're offline, so that change wasn't saved. Try again when you're connected.") : tr("That change wasn't saved. Try again."));
@@ -72,6 +73,6 @@ export function NotificationChoices() {
       ))}
     </ListGroup>
     {saveError ? <ErrorText testID="notification-prefs-error">{saveError}</ErrorText> : null}
-    <Body muted small>{tr("These choices belong to your account and apply on every phone you use. A notice that your access to a group ended is always sent.")}</Body>
+    <Body muted small>{tr("These choices belong to your account and apply on every phone you use. Changes waiting for your approval, their reminders, and a notice that your access to a group ended are always sent.")}</Body>
   </>;
 }

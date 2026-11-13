@@ -3,6 +3,7 @@
 import { env, SELF } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { redeemInvite } from '../src/invites';
+import { requestPushTopic } from '../src/membership';
 import { sendPush } from '../src/push';
 import { serviceAccount } from './fcm';
 
@@ -93,6 +94,13 @@ describe('sendPush honours the choices', () => {
     sent.length = 0;
     await sendPush(e, to, { body: 'x', kind: 'removed' }, Date.now());
     expect(sent.map((m) => m.token).sort()).toEqual([ta, tb].sort());
+  });
+
+  it('a change waiting for your vote and its reminders are never muted; only results are', () => {
+    expect(requestPushTopic('created')).toBeUndefined();
+    expect(requestPushTopic('reminder')).toBeUndefined();
+    for (const k of ['approved', 'rejected', 'expired', 'owner']) expect(requestPushTopic(k)).toBe('requests');
+    expect(requestPushTopic('confirmedByOwner')).toBe('payments');
   });
 
   it('a muted join push is not sent through the real redeem path', async () => {
