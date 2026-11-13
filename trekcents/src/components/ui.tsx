@@ -174,10 +174,13 @@ export function Chip({
   accessibilityLabel,
   testID,
   dense,
+  keepIcon,
 }: {
   label: string;
   selected?: boolean;
-  icon?: IconName; // shown before the label when not selected (the check replaces it)
+  icon?: IconName; // shown before the label when not selected (the check replaces it, unless keepIcon)
+  /** Keep `icon` (in the accent colour) when selected, for a chip whose "selected" means "needs you", not "chosen". */
+  keepIcon?: boolean;
   onPress: () => void;
   accessibilityLabel?: string;
   testID?: string;
@@ -206,7 +209,7 @@ export function Chip({
         opacity: pressed ? 0.85 : 1,
       })}
     >
-      {selected ? <Icon name="check" size={18} color={t.accent} strokeWidth={2.4} /> : icon ? <Icon name={icon} size={18} color={t.ink2} /> : null}
+      {selected && keepIcon && icon ? <Icon name={icon} size={18} color={t.accent} strokeWidth={2.4} /> : selected ? <Icon name="check" size={18} color={t.accent} strokeWidth={2.4} /> : icon ? <Icon name={icon} size={18} color={t.ink2} /> : null}
       <CText style={{ flexShrink: 1, color: selected ? t.accent : t.ink, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: selected ? weight.semibold : weight.medium }}>
         {label}
       </CText>

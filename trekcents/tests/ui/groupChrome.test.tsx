@@ -75,6 +75,10 @@ test('a failed refresh says so; a fine one says nothing', async () => {
   h.db.kill();
 });
 
+type Node = { props?: Record<string, unknown>; children?: unknown[] };
+const drawsPath = (n: unknown, d: string): boolean =>
+  !!n && typeof n === 'object' && ((n as Node).props?.d === d || ((n as Node).children ?? []).some((c) => drawsPath(c, d)));
+
 test('Requests is a chip, selected only while it needs your vote', async () => {
   const vote: RequestView = {
     requestId: 'r1', groupId: 'g1', kind: 'EXPENSE_DELETE', subjectId: 'e1', requestedBy: 'u2', status: 'pending',
@@ -93,6 +97,9 @@ test('Requests is a chip, selected only while it needs your vote', async () => {
   const chip = await screen.findByTestId('group-requests', {}, { timeout: 5000 });
   await waitFor(() => expect(chip.props.accessibilityState).toMatchObject({ selected: true }));
   expect(within(screen.getByTestId('group-shortcuts')).getByRole('button', { name: 'Requests (1)' })).toBeOnTheScreen();
+  // Selected here means "needs your vote", not "chosen": the flag stays instead of a check.
+  expect(drawsPath(chip, 'M5 21V4')).toBe(true);
+  expect(drawsPath(chip, 'M5 12.5l4.5 4.5L19 7')).toBe(false);
   h.db.kill();
 });
 
@@ -114,9 +121,6 @@ test('Requests chip has its flag icon, like the other shortcuts, while it does n
   const chip = await screen.findByTestId('group-requests', {}, { timeout: 5000 });
   expect(chip.props.accessibilityState).toMatchObject({ selected: false });
   // The flag icon's mast path (src/components/Icon.tsx) is drawn inside the chip.
-  type Node = { props?: Record<string, unknown>; children?: unknown[] };
-  const draws = (n: unknown, d: string): boolean =>
-    !!n && typeof n === 'object' && ((n as Node).props?.d === d || ((n as Node).children ?? []).some((c) => draws(c, d)));
-  expect(draws(chip, 'M5 21V4')).toBe(true);
+  expect(drawsPath(chip, 'M5 21V4')).toBe(true);
   h.db.kill();
 });
