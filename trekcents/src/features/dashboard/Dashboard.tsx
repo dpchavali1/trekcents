@@ -89,6 +89,7 @@ export function Dashboard({
   myParticipantId,
   hideAmounts = false,
   onToggleHide,
+  empty = false,
   isLinked,
   confirmations = [],
   onRespond,
@@ -124,6 +125,8 @@ export function Dashboard({
   // Home's "Hide amounts": amounts show as bullets and are read as "Amounts hidden". What is shared (wrap-up, PDF) is not.
   hideAmounts?: boolean;
   onToggleHide?: () => void;
+  // No expenses yet: the sections that would only say "nothing yet" stay hidden (ux M5).
+  empty?: boolean;
 }) {
   const t = useTheme();
   // Making the PDF takes a moment: one at a time, and a failure says so (closing the share sheet isn't one; it resolves).
@@ -285,6 +288,7 @@ export function Dashboard({
 
       {actions}
 
+      {empty ? null : <>
       <Collapsible title={tr("Paid / Share / Balance")} summary={byPerson} testID="section-people">
         {model.people.map((p) => {
           const tone = p.balanceMinor > 0 ? 'good' : p.balanceMinor < 0 ? 'bad' : 'muted';
@@ -340,12 +344,14 @@ export function Dashboard({
         )}
         <Body muted small>{tr("Suggested payments. MoniSplit never moves money. Mark a payment as paid once it has happened.")}</Body>
       </Collapsible>
+      </>}
 
       <Heading level={2}>{tr("All expenses")}</Heading>
     </View>
   );
   return (
     <View style={{ gap: space.md }}>
+      {empty ? null : <>
       <Collapsible title={tr("Where it went")} summary={model.byCategory.length ? plural(model.byCategory.length, 'category', 'categories') : tr("Nothing yet")} testID="section-categories">
         <Bars rows={model.byCategory} money={money} said={said} empty={tr("Add an expense to see categories.")} />
       </Collapsible>
@@ -353,6 +359,7 @@ export function Dashboard({
       <Collapsible title={tr("Spending by day")} summary={model.byDay.length ? plural(model.byDay.length, 'day') : tr("Nothing yet")} testID="section-days">
         <Bars rows={model.byDay.map((r) => ({ ...r, label: dayLabel(r.key, today) }))} money={money} said={said} empty={tr("Add an expense to see daily spending.")} />
       </Collapsible>
+      </>}
 
       {model.insights.largest.length ? (
         <Collapsible title={tr("Highlights")} summary={tr("{0} a day", [money(model.insights.perDayMinor)])} testID="section-insights">

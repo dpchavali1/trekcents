@@ -148,6 +148,28 @@ ios/build/Build/Products/Release-iphoneos/MoniSplit.app`). New strings need hi/t
     heading/summary and for my payment no longer repeating in "See all payments".
   - New strings needing native hi/te review: "Your payments", "Between others", "None between others", "You lent
     {0}", "Not involved". ("Your next payment" key is now unused.)
+- **Batch 4 (group screen chrome)**: branch `app-review-batch-4-chrome`, stacked on batch 3 (base
+  `app-review-batch-3-balances`). PR open, not merged (CI blocked by billing). Verified locally: app tsc + expo lint +
+  full jest (210 suites). App builds + device check pending. No new Expo/RN APIs (the FAB moved file unchanged).
+  - ui #4 + owner decision done: Home's `AddExpenseFab` moved to `src/features/groups/AddExpenseFab.tsx` (takes a
+    `testID`; Home keeps `capture`, group uses `open-entry`, so the maestro smoke flow is unchanged) and replaces the
+    group screen's bordered bottom bar. Icon-only rule still phone scale × effective app scale. Hidden while the entry
+    sheet is open and for read-only groups, as the bar was. List bottom padding = `FAB_CLEARANCE` (104, shared with
+    Home) + insets.
+  - ui #7 + ux M1d done: shortcuts are a `ChipRow` of `Chip dense` (People (n), Invite, Activity, Requests (n)).
+    Requests is `selected` (Home's Inbox chip style) only while it needs a vote beyond payments already in "Your
+    payments"; otherwise a plain chip. No filled button besides the FAB.
+  - ux M1b + ui #8 done: the freshness line shows only when the refresh failed, as a warn `Notice` ("Could not refresh
+    · showing saved balances", testID `group-feed-freshness` kept); "Balances updated …" / "Checking for balance
+    updates…" are gone (keys now unused in resources.json). Header gaps 10/12 → `space.md`.
+  - ux M1c done: the "n people · INR" line is gone (count is in the balance and the People chip). The currency shows
+    (testID `group-currency`) only when it differs from this phone's default currency (Settings); the StatusBadge stays.
+  - ux M5 done: with no expenses, the list's empty state keeps "Add the first expense" and adds "Invite people"
+    (`empty-invite`, opens InviteSheet) when the group has only one active person; Dashboard's new `empty` prop hides
+    Paid / Share / Balance, See all payments, Where it went and Spending by day until there is an expense; the
+    `firstExpense` CoachHint is removed from the group screen (its coach test removed; `CoachId` keeps the id).
+  - Test: tests/ui/groupChrome.test.tsx.
+  - New strings needing native hi/te review: none (all reused).
 - Builds from 34a0759 (#188) were installed 11-12: iOS confirmed installed on HV; Android install
   result not confirmed in the log — re-run `scripts/build-android.sh apk --install` if the phone lacks the
   text-size chips.

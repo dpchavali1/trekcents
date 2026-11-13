@@ -13,14 +13,13 @@ import { readRecentGroup, writeRecentGroup } from '../../share/state';
 // else here opens as a sheet.
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Animated, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { Icon } from '../../components/Icon';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sheet } from '../../components/Sheet';
-import { announce, Body, Button, Chip, ChipRow, Field, Heading, IconButton, LoadError, Notice, Skeleton, usePressScale } from '../../components/ui';
+import { announce, Body, Button, Chip, ChipRow, Field, Heading, IconButton, LoadError, Notice, Skeleton } from '../../components/ui';
 import type { HomeGroupCard } from '../../data/groups';
 import { todayIn } from '../../domain/dates';
-import { type as fontSize, GUTTER, leading, radius, space, useFontScale, useTheme, weight } from '../../theme';
+import { GUTTER, radius, space, useTheme } from '../../theme';
 import { useAppData, useLive } from '../app/AppData';
 import { useFeedFreshness } from '../app/useFeedFreshness';
 import { CreateGroupSheet } from './CreateGroupSheet';
@@ -36,40 +35,7 @@ import { WhatsNewCard } from '../app/WhatsNewCard';
 import { UpdateBanner } from '../app/UpdateBanner';
 import { CoachHint } from '../app/CoachHint';
 import { TipCard } from '../app/TipCard';
-
-// Add expense in thumb reach: bottom-right, above the system bar, visible at any scroll depth. At very large text the
-// label is dropped (not truncated) and the button is a 56dp circle; its accessibility label always says Add expense.
-function AddExpenseFab({ bottom, onPress }: { bottom: number; onPress: () => void }) {
-  const t = useTheme();
-  const { fontScale } = useWindowDimensions();
-  const { effective } = useFontScale();
-  const press = usePressScale();
-  // The text people see is the phone's size times the app's (Settings > Text size).
-  const iconOnly = fontScale * effective >= 1.6;
-  return (
-    <Animated.View style={{ position: 'absolute', right: GUTTER, bottom, transform: [{ scale: press.scale }] }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={tr("Add expense")}
-        onPress={onPress}
-        onPressIn={press.onPressIn}
-        onPressOut={press.onPressOut}
-        testID="capture"
-        style={({ pressed }) => ({
-          minHeight: 56, minWidth: 56, borderRadius: 28, paddingHorizontal: iconOnly ? 0 : space.xl,
-          flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm,
-          backgroundColor: t.accent, opacity: pressed ? 0.9 : 1, borderWidth: 1, borderColor: t.line,
-          elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 },
-        })}
-      >
-        <Icon name="plus" size={24} color={t.accentInk} strokeWidth={2.4} />
-        {iconOnly ? null : (
-          <Text style={{ color: t.accentInk, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: weight.semibold }}>{tr("Add expense")}</Text>
-        )}
-      </Pressable>
-    </Animated.View>
-  );
-}
+import { AddExpenseFab, FAB_CLEARANCE } from './AddExpenseFab';
 
 type Open ={ kind: 'none' } | { kind: 'create' } | { kind: 'join'; text?: string } | { kind: 'options'; card: HomeGroupCard } | { kind: 'remove'; card: HomeGroupCard } | { kind: 'settings'; help?: string } | { kind: 'capture' } | { kind: 'spending' };
 
@@ -197,7 +163,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <ScrollView
-        contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + (showFab ? 104 : 32), gap: space.lg }}
+        contentContainerStyle={{ padding: GUTTER, paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + (showFab ? FAB_CLEARANCE : 32), gap: space.lg }}
         testID="home"
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -296,7 +262,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         {!app.cloudConfigured ? <Notice tone="info">{tr("Groups are saved on this phone only. Sharing and joining groups needs a cloud account, which this build doesn’t have yet.")}</Notice> : null}
       </ScrollView>
 
-      {showFab ? <AddExpenseFab bottom={insets.bottom + space.lg} onPress={() => setOpen({ kind: 'capture' })} /> : null}
+      {showFab ? <AddExpenseFab bottom={insets.bottom + space.lg} onPress={() => setOpen({ kind: 'capture' })} testID="capture" /> : null}
 
       <CreateGroupSheet visible={open.kind === 'create'} onClose={close} onCreated={openGroup} />
       <JoinSheet key={open.kind === 'join' ? `join:${open.text ?? ''}` : 'join'} visible={open.kind === 'join'} initialText={open.kind === 'join' ? open.text : undefined} onClose={close} onJoined={openGroup} />
