@@ -14,7 +14,7 @@ import { repaymentFields } from '../../src/domain/repayment';
 import type { AccessDoc, ExpenseDoc } from '../../src/domain/schema';
 import { summarize, type PersonTotals } from '../../src/domain/settle';
 import { OWNER, READ, accessGuard, requireAccess } from './access';
-import { consentFor, createRequestStmts, expenseBinding, expenseReview, isRepayment, participantImpact, votersForParticipants, type FiledKind, type NewRequest } from './approvals';
+import { consentFor, createRequestStmts, expenseBinding, expenseReview, isRepayment, participantImpact, pendingSubjectRequest, votersForParticipants, type FiledKind, type NewRequest } from './approvals';
 import { decide } from './policy';
 import {
   auditStmt, beginOperation, changeStmts, guardedBump, parse, recordOperation, withRetry, type ChangeRef, type Finalize, type Versioned,
@@ -519,6 +519,14 @@ export async function afterCreate(env: Env, requestId: string, requester: string
   return viewOf(db, requestId);
 }
 
+// Abort the whole batch if a vote was already cast, so the retry sees the winning vote before it
+// records an audit, closes the request, or sends a notification.
+const uncastVotesGuard = (db: D1Database, requestId: string, uids: string[]) =>
+  db.prepare(`UPDATE change_requests SET reminders = CASE WHEN status = 'pending' AND (
+      SELECT COUNT(*) FROM change_request_votes WHERE request_id = ?1 AND vote IS NULL
+        AND uid IN (SELECT value FROM json_each(?2))
+    ) = ?3 THEN reminders ELSE NULL END WHERE request_id = ?1`).bind(requestId, JSON.stringify(uids), uids.length);
+
 export async function respondToRequest(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer) {
   const db = env.DB;
   const req = parse(parseRespond, data);
@@ -544,11 +552,10 @@ export async function respondToRequest(env: Env, uid: string, data: unknown, now
       await db.batch(closeStmts(db, req.requestId, 'expired', now));
       throw commandError('failed-precondition', 'REQUEST_CLOSED', 'This request expired.');
     }
-    const guard = db.prepare(`UPDATE change_requests SET reminders = CASE WHEN status = 'pending' THEN reminders ELSE NULL END WHERE request_id = ?`).bind(req.requestId);
-    const vote = db.prepare('UPDATE change_request_votes SET vote = ?, voted_at = ? WHERE request_id = ? AND uid = ?')
+    const vote = db.prepare('UPDATE change_request_votes SET vote = ?, voted_at = ? WHERE request_id = ? AND uid = ? AND vote IS NULL')
       .bind(req.approve ? 'approve' : 'reject', now, req.requestId, uid);
     const audit = auditStmt(db, { groupId, type: req.approve ? 'REQUEST_VOTE_APPROVE' : 'REQUEST_REJECTED', actorUid: uid, at: now, subjectId: req.requestId });
-    await db.batch([accessGuard(db, groupId, uid, me.revision), guard, vote,
+    await db.batch([accessGuard(db, groupId, uid, me.revision), uncastVotesGuard(db, req.requestId, [uid]), vote,
       ...(req.approve ? [] : closeStmts(db, req.requestId, 'rejected', now)), audit, record]);
     return { requestId: req.requestId, done: false, rejected: !req.approve };
   });
@@ -615,8 +622,11 @@ export async function confirmPaymentAsOwner(env: Env, uid: string, data: unknown
     }
     const waiting = votes.filter((v) => v.vote == null).map((v) => v.uid);
     const record = recordOperation(db, op, begun.requestHash, { revision: 1, doc: { requestId: req.requestId } }, now);
-    const guard = db.prepare(`UPDATE change_requests SET reminders = CASE WHEN status = 'pending' THEN reminders ELSE NULL END WHERE request_id = ?`).bind(req.requestId);
-    await db.batch([accessGuard(db, groupId, uid, me.revision), guard,
+    if (waiting.length === 0) {
+      await record.run();
+      return { waiting, done: false };
+    }
+    await db.batch([accessGuard(db, groupId, uid, me.revision), uncastVotesGuard(db, req.requestId, waiting),
       ...waiting.map((u) => db.prepare('UPDATE change_request_votes SET vote = ?, voted_at = ? WHERE request_id = ? AND uid = ? AND vote IS NULL')
         .bind('approve', now, req.requestId, u)),
       auditStmt(db, { groupId, type: 'REQUEST_OWNER_CONFIRMED', actorUid: uid, at: now, subjectId: req.requestId, after: { onBehalfOf: waiting } }),
@@ -624,7 +634,7 @@ export async function confirmPaymentAsOwner(env: Env, uid: string, data: unknown
     return { waiting, done: false };
   });
   if (!outcome.done) {
-    await notify(env, groupId, outcome.waiting, 'confirmedByOwner', now, defer);
+    if (outcome.waiting.length) await notify(env, groupId, outcome.waiting, 'confirmedByOwner', now, defer);
     await finalizeIfReady(env, req.requestId, now, defer);
   }
   return viewOf(db, req.requestId);
@@ -781,16 +791,15 @@ export async function requestExpenseChange(env: Env, uid: string, data: unknown,
   await requireAccess(db, uid, req.groupId, ['owner', 'editor']);
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'requestExpenseChange', request: req };
   const stored = await withRetry(async () => {
-    await requireAccess(db, uid, req.groupId, ['owner', 'editor']);
+    const me = await requireAccess(db, uid, req.groupId, ['owner', 'editor']);
     const begun = await beginOperation<Versioned<string>>(db, op);
-    if ('replay' in begun) return begun.replay;
+    if ('replay' in begun) return { id: begun.replay.doc, created: false };
     const row = await db.prepare('SELECT doc_json FROM expenses WHERE group_id = ? AND expense_id = ?').bind(req.groupId, req.expenseId).first<{ doc_json: string }>();
     if (!row) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown expense.');
     const cur = JSON.parse(row.doc_json) as ExpenseDoc;
     if (cur.deletedAt != null) throw commandError('failed-precondition', 'EXPENSE_DELETED', 'Expense was deleted.');
     if (cur.revision !== req.expectedRevision) throw commandError('aborted', 'CONFLICT', 'Expense changed.', { server: { revision: cur.revision, doc: cur } });
-    const open = await db.prepare(`SELECT request_id FROM change_requests WHERE group_id = ? AND subject_id = ? AND status = 'pending'`)
-      .bind(req.groupId, req.expenseId).first<{ request_id: string }>();
+    const open = await pendingSubjectRequest(db, req.groupId, req.expenseId, 'expense-edit');
     if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { requestId: open.request_id });
     const next = req.expense ? buildDoc(req.groupId, req.expense, { createdByUid: cur.createdByUid, createdAt: cur.createdAt as number },
       { operationId: req.operationId, revision: cur.revision + 1, at: now, uid }) : null;
@@ -803,10 +812,13 @@ export async function requestExpenseChange(env: Env, uid: string, data: unknown,
       voters: [...new Set([...voters, uid])].sort(),
       payload: { operationId: req.operationId, expenseId: req.expenseId, expectedRevision: req.expectedRevision, ...(req.expense && { expense: req.expense }),
         summary: { description: cur.description, amountMinor: cur.convertedGroupAmountMinor, expenseDate: cur.expenseDate }, review: await expenseReview(db, req.groupId, cur, next), bound, threshold: 'all' } };
-    await db.batch([...createRequestStmts(db, req.groupId, created), recordOperation(db, op, begun.requestHash, { revision: 1, doc: id }, now)]);
-    return { revision: 1, doc: id };
+    await db.batch([accessGuard(db, req.groupId, uid, me.revision),
+      ...createRequestStmts(db, req.groupId, created), recordOperation(db, op, begun.requestHash, { revision: 1, doc: id }, now)]);
+    return { id, created: true };
   });
-  return afterCreate(env, stored.doc, uid, now, defer);
+  if (stored.created) return afterCreate(env, stored.id, uid, now, defer);
+  await finalizeIfReady(env, stored.id, now, defer);
+  return viewOf(db, stored.id);
 }
 
 // A join-date, joining-policy or retroactive-addition change that alters saved automatic splits, in a group that asks
@@ -817,21 +829,23 @@ export async function requestParticipantChange(env: Env, uid: string, data: unkn
   await requireAccess(db, uid, req.groupId, ['owner', 'editor']);
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'requestParticipantChange', request: req };
   const stored = await withRetry(async () => {
-    await requireAccess(db, uid, req.groupId, ['owner', 'editor']);
+    const me = await requireAccess(db, uid, req.groupId, ['owner', 'editor']);
     const begun = await beginOperation<Versioned<string>>(db, op);
-    if ('replay' in begun) return begun.replay;
+    if ('replay' in begun) return { id: begun.replay.doc, created: false };
     const preview = await previewParticipantChange(db, req.groupId, req.kind, req.participant, uid, now);
-    const open = await db.prepare(`SELECT request_id FROM change_requests WHERE group_id = ? AND subject_id = ? AND status = 'pending'`)
-      .bind(req.groupId, preview.pid).first<{ request_id: string }>();
+    const open = await pendingSubjectRequest(db, req.groupId, preview.pid, 'PARTICIPANT_CHANGE');
     if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { requestId: open.request_id });
     const id = crypto.randomUUID();
     const created: NewRequest = { id, kind: 'PARTICIPANT_CHANGE', subjectId: preview.pid, requestedBy: uid, now,
       voters: [...new Set([...preview.impact.voters, uid])].sort(),
       payload: { operationId: req.operationId, op: req.kind, participant: req.participant, summary: { description: preview.name, changed: preview.impact.changed }, review: preview.impact.review, bound: preview.impact.binding, threshold: 'all' } };
-    await db.batch([...createRequestStmts(db, req.groupId, created), recordOperation(db, op, begun.requestHash, { revision: 1, doc: id }, now)]);
-    return { revision: 1, doc: id };
+    await db.batch([accessGuard(db, req.groupId, uid, me.revision),
+      ...createRequestStmts(db, req.groupId, created), recordOperation(db, op, begun.requestHash, { revision: 1, doc: id }, now)]);
+    return { id, created: true };
   });
-  return afterCreate(env, stored.doc, uid, now, defer);
+  if (stored.created) return afterCreate(env, stored.id, uid, now, defer);
+  await finalizeIfReady(env, stored.id, now, defer);
+  return viewOf(db, stored.id);
 }
 
 // ---------------------------------------------------------------- scheduled housekeeping

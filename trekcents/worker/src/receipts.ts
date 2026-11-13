@@ -13,6 +13,7 @@ import { RATES, auditStmt, changeStmts, consumeRate, guardedBump, parse, withRet
 import { b64url, fromB64url, randomToken, timingSafeEqual } from './crypto';
 import type { Env } from './env';
 import { commandError } from './errors';
+import { requireNotLocked } from './webauth/principal';
 
 const SYSTEM = 'system:receipts';
 const enc = new TextEncoder();
@@ -50,18 +51,32 @@ async function openCap(env: Env, token: string, kind: Cap['k'], now: number): Pr
 
 // ---- commands ---------------------------------------------------------------------------------------------------
 // Moves a receipt PENDING -> READY/FAILED (or FAILED -> deleted bytes handled by callers). Skips if it changed under us.
-async function settle(env: Env, groupId: string, receiptId: string, expectedRevision: number, failureCode: string | null, now: number, actor: string): Promise<'done' | 'skipped'> {
+async function settle(env: Env, groupId: string, receiptId: string, expectedRevision: number, failureCode: string | null, now: number, actor: string,
+  upload?: { uid: string; key: string }): Promise<'done' | 'skipped'> {
   const db = env.DB;
   return withRetry(async () => {
+    const guards: D1PreparedStatement[] = [];
+    if (upload) {
+      await requireNotLocked(env, upload.uid);
+      const access = await requireAccess(db, upload.uid, groupId, WRITE);
+      guards.push(accessGuard(db, groupId, upload.uid, access.revision));
+      guards.push(db.prepare(`UPDATE groups SET next_seq = CASE WHEN
+        NOT EXISTS (SELECT 1 FROM account_locks WHERE uid = ?1)
+        AND EXISTS (SELECT 1 FROM receipts WHERE group_id = ?2 AND receipt_id = ?3 AND status = 'PENDING' AND revision = ?4)
+        THEN next_seq ELSE NULL END WHERE group_id = ?2`).bind(upload.uid, groupId, receiptId, expectedRevision));
+    }
     const row = await loadReceipt(db, groupId, receiptId);
     if (!row || row.status !== 'PENDING' || row.revision !== expectedRevision) return 'skipped' as const;
-    const seq = (await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(groupId).first<{ next_seq: number }>())!.next_seq;
+    const seq = (await db.prepare('SELECT next_seq FROM groups WHERE group_id = ?').bind(groupId).first<{ next_seq: number }>())?.next_seq;
+    if (seq === undefined) return 'skipped' as const;
     const revision = row.revision + 1;
     const status = failureCode ? 'FAILED' : 'READY';
-    const next: ReceiptDoc = { ...readDoc(row), status, failureCode, revision, updatedAt: now, updatedByUid: actor };
+    const storagePath = upload?.key ?? row.r2_key;
+    const next: ReceiptDoc = { ...readDoc(row), storagePath, status, failureCode, revision, updatedAt: now, updatedByUid: actor };
     await db.batch([
+      ...guards,
       guardedBump(db, 'receipts', 'revision', 'group_id = ? AND receipt_id = ?', row.revision, revision, [groupId, receiptId],
-        'status = ?, failure_code = ?, doc_json = ?, updated_at = ?', [status, failureCode, JSON.stringify(next), now]),
+        'r2_key = ?, status = ?, failure_code = ?, doc_json = ?, updated_at = ?', [storagePath, status, failureCode, JSON.stringify(next), now]),
       ...changeStmts(db, groupId, seq, [{ entityType: 'receipt', entityId: receiptId, revision }]),
       auditStmt(db, { groupId, type: failureCode ? 'RECEIPT_FAILED' : 'RECEIPT_READY', actorUid: actor, at: now, subjectId: receiptId,
         after: { byteSize: row.byte_size, ...(failureCode && { failureCode }) } }, seq),
@@ -133,12 +148,15 @@ export async function getReceiptUrl(env: Env, uid: string, data: unknown, _now: 
 export async function uploadReceipt(env: Env, request: Request, token: string, now: number): Promise<{ ok: true }> {
   const cap = await openCap(env, token, 'u', now);
   // The token outlives a removal by up to its TTL, so who may upload is decided now, not at issue.
+  await requireNotLocked(env, cap.u);
   await requireAccess(env.DB, cap.u, cap.g, WRITE);
   const row = await loadReceipt(env.DB, cap.g, cap.r);
   if (!row || row.status !== 'PENDING' || row.sha256 !== cap.h || row.byte_size !== cap.s) {
     throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt is not awaiting an upload.');
   }
   const key = row.r2_key;
+  const settleUpload = (failureCode: string | null, storageKey = key) =>
+    settle(env, cap.g, cap.r, row.revision, failureCode, now, SYSTEM, { uid: cap.u, key: storageKey });
   // Bytes already at this attempt's key mean an earlier PUT stored them but did not get to mark the receipt READY.
   // They were verified before they were written; check they still are, then resume finalizing instead of refusing forever.
   const resume = async () => {
@@ -147,9 +165,9 @@ export async function uploadReceipt(env: Env, request: Request, token: string, n
     const stored = new Uint8Array(await obj.arrayBuffer());
     if (!looksLikeJpeg(stored) || await sha256Hex(stored) !== cap.h) return false;
     // Only the request that flips it wins; a concurrent duplicate of a PUT that is finishing still gets "already uploaded".
-    return await settle(env, cap.g, cap.r, row.revision, null, now, SYSTEM) === 'done';
+    return await settleUpload(null) === 'done';
   };
-  // Create-only: a second PUT never overwrites verified bytes.
+  // Recover uploads staged at the pending key by an earlier Worker version.
   if (await env.RECEIPTS.head(key)) {
     if (await resume()) return { ok: true };
     throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt already uploaded.');
@@ -160,7 +178,7 @@ export async function uploadReceipt(env: Env, request: Request, token: string, n
     throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Wrong size.');
   }
   const reject = async (failureCode: string) => {
-    await settle(env, cap.g, cap.r, row.revision, failureCode, now, SYSTEM);
+    await settleUpload(failureCode);
     throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Receipt rejected.');
   };
   if (request.headers.get('Content-Type')?.split(';')[0].trim() !== RECEIPT_CONTENT_TYPE) return reject('TYPE');
@@ -169,10 +187,22 @@ export async function uploadReceipt(env: Env, request: Request, token: string, n
   if (!looksLikeJpeg(bytes)) return reject('TYPE');
   if (await sha256Hex(bytes) !== cap.h) return reject('HASH');
 
-  const put = await env.RECEIPTS.put(key, bytes, { httpMetadata: { contentType: RECEIPT_CONTENT_TYPE }, onlyIf: { etagDoesNotMatch: '*' } });
+  // Give each PUT its own staged object. A losing upload can remove its bytes without touching a concurrent winner.
+  await requireNotLocked(env, cap.u);
+  await requireAccess(env.DB, cap.u, cap.g, WRITE);
+  const staged = receiptPath(cap.g, cap.r, randomToken(18));
+  const put = await env.RECEIPTS.put(staged, bytes, { httpMetadata: { contentType: RECEIPT_CONTENT_TYPE }, onlyIf: { etagDoesNotMatch: '*' } });
   if (!put) throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt already uploaded.');
-  // If the receipt changed meanwhile (retried with new bytes, purged) the newer state wins; cleanup sweeps the bytes.
-  await settle(env, cap.g, cap.r, row.revision, null, now, SYSTEM);
+  try {
+    if (await settleUpload(null, staged) === 'skipped') {
+      throw commandError('failed-precondition', 'RECEIPT_UNAVAILABLE', 'Receipt is not awaiting an upload.');
+    }
+  } catch (error) {
+    // A failed response can hide a committed batch. Only remove the object if D1 confirms it isn't referenced.
+    const current = await loadReceipt(env.DB, cap.g, cap.r);
+    if (current?.r2_key !== staged) await env.RECEIPTS.delete(staged);
+    throw error;
+  }
   return { ok: true };
 }
 

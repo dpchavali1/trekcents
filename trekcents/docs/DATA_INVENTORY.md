@@ -33,7 +33,7 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | `rate_limits` (keys hold raw IP, uid or email hash) | none | rows > 24h old deleted by the daily cron, so up to ~48h | cron only | cleanup.test.ts |
 | `push_tokens` (token, uid, platform) | server | deleted 90d after last registration (the app registers on each start), by the daily cron (cleanup.ts) and on any registration; max 10 per uid | DA; unregister; release on switch; dead tokens on send; admin clear; cron | delete-account-privacy, identity-containment, cleanup.test.ts |
 | `profiles.display_name` | own account | account lifetime | DA | delete-account-privacy |
-| `notification_prefs` (uid, one on/off per push topic: expenses, joined, requests, payments, renamed; migration 0026) | own account; server (sendPush skips muted topics) | account lifetime; row kept only while a topic is off (all on again deletes it) | DA | notification-prefs.test.ts, delete-account-privacy |
+| `notification_prefs` (uid, one on/off per push topic: expenses, joined, requests, payments, renamed; migration 0026) | own account; server (sendPush skips muted topics) | account lifetime; row kept only while a topic is off (all on again deletes it) | DA; updates require a live native or web identity at commit | notification-prefs.test.ts, production-readiness.test.ts, delete-account-privacy |
 | `account_locks` (uid) | security admin | until unlock | not DA | admin.test.ts |
 
 ### Group data
@@ -48,8 +48,8 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | `change_request_votes` (uid, vote) | members | until GD | DA deletes unanswered votes; cast votes keep uid | membership.test.ts |
 | `settlement_requests` (requester, recipient uid) | the two parties | until GD | DA deletes; leave/remove sets open ones DISMISSED (`departure`, worker/src/membership.ts) | settlement-requests.test.ts |
 | `invites`, `guest_links` (creator uid, token hash) | creator or owner | TTL ≤ 30d; expired rows stay until GD | departure (leave, remove, DA) revokes | delete-account-privacy, guest-links.test.ts |
-| `operations.result_json` (replay copy; participant results include `displayName`) | same uid on replay | until GD | DA rewrites `displayName` to FM on docs whose `participantId` is theirs (`redactedOperations`) | delete-account-privacy |
-| `receipts` rows + R2 photos | members (read/URL); upload by HMAC capability + WRITE re-check | pending 7d, unreferenced 24h, deleted expense 30d (daily cron) | GD (rows then objects) + stray sweep; kept on DA by design | receipts, delete-group, admin tests |
+| `operations.result_json` (replay copy; participant results include `displayName`, and payments or restores awaiting approval record the request ID) | same uid on replay | until GD | DA rewrites `displayName` to FM on docs whose `participantId` is theirs (`redactedOperations`); approval results store only a reference to the request | delete-account-privacy, production-readiness.test.ts |
+| `receipts` rows + R2 photos | members (read/URL); upload by HMAC capability with live write access and account lock checks at commit | pending 7d, unreferenced 24h, deleted expense 30d (daily cron) | GD (rows then objects) + stray sweep; refused uploads discard their staged object; kept on DA by design | receipts, production-readiness, delete-group, admin tests |
 | `groups`, `recurring`, `categories` (uids) | members | until GD | GD | delete-group.test.ts (asserts table list complete) |
 
 ### Operator (admin Worker)

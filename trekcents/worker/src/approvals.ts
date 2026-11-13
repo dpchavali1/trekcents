@@ -243,6 +243,16 @@ export type FiledKind = RequestKind | 'EXPENSE_CREATE' | 'EXPENSE_RESTORE';
 export interface NewRequest {
   id: string; kind: FiledKind; subjectId: string | null; requestedBy: string; payload: { [k: string]: unknown }; voters: string[]; now: number;
 }
+type SubjectRequestKind = 'expense-edit' | 'EXPENSE_CREATE' | 'EXPENSE_RESTORE' | 'PARTICIPANT_CHANGE';
+
+export const pendingSubjectRequest = (db: D1Database, groupId: string, subjectId: string, kind: SubjectRequestKind) =>
+  db.prepare(`SELECT request_id, requested_by, payload_json FROM change_requests
+    WHERE group_id = ?1 AND subject_id = ?2 AND status = 'pending'
+      AND ${kind === 'expense-edit' ? "kind IN ('EXPENSE_UPDATE', 'EXPENSE_DELETE')" : 'kind = ?3'}
+    ORDER BY created_at, request_id LIMIT 1`)
+    .bind(...(kind === 'expense-edit' ? [groupId, subjectId] : [groupId, subjectId, kind]))
+    .first<{ request_id: string; requested_by: string; payload_json: string }>();
+
 export const createRequestStmts = (db: D1Database, groupId: string, r: NewRequest) => [
   db.prepare(`INSERT INTO change_requests (request_id, group_id, kind, subject_id, requested_by, status, expires_at, payload_json, created_at)
       VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)`).bind(r.id, groupId, r.kind, r.subjectId, r.requestedBy, r.now + REQUEST_EXPIRY_MS, JSON.stringify(r.payload), r.now),

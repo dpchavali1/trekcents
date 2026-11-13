@@ -70,16 +70,22 @@ export async function createInvite(env: Env, uid: string, data: unknown, now: nu
 
 // Owners see every invite of the group, editors only their own. Never returns a token or its hash
 // (only the creator saw the token, once, at creation).
-export async function listInvites(env: Env, uid: string, data: unknown, _now: number) {
+export async function listInvites(env: Env, uid: string, data: unknown, now: number) {
   const db = env.DB;
   const req = parse(parseListInvites, data);
   const access = await requireAccess(db, uid, req.groupId, WRITE);
-  const rows = await db.prepare(
-    `SELECT i.invite_id, i.role, i.created_by, i.created_at, i.expires_at, i.max_uses, i.uses, i.revoked_at, i.participant_id, p.display_name AS participant_name
+  const owner = access.role === 'owner';
+  const base = `SELECT i.invite_id, i.role, i.created_by, i.created_at, i.expires_at, i.max_uses, i.uses, i.revoked_at, i.participant_id, p.display_name AS participant_name
      FROM invites i LEFT JOIN participants p ON p.group_id = i.group_id AND p.participant_id = i.participant_id
-     WHERE i.group_id = ? ${access.role === 'owner' ? '' : 'AND i.created_by = ?'} ORDER BY i.created_at DESC LIMIT 100`,
-  ).bind(...(access.role === 'owner' ? [req.groupId] : [req.groupId, uid])).all<InviteRow & { participant_name: string | null }>();
-  return rows.results.map((r) => ({
+     WHERE i.group_id = ?1 ${owner ? '' : 'AND i.created_by = ?3'}`;
+  const usable = 'i.revoked_at IS NULL AND i.expires_at > ?2 AND i.uses < i.max_uses';
+  const order = 'ORDER BY i.created_at DESC, i.invite_id DESC';
+  const args = owner ? [req.groupId, now] : [req.groupId, now, uid];
+  const [live, history] = await db.batch<InviteRow & { participant_name: string | null }>([
+    db.prepare(`${base} AND (${usable}) ${order}`).bind(...args),
+    db.prepare(`${base} AND NOT (${usable}) ${order} LIMIT 100`).bind(...args),
+  ]);
+  return [...live.results, ...history.results].map((r) => ({
     inviteId: r.invite_id, role: r.role, mine: r.created_by === uid, createdAt: r.created_at,
     expiresAt: r.expires_at, maxUses: r.max_uses, uses: r.uses, revokedAt: r.revoked_at,
     participantId: r.participant_id, participantName: r.participant_name,
