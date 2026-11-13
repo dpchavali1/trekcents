@@ -7,6 +7,7 @@ import { render, screen, userEvent, waitFor, within } from '@testing-library/rea
 import React from 'react';
 import { expenseInput } from '../data/harness';
 import { GroupScreen } from '../../src/features/groups/GroupScreen';
+import { HomeScreen } from '../../src/features/groups/HomeScreen';
 import { myPart } from '../../src/features/expenses/ExpenseList';
 import { readHideAmounts } from '../../src/features/groups/hideAmounts';
 import type { ParticipantDoc } from '../../src/domain/schema';
@@ -103,5 +104,24 @@ test("Home's Hide amounts hides the group screen's amounts too, and the eye here
   expect(screen.getByTestId('group-balance-amount')).toHaveTextContent('₹5.00');
   expect(screen.getByTestId('expense-mine-e1')).toHaveTextContent('You owe ₹5.00');
   expect(await readHideAmounts()).toBe(false); // the same preference as Home's
+  h.db.kill();
+});
+
+test('Hide amounts on the group screen applies at once to a Home screen that stays mounted (review P2)', async () => {
+  const h = await makeApp();
+  await h.app.repo.upsertServerParticipant('g1', person('b', { claimedByUid: 'u1' }));
+  await h.app.repo.addExpense('u1', expenseInput('e1', 1000), 'op1');
+  const user = userEvent.setup();
+  // Home stays mounted under the group screen in the stack (src/app/_layout.tsx): render both together.
+  await render(<><HomeScreen /><GroupScreen groupId="g1" /></>, { wrapper: h.wrapper });
+  const home = await screen.findByTestId('home');
+  await waitFor(() => expect(within(home).queryAllByText(/₹/).length).toBeGreaterThan(0));
+
+  await user.press(screen.getByTestId('group-hide-amounts'));
+  expect(within(home).queryAllByText(/₹/)).toHaveLength(0);
+  expect(within(home).getAllByText('••••').length).toBeGreaterThan(0);
+
+  await user.press(within(home).getByTestId('home-hide-amounts'));
+  expect(screen.getByTestId('group-balance-amount')).toHaveTextContent('₹5.00');
   h.db.kill();
 });
