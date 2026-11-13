@@ -1,5 +1,5 @@
 import { makeApp } from './testApp';
-// View-only report links: gated by the flag and role, create shows the URL once with a warning, revoke asks first.
+// View-only report links: gated by the flag and role (only the owner makes one, owner decision 11-12), create shows the URL once with a warning, revoke asks first.
 import React from 'react';
 import { Share } from 'react-native';
 import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
@@ -54,7 +54,7 @@ afterEach(() => { jest.restoreAllMocks(); });
 
 test('the phone that made a link can share it again after reopening the sheet', async () => {
   const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
-  const { user } = await open('editor');
+  const { user } = await open('owner');
   await openMore(user);
   await user.press(await screen.findByTestId('guest-links-open'));
   await user.press(await screen.findByTestId('guest-link-create'));
@@ -72,33 +72,49 @@ test('another phone (nothing stored) sees the link without "Share again"', async
   expect(screen.queryByTestId('guest-link-reshare-L1')).toBeNull();
 });
 
-test('at the limit, a member is told to ask the owner and the owner to revoke one', async () => {
-  for (const [role, text] of [['editor', /Ask the group owner to revoke one/], ['owner', /Revoke one to make another/]] as const) {
-    const { user } = await open(role, fakeCloud({ full: true }));
-    await openMore(user);
-    await user.press(await screen.findByTestId('guest-links-open'));
-    await user.press(await screen.findByTestId('guest-link-create'));
-    expect(await screen.findByText(text)).toBeTruthy();
-    screen.unmount();
-  }
+test('at the limit, the owner is told to revoke one', async () => {
+  const { user } = await open('owner', fakeCloud({ full: true }));
+  await openMore(user);
+  await user.press(await screen.findByTestId('guest-links-open'));
+  await user.press(await screen.findByTestId('guest-link-create'));
+  expect(await screen.findByText(/Revoke one to make another/)).toBeTruthy();
 });
 
-test('"Share with view-only link" reuses the link this phone made instead of making one per share', async () => {
+test('an editor cannot make a link: the sheet says only the owner can, and Export has no view-only link', async () => {
+  const { user } = await open('editor');
+  await openMore(user);
+  await user.press(await screen.findByTestId('guest-links-open'));
+  expect(await screen.findByTestId('guest-link-owner-only')).toBeTruthy();
+  expect(screen.queryByTestId('guest-link-create')).toBeNull();
+  screen.unmount();
+  const again = await open('editor');
+  await openMore(again.user);
+  await again.user.press(await screen.findByTestId('export-open'));
+  expect(await screen.findByTestId('share-settlement')).toBeTruthy();
+  expect(screen.queryByTestId('share-settlement-link')).toBeNull();
+});
+
+test('"Share with view-only link" warns before making a link, then reuses the link this phone made', async () => {
   const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
-  const { user, cloud } = await open('editor');
+  const { user, cloud } = await open('owner');
   await openMore(user);
   await user.press(await screen.findByTestId('export-open'));
   await user.press(await screen.findByTestId('share-settlement-link'));
+  expect((await screen.findByTestId('share-link-confirm')).props.children).toMatch(/full report: balances and every expense/);
+  expect(cloud.calls.some(([n]) => n === 'v2CreateGuestLink')).toBe(false);
+  expect(share).not.toHaveBeenCalled();
+  await user.press(await screen.findByTestId('share-link-confirm-yes'));
   await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+  expect(screen.queryByTestId('share-link-confirm')).toBeNull();
   await user.press(await screen.findByTestId('share-settlement-link'));
   await waitFor(() => expect(share).toHaveBeenCalledTimes(2));
   expect(cloud.calls.filter(([n]) => n === 'v2CreateGuestLink')).toHaveLength(1);
   expect(share).toHaveBeenLastCalledWith({ message: expect.stringContaining(`/g/${TOKEN}`) });
 });
 
-test('an editor creates a link, sees the warning and URL, and shares it', async () => {
+test('the owner creates a link, sees the warning and URL, and shares it', async () => {
   const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
-  const { user, cloud } = await open('editor');
+  const { user, cloud } = await open('owner');
   await openMore(user);
   await user.press(await screen.findByTestId('guest-links-open'));
   expect(await screen.findByText(/full report: balances and every expense/)).toBeTruthy();

@@ -61,7 +61,9 @@ describe('deleteAccount leaves no live credential or readable name behind', () =
   it('invites and guest links the account created stop working', async () => {
     const { alice, g, bob } = await trip();
     const inv = await call(bob, 'v2CreateInvite', { groupId: g, role: 'editor' });
-    const link = await createGuestLink(on, bob.uid, { groupId: g }, 1_800_000_000_000);
+    // Made as the owner, then attributed to Bob: editors made links before the owner-only rule (11-12).
+    const link = await createGuestLink(on, alice.uid, { groupId: g }, 1_800_000_000_000);
+    await env.DB.prepare('UPDATE guest_links SET created_by = ? WHERE link_id = ?').bind(bob.uid, link.linkId).run();
     expect((await guestPage(on, link.token, 1_800_000_001_000, '198.51.100.7')).status).toBe(200);
     expect((await call(bob, 'v2DeleteAccount', { confirm: true })).data.deleted).toBe(true);
     const stranger = await user();

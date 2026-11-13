@@ -23,6 +23,7 @@ export const GROUP_CALLABLES = {
   create: 'v2CreateGroup',
   invite: 'v2CreateInvite',
   revokeInvite: 'v2RevokeInvite',
+  listInvites: 'v2ListInvites',
   createGuestLink: 'v2CreateGuestLink',
   listGuestLinks: 'v2ListGuestLinks',
   revokeGuestLink: 'v2RevokeGuestLink',
@@ -39,6 +40,8 @@ export const GROUP_CALLABLES = {
 } as const;
 
 export interface GuestLinkInfo { linkId: string; mine: boolean; createdAt: number; expiresAt: number; revokedAt: number | null }
+// Owners get every invite of the group, editors only their own; never a token. `participantId` is set on a one-person link.
+export interface InviteInfo { inviteId: string; mine: boolean; createdAt: number; expiresAt: number; maxUses: number; uses: number; revokedAt: number | null; participantId: string | null }
 
 // What an invite link is for, shown before joining.
 export interface InvitePreview {
@@ -222,6 +225,13 @@ export function createGroupActions(d: GroupActionDeps) {
         await call(GROUP_CALLABLES.revokeInvite, { groupId, inviteId });
         return null;
       });
+    },
+
+    async listInvites(groupId: string): Promise<CloudResult<InviteInfo[]>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => (await call(GROUP_CALLABLES.listInvites, { groupId })) as InviteInfo[]);
     },
 
     // View-only report links. Like invites, the token exists only in the create response.

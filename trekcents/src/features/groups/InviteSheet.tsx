@@ -1,47 +1,113 @@
 import { errorMessage, tr, useLanguage, locale } from '../../i18n/index';
 // Invite (spec 3.4). The link holds a one-time secret; the server keeps
-// only its hash, so a new link is made only on an explicit tap.
-import React, { useState } from 'react';
-import { Share } from 'react-native';
+// only its hash, so a new link is made only on an explicit tap. "Make a new link" turns the previous one off, and the
+// group's live links are listed with Revoke (owners see all, editors their own), so a link shared in the wrong chat can
+// be stopped from the phone.
+import React, { useCallback, useEffect, useState } from 'react';
+import { Share, View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { Body, Button, Notice } from '../../components/ui';
 import { apiBaseUrl } from '../../data/cloud';
+import type { InviteInfo } from '../../data/groupActions';
 import { cloudErrorMessage } from '../../data/session';
 import { inviteLink } from '../../domain/joinInput';
 import { useAppData } from '../app/AppData';
 
+const day = (ms: number) => new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
+
 export function InviteSheet({ visible, groupId, groupName, onClose }: { visible: boolean; groupId: string; groupName: string; onClose: () => void }) {
   useLanguage();
   const app = useAppData();
-  const [invite, setInvite] = useState<{ link: string; expiresAt: number } | null>(null);
+  const [invite, setInvite] = useState<{ inviteId: string; link: string; expiresAt: number } | null>(null);
+  const [links, setLinks] = useState<InviteInfo[]>([]);
+  const [confirming, setConfirming] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set when "Make a new link" made the new one but could not turn the old one off (e.g. offline between the calls).
+  const [oldStillOn, setOldStillOn] = useState<string | null>(null);
+
+  const fetchLinks = useCallback(() => app.actions.listInvites(groupId), [app, groupId]);
+  const load = async () => {
+    const r = await fetchLinks();
+    if (r.ok) setLinks(r.value);
+  };
+  useEffect(() => {
+    if (!visible) return;
+    let live = true;
+    void fetchLinks().then((r) => { if (live && r.ok) setLinks(r.value); });
+    return () => { live = false; };
+  }, [visible, fetchLinks]);
 
   async function create() {
     setBusy(true);
     setFailure(null);
+    setOldStillOn(null);
     const r = await app.actions.createInvite(groupId);
+    if (r.ok) {
+      // Only one shown link at a time: the one it replaces stops working, like a person's link in PeopleSheet.
+      const old = invite ? await app.actions.revokeInvite(groupId, invite.inviteId) : null;
+      setInvite({ inviteId: r.value.inviteId, link: inviteLink(r.value.token, apiBaseUrl()), expiresAt: r.value.expiresAt });
+      // The new link is real either way; if the old one is still on, say so. It stays in the list below with Revoke to retry.
+      if (old && !old.ok) setOldStillOn(old.code);
+      await load();
+    } else setFailure(cloudErrorMessage(r.code));
     setBusy(false);
-    if (r.ok) setInvite({ link: inviteLink(r.value.token, apiBaseUrl()), expiresAt: r.value.expiresAt });
-    else setFailure(cloudErrorMessage(r.code));
   }
 
+  async function revoke(inviteId: string) {
+    setBusy(true);
+    setFailure(null);
+    const r = await app.actions.revokeInvite(groupId, inviteId);
+    setConfirming(null);
+    if (r.ok) {
+      if (invite?.inviteId === inviteId) setInvite(null);
+      setOldStillOn(null);
+      await load();
+    } else setFailure(cloudErrorMessage(r.code));
+    setBusy(false);
+  }
+
+  const now = app.deps.now();
+  // Group links only: a link for one person is managed from that person in People.
+  const live = links.filter((l) => !l.participantId && !l.revokedAt && l.expiresAt > now && l.uses < l.maxUses);
   const message = invite ? tr("Join “{0}” on MoniSplit to split our expenses: {1}", [groupName, invite.link]) : '';
   return (
     <Sheet visible={visible} title={tr("Invite people")} onClose={onClose} testID="invite-sheet">
-      <Body muted>{tr("Anyone with the link can join as an editor and add expenses until it expires. Share it only with people in this group.")}</Body>
+      <Body muted>{tr("Anyone with the link can join as an editor and add expenses until it expires or you turn it off. Share it only with people in this group.")}</Body>
       {invite ? (
         <>
           <Notice tone="good">
             <Body small selectable testID="invite-link">{invite.link}</Body>
-            <Body small muted>{tr("Works until {0}.", [new Date(invite.expiresAt).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })])}</Body>
+            <Body small muted>{tr("Works until {0}.", [day(invite.expiresAt)])}</Body>
           </Notice>
           <Button title={tr("Share link")} onPress={() => Share.share({ message })} testID="invite-share" />
-          <Button title={tr("Make a new link")} tone="secondary" onPress={create} busy={busy} />
+          <Button title={tr("Make a new link")} tone="secondary" onPress={create} busy={busy} testID="invite-new" />
         </>
       ) : (
         <Button title={tr("Create invite link")} onPress={create} busy={busy} testID="invite-create" />
       )}
+      {live.length ? <Body muted>{tr("Active invite links ({0})", [live.length])}</Body> : null}
+      {live.map((l) => (
+        <Notice key={l.inviteId} tone="info">
+          <Body small>{tr("Link made {0}, works until {1}.", [day(l.createdAt), day(l.expiresAt)])}</Body>
+          {confirming === l.inviteId ? (
+            <>
+              <Body small>{tr("Turn off this invite link? Nobody else can join with it.")}</Body>
+              <Button title={tr("Yes, revoke")} tone="danger" size="sm" onPress={() => revoke(l.inviteId)} busy={busy} testID={`invite-revoke-confirm-${l.inviteId}`} />
+              <Button title={tr("Keep it")} tone="quiet" size="sm" onPress={() => setConfirming(null)} />
+            </>
+          ) : (
+            <Button title={tr("Revoke")} tone="secondary" size="sm" onPress={() => setConfirming(l.inviteId)} testID={`invite-revoke-${l.inviteId}`} />
+          )}
+        </Notice>
+      ))}
+      {oldStillOn ? (
+        <View testID="invite-old-still-on">
+          <Notice tone="bad">
+            {tr("The new link is ready, but the old one is still on: {0} Turn it off in the list below.", [errorMessage(oldStillOn)])}
+          </Notice>
+        </View>
+      ) : null}
       {failure ? <Notice tone="bad">{errorMessage(failure)}</Notice> : null}
     </Sheet>
   );

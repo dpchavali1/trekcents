@@ -4,7 +4,7 @@
 // failure looks like "not found".
 import { GUEST_LINK_LIMITS, INVITE_TOKEN, parseCreateGuestLink, parseListInvites, parseRevokeGuestLink } from '../../src/domain/groupCommands';
 import type { ReportExpense } from '../../src/domain/report';
-import { WRITE, accessGuard, requireAccess } from './access';
+import { OWNER, WRITE, accessGuard, requireAccess } from './access';
 import { RATES, auditStmt, consumeRate, parse, withRetry } from './command';
 import { serverAccepts } from './config';
 import { randomToken, sha256Hex } from './crypto';
@@ -36,7 +36,9 @@ export async function createGuestLink(env: Env, uid: string, data: unknown, now:
   const req = parse(parseCreateGuestLink, data);
   await consumeRate(db, RATES.createGuestLink, uid, now);
   return withRetry(async () => {
-    const access = await requireAccess(db, uid, req.groupId, WRITE);
+    // Owner only (owner decision 11-12): the link publishes the whole group report for 30 days. Links editors made
+    // before this rule keep working until they expire or are revoked; editors can still list and revoke their own.
+    const access = await requireAccess(db, uid, req.groupId, OWNER);
     const active = await db.prepare(`SELECT (${liveLinks('?1', '?2')}) AS n`).bind(req.groupId, now).first<{ n: number }>();
     if ((active?.n ?? 0) >= GUEST_LINK_LIMITS.maxActive) throw limitReached();
     const token = randomToken(16);

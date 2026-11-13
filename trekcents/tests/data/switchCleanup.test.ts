@@ -29,6 +29,8 @@ jest.mock('../../src/data/guestLinkStore', () => ({ clearGuestLinks: () => mockC
 jest.mock('../../src/data/ocrImage', () => ({ sweepOcrTemps: () => { mockSwept.push('ocr'); } }));
 jest.mock('../../src/features/sharing/shareCache', () => ({ sweepShareCaches: () => { mockSwept.push('share'); } }));
 jest.mock('../../src/features/sharing/shareFile', () => ({ clearCsvExports: () => { mockSwept.push('csv'); } }));
+// Review 11-12 #5: the trip/group report PDF (expo-print's cache folder) outlived an account switch.
+jest.mock('../../src/features/dashboard/tripPdf', () => ({ clearTripPdfs: () => { mockSwept.push('pdf'); } }));
 // eslint-disable-next-line import/first
 import { nativeSwitchDeps } from '../../src/features/app/switchDeps';
 
@@ -65,7 +67,7 @@ test('a switch erases view-only link URLs and sweeps the OCR, share and CSV expo
   const { deps } = await recoveringPhone();
   expect(await finishSwitch(deps())).toEqual({ uid: 'acct', switched: true });
   expect(mockClearGuestLinks).toHaveBeenCalled();
-  expect([...mockSwept].sort()).toEqual(['csv', 'ocr', 'share']);
+  expect([...mockSwept].sort()).toEqual(['csv', 'ocr', 'pdf', 'share']);
 });
 
 describe.each([

@@ -66,6 +66,7 @@ export function Dashboard({
   const t = useTheme();
   // Making the PDF takes a moment: one at a time, and a failure says so (closing the share sheet isn't one; it resolves).
   const [pdf, setPdf] = React.useState<'idle' | 'busy' | 'failed'>('idle');
+  const [refuseArmed, setRefuseArmed] = React.useState<string | null>(null);
   const money = (m: number) => formatMoney(m, currencyCode);
   const wrapInput = () => {
     const payer = [...model.people].sort((a, b) => b.paidMinor - a.paidMinor)[0];
@@ -162,17 +163,28 @@ export function Dashboard({
             <Heading level={3}>{tr("Your next payment")}</Heading>
             {confirmations.map((c) => {
               const amount = c.currencyCode ? formatMoney(c.amountMinor, c.currencyCode) : money(c.amountMinor);
+              // "Not received" tells the payer their payment was refused and can't be taken back, so it asks once more.
+              const refusing = refuseArmed === c.requestId;
               return (
                 <View key={c.requestId} style={{ gap: 6 }} testID={`confirm-payment-${c.requestId}`}>
-                  <Body>{tr("{0} says they paid you {1}", [c.from, amount])}</Body>
-                  {onRespond ? (
+                  <Body>{refusing
+                    ? tr("Tell {0} you did not receive {1}? Their payment won't count, and they are told.", [c.from, amount])
+                    : tr("{0} says they paid you {1}", [c.from, amount])}</Body>
+                  {onRespond && refusing ? (
+                    <View style={buttonRow}>
+                      <Button title={tr("Yes, not received")} tone="danger" size="sm" busy={respondBusy === c.requestId} disabled={!!respondBusy}
+                        accessibilityLabel={tr("You did not receive {0} from {1}", [amount, c.from])}
+                        onPress={() => { setRefuseArmed(null); onRespond(c, false); }} testID={`not-received-confirm-${c.requestId}`} />
+                      <Button title={tr("Cancel")} tone="quiet" size="sm" disabled={!!respondBusy} onPress={() => setRefuseArmed(null)} />
+                    </View>
+                  ) : onRespond ? (
                     <View style={buttonRow}>
                       <Button title={tr("Confirm received")} tone="secondary" size="sm" busy={respondBusy === c.requestId} disabled={!!respondBusy}
                         accessibilityLabel={tr("Confirm you received {0} from {1}", [amount, c.from])}
                         onPress={() => onRespond(c, true)} testID={`confirm-received-${c.requestId}`} />
                       <Button title={tr("Not received")} tone="quiet" size="sm" disabled={!!respondBusy}
                         accessibilityLabel={tr("You did not receive {0} from {1}", [amount, c.from])}
-                        onPress={() => onRespond(c, false)} testID={`not-received-${c.requestId}`} />
+                        onPress={() => setRefuseArmed(c.requestId)} testID={`not-received-${c.requestId}`} />
                     </View>
                   ) : null}
                 </View>

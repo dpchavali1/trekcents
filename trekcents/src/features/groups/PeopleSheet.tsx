@@ -265,6 +265,8 @@ function PersonRow({
             <Body small>{name
               ? tr("{0} says they are {1}.", [name, shown])
               : tr("A member who joined {0} says they are {1}.", [joined, shown])}</Body>
+            {/* The join day helps tell an old member from someone who just came in through a forwarded link (review 11-12 #6). */}
+            {name ? <Body small muted testID={`person-${p.participantId}-claim-joined-${m.uid}`}>{tr("Joined the group {0}.", [joined])}</Body> : null}
             <Body small muted>{tr("Approve only if you know it’s them. Their account will be {0} in this group.", [shown])}</Body>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
               <Button title={tr("Approve")} size="sm" busy={busy} onPress={() => resolve(m.uid, true)} style={{ flexGrow: 1 }} testID={`person-${p.participantId}-approve-${m.uid}`} />

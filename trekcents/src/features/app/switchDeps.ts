@@ -14,6 +14,7 @@ import { clearGuestLinks } from '../../data/guestLinkStore';
 import { sweepOcrTemps } from '../../data/ocrImage';
 import { sweepShareCaches } from '../sharing/shareCache';
 import { clearCsvExports } from '../sharing/shareFile';
+import { clearTripPdfs } from '../dashboard/tripPdf';
 import { takeFault } from '../../data/faultSwitch';
 
 // The phone's side of an identity switch (../../data/wipe): its credentials, plus what lives outside SQLite.
@@ -31,10 +32,11 @@ export const nativeSwitchDeps = (db: SqlDb, now: () => number): SwitchDeps => ({
     // switch closed (it stays journaled and is retried).
     // A pending shared item (iOS App Group envelope, snapshot, owner binding) must not outlive the data it was meant for.
     const erased = await Promise.allSettled([clearAllItems(), clearAllDrafts(), clearPayHandles(), clearGuestLinks(), clearShareState()]);
-    // Cache copies (OCR scans, shared screenshots, exported group reports): best effort, the OS may purge them anyway.
+    // Cache copies (OCR scans, shared screenshots, exported group reports: CSV and PDF): best effort, the OS may purge them anyway.
     sweepOcrTemps();
     sweepShareCaches();
     clearCsvExports();
+    clearTripPdfs();
     await dismissNotifications().catch(() => undefined); // best effort: tray entries hold no data, only a stale ref
     const failed = erased.find((r) => r.status === 'rejected');
     if (failed) throw new SwitchCleanupError(failed.reason);

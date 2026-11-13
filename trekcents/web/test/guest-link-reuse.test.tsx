@@ -88,18 +88,34 @@ describe('ExportPanel copy with view-only link', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     panel();
     fireEvent.click(screen.getByRole('button', { name: 'Copy with view-only link' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Make link and copy' })); // a new link asks first
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     listed = [{ linkId: 'l1', mine: true, expiresAt: Date.now() + 30 * DAY, revokedAt: null }];
     fireEvent.click(screen.getByRole('button', { name: 'Copy with view-only link' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
     expect(writeText.mock.calls.map((c) => (c as unknown[])[0])).toEqual(Array(2).fill(`settle ${location.origin}/g/tok1`));
     expect(creates()).toBe(1);
+    expect(screen.queryByRole('button', { name: 'Make link and copy' })).toBeNull(); // reuse needs no confirm
+  });
+
+  it('shows the warning before making a new link, and Cancel makes none', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    panel();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy with view-only link' }));
+    expect(await screen.findByText(/Anyone with this link can see the group's full report/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Make link and copy' })).toBeNull());
+    expect(creates()).toBe(0);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('shows the message to copy by hand when the clipboard refuses', async () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => { throw new Error('denied'); }) }, configurable: true });
     panel();
     fireEvent.click(screen.getByRole('button', { name: 'Copy with view-only link' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Make link and copy' }));
     const box = await screen.findByRole('textbox', { name: 'Message to copy' });
     expect((box as HTMLTextAreaElement).value).toBe(`settle ${location.origin}/g/tok1`);
     expect(screen.getByRole('alert').textContent).toMatch(/Could not copy/);

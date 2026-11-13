@@ -17,8 +17,14 @@ const held = new Map<string, Held>();
 let generation = 0;
 const keyOf = (uid: string, groupId: string) => `${uid}\n${groupId}`;
 
-/** The view-only link to share for this group: a still-live one this tab made, or a new 30-day link. */
-export async function shareableGuestLink(uid: string, groupId: string, origin: string, now = Date.now()): Promise<string> {
+/** The person declined to make a new link at the confirm step. */
+export const LINK_CANCELLED = 'LINK_CANCELLED';
+
+/**
+ * The view-only link to share for this group: a still-live one this tab made, or a new 30-day link. Before a new link
+ * is made, `confirmNew` (when given) must answer true, else this throws `{ code: LINK_CANCELLED }`.
+ */
+export async function shareableGuestLink(uid: string, groupId: string, origin: string, now = Date.now(), confirmNew?: () => Promise<boolean>): Promise<string> {
   const key = keyOf(uid, groupId);
   const started = generation;
   const mine = held.get(key);
@@ -30,6 +36,10 @@ export async function shareableGuestLink(uid: string, groupId: string, origin: s
     const live = listed?.find((l) => l.linkId === mine.linkId && l.mine && l.revokedAt == null);
     if (live && live.expiresAt - now >= MIN_REUSE_MS && held.get(key) === mine) return mine.url;
     if (held.get(key) === mine) held.delete(key);
+  }
+  if (confirmNew) {
+    if (!(await confirmNew())) throw { status: 0, code: LINK_CANCELLED } satisfies ApiError;
+    if (generation !== started) throw { status: 0, code: 'STALE_ACCOUNT' } satisfies ApiError;
   }
   const r = await call<{ linkId: string; token: string; expiresAt: number }>('v2CreateGuestLink', { groupId, ttlDays: 30 });
   const url = `${origin}/g/${r.token}`;

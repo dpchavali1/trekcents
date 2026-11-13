@@ -74,7 +74,9 @@ describe('audit: revoked members and cross-group ids', () => {
   it('guest links made by a member stop working when that member is removed', async () => {
     const on = { ...env, FEATURES_ON: 'guestLinks' };
     const alice = await user(); const g = await group(alice); const bob = await editor(alice, g);
-    const link = await createGuestLink(on, bob.uid, { groupId: g }, 1_800_000_000_000);
+    // Made as the owner, then attributed to Bob: editors made links before the owner-only rule (11-12).
+    const link = await createGuestLink(on, alice.uid, { groupId: g }, 1_800_000_000_000);
+    await env.DB.prepare('UPDATE guest_links SET created_by = ? WHERE link_id = ?').bind(bob.uid, link.linkId).run();
     expect((await guestPage(on, link.token, 1_800_000_001_000, '198.51.100.9')).status).toBe(200);
     expect((await call(alice, 'v2RevokeAccess', { operationId: op(), groupId: g, targetUid: bob.uid })).status).toBe(200);
     expect((await guestPage(on, link.token, 1_800_000_002_000, '198.51.100.9')).status).toBe(404); // fails today if the link outlives its creator

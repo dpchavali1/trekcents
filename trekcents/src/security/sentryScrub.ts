@@ -1,11 +1,18 @@
 // The only privacy filter for crash reports, shared by the app, the web build and the Worker (pure TypeScript, no
 // imports). Sentry is configured with sendDefaultPii off and no breadcrumbs, request data or replay; this is the second
 // line: anything that still reaches `beforeSend` is reduced to error type, message (scrubbed), stack frames and release.
-// Names, e-mails, amounts, invite tokens, guest-link tokens and receipt capability URLs must never leave the device.
+// Names, e-mails, UPI handles, account/phone numbers, amounts, invite tokens, guest-link tokens and receipt
+// capability URLs must never leave the device.
 
 const EMAIL = /[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 // A money-looking value: currency symbol/code next to digits, or digits with a 2-decimal tail.
 const AMOUNT = /(?:[$€£¥₹]\s?\d[\d,]*(?:\.\d+)?|\b(?:USD|EUR|GBP|INR|CAD|AUD|JPY)\s?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*\.\d{2}\b(?:\s?(?:USD|EUR|GBP|INR|CAD|AUD|JPY))?)/g;
+// Six or more digits in a row (single spaces allowed, as on a card number) that are not part of an amount:
+// account, card, phone, UTR and transaction-reference numbers. Also used by diagnostics.ts for OCR logs.
+export const LONG_NUMBER = /(?<![\d.,])\d(?: ?\d){5,}(?!\d|[.,]\d)/g;
+// UPI handles and email addresses, including a domain without a dot (name@okhdfcbank). OCR often splits one around
+// the @ ("vyapar.100000000001 @hdfcbank"), so spaces or tabs (not line breaks) may sit on either side of it.
+export const HANDLE = /[\w.+-]+[ \t]*@[ \t]*[\w-]+(?:\.[\w-]+)*/g;
 const URL_IN_TEXT = /\b(?:https?|file|monisplit):\/\/[^\s"'<>)]+/gi;
 const SECRET_SEGMENT = /^(?:[A-Za-z0-9_-]{16,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const TOKEN_PREFIXES = new Set(['join', 'g', 'invite', 'invites', 'upload', 'receipts', 'groups', 'guest', 'r', 'i']);
@@ -33,7 +40,9 @@ export function scrubText(input: string): string {
   return input
     .replace(URL_IN_TEXT, (u) => scrubUrl(u))
     .replace(EMAIL, '[email]')
+    .replace(HANDLE, '[handle]')
     .replace(AMOUNT, '[amount]')
+    .replace(LONG_NUMBER, '[number]')
     .replace(/\b[A-Za-z0-9_-]{24,}\b/g, '[token]');
 }
 
