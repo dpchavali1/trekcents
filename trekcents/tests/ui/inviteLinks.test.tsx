@@ -6,8 +6,8 @@ import { GroupScreen } from '../../src/features/groups/GroupScreen';
 
 type Invite = { inviteId: string; mine: boolean; createdAt: number; expiresAt: number; maxUses: number; uses: number; revokedAt: number | null; participantId: string | null };
 
-function fakeCloud(initial: Invite[] = []) {
-  const calls: Array<[string, any]> = [];
+function fakeCloud(initial: Invite[] = [], opts: { failRevoke?: boolean } = {}) {
+  const calls: [string, any][] = [];
   let invites = [...initial];
   let n = 0;
   const call = async (name: string, data: any) => {
@@ -19,6 +19,7 @@ function fakeCloud(initial: Invite[] = []) {
     }
     if (name === 'v2ListInvites') return invites;
     if (name === 'v2ListSettlementRequests') return { incoming: [], sent: [] };
+    if (name === 'v2RevokeInvite' && opts.failRevoke) throw Object.assign(new Error('offline'), { details: { code: 'OFFLINE' } });
     if (name === 'v2RevokeInvite') { invites = invites.map((i) => (i.inviteId === data.inviteId ? { ...i, revokedAt: Date.now() } : i)); return { inviteId: data.inviteId }; }
     return {};
   };
@@ -45,6 +46,17 @@ test('"Make a new link" revokes the link it replaces', async () => {
   await waitFor(() => expect(screen.getByTestId('invite-link').props.children).toMatch(/tok2/));
   expect(await screen.findByTestId('invite-revoke-I2')).toBeTruthy();
   expect(screen.queryByTestId('invite-revoke-I1')).toBeNull();
+});
+
+test('"Make a new link" says so when the old link could not be turned off, and keeps it revocable', async () => {
+  const cloud = fakeCloud([], { failRevoke: true });
+  const user = await openInvite(cloud);
+  await user.press(await screen.findByTestId('invite-create'));
+  await screen.findByTestId('invite-link');
+  await user.press(screen.getByTestId('invite-new'));
+  await screen.findByTestId('invite-old-still-on');
+  expect(screen.getByTestId('invite-link').props.children).toMatch(/tok2/);
+  expect(await screen.findByTestId('invite-revoke-I1')).toBeTruthy();
 });
 
 test('live group links are listed and revoke asks first; one-person, used-up and expired links are left out', async () => {
