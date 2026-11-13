@@ -60,7 +60,7 @@ export function GroupCard({
         style={({ pressed }) => ({ flex: 1, padding: space.lg, paddingRight: 0, gap: space.sm, backgroundColor: pressed ? t.surface2 : 'transparent' })}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-          <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: t.accentSoft, alignItems: 'center', justifyContent: 'center' }} testID={`group-initial-${card.groupId}`}>
+          <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: t.accentSoft, alignItems: 'center', justifyContent: 'center' }} testID={`group-initial-${card.groupId}`} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
             <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: weight.bold }} allowFontScaling={false}>{initial(card.name)}</Text>
           </View>
           <View style={{ flex: 1 }}>

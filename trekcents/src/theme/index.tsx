@@ -10,7 +10,11 @@ export { DEFAULT_FONT_SCALE, effectiveFontScale, FONT_SCALES } from './preferenc
 
 const Ctx = createContext<Palette>(light);
 // `scale`: the size chosen in Settings; `effective`: what is applied (see effectiveFontScale).
-const FontCtx = createContext<{ scale: number; effective: number; setScale: (value: number) => Promise<void> }>({ scale: 1, effective: 1, setScale: async () => undefined });
+// `cap`: the `maxFontSizeMultiplier` for the phone's own text size, so the app size times the phone size never passes
+// MAX_TEXT_SCALE (a 150% app size on a 200% phone would be 3x and overflow every row; a11y #6).
+export const MAX_TEXT_SCALE = 2.5;
+export const textCap = (effective: number) => Math.max(1, MAX_TEXT_SCALE / effective);
+const FontCtx = createContext<{ scale: number; effective: number; cap: number; setScale: (value: number) => Promise<void> }>({ scale: 1, effective: 1, cap: MAX_TEXT_SCALE, setScale: async () => undefined });
 const ChoiceCtx = createContext<{ choice: ThemeChoice; setChoice: (value: ThemeChoice) => Promise<void> }>({ choice: 'system', setChoice: async () => undefined });
 
 // Follows the phone's light/dark setting (spec 2.5 "automatic").
@@ -42,7 +46,7 @@ export function ThemeProvider({ children, scheme }: { children: ReactNode; schem
   }, []);
   const system = useColorScheme();
   const mode = scheme ?? (choice === 'system' ? system : choice);
-  const fontValue = React.useMemo(() => ({ scale, effective, setScale }), [scale, effective, setScale]);
+  const fontValue = React.useMemo(() => ({ scale, effective, cap: textCap(effective), setScale }), [scale, effective, setScale]);
   return <ChoiceCtx.Provider value={{ choice, setChoice }}><FontCtx.Provider value={fontValue}><Ctx.Provider value={mode === 'dark' ? dark : light}>{children}</Ctx.Provider></FontCtx.Provider></ChoiceCtx.Provider>;
 }
 

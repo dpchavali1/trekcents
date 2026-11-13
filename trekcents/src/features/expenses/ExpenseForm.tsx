@@ -15,7 +15,7 @@ import type { Category } from '../../domain/categories';
 import { BUILT_IN_CATEGORIES } from '../../domain/categories';
 import type { ParticipantDoc } from '../../domain/schema';
 import type { QuickPick } from '../../domain/quickpicks';
-import { TOUCH, type as fontSize, useTheme, space, radius, tabularNums } from '../../theme';
+import { TOUCH, type as fontSize, leading, useTheme, space, radius, tabularNums } from '../../theme';
 import { formatMoney } from '../../i18n/money';
 import { invertRate } from '../../domain/money';
 import { dateLabel, dayLabel, shiftDate } from '../format';
@@ -218,7 +218,7 @@ export const ExpenseForm = forwardRef<
       {/* Right under the amount (ux H3): a scan fills the amount, so it comes before the fields it would overwrite. */}
       {!photo ? null : photo.attached ? (
         <>
-          <Row label={tr("Bill photo")} value={tr("Attached")} action={tr("Remove")} onPress={photo.onRemove} testID={`${testID}-photo-remove`} />
+          <Row label={tr("Bill photo")} value={tr("Attached")} action={tr("Remove")} actionLabel={tr("Remove bill photo")} onPress={photo.onRemove} testID={`${testID}-photo-remove`} />
           {photo.duplicate ? <Notice tone="warn">{tr("This photo is already on “{0}”.", [photo.duplicate.description])}</Notice> : null}
         </>
       ) : (
@@ -290,6 +290,7 @@ export const ExpenseForm = forwardRef<
             label={tr("Paid")}
             value={payments?.length ? payerLabelOf({ payerParticipantId: '', payerContributions: payments, originalCurrencyCode: paid }, ctx.participants) : tr("Nobody chosen")}
             action={tr("Change")}
+            actionLabel={tr("Change who paid")}
             onPress={onSeveralPayers}
             testID={`${testID}-payers`}
           />
@@ -304,7 +305,7 @@ export const ExpenseForm = forwardRef<
       <View ref={splitRef} style={{ gap: 6 }} accessible={false}>
         <Row label={tr("Split")} value={(state.shareMode
           ? splitLabelOf({ splitMode: state.shareMode, splitShares: summarizeShares(state.shareMode, state.shareTexts, null, paidCurrencyOf(state, ctx)).shares, originalCurrencyCode: paidCurrencyOf(state, ctx) }, ctx.participants)
-          : splitLabel(state.splitIds, ctx.participants)) + (tags.split ? ` · ${tr("Suggested")}` : '')} action={tr("Change")} onPress={onChangeSplit} testID={`${testID}-split`} />
+          : splitLabel(state.splitIds, ctx.participants)) + (tags.split ? ` · ${tr("Suggested")}` : '')} action={tr("Change")} actionLabel={tr("Change split")} onPress={onChangeSplit} testID={`${testID}-split`} />
         {shares?.length ? (
           <Text style={{ color: t.ink2, fontSize: fontSize.small }} testID={`${testID}-split-preview`}>
             {tr("Each share: {0}", [shares.slice(0, PREVIEW_NAMES).map((s) => `${s.name} ${s.amount}`).join(' · ') + (shares.length > PREVIEW_NAMES ? ` · +${shares.length - PREVIEW_NAMES}` : '')])}
@@ -346,30 +347,34 @@ export const ExpenseForm = forwardRef<
           {err('date') ? <ErrorText>{err('date')}</ErrorText> : null}
         </View>
 
-        <Row label={tr("Category")} value={categoryLabel(category.categoryId, ctx.categories) + (tags.category ? ` · ${tr("Suggested")}` : '')} action={tr("Change")} onPress={onChangeCategory} testID={`${testID}-category`} />
+        <Row label={tr("Category")} value={categoryLabel(category.categoryId, ctx.categories) + (tags.category ? ` · ${tr("Suggested")}` : '')} action={tr("Change")} actionLabel={tr("Change category")} onPress={onChangeCategory} testID={`${testID}-category`} />
         </>
       ) : null}
     </View>
   );
 });
 
-function Row({ label, value, action, onPress, testID }: { label: string; value: string; action?: string; onPress?: () => void; testID?: string }) {
+// ui.md #12: the label sits above (the shared FieldLabel, no colon), the value and its action on one line below.
+// `actionLabel` is a whole translated phrase: building it by lowercasing the label breaks in Hindi and Telugu.
+function Row({ label, value, action, actionLabel, onPress, testID }: { label: string; value: string; action?: string; actionLabel?: string; onPress?: () => void; testID?: string }) {
   const t = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm, minHeight: TOUCH }}>
-      <Text style={{ color: t.ink2, fontSize: fontSize.small, fontWeight: '700' }}>{label}:</Text>
-      <Text style={{ color: t.ink, fontSize: fontSize.body, flexGrow: 1, flexShrink: 1 }}>{value}</Text>
-      {action && onPress ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${action} ${label.toLowerCase()}`}
-          onPress={onPress}
-          testID={testID}
-          style={{ minHeight: TOUCH, minWidth: TOUCH, justifyContent: 'center', paddingHorizontal: space.sm }}
-        >
-          <Text style={{ color: t.accent, fontSize: fontSize.body, fontWeight: '700' }}>{action}</Text>
-        </Pressable>
-      ) : null}
+    <View style={{ gap: 0 }}>
+      <FieldLabel>{label}</FieldLabel>
+      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm, minHeight: TOUCH }}>
+        <Text style={{ color: t.ink, fontSize: fontSize.body, lineHeight: leading.body, flexGrow: 1, flexShrink: 1 }}>{value}</Text>
+        {action && onPress ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={actionLabel ?? action}
+            onPress={onPress}
+            testID={testID}
+            style={{ minHeight: TOUCH, minWidth: TOUCH, justifyContent: 'center', paddingHorizontal: space.sm }}
+          >
+            <Text style={{ color: t.accent, fontSize: fontSize.body, lineHeight: leading.body, fontWeight: '700' }}>{action}</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }

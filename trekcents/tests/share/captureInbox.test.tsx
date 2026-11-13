@@ -160,7 +160,8 @@ describe('Inbox list', () => {
     await h.app.captures.create({ ownerUid: 'u1', source: 'SHARE_TEXT', candidate: {}, dedupeKey: 'b' });
     await h.app.captures.create({ ownerUid: 'u2', source: 'SHARE_TEXT', candidate: { amountText: '99.00', merchant: 'Secret' }, dedupeKey: 'c' });
     await render(<h.wrapper><InboxScreen /></h.wrapper>);
-    expect(await screen.findByText('INR 12.00 · Cafe')).toBeTruthy();
+    expect(await screen.findByText('INR 12.00')).toBeTruthy(); // amount and merchant are separate lines (batch 7)
+    expect(screen.getByText('Cafe')).toBeTruthy();
     expect(screen.getByText('Needs details')).toBeTruthy();
     expect(screen.queryByText(/Secret/)).toBeNull();
   });

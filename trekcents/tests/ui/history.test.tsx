@@ -201,7 +201,8 @@ describe('expense history', () => {
     await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
     await screen.findByTestId('expense-e1');
 
-    expect(await screen.findByText('Edited by B')).toBeOnTheScreen();
+    // "Edited by" rides on the meta line (batch 7), not a line of its own.
+    expect(await screen.findByTestId('expense-edited-e1')).toHaveTextContent('· Edited by B');
     await user.press(screen.getByTestId('expense-e1'));
     expect(screen.getByTestId('expense-authorship')).toHaveTextContent('Added by A member · last changed by B, 5 min ago');
     await user.press(screen.getByRole('button', { name: 'History' }));
