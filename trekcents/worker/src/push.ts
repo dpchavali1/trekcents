@@ -5,6 +5,8 @@ import { b64url, fromB64url } from './crypto';
 import { environmentName, jwtSecrets, type Env } from './env';
 import { commandError } from './errors';
 import { errorName, log } from './log';
+import { mutedUids } from './notificationPrefs';
+import type { NotificationTopic } from '../../src/domain/notificationPrefs';
 
 const enc = new TextEncoder();
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
@@ -46,7 +48,9 @@ async function accessToken(sa: ServiceAccount, now: number): Promise<string> {
 // One deliberate exception, chosen by the owner: a group rename (kind 'renamed', membership.ts renameGroup) names the
 // old and new group title, only to tokens bound to a live member of that group. Every other push stays generic.
 // `groupId` never leaves the server; each recipient gets it sealed in an opaque `ref` (see openPushRef).
-export interface PushMessage { body: string; kind: string; groupId?: string }
+// `topic` is the Settings > Notifications switch it falls under (src/domain/notificationPrefs.ts); recipients who
+// turned it off are skipped. No topic: always sent.
+export interface PushMessage { body: string; kind: string; groupId?: string; topic?: NotificationTopic }
 export type PushProvider = 'fcm' | 'apns';
 // `platform`/`apns_env` come from push_tokens (migration 0024); absent means an FCM token.
 export interface Recipient { token: string; uid: string; platform?: PushProvider; apns_env?: ApnsEnv | null }
@@ -143,6 +147,15 @@ async function sendAll(env: Env, sa: ServiceAccount, bearer: string, to: Recipie
 
 // Sends every token through its provider; tokens a provider says are dead are deleted. Never throws.
 export async function sendPush(env: Env, to: Recipient[], msg: PushMessage, now: number): Promise<void> {
+  if (msg.topic && to.length > 0) {
+    try {
+      const muted = await mutedUids(env, [...new Set(to.map((r) => r.uid))], msg.topic);
+      if (muted.size > 0) to = to.filter((r) => !muted.has(r.uid));
+    } catch (e) {
+      // A choice is a preference, not a privacy boundary: if it can't be read, send as the default (on) would.
+      log('push-prefs-failed', { name: errorName(e) });
+    }
+  }
   if (to.length === 0) return;
   // One reference per recipient account: it opens only for that account.
   const refs = new Map<string, string>();

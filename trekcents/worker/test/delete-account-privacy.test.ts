@@ -51,8 +51,10 @@ describe('deleteAccount leaves no live credential or readable name behind', () =
       env.DB.prepare(`INSERT INTO auth_flows (flow_id_hash, kind, state, nonce, pkce_verifier, return_to, expires_at, uid) VALUES (?, 'link', 's', 'n', 'v', '/', ?, ?)`).bind(`af-${next()}`, t + 1e9, bob.uid),
     ]);
     expect((await call(bob, 'v2SetProfile', { displayName: 'Bobby' })).status).toBe(200);
+    expect((await call(bob, 'v2SetNotificationPrefs', { prefs: { expenses: false } })).status).toBe(200);
+    expect(await one('SELECT 1 x FROM notification_prefs WHERE uid = ?', bob.uid)).not.toBeNull();
     expect((await call(bob, 'v2DeleteAccount', { confirm: true })).data.deleted).toBe(true);
-    for (const table of ['devices', 'push_tokens', 'native_sessions', 'web_sessions', 'web_identities', 'link_codes', 'recovery_codes', 'auth_flows', 'profiles']) {
+    for (const table of ['devices', 'push_tokens', 'native_sessions', 'web_sessions', 'web_identities', 'link_codes', 'recovery_codes', 'auth_flows', 'profiles', 'notification_prefs']) {
       expect(await one(`SELECT 1 x FROM ${table} WHERE uid = ?`, bob.uid), table).toBeNull();
     }
     expect((await call(bob, 'v2GetProfile', {})).code).toBe('AUTH_REQUIRED');

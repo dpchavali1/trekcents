@@ -80,6 +80,7 @@ All of these first require a valid bearer token (`resolvePrincipal`); a missing 
 | v2RedeemInvite | token is the authority; issuer must still be a live member | redeeming twice returns `alreadyMember` and uses one slot | groups.test.ts, claims.test.ts |
 | v2RedeemLegacyCode | legacy code is the authority; rate limited | `alreadyMember` on repeat | groups.test.ts |
 | v2GetProfile / v2SetProfile | self | setter/upsert; empty name deletes; repeat is the same state | profile.test.ts |
+| v2GetNotificationPrefs / v2SetNotificationPrefs | self | setter/upsert of the named topics only; all on again deletes the row; repeat is the same state; 120/h per uid | notification-prefs.test.ts |
 | v2CreateWebLinkCode | self; rate limit; refused once the account has email | each call replaces the previous unused code (one live code per account) | link.test.ts |
 | v2RecoverAccount | code is the authority; caller must be a throwaway account | single use: a retry after success is an invalid code (see findings) | recovery.test.ts |
 | v2StartEmailEnroll / v2VerifyEmailEnroll | self; rate limits | start sends another code (rate limited); verify consumes the code | shared-login.test.ts |

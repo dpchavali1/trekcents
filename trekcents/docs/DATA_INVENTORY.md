@@ -33,6 +33,7 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | `rate_limits` (keys hold raw IP, uid or email hash) | none | rows > 24h old deleted by the daily cron, so up to ~48h | cron only | cleanup.test.ts |
 | `push_tokens` (token, uid, platform) | server | deleted 90d after last registration (the app registers on each start), by the daily cron (cleanup.ts) and on any registration; max 10 per uid | DA; unregister; release on switch; dead tokens on send; admin clear; cron | delete-account-privacy, identity-containment, cleanup.test.ts |
 | `profiles.display_name` | own account | account lifetime | DA | delete-account-privacy |
+| `notification_prefs` (uid, one on/off per push topic: expenses, joined, requests, payments, renamed; migration 0026) | own account; server (sendPush skips muted topics) | account lifetime; row kept only while a topic is off (all on again deletes it) | DA | notification-prefs.test.ts, delete-account-privacy |
 | `account_locks` (uid) | security admin | until unlock | not DA | admin.test.ts |
 
 ### Group data
@@ -123,4 +124,4 @@ Each needs a fix or a policy/design decision; record the outcome here.
 | G7 | Fixed (branch `fix/policy-module`): leave/remove now sets the member's OPEN `settlement_requests` (sent by them, addressed to them, or naming their participant) to DISMISSED in the departure batch; rows are kept (informational, DA still deletes them); test in settlement-requests.test.ts | — | logic |
 | G8 | iOS App Group 24h expiry enforced only when app/extension runs; another account's envelope waits for the TTL; no Swift tests | 24h handoff | check |
 | G9 | Web: pinned group ids and sessionStorage survive sign-out/DA | — | hygiene |
-| G10 | `devices`, `web_identities` (plain email), `profiles` have no inactivity expiry | account lifetime | decide |
+| G10 | `devices`, `web_identities` (plain email), `profiles`, `notification_prefs` have no inactivity expiry | account lifetime | decide |
