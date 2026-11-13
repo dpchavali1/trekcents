@@ -5842,5 +5842,49 @@
   "Change category": {
     "hi": "श्रेणी बदलें",
     "te": "వర్గాన్ని మార్చండి"
+  },
+  "Immediately": {
+    "hi": "तुरंत",
+    "te": "వెంటనే"
+  },
+  "After 5 minutes": {
+    "hi": "5 मिनट बाद",
+    "te": "5 నిమిషాల తర్వాత"
+  },
+  "After 30 seconds": {
+    "hi": "30 सेकंड बाद",
+    "te": "30 సెకన్ల తర్వాత"
+  },
+  "Lock again after": {
+    "hi": "फिर से लॉक होने का समय",
+    "te": "మళ్ళీ లాక్ అయ్యే సమయం"
+  },
+  "On Home and in every group, on this phone": {
+    "hi": "होम पर और हर समूह में, इसी फ़ोन पर",
+    "te": "హోమ్‌లో, ప్రతి గ్రూప్‌లో, ఈ ఫోన్‌లో"
+  },
+  "How long MoniSplit can stay in the background before it asks you to unlock again.": {
+    "hi": "MoniSplit कितनी देर पीछे चल सकता है, उसके बाद फिर से अनलॉक करने को कहेगा।",
+    "te": "మళ్ళీ అన్‌లాక్ చేయమని అడిగే ముందు MoniSplit ఎంతసేపు నేపథ్యంలో ఉండవచ్చు."
+  },
+  "A longer time needs your fingerprint, face or screen lock first.": {
+    "hi": "ज़्यादा समय चुनने के लिए पहले आपकी उँगली, चेहरा या स्क्रीन लॉक चाहिए।",
+    "te": "ఎక్కువ సమయం ఎంచుకోవడానికి ముందు మీ వేలిముద్ర, ముఖం లేదా స్క్రీన్ లాక్ కావాలి."
+  },
+  "Change app lock delay": {
+    "hi": "ऐप लॉक का समय बदलें",
+    "te": "యాప్ లాక్ సమయం మార్చండి"
+  },
+  "Check for updates": {
+    "hi": "अपडेट देखें",
+    "te": "అప్‌డేట్‌ల కోసం చూడండి"
+  },
+  "You have the newest version.": {
+    "hi": "आपके पास सबसे नया संस्करण है।",
+    "te": "మీ దగ్గర తాజా వెర్షన్ ఉంది."
+  },
+  "Couldn't reach the store. Check your connection, or look for MoniSplit in the store.": {
+    "hi": "स्टोर से संपर्क नहीं हो सका। अपना कनेक्शन जाँचें, या स्टोर में MoniSplit देखें।",
+    "te": "స్టోర్‌ను చేరుకోలేకపోయాం. మీ కనెక్షన్ చూడండి, లేదా స్టోర్‌లో MoniSplit కోసం చూడండి."
   }
 }

@@ -21,6 +21,9 @@ import { nativeSwitchDeps, resetPhoneIdentity } from '../app/switchDeps';
 import { nativeReceiptFiles } from '../../data/receiptFiles';
 import { sweepReceiptFiles } from '../../data/receipts';
 import { useAppLock } from '../../security/AppLockGate';
+import { RELOCK_CHOICES } from '../../security/appLock';
+import { useHideAmounts } from '../groups/hideAmounts';
+import { UpdateCheck } from './UpdateCheck';
 import { useAppData, useLive } from '../app/AppData';
 import { plural } from '../format';
 import { GET_APP_URL, SUPPORT_EMAIL } from '../../brand';
@@ -47,7 +50,7 @@ import { buildSupportInfo, featureConfigHash } from './supportInfo';
 const PRIVACY_URL = 'https://monisplit.com/privacy';
 const CONTACT_URL = `mailto:${SUPPORT_EMAIL}?subject=MoniSplit%20support`;
 
-type Section = 'home' | 'account' | 'appearance' | 'language' | 'payment' | 'notifications' | 'data' | 'help' | 'about' | 'qr';
+type Section = 'home' | 'account' | 'appearance' | 'language' | 'payment' | 'notifications' | 'data' | 'help' | 'about' | 'qr' | 'lock';
 
 const LANGUAGE_NAMES = { en: 'English', hi: 'हिन्दी', te: 'తెలుగు' } as const;
 
@@ -67,6 +70,8 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
   const app = useAppData();
   const tipsRow = useTipsRow();
   const lock = useAppLock();
+  const [hideAmounts, setHideAmounts] = useHideAmounts();
+  const delayLabel = (ms: number) => (ms === 0 ? tr("Immediately") : ms === 300_000 ? tr("After 5 minutes") : tr("After 30 seconds"));
   const appearance = useThemeChoice();
   const t = useTheme();
   const font = useFontScale();
@@ -265,6 +270,11 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
     setRecoverConfirm(true);
   }
 
+  async function pickDelay(ms: number) {
+    setLockMessage(null);
+    if ((await lock.setRelockAfter(ms)) === 'failed') setLockMessage(tr("The lock setting wasn't changed because the phone didn't confirm it was you."));
+  }
+
   async function toggleLock() {
     setBusy(true); setLockMessage(null);
     try {
@@ -380,7 +390,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
     <>
       <Sheet
         visible={!confirmWipe && !deleteOpen && !recoverConfirm && !currencyPicker}
-        title={section === 'home' ? tr("Settings") : tr(({ account: 'Account and sign-in', appearance: 'Appearance', language: 'Language', payment: 'Payment details', notifications: 'Notifications', data: 'Data and sync', help: 'Help and tips', about: 'About MoniSplit', qr: 'Scan to get MoniSplit' } as const)[section])}
+        title={section === 'home' ? tr("Settings") : tr(({ account: 'Account and sign-in', appearance: 'Appearance', language: 'Language', payment: 'Payment details', notifications: 'Notifications', data: 'Data and sync', help: 'Help and tips', about: 'About MoniSplit', qr: 'Scan to get MoniSplit', lock: 'App lock' } as const)[section])}
         onClose={onClose}
         onBack={section === 'home' ? undefined : () => setSection(section === 'qr' ? 'about' : 'home')}
         full
@@ -404,6 +414,8 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
             </ListGroup>
             <ListGroup title={tr("Privacy and device")}>
               <ListRow icon="lock" label={tr("App lock")} description={tr("Fingerprint, face or screen lock to open MoniSplit")} checked={lock.enabled} busy={busy} onPress={() => void toggleLock()} testID="toggle-lock" />
+              {lock.enabled ? <ListRow icon="clock" label={tr("Lock again after")} value={delayLabel(lock.relockAfter)} onPress={() => setSection('lock')} testID="settings-lock-delay" /> : null}
+              <ListRow icon="eyeOff" label={tr("Hide amounts")} description={tr("On Home and in every group, on this phone")} checked={hideAmounts} onPress={() => setHideAmounts(!hideAmounts)} testID="toggle-hide-amounts" />
               <ListRow icon="bell" label={tr("Notifications")} value={notificationValue} onPress={() => setSection('notifications')} testID="settings-notifications" />
               <ListRow icon="sync" label={tr("Data and sync")} value={syncValue} onPress={() => setSection('data')} testID="settings-data" />
             </ListGroup>
@@ -544,6 +556,17 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
 
         {section === 'language' ? <LanguagePicker /> : null}
 
+        {section === 'lock' ? <>
+          <Body>{tr("How long MoniSplit can stay in the background before it asks you to unlock again.")}</Body>
+          <ChipRow>
+            {RELOCK_CHOICES.map((ms) => (
+              <Chip key={ms} label={delayLabel(ms)} selected={lock.relockAfter === ms} onPress={() => void pickDelay(ms)} testID={`lock-delay-${ms}`} />
+            ))}
+          </ChipRow>
+          <Body muted small>{tr("A longer time needs your fingerprint, face or screen lock first.")}</Body>
+          {lockMessage ? <Notice tone="warn">{lockMessage}</Notice> : null}
+        </> : null}
+
         {section === 'data' ? <>
         {pending.error ? <Notice tone="warn" announce={tr("Couldn't read changes waiting to upload. Close and reopen Settings to try again.")}>{tr("Couldn't read changes waiting to upload. Close and reopen Settings to try again.")}</Notice> : pending.value === undefined ? <Body muted>{tr("Checking changes waiting to upload…")}</Body> : pending.value > 0 ? <Notice tone="warn">{tr("{0} on this phone still waiting to upload.", [plural(pending.value, 'change')])}</Notice> : <Notice tone="good">{tr("No changes waiting to upload from this phone.")}</Notice>}
         {app.cloudConfigured ? null : <Body muted>{tr("This build saves groups on this phone only.")}</Body>}
@@ -589,6 +612,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
             <ListRow icon="phone" label={tr("Show QR code")} onPress={() => setSection('qr')} testID="about-show-qr" />
             <ListRow icon="lock" label={tr("Privacy policy")} onPress={() => { void Linking.openURL(PRIVACY_URL).catch(() => undefined); }} testID="about-privacy-policy" />
           </ListGroup>
+          <UpdateCheck />
           <Body muted small style={{ textAlign: 'center' }} testID="about-version">{versionText}</Body>
         </> : null}
         {section === 'qr' ? <AppQr /> : null}
