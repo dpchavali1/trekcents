@@ -41,7 +41,7 @@ Plan: docs/GROUP_DESCRIPTION_AND_MESSAGES_PLAN.md (PR #212). The owner accepted 
 ## Next
 1. #212–#216 merged 2026-11-14 (main 4affef7); owner deployed worker+web the same day.
 2. Done 2026-11-14: worker+web prod deploy (description live); app builds from eb8e0aa on both phones (Android local APK vc13; Play build uninstalled, signatures differ); owner saw the description field in the app. #207 (versionCode 13) merged (489958d). Still to check on device: add/edit/clear, Home search, history line, join preview.
-3. Web M1/M2 parity (#221) merged; web prod deploy pending. Gaps from #221 being fixed: no "Make someone else owner" in the web Leave panel; "Make {0} the owner? You will become an editor." does not say the handover waits for acceptance.
+3. Web M1/M2 parity (#221) merged; web prod deploy pending. Gaps from #221 fixed in PR #223 (open, not merged): the web Leave panel's only-owner blocker now offers "Make someone else owner"; the handover confirm says they accept under Requests and you become an editor once they accept (new web string, hi/te need native review).
 4. hi/te: machine review 2026-11-14 found 23 fixes (docs/HI_TE_REVIEW_2026-11-14.md); owner to pick समूह vs ग्रुप (and सहेजें vs सेव) for Hindi; native review still needed after the fixes.
 
 ## Node
