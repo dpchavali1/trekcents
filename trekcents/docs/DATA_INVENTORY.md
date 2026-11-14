@@ -50,7 +50,7 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | `invites`, `guest_links` (creator uid, token hash) | creator or owner | TTL ≤ 30d; expired rows stay until GD | departure (leave, remove, DA) revokes | delete-account-privacy, guest-links.test.ts |
 | `operations.result_json` (replay copy; participant results include `displayName`, and payments or restores awaiting approval record the request ID) | same uid on replay | until GD | DA rewrites `displayName` to FM on docs whose `participantId` is theirs (`redactedOperations`); approval results store only a reference to the request | delete-account-privacy, production-readiness.test.ts |
 | `receipts` rows + R2 photos | members (read/URL); upload by HMAC capability with live write access and account lock checks at commit | pending 7d, unreferenced 24h, deleted expense 30d (daily cron) | GD (rows then objects) + stray sweep; refused uploads discard their staged object; kept on DA by design | receipts, production-readiness, delete-group, admin tests |
-| `groups` (uids; optional description, up to 3 lines / 200 characters, owner-set), `recurring`, `categories` (uids) | members | until GD | GD | delete-group.test.ts (asserts table list complete) |
+| `groups` (uids; optional description, up to 3 lines / 200 characters, owner-set), `recurring`, `categories` (uids) | members; anyone holding a usable invite (not revoked, not expired, uses left, sender still allowed to invite) sees the group name, and when signed in also the description, in the invite preview | until GD | GD; revoking or expiring the invite ends preview access | delete-group.test.ts (asserts table list complete); group-description.test.ts (preview shows it) |
 
 ### Operator (admin Worker)
 
