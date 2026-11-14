@@ -6094,5 +6094,9 @@
   "That date is before the group starts. Choose a later date.": {
     "hi": "यह तारीख समूह शुरू होने से पहले की है। बाद की तारीख चुनें।",
     "te": "ఆ తేదీ గ్రూప్ ప్రారంభానికి ముందుది. తర్వాతి తేదీ ఎంచుకోండి."
+  },
+  "The connection dropped before MoniSplit answered, so this may or may not have been saved. Check whether the change shows before you try again.": {
+    "hi": "MoniSplit के जवाब देने से पहले कनेक्शन टूट गया, इसलिए यह सेव हुआ हो भी सकता है और नहीं भी। दोबारा कोशिश करने से पहले देखें कि बदलाव दिख रहा है या नहीं।",
+    "te": "MoniSplit జవాబు ఇచ్చే లోపే కనెక్షన్ తెగిపోయింది, కాబట్టి ఇది సేవ్ అయి ఉండవచ్చు లేదా అవ్వకపోవచ్చు. మళ్లీ ప్రయత్నించే ముందు మార్పు కనిపిస్తుందో లేదో చూడండి."
   }
 }

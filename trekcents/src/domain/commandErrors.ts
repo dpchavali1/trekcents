@@ -85,6 +85,7 @@ const REASONS = [
   'ONLY_THAT_MEMBER_ACCEPTS', // a "this is you" proposal is accepted by that member, not an owner
   'NO_CLAIM_WAITING', // the "this is me" request was already answered
   'BEFORE_GROUP_START', // the join date is before the group starts
+  'NOT_CONFIRMED', // client-side only: the request may have reached the server, but no answer came back (timeout, dropped connection)
 ] as const;
 
 export type ErrorReason = (typeof REASONS)[number];

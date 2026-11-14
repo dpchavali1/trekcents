@@ -26,6 +26,9 @@ const NETWORK_CODES = new Set([
   'deadline-exceeded',
 ]);
 
+// Of those, the ones that can happen after the request was sent: the change may have been saved, so "nothing changed" isn't known.
+const UNCONFIRMED_CODES = new Set(['network-error', 'timeout', 'functions/deadline-exceeded', 'deadline-exceeded']);
+
 export function isNetworkError(e: unknown): boolean {
   const code = (e as { code?: unknown } | null)?.code;
   return typeof code === 'string' && NETWORK_CODES.has(code);
@@ -43,8 +46,10 @@ export function toCommandErrorCode(e: unknown): CommandErrorCode {
 
 // The specific reason the server gave, if it is one this app knows.
 export function toErrorReason(e: unknown): ErrorReason | undefined {
-  const reason = (e as { details?: { reason?: unknown } } | null)?.details?.reason;
-  return isErrorReason(reason) ? reason : undefined;
+  const err = e as { code?: unknown; details?: { reason?: unknown } } | null;
+  const reason = err?.details?.reason;
+  if (isErrorReason(reason)) return reason;
+  return typeof err?.code === 'string' && UNCONFIRMED_CODES.has(err.code) ? 'NOT_CONFIRMED' : undefined;
 }
 
 function failure(e: unknown): { ok: false; code: CommandErrorCode; reason?: ErrorReason } {
@@ -140,6 +145,8 @@ export function reasonMessage(reason: ErrorReason): string {
       return 'This request was already answered.';
     case 'BEFORE_GROUP_START':
       return 'That date is before the group starts. Choose a later date.';
+    case 'NOT_CONFIRMED':
+      return "The connection dropped before MoniSplit answered, so this may or may not have been saved. Check whether the change shows before you try again.";
   }
 }
 

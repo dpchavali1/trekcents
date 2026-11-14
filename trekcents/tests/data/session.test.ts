@@ -46,6 +46,19 @@ describe('AT-037 no-auth first run, new group attempt', () => {
     expect(r).toEqual({ ok: false, code: 'OFFLINE' });
   });
 
+  test('a timeout or dropped connection after sending does not claim nothing changed', async () => {
+    for (const code of ['timeout', 'network-error']) {
+      const r = await runCloudCommand(deps({ currentUid: async () => 'u1' }), async () => {
+        throw fail(code);
+      });
+      expect(r).toEqual({ ok: false, code: 'OFFLINE', reason: 'NOT_CONFIRMED' });
+      if (r.ok) throw new Error('expected failure');
+      const text = cloudErrorMessage(r.code, r.reason);
+      expect(text).not.toMatch(/nothing was changed/);
+      expect(text).toMatch(/may or may not have been saved/);
+    }
+  });
+
   test('a call that never settles never reports success (no timeout-as-success)', async () => {
     let settled = false;
     void runCloudCommand(deps({ currentUid: async () => 'u1' }), () => new Promise(() => {})).then(
