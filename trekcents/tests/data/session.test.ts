@@ -26,7 +26,7 @@ describe('AT-037 no-auth first run, new group attempt', () => {
     );
     expect(r).toEqual({ ok: false, code: 'OFFLINE' });
     expect(call).not.toHaveBeenCalled();
-    expect(cloudErrorMessage('OFFLINE')).toMatch(/needs internet.*Nothing was created/);
+    expect(cloudErrorMessage('OFFLINE')).toMatch(/needs internet, and nothing was changed/);
   });
 
   test('sign-in refused: AUTH_REQUIRED, command never runs', async () => {
@@ -78,5 +78,41 @@ describe('toCommandErrorCode', () => {
   });
   test('unknown errors are rethrown, not relabelled', () => {
     expect(() => toCommandErrorCode(new Error('boom'))).toThrow('boom');
+  });
+});
+
+describe('error reasons', () => {
+  const ok = deps({ currentUid: async () => 'u1' });
+
+  test('a known reason travels with the code and picks its own message', async () => {
+    const r = await runCloudCommand(ok, async () => {
+      throw fail('functions/failed-precondition', { code: 'NOT_ELIGIBLE', reason: 'OWNER_ACTIVE_RECENTLY' });
+    });
+    expect(r).toEqual({ ok: false, code: 'NOT_ELIGIBLE', reason: 'OWNER_ACTIVE_RECENTLY' });
+    if (r.ok) throw new Error('expected failure');
+    expect(cloudErrorMessage(r.code, r.reason)).toMatch(/two weeks/);
+  });
+
+  test('an unknown reason (newer worker) falls back to the code text', async () => {
+    const r = await runCloudCommand(ok, async () => {
+      throw fail('functions/failed-precondition', { code: 'NOT_ELIGIBLE', reason: 'SOMETHING_NEW' });
+    });
+    expect(r).toEqual({ ok: false, code: 'NOT_ELIGIBLE' });
+    expect(Object.keys(r)).not.toContain('reason');
+  });
+
+  test('every reason has its own message, translated into Hindi and Telugu', () => {
+    const resources = require('../../src/i18n/resources.json') as Record<string, { hi?: string; te?: string }>;
+    const { ERROR_REASONS } = require('../../src/domain/commandErrors') as typeof import('../../src/domain/commandErrors');
+    const { reasonMessage } = require('../../src/data/session') as typeof import('../../src/data/session');
+    for (const reason of ERROR_REASONS) {
+      const text = reasonMessage(reason);
+      expect([reason, resources[text]?.hi && resources[text]?.te ? 'translated' : 'missing']).toEqual([reason, 'translated']);
+    }
+  });
+
+  test('offline wording fits every action, not just creating a group', () => {
+    expect(cloudErrorMessage('OFFLINE')).not.toMatch(/Creating or joining/);
+    expect(cloudErrorMessage('SERVICE_BUSY')).not.toMatch(/try again shortly/);
   });
 });

@@ -57,7 +57,7 @@ export function InviteSheet({ visible, groupId, groupName, people = [], onClose 
       // The new link is real either way; if the old one is still on, say so. It stays in the list below with Revoke to retry.
       if (old && !old.ok) setOldStillOn(old.code);
       await load();
-    } else setFailure(cloudErrorMessage(r.code));
+    } else setFailure(cloudErrorMessage(r.code, r.reason));
     setBusy(false);
   }
 
@@ -67,7 +67,7 @@ export function InviteSheet({ visible, groupId, groupName, people = [], onClose 
     const r = await sharePersonInvite(app.actions, groupId, groupName, p, personLinks[p.participantId] ?? null);
     setSharing(null);
     if (r.ok) setPersonLinks((m) => ({ ...m, [p.participantId]: r.inviteId }));
-    else setFailure(cloudErrorMessage(r.code));
+    else setFailure(cloudErrorMessage(r.code, r.reason));
   }
 
   async function revoke(inviteId: string) {
@@ -79,7 +79,7 @@ export function InviteSheet({ visible, groupId, groupName, people = [], onClose 
       if (invite?.inviteId === inviteId) setInvite(null);
       setOldStillOn(null);
       await load();
-    } else setFailure(cloudErrorMessage(r.code));
+    } else setFailure(cloudErrorMessage(r.code, r.reason));
     setBusy(false);
   }
 

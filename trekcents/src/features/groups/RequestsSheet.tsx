@@ -30,7 +30,7 @@ export function useRequests(groupId: string, enabled: boolean) {
     const r = await actions.listRequests(groupId);
     if (!isLive() || mine < applied.current) return;
     applied.current = mine;
-    if (r.ok) { setList(r.value); setError(null); } else setError(cloudErrorMessage(r.code));
+    if (r.ok) { setList(r.value); setError(null); } else setError(cloudErrorMessage(r.code, r.reason));
   }, [actions, groupId]);
   const reload = useCallback(async () => {
     if (!enabled || !uid) return;
@@ -118,7 +118,7 @@ export function RequestsSheet({ requests, currencyCode, onClose, onChanged }: {
     const r = await work();
     setBusy(null);
     // REQUEST_CLOSED: it was answered, cancelled, expired or went out of date meanwhile; the reload below drops it from "Needs your answer".
-    if (!r.ok) setProblem(errorMessage(cloudErrorMessage(r.code)));
+    if (!r.ok) setProblem(errorMessage(cloudErrorMessage(r.code, r.reason)));
     // An approval the server could not apply (the group changed since the request) closes it as stale: say so, not nothing.
     else if ((r.value as RequestView | undefined)?.status === 'stale') setProblem(tr("That request no longer applies because the group changed since it was made, so nothing was changed."));
     await requests.reload();

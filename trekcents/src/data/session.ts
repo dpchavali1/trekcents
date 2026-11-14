@@ -2,10 +2,11 @@
 // signed-in user. This wrapper reports success only when the server call
 // resolves, never on a timeout or a queued write (AT-037). Firebase-free
 // so it can be unit tested; device wiring is in ./cloud.
-import type { CommandErrorCode } from '../domain/commandErrors';
-import { isCommandErrorCode } from '../domain/commandErrors';
+import type { CommandErrorCode, ErrorReason } from '../domain/commandErrors';
+import { isCommandErrorCode, isErrorReason } from '../domain/commandErrors';
 
-export type CloudResult<T> = { ok: true; value: T } | { ok: false; code: CommandErrorCode };
+// `reason` (when the server sent one) says which of several causes behind `code` it was; pass both to cloudErrorMessage.
+export type CloudResult<T> = { ok: true; value: T } | { ok: false; code: CommandErrorCode; reason?: ErrorReason };
 
 export interface SessionDeps {
   // Must wait for persisted auth to load; a premature null would mint a
@@ -40,6 +41,18 @@ export function toCommandErrorCode(e: unknown): CommandErrorCode {
   throw e; // unknown failure: let the caller's error boundary see it, don't relabel it
 }
 
+// The specific reason the server gave, if it is one this app knows.
+export function toErrorReason(e: unknown): ErrorReason | undefined {
+  const reason = (e as { details?: { reason?: unknown } } | null)?.details?.reason;
+  return isErrorReason(reason) ? reason : undefined;
+}
+
+function failure(e: unknown): { ok: false; code: CommandErrorCode; reason?: ErrorReason } {
+  const code = toCommandErrorCode(e);
+  const reason = toErrorReason(e);
+  return reason ? { ok: false, code, reason } : { ok: false, code };
+}
+
 export async function ensureSession(deps: SessionDeps | null): Promise<CloudResult<string>> {
   if (!deps) return { ok: false, code: 'NOT_CONFIGURED' };
   const uid = await deps.currentUid();
@@ -47,7 +60,7 @@ export async function ensureSession(deps: SessionDeps | null): Promise<CloudResu
   try {
     return { ok: true, value: await deps.signInAnonymously() };
   } catch (e) {
-    return { ok: false, code: toCommandErrorCode(e) };
+    return failure(e);
   }
 }
 
@@ -60,19 +73,86 @@ export async function runCloudCommand<T>(
   try {
     return { ok: true, value: await call(session.value) };
   } catch (e) {
-    return { ok: false, code: toCommandErrorCode(e) };
+    return failure(e);
   }
 }
 
-// English for now; T11 moves these into i18n.
-export function cloudErrorMessage(code: CommandErrorCode): string {
+// What went wrong and what the user can do next, for each specific reason. English keys; errorMessage() translates.
+export function reasonMessage(reason: ErrorReason): string {
+  switch (reason) {
+    case 'CHANGES_SAVED_COSTS':
+      return 'This would change how some saved expenses are split. An owner can edit the expenses dated after they last took part, then try again.';
+    case 'OWNER_NOT_REMOVABLE':
+      return "Owners can't be removed. An owner can leave the group themselves.";
+    case 'ONLY_OWNER_REMOVES_PEOPLE':
+      return 'Only an owner can remove people from the group. Ask an owner to do it.';
+    case 'HAS_ACCOUNT_USE_REMOVE':
+      return 'This person has joined with their own account. Use "Remove from group" in People instead.';
+    case 'NOTHING_TO_RESOLVE':
+      return 'This balance is already settled, so there is nothing to clear.';
+    case 'NOT_YOURS_TO_ANSWER':
+      return "This request isn't waiting for your answer.";
+    case 'ONLY_REQUESTER_CANCELS':
+      return 'Only the person who asked, or an owner, can cancel this request.';
+    case 'OWNER_CONFIRMS_FOR_OTHERS':
+      return 'Only an owner can confirm a payment for someone else.';
+    case 'ONLY_PAYMENTS_FOR_OTHERS':
+      return 'Only a payment can be confirmed for someone else.';
+    case 'OWN_PAYMENT':
+      return "You can't confirm a payment you sent. The person who received it confirms it.";
+    case 'ANSWER_YOURSELF':
+      return 'This request is also waiting for your own answer. Approve or reject it under Requests.';
+    case 'PICK_ANOTHER_MEMBER':
+      return "That person isn't in the group any more. Choose someone else.";
+    case 'ALREADY_OWNER':
+      return 'They are already an owner of this group.';
+    case 'TRANSFER_WAITING':
+      return 'You already asked someone to take over. Wait for their answer, or cancel that request under Requests first.';
+    case 'TAKEOVER_WAITING':
+      return 'A request to take over this group is already open. Follow it under Requests.';
+    case 'CHANGE_ALREADY_REQUESTED':
+      return 'A change to this is already waiting for approval. Follow it under Requests, or cancel it first.';
+    case 'OWNER_ACTIVE_RECENTLY':
+      return 'An owner used MoniSplit in the last two weeks. You can ask to take over once no owner has opened the app for two weeks.';
+    case 'NOT_LONGEST_MEMBER':
+      return 'The member who has been in the group longest gets the first chance to take over.';
+    case 'OWN_PAYMENT_REQUEST_ONLY':
+      return 'You can only ask for money that is owed to you.';
+    case 'OPEN_PAYMENT_REQUEST_LIMIT':
+      return 'This group has too many payment requests waiting. Wait for some to be paid, or dismiss old ones.';
+    case 'PARTICIPANT_LIMIT':
+      return 'This group has the most people allowed. Start a new group for more people.';
+    case 'CATEGORY_LIMIT':
+      return 'A group can have at most 30 custom categories. Archive one first.';
+    case 'RECURRING_LIMIT':
+      return 'This group has the most recurring expenses allowed. Stop one you no longer need first.';
+    case 'INVITE_ROLE_TOO_HIGH':
+      return "An invite can't give more access than you have. Choose a lower access level.";
+    case 'OWNER_INVITES_FOR_PERSON':
+      return 'Only an owner can invite someone as a specific person. Send a general invite instead.';
+    case 'ONLY_OWNER_OR_CREATOR_REVOKES':
+      return 'Only an owner or the person who made this link can turn it off.';
+    case 'VIEWER_CANNOT_CLAIM':
+      return "You can only view this group, so you can't pick which person you are. Ask an owner for edit access.";
+    case 'ONLY_THAT_MEMBER_ACCEPTS':
+      return 'Only that member can accept this. They will see it in the group.';
+    case 'NO_CLAIM_WAITING':
+      return 'This request was already answered.';
+    case 'BEFORE_GROUP_START':
+      return 'That date is before the group starts. Choose a later date.';
+  }
+}
+
+// English for now; T11 moves these into i18n. A known `reason` gives the specific message; otherwise the code's own.
+export function cloudErrorMessage(code: CommandErrorCode, reason?: ErrorReason): string {
+  if (reason) return reasonMessage(reason);
   switch (code) {
     case 'OFFLINE':
-      return "You're offline. Creating or joining a group needs internet. Nothing was created. Your existing groups still work offline.";
+      return "You're offline. This needs internet, and nothing was changed. Try again when you're connected. Your groups still work offline.";
     case 'AUTH_REQUIRED':
-      return "We couldn't sign you in, so nothing was created. Check your connection and try again.";
+      return "We couldn't sign you in, so nothing was changed. Check your connection and try again.";
     case 'SERVICE_BUSY':
-      return "Can't reach MoniSplit right now. It will try again shortly.";
+      return "Can't reach MoniSplit right now. Nothing was changed. Try again in a minute.";
     case 'NOT_CONFIGURED':
       return 'Cloud groups are not set up in this build.';
     case 'ACCESS_DENIED':

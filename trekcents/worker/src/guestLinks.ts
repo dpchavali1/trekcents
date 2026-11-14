@@ -90,7 +90,7 @@ export async function revokeGuestLink(env: Env, uid: string, data: unknown, now:
     const access = await requireAccess(db, uid, req.groupId, WRITE);
     const link = await db.prepare('SELECT * FROM guest_links WHERE link_id = ? AND group_id = ?').bind(req.linkId, req.groupId).first<LinkRow>();
     if (!link) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown guest link.');
-    if (access.role !== 'owner' && link.created_by !== uid) throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only the owner or the creator can revoke.');
+    if (access.role !== 'owner' && link.created_by !== uid) throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only the owner or the creator can revoke.', { reason: 'ONLY_OWNER_OR_CREATOR_REVOKES' });
     if (link.revoked_at == null) {
       await db.batch([
         accessGuard(db, req.groupId, uid, access.revision),

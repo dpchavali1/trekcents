@@ -56,7 +56,7 @@ export async function createRecurring(env: Env, uid: string, data: unknown, now:
     const existing = await loadRecurring(db, req.groupId, req.recurring.recurringId);
     if (existing) throw conflict(existing);
     const live = await db.prepare('SELECT COUNT(*) AS n FROM recurring WHERE group_id = ? AND archived_at IS NULL').bind(req.groupId).first<{ n: number }>();
-    if ((live?.n ?? 0) >= MAX_RECURRING) throw commandError('resource-exhausted', 'LIMIT_REACHED', 'Recurring expense limit reached.');
+    if ((live?.n ?? 0) >= MAX_RECURRING) throw commandError('resource-exhausted', 'LIMIT_REACHED', 'Recurring expense limit reached.', { reason: 'RECURRING_LIMIT' });
     await checkInGroup(db, req.groupId, req.recurring);
 
     const doc: RecurringDoc = { ...req.recurring, revision: 1, updatedAt: now, updatedByUid: uid, createdByUid: uid };

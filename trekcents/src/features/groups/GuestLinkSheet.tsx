@@ -10,7 +10,7 @@ import { apiBaseUrl } from '../../data/cloud';
 import type { GuestLinkInfo } from '../../data/groupActions';
 import { liveStoredLinks, rememberGuestLink, type StoredGuestLink } from '../../data/guestLinkStore';
 import { cloudErrorMessage } from '../../data/session';
-import type { CommandErrorCode } from '../../domain/commandErrors';
+import type { CommandErrorCode, ErrorReason } from '../../domain/commandErrors';
 import { GUEST_LINK_LIMITS } from '../../domain/groupCommands';
 import { useAppData } from '../app/AppData';
 
@@ -22,8 +22,8 @@ export function guestLinkUrl(token: string, base: string | null): string | null 
 }
 
 /** The group's live-link cap says what to do next; only the owner can revoke other people's links. */
-export function guestLinkError(code: CommandErrorCode, isOwner: boolean): string {
-  if (code !== 'LIMIT_REACHED') return cloudErrorMessage(code);
+export function guestLinkError(code: CommandErrorCode, isOwner: boolean, reason?: ErrorReason): string {
+  if (code !== 'LIMIT_REACHED') return cloudErrorMessage(code, reason);
   return isOwner
     ? rememberMessage("This group already has {0} active view-only links. Revoke one to make another.", [GUEST_LINK_LIMITS.maxActive])
     : rememberMessage("This group already has {0} active view-only links. Ask the group owner to revoke one.", [GUEST_LINK_LIMITS.maxActive]);
@@ -50,7 +50,7 @@ export function GuestLinkSheet({ visible, groupId, groupName, isOwner, onClose }
   const fetchLinks = useCallback(async (): Promise<Loaded> => {
     const listedAt = app.deps.now(); // a link saved after this isn't in the reply yet, so it mustn't be pruned
     const r = await app.actions.listGuestLinks(groupId);
-    if (!r.ok) return { ok: false, failure: cloudErrorMessage(r.code) };
+    if (!r.ok) return { ok: false, failure: cloudErrorMessage(r.code, r.reason) };
     const mine = uid ? await liveStoredLinks(uid, groupId, r.value, app.deps.now(), listedAt) : [];
     return { ok: true, links: r.value, mine };
   }, [app, groupId, uid]);
@@ -84,7 +84,7 @@ export function GuestLinkSheet({ visible, groupId, groupName, isOwner, onClose }
         if (uid) await rememberGuestLink(uid, groupId, { linkId: r.value.linkId, url, expiresAt: r.value.expiresAt }, app.deps.now());
       } else setFailure(cloudErrorMessage('INVALID_ARGUMENT'));
       await load();
-    } else setFailure(guestLinkError(r.code, isOwner));
+    } else setFailure(guestLinkError(r.code, isOwner, r.reason));
     setBusy(false);
   }
 
@@ -94,7 +94,7 @@ export function GuestLinkSheet({ visible, groupId, groupName, isOwner, onClose }
     const r = await app.actions.revokeGuestLink(groupId, linkId);
     setConfirming(null);
     if (r.ok) await load();
-    else setFailure(cloudErrorMessage(r.code));
+    else setFailure(cloudErrorMessage(r.code, r.reason));
     setBusy(false);
   }
 

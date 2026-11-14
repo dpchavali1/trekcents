@@ -23,7 +23,7 @@ export function RenameGroupSheet({ groupId, currentName, onClose, onDone }: {
     setBusy(true); setProblem(null);
     const r = await app.actions.renameGroup(groupId, trimmed);
     setBusy(false);
-    if (!r.ok) return setProblem(cloudErrorMessage(r.code));
+    if (!r.ok) return setProblem(cloudErrorMessage(r.code, r.reason));
     app.changed();
     onDone(tr("Group renamed. Everyone else is notified."));
   }

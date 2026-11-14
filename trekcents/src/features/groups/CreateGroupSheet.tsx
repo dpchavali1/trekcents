@@ -108,7 +108,7 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
     const r = await app.actions.createGroup(req);
     setBusy(false);
     if (!r.ok) {
-      setFailure(cloudErrorMessage(r.code));
+      setFailure(cloudErrorMessage(r.code, r.reason));
       return;
     }
     app.adoptUid(r.value.uid);

@@ -23,7 +23,7 @@ export function TransferOwnerSheet({ groupId, people, onClose, onDone }: {
     setBusy(true); setProblem(null);
     const r = await app.actions.transferOwnership(groupId, pick.claimedByUid);
     setBusy(false);
-    if (!r.ok) return setProblem(cloudErrorMessage(r.code));
+    if (!r.ok) return setProblem(cloudErrorMessage(r.code, r.reason));
     app.changed();
     onDone(tr("Ownership was handed over."));
   }

@@ -35,12 +35,12 @@ export async function createInvite(env: Env, uid: string, data: unknown, now: nu
     const access = await requireAccess(db, uid, req.groupId, WRITE);
     const bounds = INVITE_LIMITS[access.role === 'owner' ? 'owner' : 'editor'];
     if (req.maxUses > bounds.maxUses || req.ttlHours > bounds.maxTtlHours) {
-      throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Invite exceeds what your role allows.');
+      throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Invite exceeds what your role allows.', { reason: 'INVITE_ROLE_TOO_HIGH' });
     }
     // Binding an invite to a person is a trust decision, so only owners make one; it admits exactly one account.
     let bound: ParticipantRow | null = null;
     if (req.participantId !== undefined) {
-      if (access.role !== 'owner') throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only an owner can invite for a specific person.');
+      if (access.role !== 'owner') throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only an owner can invite for a specific person.', { reason: 'OWNER_INVITES_FOR_PERSON' });
       bound = await db.prepare('SELECT * FROM participants WHERE group_id = ? AND participant_id = ? AND is_active = 1')
         .bind(req.groupId, req.participantId).first<ParticipantRow>();
       if (!bound) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown participant.');
@@ -101,7 +101,7 @@ export async function revokeInvite(env: Env, uid: string, data: unknown, now: nu
     const inv = await db.prepare('SELECT * FROM invites WHERE invite_id = ? AND group_id = ?').bind(req.inviteId, req.groupId).first<InviteRow>();
     if (!inv) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown invite.');
     if (access.role !== 'owner' && inv.created_by !== uid) {
-      throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only the owner or the inviter can revoke.');
+      throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only the owner or the inviter can revoke.', { reason: 'ONLY_OWNER_OR_CREATOR_REVOKES' });
     }
     if (inv.revoked_at == null) {
       await db.batch([

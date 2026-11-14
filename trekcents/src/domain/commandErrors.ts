@@ -51,8 +51,52 @@ const CODES = [
 
 export type CommandErrorCode = (typeof CODES)[number];
 
+// Why a broad code was returned, when the code alone would leave the user guessing. Sent in details.reason; the app
+// maps each to its own message and next step, and falls back to the code's text for reasons it doesn't know
+// (an older app talking to a newer worker). Never show server message text instead.
+const REASONS = [
+  'CHANGES_SAVED_COSTS', // leaving or removing someone would change how saved expenses are split
+  'OWNER_NOT_REMOVABLE', // owners can leave, but nobody can remove them
+  'ONLY_OWNER_REMOVES_PEOPLE', // removing a person from the group is owner-only
+  'HAS_ACCOUNT_USE_REMOVE', // a person who joined with an account is removed with "Remove from group"
+  'NOTHING_TO_RESOLVE', // the balance is already zero
+  'NOT_YOURS_TO_ANSWER', // the request doesn't wait on this user's vote
+  'ONLY_REQUESTER_CANCELS', // only who asked (or an owner) can cancel a request
+  'OWNER_CONFIRMS_FOR_OTHERS', // only an owner can confirm a payment for its receiver
+  'ONLY_PAYMENTS_FOR_OTHERS', // only payments can be confirmed for someone else
+  'OWN_PAYMENT', // nobody confirms a payment they sent themselves
+  'ANSWER_YOURSELF', // the owner has their own vote on this request
+  'PICK_ANOTHER_MEMBER', // ownership handover: that person isn't a member any more, or is the caller
+  'ALREADY_OWNER', // ownership handover or takeover: they are already an owner
+  'TRANSFER_WAITING', // an ownership handover is already waiting for an answer
+  'TAKEOVER_WAITING', // an ownership takeover request is already open
+  'CHANGE_ALREADY_REQUESTED', // an approval request for this expense or person is already open
+  'OWNER_ACTIVE_RECENTLY', // takeover: an owner used the app in the last two weeks
+  'NOT_LONGEST_MEMBER', // takeover: the longest-standing member goes first
+  'OWN_PAYMENT_REQUEST_ONLY', // payment requests can only ask for money owed to you
+  'OPEN_PAYMENT_REQUEST_LIMIT', // too many payment requests open in this group
+  'PARTICIPANT_LIMIT', // the group has the most people allowed
+  'CATEGORY_LIMIT', // the group has the most custom categories allowed
+  'RECURRING_LIMIT', // the group has the most recurring expenses allowed
+  'INVITE_ROLE_TOO_HIGH', // an invite can't give more than the inviter's own role
+  'OWNER_INVITES_FOR_PERSON', // only an owner can invite someone as a specific person
+  'ONLY_OWNER_OR_CREATOR_REVOKES', // invite or view-only link: only an owner or who made it can turn it off
+  'VIEWER_CANNOT_CLAIM', // view-only members can't say which person they are
+  'ONLY_THAT_MEMBER_ACCEPTS', // a "this is you" proposal is accepted by that member, not an owner
+  'NO_CLAIM_WAITING', // the "this is me" request was already answered
+  'BEFORE_GROUP_START', // the join date is before the group starts
+] as const;
+
+export type ErrorReason = (typeof REASONS)[number];
+
+export function isErrorReason(v: unknown): v is ErrorReason {
+  return typeof v === 'string' && (REASONS as readonly string[]).includes(v);
+}
+export const ERROR_REASONS: readonly ErrorReason[] = REASONS;
+
 export interface CommandErrorDetails {
   code: CommandErrorCode;
+  reason?: ErrorReason; // the specific cause behind a broad code (see REASONS)
   server?: { revision: number; doc: unknown };
   date?: string;
   balanceMinor?: number; // BALANCE_NOT_ZERO: the person's balance (positive: owed to them)
