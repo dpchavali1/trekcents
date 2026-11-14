@@ -150,6 +150,7 @@ function JoinView({ token }: { token: string }) {
       <Shell>
         {err}
         <p><strong>{p.groupName}</strong></p>
+        {p.description && <p className="group-description">{p.description}</p>}
         <p>{p.invitedBy && `${t('{0} invited you.', [p.invitedBy])} `}{t('{0} people so far.', [p.peopleCount])}</p>
         {!p.alreadyMember && p.participantName && <p>{t('This link is for {0}. After you join, you are linked to them.', [p.participantName])}</p>}
         {p.alreadyMember
