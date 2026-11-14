@@ -43,7 +43,7 @@ export async function createCategory(env: Env, uid: string, data: unknown, now: 
     if (existing) throw conflict(existing);
     const all = docs.map(asCategory);
     if (categoryLabelTaken(req.label, [...builtInCategories(), ...all])) throw commandError('already-exists', 'CATEGORY_DUPLICATE', 'Category name already exists.');
-    if (all.filter((c) => !c.isBuiltIn && !c.archived).length >= MAX_CUSTOM_CATEGORIES) throw commandError('resource-exhausted', 'LIMIT_REACHED', 'Custom category limit reached.');
+    if (all.filter((c) => !c.isBuiltIn && !c.archived).length >= MAX_CUSTOM_CATEGORIES) throw commandError('resource-exhausted', 'LIMIT_REACHED', 'Custom category limit reached.', { reason: 'CATEGORY_LIMIT' });
 
     const doc: CategoryDoc = { categoryId: req.categoryId, label: req.label, isBuiltIn: false, revision: 1, updatedAt: now, updatedByUid: uid, createdByUid: uid };
     const result: Versioned<CategoryDoc> = { revision: 1, doc };

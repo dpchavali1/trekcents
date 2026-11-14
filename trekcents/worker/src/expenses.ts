@@ -133,7 +133,7 @@ async function awaitAgreement(env: Env, kind: 'EXPENSE_CREATE' | 'EXPENSE_RESTOR
   if (open) {
     const filed = JSON.parse(open.payload_json) as Record<string, unknown>;
     if (open.requested_by !== uid || filed.operationId !== op.operationId) {
-      throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { requestId: open.request_id });
+      throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { reason: 'CHANGE_ALREADY_REQUESTED', requestId: open.request_id });
     }
     // Requests filed before operation replies were recorded can still be replayed with the original inputs.
     if (Object.keys(payload).some((key) => canonical(filed[key]) !== canonical(payload[key]))) {

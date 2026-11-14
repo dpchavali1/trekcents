@@ -41,7 +41,7 @@ function HistoryBody({ groupId, expenseId, title, ctx, expenses, canRestore, onC
 
   const fetchPage = useCallback((beforeId?: number) => app.actions.history(groupId, { expenseId, beforeId }), [app.actions, groupId, expenseId]);
   const apply = useCallback((r: CloudResult<HistoryPage>, append: boolean) => {
-    if (!r.ok) return setProblem(cloudErrorMessage(r.code));
+    if (!r.ok) return setProblem(cloudErrorMessage(r.code, r.reason));
     setProblem(null);
     setEntries((cur) => (append && cur ? [...cur, ...r.value.entries] : r.value.entries));
     setHasMore(r.value.hasMore);
@@ -80,7 +80,7 @@ function HistoryBody({ groupId, expenseId, title, ctx, expenses, canRestore, onC
       const receiver = ex?.categoryId === SETTLEMENT_CATEGORY ? ctx.people.find((p) => p.participantId === ex.explicitParticipantIds?.[0])?.displayName : undefined;
       return setSent(receiver ? tr('Sent for approval. This payment will be restored once {0} confirms.', [receiver]) : tr('Sent for approval. It will be restored once everyone agrees.'));
     }
-    if (!r.ok) return setProblem(cloudErrorMessage(r.code));
+    if (!r.ok) return setProblem(cloudErrorMessage(r.code, r.reason));
     app.changed();
     apply(await fetchPage(), false);
   }

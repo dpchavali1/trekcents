@@ -18,7 +18,7 @@ export function CloudSampleNotice({ groupId, onDeleted }: { groupId: string; onD
     setError(null);
     const r = await app.actions.deleteSampleGroup(groupId);
     setBusy(false);
-    if (!r.ok) { setError(cloudErrorMessage(r.code)); return; }
+    if (!r.ok) { setError(cloudErrorMessage(r.code, r.reason)); return; }
     app.changed();
     onDeleted();
   }

@@ -54,7 +54,7 @@ export function MembershipSheet({
     if (reset) { setPhase({ kind: 'loading' }); setProblem(keepProblem ?? null); }
     const r = await app.actions.previewMembership(groupId, target.uid ?? undefined);
     if (mine !== seq.current) return;
-    if (!r.ok) return setPhase({ kind: 'error', message: cloudErrorMessage(r.code) });
+    if (!r.ok) return setPhase({ kind: 'error', message: cloudErrorMessage(r.code, r.reason) });
     setRecipients((prev) => prev.filter((id) => r.value.candidates.some((c) => c.participantId === id)));
     setPhase({ kind: 'ready', preview: r.value });
   }
@@ -82,7 +82,7 @@ export function MembershipSheet({
     setProblem(null);
     const r = self ? await app.actions.leaveGroup(groupId, role) : await app.actions.removeMember(groupId, target!.uid!);
     setBusy(false);
-    if (!r.ok) return setProblem(cloudErrorMessage(r.code));
+    if (!r.ok) return setProblem(cloudErrorMessage(r.code, r.reason));
     await finish(self ? tr("You left the group.") : rememberMessage("{0} was removed from the group.", [name]), self);
   }
 
@@ -96,7 +96,7 @@ export function MembershipSheet({
     setBusy(false);
     if (!r.ok) {
       if (r.code === 'CONFLICT') return void load(tr("The balances changed while you were looking. Check the new numbers and send again."));
-      return setProblem(cloudErrorMessage(r.code));
+      return setProblem(cloudErrorMessage(r.code, r.reason));
     }
     if (r.value.status === 'approved') await finish(self ? tr("Done. You left the group.") : rememberMessage("Done. {0} was removed from the group.", [name]), self);
     else await finish(tr("Sent for approval. Everyone affected has 7 days to agree. Follow it under Requests."), false);

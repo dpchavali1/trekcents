@@ -398,3 +398,22 @@ describe('request listing (review finding 6)', () => {
     expect(ids.at(-1)).toBe(`old-open-${g}`); // still newest first
   });
 });
+
+// docs/GROUP_DESCRIPTION_AND_MESSAGES_PLAN.md M1: broad codes carry the specific reason so the app can say why.
+describe('error reasons', () => {
+  it('says why a takeover, a second handover, or removing an owner is refused', async () => {
+    const { alice, g, bob, carol } = await trip();
+    const claim = await call(bob, 'v2ClaimOwnership', { operationId: op(), groupId: g });
+    expect([claim.code, claim.details?.reason]).toEqual(['NOT_ELIGIBLE', 'OWNER_ACTIVE_RECENTLY']);
+
+    expect((await call(alice, 'v2TransferOwnership', { operationId: op(), groupId: g, successorUid: bob.uid })).status).toBe(200);
+    const again = await call(alice, 'v2TransferOwnership', { operationId: op(), groupId: g, successorUid: carol.uid });
+    expect([again.code, again.details?.reason]).toEqual(['PENDING_REQUESTS', 'TRANSFER_WAITING']);
+
+    const removeOwner = await call(alice, 'v2PreviewMembership', { groupId: g, targetUid: alice.uid });
+    expect(removeOwner.status).toBe(200); // previewing yourself is leaving, not removal
+    await env.DB.prepare("UPDATE access SET role = 'owner' WHERE group_id = ? AND uid = ?").bind(g, carol.uid).run();
+    const removeCoOwner = await call(alice, 'v2RemoveMember', { operationId: op(), groupId: g, targetUid: carol.uid });
+    expect([removeCoOwner.code, removeCoOwner.details?.reason]).toEqual(['ROLE_FORBIDDEN', 'OWNER_NOT_REMOVABLE']);
+  });
+});

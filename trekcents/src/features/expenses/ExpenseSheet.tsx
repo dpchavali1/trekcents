@@ -160,7 +160,7 @@ export function ExpenseSheet({
     setProblem(null);
     const r = await app.actions.receiptUrl(e.groupId, view.receipt!.receiptId);
     if (r.ok) setPhoto(r.value);
-    else setProblem(cloudErrorMessage(r.code));
+    else setProblem(cloudErrorMessage(r.code, r.reason));
   }
 
   if (mode === 'confirm-delete') {

@@ -92,7 +92,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
       currencyCode, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, youName: tr("You"), groupName: tr("Sample group"),
     });
     setSampleBusy(false);
-    if (!r.ok) { setSampleError(cloudErrorMessage(r.code)); return; }
+    if (!r.ok) { setSampleError(cloudErrorMessage(r.code, r.reason)); return; }
     app.adoptUid(r.value.uid);
     app.changed();
     openGroup(r.value.groupId);
@@ -102,7 +102,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
     setSampleError(null);
     const r = await app.actions.deleteSampleGroup(card.groupId);
     setSampleBusy(false);
-    if (!r.ok) { setSampleError(cloudErrorMessage(r.code)); return; }
+    if (!r.ok) { setSampleError(cloudErrorMessage(r.code, r.reason)); return; }
     app.changed();
     close();
   }
