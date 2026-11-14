@@ -63,11 +63,12 @@ describe('M1: errors say the specific reason (web)', () => {
     expect(await screen.findByText(reasonMessage('NOT_CONFIRMED'))).toBeInTheDocument();
   });
 
-  it('a timeout says the same; offline says nothing was changed; a load keeps its own wording', () => {
+  it('a timeout says the same; a write that fails while offline still may have landed; an offline load says offline', () => {
     expect(serverMessage(new DOMException('t', 'TimeoutError'))).toBe(reasonMessage('NOT_CONFIRMED'));
     expect(serverMessage(new TypeError('Failed to fetch'), true)).toBe('Could not save. Check your connection and try again.');
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    expect(serverMessage(new TypeError('Failed to fetch'))).toMatch(/^You're offline\. This needs internet, and nothing was changed\./);
+    expect(serverMessage(new TypeError('Failed to fetch'))).toBe(reasonMessage('NOT_CONFIRMED'));
+    expect(serverMessage(new TypeError('Failed to fetch'), true)).toMatch(/^You're offline\. This needs internet, and nothing was changed\./);
   });
 });
 
