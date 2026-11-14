@@ -69,6 +69,7 @@ All of these first require a valid bearer token (`resolvePrincipal`); a missing 
 | v2ClaimOwnership | editor only (owners are refused); takeover of an idle-owner group goes through a vote, never in an ownerless group (`GROUP_OWNERLESS`) | operationId replay | identity-containment.test.ts, mutation-audit |
 | v2SetApprovalRequired | owner only | idempotent setter; repeat adds nothing | approval-policy-race.test.ts, mutation-audit |
 | v2RenameGroup | owner only | idempotent setter; same name (after trim) adds nothing, no push | group-rename.test.ts, mutation-audit |
+| v2SetGroupDescription | owner only | idempotent setter; same text (after normalizing) adds nothing; never pushes; audit `GROUP_DESCRIPTION_CHANGED` | group-description.test.ts, mutation-audit |
 | v2RequestExpenseChange / v2RequestParticipantChange | owner/editor | operationId replay; an open request for the same subject is `PENDING_REQUESTS` | approval-review.test.ts, mutation-audit |
 | v2CreateInvite | owner or editor (editors get tighter use/expiry bounds; person-bound invites are owner only); per-day rate limit | not idempotent by design: each call is a new token and invite id, separately revocable | groups.test.ts, mutation-audit |
 | v2ListInvites | owner (all) or editor (own) | read | groups.test.ts, mutation-audit |

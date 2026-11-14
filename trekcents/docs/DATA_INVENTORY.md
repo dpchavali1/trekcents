@@ -43,14 +43,14 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | `participants` (name, claimed/last-claimed uid) | members (READ+), guest link page | until GD | leave/remove keeps name, unlinks uid; DA sets FM in current and earlier groups; `last_claimed_by_uid` kept | delete-account-privacy, membership.test.ts |
 | `access` (uid, role, invited/removed by) | members | until GD | departure revokes, row kept | membership.test.ts |
 | `expenses.doc_json` (creator uid, free-text descriptions) | members, guest link page | until GD; tombstones kept | none by design (policy) | delete-account-privacy |
-| `audit` (actor uid, before/after) | members (history) | until GD | DA nulls names in `PARTICIPANT_RENAMED` only | delete-account-privacy |
+| `audit` (actor uid, before/after; `GROUP_DESCRIPTION_CHANGED` keeps the old and new description text) | members (history) | until GD | DA nulls names in `PARTICIPANT_RENAMED` only | delete-account-privacy |
 | `change_requests.payload_json` (`names`, `review.names`, sender/receiver/successor names, participant name) | members | open requests expire (sweep); resolved kept until GD | DA redacts to FM with commit guard (#119) | review-2026-11-08, approval-review |
 | `change_request_votes` (uid, vote) | members | until GD | DA deletes unanswered votes; cast votes keep uid | membership.test.ts |
 | `settlement_requests` (requester, recipient uid) | the two parties | until GD | DA deletes; leave/remove sets open ones DISMISSED (`departure`, worker/src/membership.ts) | settlement-requests.test.ts |
 | `invites`, `guest_links` (creator uid, token hash) | creator or owner | TTL ≤ 30d; expired rows stay until GD | departure (leave, remove, DA) revokes | delete-account-privacy, guest-links.test.ts |
 | `operations.result_json` (replay copy; participant results include `displayName`, and payments or restores awaiting approval record the request ID) | same uid on replay | until GD | DA rewrites `displayName` to FM on docs whose `participantId` is theirs (`redactedOperations`); approval results store only a reference to the request | delete-account-privacy, production-readiness.test.ts |
 | `receipts` rows + R2 photos | members (read/URL); upload by HMAC capability with live write access and account lock checks at commit | pending 7d, unreferenced 24h, deleted expense 30d (daily cron) | GD (rows then objects) + stray sweep; refused uploads discard their staged object; kept on DA by design | receipts, production-readiness, delete-group, admin tests |
-| `groups`, `recurring`, `categories` (uids) | members | until GD | GD | delete-group.test.ts (asserts table list complete) |
+| `groups` (uids; optional description, up to 3 lines / 200 characters, owner-set), `recurring`, `categories` (uids) | members | until GD | GD | delete-group.test.ts (asserts table list complete) |
 
 ### Operator (admin Worker)
 

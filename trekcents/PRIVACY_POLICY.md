@@ -8,7 +8,7 @@ MoniSplit ("the app") is published by MoniSplit. You can reach us at support@mon
 
 When you use a group in the app, the following is stored so that everyone in the group can see it:
 
-- The group name, the names of the people in the group, and the currency.
+- The group name, a short description of what the group is for (if the owner adds one), the names of the people in the group, and the currency.
 - Each expense: the amount, what it was for, the category, who paid, and the date.
 - A bill photo, only if you choose to attach one.
 - A history of every expense: who added, changed, deleted or restored it, when, and what it looked like before and after. Everyone in the group can see this history; nobody can edit or delete it from the app.
