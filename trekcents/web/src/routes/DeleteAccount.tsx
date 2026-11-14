@@ -26,7 +26,11 @@ export function DeleteAccount() {
       const b = (e as ApiError & { balanceMinor?: number })?.code;
       // The last owner of groups other people are in: nobody takes over automatically, so ask before going on.
       if (b === 'OWNERLESS_CONFIRMATION_REQUIRED' && (e as ApiError).groups) { setOwnerless((e as ApiError).groups!); return; }
-      setError(b === 'BALANCE_NOT_ZERO' ? t('You still have a balance in a group. Settle up or leave that group first.') : serverMessage(e));
+      // Money still open: name the groups (the worker sends them) so the user knows where to settle.
+      const unsettled = (e as ApiError).groups;
+      setError(b !== 'BALANCE_NOT_ZERO' ? serverMessage(e)
+        : unsettled?.length ? t('Nothing was deleted. You still owe or are owed money in: {0}. Settle up or leave those groups, then try again.', [unsettled.map((g) => g.name).join(', ')])
+        : t('Nothing was deleted. You still owe or are owed money in a group. Settle up or leave your groups, then try again.'));
     } finally { setBusy(false); }
   }
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { SessionUnavailable } from '../auth/Unavailable';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
 import { APP_STORE_LIVE, MONISPLIT_COPY } from '../../../src/brand';
 import { LIMITS } from '../../../src/domain/groupCommands';
@@ -120,6 +120,8 @@ function HomeView() {
   const { state } = useSession();
   const [groups, setGroups] = useState<GroupSummary[] | null>(null);
   const navigate = useNavigate();
+  // A result from the page that sent us here (a deleted group's page no longer exists to show it).
+  const notice = (useLocation().state as { notice?: unknown } | null)?.notice;
   const [profileName, setProfileName] = useState('');
   const [failed, setFailed] = useState(false);
   // Updated only after a successful group-list response; unsuccessful/aborted reads never advance freshness.
@@ -212,6 +214,7 @@ function HomeView() {
   return (
     <div className="home-layout full">
       <div className="home-top stack full">
+        {typeof notice === 'string' && <p className="notice" role="status">{notice}</p>}
         {empty && (
           <div className="notice" role="note">
             <p>{t('Expecting groups you already have? You may have signed in with a different email address last time. Sign out and try that one.')}</p>
