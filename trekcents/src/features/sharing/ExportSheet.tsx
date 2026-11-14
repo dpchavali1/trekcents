@@ -59,7 +59,7 @@ export function ExportSheet({ snapshot, onClose, guestGroupId, isOwner = false }
         const r = await app.actions.createGuestLink(guestGroupId, GUEST_LINK_DAYS);
         if (!r.ok) { setError(guestLinkError(r.code, isOwner, r.reason)); return; }
         link = guestLinkUrl(r.value.token, apiBaseUrl());
-        if (!link) { setError(cloudErrorMessage('INVALID_ARGUMENT')); return; }
+        if (!link) { setError(tr("View-only links aren't available in this version of the app.")); return; }
         if (app.uid) await rememberGuestLink(app.uid, guestGroupId, { linkId: r.value.linkId, url: link, expiresAt: r.value.expiresAt }, app.deps.now());
       }
     }

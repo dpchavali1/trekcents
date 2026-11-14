@@ -110,8 +110,10 @@ test('requests: approve what needs my vote, cancel what I started', async () => 
   await render(<RequestsSheet requests={requests} currencyCode="INR" onClose={noop} onChanged={noop} />, { wrapper: h.wrapper });
   const user = userEvent.setup();
   await user.press(await screen.findByTestId('approve-r1'));
+  expect(await screen.findByText('Your approval is recorded. It still waits for the others to answer.')).toBeTruthy();
   await user.press(await screen.findByTestId('cancel-r2'));
   await waitFor(() => expect(calls).toEqual(['v2RespondToRequest', 'v2CancelRequest']));
+  expect(await screen.findByText('Request cancelled. Nothing was changed.')).toBeTruthy();
 });
 
 test('an approval the server closes as stale says nothing was changed', async () => {

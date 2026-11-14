@@ -244,3 +244,13 @@ test('pinning a group from its options floats it to the top and marks it', async
   expect((await h.app.groups.homeCards('u1')).find((c) => c.groupId === 'g1')?.pinned).toBe(false);
   h.db.kill();
 });
+
+test('archiving from the options sheet says where the group went (M3)', async () => {
+  const h = await makeApp();
+  const user = userEvent.setup();
+  await render(<HomeScreen />, { wrapper: h.wrapper });
+  await user.press(await screen.findByTestId('group-options-g1'));
+  await user.press(screen.getByTestId('options-archive'));
+  expect(await screen.findByTestId('home-result')).toHaveTextContent(/is archived\. Find it under Show archived/);
+  h.db.kill();
+});

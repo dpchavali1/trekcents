@@ -44,6 +44,7 @@ export function ExpenseSheet({
   readOnly,
   onClose,
   onRepeat,
+  onDone,
 }: {
   view: ExpenseView;
   ctx: EntryContext;
@@ -53,6 +54,8 @@ export function ExpenseSheet({
   onClose: () => void;
   // Set when recurring expenses are on: opens the recurring editor starting from this expense.
   onRepeat?: (seed: EntryState) => void;
+  // Says what happened once the sheet closes after a save or delete (the sheet itself is gone by then).
+  onDone?: (message: string) => void;
 }) {
   useLanguage();
   const app = useAppData();
@@ -111,17 +114,18 @@ export function ExpenseSheet({
   const awaitingConfirmation = attention?.last_error_code === 'APPROVAL_SENT' && receiverName
     ? tr("Awaiting confirmation from {0}. It counts once they confirm; discard this copy meanwhile.", [receiverName]) : null;
 
-  async function act(work: () => Promise<unknown>, after: 'close' | 'view' = 'close') {
+  async function act(work: () => Promise<unknown>, after: 'close' | 'view' = 'close', done?: string) {
     setBusy(true);
     setProblem(null);
     try {
       await work();
       app.changed();
       app.sync();
-      if (after === 'close') onClose();
+      if (after === 'close') { onClose(); if (done) onDone?.(done); }
       else setMode('view');
-    } catch (err) {
-      setProblem((err as Error).message);
+    } catch {
+      // A local write failed (storage), so nothing was saved; never show the raw error text. Shown through tr().
+      setProblem("Couldn't save this on the phone, so nothing changed. Try again.");
     } finally {
       setBusy(false);
     }
@@ -147,7 +151,7 @@ export function ExpenseSheet({
       if (!sameRate && expense.rateSource === 'MANUAL') {
         await app.groups.setLastRate(e.groupId, expense.originalCurrencyCode, expense.rateToGroupCurrency);
       }
-    });
+    }, 'close', tr("Changes to “{0}” saved. Others see them once they upload.", [expense.description]));
   }
 
   async function pickCurrency(code: string) {
@@ -172,7 +176,7 @@ export function ExpenseSheet({
         message={tr("{0} comes off everyone's balances. Others see it as deleted once it uploads.", [formatMoney(e.convertedGroupAmountMinor, ctx.currencyCode)])}
         confirmLabel={tr("Delete expense")}
         busy={busy}
-        onConfirm={() => act(async () => { await app.repo.deleteExpense(app.uid!, e.groupId, e.expenseId, opId.current); await forgetItems(phoneItemStore, e.expenseId); })}
+        onConfirm={() => act(async () => { await app.repo.deleteExpense(app.uid!, e.groupId, e.expenseId, opId.current); await forgetItems(phoneItemStore, e.expenseId); }, 'close', tr("“{0}” deleted. Others see it as deleted once it uploads.", [e.description]))}
         onCancel={() => setMode('view')}
       >
         {problem ? <Notice tone="bad">{tr(problem)}</Notice> : null}
