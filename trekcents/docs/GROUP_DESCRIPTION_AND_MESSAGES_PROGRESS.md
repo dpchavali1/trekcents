@@ -14,13 +14,18 @@ Plan: docs/GROUP_DESCRIPTION_AND_MESSAGES_PLAN.md (PR #212). The owner accepted 
   - Tests: `worker/test/group-description.test.ts`; `mutation-audit.test.ts` covers the new command (owner-only list too).
   - Docs: DATA_INVENTORY, MUTATION_AUDIT, PRIVACY_POLICY.
   - **Deploy the worker before any app that sends `groupEvents: 2` or `description`.** An old worker rejects both.
-- D2a (app), branch `d2-group-description-ui`: PR open.
+- D2a (app), #217: merged 2026-11-14 (d30cf1a), verified locally (CI blocked by Actions billing).
   - Create: optional "What is this group for?" field (`CreateGroupSheet`, `validateGroupForm.descriptionError`); local groups keep it too.
   - Group screen: description under the name; owner-only "Add a description" / "Edit description" in More (`EditDescriptionSheet`), also on phone-only groups (written straight to the phone).
   - History asks `groupEvents: 2`. Home search matches the description (not shown on cards).
   - Join preview shows it; worker `v2PreviewInvite` now returns `description` (additive, old apps ignore it; needs a worker deploy to appear).
   - PRIVACY_POLICY: invite preview sentence. Tests: `tests/ui/groupDescription.test.tsx`, worker preview case.
-- D2b (web): not started. Create (`web/src/groups/api.ts`), group page + edit (`web/src/routes/Group.tsx`), join preview (`Join.tsx`), web i18n.
+- D2b (web), branch `d2b-group-description-web`: PR open.
+  - Create: optional "What is this group for? (optional)" textarea (`Home.tsx`); `prepareCreateGroup` sends the normalized description, none when blank; over 3 lines or 200 characters blocks Create.
+  - Group page: description under the name (`.group-description`, keeps line breaks); owner-only "Add a description" / "Edit description" (`EditDescription.tsx`, `setGroupDescription` in `groups/membership.ts`); blank sends `null`. No notification.
+  - Home search matches the description (not shown on cards). Join preview shows it (needs the worker deploy from D2a).
+  - No new strings: all reuse the app table, which web falls back to. Web shows no group history, so no `groupEvents` change.
+  - Tests: `web/test/group-description.test.tsx`; create + join preview cases in `join.test.tsx`; search case in `pins-payme.test.tsx`. Web 460 tests pass.
 - Web parity for M1/M2 messages (web has its own SERVER_MESSAGES map in `web/src/routes/ExpenseDialog.tsx` and its own Leave flow in `Resolution.tsx`): not started.
 
 ## Review findings (Codex review of M1–M3, 2026-11-14): all 5 fixed 2026-11-14
@@ -31,8 +36,8 @@ Plan: docs/GROUP_DESCRIPTION_AND_MESSAGES_PLAN.md (PR #212). The owner accepted 
 
 ## Next
 1. #212–#216 merged 2026-11-14 (main 4affef7); owner deployed worker+web the same day.
-2. D2a (app) PR: review, merge, worker deploy (invite preview), app builds.
-3. D2b (web), then web parity for M1/M2 messages.
+2. D2a merged; worker deploy (invite preview) + app builds pending.
+3. D2b (web) PR: review, merge, web deploy. Then web parity for M1/M2 messages.
 4. Native review of the new hi/te strings (NOT_CONFIRMED message, history lines).
 
 ## Node

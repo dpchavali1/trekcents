@@ -20,6 +20,7 @@ import { getStore } from '../groups/store';
 import { RECEIPT_UPLOADED } from '../receipts/upload';
 import { ExpenseDialog, awaitingMessage, serverMessage } from './ExpenseDialog';
 import { RenameGroup } from './RenameGroup';
+import { EditDescription } from './EditDescription';
 import { CapturePanel, type CaptureMode } from '../capture/CapturePanel';
 import { emptyEntry, type EntryState } from '../../../src/features/expenses/entryForm';
 import { Members } from './Members';
@@ -419,6 +420,8 @@ function GroupView({ uid, groupId }: { uid: string; groupId: string }) {
                 </span>
               )}
             </div>
+            {g.description && <p className="group-description" data-testid="group-description">{g.description}</p>}
+            {role === 'owner' && <EditDescription groupId={groupId} current={g.description ?? null} onSaved={(m) => { setNotice(m); void store.sync().catch(() => undefined); }} />}
             {role === 'viewer' && <p className="group-meta">{t('View only: you can see this group but not change it.')}</p>}
           </div>
           <div className="group-actions">

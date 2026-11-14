@@ -1,5 +1,6 @@
 import type { AdjustmentEntry, RequestKind, RequestStatus, ResolutionMethod } from '../../../src/domain/membershipCommands';
 import { OWNER_CONFIRM_AFTER_MS, resolutionEntries } from '../../../src/domain/membershipCommands';
+import { normalizeDescription } from '../../../src/domain/groupCommands';
 import type { PersonTotals } from '../../../src/domain/settle';
 import type { ReviewPayload } from '../../../src/domain/requestReview';
 import { call } from '../auth/api';
@@ -32,6 +33,9 @@ export const listRequests = (groupId: string) => call<RequestList>('v2ListReques
 export const transferOwnership = (groupId: string, successorUid: string) => call('v2TransferOwnership', { operationId: newId(), groupId, successorUid });
 export const claimOwnership = (groupId: string) => call('v2ClaimOwnership', { operationId: newId(), groupId });
 export const setApprovalRequired = (groupId: string, enabled: boolean) => call('v2SetApprovalRequired', { groupId, enabled });
+/** Owner only. Blank clears it; the server normalizes too and rejects more than 3 lines or 200 characters. No notification. */
+export const setGroupDescription = (groupId: string, text: string) =>
+  call<{ description: string | null }>('v2SetGroupDescription', { groupId, description: normalizeDescription(text) });
 export const renameGroup = (groupId: string, name: string) => call<{ name: string }>('v2RenameGroup', { groupId, name });
 export const requestExpenseChange = (groupId: string, kind: 'delete' | 'update', expenseId: string, expectedRevision: number, expense?: Record<string, unknown>) =>
   call('v2RequestExpenseChange', { operationId: newId(), groupId, kind, expenseId, expectedRevision, ...(expense && { expense }) });
