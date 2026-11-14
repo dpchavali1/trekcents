@@ -1,4 +1,4 @@
-import { errorMessage, tr, useLanguage } from '../../i18n/index';
+import { errorMessage, rememberMessage, tr, useLanguage } from '../../i18n/index';
 import { isSettlement } from '../../domain/settle';
 // One expense: edit, delete (explicit confirmation, AT-036), the sync
 // choices after a refusal (spec 6.2–6.3: Try again / Keep mine / Use
@@ -149,9 +149,10 @@ export function ExpenseSheet({
       await rememberItems(phoneItemStore, e.expenseId, state.itemDraft);
       setItemsMismatch(false);
       if (!sameRate && expense.rateSource === 'MANUAL') {
-        await app.groups.setLastRate(e.groupId, expense.originalCurrencyCode, expense.rateToGroupCurrency);
+        // Only the remembered rate for next time: the edit above is already saved, so this failing must not say "nothing changed".
+        try { await app.groups.setLastRate(e.groupId, expense.originalCurrencyCode, expense.rateToGroupCurrency); } catch { /* not remembered */ }
       }
-    }, 'close', tr("Changes to “{0}” saved. Others see them once they upload.", [expense.description]));
+    }, 'close', rememberMessage("Changes to “{0}” saved. Others see them once they upload.", [expense.description]));
   }
 
   async function pickCurrency(code: string) {
@@ -176,7 +177,7 @@ export function ExpenseSheet({
         message={tr("{0} comes off everyone's balances. Others see it as deleted once it uploads.", [formatMoney(e.convertedGroupAmountMinor, ctx.currencyCode)])}
         confirmLabel={tr("Delete expense")}
         busy={busy}
-        onConfirm={() => act(async () => { await app.repo.deleteExpense(app.uid!, e.groupId, e.expenseId, opId.current); await forgetItems(phoneItemStore, e.expenseId); }, 'close', tr("“{0}” deleted. Others see it as deleted once it uploads.", [e.description]))}
+        onConfirm={() => act(async () => { await app.repo.deleteExpense(app.uid!, e.groupId, e.expenseId, opId.current); await forgetItems(phoneItemStore, e.expenseId); }, 'close', rememberMessage("“{0}” deleted. Others see it as deleted once it uploads.", [e.description]))}
         onCancel={() => setMode('view')}
       >
         {problem ? <Notice tone="bad">{tr(problem)}</Notice> : null}
