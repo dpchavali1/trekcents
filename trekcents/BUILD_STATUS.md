@@ -1,5 +1,9 @@
 > **Status note (2026-10-22):** see the entry below for the latest Android APK (R3GL70JYLRW) and iOS device build (HV). No Android AAB has been built since Expo SDK 58 landed on `main`. Rebuild the AAB and run the upgrade matrix before submission.
 
+# Android AAB for Play — November 13, 2026 (vc13)
+
+- **AAB:** `scripts/build-android.sh aab` (Node 24.21.0) from branch `release-vc13` (off `main` at `04c7edb`, #206): versionCode 13 bump. Adds everything since vc12 (`4ad0494`), including the home redesign (#187), text size (#188), the app review batches (#190–#202) and the Settings + Help refresh (#203–#206). Version 1.0.0, **versionCode 13** (checked with `bundletool dump manifest`), `https://monisplit.com` in the Hermes bundle (no staging string). Signed with the upload key (`CN=MoniSplit`, SHA-256 `54:6A:CF:AB…:D0:B9`, same as vc6–vc12). File SHA-256 `95dd190e1f3f495b9863433b0a96829053102f767f16aadda7e821bfeea3707e`, 58 MB. Copied to `dist/MoniSplit-1.0.0-vc13-2026-11-13.aab` (git-ignored). Upload to Play Console is manual.
+
 # Android AAB for Play — November 11, 2026 (vc12)
 
 - **AAB:** `scripts/build-android.sh aab` (Node 24.21.0) from branch `release-vc12` (off `main` at `4ad0494`, #185): versionCode 12 bump. Adds everything since vc11 (`2601988`), including the design review DR-1..DR-6 (#176–#181), #183, #184 (Scan bill shows Take a photo / Choose from gallery, no auto camera) and #185 (payment actions layout). Version 1.0.0, **versionCode 12** (checked with `bundletool dump manifest`), `https://monisplit.com` in the Hermes bundle (no staging string). Signed with the upload key (`CN=MoniSplit`, SHA-256 `54:6A:CF:AB…:D0:B9`, same as vc6–vc11). File SHA-256 `fa520787f640a618f4f92930b67bc19349d21ed9f3c3b887c07f35ff7fad223e`, 58 MB. Copied to `dist/MoniSplit-1.0.0-vc12-2026-11-11.aab` (git-ignored). Upload to Play Console is manual.
