@@ -20,11 +20,13 @@ export const MEMBERSHIP_CALLABLES = {
   claim: 'v2ClaimOwnership',
   approval: 'v2SetApprovalRequired',
   rename: 'v2RenameGroup',
+  deleteGroup: 'v2DeleteGroup',
   requestChange: 'v2RequestExpenseChange',
   deleteAccount: 'v2DeleteAccount',
 } as const;
 
-export type MembershipBlocker = 'OWNER_MUST_TRANSFER' | 'BALANCE_NOT_ZERO' | 'PENDING_REQUESTS';
+// In the order to clear them. CHANGES_SAVED_COSTS and OWNER_NOT_REMOVABLE come from newer workers only.
+export type MembershipBlocker = 'OWNER_NOT_REMOVABLE' | 'OWNER_MUST_TRANSFER' | 'PENDING_REQUESTS' | 'BALANCE_NOT_ZERO' | 'CHANGES_SAVED_COSTS';
 export interface PlanEntry { from: string; to: string; amountMinor: number; fromName: string; toName: string }
 export interface MembershipPreview {
   version: number;
@@ -40,6 +42,8 @@ export interface MembershipPreview {
   plan: PlanEntry[];
   pendingRequestIds: string[];
   candidates: { participantId: string; displayName: string; hasAccount: boolean }[];
+  canDeleteGroup?: boolean; // the only owner, nobody else ever joined: they can delete the group instead of leaving
+  othersInGroup?: number; // members besides the target, with an account (newer workers)
 }
 
 // Claimed repayments and restores are filed by the server too (with `names` and a `review.payment` block).
@@ -125,6 +129,14 @@ export function createMembershipActions(d: { session: SessionDeps | null; call: 
     setApprovalRequired: (groupId: string, enabled: boolean) =>
       run(groupId, async (call) => { await call(MEMBERSHIP_CALLABLES.approval, { groupId, enabled }); }),
 
+    // Owner alone in the group (nobody else ever joined): deletes it on the server, then from this phone.
+    deleteGroup: (groupId: string) =>
+      run(groupId, async (call, uid) => {
+        await call(MEMBERSHIP_CALLABLES.deleteGroup, { operationId: op(), groupId });
+        await d.groups.removeFromPhone(uid, groupId, { discardPending: true });
+        return null;
+      }),
+
     // Owner only. The new name reaches this phone through the group feed; the server trims and bounds it.
     renameGroup: (groupId: string, name: string) =>
       run(groupId, async (call) => { await call(MEMBERSHIP_CALLABLES.rename, { groupId, name }); }),
@@ -132,13 +144,15 @@ export function createMembershipActions(d: { session: SessionDeps | null; call: 
     // The server deletes the account; the caller wipes this phone afterwards. When this is the last owner of groups other
     // people are in, nothing is deleted and `ownerless` names them: the caller asks, then retries with their IDs.
     deleteAccount: (ownerlessGroupIds: string[] = []) =>
-      run(null, async (call): Promise<{ ownerless: { groupId: string; name: string }[] | null }> => {
+      run(null, async (call): Promise<{ ownerless: { groupId: string; name: string }[] | null; unsettled?: { groupId: string; name: string }[] }> => {
         try {
           await call(MEMBERSHIP_CALLABLES.deleteAccount, { confirm: true, ...(ownerlessGroupIds.length && { ownerlessGroupIds }) });
           return { ownerless: null };
         } catch (e) {
           const d = (e as { details?: { code?: unknown; groups?: unknown } } | null)?.details;
           if (d?.code === 'OWNERLESS_CONFIRMATION_REQUIRED' && Array.isArray(d.groups)) return { ownerless: d.groups as { groupId: string; name: string }[] };
+          // Money still open: the server names the groups so the user knows where to settle. Nothing was deleted.
+          if (d?.code === 'BALANCE_NOT_ZERO' && Array.isArray(d.groups) && d.groups.length) return { ownerless: null, unsettled: d.groups as { groupId: string; name: string }[] };
           throw e;
         }
       }),

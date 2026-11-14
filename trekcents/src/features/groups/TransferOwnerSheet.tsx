@@ -25,7 +25,7 @@ export function TransferOwnerSheet({ groupId, people, onClose, onDone }: {
     setBusy(false);
     if (!r.ok) return setProblem(cloudErrorMessage(r.code, r.reason));
     app.changed();
-    onDone(tr("Ownership was handed over."));
+    onDone(tr("Sent to {0}. They become owner once they accept under Requests.", [pick.displayName]));
   }
 
   return (

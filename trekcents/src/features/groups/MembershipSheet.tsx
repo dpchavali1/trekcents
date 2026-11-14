@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import { Sheet } from '../../components/Sheet';
 import { Body, Button, Chip, ChipRow, Heading, Notice } from '../../components/ui';
 import type { MembershipPreview, PlanEntry } from '../../data/membershipActions';
-import { cloudErrorMessage } from '../../data/session';
+import { cloudErrorMessage, reasonMessage } from '../../data/session';
 import type { ResolutionMethod } from '../../domain/membershipCommands';
 import { formatMoney } from '../../i18n/money';
 import { useAppData } from '../app/AppData';
@@ -44,6 +44,7 @@ export function MembershipSheet({
   const [recipients, setRecipients] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const targetKey = target ? (target.uid ?? '') : null;
   const seq = useRef(0);
 
@@ -102,6 +103,15 @@ export function MembershipSheet({
     else await finish(tr("Sent for approval. Everyone affected has 7 days to agree. Follow it under Requests."), false);
   }
 
+  async function deleteGroup() {
+    setBusy(true);
+    setProblem(null);
+    const r = await app.actions.deleteGroup(groupId);
+    setBusy(false);
+    if (!r.ok) return setProblem(cloudErrorMessage(r.code, r.reason));
+    await finish(tr("The group was deleted."), true);
+  }
+
   const toggle = (id: string) => setRecipients((r) => (r.includes(id) ? r.filter((x) => x !== id) : [...r, id]));
 
   function body(preview: MembershipPreview) {
@@ -127,18 +137,51 @@ export function MembershipSheet({
             : tr("{0} is owed {1} by the group.", [preview.displayName, money(abs)])}
         </Body>
 
+        {preview.blockers.length > 0 ? (
+          <Body testID="membership-blockers-intro">{self
+            ? (preview.blockers.length > 1 ? tr("You can't leave yet. Do these first:") : tr("You can't leave yet:"))
+            : (preview.blockers.length > 1 ? tr("They can't be removed yet. Do these first:") : tr("They can't be removed yet:"))}</Body>
+        ) : null}
+
+        {blockers.has('OWNER_NOT_REMOVABLE') ? (
+          <Notice tone="warn">{tr(reasonMessage('OWNER_NOT_REMOVABLE'))}</Notice>
+        ) : null}
+
         {blockers.has('OWNER_MUST_TRANSFER') ? (
-          <Notice tone="warn">
-            <Body small>{tr("You are the only owner. Make someone else the owner before you leave.")}</Body>
-            <Button title={tr("Make someone else owner")} tone="secondary" onPress={onTransferOwnership} testID="membership-transfer" />
-          </Notice>
+          preview.canDeleteGroup ? (
+            <Notice tone="warn">
+              <Body small>{tr("You're the only one in this group, so there is nobody to hand it to. You can delete the group, or invite someone and make them owner first.")}</Body>
+              {confirmDelete ? (
+                <>
+                  <Body small>{tr("Delete this group and everything in it? This can't be undone.")}</Body>
+                  <Button title={tr("Yes, delete group")} tone="danger" busy={busy} onPress={() => void deleteGroup()} testID="membership-delete-confirm" />
+                </>
+              ) : (
+                <Button title={tr("Delete group")} tone="danger" onPress={() => setConfirmDelete(true)} testID="membership-delete" />
+              )}
+            </Notice>
+          ) : preview.othersInGroup === 0 ? (
+            <Notice tone="warn">
+              <Body small>{tr("Nobody else is in this group now, so there is nobody to hand it to. Invite someone, make them owner, then leave. Or remove the group from this phone only.")}</Body>
+            </Notice>
+          ) : (
+            <Notice tone="warn">
+              <Body small>{tr("You are the only owner. Make someone else the owner before you leave. They have to accept under Requests.")}</Body>
+              <Button title={tr("Make someone else owner")} tone="secondary" onPress={onTransferOwnership} testID="membership-transfer" />
+            </Notice>
+          )
         ) : null}
 
         {blockers.has('PENDING_REQUESTS') ? (
           <Notice tone="warn">
             <Body small>{tr("A request about this person is still waiting for answers. Finish or cancel it first.")}</Body>
+            {blockers.has('BALANCE_NOT_ZERO') ? <Body small>{tr("After that, the balance of {0} also has to be cleared.", [money(abs)])}</Body> : null}
             <Button title={tr("Open requests")} tone="secondary" onPress={onOpenRequests} testID="membership-open-requests" />
           </Notice>
+        ) : null}
+
+        {blockers.has('CHANGES_SAVED_COSTS') ? (
+          <Notice tone="warn"><Body small testID="membership-saved-costs">{tr(reasonMessage('CHANGES_SAVED_COSTS'))}</Body></Notice>
         ) : null}
 
         {blockers.has('BALANCE_NOT_ZERO') && !blockers.has('PENDING_REQUESTS') ? (

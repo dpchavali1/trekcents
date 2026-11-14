@@ -32,6 +32,42 @@ test('a sole owner is told to hand over ownership', async () => {
   expect(screen.queryByTestId('membership-confirm')).toBeNull();
 });
 
+test('an owner alone in the group can delete it instead of leaving', async () => {
+  const calls: string[] = [];
+  const h = await makeApp({ call: async (name) => {
+    calls.push(name);
+    return name === 'v2PreviewMembership' ? preview({ role: 'owner', balanceMinor: 0, blockers: ['OWNER_MUST_TRANSFER'], plan: [], canDeleteGroup: true, othersInGroup: 0 }) : { deleted: true };
+  } });
+  await sheet(h);
+  expect(await screen.findByText(/You're the only one in this group/)).toBeTruthy();
+  expect(screen.queryByTestId('membership-transfer')).toBeNull();
+  const user = userEvent.setup();
+  await user.press(screen.getByTestId('membership-delete'));
+  expect(calls).not.toContain('v2DeleteGroup'); // the first tap only asks
+  await user.press(await screen.findByTestId('membership-delete-confirm'));
+  await waitFor(() => expect(calls).toContain('v2DeleteGroup'));
+  expect(await screen.findByText('The group was deleted.')).toBeTruthy();
+});
+
+test('every blocker is listed at once, with what comes next', async () => {
+  const h = await makeApp({ call: async () => preview({ blockers: ['PENDING_REQUESTS', 'BALANCE_NOT_ZERO', 'CHANGES_SAVED_COSTS'] }) });
+  await sheet(h);
+  expect(await screen.findByText("You can't leave yet. Do these first:")).toBeTruthy();
+  expect(screen.getByText('After that, the balance of ₹10.00 also has to be cleared.')).toBeTruthy();
+  expect(screen.getByTestId('membership-saved-costs')).toBeTruthy();
+  expect(screen.queryByTestId('membership-confirm')).toBeNull();
+});
+
+test('the server refusal says the specific reason', async () => {
+  const h = await makeApp({ call: async (name) => {
+    if (name === 'v2PreviewMembership') return preview({ balanceMinor: 0, blockers: [], canLeaveNow: true, plan: [] });
+    throw Object.assign(new Error('x'), { code: 'functions/failed-precondition', details: { code: 'INVALID_ARGUMENT', reason: 'CHANGES_SAVED_COSTS' } });
+  } });
+  await sheet(h);
+  await userEvent.setup().press(await screen.findByTestId('membership-confirm'));
+  expect(await screen.findByText(/would change how some saved expenses are split/)).toBeTruthy();
+});
+
 test('requests: approve what needs my vote, cancel what I started', async () => {
   const calls: string[] = [];
   const list = {

@@ -109,6 +109,19 @@ async function notify(env: Env, groupId: string, uids: string[], kind: keyof typ
 
 // ---------------------------------------------------------------- departure (leave / remove / delete account)
 
+// The day `person` stops sharing, never a day that already has costs they take part in: saved allocations stay as they
+// were and only later expenses leave them out. `changesSavedCosts` when no such day exists (checked against the whole
+// ledger), which blocks the departure; the preview reports it before anyone taps Leave.
+function departureBoundary(ctx: Ctx, person: ParticipantRow, date: string, extraDates: string[]) {
+  const { group } = ctx;
+  const boundary = person.left_date ?? participationBoundary(person.participant_id, ctx.expenses, ctx.participants.map(participantDoc), group.start_date,
+    date, extraDates);
+  if (person.left_date != null) return { date: boundary, changesSavedCosts: false };
+  const before = ctx.participants.map(participantDoc);
+  const after = before.map((p) => (p.participantId === person.participant_id ? { ...p, leftDate: boundary } : p));
+  return { date: boundary, changesSavedCosts: changedAllocations(ctx.expenses, before, after, group.start_date).length > 0 };
+}
+
 const tag = async (s: string) => (await sha256Hex(s)).slice(0, 24);
 const ADJUSTMENT_NOTE: Record<ResolutionMethod, string> = {
   SETTLE: 'Settled before leaving', TRANSFER: 'Balance transferred', WRITE_OFF: 'Balance written off',
@@ -139,22 +152,15 @@ async function departure(env: Env, ctx: Ctx, member: AccessRow, how: { by: strin
 
   const person = member.linked_participant_id ? ctx.participants.find((p) => p.participant_id === member.linked_participant_id) : undefined;
   if (person) {
-    // They stop sharing from `boundary`, never from a day that already has costs they take part in: saved allocations stay
-    // as they were and only later expenses leave them out. Checked against the whole ledger before anything is written.
-    const boundary = person.left_date ?? participationBoundary(person.participant_id, ctx.expenses, ctx.participants.map(participantDoc), group.start_date,
-      date, entries ? [date] : []);
-    if (person.left_date == null) {
-      const before = ctx.participants.map(participantDoc);
-      const after = before.map((p) => (p.participantId === person.participant_id ? { ...p, leftDate: boundary } : p));
-      if (changedAllocations(ctx.expenses, before, after, group.start_date).length) {
-        throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'Leaving would change saved costs.', { reason: 'CHANGES_SAVED_COSTS' });
-      }
+    const boundary = departureBoundary(ctx, person, date, entries ? [date] : []);
+    if (boundary.changesSavedCosts) {
+      throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'Leaving would change saved costs.', { reason: 'CHANGES_SAVED_COSTS' });
     }
     const anonymize = how.mode === 'delete';
     stmts.push(guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', person.revision, person.revision + 1,
       [group.group_id, person.participant_id],
       `claimed_by_uid = NULL, left_date = COALESCE(left_date, ?), ${anonymize ? "display_name = 'Former member', " : ''}updated_at = ?, updated_by = ?`,
-      [boundary, how.now, how.by]));
+      [boundary.date, how.now, how.by]));
     refs.push({ entityType: 'participant', entityId: person.participant_id, revision: person.revision + 1 });
   }
   // Payment requests that are about to be cancelled below ride the feed too (the requester may still be a member).
@@ -193,7 +199,7 @@ const finish = (db: D1Database, group: GroupRow, refs: ChangeRef[]) => (refs.len
 // ---------------------------------------------------------------- previews
 
 // What would it take for this member to leave, and what could the owner do about it?
-export async function previewMembership(env: Env, uid: string, data: unknown, _now: number) {
+export async function previewMembership(env: Env, uid: string, data: unknown, now: number) {
   const db = env.DB;
   const req = parse(parsePreviewMembership, data);
   const me = await requireAccess(db, uid, req.groupId, READ);
@@ -209,12 +215,23 @@ export async function previewMembership(env: Env, uid: string, data: unknown, _n
   const others = ctx.access.filter((a) => a.role === 'owner' && a.uid !== targetUid);
   const pending = (await db.prepare(`SELECT request_id FROM change_requests WHERE group_id = ? AND status = 'pending'
       AND (requested_by = ? OR (kind = 'REMOVAL' AND subject_id = ?))`).bind(req.groupId, targetUid, targetUid).all<{ request_id: string }>()).results;
+  const self = targetUid === uid;
+  const person = pid ? ctx.participants.find((p) => p.participant_id === pid) : undefined;
+  // Settling first adds repayments dated today, which the boundary must not cross either.
+  const changesSavedCosts = !!person && departureBoundary(ctx, person, today(ctx.group, now), balanceMinor !== 0 ? [today(ctx.group, now)] : []).changesSavedCosts;
+  // Every blocker, in the order to clear them, so the user sees all of them at once.
   const blockers = [
-    ...(member.role === 'owner' && others.length === 0 ? ['OWNER_MUST_TRANSFER'] : []),
-    ...(balanceMinor !== 0 ? ['BALANCE_NOT_ZERO'] : []),
+    ...(!self && member.role === 'owner' ? ['OWNER_NOT_REMOVABLE'] : []),
+    ...(self && member.role === 'owner' && others.length === 0 ? ['OWNER_MUST_TRANSFER'] : []),
     ...(pending.length ? ['PENDING_REQUESTS'] : []),
+    ...(balanceMinor !== 0 ? ['BALANCE_NOT_ZERO'] : []),
+    ...(changesSavedCosts ? ['CHANGES_SAVED_COSTS'] : []),
   ];
+  // The only owner with nobody else ever in the group can delete it instead (v2DeleteGroup's own rule).
+  const canDeleteGroup = self && member.role === 'owner'
+    && !(await db.prepare('SELECT 1 AS x FROM access WHERE group_id = ? AND uid <> ? LIMIT 1').bind(req.groupId, uid).first());
   return {
+    canDeleteGroup, othersInGroup: ctx.access.filter((a) => a.uid !== targetUid).length,
     version: ctx.group.next_seq, currencyCode: ctx.group.currency_code, currencyExponent: ctx.group.currency_exponent,
     targetUid, role: member.role, participantId: pid, displayName: pid ? nameOf(ctx, pid) : null, balanceMinor,
     canLeaveNow: blockers.length === 0, blockers, plan: plan.map(named), pendingRequestIds: pending.map((p) => p.request_id),
@@ -966,11 +983,21 @@ export async function deleteAccount(env: Env, uid: string, data: unknown, now: n
   const confirmed = new Set(req.ownerlessGroupIds);
   const mine = (await db.prepare('SELECT * FROM access WHERE uid = ? AND revoked_at IS NULL').bind(uid).all<AccessRow>()).results;
   const unconfirmed: { groupId: string; name: string }[] = [];
+  // Every group with money still open, so the user knows where to settle (their own groups' names, nobody else's).
+  const unsettled: { groupId: string; name: string }[] = [];
+  let firstBalance = 0;
   for (const m of mine) {
     const ctx = await loadCtx(db, m.group_id);
     const balanceMinor = balanceOf(ctx, m.linked_participant_id);
-    if (balanceMinor !== 0) throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle your balance in every group first.', { balanceMinor });
+    if (balanceMinor !== 0) {
+      unsettled.push({ groupId: m.group_id, name: ctx.group.name });
+      firstBalance ||= balanceMinor;
+      continue;
+    }
     if (strandsOthers(ctx, uid) && !confirmed.has(m.group_id)) unconfirmed.push({ groupId: m.group_id, name: ctx.group.name });
+  }
+  if (unsettled.length) {
+    throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle your balance in every group first.', { balanceMinor: firstBalance, groups: unsettled });
   }
   if (unconfirmed.length) throw ownerlessUnconfirmed(unconfirmed);
   // One atomic batch for every group plus the purge: a failure or a lost race leaves the user in every group and signed in,

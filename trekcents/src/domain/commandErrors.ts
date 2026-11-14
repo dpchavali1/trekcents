@@ -103,7 +103,7 @@ export interface CommandErrorDetails {
   balanceMinor?: number; // BALANCE_NOT_ZERO: the person's balance (positive: owed to them)
   requestId?: string; // PENDING_REQUESTS: the request in the way
   participantIds?: string[]; // UNLINKED_CONSENT_REQUIRED: the people with no account to ask
-  groups?: { groupId: string; name: string }[]; // OWNERLESS_CONFIRMATION_REQUIRED: the groups that would be left with no owner
+  groups?: { groupId: string; name: string }[]; // OWNERLESS_CONFIRMATION_REQUIRED: groups left with no owner; BALANCE_NOT_ZERO on account deletion: groups with money open
 }
 
 export function isCommandErrorCode(v: unknown): v is CommandErrorCode {
