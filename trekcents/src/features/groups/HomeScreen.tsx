@@ -60,6 +60,8 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   useFeatures();
   const [sampleBusy, setSampleBusy] = useState(false);
   const [sampleError, setSampleError] = useState<string | null>(null);
+  // The result of a quick action on this screen (archive, pin, remove from phone), shown at the top of the list.
+  const [result, setResult] = useState<{ text: string; tone: 'good' | 'bad' } | null>(null);
   const today = todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone);
 
   // A new invite link while Home is open: the route remounts this screen
@@ -138,10 +140,18 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   // A revoked group can't be opened, archived or not; its options sheet explains why.
   const openCard = (card: HomeGroupCard) => (card.revoked ? setOpen({ kind: 'options', card }) : openGroup(card.groupId));
 
-  const setArchived =async (card: HomeGroupCard, archived: boolean) => {
+  // Archive and pin are saved on this phone only; a storage failure says so instead of closing as if it worked.
+  const setArchived = async (card: HomeGroupCard, archived: boolean) => {
     const uid = isSample(card.groupId) ? SAMPLE_UID : app.uid;
     if (!uid) return;
-    await app.groups.setArchived(uid, card.groupId, archived);
+    try {
+      await app.groups.setArchived(uid, card.groupId, archived);
+      setResult({ tone: 'good', text: archived
+        ? tr("“{0}” is archived. Find it under Show archived, below your groups.", [card.name])
+        : tr("“{0}” is back in your groups.", [card.name]) });
+    } catch {
+      setResult({ tone: 'bad', text: tr("Couldn't change that on this phone. Try again.") });
+    }
     app.changed();
     close();
   };
@@ -149,7 +159,12 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const setPinned = async (card: HomeGroupCard, pinned: boolean) => {
     const uid = isSample(card.groupId) ? SAMPLE_UID : app.uid;
     if (!uid) return;
-    await app.groups.setPinned(uid, card.groupId, pinned);
+    try {
+      await app.groups.setPinned(uid, card.groupId, pinned);
+      setResult(null);
+    } catch {
+      setResult({ tone: 'bad', text: tr("Couldn't change that on this phone. Try again.") });
+    }
     app.changed();
     close();
   };
@@ -230,6 +245,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         {offerSample && !list.length ? <Button title={tr("Try with a sample group")} tone="quiet" onPress={trySample} busy={sampleBusy} testID="try-sample" /> : null}
         {sampleBusy && list.length ? <View testID="sample-making"><Notice tone="info">{tr("Making your sample group…")}</Notice></View> : null}
         {sampleError && open.kind !== 'options' ? <Notice tone="bad">{sampleError}</Notice> : null}
+        {result ? <View testID="home-result"><Notice tone={result.tone} announce={result.text}>{result.text}</Notice></View> : null}
         {list.map((card) => (
           <GroupCard
             key={card.groupId}
@@ -299,7 +315,14 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
         </Sheet>
       ) : null}
 
-      <RemoveFromPhone group={open.kind === 'remove' ? open.card : null} onRemoved={close} onCancel={close} />
+      <RemoveFromPhone
+        group={open.kind === 'remove' ? open.card : null}
+        onRemoved={() => {
+          if (open.kind === 'remove') setResult({ tone: 'good', text: tr("“{0}” was removed from this phone.", [open.card.name]) });
+          close();
+        }}
+        onCancel={close}
+      />
 
       {open.kind === 'settings' ? <SettingsSheet onClose={close} helpEntry={open.help} onTrySample={offerSample && !sampleBusy ? () => { close(); void trySample(); } : undefined} /> : null}
       {open.kind === 'spending' ? <PersonalSpendingSheet onClose={close} /> : null}

@@ -111,16 +111,23 @@ export function RequestsSheet({ requests, currencyCode, onClose, onChanged }: {
   const app = useAppData();
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
   const b = requestBuckets(requests.list, app.uid);
 
-  async function act(id: string, work: () => Promise<CloudResult<unknown>>) {
-    setBusy(id); setProblem(null);
+  // `kind` picks the confirmation: an approval may finish the request or still wait for others.
+  async function act(id: string, kind: 'approve' | 'reject' | 'cancel', work: () => Promise<CloudResult<unknown>>) {
+    setBusy(id); setProblem(null); setDone(null);
     const r = await work();
     setBusy(null);
+    const status = r.ok ? (r.value as RequestView | undefined)?.status : undefined;
     // REQUEST_CLOSED: it was answered, cancelled, expired or went out of date meanwhile; the reload below drops it from "Needs your answer".
     if (!r.ok) setProblem(errorMessage(cloudErrorMessage(r.code, r.reason)));
     // An approval the server could not apply (the group changed since the request) closes it as stale: say so, not nothing.
-    else if ((r.value as RequestView | undefined)?.status === 'stale') setProblem(tr("That request no longer applies because the group changed since it was made, so nothing was changed."));
+    else if (status === 'stale') setProblem(tr("That request no longer applies because the group changed since it was made, so nothing was changed."));
+    else setDone(kind === 'cancel' ? tr("Request cancelled. Nothing was changed.")
+      : kind === 'reject' ? tr("Rejected. Nothing was changed.")
+      : status === 'approved' ? tr("Approved. The change is done.")
+      : tr("Your approval is recorded. It still waits for the others to answer."));
     await requests.reload();
     if (r.ok) { app.changed(); onChanged(); }
   }
@@ -146,14 +153,15 @@ export function RequestsSheet({ requests, currencyCode, onClose, onChanged }: {
     <Sheet visible title={tr("Requests")} onClose={onClose} testID="requests-sheet">
       {requests.error ? <Notice tone="bad">{requests.error}</Notice> : null}
       {problem ? <Notice tone="bad">{problem}</Notice> : null}
+      {done ? <View testID="requests-done"><Notice tone="good" announce={done}>{done}</Notice></View> : null}
       {section(tr("Needs your answer"), b.vote, (r) => (
         <View style={{ flexDirection: 'row', gap: space.sm }}>
-          <Button title={tr("Approve")} busy={busy === r.requestId} onPress={() => void act(r.requestId, () => app.actions.respondToRequest(r.requestId, true))} style={{ flex: 1 }} testID={`approve-${r.requestId}`} />
-          <Button title={tr("Reject")} tone="secondary" busy={busy === r.requestId} onPress={() => void act(r.requestId, () => app.actions.respondToRequest(r.requestId, false))} style={{ flex: 1 }} testID={`reject-${r.requestId}`} />
+          <Button title={tr("Approve")} busy={busy === r.requestId} onPress={() => void act(r.requestId, 'approve', () => app.actions.respondToRequest(r.requestId, true))} style={{ flex: 1 }} testID={`approve-${r.requestId}`} />
+          <Button title={tr("Reject")} tone="secondary" busy={busy === r.requestId} onPress={() => void act(r.requestId, 'reject', () => app.actions.respondToRequest(r.requestId, false))} style={{ flex: 1 }} testID={`reject-${r.requestId}`} />
         </View>
       ))}
       {section(tr("Started by you"), b.mine, (r) => (
-        <Button title={tr("Cancel request")} tone="secondary" busy={busy === r.requestId} onPress={() => void act(r.requestId, () => app.actions.cancelRequest(r.requestId))} testID={`cancel-${r.requestId}`} />
+        <Button title={tr("Cancel request")} tone="secondary" busy={busy === r.requestId} onPress={() => void act(r.requestId, 'cancel', () => app.actions.cancelRequest(r.requestId))} testID={`cancel-${r.requestId}`} />
       ))}
       {section(tr("Waiting on others"), b.waiting)}
       {section(tr("Recent"), b.closed)}

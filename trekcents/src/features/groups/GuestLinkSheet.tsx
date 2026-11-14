@@ -82,7 +82,7 @@ export function GuestLinkSheet({ visible, groupId, groupName, isOwner, onClose }
       if (url) {
         setCreated({ url, expiresAt: r.value.expiresAt });
         if (uid) await rememberGuestLink(uid, groupId, { linkId: r.value.linkId, url, expiresAt: r.value.expiresAt }, app.deps.now());
-      } else setFailure(cloudErrorMessage('INVALID_ARGUMENT'));
+      } else setFailure(tr("View-only links aren't available in this version of the app."));
       await load();
     } else setFailure(guestLinkError(r.code, isOwner, r.reason));
     setBusy(false);

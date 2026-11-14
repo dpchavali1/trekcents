@@ -364,7 +364,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   // Opens the share sheet with a reminder; the handles are read again so a change made meanwhile is sent.
   async function remind(x: TransferRow, tone: ReminderTone) {
     const handles = await readPayHandles().catch(() => ({}));
-    await Share.share({ message: reminderText(x, tone, handles) }).catch(() => undefined);
+    await Share.share({ message: reminderText(x, tone, handles) }).catch(() => setNotice(tr("Couldn't open sharing on this phone. Try again."), 'bad'));
   }
 
   // Sends the request through the server; a retry of the same suggestion reuses its operation id, so it is one request.
@@ -382,6 +382,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   async function dismissRequest(id: string) {
     const r = await app.actions.dismissSettlementRequest(groupId, id);
     if (r.ok) setIncoming((list) => list.filter((x) => x.requestId !== id));
+    else setNotice(rememberMessage("Couldn't dismiss it. {0}", [errorMessage(cloudErrorMessage(r.code, r.reason))]), 'bad');
   }
 
   // Who has to confirm a payment before it counts (worker policy.ts): nobody when you record money you received; the receiver
@@ -712,6 +713,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
           today={today}
           readOnly={readOnly}
           onClose={() => setOpenExpense(null)}
+          onDone={(message) => setNotice(message, 'good')}
           onRepeat={recurringOn && !sample ? (seed) => { setOpenExpense(null); setTemplate({ view: null, seed }); } : undefined}
         />
       ) : null}
