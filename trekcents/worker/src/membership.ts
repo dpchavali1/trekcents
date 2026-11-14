@@ -7,7 +7,7 @@ import { changedAllocations, participationBoundary, type Expense } from '../../s
 import { parseRevokeAccess } from '../../src/domain/groupCommands';
 import {
   OWNER_CONFIRM_AFTER_MS, OWNER_INACTIVE_MS, REMINDER_AFTER_MS, REQUEST_EXPIRY_MS, parseCancel, parseDeleteAccount, parseGroupOnly,
-  parseLeaveGroup, parsePreviewMembership, parseProposeResolution, parseRenameGroup, parseRequestExpenseChange, parseRequestParticipantChange, parseRespond, parseSetApprovalRequired,
+  parseLeaveGroup, parsePreviewMembership, parseProposeResolution, parseRenameGroup, parseSetGroupDescription, parseRequestExpenseChange, parseRequestParticipantChange, parseRespond, parseSetApprovalRequired,
   parseTransferOwnership, resolutionEntries, type AdjustmentEntry, type RequestKind, type RequestStatus, type ResolutionMethod,
 } from '../../src/domain/membershipCommands';
 import { repaymentFields } from '../../src/domain/repayment';
@@ -797,6 +797,26 @@ export async function renameGroup(env: Env, uid: string, data: unknown, now: num
     if (defer) defer(task); else await task;
   }
   return { name: req.name };
+}
+
+// Owner-only. What the group is for, shown to every member; null removes it. The same text (after clean-up) is a
+// successful no-op. No push: unlike a rename it doesn't change how anyone finds the group; history records it.
+export async function setGroupDescription(env: Env, uid: string, data: unknown, now: number) {
+  const db = env.DB;
+  const req = parse(parseSetGroupDescription, data);
+  await withRetry(async () => {
+    const me = await requireAccess(db, uid, req.groupId, OWNER);
+    const g = await db.prepare('SELECT description, next_seq, revision FROM groups WHERE group_id = ?').bind(req.groupId)
+      .first<{ description: string | null; next_seq: number; revision: number }>();
+    if (!g || (g.description ?? null) === req.description) return;
+    await db.batch([accessGuard(db, req.groupId, uid, me.revision),
+      db.prepare('UPDATE groups SET description = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE group_id = ?')
+        .bind(req.description, now, uid, req.groupId),
+      ...changeStmts(db, req.groupId, g.next_seq, [{ entityType: 'group', entityId: req.groupId, revision: g.revision + 1 }]),
+      auditStmt(db, { groupId: req.groupId, type: 'GROUP_DESCRIPTION_CHANGED', actorUid: uid, at: now, subjectId: req.groupId,
+        before: { description: g.description }, after: { description: req.description } }, g.next_seq)]);
+  });
+  return { description: req.description };
 }
 
 // ---------------------------------------------------------------- expense approval

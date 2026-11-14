@@ -6,7 +6,10 @@ import type { ExpenseDoc } from './schema';
 
 export const HISTORY_TYPES = ['EXPENSE_CREATED', 'EXPENSE_UPDATED', 'EXPENSE_DELETED', 'EXPENSE_RESTORED'] as const;
 // Group-level events, sent only to clients that ask (`groupEvents`), so older apps never see a type they cannot render.
-export const GROUP_HISTORY_TYPES = ['GROUP_RENAMED'] as const;
+// `groupEvents: true` (apps before group descriptions) gets only renames; `groupEvents: 2` gets every group event.
+export const GROUP_HISTORY_TYPES = ['GROUP_RENAMED', 'GROUP_DESCRIPTION_CHANGED'] as const;
+export const GROUP_HISTORY_TYPES_V1 = ['GROUP_RENAMED'] as const;
+export const GROUP_EVENTS_VERSION = 2 as const;
 export type HistoryType = (typeof HISTORY_TYPES)[number] | (typeof GROUP_HISTORY_TYPES)[number];
 export const HISTORY_LIMITS = { page: 50 } as const;
 
@@ -16,20 +19,21 @@ export interface HistoryEntry {
   actorUid: string;
   at: number;
   expenseId: string; // for group events: the group id
-  before?: Partial<ExpenseDoc> & { name?: string };
-  after?: Partial<ExpenseDoc> & { name?: string };
+  before?: Partial<ExpenseDoc> & { name?: string; description?: string | null };
+  after?: Partial<ExpenseDoc> & { name?: string; description?: string | null };
 }
 
 export interface HistoryPage { entries: HistoryEntry[]; hasMore: boolean }
 
 // One expense's history when expenseId is set, otherwise the whole group's; `beforeId` pages to older entries.
-export interface GetHistoryRequest { groupId: string; expenseId?: string; beforeId?: number; limit?: number; groupEvents?: boolean }
+export interface GetHistoryRequest { groupId: string; expenseId?: string; beforeId?: number; limit?: number; groupEvents?: true | 2 }
 
 export function parseGetHistory(v: unknown): GetHistoryRequest {
   const r = record(v, ['groupId', 'expenseId', 'beforeId', 'limit', 'groupEvents']);
-  if (r.groupEvents !== undefined && typeof r.groupEvents !== 'boolean') throw new ValidationError('groupEvents');
+  if (r.groupEvents !== undefined && typeof r.groupEvents !== 'boolean' && r.groupEvents !== GROUP_EVENTS_VERSION) throw new ValidationError('groupEvents');
   return {
-    ...(r.groupEvents === true && { groupEvents: true }),
+    ...(r.groupEvents === true && { groupEvents: true as const }),
+    ...(r.groupEvents === GROUP_EVENTS_VERSION && { groupEvents: GROUP_EVENTS_VERSION }),
     groupId: id(r, 'groupId'),
     expenseId: optional(r, 'expenseId', id),
     beforeId: optional(r, 'beforeId', (o, k) => int(o, k, 1, Number.MAX_SAFE_INTEGER)),

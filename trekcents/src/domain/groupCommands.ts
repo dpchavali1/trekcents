@@ -8,6 +8,7 @@ import { compareDates, isLocalDate, type LocalDate } from './dates';
 export const LIMITS = {
   groupName: 60,
   description: 200,
+  descriptionLines: 3, // a group description is a short note, not a document
   participantName: 40,
   // Spec asks for at least 20; leave headroom for big family trips.
   participants: 50,
@@ -51,6 +52,25 @@ export function text(r: Rec, k: string, max: number): string {
   if (typeof v !== 'string') throw new ValidationError(k);
   const t = v.trim();
   if (t.length < 1 || t.length > max) throw new ValidationError(k);
+  return t;
+}
+
+// A group's "what is this for" note: up to 3 lines and 200 characters. Line endings become \n, control characters go,
+// each line is trimmed and blank lines collapse. Empty after that means no description (null).
+export function normalizeDescription(v: string): string | null {
+  // eslint-disable-next-line no-control-regex
+  const lines = v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '').split('\n').map((l) => l.trim());
+  const kept = lines.filter((l, i) => l !== '' || (i > 0 && lines[i - 1] !== ''));
+  const t = kept.join('\n').trim();
+  return t === '' ? null : t;
+}
+
+export function description(r: Rec, k: string): string | null {
+  const v = r[k];
+  if (v === null) return null;
+  if (typeof v !== 'string') throw new ValidationError(k);
+  const t = normalizeDescription(v);
+  if (t !== null && (t.length > LIMITS.description || t.split('\n').length > LIMITS.descriptionLines)) throw new ValidationError(k);
   return t;
 }
 
@@ -127,7 +147,7 @@ export function parseCreateGroup(v: unknown): CreateGroupRequest {
     operationId: id(r, 'operationId'),
     groupId: id(r, 'groupId'),
     name: text(r, 'name', LIMITS.groupName),
-    description: optional(r, 'description', (rr, k) => text(rr, k, LIMITS.description)),
+    description: optional(r, 'description', (rr, k) => description(rr, k) ?? undefined),
     groupCurrencyCode: code,
     accountingTimeZone: tz,
     accountingStartDate: date(r, 'accountingStartDate'),
