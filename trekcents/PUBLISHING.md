@@ -65,7 +65,7 @@ Edit `app.json`:
 
 - `name`: the name shown under the icon (MoniSplit).
 - `ios.bundleIdentifier` and `android.package` are both `com.trekcents.app`. **Decide before the first store upload**, because after release this identifier is permanent. `docs/MONISPLIT_CUTOVER.md` §4 lists everything to change if you switch to something like `com.monisplit.app`. For iOS, `ios/` is maintained by hand, so the bundle IDs must also be changed in Xcode for both targets.
-- `version`: 1.0.0. Build numbers are set by hand: `android.versionCode` and `ios.buildNumber` (see "Updating the app later").
+- `version` and `android.versionCode` are raised by `scripts/build-android.sh aab` on every bundle; `ios.buildNumber` is set by hand (see "Updating the app later").
 
 The icon and Play Store graphics are in `assets/` and `store-assets/`. The iOS icon must be a square PNG with no transparency, which `assets/icon.png` already is.
 
@@ -233,7 +233,7 @@ These answers describe the phone apps. They follow `PRIVACY_POLICY.md`, so re-ch
 
 Each store upload needs a higher build number than the last one. Before each release:
 
-- Android: raise `android.versionCode` in `app.json` (1, 2, 3, …). `scripts/build-android.sh` copies it into the build.
+- Android: `scripts/build-android.sh aab` raises `android.versionCode` by 1 and the patch of `version` by 1 (1.0.3 → 1.0.4) in `app.json` before every bundle, then copies them into the build. Commit that `app.json` change to `main` straight away, or the next AAB reuses the same numbers. Because every AAB has a new `version`, setting `MIN_APP_VERSION` on the Worker to the newest version forces older builds to update.
 - iOS: raise the build number (`CURRENT_PROJECT_VERSION`) on the `MoniSplit` and `MoniSplitShareExtension` targets in Xcode. `ios/` is hand-maintained, so `app.json` does not reach it. Keep `ios.buildNumber` in `app.json` in step as a record.
 - For a user-visible new version, also change `version` in `app.json` (Android) and the Marketing Version in Xcode (iOS).
 

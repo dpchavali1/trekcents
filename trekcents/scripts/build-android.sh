@@ -5,7 +5,8 @@
 #
 # Usage: scripts/build-android.sh [apk|aab] [--api-url URL] [--install]
 #   apk (default)  installable release APK for testers (upload key if configured, else debug key)
-#   aab            Play Store App Bundle; refuses to build without the upload key
+#   aab            Play Store App Bundle; refuses to build without the upload key. Bumps app.json first:
+#                  android.versionCode +1 and the patch of `version` +1 (1.0.3 -> 1.0.4). Commit that change.
 #   --api-url URL  baked in at bundle time as EXPO_PUBLIC_API_URL (default https://monisplit.com)
 #   --install      adb install -r the APK on the connected device
 #
@@ -51,6 +52,25 @@ if [ ! -f node_modules/expo/package.json ]; then
   [ -f node_modules/expo/package.json ] || { echo "pnpm install did not restore node_modules; fix that and re-run." >&2; exit 1; }
 fi
 
+# Every AAB gets a new version: versionCode +1 (Play rejects a reused code) and the patch of `version` +1, so the
+# server's MIN_APP_VERSION can tell builds apart and force old ones to update. app.json is changed in place; commit it.
+if [ "$KIND" = aab ]; then
+  BUMPED=$(node -e '
+    const fs = require("fs"); const p = "app.json"; const j = JSON.parse(fs.readFileSync(p, "utf8")); const e = j.expo;
+    const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(e.version);
+    if (!m || !Number.isInteger(e.android.versionCode)) { console.error("app.json version/versionCode unreadable"); process.exit(1); }
+    const version = `${m[1]}.${m[2]}.${Number(m[3]) + 1}`, code = e.android.versionCode + 1;
+    // Only these two values change, so the rest of app.json keeps its formatting.
+    const text = fs.readFileSync(p, "utf8")
+      .replace(`"version": "${e.version}"`, `"version": "${version}"`)
+      .replace(/"versionCode": \d+/, `"versionCode": ${code}`);
+    const out = JSON.parse(text).expo;
+    if (out.version !== version || out.android.versionCode !== code) { console.error("app.json bump failed"); process.exit(1); }
+    fs.writeFileSync(p, text); e.version = version; e.android.versionCode = code;
+    console.log(`${e.version} (versionCode ${e.android.versionCode})`);')
+  echo "Version bumped in app.json: $BUMPED"
+fi
+
 EXPO_NO_GIT_STATUS=1 pnpm exec expo prebuild --platform android --no-install >/dev/null
 
 cd android
@@ -61,6 +81,9 @@ EXPO_PUBLIC_API_URL="$API_URL" ./gradlew "$TASK" --max-workers=2 \
 
 echo "Built: $PWD/$OUT"
 shasum -a 256 "$OUT"
+if [ "$KIND" = aab ]; then
+  echo "This AAB is $BUMPED. Commit the app.json bump to main before the next build, or the next AAB repeats it."
+fi
 if [ "$INSTALL" -eq 1 ] && [ "$KIND" = apk ]; then
   adb install -r "$OUT"
 fi

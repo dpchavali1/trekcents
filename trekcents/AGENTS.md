@@ -42,7 +42,8 @@ The owner does not use EAS or any Expo cloud service: do not add `eas.json`, `ea
 
 - Android: `scripts/build-android.sh [apk|aab] [--api-url URL] [--install]`. It re-runs `expo prebuild` for
   Android and signs release builds with the upload key from `~/.gradle/gradle.properties`
-  (`plugins/withReleaseSigning.js`); `aab` refuses to build without it.
+  (`plugins/withReleaseSigning.js`); `aab` refuses to build without it. `aab` also bumps `android.versionCode`
+  and the patch of `version` in `app.json` every time; commit that bump to `main` (PR) right after the build.
 - iOS: `scripts/build-ios.sh` with Xcode (see below). Upload to App Store Connect from Xcode's Organizer.
 
 ## Rules
