@@ -149,7 +149,7 @@ export function Members({ groupId, startDate, people: rawPeople, uid, canWrite, 
   }
 
   const resolved = (msg: string) => { setLeaving(null); setNotice(msg); setReqKey((k) => k + 1); onChanged(); };
-  const makeOwnerNow = (successor: string) => act(async () => { await transferOwnership(groupId, successor); setMakeOwner(null); setReqKey((k) => k + 1); }, t('Done. If others must agree, it shows under Requests.'));
+  const makeOwnerNow = (successor: string) => act(async () => { await transferOwnership(groupId, successor); setMakeOwner(null); setReqKey((k) => k + 1); }, t('Sent to {0}. They become owner once they accept under Requests.', [nameOfUid(successor)]));
   const toggleApproval = async (enabled: boolean) => {
     if (busy) return;
     const previous = approvalRequired;

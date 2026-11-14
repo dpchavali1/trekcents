@@ -6,12 +6,15 @@ import type { ReviewPayload } from '../../../src/domain/requestReview';
 import { call } from '../auth/api';
 import { newId } from './api';
 
-export type Blocker = 'OWNER_MUST_TRANSFER' | 'BALANCE_NOT_ZERO' | 'PENDING_REQUESTS';
+// In the order to clear them. OWNER_NOT_REMOVABLE and CHANGES_SAVED_COSTS come from newer workers only.
+export type Blocker = 'OWNER_NOT_REMOVABLE' | 'OWNER_MUST_TRANSFER' | 'PENDING_REQUESTS' | 'BALANCE_NOT_ZERO' | 'CHANGES_SAVED_COSTS';
 export interface PlanEntry { from: string; to: string; amountMinor: number; fromName: string; toName: string }
 export interface MembershipPreview {
   version: number; currencyCode: string; currencyExponent: number; targetUid: string; role: string; participantId: string | null; displayName: string;
   balanceMinor: number; canLeaveNow: boolean; blockers: Blocker[]; plan: PlanEntry[]; pendingRequestIds: string[];
   candidates: { participantId: string; displayName: string; hasAccount: boolean }[];
+  canDeleteGroup?: boolean; // the only owner, nobody else ever joined: they can delete the group instead of leaving
+  othersInGroup?: number; // members besides the target, with an account (newer workers)
 }
 export interface RequestView {
   requestId: string; groupId: string; kind: RequestKind | 'EXPENSE_CREATE' | 'EXPENSE_RESTORE'; subjectId: string; requestedBy: string; status: RequestStatus;
@@ -23,6 +26,9 @@ export interface RequestList { approvalRequired: boolean; requests: RequestView[
 
 export const previewMembership = (groupId: string, targetUid?: string) => call<MembershipPreview>('v2PreviewMembership', { groupId, ...(targetUid && { targetUid }) });
 export const leaveGroup = (groupId: string) => call('v2LeaveGroup', { operationId: newId(), groupId });
+/** Owner alone in the group (nobody else ever joined). ACCESS_DENIED on a retry means it is already gone. */
+export const deleteGroup = (groupId: string) => call('v2DeleteGroup', { operationId: newId(), groupId })
+  .catch((e: unknown) => { if ((e as { code?: unknown } | null)?.code !== 'ACCESS_DENIED') throw e; });
 export const removeMember = (groupId: string, targetUid: string) => call('v2RemoveMember', { operationId: newId(), groupId, targetUid });
 export const proposeResolution = (b: { groupId: string; targetUid: string; method: ResolutionMethod; recipientParticipantIds?: string[]; remainderParticipantId?: string; version: number }) =>
   call<RequestView>('v2ProposeResolution', { operationId: newId(), ...b });

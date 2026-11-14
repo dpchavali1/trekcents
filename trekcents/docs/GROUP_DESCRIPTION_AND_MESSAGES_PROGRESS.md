@@ -26,7 +26,11 @@ Plan: docs/GROUP_DESCRIPTION_AND_MESSAGES_PLAN.md (PR #212). The owner accepted 
   - Home search matches the description (not shown on cards). Join preview shows it (needs the worker deploy from D2a).
   - No new strings: all reuse the app table, which web falls back to. Web shows no group history, so no `groupEvents` change.
   - Tests: `web/test/group-description.test.tsx`; create + join preview cases in `join.test.tsx`; search case in `pins-payme.test.tsx`. Web 460 tests pass.
-- Web parity for M1/M2 messages (web has its own SERVER_MESSAGES map in `web/src/routes/ExpenseDialog.tsx` and its own Leave flow in `Resolution.tsx`): not started.
+- Web parity for M1/M2 messages: PR open, branch `web-m1-m2-messages` (not merged, web deploy pending after merge).
+  - M1: `ApiError.reason` from `details.reason`; `serverMessage()` shows `reasonMessage(reason)` from `src/data/session.ts`, else the code text. No answer (fetch failed/timeout): offline uses `cloudErrorMessage('OFFLINE')`, otherwise `NOT_CONFIRMED`; preview loads pass `read` and keep the old wording.
+  - M2: Leave/Remove preview lists every blocker with the app's texts (intro line, owner not removable, only owner/nobody else/Delete group with second tap, open requests then balance, saved costs); balance options show while the only-owner blocker is open (as the app). Delete group goes home and Home shows "The group was deleted." (location state). Handover says it waits for acceptance. Delete account names the groups with money open.
+  - Strings: all from the app table except one web-only (nobody else in the group, without the "remove from this phone" part); 4 orphaned web strings removed.
+  - Tests: `web/test/m1-m2-messages.test.tsx`, groups case in `delete-account.test.tsx`. Web 471 tests pass.
 
 ## Review findings (Codex review of M1–M3, 2026-11-14): all 5 fixed 2026-11-14
 - M1 `7e712c8`: timeout/network-error carry reason `NOT_CONFIRMED` ("may or may not have been saved, check first"); pure offline keeps "nothing was changed".
@@ -37,7 +41,7 @@ Plan: docs/GROUP_DESCRIPTION_AND_MESSAGES_PLAN.md (PR #212). The owner accepted 
 ## Next
 1. #212–#216 merged 2026-11-14 (main 4affef7); owner deployed worker+web the same day.
 2. D2a merged; worker deploy (invite preview) + app builds pending.
-3. D2b (web) PR: review, merge, web deploy. Then web parity for M1/M2 messages.
+3. D2b (web) PR: review, merge, web deploy. Then web parity for M1/M2 messages (PR open: review, merge, web deploy).
 4. Native review of the new hi/te strings (NOT_CONFIRMED message, history lines).
 
 ## Node

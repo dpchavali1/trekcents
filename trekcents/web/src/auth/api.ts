@@ -1,4 +1,7 @@
-export interface ApiError { status: number; code: string; server?: { revision: number; doc: unknown }; date?: string; requestId?: string; balanceMinor?: number; currencyCode?: string; groups?: { groupId: string; name: string }[] }
+import { isErrorReason, type ErrorReason } from '../../../src/domain/commandErrors';
+
+// `reason`: which of several causes behind a broad `code` it was (details.reason), when it is one this page knows.
+export interface ApiError { status: number; code: string; reason?: ErrorReason; server?: { revision: number; doc: unknown }; date?: string; requestId?: string; balanceMinor?: number; currencyCode?: string; groups?: { groupId: string; name: string }[] }
 export interface SignInMethods { email: string | null; providers: string[] }
 // methods is absent from a Worker older than identity 2.5.
 export interface SessionInfo { uid: string; email: string | null; methods?: SignInMethods; csrfToken: string }
@@ -32,7 +35,7 @@ export async function request<T>(method: 'GET' | 'POST', path: string, body?: un
   const started = accountGeneration;
   if (method === 'POST') { headers['Content-Type'] = 'application/json'; if (csrf) headers['X-TrekCents-CSRF'] = csrf; }
   const res = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', cache: 'no-store', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS), body: body === undefined ? undefined : JSON.stringify(body) });
-  const json = await res.json().catch(() => null) as { data?: T; error?: { details?: { code?: string; server?: { revision: number; doc: unknown }; date?: string; requestId?: unknown; balanceMinor?: unknown; currencyCode?: unknown; groups?: unknown } } } | null;
+  const json = await res.json().catch(() => null) as { data?: T; error?: { details?: { code?: string; reason?: unknown; server?: { revision: number; doc: unknown }; date?: string; requestId?: unknown; balanceMinor?: unknown; currencyCode?: unknown; groups?: unknown } } } | null;
   // Auth endpoints run their own flow (SessionProvider has its own generation) and public ones belong to no account;
   // anything else finishing after the account changed must not hand its data to callers, or expire or re-read the
   // session of the account signed in since.
@@ -43,7 +46,7 @@ export async function request<T>(method: 'GET' | 'POST', path: string, body?: un
     if (res.status === 401 && !path.startsWith('/v1/auth/')) window.dispatchEvent(new Event('trekcents:session-expired'));
     const d = json?.error?.details;
     if (d?.code === 'ACCOUNT_CHANGED') window.dispatchEvent(new Event('trekcents:account-changed'));
-    throw { status: res.status, code: d?.code ?? 'UNKNOWN', server: d?.server, date: d?.date, requestId: typeof d?.requestId === 'string' ? d.requestId : undefined, balanceMinor: typeof d?.balanceMinor === 'number' ? d.balanceMinor : undefined, currencyCode: typeof d?.currencyCode === 'string' ? d.currencyCode : undefined, groups: Array.isArray(d?.groups) ? d.groups as { groupId: string; name: string }[] : undefined } satisfies ApiError;
+    throw { status: res.status, code: d?.code ?? 'UNKNOWN', reason: isErrorReason(d?.reason) ? d.reason : undefined, server: d?.server, date: d?.date, requestId: typeof d?.requestId === 'string' ? d.requestId : undefined, balanceMinor: typeof d?.balanceMinor === 'number' ? d.balanceMinor : undefined, currencyCode: typeof d?.currencyCode === 'string' ? d.currencyCode : undefined, groups: Array.isArray(d?.groups) ? d.groups as { groupId: string; name: string }[] : undefined } satisfies ApiError;
   }
   return json.data;
 }
