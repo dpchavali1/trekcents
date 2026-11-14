@@ -417,3 +417,32 @@ describe('error reasons', () => {
     expect([removeCoOwner.code, removeCoOwner.details?.reason]).toEqual(['ROLE_FORBIDDEN', 'OWNER_NOT_REMOVABLE']);
   });
 });
+
+describe('leave preview lists every blocker (M2)', () => {
+  it('reports open requests and a balance together, and only the lone owner of a never-shared group may delete it', async () => {
+    const t = await owing();
+    const p = await preview(t.bob, t.g);
+    expect(p.blockers).toContain('BALANCE_NOT_ZERO');
+    expect(p.canDeleteGroup).toBe(false);
+    expect(p.othersInGroup).toBe(2);
+    const ownerSelf = await preview(t.alice, t.g);
+    expect(ownerSelf.canDeleteGroup).toBe(false); // others joined
+    const removeOwner = await preview(t.alice, t.g, t.alice.uid);
+    expect(removeOwner.blockers).not.toContain('OWNER_NOT_REMOVABLE'); // yourself: leaving, not removal
+
+    const solo = await user(); const g = `solo-${next()}`;
+    expect((await call(solo, 'v2CreateGroup', { operationId: op(), groupId: g, name: 'Me', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata',
+      accountingStartDate: '2026-01-01', participants: [{ participantId: 'pS', displayName: 'Sam' }], creatorParticipantId: 'pS' })).status).toBe(200);
+    const alone = await preview(solo, g);
+    expect(alone.blockers).toEqual(['OWNER_MUST_TRANSFER']);
+    expect(alone.canDeleteGroup).toBe(true);
+    expect(alone.othersInGroup).toBe(0);
+  });
+
+  it('deleting an account with money open names the groups', async () => {
+    const t = await owing();
+    const r = await call(t.bob, 'v2DeleteAccount', { confirm: true });
+    expect(r.code).toBe('BALANCE_NOT_ZERO');
+    expect(r.details.groups).toEqual([{ groupId: t.g, name: 'Goa' }]);
+  });
+});
