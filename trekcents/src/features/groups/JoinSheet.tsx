@@ -156,6 +156,7 @@ export function JoinSheet({
           </>
         }
       >
+        {info.description ? <Body muted testID="join-description">{info.description}</Body> : null}
         <Body>{tr("People in the group: {0}", [info.peopleCount])}</Body>
         {info.invitedBy ? <Body>{tr("Invited by {0}.", [info.invitedBy])}</Body> : null}
         {info.participantName && !info.alreadyMember ? <Body testID="join-as">{tr("You are joining as {0}.", [info.participantName])}</Body> : null}

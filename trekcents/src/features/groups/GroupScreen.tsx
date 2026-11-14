@@ -53,6 +53,7 @@ import { RemoveFromPhone } from './RemoveFromPhone';
 import { RequestsSheet, useRequests } from './RequestsSheet';
 import { useClaims } from './useClaims';
 import { RenameGroupSheet } from './RenameGroupSheet';
+import { EditDescriptionSheet } from './EditDescriptionSheet';
 import { TransferOwnerSheet } from './TransferOwnerSheet';
 import { ShareEarlierSheet } from './ShareEarlierSheet';
 import { isEnabled } from '../../config/features';
@@ -138,7 +139,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   }, [remindFor]);
   // "Take over as owner" asks once more before it sends the request.
   const [claimArmed, setClaimArmed] = useState(false);
-  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'rename' | 'recurring' | 'guest-links' | 'report'>('none');
+  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'rename' | 'description' | 'recurring' | 'guest-links' | 'report'>('none');
   // Recurring expenses (roadmap G4): the template being edited (doc null = new) and the occurrence being added.
   const [template, setTemplate] = useState<{ view: RecurringView | null; seed?: EntryState } | null>(null);
   const [occurrence, setOccurrence] = useState<{ view: RecurringView; date: string } | null>(null);
@@ -346,6 +347,8 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   const balanceList = balanceExpenses(expenses, feed.me, detail.participants, onServer, detail.role === 'owner').expenses;
   // Shared in the cloud (not the sample, not a phone-only trip): it has members to account to.
   const shared = !sample && app.cloudConfigured && g.createdByUid !== LOCAL_UID;
+  // Owner of a shared group, or anyone on a phone-only group (always its owner). Not the samples.
+  const canDescribe = !sample && !isCloudSample(groupId) && !detail.revoked && detail.role === 'owner' && (shared || g.createdByUid === LOCAL_UID);
   const dueCount = d.recurring.reduce((n, v) => n + v.due.length, 0);
   // Viewers can't claim a person, so they aren't asked; anyone is asked about an owner's proposal, which they can decline.
   // A viewer is never asked, but still sees an owner's proposal and the claim a person's invite filed for them.
@@ -612,6 +615,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
             <IconButton icon="more" accessibilityLabel={tr("More options for this group")} onPress={() => setSheet('more')} testID="group-more" />
           </BackRow>
           <Heading level={1}>{g.name}</Heading>
+          {g.description ? <Body muted testID="group-description">{g.description}</Body> : null}
           {sample ? <Notice tone="info">{tr("Local sample group. Read-only example; nothing is sent to the cloud.")}</Notice> : null}
           {isCloudSample(groupId) ? <CloudSampleNotice groupId={groupId} onDeleted={goHome} /> : null}
           {/* Like Home: freshness is said only when a refresh failed (ui #8, ux M1b). */}
@@ -777,6 +781,9 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
           {shared && !detail.revoked && detail.role === 'owner' ? (
             <ListRow label={tr("Rename group")} testID="rename-group-open" onPress={() => setSheet('rename')} />
           ) : null}
+          {canDescribe ? (
+            <ListRow label={g.description ? tr("Edit description") : tr("Add a description")} testID="edit-description-open" onPress={() => setSheet('description')} />
+          ) : null}
         </ListGroup>
         {shared && !detail.revoked ? (
           <ListGroup title={tr("Ownership and leaving")}>
@@ -799,6 +806,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
         ) : null}
       </Sheet>
       {sheet === 'requests' ? <RequestsSheet requests={requests} currencyCode={g.groupCurrencyCode} onClose={() => setSheet('none')} onChanged={() => void requests.reload()} /> : null}
+      {sheet === 'description' ? <EditDescriptionSheet groupId={groupId} current={g.description ?? null} shared={shared} onClose={() => setSheet('none')} onDone={(m) => { setSheet('none'); setNotice(m); }} /> : null}
       {sheet === 'rename' ? <RenameGroupSheet groupId={groupId} currentName={g.name} onClose={() => setSheet('none')} onDone={(m) => { setSheet('none'); setNotice(m); }} /> : null}
       {sheet === 'transfer-owner' ? <TransferOwnerSheet groupId={groupId} people={detail.participants} onClose={() => setSheet('none')} onDone={(m) => { setSheet('none'); setNotice(m); app.changed(); }} /> : null}
       {membership ? (

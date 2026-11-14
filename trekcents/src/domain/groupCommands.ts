@@ -65,12 +65,17 @@ export function normalizeDescription(v: string): string | null {
   return t === '' ? null : t;
 }
 
+// Whether a normalized description is within the limits (null, meaning none, always fits).
+export function descriptionFits(t: string | null): boolean {
+  return t === null || (t.length <= LIMITS.description && t.split('\n').length <= LIMITS.descriptionLines);
+}
+
 export function description(r: Rec, k: string): string | null {
   const v = r[k];
   if (v === null) return null;
   if (typeof v !== 'string') throw new ValidationError(k);
   const t = normalizeDescription(v);
-  if (t !== null && (t.length > LIMITS.description || t.split('\n').length > LIMITS.descriptionLines)) throw new ValidationError(k);
+  if (!descriptionFits(t)) throw new ValidationError(k);
   return t;
 }
 

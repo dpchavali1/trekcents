@@ -70,7 +70,7 @@ export function HomeScreen({ joinToken }: { joinToken?: string }) {
   const all = cards.value ?? [];
   // Search by name once the list is long enough to need it; Array.sort is stable, so pinned-first keeps the data order.
   const needle = query.trim().toLowerCase();
-  const matches = (c: HomeGroupCard) => !needle || c.name.toLowerCase().includes(needle);
+  const matches = (c: HomeGroupCard) => !needle || c.name.toLowerCase().includes(needle) || !!c.description?.toLowerCase().includes(needle);
   const activeAll = all.filter((c) => !c.archived);
   // Pinned first, groups you were removed from last (they can't be opened); otherwise the data order.
   const rank = (c: HomeGroupCard) => (c.pinned ? 0 : c.revoked ? 2 : 1);

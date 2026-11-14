@@ -16,6 +16,8 @@ export type MembershipState = 'ACTIVE' | 'REVOKED' | 'REMOVED';
 export interface HomeGroupCard {
   groupId: string;
   name: string;
+  // Not shown on the card; Home search matches it too.
+  description?: string;
   currencyCode: string;
   role: Role;
   revoked: boolean;
@@ -176,6 +178,7 @@ export function createGroupStore(db: SqlDb, repo: Repo, deps: Pick<DataDeps, 'no
         cards.push({
           groupId: r.group_id,
           name: group.name,
+          ...(group.description && { description: group.description }),
           currencyCode: group.groupCurrencyCode,
           role: r.role,
           revoked: r.state === 'REVOKED',
