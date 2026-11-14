@@ -49,6 +49,34 @@ test('an owner alone in the group can delete it instead of leaving', async () =>
   expect(await screen.findByText('The group was deleted.')).toBeTruthy();
 });
 
+test('after deleting, the app refreshes only once the user leaves, so the message is not unmounted', async () => {
+  const changed = jest.fn();
+  const onLeft = jest.fn();
+  const h = await makeApp({ call: async (name) =>
+    name === 'v2PreviewMembership' ? preview({ role: 'owner', balanceMinor: 0, blockers: ['OWNER_MUST_TRANSFER'], plan: [], canDeleteGroup: true, othersInGroup: 0 }) : { deleted: true } });
+  const sync = jest.spyOn(h.app, 'sync');
+  await render(<MembershipSheet groupId="g1" role="owner" target={{ uid: null, name: 'You' }} onClose={noop} onLeft={onLeft} onChanged={changed} onOpenRequests={noop} onTransferOwnership={noop} />, { wrapper: h.wrapper });
+  const user = userEvent.setup();
+  await user.press(await screen.findByTestId('membership-delete'));
+  await user.press(await screen.findByTestId('membership-delete-confirm'));
+  expect(await screen.findByText('The group was deleted.')).toBeTruthy();
+  expect(changed).not.toHaveBeenCalled();
+  expect(sync).not.toHaveBeenCalled();
+  await user.press(screen.getByTestId('membership-done'));
+  expect(onLeft).toHaveBeenCalled();
+  expect(changed).toHaveBeenCalled();
+});
+
+test('a delete retried after a lost answer (server says ACCESS_DENIED) still removes the phone copy', async () => {
+  const h = await makeApp({ call: async () => {
+    throw Object.assign(new Error('x'), { code: 'functions/permission-denied', details: { code: 'ACCESS_DENIED' } });
+  } });
+  expect(await h.app.groups.activeGroupIds('u1')).toContain('g1');
+  const r = await h.app.actions.deleteGroup('g1');
+  expect(r.ok).toBe(true);
+  expect(await h.app.groups.activeGroupIds('u1')).not.toContain('g1');
+});
+
 test('every blocker is listed at once, with what comes next', async () => {
   const h = await makeApp({ call: async () => preview({ blockers: ['PENDING_REQUESTS', 'BALANCE_NOT_ZERO', 'CHANGES_SAVED_COSTS'] }) });
   await sheet(h);

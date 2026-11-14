@@ -15,7 +15,7 @@ import { space } from '../../theme';
 
 export interface MembershipTarget { uid: string | null; name: string } // uid null: this account is leaving
 
-type Phase = { kind: 'loading' } | { kind: 'ready'; preview: MembershipPreview } | { kind: 'done'; message: string; left: boolean } | { kind: 'error'; message: string };
+type Phase = { kind: 'loading' } | { kind: 'ready'; preview: MembershipPreview } | { kind: 'done'; message: string; left: boolean; refreshOnLeave?: boolean } | { kind: 'error'; message: string };
 
 export function MembershipSheet({
   groupId,
@@ -109,7 +109,18 @@ export function MembershipSheet({
     const r = await app.actions.deleteGroup(groupId);
     setBusy(false);
     if (!r.ok) return setProblem(cloudErrorMessage(r.code, r.reason));
-    await finish(tr("The group was deleted."), true);
+    // Not finish(): refreshing now would re-render GroupScreen as "isn't on this phone" and unmount this message.
+    // leaveScreen() refreshes once we are on the way home.
+    setPhase({ kind: 'done', message: tr("The group was deleted."), left: true, refreshOnLeave: true });
+  }
+
+  function leaveScreen() {
+    onLeft();
+    if (phase.kind === 'done' && phase.refreshOnLeave) {
+      app.changed();
+      onChanged();
+      app.sync();
+    }
   }
 
   const toggle = (id: string) => setRecipients((r) => (r.includes(id) ? r.filter((x) => x !== id) : [...r, id]));
@@ -242,7 +253,7 @@ export function MembershipSheet({
   }
 
   return (
-    <Sheet visible onClose={phase.kind === 'done' && phase.left ? onLeft : onClose} title={self ? tr("Leave group") : rememberMessage("Remove {0}", [name])} testID="membership-sheet">
+    <Sheet visible onClose={phase.kind === 'done' && phase.left ? leaveScreen : onClose} title={self ? tr("Leave group") : rememberMessage("Remove {0}", [name])} testID="membership-sheet">
       {phase.kind === 'loading' ? <Body muted>{tr("Checking balances…")}</Body> : null}
       {phase.kind === 'error' ? (
         <>
@@ -254,7 +265,7 @@ export function MembershipSheet({
       {phase.kind === 'done' ? (
         <>
           <Notice tone="good">{phase.message}</Notice>
-          <Button title={tr("OK")} onPress={phase.left ? onLeft : onClose} testID="membership-done" />
+          <Button title={tr("OK")} onPress={phase.left ? leaveScreen : onClose} testID="membership-done" />
         </>
       ) : null}
       {problem ? <Notice tone="bad">{problem}</Notice> : null}

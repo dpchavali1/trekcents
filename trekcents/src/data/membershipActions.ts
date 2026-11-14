@@ -130,9 +130,14 @@ export function createMembershipActions(d: { session: SessionDeps | null; call: 
       run(groupId, async (call) => { await call(MEMBERSHIP_CALLABLES.approval, { groupId, enabled }); }),
 
     // Owner alone in the group (nobody else ever joined): deletes it on the server, then from this phone.
+    // ACCESS_DENIED means the rows are already gone (a retry after a lost answer), so the phone copy still goes.
     deleteGroup: (groupId: string) =>
       run(groupId, async (call, uid) => {
-        await call(MEMBERSHIP_CALLABLES.deleteGroup, { operationId: op(), groupId });
+        try {
+          await call(MEMBERSHIP_CALLABLES.deleteGroup, { operationId: op(), groupId });
+        } catch (e) {
+          if ((e as { details?: { code?: unknown } } | null)?.details?.code !== 'ACCESS_DENIED') throw e;
+        }
         await d.groups.removeFromPhone(uid, groupId, { discardPending: true });
         return null;
       }),
