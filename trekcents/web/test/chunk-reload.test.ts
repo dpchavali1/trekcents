@@ -29,6 +29,16 @@ describe('stale build chunk reload', () => {
     expect(d.reload).toHaveBeenCalledTimes(2);
   });
 
+  it('never reloads when the guard cannot be saved, so a broken deploy shows the error screen', () => {
+    const blocked = () => { throw new Error('SecurityError'); };
+    const reload = vi.fn<() => void>();
+    for (let i = 0; i < 3; i++) expect(reloadForNewBuild({ now: () => 100_000, get: blocked, set: () => {}, reload })).toBe(false);
+    for (let i = 0; i < 3; i++) expect(reloadForNewBuild({ now: () => 100_000, get: () => null, set: blocked, reload })).toBe(false);
+    // set "succeeds" but nothing is stored (e.g. storage silently dropped)
+    for (let i = 0; i < 3; i++) expect(reloadForNewBuild({ now: () => 100_000, get: () => null, set: () => {}, reload })).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it('loadPage passes the module through, waits on a reload, and rethrows other errors', async () => {
     await expect(loadPage(async () => 'page', () => true)).resolves.toBe('page');
     await expect(loadPage(() => Promise.reject(new Error('boom')), () => true)).rejects.toThrow('boom');
