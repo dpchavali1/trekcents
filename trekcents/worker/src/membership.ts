@@ -7,7 +7,7 @@ import { changedAllocations, participationBoundary, type Expense } from '../../s
 import { parseRevokeAccess } from '../../src/domain/groupCommands';
 import {
   OWNER_CONFIRM_AFTER_MS, OWNER_INACTIVE_MS, REMINDER_AFTER_MS, REQUEST_EXPIRY_MS, parseCancel, parseDeleteAccount, parseGroupOnly,
-  parseLeaveGroup, parsePreviewMembership, parseProposeResolution, parseRenameGroup, parseRequestExpenseChange, parseRequestParticipantChange, parseRespond, parseSetApprovalRequired,
+  parseLeaveGroup, parsePreviewMembership, parseProposeResolution, parseRenameGroup, parseSetGroupDescription, parseRequestExpenseChange, parseRequestParticipantChange, parseRespond, parseSetApprovalRequired,
   parseTransferOwnership, resolutionEntries, type AdjustmentEntry, type RequestKind, type RequestStatus, type ResolutionMethod,
 } from '../../src/domain/membershipCommands';
 import { repaymentFields } from '../../src/domain/repayment';
@@ -109,6 +109,19 @@ async function notify(env: Env, groupId: string, uids: string[], kind: keyof typ
 
 // ---------------------------------------------------------------- departure (leave / remove / delete account)
 
+// The day `person` stops sharing, never a day that already has costs they take part in: saved allocations stay as they
+// were and only later expenses leave them out. `changesSavedCosts` when no such day exists (checked against the whole
+// ledger), which blocks the departure; the preview reports it before anyone taps Leave.
+function departureBoundary(ctx: Ctx, person: ParticipantRow, date: string, extraDates: string[]) {
+  const { group } = ctx;
+  const boundary = person.left_date ?? participationBoundary(person.participant_id, ctx.expenses, ctx.participants.map(participantDoc), group.start_date,
+    date, extraDates);
+  if (person.left_date != null) return { date: boundary, changesSavedCosts: false };
+  const before = ctx.participants.map(participantDoc);
+  const after = before.map((p) => (p.participantId === person.participant_id ? { ...p, leftDate: boundary } : p));
+  return { date: boundary, changesSavedCosts: changedAllocations(ctx.expenses, before, after, group.start_date).length > 0 };
+}
+
 const tag = async (s: string) => (await sha256Hex(s)).slice(0, 24);
 const ADJUSTMENT_NOTE: Record<ResolutionMethod, string> = {
   SETTLE: 'Settled before leaving', TRANSFER: 'Balance transferred', WRITE_OFF: 'Balance written off',
@@ -139,22 +152,15 @@ async function departure(env: Env, ctx: Ctx, member: AccessRow, how: { by: strin
 
   const person = member.linked_participant_id ? ctx.participants.find((p) => p.participant_id === member.linked_participant_id) : undefined;
   if (person) {
-    // They stop sharing from `boundary`, never from a day that already has costs they take part in: saved allocations stay
-    // as they were and only later expenses leave them out. Checked against the whole ledger before anything is written.
-    const boundary = person.left_date ?? participationBoundary(person.participant_id, ctx.expenses, ctx.participants.map(participantDoc), group.start_date,
-      date, entries ? [date] : []);
-    if (person.left_date == null) {
-      const before = ctx.participants.map(participantDoc);
-      const after = before.map((p) => (p.participantId === person.participant_id ? { ...p, leftDate: boundary } : p));
-      if (changedAllocations(ctx.expenses, before, after, group.start_date).length) {
-        throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'Leaving would change saved costs.');
-      }
+    const boundary = departureBoundary(ctx, person, date, entries ? [date] : []);
+    if (boundary.changesSavedCosts) {
+      throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'Leaving would change saved costs.', { reason: 'CHANGES_SAVED_COSTS' });
     }
     const anonymize = how.mode === 'delete';
     stmts.push(guardedBump(db, 'participants', 'revision', 'group_id = ? AND participant_id = ?', person.revision, person.revision + 1,
       [group.group_id, person.participant_id],
       `claimed_by_uid = NULL, left_date = COALESCE(left_date, ?), ${anonymize ? "display_name = 'Former member', " : ''}updated_at = ?, updated_by = ?`,
-      [boundary, how.now, how.by]));
+      [boundary.date, how.now, how.by]));
     refs.push({ entityType: 'participant', entityId: person.participant_id, revision: person.revision + 1 });
   }
   // Payment requests that are about to be cancelled below ride the feed too (the requester may still be a member).
@@ -193,7 +199,7 @@ const finish = (db: D1Database, group: GroupRow, refs: ChangeRef[]) => (refs.len
 // ---------------------------------------------------------------- previews
 
 // What would it take for this member to leave, and what could the owner do about it?
-export async function previewMembership(env: Env, uid: string, data: unknown, _now: number) {
+export async function previewMembership(env: Env, uid: string, data: unknown, now: number) {
   const db = env.DB;
   const req = parse(parsePreviewMembership, data);
   const me = await requireAccess(db, uid, req.groupId, READ);
@@ -209,12 +215,23 @@ export async function previewMembership(env: Env, uid: string, data: unknown, _n
   const others = ctx.access.filter((a) => a.role === 'owner' && a.uid !== targetUid);
   const pending = (await db.prepare(`SELECT request_id FROM change_requests WHERE group_id = ? AND status = 'pending'
       AND (requested_by = ? OR (kind = 'REMOVAL' AND subject_id = ?))`).bind(req.groupId, targetUid, targetUid).all<{ request_id: string }>()).results;
+  const self = targetUid === uid;
+  const person = pid ? ctx.participants.find((p) => p.participant_id === pid) : undefined;
+  // Settling first adds repayments dated today, which the boundary must not cross either.
+  const changesSavedCosts = !!person && departureBoundary(ctx, person, today(ctx.group, now), balanceMinor !== 0 ? [today(ctx.group, now)] : []).changesSavedCosts;
+  // Every blocker, in the order to clear them, so the user sees all of them at once.
   const blockers = [
-    ...(member.role === 'owner' && others.length === 0 ? ['OWNER_MUST_TRANSFER'] : []),
-    ...(balanceMinor !== 0 ? ['BALANCE_NOT_ZERO'] : []),
+    ...(!self && member.role === 'owner' ? ['OWNER_NOT_REMOVABLE'] : []),
+    ...(self && member.role === 'owner' && others.length === 0 ? ['OWNER_MUST_TRANSFER'] : []),
     ...(pending.length ? ['PENDING_REQUESTS'] : []),
+    ...(balanceMinor !== 0 ? ['BALANCE_NOT_ZERO'] : []),
+    ...(changesSavedCosts ? ['CHANGES_SAVED_COSTS'] : []),
   ];
+  // The only owner with nobody else ever in the group can delete it instead (v2DeleteGroup's own rule).
+  const canDeleteGroup = self && member.role === 'owner'
+    && !(await db.prepare('SELECT 1 AS x FROM access WHERE group_id = ? AND uid <> ? LIMIT 1').bind(req.groupId, uid).first());
   return {
+    canDeleteGroup, othersInGroup: ctx.access.filter((a) => a.uid !== targetUid).length,
     version: ctx.group.next_seq, currencyCode: ctx.group.currency_code, currencyExponent: ctx.group.currency_exponent,
     targetUid, role: member.role, participantId: pid, displayName: pid ? nameOf(ctx, pid) : null, balanceMinor,
     canLeaveNow: blockers.length === 0, blockers, plan: plan.map(named), pendingRequestIds: pending.map((p) => p.request_id),
@@ -228,7 +245,7 @@ export async function previewMembership(env: Env, uid: string, data: unknown, _n
 
 async function assertCanDepart(db: D1Database, ctx: Ctx, member: AccessRow, byOwner: boolean) {
   if (member.role === 'owner') {
-    if (byOwner) throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Owners cannot be removed.');
+    if (byOwner) throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Owners cannot be removed.', { reason: 'OWNER_NOT_REMOVABLE' });
     if (!ctx.access.some((a) => a.role === 'owner' && a.uid !== member.uid)) {
       throw commandError('failed-precondition', 'OWNER_MUST_TRANSFER', 'Hand the group to someone else first.');
     }
@@ -465,12 +482,12 @@ export async function proposeResolution(env: Env, uid: string, data: unknown, no
     const member = ctx.access.find((a) => a.uid === req.targetUid);
     if (!member) throw commandError('not-found', 'INVALID_ARGUMENT', 'Not a member.');
     if (member.role === 'owner') {
-      throw asOwner ? commandError('permission-denied', 'ROLE_FORBIDDEN', 'Owners cannot be removed.')
+      throw asOwner ? commandError('permission-denied', 'ROLE_FORBIDDEN', 'Owners cannot be removed.', { reason: 'OWNER_NOT_REMOVABLE' })
         : commandError('failed-precondition', 'OWNER_MUST_TRANSFER', 'Hand the group to someone else first.');
     }
     const pid = member.linked_participant_id;
     const balanceMinor = balanceOf(ctx, pid);
-    if (!pid || balanceMinor === 0) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Nothing to resolve.');
+    if (!pid || balanceMinor === 0) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Nothing to resolve.', { reason: 'NOTHING_TO_RESOLVE' });
     const open = await db.prepare(`SELECT request_id FROM change_requests WHERE group_id = ? AND subject_id = ? AND kind = 'REMOVAL' AND status = 'pending'`)
       .bind(req.groupId, req.targetUid).first<{ request_id: string }>();
     if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { requestId: open.request_id });
@@ -484,7 +501,7 @@ export async function proposeResolution(env: Env, uid: string, data: unknown, no
       throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Recipients are only for a transfer.');
     }
     const { entries, remainderId } = resolutionEntries(req.method, pid, ctx.people, req.recipientParticipantIds, req.remainderParticipantId);
-    if (entries.length === 0) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Nothing to resolve.');
+    if (entries.length === 0) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Nothing to resolve.', { reason: 'NOTHING_TO_RESOLVE' });
 
     // Who is affected must agree: the leaver and the other side, or for a write-off only the person forgiving.
     const parties = new Set(req.method === 'WRITE_OFF' ? entries.map((e) => e.to) : [pid, ...entries.flatMap((e) => [e.from, e.to])]);
@@ -541,7 +558,7 @@ export async function respondToRequest(env: Env, uid: string, data: unknown, now
     if ('replay' in begun) return { requestId: begun.replay.doc.requestId, done: true };
     const row = (await getRequest(db, req.requestId))!;
     const mine = (await getVotes(db, req.requestId)).find((v) => v.uid === uid);
-    if (!mine) throw commandError('permission-denied', 'NOT_ELIGIBLE', 'This is not yours to answer.');
+    if (!mine) throw commandError('permission-denied', 'NOT_ELIGIBLE', 'This is not yours to answer.', { reason: 'NOT_YOURS_TO_ANSWER' });
     const record = recordOperation(db, op, begun.requestHash, { revision: 1, doc: { requestId: req.requestId } }, now);
     if (mine.vote != null && row.status === 'pending') {
       await record.run();
@@ -574,7 +591,7 @@ export async function cancelRequest(env: Env, uid: string, data: unknown, now: n
   const row = await getRequest(db, req.requestId);
   if (!row) throw commandError('permission-denied', 'ACCESS_DENIED', 'No access.');
   const me = await requireAccess(db, uid, row.group_id, READ);
-  if (row.requested_by !== uid && me.role !== 'owner') throw commandError('permission-denied', 'NOT_ELIGIBLE', 'Only who asked can cancel.');
+  if (row.requested_by !== uid && me.role !== 'owner') throw commandError('permission-denied', 'NOT_ELIGIBLE', 'Only who asked can cancel.', { reason: 'ONLY_REQUESTER_CANCELS' });
   if (row.status === 'pending') {
     await db.batch([accessGuard(db, row.group_id, uid, me.revision), ...closeStmts(db, req.requestId, 'cancelled', now),
       auditStmt(db, { groupId: row.group_id, type: 'REQUEST_CANCELLED', actorUid: uid, at: now, subjectId: req.requestId })]);
@@ -596,22 +613,22 @@ export async function confirmPaymentAsOwner(env: Env, uid: string, data: unknown
   const op = { groupId, operationId: req.operationId, uid, type: 'confirmPaymentAsOwner', request: req };
   const outcome = await withRetry(async () => {
     const me = await requireAccess(db, uid, groupId, READ);
-    if (me.role !== 'owner') throw commandError('permission-denied', 'NOT_ELIGIBLE', 'Only a group owner can confirm for someone else.');
+    if (me.role !== 'owner') throw commandError('permission-denied', 'NOT_ELIGIBLE', 'Only a group owner can confirm for someone else.', { reason: 'OWNER_CONFIRMS_FOR_OTHERS' });
     const begun = await beginOperation<Versioned<{ requestId: string }>>(db, op);
     if ('replay' in begun) return { waiting: [] as string[], done: true };
     const row = (await getRequest(db, req.requestId))!;
     const payload = JSON.parse(row.payload_json) as Payload;
     const expense = payload.expense as { categoryId?: string; explicitParticipantIds?: string[]; payerParticipantId?: string } | undefined;
     if ((row.kind as FiledKind) !== 'EXPENSE_CREATE' || !expense?.categoryId || !isRepayment(expense as { categoryId: string })) {
-      throw commandError('failed-precondition', 'NOT_ELIGIBLE', 'Only a payment can be confirmed for someone else.');
+      throw commandError('failed-precondition', 'NOT_ELIGIBLE', 'Only a payment can be confirmed for someone else.', { reason: 'ONLY_PAYMENTS_FOR_OTHERS' });
     }
     const payer = await db.prepare('SELECT claimed_by_uid FROM participants WHERE group_id = ? AND participant_id = ?')
       .bind(groupId, expense.payerParticipantId ?? '').first<{ claimed_by_uid: string | null }>();
     if (row.requested_by === uid || payer?.claimed_by_uid === uid) {
-      throw commandError('permission-denied', 'NOT_ELIGIBLE', "You can't confirm your own payment.");
+      throw commandError('permission-denied', 'NOT_ELIGIBLE', "You can't confirm your own payment.", { reason: 'OWN_PAYMENT' });
     }
     const votes = await getVotes(db, req.requestId);
-    if (votes.some((v) => v.uid === uid)) throw commandError('failed-precondition', 'NOT_ELIGIBLE', 'Answer this one yourself.');
+    if (votes.some((v) => v.uid === uid)) throw commandError('failed-precondition', 'NOT_ELIGIBLE', 'Answer this one yourself.', { reason: 'ANSWER_YOURSELF' });
     if (row.status !== 'pending') throw commandError('failed-precondition', 'REQUEST_CLOSED', 'This request is closed.');
     if (row.expires_at <= now) {
       await db.batch(closeStmts(db, req.requestId, 'expired', now));
@@ -677,11 +694,11 @@ export async function transferOwnership(env: Env, uid: string, data: unknown, no
     if ('replay' in begun) return begun.replay;
     const ctx = await loadCtx(db, req.groupId);
     const succ = ctx.access.find((a) => a.uid === req.successorUid);
-    if (!succ || succ.uid === uid) throw commandError('not-found', 'INVALID_ARGUMENT', 'Pick another member.');
-    if (succ.role === 'owner') throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Already an owner.');
+    if (!succ || succ.uid === uid) throw commandError('not-found', 'INVALID_ARGUMENT', 'Pick another member.', { reason: 'PICK_ANOTHER_MEMBER' });
+    if (succ.role === 'owner') throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Already an owner.', { reason: 'ALREADY_OWNER' });
     const open = await db.prepare(`SELECT request_id FROM change_requests WHERE group_id = ? AND kind = 'OWNER_TRANSFER' AND requested_by = ? AND status = 'pending'`)
       .bind(req.groupId, uid).first<{ request_id: string }>();
-    if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A transfer is already waiting.', { requestId: open.request_id });
+    if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A transfer is already waiting.', { reason: 'TRANSFER_WAITING', requestId: open.request_id });
     const id = crypto.randomUUID();
     const created: NewRequest = { id, kind: 'OWNER_TRANSFER', subjectId: succ.uid, requestedBy: uid, now, voters: [succ.uid],
       payload: { successorUid: succ.uid, successorName: ctx.participants.find((p) => p.claimed_by_uid === succ.uid)?.display_name ?? null, fromUid: uid, threshold: 'all' } };
@@ -701,7 +718,7 @@ async function ownersLastActive(db: D1Database, ctx: Ctx): Promise<number> {
   return Math.max(row?.device ?? 0, row?.web ?? 0, ctx.group.created_at);
 }
 async function assertOwnersAbsent(db: D1Database, ctx: Ctx, now: number) {
-  if (now - await ownersLastActive(db, ctx) < OWNER_INACTIVE_MS) throw commandError('failed-precondition', 'NOT_ELIGIBLE', 'The owner was active recently.');
+  if (now - await ownersLastActive(db, ctx) < OWNER_INACTIVE_MS) throw commandError('failed-precondition', 'NOT_ELIGIBLE', 'The owner was active recently.', { reason: 'OWNER_ACTIVE_RECENTLY' });
 }
 
 // The owner has been silent for two weeks: the longest-standing member may ask the rest to make them an owner too.
@@ -712,7 +729,7 @@ export async function claimOwnership(env: Env, uid: string, data: unknown, now: 
   const op = { groupId: req.groupId, operationId: req.operationId, uid, type: 'claimOwnership', request: req };
   const stored = await withRetry(async () => {
     const me = await requireAccess(db, uid, req.groupId, ['owner', 'editor']);
-    if (me.role === 'owner') throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Already an owner.');
+    if (me.role === 'owner') throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Already an owner.', { reason: 'ALREADY_OWNER' });
     const begun = await beginOperation<Versioned<string>>(db, op);
     if ('replay' in begun) return begun.replay;
     const ctx = await loadCtx(db, req.groupId);
@@ -720,10 +737,10 @@ export async function claimOwnership(env: Env, uid: string, data: unknown, now: 
     if (!ctx.access.some((a) => a.role === 'owner')) throw commandError('failed-precondition', 'GROUP_OWNERLESS', 'This group has no owner.');
     await assertOwnersAbsent(db, ctx, now);
     const senior = ctx.access.filter((a) => a.role === 'editor')[0];
-    if (senior?.uid !== uid) throw commandError('permission-denied', 'NOT_ELIGIBLE', 'The longest-standing member goes first.');
+    if (senior?.uid !== uid) throw commandError('permission-denied', 'NOT_ELIGIBLE', 'The longest-standing member goes first.', { reason: 'NOT_LONGEST_MEMBER' });
     const open = await db.prepare(`SELECT request_id FROM change_requests WHERE group_id = ? AND kind = 'OWNER_TAKEOVER' AND status = 'pending'`)
       .bind(req.groupId).first<{ request_id: string }>();
-    if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { requestId: open.request_id });
+    if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { reason: 'TAKEOVER_WAITING', requestId: open.request_id });
     const voters = ctx.access.filter((a) => a.role !== 'owner').map((a) => a.uid).sort();
     const id = crypto.randomUUID();
     const created: NewRequest = { id, kind: 'OWNER_TAKEOVER', subjectId: uid, requestedBy: uid, now, voters,
@@ -782,6 +799,26 @@ export async function renameGroup(env: Env, uid: string, data: unknown, now: num
   return { name: req.name };
 }
 
+// Owner-only. What the group is for, shown to every member; null removes it. The same text (after clean-up) is a
+// successful no-op. No push: unlike a rename it doesn't change how anyone finds the group; history records it.
+export async function setGroupDescription(env: Env, uid: string, data: unknown, now: number) {
+  const db = env.DB;
+  const req = parse(parseSetGroupDescription, data);
+  await withRetry(async () => {
+    const me = await requireAccess(db, uid, req.groupId, OWNER);
+    const g = await db.prepare('SELECT description, next_seq, revision FROM groups WHERE group_id = ?').bind(req.groupId)
+      .first<{ description: string | null; next_seq: number; revision: number }>();
+    if (!g || (g.description ?? null) === req.description) return;
+    await db.batch([accessGuard(db, req.groupId, uid, me.revision),
+      db.prepare('UPDATE groups SET description = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE group_id = ?')
+        .bind(req.description, now, uid, req.groupId),
+      ...changeStmts(db, req.groupId, g.next_seq, [{ entityType: 'group', entityId: req.groupId, revision: g.revision + 1 }]),
+      auditStmt(db, { groupId: req.groupId, type: 'GROUP_DESCRIPTION_CHANGED', actorUid: uid, at: now, subjectId: req.groupId,
+        before: { description: g.description }, after: { description: req.description } }, g.next_seq)]);
+  });
+  return { description: req.description };
+}
+
 // ---------------------------------------------------------------- expense approval
 
 export async function requestExpenseChange(env: Env, uid: string, data: unknown, now: number, _ip = '', _origin = '', defer?: Defer) {
@@ -800,7 +837,7 @@ export async function requestExpenseChange(env: Env, uid: string, data: unknown,
     if (cur.deletedAt != null) throw commandError('failed-precondition', 'EXPENSE_DELETED', 'Expense was deleted.');
     if (cur.revision !== req.expectedRevision) throw commandError('aborted', 'CONFLICT', 'Expense changed.', { server: { revision: cur.revision, doc: cur } });
     const open = await pendingSubjectRequest(db, req.groupId, req.expenseId, 'expense-edit');
-    if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { requestId: open.request_id });
+    if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { reason: 'CHANGE_ALREADY_REQUESTED', requestId: open.request_id });
     const next = req.expense ? buildDoc(req.groupId, req.expense, { createdByUid: cur.createdByUid, createdAt: cur.createdAt as number },
       { operationId: req.operationId, revision: cur.revision + 1, at: now, uid }) : null;
     // The same policy as direct writes (RECEIVER_LEFT included), so a request is no way around it; a request asks everyone affected.
@@ -834,7 +871,7 @@ export async function requestParticipantChange(env: Env, uid: string, data: unkn
     if ('replay' in begun) return { id: begun.replay.doc, created: false };
     const preview = await previewParticipantChange(db, req.groupId, req.kind, req.participant, uid, now);
     const open = await pendingSubjectRequest(db, req.groupId, preview.pid, 'PARTICIPANT_CHANGE');
-    if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { requestId: open.request_id });
+    if (open) throw commandError('failed-precondition', 'PENDING_REQUESTS', 'A request is already open.', { reason: 'CHANGE_ALREADY_REQUESTED', requestId: open.request_id });
     const id = crypto.randomUUID();
     const created: NewRequest = { id, kind: 'PARTICIPANT_CHANGE', subjectId: preview.pid, requestedBy: uid, now,
       voters: [...new Set([...preview.impact.voters, uid])].sort(),
@@ -966,11 +1003,21 @@ export async function deleteAccount(env: Env, uid: string, data: unknown, now: n
   const confirmed = new Set(req.ownerlessGroupIds);
   const mine = (await db.prepare('SELECT * FROM access WHERE uid = ? AND revoked_at IS NULL').bind(uid).all<AccessRow>()).results;
   const unconfirmed: { groupId: string; name: string }[] = [];
+  // Every group with money still open, so the user knows where to settle (their own groups' names, nobody else's).
+  const unsettled: { groupId: string; name: string }[] = [];
+  let firstBalance = 0;
   for (const m of mine) {
     const ctx = await loadCtx(db, m.group_id);
     const balanceMinor = balanceOf(ctx, m.linked_participant_id);
-    if (balanceMinor !== 0) throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle your balance in every group first.', { balanceMinor });
+    if (balanceMinor !== 0) {
+      unsettled.push({ groupId: m.group_id, name: ctx.group.name });
+      firstBalance ||= balanceMinor;
+      continue;
+    }
     if (strandsOthers(ctx, uid) && !confirmed.has(m.group_id)) unconfirmed.push({ groupId: m.group_id, name: ctx.group.name });
+  }
+  if (unsettled.length) {
+    throw commandError('failed-precondition', 'BALANCE_NOT_ZERO', 'Settle your balance in every group first.', { balanceMinor: firstBalance, groups: unsettled });
   }
   if (unconfirmed.length) throw ownerlessUnconfirmed(unconfirmed);
   // One atomic batch for every group plus the purge: a failure or a lost race leaves the user in every group and signed in,

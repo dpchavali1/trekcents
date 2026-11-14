@@ -23,7 +23,7 @@ function mockApi(count: number, uid = 'u1') {
     if (url === '/api/v1/auth/logout') return ok({ ok: true });
     if (url === '/api/v1/me/groups') return ok(names.slice(0, count).map((n, i) => ({ groupId: `g${i}`, role: 'owner', revoked: false, members: 2 })));
     const gid = /groups\/g(\d)\/changes/.exec(url);
-    if (gid) return ok({ ...feed, items: [{ seq: 1, entityType: 'group', doc: { ...grp, name: names[Number(gid[1])] } }, ...items.slice(1)] });
+    if (gid) return ok({ ...feed, items: [{ seq: 1, entityType: 'group', doc: { ...grp, name: names[Number(gid[1])], ...(gid[1] === '2' && { description: 'Beach week, Dec 12-16' }) } }, ...items.slice(1)] });
     if (url.includes('/changes')) return ok({ ...feed, items });
     if (url.includes('/v1/call/')) return json(403, { error: { details: {} } });
     return json(404, {});
@@ -87,6 +87,16 @@ describe('Home pins and search', () => {
     await user.clear(screen.getByLabelText('Search groups'));
     await user.type(screen.getByLabelText('Search groups'), 'brav');
     expect(screen.getByText('Bravo')).toBeTruthy();
+    expect(screen.queryByText('Alpha')).toBeNull();
+  });
+  it('search also matches the description, which the card does not show', async () => {
+    mockApi(5);
+    renderAt('/');
+    const user = userEvent.setup();
+    await screen.findByText('Echo');
+    expect(screen.queryByText('Beach week, Dec 12-16')).toBeNull();
+    await user.type(screen.getByLabelText('Search groups'), 'BEACH');
+    expect(await screen.findByText('Charlie')).toBeTruthy();
     expect(screen.queryByText('Alpha')).toBeNull();
   });
 });

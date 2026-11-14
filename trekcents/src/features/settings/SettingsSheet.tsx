@@ -12,6 +12,7 @@ import { clearGuestLinks } from '../../data/guestLinkStore';
 import { apiBaseUrl, cloudCall, cloudRevokeSession, recoverCloudAccount } from '../../data/cloud';
 import { requestDeletion } from '../../data/accountDeletion';
 import { cloudErrorMessage } from '../../data/session';
+import { deletionRefusedMessage } from './deletionRefused';
 import { eraseDeletedAccount } from '../app/DeletionPendingGate';
 import { formatLinkCode, requestWebLinkCode } from '../../data/webLink';
 import { getSignInMethods, type SignInMethods } from '../../data/emailAuth';
@@ -369,9 +370,7 @@ export function SettingsSheet({ onClose, helpEntry, onTrySample }: { onClose: ()
     }
     if (step.kind === 'refused') {
       setBusy(false);
-      setDeleteError(step.code === 'BALANCE_NOT_ZERO' || step.code === 'OWNER_MUST_TRANSFER'
-        ? `${cloudErrorMessage(step.code)} ${tr("Leave or settle up in your groups first, then try again.")}`
-        : cloudErrorMessage(step.code));
+      setDeleteError(deletionRefusedMessage(step));
       return;
     }
     // The last owner of groups other people are in: nobody takes over automatically, so ask before going on.

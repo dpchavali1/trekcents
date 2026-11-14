@@ -39,6 +39,9 @@ const HEADLINES = {
 
 export function headline(e: HistoryEntry, ctx: HistoryContext, fallbackDescription?: string): string {
   if (e.type === 'GROUP_RENAMED') return tr('{0} renamed the group', [whoName(e.actorUid, ctx)]);
+  if (e.type === 'GROUP_DESCRIPTION_CHANGED') {
+    return e.after?.description ? tr('{0} changed what the group is for', [whoName(e.actorUid, ctx)]) : tr('{0} removed the group description', [whoName(e.actorUid, ctx)]);
+  }
   const description = e.after?.description ?? e.before?.description ?? fallbackDescription ?? tr('an expense');
   return tr(HEADLINES[e.type], [whoName(e.actorUid, ctx), description]);
 }
@@ -54,6 +57,7 @@ export function changeLines(e: HistoryEntry, ctx: HistoryContext): string[] {
     ? payerLabelOf({ payerParticipantId: d.payerParticipantId, payerContributions: d.payerContributions, originalCurrencyCode: d.originalCurrencyCode ?? currency }, ctx.people)
     : '?');
   if (e.type === 'GROUP_RENAMED') return [tr('Name: “{0}” → “{1}”', [e.before?.name ?? '?', e.after?.name ?? '?'])];
+  if (e.type === 'GROUP_DESCRIPTION_CHANGED') return e.after?.description ? [tr('Now: “{0}”', [e.after.description])] : [];
   if (e.type === 'EXPENSE_CREATED' && e.after?.convertedGroupAmountMinor !== undefined) {
     return [e.after.payerParticipantId
       ? tr('{0}, paid by {1}', [money(e.after.convertedGroupAmountMinor), payer(e.after)])

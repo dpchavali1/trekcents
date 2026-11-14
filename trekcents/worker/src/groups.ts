@@ -100,9 +100,9 @@ export async function addParticipant(env: Env, uid: string, data: unknown, now: 
     if (results.some((r) => r.participant_id === req.participantId)) {
       throw commandError('already-exists', 'INVALID_ARGUMENT', 'Participant id already used.');
     }
-    if (results.length >= LIMITS.participants) throw commandError('resource-exhausted', 'LIMIT_REACHED', 'Too many participants.');
+    if (results.length >= LIMITS.participants) throw commandError('resource-exhausted', 'LIMIT_REACHED', 'Too many participants.', { reason: 'PARTICIPANT_LIMIT' });
     const eff = nextEffectiveFrom(req.joiningPolicy, req.effectiveFromDate, group.start_date);
-    if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the group starts.');
+    if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the group starts.', { reason: 'BEFORE_GROUP_START' });
 
     const row = newRow(req.groupId, req, eff, uid, now);
     const everyone = (await db.prepare('SELECT * FROM participants WHERE group_id = ?').bind(req.groupId).all<ParticipantRow>()).results;
@@ -144,16 +144,16 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
       throw commandError('aborted', 'CONFLICT', 'Participant changed.', { server: { revision: cur.revision, doc: participantDoc(cur) } });
     }
     if (req.isActive === false) {
-      if (me.role !== 'owner') throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only the owner can remove people.');
+      if (me.role !== 'owner') throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only the owner can remove people.', { reason: 'ONLY_OWNER_REMOVES_PEOPLE' });
       if (cur.claimed_by_uid != null || cur.left_date != null) {
-        throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'Use remove from group for people with an account.');
+        throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'Use remove from group for people with an account.', { reason: 'HAS_ACCOUNT_USE_REMOVE' });
       }
     }
     const start = group.start_date;
     const curDoc = participantDoc(cur);
     const policy = req.joiningPolicy ?? curDoc.joiningPolicy;
     const eff = nextEffectiveFrom(policy, req.effectiveFromDate ?? curDoc.effectiveFromDate, start);
-    if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the group starts.');
+    if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the group starts.', { reason: 'BEFORE_GROUP_START' });
 
     // Payer-date invariant (AT-007): moving the join date later must not strand an expense this person paid.
     if (compareDates(eff, effectiveFrom(curDoc, start)) > 0) {
@@ -182,7 +182,7 @@ export async function updateParticipant(env: Env, uid: string, data: unknown, no
       const docs = everyone.map(participantDoc);
       left = participationBoundary(cur.participant_id, expenses, docs, start, todayIn(group.tz, new Date(now)));
       if (changedAllocations(expenses, docs, docs.map((p) => (p.participantId === cur.participant_id ? { ...p, leftDate: left! } : p)), start).length) {
-        throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'Removing them would change saved costs.');
+        throw commandError('failed-precondition', 'INVALID_ARGUMENT', 'Removing them would change saved costs.', { reason: 'CHANGES_SAVED_COSTS' });
       }
     }
     const next: ParticipantRow = { ...cur, display_name: name, joining_policy: policy, effective_from: eff, is_active: active, left_date: left, revision, updated_at: now, updated_by: uid };
@@ -227,7 +227,7 @@ export async function previewParticipantChange(db: D1Database, groupId: string, 
     if (cur) throw commandError('already-exists', 'INVALID_ARGUMENT', 'Participant id already used.');
     const policy = body.joiningPolicy as JoiningPolicy;
     const eff = nextEffectiveFrom(policy, body.effectiveFromDate as string, group.start_date);
-    if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the group starts.');
+    if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the group starts.', { reason: 'BEFORE_GROUP_START' });
     const row = newRow(groupId, { participantId: pid, displayName: body.displayName as string, joiningPolicy: policy }, eff, uid, now);
     return { pid, name: row.display_name, impact: await participantImpact(db, groupId, [...results, row], uid, pid) };
   }
@@ -235,7 +235,7 @@ export async function previewParticipantChange(db: D1Database, groupId: string, 
   if (cur.revision !== body.expectedRevision) throw commandError('aborted', 'CONFLICT', 'Participant changed.', { server: { revision: cur.revision, doc: participantDoc(cur) } });
   const policy = (body.joiningPolicy as JoiningPolicy | undefined) ?? (cur.joining_policy as JoiningPolicy);
   const eff = nextEffectiveFrom(policy, (body.effectiveFromDate as string | undefined) ?? cur.effective_from, group.start_date);
-  if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the group starts.');
+  if (eff === null) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Join date is before the group starts.', { reason: 'BEFORE_GROUP_START' });
   const after = results.map((p) => (p.participant_id === pid ? { ...p, joining_policy: policy, effective_from: eff } : p));
   return { pid, name: cur.display_name, impact: await participantImpact(db, groupId, after, uid, null) };
 }
@@ -340,7 +340,7 @@ export async function linkSelf(env: Env, uid: string, data: unknown, now: number
         [accessGuard(db, req.groupId, proposer.uid, proposer.revision)]);
     }
     const claiming = req.participantId !== null && req.participantId !== me.linked_participant_id;
-    if (claiming && me.role === 'viewer') throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Viewers can\'t claim a person.');
+    if (claiming && me.role === 'viewer') throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Viewers can\'t claim a person.', { reason: 'VIEWER_CANNOT_CLAIM' });
     if (claiming && me.role === 'owner') {
       // Nobody else could approve it, so an owner never takes over a person with a ledger unless it was already theirs.
       const target = await personRow(db, req.groupId, req.participantId!);
@@ -443,9 +443,9 @@ export async function resolveClaim(env: Env, uid: string, data: unknown, now: nu
     const member = await accessRow(db, req.groupId, req.targetUid);
     if (!member || member.revoked_at != null) throw commandError('not-found', 'INVALID_ARGUMENT', 'Not a member.');
     const pending = member.pending_participant_id;
-    if (pending == null) throw commandError('failed-precondition', 'CONFLICT', 'No claim is waiting.');
+    if (pending == null) throw commandError('failed-precondition', 'CONFLICT', 'No claim is waiting.', { reason: 'NO_CLAIM_WAITING' });
     const proposal = member.pending_proposed_by != null;
-    if (req.approve && proposal) throw commandError('failed-precondition', 'NOT_ELIGIBLE', 'Only that member can accept this.');
+    if (req.approve && proposal) throw commandError('failed-precondition', 'NOT_ELIGIBLE', 'Only that member can accept this.', { reason: 'ONLY_THAT_MEMBER_ACCEPTS' });
     if (req.approve) return applyLink(db, op, begun.requestHash, member, pending, uid, now, 'CLAIM_APPROVED', req.groupId, guard);
     const revision = member.revision + 1;
     const result: Versioned<AccessDoc> = { revision, doc: accessDoc({ ...member, pending_participant_id: null, pending_proposed_by: null, revision, updated_at: now, updated_by: uid }) };

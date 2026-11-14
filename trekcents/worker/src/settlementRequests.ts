@@ -37,7 +37,7 @@ export async function createSettlementRequest(env: Env, uid: string, data: unkno
     const begun = await beginOperation<Versioned<SettlementRequestView>>(db, op);
     if ('replay' in begun) return { out: begun.replay, fresh: false, recipient: '' };
     // Only the person being owed can ask, so nobody can send a request in someone else's name.
-    if (me.linkedParticipantId !== req.toParticipantId) throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'You can only request your own payment.');
+    if (me.linkedParticipantId !== req.toParticipantId) throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'You can only request your own payment.', { reason: 'OWN_PAYMENT_REQUEST_ONLY' });
     const g = await db.prepare('SELECT currency_code, currency_exponent FROM groups WHERE group_id = ?').bind(req.groupId)
       .first<{ currency_code: string; currency_exponent: number }>();
     if (!g) throw commandError('permission-denied', 'ACCESS_DENIED', 'No access.');
@@ -49,7 +49,7 @@ export async function createSettlementRequest(env: Env, uid: string, data: unkno
       .bind(req.groupId, req.fromParticipantId).first<{ uid: string; participant_revision: number; access_revision: number }>();
     if (!debtor) throw commandError('failed-precondition', 'NO_RECIPIENT', 'That person is not using MoniSplit on their own phone.');
     const open = await db.prepare("SELECT COUNT(*) AS n FROM settlement_requests WHERE group_id = ? AND status = 'OPEN'").bind(req.groupId).first<{ n: number }>();
-    if ((open?.n ?? 0) >= MAX_OPEN_REQUESTS_PER_GROUP) throw commandError('resource-exhausted', 'LIMIT_REACHED', 'Too many open requests.');
+    if ((open?.n ?? 0) >= MAX_OPEN_REQUESTS_PER_GROUP) throw commandError('resource-exhausted', 'LIMIT_REACHED', 'Too many open requests.', { reason: 'OPEN_PAYMENT_REQUEST_LIMIT' });
     await consumeRate(db, RATE, uid, now);
 
     const row: Row = {

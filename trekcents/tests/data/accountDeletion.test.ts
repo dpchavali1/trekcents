@@ -68,6 +68,12 @@ test('no answer keeps the journal; a refusal or the ownerless question drops it 
   expect(await requestDeletion(db, 'acct', answer({ ok: true, value: { ownerless: groups } }))).toEqual({ kind: 'ownerless', groups });
   expect(await pendingDeletion(db, 'acct')).toBeNull();
   expect(await groupsOn(db)).toBe(1);
+
+  // Money still open: refused, with the groups named, and nothing on the phone erased.
+  expect(await requestDeletion(db, 'acct', answer({ ok: true, value: { ownerless: null, unsettled: groups } })))
+    .toEqual({ kind: 'refused', code: 'BALANCE_NOT_ZERO', groups });
+  expect(await pendingDeletion(db, 'acct')).toBeNull();
+  expect(await groupsOn(db)).toBe(1);
 });
 
 // Review of #136, P1: the journal survives identity switches, so a retry must never run as another account.

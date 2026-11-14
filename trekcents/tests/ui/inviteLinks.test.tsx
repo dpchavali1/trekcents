@@ -6,7 +6,7 @@ import { GroupScreen } from '../../src/features/groups/GroupScreen';
 
 type Invite = { inviteId: string; mine: boolean; createdAt: number; expiresAt: number; maxUses: number; uses: number; revokedAt: number | null; participantId: string | null };
 
-function fakeCloud(initial: Invite[] = [], opts: { failRevoke?: boolean } = {}) {
+function fakeCloud(initial: Invite[] = [], opts: { failRevoke?: boolean; failList?: boolean } = {}) {
   const calls: [string, any][] = [];
   let invites = [...initial];
   let n = 0;
@@ -17,6 +17,7 @@ function fakeCloud(initial: Invite[] = [], opts: { failRevoke?: boolean } = {}) 
       invites = [{ inviteId, mine: true, createdAt: Date.now(), expiresAt: Date.now() + 7 * 864e5, maxUses: 10, uses: 0, revokedAt: null, participantId: null }, ...invites];
       return { inviteId, token: `tok${n}abcdefghijklmnopqr`, expiresAt: invites[0]!.expiresAt };
     }
+    if (name === 'v2ListInvites' && opts.failList) { opts.failList = false; throw Object.assign(new Error('x'), { details: { code: 'ACCESS_DENIED' } }); }
     if (name === 'v2ListInvites') return invites;
     if (name === 'v2ListSettlementRequests') return { incoming: [], sent: [] };
     if (name === 'v2RevokeInvite' && opts.failRevoke) throw Object.assign(new Error('offline'), { details: { code: 'OFFLINE' } });
@@ -76,4 +77,12 @@ test('live group links are listed and revoke asks first; one-person, used-up and
   await user.press(await screen.findByTestId('invite-revoke-confirm-live'));
   await waitFor(() => expect(cloud.calls).toContainEqual(['v2RevokeInvite', { groupId: 'g1', inviteId: 'live' }]));
   await waitFor(() => expect(screen.queryByTestId('invite-revoke-live')).toBeNull());
+});
+
+test('a failed invite list says so and can be tried again (M3)', async () => {
+  const cloud = fakeCloud([], { failList: true });
+  const user = await openInvite(cloud);
+  expect(await screen.findByText(/Couldn't load your invite links/)).toBeTruthy();
+  await user.press(screen.getByTestId('invite-list-retry'));
+  await waitFor(() => expect(screen.queryByText(/Couldn't load your invite links/)).toBeNull());
 });

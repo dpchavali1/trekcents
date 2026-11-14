@@ -95,6 +95,47 @@ describe('Home', () => {
     expect(c.body.creatorParticipantId).toBe(c.body.participants[0].participantId);
   });
 
+  it('sends a trimmed description when given, none when blank, and blocks one over 3 lines', async () => {
+    const calls = mockApi(true, (url) => {
+      if (url === '/api/v1/me/groups') return ok([]);
+      if (url === '/api/v1/call/v2CreateGroup') return ok({});
+    });
+    app('/');
+    await userEvent.type(await screen.findByLabelText('Group name'), 'Trip');
+    await userEvent.type(screen.getByLabelText('Your name in this group'), 'Asha');
+    const about = screen.getByLabelText('What is this group for? (optional)');
+    await userEvent.type(about, 'a{Enter}b{Enter}c{Enter}d');
+    expect(screen.getByRole('alert')).toHaveTextContent('Keep it to 3 short lines, at most 200 characters.');
+    expect(screen.getByRole('button', { name: /Create group/ })).toBeDisabled();
+    await userEvent.clear(about);
+    await userEvent.type(about, '  Goa, Dec 12-16 {Enter}{Enter}{Enter}  beach week ');
+    await userEvent.click(screen.getByRole('button', { name: /Create group/ }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('v2CreateGroup'))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith('v2CreateGroup'))!.body.description).toBe('Goa, Dec 12-16\n\nbeach week');
+  });
+
+  it('a blank description is not sent', async () => {
+    const calls = mockApi(true, (url) => {
+      if (url === '/api/v1/me/groups') return ok([]);
+      if (url === '/api/v1/call/v2CreateGroup') return ok({});
+    });
+    app('/');
+    await userEvent.type(await screen.findByLabelText('Group name'), 'Flat');
+    await userEvent.type(screen.getByLabelText('Your name in this group'), 'Asha');
+    await userEvent.type(screen.getByLabelText('What is this group for? (optional)'), '  {Enter} ');
+    await userEvent.click(screen.getByRole('button', { name: /Create group/ }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('v2CreateGroup'))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith('v2CreateGroup'))!.body).not.toHaveProperty('description');
+  });
+
+  it('the invite preview shows what the group is for', async () => {
+    mockApi(true, (url) => {
+      if (url.endsWith('v2PreviewInvite')) return ok({ groupName: 'Goa trip', peopleCount: 2, invitedBy: 'Ravi', role: 'editor', expiresAt: 9, alreadyMember: false, description: 'Dec 12-16, beach week' });
+    });
+    app(`/join/${TOKEN}`);
+    expect(await screen.findByText('Dec 12-16, beach week')).toBeInTheDocument();
+  });
+
   it('purpose chips suggest a group name, keep a typed one, and are not sent', async () => {
     const calls = mockApi(true, (url) => {
       if (url === '/api/v1/me/groups') return ok([]);

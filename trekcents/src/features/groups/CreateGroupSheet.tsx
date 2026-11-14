@@ -24,6 +24,7 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
   const app = useAppData();
   const t = useTheme();
   const [name, setName] = useState('');
+  const [about, setAbout] = useState('');
   // Only suggests a name; the purpose is not saved anywhere.
   const [purpose, setPurpose] = useState<GroupPurpose | null>(null);
   const choosePurpose = (next: GroupPurpose) => {
@@ -63,10 +64,12 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
   const [picking, setPicking] = useState(false);
   const draft = useRef<CreateGroupDraft | null>(null);
   const nameRef = useRef<TextInputInstance>(null);
+  const aboutRef = useRef<TextInputInstance>(null);
   const firstPersonRef = useRef<TextInputInstance>(null);
 
   function reset() {
     setName('');
+    setAbout('');
     setPurpose(null);
     currencyPicked.current = false;
     setCurrencyReady(false);
@@ -79,10 +82,11 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
   }
 
   async function submit() {
-    const e = validateGroupForm(name, names);
+    const e = validateGroupForm(name, names, about);
     setErrors(e);
     setFailure(null);
     if (e.name) return nameRef.current?.focus();
+    if (e.description) return aboutRef.current?.focus();
     if (e.people) return firstPersonRef.current?.focus();
     // Slots map to stable participant ids; empty slots are dropped.
     const slots = names.map((n, i) => ({ n: n.trim(), i })).filter((s) => s.n);
@@ -101,6 +105,7 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
         names: slots.map((s) => s.n),
         meIndex: meIndex === -1 ? undefined : meIndex,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        description: about,
       },
       new Date(app.deps.now()),
     );
@@ -108,7 +113,7 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
     const r = await app.actions.createGroup(req);
     setBusy(false);
     if (!r.ok) {
-      setFailure(cloudErrorMessage(r.code));
+      setFailure(cloudErrorMessage(r.code, r.reason));
       return;
     }
     app.adoptUid(r.value.uid);
@@ -148,6 +153,17 @@ export function CreateGroupSheet({ visible, onClose, onCreated }: { visible: boo
         error={errors.name}
         testID="group-name"
         returnKeyType="next"
+      />
+      <Field
+        ref={aboutRef}
+        label={tr("What is this group for? (optional)")}
+        value={about}
+        onChangeText={setAbout}
+        placeholder={tr("For example: dates, place, or what it covers")}
+        multiline
+        maxLength={LIMITS.description + 20}
+        error={errors.description}
+        testID="group-description"
       />
       <View style={{ gap: space.sm }}>
         <Text style={{ color: t.ink2, fontSize: fontSize.small, fontWeight: '700' }}>{tr("Currency for totals")}</Text>

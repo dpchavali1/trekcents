@@ -57,7 +57,7 @@ export function JoinSheet({
     }
     setBusy(false);
     if (!r.ok) {
-      setFailure(cloudErrorMessage(r.code));
+      setFailure(cloudErrorMessage(r.code, r.reason));
       return;
     }
     app.adoptUid(r.value.uid);
@@ -91,7 +91,7 @@ export function JoinSheet({
     // A server without previews answers INVALID_ARGUMENT; joining still works there,
     // but only once the user confirms.
     else if (r.code === 'INVALID_ARGUMENT') setBlind(token);
-    else setFailure(cloudErrorMessage(r.code));
+    else setFailure(cloudErrorMessage(r.code, r.reason));
   }
 
   useEffect(() => {
@@ -156,6 +156,7 @@ export function JoinSheet({
           </>
         }
       >
+        {info.description ? <Body muted testID="join-description">{info.description}</Body> : null}
         <Body>{tr("People in the group: {0}", [info.peopleCount])}</Body>
         {info.invitedBy ? <Body>{tr("Invited by {0}.", [info.invitedBy])}</Body> : null}
         {info.participantName && !info.alreadyMember ? <Body testID="join-as">{tr("You are joining as {0}.", [info.participantName])}</Body> : null}

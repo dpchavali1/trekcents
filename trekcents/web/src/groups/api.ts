@@ -1,11 +1,14 @@
 import type { GroupDoc, ParticipantDoc, Role } from '../../../src/domain/schema';
 import { todayIn } from '../../../src/domain/dates';
+import { normalizeDescription } from '../../../src/domain/groupCommands';
 import { call, request } from '../auth/api';
 import { GROUP_LOAD_CONCURRENCY, mapLimit } from './pool';
 
 export interface MyGroup { groupId: string; role: Role; revoked: boolean; members: number }
 export interface GroupSummary extends MyGroup { group: GroupDoc }
-export interface InvitePreview { groupName: string; peopleCount: number; invitedBy: string | null; role: Role; expiresAt: number; alreadyMember: boolean; participantName?: string }
+export interface InvitePreview { groupName: string; peopleCount: number; invitedBy: string | null; role: Role; expiresAt: number; alreadyMember: boolean; participantName?: string;
+  /** What the group is for, when the owner wrote one (workers before group descriptions never send it). */
+  description?: string }
 interface Feed { items: { entityType: string; doc?: unknown }[]; hasMore?: boolean; nextSeq?: number }
 
 export const INVITE_TOKEN = /^[A-Za-z0-9_-]{22}$/;
@@ -40,13 +43,15 @@ export async function loadParticipants(groupId: string): Promise<ParticipantDoc[
   }
 }
 
-export interface NewGroup { name: string; currency: string; yourName: string }
-export function prepareCreateGroup({ name, currency, yourName }: NewGroup) {
+/** `description` is optional; blank means none. */
+export interface NewGroup { name: string; currency: string; yourName: string; description?: string }
+export function prepareCreateGroup({ name, currency, yourName, description = '' }: NewGroup) {
+  const about = normalizeDescription(description);
   const me = newId();
   let tz = 'UTC';
   try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { /* keep UTC */ }
   const body = {
-    operationId: newId(), groupId: newId(), name, groupCurrencyCode: currency, accountingTimeZone: tz, accountingStartDate: todayIn(tz),
+    operationId: newId(), groupId: newId(), name, ...(about !== null && { description: about }), groupCurrencyCode: currency, accountingTimeZone: tz, accountingStartDate: todayIn(tz),
     participants: [{ participantId: me, displayName: yourName }], creatorParticipantId: me,
   };
   return Object.assign(() => call('v2CreateGroup', body), { groupId: body.groupId });
