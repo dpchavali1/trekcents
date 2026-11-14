@@ -1,0 +1,24 @@
+// Review reproduction: a passing assertion demonstrates current defective behavior.
+import { render, screen, waitFor, act } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
+import { setAccount, setCsrf } from '../src/auth/api';
+import { SplitwiseImportPanel } from '../src/routes/SplitwiseImportPanel';
+it('an unmounted import continues posting the old CSV as the new account', async () => {
+  setAccount('account-A'); setCsrf('csrf-A');
+  let finish!: (r: Response) => void;
+  const fetcher = vi.fn().mockImplementationOnce(() => new Promise<Response>((r) => { finish = r; })).mockResolvedValue(new Response(JSON.stringify({ data: { revision: 1, doc: {} } }), { status: 200 }));
+  vi.stubGlobal('fetch', fetcher);
+  const view = render(<SplitwiseImportPanel groupId="shared-group" currencyCode="USD" participants={[{ participantId: 'a', displayName: 'Alice' }, { participantId: 'b', displayName: 'Bob' }] as never} onImported={() => {}} />);
+  const file = new File(['Date,Description,Category,Cost,Currency,Alice,Bob\n10/12/2026,Private dinner,Food,90.00,USD,60.00,-60.00\n10/13/2026,Private taxi,Transport,20.00,USD,10.00,-10.00'], 'export.csv', { type: 'text/csv' });
+  await userEvent.upload(document.querySelector('input[type=file]')!, file);
+  await userEvent.click(await screen.findByText('Import expenses'));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  view.unmount();
+  setAccount('account-B'); setCsrf('csrf-B');
+  await act(async () => { finish(new Response(JSON.stringify({ data: { revision: 1, doc: {} } }), { status: 200 })); });
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+  expect(fetcher.mock.calls[1][1].headers['X-Expected-Account']).toBe('account-B');
+  expect(fetcher.mock.calls[1][1].body).toContain('Private taxi');
+  vi.unstubAllGlobals(); setAccount(null); setCsrf(null);
+});
