@@ -4,6 +4,8 @@ Only resources.json had hi/te changes in these commits (no web/src/i18n/webResou
 
 Total 79 strings; OK 56; suggest 23.
 
+**Applied 2026-11-14 (branch hi-te-fixes-2026-11-14):** all 23 "suggest" rows applied to `src/i18n/resources.json` exactly as suggested (24 values: rows 4, 5, 6, 7 hi+te, 10, 11, 14, 16, 17, 18, 19, 20, 24, 27, 28, 29, 34, 35, 38, 42, 43, 46, 49). Row 7 quotes the real "Remove from group" labels (hi "ग्रुप से हटाएं", te "గ్రూప్ నుండి తొలగించండి"); rows 34/35 use "ग्रुप" to match "Leave group" = "ग्रुप छोड़ें". Also fixed the web-only string from #221 in `web/src/i18n/webResources.json` ("Nobody else is in this group now … then leave.": te ఓనర్‌గా → యజమానిగా). Not changed: the Hindi समूह/ग्रुप and सहेजें/सेव mix (owner decision), and older strings outside this review. Machine review only; native review still needed.
+
 **Global note (not counted per string):** Hindi uses "समूह" in M1-M3 (#213-#215) but "ग्रुप" in D1/D2a (#216-#217); also "सहेजे" (M3) vs "सेव" (D2a). The file as a whole is mixed (समूह ~237 vs ग्रुप ~63; सहेज 71 vs सेव 11), so it is not wrong, but the owner should pick one. Note "Leave group" = "ग्रुप छोड़ें" while "Delete group" (#214) = "समूह हटाएँ" sit on the same screen.
 
 | # | PR | English | hi | te | verdict | suggested hi | suggested te | reason |
