@@ -134,3 +134,40 @@ describe('M2: leave, remove and ownership (web)', () => {
     expect(calls.find((c) => c.name === 'v2TransferOwnership')?.body).toMatchObject({ groupId: 'g1', successorUid: 'u2' });
   });
 });
+
+describe('M2: the only owner can hand over from the Leave panel (web)', () => {
+  const onlyOwner = () => ok(preview({ othersInGroup: 1, blockers: ['OWNER_MUST_TRANSFER'] }));
+  it('picks a signed-in member and sends the handover, then says it waits for them to accept', async () => {
+    const calls = mockApi((c) => (c.name === 'v2PreviewMembership' ? onlyOwner() : ok({})));
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave this group' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Make someone else owner' }));
+    expect(screen.getByRole('button', { name: 'Choose a person' })).toBeDisabled();
+    // Only B is offered: A is me, and nobody unlinked is in the feed.
+    expect(screen.getAllByRole('radio')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('radio', { name: 'B' }));
+    expect(screen.getByText('Make B the owner? They have to accept under Requests. You become an editor once they accept.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Hand over to B' }));
+    expect(await screen.findByText('Sent to B. They become owner once they accept under Requests.')).toBeInTheDocument();
+    expect(calls.find((c) => c.name === 'v2TransferOwnership')?.body).toMatchObject({ groupId: 'g1', successorUid: 'u2' });
+    expect(screen.queryByRole('group', { name: 'Leave this group' })).toBeNull();
+  });
+
+  it('a failed handover says why and keeps the panel', async () => {
+    mockApi((c) => (c.name === 'v2PreviewMembership' ? onlyOwner() : fail(409, 'CONFLICT')));
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave this group' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Make someone else owner' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'B' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Hand over to B' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hand over to B' })).toBeEnabled();
+  });
+
+  it('the Members confirm says the handover is a request they accept', async () => {
+    mockApi(() => ok({}));
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Make B the owner' }));
+    expect(screen.getByText('Make B the owner? They have to accept under Requests. You become an editor once they accept.')).toBeInTheDocument();
+  });
+});

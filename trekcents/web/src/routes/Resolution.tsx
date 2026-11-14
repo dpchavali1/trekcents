@@ -4,13 +4,16 @@ import type { ResolutionMethod } from '../../../src/domain/membershipCommands';
 import { formatMoney } from '../../../src/domain/money';
 import type { ApiError } from '../auth/api';
 import { reasonMessage } from '../../../src/data/session';
-import { deleteGroup, entriesFor, leaveGroup, previewMembership, proposeResolution, removeMember, type MembershipPreview } from '../groups/membership';
+import { deleteGroup, entriesFor, leaveGroup, previewMembership, proposeResolution, removeMember, transferOwnership, type MembershipPreview } from '../groups/membership';
 import { t } from '../i18n';
 import { serverMessage } from './ExpenseDialog';
 
+/** Someone the only owner can hand the group to: a signed-in member who has not left (the rule Members uses for "Make owner"). */
+export interface Successor { uid: string; name: string }
+
 /** Leave (self) or remove (owner) sheet: shows the balance, who it is with, and the three ways to clear it. */
-export function Resolution({ groupId, targetUid, self, onClose, onDone }: {
-  groupId: string; targetUid: string; self: boolean; onClose: () => void; onDone: (msg: string) => void;
+export function Resolution({ groupId, targetUid, self, successors = [], onClose, onDone }: {
+  groupId: string; targetUid: string; self: boolean; successors?: readonly Successor[]; onClose: () => void; onDone: (msg: string) => void;
 }) {
   const [p, setP] = useState<MembershipPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -19,6 +22,8 @@ export function Resolution({ groupId, targetUid, self, onClose, onDone }: {
   const [recipients, setRecipients] = useState<string[]>([]);
   const [remainder, setRemainder] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [handing, setHanding] = useState(false);
+  const [successor, setSuccessor] = useState<Successor | null>(null);
   const navigate = useNavigate();
 
   const load = useCallback(async () => {
@@ -48,6 +53,8 @@ export function Resolution({ groupId, targetUid, self, onClose, onDone }: {
   const leaveNow = () => run(() => (self ? leaveGroup(groupId) : removeMember(groupId, targetUid)), self ? t('You left the group.') : t('{0} was removed.', [p.displayName]));
   const propose = () => run(() => proposeResolution({ groupId, targetUid, method, version: p.version, ...(method === 'TRANSFER' && { recipientParticipantIds: chosen, ...(remainderId && { remainderParticipantId: remainderId }) }) }),
     t('Sent for approval. Everyone affected will be asked.'));
+  // Same call as Members' "Make owner": a request the other person accepts under Requests.
+  const handOver = (to: Successor) => run(() => transferOwnership(groupId, to.uid), t('Sent to {0}. They become owner once they accept under Requests.', [to.name]));
   // The group is gone for everyone: go home and say so there (this page would only say the access was removed).
   const removeGroup = async () => {
     if (busy) return;
@@ -76,7 +83,23 @@ export function Resolution({ groupId, targetUid, self, onClose, onDone }: {
         </div>
       ) : p.othersInGroup === 0
         ? <p role="status">{t('Nobody else is in this group now, so there is nobody to hand it to. Invite someone, make them owner, then leave.')}</p>
-        : <p role="status">{t('You are the only owner. Make someone else the owner before you leave. They have to accept under Requests.')}</p>)}
+        : (
+          <div className="stack">
+            <p role="status">{t('You are the only owner. Make someone else the owner before you leave. They have to accept under Requests.')}</p>
+            {self && successors.length > 0 && (handing ? (
+              <fieldset className="stack">
+                <legend>{t('Make someone else owner')}</legend>
+                {successors.map((s) => (
+                  <label key={s.uid}><input type="radio" name="successor" checked={successor?.uid === s.uid} onChange={() => setSuccessor(s)} /> {s.name}</label>
+                ))}
+                {successor && <p>{t('Make {0} the owner? They have to accept under Requests. You become an editor once they accept.', [successor.name])}</p>}
+                <button type="button" className="btn" disabled={busy || !successor} onClick={() => successor && void handOver(successor)}>
+                  {successor ? t('Hand over to {0}', [successor.name]) : t('Choose a person')}
+                </button>
+              </fieldset>
+            ) : <button type="button" className="btn secondary" onClick={() => setHanding(true)}>{t('Make someone else owner')}</button>)}
+          </div>
+        ))}
       {pending && <p role="status">{t('A request about this person is still waiting for answers. Finish or cancel it first.')}
         {p.blockers.includes('BALANCE_NOT_ZERO') && <> {t('After that, the balance of {0} also has to be cleared.', [money(p.balanceMinor)])}</>}</p>}
       {p.blockers.includes('CHANGES_SAVED_COSTS') && <p role="status">{t(reasonMessage('CHANGES_SAVED_COSTS'))}</p>}
