@@ -67,6 +67,15 @@ describe('group description', () => {
     expect((await row(f.g)).description).toBeNull();
   });
 
+  it('an invite preview shows it to the person about to join, and leaves it out when there is none', async () => {
+    const f = await fixture('Flat expenses for 2026');
+    const inv = await call(f.alice, 'v2CreateInvite', { groupId: f.g, role: 'editor' });
+    expect((await call(f.eve, 'v2PreviewInvite', { token: inv.data.token })).data.description).toBe('Flat expenses for 2026');
+    const plain = await fixture();
+    const inv2 = await call(plain.alice, 'v2CreateInvite', { groupId: plain.g, role: 'editor' });
+    expect('description' in (await call(plain.eve, 'v2PreviewInvite', { token: inv2.data.token })).data).toBe(false);
+  });
+
   it('only an owner can edit it; members and strangers are refused', async () => {
     const f = await fixture();
     expect((await call(f.bob, 'v2SetGroupDescription', { groupId: f.g, description: 'mine' })).code).toBe('ROLE_FORBIDDEN');

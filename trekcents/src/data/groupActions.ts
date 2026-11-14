@@ -4,9 +4,9 @@ import { currencyExponent } from '../domain/currencies';
 // reports success only when the server answered (AT-037). Ids come from a
 // draft minted when the sheet opens, so a retry after a lost response
 // replays the same operation instead of creating a second group.
-import type { CreateGroupRequest } from '../domain/groupCommands';
+import { normalizeDescription, type CreateGroupRequest } from '../domain/groupCommands';
 import { todayIn } from '../domain/dates';
-import type { HistoryPage } from '../domain/history';
+import { GROUP_EVENTS_VERSION, type HistoryPage } from '../domain/history';
 import type { NotificationPrefs } from '../domain/notificationPrefs';
 import type { AccessDoc, ExpenseDoc, GroupDoc, ParticipantDoc, Role } from '../domain/schema';
 import type { Call } from './expenseTransport';
@@ -22,6 +22,7 @@ import type { DataDeps } from './sql';
 
 export const GROUP_CALLABLES = {
   create: 'v2CreateGroup',
+  setDescription: 'v2SetGroupDescription',
   invite: 'v2CreateInvite',
   revokeInvite: 'v2RevokeInvite',
   listInvites: 'v2ListInvites',
@@ -56,6 +57,8 @@ export interface InvitePreview {
   alreadyMember: boolean;
   /** Set when the link is for one person: joining links you to them. */
   participantName?: string;
+  /** What the group is for, when the owner wrote one (servers before group descriptions never send it). */
+  description?: string;
 }
 
 // A member's link and anything pending (v2ListMembers): their own claim waiting for an owner, or (pendingProposedBy set)
@@ -94,10 +97,12 @@ export interface CreateGroupInput {
   names: string[]; // non-empty, already trimmed, in slot order
   meIndex?: number; // which name is the person using this phone
   timeZone: string;
+  description?: string; // what the group is for; blank means none
 }
 
 export function createGroupRequest(draft: CreateGroupDraft, input: CreateGroupInput, now: Date): CreateGroupRequest {
   const participants = input.names.map((displayName, i) => ({ participantId: draft.participantIds[i], displayName }));
+  const desc = normalizeDescription(input.description ?? '');
   return {
     operationId: draft.operationId,
     groupId: draft.groupId,
@@ -107,6 +112,7 @@ export function createGroupRequest(draft: CreateGroupDraft, input: CreateGroupIn
     accountingStartDate: todayIn(input.timeZone, now),
     participants,
     ...(input.meIndex !== undefined && { creatorParticipantId: participants[input.meIndex].participantId }),
+    ...(desc !== null && { description: desc }),
   };
 }
 
@@ -137,7 +143,7 @@ export function createGroupActions(d: GroupActionDeps) {
     const stamp = { revision: 1, updatedAt: now, updatedByUid: LOCAL_UID };
     const group: GroupDoc = { ...stamp, schemaVersion: 2, name: req.name, groupCurrencyCode: req.groupCurrencyCode,
       currencyExponent: currencyExponent(req.groupCurrencyCode), accountingTimeZone: req.accountingTimeZone,
-      accountingStartDate: req.accountingStartDate, createdAt: now, createdByUid: LOCAL_UID };
+      accountingStartDate: req.accountingStartDate, createdAt: now, createdByUid: LOCAL_UID, ...(req.description && { description: req.description }) };
     await d.repo.upsertServerGroup(req.groupId, group);
     for (const p of req.participants) {
       const doc: ParticipantDoc = { ...stamp, ...p, effectiveFromDate: req.accountingStartDate, joiningPolicy: 'PROSPECTIVE',
@@ -151,6 +157,22 @@ export function createGroupActions(d: GroupActionDeps) {
   const actions = {
     ...createMembershipActions(d),
     ...createSettlementActions(d),
+    // Owner only. A phone-only group changes here at once; a shared one reaches this phone through the group feed.
+    // Blank clears it. The server normalizes too and rejects more than 3 lines or 200 characters.
+    async setGroupDescription(groupId: string, text: string): Promise<CloudResult<null>> {
+      if (isSample(groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
+      const description = normalizeDescription(text);
+      const local = await d.groups.groupDetail(LOCAL_UID, groupId);
+      if (local) {
+        const { description: _old, ...rest } = local.group;
+        await d.repo.upsertServerGroup(groupId, { ...rest, ...(description !== null && { description }),
+          revision: local.group.revision + 1, updatedAt: d.now(), updatedByUid: LOCAL_UID });
+        return { ok: true, value: null };
+      }
+      const call = d.call;
+      if (!call) return notConfigured;
+      return runCloudCommand(d.session, async () => { await call(GROUP_CALLABLES.setDescription, { groupId, description }); return null; });
+    },
     async createGroup(req: CreateGroupRequest): Promise<CloudResult<{ uid: string; groupId: string }>> {
       if (isSample(req.groupId)) return { ok: false, code: 'INVALID_ARGUMENT' };
       const call = d.call;
@@ -293,7 +315,7 @@ export function createGroupActions(d: GroupActionDeps) {
       const call = d.call;
       if (!call) return notConfigured;
       // The whole group's activity also lists group-level events (renames); one expense's history never does.
-      return runCloudCommand(d.session, async () => (await call(GROUP_CALLABLES.history, { groupId, ...opts, ...(!opts.expenseId && { groupEvents: true }) })) as HistoryPage);
+      return runCloudCommand(d.session, async () => (await call(GROUP_CALLABLES.history, { groupId, ...opts, ...(!opts.expenseId && { groupEvents: GROUP_EVENTS_VERSION }) })) as HistoryPage);
     },
 
     // "This is me" (null: "I'm not in this list"). The person's new claimedByUid arrives through the feed; a member's

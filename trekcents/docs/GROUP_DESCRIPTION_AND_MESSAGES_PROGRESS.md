@@ -14,7 +14,13 @@ Plan: docs/GROUP_DESCRIPTION_AND_MESSAGES_PLAN.md (PR #212). The owner accepted 
   - Tests: `worker/test/group-description.test.ts`; `mutation-audit.test.ts` covers the new command (owner-only list too).
   - Docs: DATA_INVENTORY, MUTATION_AUDIT, PRIVACY_POLICY.
   - **Deploy the worker before any app that sends `groupEvents: 2` or `description`.** An old worker rejects both.
-- D2 (app + web UI): not started. See plan section 1, PR D2. The client switches history to `groupEvents: 2` there.
+- D2a (app), branch `d2-group-description-ui`: PR open.
+  - Create: optional "What is this group for?" field (`CreateGroupSheet`, `validateGroupForm.descriptionError`); local groups keep it too.
+  - Group screen: description under the name; owner-only "Add a description" / "Edit description" in More (`EditDescriptionSheet`), also on phone-only groups (written straight to the phone).
+  - History asks `groupEvents: 2`. Home search matches the description (not shown on cards).
+  - Join preview shows it; worker `v2PreviewInvite` now returns `description` (additive, old apps ignore it; needs a worker deploy to appear).
+  - PRIVACY_POLICY: invite preview sentence. Tests: `tests/ui/groupDescription.test.tsx`, worker preview case.
+- D2b (web): not started. Create (`web/src/groups/api.ts`), group page + edit (`web/src/routes/Group.tsx`), join preview (`Join.tsx`), web i18n.
 - Web parity for M1/M2 messages (web has its own SERVER_MESSAGES map in `web/src/routes/ExpenseDialog.tsx` and its own Leave flow in `Resolution.tsx`): not started.
 
 ## Review findings (Codex review of M1–M3, 2026-11-14): all 5 fixed 2026-11-14
@@ -24,9 +30,9 @@ Plan: docs/GROUP_DESCRIPTION_AND_MESSAGES_PLAN.md (PR #212). The owner accepted 
 - The stack was rebased (M2 onto M1, M3 onto M2 with `--onto`) and force-pushed. Full app suite passes on M3 (2435 tests).
 
 ## Next
-1. Owner reviews and merges #213 → #214 → #215 (stacked) and the D1 PR.
-2. Deploy the worker (D1) before any app build that uses descriptions.
-3. D2 (app + web UI), then web parity for M1/M2 messages.
+1. #212–#216 merged 2026-11-14 (main 4affef7); owner deployed worker+web the same day.
+2. D2a (app) PR: review, merge, worker deploy (invite preview), app builds.
+3. D2b (web), then web parity for M1/M2 messages.
 4. Native review of the new hi/te strings (NOT_CONFIRMED message, history lines).
 
 ## Node
