@@ -2,12 +2,14 @@ import { lazy, Suspense, type ComponentType, type ReactElement } from 'react';
 import { t } from '../i18n';
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router';
 import { Layout } from '../components/Layout';
+import { RouteError } from '../components/ErrorBoundary';
+import { loadPage } from './chunkReload';
 import { Home } from './Home';
 import { NotFound } from './pages';
 
 // Less-common routes are split into their own chunks; Home and NotFound stay in the entry chunk.
 const named = <K extends string>(load: () => Promise<Record<K, ComponentType>>, key: K) =>
-  lazy(async () => ({ default: (await load())[key] }));
+  lazy(async () => ({ default: (await loadPage(load))[key] }));
 
 const Account = named(() => import('./Account'), 'Account');
 const Group = named(() => import('./Group'), 'Group');
@@ -24,6 +26,9 @@ const split = (page: ReactElement) => <Suspense fallback={<Fallback />}>{page}</
 export const routes: RouteObject[] = [
   {
     element: <Layout />,
+    // The router catches render errors itself, so the app-level ErrorBoundary never sees them; without this it shows
+    // React Router's developer screen.
+    errorElement: <RouteError />,
     children: [
       { path: '/', element: <Home /> },
       { path: '/account', element: split(<Account />) },

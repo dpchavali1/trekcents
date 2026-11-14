@@ -1,6 +1,25 @@
-import { Component, type ReactNode } from 'react';
+import { Component, useEffect, type ReactNode } from 'react';
+import { useRouteError } from 'react-router';
 import { t } from '../i18n';
 import { reportError } from '../observability/sentry';
+import { isChunkLoadError, reloadForNewBuild } from '../routes/chunkReload';
+
+const ErrorScreen = () => (
+  <div role="alert" className="card stack">
+    <h1>{t('Something went wrong. Please try again.')}</h1>
+    <button type="button" className="btn" onClick={() => location.reload()}>{t('Reload')}</button>
+  </div>
+);
+
+/** The router's errorElement: the same generic screen, and a stale-build chunk error reloads once instead. */
+export function RouteError() {
+  const error = useRouteError();
+  useEffect(() => {
+    if (isChunkLoadError(error) && reloadForNewBuild()) return;
+    reportError(error);
+  }, [error]);
+  return <ErrorScreen />;
+}
 
 interface State { failed: boolean }
 
@@ -11,11 +30,6 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   componentDidCatch(error: unknown) { reportError(error); }
   render() {
     if (!this.state.failed) return this.props.children;
-    return (
-      <div role="alert" className="card stack">
-        <h1>{t('Something went wrong. Please try again.')}</h1>
-        <button type="button" className="btn" onClick={() => location.reload()}>{t('Reload')}</button>
-      </div>
-    );
+    return <ErrorScreen />;
   }
 }
