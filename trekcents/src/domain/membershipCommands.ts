@@ -1,6 +1,6 @@
 // Leaving, removal with a balance, ownership transfer and change requests (docs/MEMBERSHIP_AND_CONFLICT_RESOLUTION_PLAN.md).
 // Parsers and the pure balance-resolution maths live here so the worker and both apps agree.
-import { LIMITS, ValidationError, id, int, isId, oneOf, optional, parseAddParticipant, parseUpdateParticipant, record, text, type Rec } from './groupCommands';
+import { LIMITS, ValidationError, description, id, int, isId, oneOf, optional, parseAddParticipant, parseUpdateParticipant, record, text, type Rec } from './groupCommands';
 import { suggestTransfers, type PersonTotals } from './settle';
 import { parseExpenseFields, type ExpenseFields } from './expenseCommands';
 
@@ -83,6 +83,13 @@ export function parseSetApprovalRequired(v: unknown): { groupId: string; enabled
   const r = record(v, ['groupId', 'enabled']);
   if (typeof r.enabled !== 'boolean') throw new ValidationError('enabled');
   return { groupId: id(r, 'groupId'), enabled: r.enabled };
+}
+
+// null (or text that is empty once cleaned up) removes the description.
+export function parseSetGroupDescription(v: unknown): { groupId: string; description: string | null } {
+  const r = record(v, ['groupId', 'description']);
+  if (!('description' in r)) throw new ValidationError('description');
+  return { groupId: id(r, 'groupId'), description: description(r, 'description') };
 }
 
 export function parseRenameGroup(v: unknown): { groupId: string; name: string } {

@@ -8,7 +8,7 @@ MoniSplit ("the app") is published by MoniSplit. You can reach us at support@mon
 
 When you use a group in the app, the following is stored so that everyone in the group can see it:
 
-- The group name, the names of the people in the group, and the currency.
+- The group name, a short description of what the group is for (if the owner adds one), the names of the people in the group, and the currency.
 - Each expense: the amount, what it was for, the category, who paid, and the date.
 - A bill photo, only if you choose to attach one.
 - A history of every expense: who added, changed, deleted or restored it, when, and what it looked like before and after. Everyone in the group can see this history; nobody can edit or delete it from the app.
@@ -47,7 +47,7 @@ The Inbox stays on your phone. It is not sent to MoniSplit's server, and other m
 
 ## Where data is stored
 
-Group data is stored on Cloudflare (a database and file storage run by MoniSplit's server) and sent over an encrypted connection. Only members of a group can see its data, except through a view-only report link (see "View-only report links" below). People become members by opening an invite link and choosing Join. Before joining, the link shows the group's name, its number of people, who sent the invite and when the link expires. Members join as editors, who can add and change expenses, or as viewers, who can only look. Each link expires and can be used only a limited number of times, and the person who made it or the group owner can revoke it at any time. Anyone who has a valid link can join, so share it only with people you trust. The owner can remove a member, and a removed member can no longer see the group. The app also keeps a copy of your groups on your phone so it works offline. You can remove that copy from Settings, or a single group with "Remove from this phone".
+Group data is stored on Cloudflare (a database and file storage run by MoniSplit's server) and sent over an encrypted connection. Only members of a group can see its data, except through a view-only report link (see "View-only report links" below). People become members by opening an invite link and choosing Join. Before joining, the link shows the group's name, its description (if the owner added one), its number of people, who sent the invite and when the link expires. Members join as editors, who can add and change expenses, or as viewers, who can only look. Each link expires and can be used only a limited number of times, and the person who made it or the group owner can revoke it at any time. Anyone who has a valid link can join, so share it only with people you trust. The owner can remove a member, and a removed member can no longer see the group. The app also keeps a copy of your groups on your phone so it works offline. You can remove that copy from Settings, or a single group with "Remove from this phone".
 
 ## View-only report links
 

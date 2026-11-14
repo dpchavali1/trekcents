@@ -6,7 +6,7 @@ import { ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body, Button, Heading, Notice } from '../../components/ui';
 import { requestDeletion } from '../../data/accountDeletion';
-import { cloudErrorMessage } from '../../data/session';
+import { deletionRefusedMessage } from '../settings/deletionRefused';
 import { dropDeletion, pendingDeletion } from '../../data/wipe';
 import { tr, useLanguage } from '../../i18n/index';
 import { GUTTER, useTheme, space } from '../../theme';
@@ -47,7 +47,7 @@ export function DeletionPendingGate({ children }: { children: ReactNode }) {
       const step = await requestDeletion(app.db, app.uid, app.actions.deleteAccount, pending.ownerlessGroupIds);
       if (step.kind === 'deleted') await eraseDeletedAccount(app);
       else if (step.kind === 'unsure') setUnreachable(true);
-      else setNotDeleted(step.kind === 'refused' ? cloudErrorMessage(step.code)
+      else setNotDeleted(step.kind === 'refused' ? deletionRefusedMessage(step)
         : tr("You're the last owner of groups other people are in. Delete your account again from Settings to choose what happens to them."));
     } catch {
       setUnreachable(true);

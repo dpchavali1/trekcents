@@ -46,6 +46,15 @@ describe('delete account', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Delete my account' }));
     await userEvent.type(screen.getByLabelText('Type DELETE to confirm'), 'DELETE');
     await userEvent.click(screen.getByRole('button', { name: 'Delete account permanently' }));
-    expect(await screen.findByText(/still have a balance/)).toBeInTheDocument();
+    expect(await screen.findByText('Nothing was deleted. You still owe or are owed money in a group. Settle up or leave your groups, then try again.')).toBeInTheDocument();
+  });
+
+  it('names the groups with money still open when the server sends them', async () => {
+    mock(() => json(409, { error: { details: { code: 'BALANCE_NOT_ZERO', groups: [{ groupId: 'g1', name: 'Goa' }, { groupId: 'g2', name: 'Flat' }] } } }));
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete my account' }));
+    await userEvent.type(screen.getByLabelText('Type DELETE to confirm'), 'DELETE');
+    await userEvent.click(screen.getByRole('button', { name: 'Delete account permanently' }));
+    expect(await screen.findByText('Nothing was deleted. You still owe or are owed money in: Goa, Flat. Settle up or leave those groups, then try again.')).toBeInTheDocument();
   });
 });

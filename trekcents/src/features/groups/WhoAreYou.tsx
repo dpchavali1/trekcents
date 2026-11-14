@@ -36,7 +36,7 @@ export function WhoAreYou({ groupId, people, canAddPerson, claims, isOwner = fal
     setProblem(null);
     const r = await app.actions.linkSelf(groupId, participantId);
     setBusy(null);
-    if (!r.ok) return setProblem(cloudErrorMessage(r.code));
+    if (!r.ok) return setProblem(cloudErrorMessage(r.code, r.reason));
     claims.adopt(r.value);
     app.changed();
   }

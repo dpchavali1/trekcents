@@ -149,7 +149,7 @@ export function Members({ groupId, startDate, people: rawPeople, uid, canWrite, 
   }
 
   const resolved = (msg: string) => { setLeaving(null); setNotice(msg); setReqKey((k) => k + 1); onChanged(); };
-  const makeOwnerNow = (successor: string) => act(async () => { await transferOwnership(groupId, successor); setMakeOwner(null); setReqKey((k) => k + 1); }, t('Done. If others must agree, it shows under Requests.'));
+  const makeOwnerNow = (successor: string) => act(async () => { await transferOwnership(groupId, successor); setMakeOwner(null); setReqKey((k) => k + 1); }, t('Sent to {0}. They become owner once they accept under Requests.', [nameOfUid(successor)]));
   const toggleApproval = async (enabled: boolean) => {
     if (busy) return;
     const previous = approvalRequired;
@@ -248,7 +248,7 @@ export function Members({ groupId, startDate, people: rawPeople, uid, canWrite, 
                   )}
                   {canMakeOwner && makeOwner === p.claimedByUid && (
                     <div className="person-confirm">
-                      <span>{t('Make {0} the owner? You will become an editor.', [p.displayName])}</span>
+                      <span>{t('Make {0} the owner? They have to accept under Requests. You become an editor once they accept.', [p.displayName])}</span>
                       <div className="account-actions">
                         <button type="button" className="btn" disabled={busy} aria-label={t('Confirm making {0} the owner', [p.displayName])} onClick={() => void makeOwnerNow(p.claimedByUid!)}>{t('Make owner')}</button>
                         <button type="button" className="btn secondary" onClick={() => setMakeOwner(null)}>{t('Cancel')}</button>
@@ -355,7 +355,8 @@ export function Members({ groupId, startDate, people: rawPeople, uid, canWrite, 
           <input type="checkbox" checked={approvalRequired} disabled={busy} onChange={(e) => void toggleApproval(e.target.checked)} /> {t('Ask everyone affected before expenses are changed or deleted')}
         </label>
       )}
-      {leaving && <Resolution key={leaving} groupId={groupId} targetUid={leaving} self={leaving === uid} onClose={() => setLeaving(null)} onDone={resolved} />}
+      {leaving && <Resolution key={leaving} groupId={groupId} targetUid={leaving} self={leaving === uid}
+        successors={people.filter((p) => !!p.claimedByUid && p.claimedByUid !== uid && !isLeft(p)).map((p) => ({ uid: p.claimedByUid!, name: p.displayName }))} onClose={() => setLeaving(null)} onDone={resolved} />}
       <Requests groupId={groupId} uid={uid} myParticipantId={people.find((p) => p.claimedByUid === uid)?.participantId ?? null} currency={currency} nameOf={nameOfUid} isOwner={isOwner} refreshKey={reqKey} onChanged={onChanged} onVotes={onVotes}
         onLoaded={(l: RequestList) => { if (!approvalChanging.current) setApprovalOn(l.approvalRequired); }} />
       {linked && !leaving && <button type="button" className="btn secondary danger" disabled={busy} onClick={() => { setNotice(null); setLeaving(uid); }}>{t('Leave this group')}</button>}

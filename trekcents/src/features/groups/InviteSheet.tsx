@@ -34,14 +34,19 @@ export function InviteSheet({ visible, groupId, groupName, people = [], onClose 
   const [oldStillOn, setOldStillOn] = useState<string | null>(null);
 
   const fetchLinks = useCallback(() => app.actions.listInvites(groupId), [app, groupId]);
+  // A failed list says so (with a retry) instead of looking like there are no links.
+  const [listFailure, setListFailure] = useState<string | null>(null);
   const load = async () => {
     const r = await fetchLinks();
-    if (r.ok) setLinks(r.value);
+    if (r.ok) { setLinks(r.value); setListFailure(null); } else setListFailure(cloudErrorMessage(r.code, r.reason));
   };
   useEffect(() => {
     if (!visible) return;
     let live = true;
-    void fetchLinks().then((r) => { if (live && r.ok) setLinks(r.value); });
+    void fetchLinks().then((r) => {
+      if (!live) return;
+      if (r.ok) { setLinks(r.value); setListFailure(null); } else setListFailure(cloudErrorMessage(r.code, r.reason));
+    });
     return () => { live = false; };
   }, [visible, fetchLinks]);
 
@@ -57,7 +62,7 @@ export function InviteSheet({ visible, groupId, groupName, people = [], onClose 
       // The new link is real either way; if the old one is still on, say so. It stays in the list below with Revoke to retry.
       if (old && !old.ok) setOldStillOn(old.code);
       await load();
-    } else setFailure(cloudErrorMessage(r.code));
+    } else setFailure(cloudErrorMessage(r.code, r.reason));
     setBusy(false);
   }
 
@@ -67,7 +72,7 @@ export function InviteSheet({ visible, groupId, groupName, people = [], onClose 
     const r = await sharePersonInvite(app.actions, groupId, groupName, p, personLinks[p.participantId] ?? null);
     setSharing(null);
     if (r.ok) setPersonLinks((m) => ({ ...m, [p.participantId]: r.inviteId }));
-    else setFailure(cloudErrorMessage(r.code));
+    else setFailure(cloudErrorMessage(r.code, r.reason));
   }
 
   async function revoke(inviteId: string) {
@@ -79,7 +84,7 @@ export function InviteSheet({ visible, groupId, groupName, people = [], onClose 
       if (invite?.inviteId === inviteId) setInvite(null);
       setOldStillOn(null);
       await load();
-    } else setFailure(cloudErrorMessage(r.code));
+    } else setFailure(cloudErrorMessage(r.code, r.reason));
     setBusy(false);
   }
 
@@ -143,6 +148,12 @@ export function InviteSheet({ visible, groupId, groupName, people = [], onClose 
         </View>
       ) : null}
       {failure ? <Notice tone="bad">{errorMessage(failure)}</Notice> : null}
+      {listFailure ? (
+        <Notice tone="bad">
+          <Body small>{tr("Couldn't load your invite links. {0}", [errorMessage(listFailure)])}</Body>
+          <Button title={tr("Try again")} tone="secondary" size="sm" onPress={() => void load()} testID="invite-list-retry" />
+        </Notice>
+      ) : null}
     </Sheet>
   );
 }

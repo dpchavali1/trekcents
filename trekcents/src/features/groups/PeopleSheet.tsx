@@ -167,7 +167,7 @@ function PersonRow({
     setError(null);
     const r = await app.actions.linkSelf(groupId, participantId);
     setBusy(false);
-    if (!r.ok) return setError(cloudErrorMessage(r.code));
+    if (!r.ok) return setError(cloudErrorMessage(r.code, r.reason));
     claims.adopt(r.value);
     app.changed();
   }
@@ -180,7 +180,7 @@ function PersonRow({
     setError(null);
     const r = await sharePersonInvite(app.actions, groupId, groupName, p, lastInvite);
     setBusy(false);
-    if (!r.ok) return setError(cloudErrorMessage(r.code));
+    if (!r.ok) return setError(cloudErrorMessage(r.code, r.reason));
     setLastInvite(r.inviteId);
   }
 
@@ -189,7 +189,7 @@ function PersonRow({
     setError(null);
     const r = await app.actions.resolveClaim(groupId, targetUid, approve);
     setBusy(false);
-    if (!r.ok) setError(cloudErrorMessage(r.code));
+    if (!r.ok) setError(cloudErrorMessage(r.code, r.reason));
     await claims.reload();
     app.changed();
     app.sync();

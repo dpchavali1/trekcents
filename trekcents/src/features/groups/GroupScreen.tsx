@@ -53,6 +53,7 @@ import { RemoveFromPhone } from './RemoveFromPhone';
 import { RequestsSheet, useRequests } from './RequestsSheet';
 import { useClaims } from './useClaims';
 import { RenameGroupSheet } from './RenameGroupSheet';
+import { EditDescriptionSheet } from './EditDescriptionSheet';
 import { TransferOwnerSheet } from './TransferOwnerSheet';
 import { ShareEarlierSheet } from './ShareEarlierSheet';
 import { isEnabled } from '../../config/features';
@@ -138,7 +139,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   }, [remindFor]);
   // "Take over as owner" asks once more before it sends the request.
   const [claimArmed, setClaimArmed] = useState(false);
-  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'rename' | 'recurring' | 'guest-links' | 'report'>('none');
+  const [sheet, setSheet] = useState<'none' | 'more' | 'invite' | 'people' | 'remove' | 'add-person' | 'categories' | 'export' | 'activity' | 'requests' | 'transfer-owner' | 'rename' | 'description' | 'recurring' | 'guest-links' | 'report'>('none');
   // Recurring expenses (roadmap G4): the template being edited (doc null = new) and the occurrence being added.
   const [template, setTemplate] = useState<{ view: RecurringView | null; seed?: EntryState } | null>(null);
   const [occurrence, setOccurrence] = useState<{ view: RecurringView; date: string } | null>(null);
@@ -346,6 +347,8 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   const balanceList = balanceExpenses(expenses, feed.me, detail.participants, onServer, detail.role === 'owner').expenses;
   // Shared in the cloud (not the sample, not a phone-only trip): it has members to account to.
   const shared = !sample && app.cloudConfigured && g.createdByUid !== LOCAL_UID;
+  // Owner of a shared group, or anyone on a phone-only group (always its owner). Not the samples.
+  const canDescribe = !sample && !isCloudSample(groupId) && !detail.revoked && detail.role === 'owner' && (shared || g.createdByUid === LOCAL_UID);
   const dueCount = d.recurring.reduce((n, v) => n + v.due.length, 0);
   // Viewers can't claim a person, so they aren't asked; anyone is asked about an owner's proposal, which they can decline.
   // A viewer is never asked, but still sees an owner's proposal and the claim a person's invite filed for them.
@@ -364,7 +367,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
   // Opens the share sheet with a reminder; the handles are read again so a change made meanwhile is sent.
   async function remind(x: TransferRow, tone: ReminderTone) {
     const handles = await readPayHandles().catch(() => ({}));
-    await Share.share({ message: reminderText(x, tone, handles) }).catch(() => undefined);
+    await Share.share({ message: reminderText(x, tone, handles) }).catch(() => setNotice(tr("Couldn't open sharing on this phone. Try again."), 'bad'));
   }
 
   // Sends the request through the server; a retry of the same suggestion reuses its operation id, so it is one request.
@@ -376,12 +379,13 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
       { groupId, fromParticipantId: x.fromId, toParticipantId: x.toId, amountMinor: x.amountMinor, currencyCode: g.groupCurrencyCode }, operationId);
     setNotice(r.ok
       ? rememberMessage("Request sent to {0}. It is only a reminder: balances change when a payment is recorded.", [x.from])
-      : rememberMessage("Couldn't send the request to {0}. {1}", [x.from, cloudErrorMessage(r.code)]), r.ok ? 'info' : 'bad');
+      : rememberMessage("Couldn't send the request to {0}. {1}", [x.from, cloudErrorMessage(r.code, r.reason)]), r.ok ? 'info' : 'bad');
   }
 
   async function dismissRequest(id: string) {
     const r = await app.actions.dismissSettlementRequest(groupId, id);
     if (r.ok) setIncoming((list) => list.filter((x) => x.requestId !== id));
+    else setNotice(rememberMessage("Couldn't dismiss it. {0}", [errorMessage(cloudErrorMessage(r.code, r.reason))]), 'bad');
   }
 
   // Who has to confirm a payment before it counts (worker policy.ts): nobody when you record money you received; the receiver
@@ -444,7 +448,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
     const r = await app.actions.respondToRequest(c.requestId, approve);
     setRespondBusy(null);
     const amount = formatMoney(c.amountMinor, c.currencyCode ?? g.groupCurrencyCode);
-    if (!r.ok) setNotice(rememberMessage("Couldn't answer {0}'s payment: {1}", [c.from, errorMessage(cloudErrorMessage(r.code))]), 'bad');
+    if (!r.ok) setNotice(rememberMessage("Couldn't answer {0}'s payment: {1}", [c.from, errorMessage(cloudErrorMessage(r.code, r.reason))]), 'bad');
     // A successful answer is not a recorded payment: only 'approved' means the server applied it.
     else if (approve && r.value?.status === 'approved') setNotice(rememberMessage("Confirmed: {0} paid you {1}. Balances update once it syncs.", [c.from, amount]), 'good');
     else if (approve && r.value?.status === 'pending') setNotice(rememberMessage("Your answer is saved. {0}'s payment of {1} counts once everyone needed has answered.", [c.from, amount]), 'info');
@@ -461,7 +465,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
     const r = await app.actions.confirmPaymentAsOwner(c.requestId);
     setRespondBusy(null); setOwnerArmed(null);
     const amount = formatMoney(c.amountMinor, c.currencyCode ?? g.groupCurrencyCode);
-    if (!r.ok) setNotice(rememberMessage("Couldn't confirm {0}'s payment: {1}", [c.from, errorMessage(cloudErrorMessage(r.code))]), 'bad');
+    if (!r.ok) setNotice(rememberMessage("Couldn't confirm {0}'s payment: {1}", [c.from, errorMessage(cloudErrorMessage(r.code, r.reason))]), 'bad');
     else if (r.value?.status === 'approved') setNotice(rememberMessage("Confirmed for {0}: {1} paid them {2}. Balances update once it syncs.", [c.to, c.from, amount]), 'good');
     else setNotice(rememberMessage("{0}'s payment of {1} wasn't recorded: the group changed since it was sent, or the request had closed. Balances are unchanged.", [c.from, amount]), 'bad');
     await requests.reload();
@@ -474,7 +478,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
     const r = await app.actions.setApprovalRequired(groupId, next);
     setOptionBusy(false);
     // Shown in the More sheet, which is still open: a notice on the screen would sit behind it.
-    if (!r.ok) return setOptionError(rememberMessage("Couldn't change that: {0}", [errorMessage(r.code)]));
+    if (!r.ok) return setOptionError(rememberMessage("Couldn't change that: {0}", [errorMessage(cloudErrorMessage(r.code, r.reason))]));
     await requests.reload();
   }
 
@@ -484,7 +488,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
     setOptionBusy(false);
     setClaimArmed(false);
     setSheet('none');
-    if (!r.ok) return setNotice(rememberMessage("Couldn't change that: {0}", [errorMessage(r.code)]), 'bad');
+    if (!r.ok) return setNotice(rememberMessage("Couldn't change that: {0}", [errorMessage(cloudErrorMessage(r.code, r.reason))]), 'bad');
     setNotice(tr("Sent. The group can approve you as the new owner under Requests."), 'info');
     await requests.reload();
     app.changed();
@@ -611,6 +615,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
             <IconButton icon="more" accessibilityLabel={tr("More options for this group")} onPress={() => setSheet('more')} testID="group-more" />
           </BackRow>
           <Heading level={1}>{g.name}</Heading>
+          {g.description ? <Body muted testID="group-description">{g.description}</Body> : null}
           {sample ? <Notice tone="info">{tr("Local sample group. Read-only example; nothing is sent to the cloud.")}</Notice> : null}
           {isCloudSample(groupId) ? <CloudSampleNotice groupId={groupId} onDeleted={goHome} /> : null}
           {/* Like Home: freshness is said only when a refresh failed (ui #8, ux M1b). */}
@@ -712,6 +717,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
           today={today}
           readOnly={readOnly}
           onClose={() => setOpenExpense(null)}
+          onDone={(message) => setNotice(message, 'good')}
           onRepeat={recurringOn && !sample ? (seed) => { setOpenExpense(null); setTemplate({ view: null, seed }); } : undefined}
         />
       ) : null}
@@ -775,6 +781,9 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
           {shared && !detail.revoked && detail.role === 'owner' ? (
             <ListRow label={tr("Rename group")} testID="rename-group-open" onPress={() => setSheet('rename')} />
           ) : null}
+          {canDescribe ? (
+            <ListRow label={g.description ? tr("Edit description") : tr("Add a description")} testID="edit-description-open" onPress={() => setSheet('description')} />
+          ) : null}
         </ListGroup>
         {shared && !detail.revoked ? (
           <ListGroup title={tr("Ownership and leaving")}>
@@ -797,6 +806,7 @@ export function GroupScreen({ groupId, startScan = false, startAdd = false }: { 
         ) : null}
       </Sheet>
       {sheet === 'requests' ? <RequestsSheet requests={requests} currencyCode={g.groupCurrencyCode} onClose={() => setSheet('none')} onChanged={() => void requests.reload()} /> : null}
+      {sheet === 'description' ? <EditDescriptionSheet groupId={groupId} current={g.description ?? null} shared={shared} onClose={() => setSheet('none')} onDone={(m) => { setSheet('none'); setNotice(m); }} /> : null}
       {sheet === 'rename' ? <RenameGroupSheet groupId={groupId} currentName={g.name} onClose={() => setSheet('none')} onDone={(m) => { setSheet('none'); setNotice(m); }} /> : null}
       {sheet === 'transfer-owner' ? <TransferOwnerSheet groupId={groupId} people={detail.participants} onClose={() => setSheet('none')} onDone={(m) => { setSheet('none'); setNotice(m); app.changed(); }} /> : null}
       {membership ? (

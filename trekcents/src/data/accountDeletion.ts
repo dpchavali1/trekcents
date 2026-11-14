@@ -12,13 +12,14 @@ import type { SqlDb } from './sql';
 import type { CommandErrorCode } from '../domain/commandErrors';
 import { beginDeletion, beginSwitch, dropDeletion } from './wipe';
 
+// `unsettled`: the server refused because money is still open in these groups (nothing was deleted).
 export type DeleteAccountCall = (ownerlessGroupIds?: string[]) =>
-  Promise<CloudResult<{ ownerless: { groupId: string; name: string }[] | null }>>;
+  Promise<CloudResult<{ ownerless: { groupId: string; name: string }[] | null; unsettled?: { groupId: string; name: string }[] }>>;
 
 export type DeletionStep =
   | { kind: 'deleted' }
   | { kind: 'ownerless'; groups: { groupId: string; name: string }[] }
-  | { kind: 'refused'; code: CommandErrorCode }
+  | { kind: 'refused'; code: CommandErrorCode; groups?: { groupId: string; name: string }[] }
   | { kind: 'unsure' };
 
 // No answer the server is known to have acted on: the deletion may have happened. (A server error has no command code:
@@ -32,6 +33,10 @@ export async function requestDeletion(db: SqlDb, uid: string | null, deleteAccou
     r = await deleteAccount(ownerlessGroupIds);
   } catch {
     return { kind: 'unsure' }; // an unclassified failure (cancelled, malformed answer)
+  }
+  if (r.ok && r.value.unsettled?.length) {
+    await dropDeletion(db);
+    return { kind: 'refused', code: 'BALANCE_NOT_ZERO', groups: r.value.unsettled };
   }
   if ((r.ok && !r.value.ownerless) || (!r.ok && r.code === 'AUTH_REQUIRED')) {
     // Never ask again: from here on only the local erase is left, journaled as a reset. The server has deleted it, so a

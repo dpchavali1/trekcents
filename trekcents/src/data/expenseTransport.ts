@@ -2,7 +2,7 @@
 // request and the command's typed error into a SyncFailure, so the worker can
 // tell offline from conflict from "your access was removed" (spec 6.2–6.4).
 // Firebase-free: `call` is httpsCallable on device and the handlers in tests.
-import { isCommandErrorCode, type CommandErrorCode, type CommandErrorDetails } from '../domain/commandErrors';
+import { isCommandErrorCode, isErrorReason, type CommandErrorCode, type CommandErrorDetails, type ErrorReason } from '../domain/commandErrors';
 import { isShareMode } from '../domain/allocate';
 import { EXPENSE_FIELDS } from '../domain/expenseCommands';
 import type { SyncFailure } from './outbox';
@@ -72,7 +72,8 @@ export function recurringRequest(op: OutboundOp): { name: string; data: unknown 
 }
 
 // The reason shown after "Could not sync: " (English until T11).
-export function syncReason(code: CommandErrorCode, entity: EntityType = 'expense'): string {
+export function syncReason(code: CommandErrorCode, entity: EntityType = 'expense', reason?: ErrorReason): string {
+  if (reason) return cloudErrorMessage(code, reason);
   switch (code) {
     case 'CATEGORY_DUPLICATE':
       return 'A category with this name already exists. Choose it or rename your category.';
@@ -103,7 +104,7 @@ export function failureOf(e: unknown, entity: EntityType = 'expense'): { failure
   if (!isCommandErrorCode(code)) {
     return { failure: { kind: 'transient', message: e instanceof Error ? e.message : String(e) } };
   }
-  const message = syncReason(code, entity);
+  const message = syncReason(code, entity, isErrorReason(details?.reason) ? details.reason : undefined);
   const server = details?.server;
   switch (code) {
     case 'CONFLICT':

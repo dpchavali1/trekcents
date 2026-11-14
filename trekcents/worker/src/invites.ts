@@ -35,12 +35,12 @@ export async function createInvite(env: Env, uid: string, data: unknown, now: nu
     const access = await requireAccess(db, uid, req.groupId, WRITE);
     const bounds = INVITE_LIMITS[access.role === 'owner' ? 'owner' : 'editor'];
     if (req.maxUses > bounds.maxUses || req.ttlHours > bounds.maxTtlHours) {
-      throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Invite exceeds what your role allows.');
+      throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Invite exceeds what your role allows.', { reason: 'INVITE_ROLE_TOO_HIGH' });
     }
     // Binding an invite to a person is a trust decision, so only owners make one; it admits exactly one account.
     let bound: ParticipantRow | null = null;
     if (req.participantId !== undefined) {
-      if (access.role !== 'owner') throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only an owner can invite for a specific person.');
+      if (access.role !== 'owner') throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only an owner can invite for a specific person.', { reason: 'OWNER_INVITES_FOR_PERSON' });
       bound = await db.prepare('SELECT * FROM participants WHERE group_id = ? AND participant_id = ? AND is_active = 1')
         .bind(req.groupId, req.participantId).first<ParticipantRow>();
       if (!bound) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown participant.');
@@ -101,7 +101,7 @@ export async function revokeInvite(env: Env, uid: string, data: unknown, now: nu
     const inv = await db.prepare('SELECT * FROM invites WHERE invite_id = ? AND group_id = ?').bind(req.inviteId, req.groupId).first<InviteRow>();
     if (!inv) throw commandError('not-found', 'INVALID_ARGUMENT', 'Unknown invite.');
     if (access.role !== 'owner' && inv.created_by !== uid) {
-      throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only the owner or the inviter can revoke.');
+      throw commandError('permission-denied', 'ROLE_FORBIDDEN', 'Only the owner or the inviter can revoke.', { reason: 'ONLY_OWNER_OR_CREATOR_REVOKES' });
     }
     if (inv.revoked_at == null) {
       await db.batch([
@@ -156,6 +156,8 @@ export interface InvitePreview {
   groupName: string; peopleCount: number; invitedBy: string | null; role: Role; expiresAt: number; alreadyMember: boolean;
   /** Set when the link is for one specific person; joining links you to them. */
   participantName?: string;
+  /** What the group is for, when the owner wrote one. Only signed-in people see a preview. */
+  description?: string;
 }
 
 // What a link is for, before joining: holding the token already lets you join, so showing the
@@ -170,7 +172,7 @@ export async function previewInvite(env: Env, uid: string, data: unknown, now: n
   const [prev, issuer, group, people, inviter, bound] = await Promise.all([
     accessOf(db, inv.group_id, uid),
     accessOf(db, inv.group_id, inv.created_by),
-    db.prepare('SELECT name FROM groups WHERE group_id = ?').bind(inv.group_id).first<{ name: string }>(),
+    db.prepare('SELECT name, description FROM groups WHERE group_id = ?').bind(inv.group_id).first<{ name: string; description: string | null }>(),
     db.prepare('SELECT COUNT(*) AS n FROM participants WHERE group_id = ? AND is_active = 1').bind(inv.group_id).first<{ n: number }>(),
     db.prepare(`SELECT p.display_name FROM access a JOIN participants p ON p.group_id = a.group_id AND p.participant_id = a.linked_participant_id
         WHERE a.group_id = ? AND a.uid = ?`).bind(inv.group_id, inv.created_by).first<{ display_name: string }>(),
@@ -187,6 +189,7 @@ export async function previewInvite(env: Env, uid: string, data: unknown, now: n
     groupName: group.name, peopleCount: people?.n ?? 0, invitedBy: inviter?.display_name ?? null,
     role: alreadyMember ? (prev.role as Role) : inv.role, expiresAt: inv.expires_at, alreadyMember,
     ...(!alreadyMember && bound && { participantName: bound.display_name }),
+    ...(group.description && { description: group.description }),
   };
 }
 

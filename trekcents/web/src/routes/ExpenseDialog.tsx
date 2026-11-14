@@ -15,6 +15,7 @@ import { computeDraft, emptyItemDraft, itemizeErrorText, newItemRow, type ItemDr
 import { formatMoney } from '../../../src/domain/money';
 import { todayIn } from '../../../src/domain/dates';
 import { accountSnapshot, isCurrentAccount, type AccountSnapshot, type ApiError } from '../auth/api';
+import { cloudErrorMessage, reasonMessage } from '../../../src/data/session';
 import { newId } from '../groups/api';
 import { requestExpenseChange } from '../groups/membership';
 import { createExpense, deleteExpense, fields, updateExpense } from '../groups/mutations';
@@ -58,7 +59,20 @@ const SERVER_MESSAGES: Record<string, string> = {
 };
 /** What to say when the server filed a request instead of saving: nothing is recorded until the receiver (or everyone affected) agrees. */
 export const awaitingMessage = (receiver?: string) => receiver ? t('Waiting for {0} to confirm. It is not recorded yet.', [receiver]) : t('Waiting for confirmation. It is not recorded yet.');
-export const serverMessage = (e: unknown) => t(SERVER_MESSAGES[(e as ApiError | null)?.code ?? ''] ?? 'Could not save. Check your connection and try again.');
+/** A request that got no answer at all (fetch failed or timed out), as opposed to an error the server sent. */
+const noAnswer = (e: unknown) => e instanceof TypeError || (e instanceof DOMException && e.name === 'TimeoutError');
+/**
+ * What went wrong and what to do next, in the app's words (hi/te come from the shared table). A specific `reason` beats
+ * the broad code. With no answer: offline says nothing changed; otherwise a change may have landed, so say to check first
+ * (`read`: the call only loads, so there is nothing to check).
+ */
+export const serverMessage = (e: unknown, read = false) => {
+  const err = e as ApiError | null;
+  if (err?.reason) return t(reasonMessage(err.reason));
+  if (noAnswer(e) && typeof navigator !== 'undefined' && navigator.onLine === false) return t(cloudErrorMessage('OFFLINE'));
+  if (noAnswer(e) && !read) return t(reasonMessage('NOT_CONFIRMED'));
+  return t(SERVER_MESSAGES[err?.code ?? ''] ?? 'Could not save. Check your connection and try again.');
+};
 
 type Conflict = { revision: number; doc: ExpenseDoc };
 type FieldError = { field: EntryError['field']; message: string };

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { SessionUnavailable } from '../auth/Unavailable';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { PINNED_CURRENCIES, allCurrencyCodes } from '../../../src/domain/currencies';
 import { APP_STORE_LIVE, MONISPLIT_COPY } from '../../../src/brand';
+import { LIMITS } from '../../../src/domain/groupCommands';
+import { descriptionProblem } from './EditDescription';
 import { GROUP_PURPOSES, nameForPurpose, purposeExample, type GroupPurpose } from '../../../src/domain/groupPurposes';
 import { useSession } from '../auth/session';
 import { SIGN_IN_REQUIRED } from './EmailSignIn';
@@ -48,6 +50,8 @@ function CreateGroup({ onCreated, defaultName = '', collapsed, focusKey }: { onC
   // The profile name arrives after first render; fill it in only while the field is still empty.
   useEffect(() => { if (defaultName) setYourName((v) => v || defaultName); }, [defaultName]);
   const [currency, setCurrency] = useState<string>(CURRENCIES[0]);
+  const [about, setAbout] = useState('');
+  const aboutProblem = descriptionProblem(about);
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (focusKey > 0) nameRef.current?.focus(); }, [focusKey]);
   const [busy, setBusy] = useState(false);
@@ -56,12 +60,12 @@ function CreateGroup({ onCreated, defaultName = '', collapsed, focusKey }: { onC
   const attempt = useRef<{ key: string; send: (() => Promise<unknown>) & { groupId: string } } | null>(null);
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
-    if (busy) return;
+    if (busy || aboutProblem) return;
     setBusy(true); setError(null);
-    const input = { name: name.trim(), currency, yourName: yourName.trim() };
+    const input = { name: name.trim(), currency, yourName: yourName.trim(), description: about };
     const key = JSON.stringify(input);
     if (attempt.current?.key !== key) attempt.current = { key, send: prepareCreateGroup(input) };
-    try { const { send } = attempt.current; const { groupId } = send; await send(); attempt.current = null; setName(''); setPurpose(null); onCreated(groupId); }
+    try { const { send } = attempt.current; const { groupId } = send; await send(); attempt.current = null; setName(''); setAbout(''); setPurpose(null); onCreated(groupId); }
     catch (e) {
       const needsEmail = (e as ApiError).code === 'SIGN_IN_REQUIRED';
       setError(needsEmail ? t(SIGN_IN_REQUIRED) : t('Could not create the group. Check the details and try again.'));
@@ -87,6 +91,11 @@ function CreateGroup({ onCreated, defaultName = '', collapsed, focusKey }: { onC
       <label className="field">{t('Group name')}
         <input ref={nameRef} required maxLength={60} value={name} placeholder={t(purposeExample(purpose))} onChange={(e) => setName(e.target.value)} />
       </label>
+      <label className="field">{t('What is this group for? (optional)')}
+        <textarea value={about} rows={2} maxLength={LIMITS.description + 20} placeholder={t('For example: dates, place, or what it covers')}
+          aria-invalid={aboutProblem ? true : undefined} aria-describedby={aboutProblem ? 'about-problem' : undefined} onChange={(e) => setAbout(e.target.value)} />
+      </label>
+      {aboutProblem && <p id="about-problem" role="alert" className="error">{aboutProblem}</p>}
       <label className="field">{t('Your name in this group')}
         <input required maxLength={40} value={yourName} aria-describedby="your-name-hint" onChange={(e) => setYourName(e.target.value)} />
       </label>
@@ -96,7 +105,7 @@ function CreateGroup({ onCreated, defaultName = '', collapsed, focusKey }: { onC
           {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </label>
-      <button className="btn full" type="submit" disabled={busy || !name.trim() || !yourName.trim()}>{t('Create group')} <Icon name="arrow-right" size={16} /></button>
+      <button className="btn full" type="submit" disabled={busy || !name.trim() || !yourName.trim() || !!aboutProblem}>{t('Create group')} <Icon name="arrow-right" size={16} /></button>
     </form>
   );
 }
@@ -111,6 +120,8 @@ function HomeView() {
   const { state } = useSession();
   const [groups, setGroups] = useState<GroupSummary[] | null>(null);
   const navigate = useNavigate();
+  // A result from the page that sent us here (a deleted group's page no longer exists to show it).
+  const notice = (useLocation().state as { notice?: unknown } | null)?.notice;
   const [profileName, setProfileName] = useState('');
   const [failed, setFailed] = useState(false);
   // Updated only after a successful group-list response; unsuccessful/aborted reads never advance freshness.
@@ -188,7 +199,8 @@ function HomeView() {
 
   const uid = state.status === 'in' ? state.session.uid : '';
   const needle = query.trim().toLowerCase();
-  const matches = (g: GroupSummary) => !needle || g.group.name.toLowerCase().includes(needle);
+  // The description is not shown on cards, but search matches it too.
+  const matches = (g: GroupSummary) => !needle || g.group.name.toLowerCase().includes(needle) || !!g.group.description?.toLowerCase().includes(needle);
   const activeAll = (groups ?? []).filter((g) => !g.group.archivedAt);
   const searchable = activeAll.length > 4;
   const live = pinnedFirst(activeAll.filter(matches), pins);
@@ -202,6 +214,7 @@ function HomeView() {
   return (
     <div className="home-layout full">
       <div className="home-top stack full">
+        {typeof notice === 'string' && <p className="notice" role="status">{notice}</p>}
         {empty && (
           <div className="notice" role="note">
             <p>{t('Expecting groups you already have? You may have signed in with a different email address last time. Sign out and try that one.')}</p>
