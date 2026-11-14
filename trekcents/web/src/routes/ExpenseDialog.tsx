@@ -63,14 +63,14 @@ export const awaitingMessage = (receiver?: string) => receiver ? t('Waiting for 
 const noAnswer = (e: unknown) => e instanceof TypeError || (e instanceof DOMException && e.name === 'TimeoutError');
 /**
  * What went wrong and what to do next, in the app's words (hi/te come from the shared table). A specific `reason` beats
- * the broad code. With no answer: offline says nothing changed; otherwise a change may have landed, so say to check first
- * (`read`: the call only loads, so there is nothing to check).
+ * the broad code. With no answer, a change may have landed before the connection dropped (being offline now does not
+ * prove it was never sent), so a write always says to check first. Only a `read` (the call only loads) may say offline.
  */
 export const serverMessage = (e: unknown, read = false) => {
   const err = e as ApiError | null;
   if (err?.reason) return t(reasonMessage(err.reason));
-  if (noAnswer(e) && typeof navigator !== 'undefined' && navigator.onLine === false) return t(cloudErrorMessage('OFFLINE'));
   if (noAnswer(e) && !read) return t(reasonMessage('NOT_CONFIRMED'));
+  if (noAnswer(e) && typeof navigator !== 'undefined' && navigator.onLine === false) return t(cloudErrorMessage('OFFLINE'));
   return t(SERVER_MESSAGES[err?.code ?? ''] ?? 'Could not save. Check your connection and try again.');
 };
 
