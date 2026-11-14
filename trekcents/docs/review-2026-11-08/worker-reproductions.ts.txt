@@ -1,0 +1,39 @@
+// Review reproductions: passing assertions describe defects, not desired behavior.
+import { env } from 'cloudflare:test';
+import { expect, it } from 'vitest';
+import { createGroup } from '../src/groups';
+import { createExpense, deleteExpense } from '../src/expenses';
+import { leaveGroup, requestExpenseChange, deleteAccount, listRequests, cancelRequest } from '../src/membership';
+import { participantBalance } from '../src/approvals';
+import { repaymentFields } from '../../src/domain/repayment';
+const e = { ...env, REQUIRE_SIGN_IN: 'off' };
+const op = () => crypto.randomUUID();
+async function trip() {
+  const uid = op(), bob = op(), groupId = op(), now = Date.now();
+  await createGroup(e, uid, { operationId: op(), groupId, name: 'Review', groupCurrencyCode: 'INR', accountingTimeZone: 'UTC', accountingStartDate: '2026-01-01', participants: [{ participantId: 'a', displayName: 'Alice' }, { participantId: 'b', displayName: 'Bobby Private' }], creatorParticipantId: 'a' }, now);
+  await env.DB.prepare("INSERT INTO access (group_id, uid, role, linked_participant_id, joined_at, revision, updated_at, updated_by) VALUES (?, ?, 'editor', 'b', ?, 1, ?, ?)").bind(groupId, bob, now, now, uid).run();
+  await env.DB.prepare('UPDATE participants SET claimed_by_uid = ? WHERE group_id = ? AND participant_id = ?').bind(bob, groupId, 'b').run();
+  const expense = { expenseId: 'dinner', description: 'Dinner', expenseDate: '2026-02-01', payerParticipantId: 'b', splitMode: 'AUTO_ELIGIBLE', originalCurrencyCode: 'INR', originalAmountMinor: 20000, originalCurrencyExponent: 2, rateToGroupCurrency: '1', rateSource: 'SAME_CURRENCY', rateEnteredAt: 1, convertedGroupAmountMinor: 20000, categoryId: 'food', categorySource: 'AUTO' };
+  await createExpense(e, bob, { groupId, operationId: op(), expense }, now - 3600000);
+  await createExpense(e, bob, { groupId, operationId: op(), expense: { expenseId: 'payment', ...repaymentFields({ from: 'a', to: 'b', amountMinor: 10000, currencyCode: 'INR', date: '2026-02-02', note: 'Paid', now }) } }, now);
+  expect(await participantBalance(env.DB, groupId, 'b')).toBe(0);
+  return { uid, bob, groupId, now };
+}
+it('a request deletes a departed receiver payment that direct deletion refuses', async () => {
+  const { uid, bob, groupId, now } = await trip();
+  await leaveGroup(e, bob, { operationId: op(), groupId }, now);
+  await expect(deleteExpense(e, uid, { operationId: op(), groupId, expenseId: 'payment', expectedRevision: 1 }, now)).rejects.toMatchObject({ code: 'RECEIVER_LEFT' });
+  const result = await requestExpenseChange(e, uid, { operationId: op(), groupId, kind: 'delete', expenseId: 'payment', expectedRevision: 1 }, now);
+  expect(result.status).toBe('approved');
+  expect(await participantBalance(env.DB, groupId, 'b')).toBe(10000);
+});
+it('deleting an account leaves its real name readable in a closed approval review', async () => {
+  const { uid, bob, groupId, now } = await trip();
+  const result = await requestExpenseChange(e, uid, { operationId: op(), groupId, kind: 'delete', expenseId: 'dinner', expectedRevision: 1 }, now);
+  expect(result.status).toBe('pending');
+  await cancelRequest(e, uid, { operationId: op(), requestId: result.requestId }, now);
+  await deleteAccount(e, bob, { confirm: true }, now);
+  expect(await env.DB.prepare("SELECT display_name FROM participants WHERE group_id = ? AND participant_id = 'b'").bind(groupId).first('display_name')).toBe('Former member');
+  const visible = await listRequests(e, uid, { groupId }, now);
+  expect(JSON.stringify(visible)).toContain('Bobby Private');
+});

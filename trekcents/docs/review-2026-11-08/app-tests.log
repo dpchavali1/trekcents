@@ -1,0 +1,27 @@
+
+> trekcents@1.0.0 test /Users/dchavali/GitHub/trekcents/trekcents
+> pnpm run test:node && pnpm run test:jest
+
+
+> trekcents@1.0.0 test:node /Users/dchavali/GitHub/trekcents/trekcents
+> node --test tests/*.test.mjs
+
+✔ MoniSplit app metadata matches on Android and iOS (3.04075ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 38.570375
+
+> trekcents@1.0.0 test:jest /Users/dchavali/GitHub/trekcents/trekcents
+> jest --passWithNoTests
+
+
+Test Suites: 188 passed, 188 total
+Tests:       1 skipped, 2265 passed, 2266 total
+Snapshots:   0 total
+Time:        28.202 s
+Ran all test suites in 2 projects.
