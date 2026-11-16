@@ -31,3 +31,10 @@ There is no iPad set because `supportsTablet` is false; Play tablet screenshots 
 Both builds point at staging. Rebuild with `scripts/build-ios.sh simulator --api-url https://staging.monisplit.com --install` and `scripts/build-android.sh apk --api-url https://staging.monisplit.com --install`, run the seed, join the groups with the invite links it prints, then use `xcrun simctl io booted screenshot` and `adb exec-out screencap -p`. For Play, set `adb shell wm size 1080x2160` first (the phone is 1080x2340, taller than 2:1) and `adb shell wm size reset` afterwards. On the simulator, `xcrun simctl status_bar booted override --time 9:41 ...` gives a clean status bar.
 
 The Android shots keep the phone's real clock and status icons (Samsung ignores system UI demo mode).
+
+Notes from the 2026-11-14 Play retake (1.0.1, light mode + one dark shot):
+- With pnpm the seed command is `pnpm run seed:test-group --marketing --invite-hours 72` (no `--`; the script rejects it). Join each group with "Join" > paste the code; the script approves the claim while it waits.
+- Staging has no reviewer login, so sign-in needs a real emailed code. If the staging account already has older demo or QA groups, archive them so Home shows only Goa Trip and Flat 4B.
+- Check `adb shell cmd uimode night` before shooting: the app follows the system theme. Shot 7 is the same group screen with `night yes`; shot 8 uses Settings > Language > हिन्दी.
+- The status bar is see-through, so a scrolled screen shows content under the clock. Shots 3 and 4 get the top 112 px (the status bar frame) copied from the Home shot.
+- The tip card on Home is dismissed for shot 1. Shot 6 is Home > Add expense with Goa Trip picked.
