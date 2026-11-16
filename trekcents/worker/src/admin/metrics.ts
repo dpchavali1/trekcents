@@ -94,9 +94,10 @@ export async function recordJob<T extends object>(env: AdminEnv, job: string, ru
   }
 }
 
-export async function timeseries(env: AdminEnv, metric: string, days: number, now: number) {
-  const since = dayStart(now) - (days - 1) * DAY;
-  const { results } = await env.DB.prepare('SELECT day, value FROM metrics_daily WHERE metric = ?1 AND day >= ?2 ORDER BY day').bind(metric, since).all<{ day: number; value: number }>();
+export async function timeseries(env: AdminEnv, metric: string, days: number, now: number, complete = false) {
+  const until = dayStart(now) + (complete ? 0 : DAY);
+  const since = until - days * DAY;
+  const { results } = await env.DB.prepare('SELECT day, value FROM metrics_daily WHERE metric = ?1 AND day >= ?2 AND day < ?3 ORDER BY day').bind(metric, since, until).all<{ day: number; value: number }>();
   return { metric, days, points: results };
 }
 

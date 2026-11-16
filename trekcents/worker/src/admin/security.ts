@@ -28,6 +28,15 @@ export async function retentionCohorts(env: AdminEnv, now: number) {
   return { cohorts };
 }
 
+/** Counts only the denials recorded by the admin Google login flow. Access edge denials live in Cloudflare. */
+export async function deniedAdminLogins(env: AdminEnv, now: number) {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(CASE WHEN ts >= ?1 THEN 1 END) AS last24h, COUNT(*) AS last7d
+     FROM admin_audit WHERE action = 'auth.login_denied' AND ts >= ?2 AND ts <= ?3`,
+  ).bind(now - DAY, now - WEEK, now).first<{ last24h: number; last7d: number }>();
+  return { last24h: row?.last24h ?? 0, last7d: row?.last7d ?? 0 };
+}
+
 const ACTION = /^[a-z0-9_.-]{1,64}$/;
 const ADMIN_ID = /^[A-Za-z0-9_-]{1,64}$/;
 

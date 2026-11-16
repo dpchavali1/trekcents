@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { ago, date } from '../format';
 import { link, roleName } from '../nav';
-import { Card, ConfirmPanel, Failure, IdLink, Loading } from '../ui';
+import { Card, ConfirmPanel, Failure, IdLink, Kpi, Loading } from '../ui';
 import { useLoad } from '../useLoad';
 
 type Pending = { title: string; word: string; path: string; body: Record<string, unknown> };
@@ -13,6 +13,7 @@ export default function Security({ csrf }: { csrf: string }) {
   const [applied, setApplied] = useState(filter);
   const log = useLoad(() => api.audit(page, applied.action.trim(), applied.admin.trim()), [page, applied.action, applied.admin]);
   const locks = useLoad(api.locks);
+  const denials = useLoad(api.signInDenials);
   const admins = useLoad(api.admins);
   const [pending, setPending] = useState<Pending | null>(null);
   const [lockUid, setLockUid] = useState('');
@@ -22,6 +23,15 @@ export default function Security({ csrf }: { csrf: string }) {
     <>
       <h1>Security and audit</h1>
       <p className="muted lead">Who did what, and which accounts are locked. Reading this page is itself audited. Details of each change stay out of this view.</p>
+      <Card title="Admin sign-in denials">
+        <p className="muted">Recorded by the MoniSplit admin sign-in flow. Cloudflare Access policy blocks are available in Zero Trust logs.</p>
+        {denials.loading ? <Loading /> : denials.error ? <Failure error={denials.error} onRetry={denials.reload} /> : (
+          <div className="kpis">
+            <Kpi label="Last 24 hours" value={denials.data?.last24h} />
+            <Kpi label="Last 7 days" value={denials.data?.last7d} />
+          </div>
+        )}
+      </Card>
       <Card title="Locked accounts" aside={<span className="muted">{locks.data?.locks.length ?? 0}</span>}>
         {locks.loading ? <Loading /> : locks.error ? <Failure error={locks.error} /> : (
           <div className="table-wrap">

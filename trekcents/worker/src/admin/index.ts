@@ -54,12 +54,13 @@ export function createAdminHandler(deps: AdminDeps) {
       const session = await loadSession(request, env, now);
       if (!session) throw commandError('unauthenticated', 'AUTH_REQUIRED', 'Sign in required.');
       if (!roleAtLeast(session.role, route.minRole)) throw forbidden();
+      if (route.matchAccessIdentity && accessId.email !== session.email.toLowerCase()) throw forbidden();
       if (route.mutating) {
         if (request.headers.get('Origin') !== env.ADMIN_ORIGIN) throw commandError('permission-denied', 'ACCESS_DENIED', 'Not available.');
         const sent = request.headers.get('X-CSRF-Token') ?? '';
         if (!timingSafeEqual(sent, await csrfToken(env, session.sessionHash))) throw commandError('permission-denied', 'ACCESS_DENIED', 'Not available.');
       }
-      return secure(await route.handler({ env, request, url, now, requestId, session }));
+      return secure(await route.handler({ env, request, url, now, requestId, session, fetch: deps.fetch }));
     } catch (e) {
       return secure(errorResponse(e));
     }
@@ -69,9 +70,20 @@ export function createAdminHandler(deps: AdminDeps) {
 export default {
   fetch: createAdminHandler({ fetch: (i, init) => fetch(i, init), now: () => Date.now() }),
   scheduled: async (_event, env) => {
-    await recordJob(env, 'admin.purge', () => purgeExpired(env, Date.now()));
-    await recordJob(env, 'admin.metrics', () => collectDailyMetrics(env, Date.now()));
-    await recordJob(env, 'admin.audit-checkpoint', () => auditCheckpoint(env));
+    const jobs = [
+      ['admin.purge', () => purgeExpired(env, Date.now())],
+      ['admin.metrics', () => collectDailyMetrics(env, Date.now())],
+      ['admin.audit-checkpoint', () => auditCheckpoint(env)],
+    ] as const;
+    let failed = false;
+    for (const [name, run] of jobs) {
+      try {
+        await recordJob<object>(env, name, run);
+      } catch {
+        failed = true; // recordJob stores the outcome. Independent jobs should still run.
+      }
+    }
     await env.DB.prepare('DELETE FROM job_runs WHERE started_at < ?').bind(Date.now() - 90 * 86_400_000).run();
+    if (failed) throw new Error('An admin scheduled job failed');
   },
 } satisfies ExportedHandler<AdminEnv>;
