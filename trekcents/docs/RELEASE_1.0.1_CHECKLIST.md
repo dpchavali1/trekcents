@@ -52,7 +52,9 @@ Hindi and Telugu notes: not written; they need native review like the app string
 
 ## Done
 
-- [ ] Prod deploy (#224)
-- [ ] Screenshots recaptured
-- [ ] AAB uploaded + notes pasted
-- [ ] Release submitted for review
+- [x] Prod deploy (#224): worker + web deployed 2026-11-14 19:43 UTC (version d6951e62), after #224 merged at 18:41
+- [x] Screenshots recaptured: PR #227
+- [x] AAB uploaded + notes pasted
+- [x] Release submitted for review
+
+**Released 2026-11-15:** `MoniSplit-1.0.1-vc14-2026-11-14.aab` is live on the Play **production** track (first production release, past the closed test).
