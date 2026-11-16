@@ -10,7 +10,7 @@ import type { AdminEnv } from '../src/admin/env';
 import { collectDailyMetrics, recordJob } from '../src/admin/metrics';
 import { auditCheckpoint } from '../src/admin/ops';
 import { purgeExpired } from '../src/admin/retention';
-import { createAdminHandler } from '../src/admin/index';
+import adminWorker, { createAdminHandler } from '../src/admin/index';
 import { ROUTES } from '../src/admin/routes';
 import consumerWorker from '../src/index';
 import { executeDueGroupDeletions } from '../src/groupDeletion';
@@ -993,14 +993,32 @@ describe('alerts, export and audit verification (admin v2, phase 3)', () => {
   it('alerts when the daily jobs have not run, then clears once they have', async () => {
     const who = await signedIn('al@example.com', 'SUPPORT_READONLY');
     const first = await (await call('/admin-api/v1/ops/alerts', { headers: { Cookie: who.cookie } })).json() as { alerts: { id: string; severity: string }[] };
-    expect(first.alerts.map((a) => a.id)).toEqual(expect.arrayContaining(['job-missing:admin.purge', 'job-missing:admin.metrics']));
+    expect(first.alerts.map((a) => a.id)).toEqual(expect.arrayContaining(['job-missing:admin.purge', 'job-missing:admin.metrics', 'job-missing:admin.audit-checkpoint']));
     await recordJob(adminEnv(), 'admin.purge', async () => ({}), () => now);
     await recordJob(adminEnv(), 'admin.metrics', async () => ({}), () => now);
+    await recordJob(adminEnv(), 'admin.audit-checkpoint', async () => ({}), () => now);
     const second = await (await call('/admin-api/v1/ops/alerts', { headers: { Cookie: who.cookie } })).json() as { alerts: { id: string }[] };
     expect(second.alerts.filter((a) => a.id.startsWith('job-'))).toEqual([]);
     await expect(recordJob(adminEnv(), 'admin.purge', async () => { throw new Error('x'); }, () => now)).rejects.toThrow();
     const third = await (await call('/admin-api/v1/ops/alerts', { headers: { Cookie: who.cookie } })).json() as { alerts: { id: string; severity: string }[] };
     expect(third.alerts.find((a) => a.id === 'job-failed:admin.purge')?.severity).toBe('critical');
+  });
+
+  it('runs daily metrics and the audit checkpoint even if the retention job fails', async () => {
+    const db = {
+      prepare(sql: string) {
+        if (sql.startsWith('DELETE FROM support_case_events')) throw new Error('test database failure');
+        return env.DB.prepare(sql);
+      },
+      batch: env.DB.batch.bind(env.DB),
+    } as unknown as D1Database;
+    await expect(adminWorker.scheduled({} as ScheduledController, { ...adminEnv(), DB: db })).rejects.toThrow('An admin scheduled job failed');
+    const { results } = await env.DB.prepare('SELECT job, ok FROM job_runs ORDER BY id').all();
+    expect(results).toEqual([
+      { job: 'admin.purge', ok: 0 },
+      { job: 'admin.metrics', ok: 1 },
+      { job: 'admin.audit-checkpoint', ok: 1 },
+    ]);
   });
 
   it('exports aggregate metrics as CSV, validates names and audits the export', async () => {
@@ -1307,5 +1325,60 @@ describe('admin actions commit atomically (review 2026-11-11)', () => {
     expect(await lockAccount(adminEnv(), sessionOf('adm_sec_kkkk'), { reasonCode: 'OTHER', idempotencyKey: 'old-key-00001', confirm: 'LOCK', uid: 'uid_fresh_target' }, now, 'r-k'))
       .toMatchObject({ uid: 'uid_fresh_target', locked: true });
     expect(await count("SELECT COUNT(*) AS n FROM account_locks WHERE uid = 'uid_fresh_target'")).toBe(1);
+  });
+});
+
+describe('analytics access and monitoring', () => {
+  const website = '/admin-api/v1/insights/website';
+  const denials = '/admin-api/v1/security/sign-in-denials';
+
+  it('requires Access, an enabled admin session, the operations role and a matching Access identity for website reports', async () => {
+    expect((await call(website, { access: null })).status).toBe(403);
+    expect((await call(website)).status).toBe(401);
+    const support = await signedIn('help@example.com', 'SUPPORT_READONLY');
+    expect((await call(website, { headers: { Cookie: support.cookie }, access: await accessToken({ email: 'help@example.com' }) })).status).toBe(403);
+    const operator = await signedIn('owner@example.com', 'OPERATIONS_ADMIN');
+    const headers = { Cookie: operator.cookie };
+    expect((await call(website, { headers, access: await accessToken({ email: 'other@example.com' }) })).status).toBe(403);
+    expect((await call(website, { headers, access: await accessToken({ email: undefined }) })).status).toBe(403);
+    expect((await call(website + '?days=365', { headers })).status).toBe(400);
+    const response = await call(website + '?days=30', { headers });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(await response.json()).toEqual({ status: 'not_configured' });
+    for (let i = 0; i < 19; i++) expect((await call(website, { headers })).status).toBe(200);
+    expect((await call(website, { headers })).status).toBe(429);
+    const limiter = await env.DB.prepare("SELECT key FROM rate_limits WHERE key LIKE 'admin-website:%'").first<{ key: string }>();
+    expect(limiter?.key).toBe(`admin-website:${await sha256Hex('a_owner')}`);
+    await env.DB.prepare("UPDATE admin_users SET disabled_at = ? WHERE admin_id = 'a_owner'").bind(now).run();
+    expect((await call(website, { headers })).status).toBe(401);
+  });
+
+  it('shows security admins aggregate recorded login denials scoped to the stated windows', async () => {
+    const support = await signedIn('help@example.com', 'SUPPORT_READONLY');
+    expect((await call(denials, { headers: { Cookie: support.cookie }, access: await accessToken({ email: 'help@example.com' }) })).status).toBe(403);
+    const security = await signedIn();
+    const headers = { Cookie: security.cookie };
+    const read = async () => (await call(denials, { headers })).json();
+    expect(await read()).toEqual({ last24h: 0, last7d: 0 });
+    const clock = now;
+    for (const offset of [-8, -3, 0, 1]) {
+      now = clock + offset * 86_400_000;
+      expect((await call('/admin-api/v1/auth/callback')).status).toBe(401);
+    }
+    now = clock;
+    expect(await read()).toEqual({ last24h: 1, last7d: 2 });
+  });
+
+  it('keeps missing days absent and excludes today from completed app adoption trends', async () => {
+    const who = await signedIn();
+    const headers = { Cookie: who.cookie };
+    const day = 86_400_000;
+    const today = Math.floor(now / day) * day;
+    for (const [offset, value] of [[-8, 100], [-7, 2], [-1, 4], [0, 6]]) {
+      await env.DB.prepare("INSERT INTO metrics_daily (metric, day, value) VALUES ('adoption_test', ?, ?)").bind(today + offset * day, value).run();
+    }
+    const response = await call('/admin-api/v1/insights/timeseries?metric=adoption_test&days=7&complete=1', { headers });
+    expect(await response.json()).toEqual({ metric: 'adoption_test', days: 7, points: [{ day: today - 7 * day, value: 2 }, { day: today - day, value: 4 }] });
   });
 });

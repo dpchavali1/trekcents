@@ -15,6 +15,8 @@ export interface AdminEnv {
   // Cloudflare Access: the team domain (<team>.cloudflareaccess.com) and the application's AUD tag.
   ACCESS_TEAM_DOMAIN: string;
   ACCESS_AUD: string;
+  // Optional Worker secret: GA4 property/stream IDs and a reporting-only Google service account.
+  ADMIN_GA4_CONFIG?: string;
   // Read-only copies of the consumer Worker's FEATURES_ON / FEATURES_OFF, shown in the feature overview. A test fails if they drift from wrangler.toml.
   FEATURES_ON?: string;
   FEATURES_OFF?: string;

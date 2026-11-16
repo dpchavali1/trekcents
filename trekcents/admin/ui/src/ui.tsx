@@ -47,7 +47,7 @@ export function Loading() { return <p className="muted" role="status">Loading…
 export function errorText(error: unknown): string {
   const status = (error as { status?: number }).status;
   return status === 403 ? 'Your role cannot see this.' : status === 401 ? 'Sign-in expired. Reload to sign in again.'
-    : status === 404 ? 'Not found. Check the id: only exact matches are shown.' : 'Could not load this.';
+    : status === 429 ? 'Too many requests. Try again in a minute.' : status === 404 ? 'Not found. Check the id: only exact matches are shown.' : 'Could not load this.';
 }
 
 export function Failure({ error, onRetry }: { error: unknown; onRetry?: () => void }) {

@@ -6,6 +6,7 @@ import Admins from './pages/Admins';
 import DangerZone from './pages/DangerZone';
 import Groups from './pages/Groups';
 import Growth from './pages/Growth';
+import WebsiteTrafficPage from './pages/WebsiteTraffic';
 import Operations from './pages/Operations';
 import Overview from './pages/Overview';
 import Security from './pages/Security';
@@ -17,7 +18,8 @@ interface Page { id: string; label: string; view: ComponentType<PageProps>; need
 const SECTIONS: { label: string; pages: Page[] }[] = [
   { label: 'Monitor', pages: [
     { id: 'overview', label: 'Overview', view: Overview, needs: 'SUPPORT_READONLY' },
-    { id: 'growth', label: 'Growth', view: Growth, needs: 'SUPPORT_READONLY' },
+    { id: 'traffic', label: 'Website traffic', view: WebsiteTrafficPage, needs: 'OPERATIONS_ADMIN' },
+    { id: 'growth', label: 'App adoption', view: Growth, needs: 'SUPPORT_READONLY' },
     { id: 'operations', label: 'Operations', view: Operations, needs: 'SUPPORT_READONLY' },
   ] },
   { label: 'Support', pages: [

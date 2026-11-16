@@ -3,6 +3,12 @@ import { ago } from '../format';
 import { Badge, Card, Failure, Freshness, Kpi, Loading, Pill } from '../ui';
 import { useLoad } from '../useLoad';
 
+const JOB_LABELS = {
+  'admin.purge': 'Retention purge',
+  'admin.metrics': 'Metrics rollup',
+  'admin.audit-checkpoint': 'Audit checkpoint',
+};
+
 const EXPORT = '/admin-api/v1/insights/export?days=90&metrics=users_active_1d,expenses_created,groups_created,identities_created,users_with_access,groups_live,expenses_live';
 
 export default function Overview() {
@@ -34,7 +40,7 @@ export default function Overview() {
         <Kpi label="Active users, 7 days" value={L.users_active_7d} series={S.users_active_7d} good="up" />
         <Kpi label="Active groups, 7 days" value={L.groups_active_7d} series={S.groups_active_7d} good="up" />
         <Kpi label="Open support cases" value={openCases} href="#/support" hint={c.error ? 'could not load' : openCases === 50 ? 'showing the newest 50' : 'open the queue'} warn />
-        <Kpi label="Alerts needing attention" value={a.error ? undefined : attention} hint={a.error ? 'could not load alerts' : attention ? 'see below' : 'all clear'} warn />
+        <Kpi label="Alerts needing attention" value={a.data && !a.error ? attention : undefined} hint={a.error ? 'could not load alerts' : !a.data ? 'loading alerts' : attention ? 'see below' : 'all clear'} warn />
       </div>
 
       <section aria-label="Alerts" className="alerts-wrap">
@@ -50,9 +56,9 @@ export default function Overview() {
           <ul className="status-list">
             <li><Pill ok={h.data!.database.ok}>{h.data!.database.ok ? 'Database up' : 'Database down'}</Pill><span className="muted">{h.data!.database.pingMs} ms ping</span></li>
             <li><Badge tone="neutral">Sessions</Badge><span className="muted">{h.data!.sessions.webActive} web, {h.data!.sessions.nativeActive} native active</span></li>
-            {(['admin.purge', 'admin.metrics'] as const).map((name) => {
+            {Object.entries(JOB_LABELS).map(([name, label]) => {
               const r = lastRun(name);
-              return <li key={name}><Badge tone={r ? (r.ok ? 'ok' : 'bad') : 'warn'}>{name === 'admin.purge' ? 'Retention purge' : 'Metrics rollup'}</Badge><span className="muted">{r ? `${r.ok ? 'ran' : 'failed'} ${ago(r.startedAt)}` : j.error ? 'could not load job history' : 'no run recorded yet'}</span></li>;
+              return <li key={name}><Badge tone={r ? (r.ok ? 'ok' : 'bad') : 'warn'}>{label}</Badge><span className="muted">{r ? `${r.ok ? 'ran' : 'failed'} ${ago(r.startedAt)}` : j.error ? 'could not load job history' : 'no run recorded yet'}</span></li>;
             })}
           </ul>
         )}
@@ -71,7 +77,7 @@ export default function Overview() {
           <Kpi label="Locked accounts" value={L.accounts_locked} series={S.accounts_locked} warn good="down" />
           <Kpi label="Orphaned access rows" value={L.access_rows_orphaned} series={S.access_rows_orphaned} warn good="down" hint="rows from deleted groups" />
         </div>
-        <p className="muted">Daily trends are on <a href="#/growth">Growth</a>. <a href={EXPORT}>Download 90 days as CSV</a></p>
+        <p className="muted">Daily trends are on <a href="#/growth">App adoption</a>. <a href={EXPORT}>Download 90 days as CSV</a></p>
       </details>
     </>
   );

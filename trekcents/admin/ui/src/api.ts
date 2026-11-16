@@ -1,3 +1,5 @@
+import type { TrafficRange, WebsiteTraffic } from '../../../src/domain/adminTraffic';
+
 // Thin client for the admin API. Everything here is a GET except sign-out; the server enforces the role on every route.
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
@@ -96,8 +98,10 @@ export function idempotencyKeyFor(request: Record<string, unknown>, now = Date.n
 
 export const api = {
   session: () => get<Session>('/session'),
+  websiteTraffic: (days: TrafficRange) => get<WebsiteTraffic>(`/insights/website?days=${days}`),
   overview: () => get<Overview>('/insights/overview'),
   series: (metric: string, days = 30) => get<Series>(`/insights/timeseries?metric=${encodeURIComponent(metric)}&days=${days}`),
+  completedSeries: (metric: string, days: TrafficRange) => get<Series>(`/insights/timeseries?metric=${encodeURIComponent(metric)}&days=${days}&complete=1`),
   health: () => get<Health>('/health'),
   jobs: () => get<{ jobs: Job[] }>('/ops/jobs'),
   groups: (page: number, sort: 'created' | 'activity') => get<GroupPage>(`/insights/groups?page=${page}&sort=${sort}`),
@@ -117,6 +121,7 @@ export const api = {
   cases: (status: string) => get<{ cases: CaseRow[] }>(`/cases?status=${status}`),
   caseDetail: (id: number) => get<{ case: CaseRow; events: CaseEvent[] }>(`/cases/get?id=${id}`),
   audit: (page: number, action: string, admin: string) => get<AuditPage>(`/security/audit?page=${page}&action=${encodeURIComponent(action)}&admin=${encodeURIComponent(admin)}`),
+  signInDenials: () => get<{ last24h: number; last7d: number }>('/security/sign-in-denials'),
   locks: () => get<{ locks: LockRow[] }>('/security/locks'),
   deletions: () => get<{ deletions: Deletion[] }>('/groups/deletions'),
   deletionPreview: (id: string) => get<DeletionPreview>(`/groups/deletion/preview?id=${encodeURIComponent(id)}`),

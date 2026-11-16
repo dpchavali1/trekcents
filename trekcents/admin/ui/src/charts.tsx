@@ -21,14 +21,17 @@ export function Spark({ values, label }: { values: number[]; label: string }) {
 
 export function Bars({ points, label, height = 120 }: { points: { day: number; value: number }[]; label: string; height?: number }) {
   const w = 600, pad = 4, max = Math.max(1, ...points.map((p) => p.value));
-  const slot = points.length ? (w - pad * 2) / points.length : 0;
+  const first = points[0]?.day ?? 0;
+  const dayMs = 86_400_000;
+  const days = points.length ? 1 + Math.round((points[points.length - 1].day - first) / dayMs) : 0;
+  const slot = days ? (w - pad * 2) / days : 0;
   const bw = Math.max(1, slot - 2);
   return (
-    <svg className="bars" viewBox={`0 0 ${w} ${height}`} preserveAspectRatio="none" role="img" aria-label={`${label}, last ${points.length} days, peak ${max}`}>
+    <svg className="bars" viewBox={`0 0 ${w} ${height}`} preserveAspectRatio="none" role="img" aria-label={`${label}, ${points.length} reported days, peak ${Math.max(0, ...points.map((p) => p.value))}`}>
       <line x1={pad} x2={w - pad} y1={height - 0.5} y2={height - 0.5} className="axis" />
-      {points.map((p, i) => {
+      {points.map((p) => {
         const h = p.value === 0 ? 0 : Math.max(2, (p.value / max) * (height - 8));
-        return <rect key={p.day} x={pad + i * slot + 1} y={height - h} width={bw} height={h} rx={1.5} className="bar"><title>{`${new Date(p.day).toISOString().slice(0, 10)}: ${p.value}`}</title></rect>;
+        return <rect key={p.day} x={pad + ((p.day - first) / dayMs) * slot + 1} y={height - h} width={bw} height={h} rx={1.5} className="bar"><title>{`${new Date(p.day).toISOString().slice(0, 10)}: ${p.value}`}</title></rect>;
       })}
     </svg>
   );

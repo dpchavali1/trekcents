@@ -57,7 +57,7 @@ export interface Alert { id: string; severity: 'critical' | 'warning' | 'info'; 
 export async function evaluateAlerts(env: AdminEnv, now: number): Promise<{ alerts: Alert[]; evaluatedAt: number }> {
   const alerts: Alert[] = [];
   const [{ jobs }, health] = await Promise.all([recentJobs(env, 100), healthSnapshot(env, now)]);
-  for (const name of ['admin.purge', 'admin.metrics']) {
+  for (const name of ['admin.purge', 'admin.metrics', 'admin.audit-checkpoint']) {
     const runs = jobs.filter((j) => j.job === name);
     const last = runs[0];
     if (!last) alerts.push({ id: `job-missing:${name}`, severity: 'warning', title: `${name} has not run`, detail: 'No run recorded yet. The daily cron runs at 03:37 UTC.' });

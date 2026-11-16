@@ -1,4 +1,7 @@
 import { sha256Hex } from '../crypto';
+import { rateLimit } from '../ratelimit';
+import type { Fetch } from '../webauth/googleOidc';
+import { trafficRange, websiteTraffic } from './traffic';
 import { commandError } from '../errors';
 import { lookupAccount } from './accounts';
 import { lookupGroup } from './groups';
@@ -10,7 +13,7 @@ import { groupDirectory } from './insights';
 import { evaluateAlerts, metricsCsv, verifyAuditChain } from './ops';
 import { overview, recentJobs, timeseries } from './metrics';
 import { clearPushTokens, previewInvites, previewSessions, revokeInvite, revokeSessions } from './support';
-import { auditLog, lockedAccounts, retentionCohorts } from './security';
+import { auditLog, deniedAdminLogins, lockedAccounts, retentionCohorts } from './security';
 import { syncSnapshot } from './sync';
 import { featureOverview, migrationStatus } from './release';
 import { cancelGroupDeletion, cleanOrphans, listGroupDeletions, lockAccount, previewGroupDeletion, previewOrphans, runPurgeNow, scheduleGroupDeletion, unlockAccount } from './maintenance';
@@ -21,7 +24,7 @@ import { clearCookie } from '../webauth/cookies';
 import { ADMIN_SESSION_COOKIE, csrfToken, endSession, type AdminRole, type AdminSession } from './auth';
 import { adminEnvName, type AdminEnv } from './env';
 
-export interface RouteCtx { env: AdminEnv; request: Request; url: URL; now: number; requestId: string; session: AdminSession }
+export interface RouteCtx { env: AdminEnv; request: Request; url: URL; now: number; requestId: string; session: AdminSession; fetch: Fetch }
 
 export interface Route {
   method: 'GET' | 'POST';
@@ -30,6 +33,8 @@ export interface Route {
   minRole: AdminRole;
   /** Changes state: needs Origin + CSRF, and must leave an admin_audit row (asserted for the whole table in admin.test.ts). */
   mutating: boolean;
+  /** Require the Access JWT and allowlisted admin session to identify the same person. */
+  matchAccessIdentity?: boolean;
   handler(ctx: RouteCtx): Promise<Response>;
 }
 
@@ -201,6 +206,14 @@ export const ROUTES: Route[] = [
     async handler({ env, request, session, now, requestId }) { return Response.json(await cleanOrphans(env, session, await readBody(request), now, requestId)); },
   },
   {
+    method: 'GET', path: '/admin-api/v1/insights/website', minRole: 'OPERATIONS_ADMIN', mutating: false, matchAccessIdentity: true,
+    async handler({ env, url, now, session, fetch }) {
+      const days = trafficRange(url);
+      await rateLimit(env.DB, `admin-website:${await sha256Hex(session.adminId)}`, 20, 60_000, now);
+      return Response.json(await websiteTraffic(env, days, fetch, now));
+    },
+  },
+  {
     method: 'GET', path: '/admin-api/v1/insights/overview', minRole: 'SUPPORT_READONLY', mutating: false,
     async handler({ env, now }) { return Response.json(await overview(env, now)); },
   },
@@ -210,7 +223,7 @@ export const ROUTES: Route[] = [
       const metric = url.searchParams.get('metric') ?? '';
       if (!/^[a-z0-9_]{1,48}$/.test(metric)) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid metric.');
       const days = Math.min(365, Math.max(1, Number(url.searchParams.get('days')) || 30));
-      return Response.json(await timeseries(env, metric, days, now));
+      return Response.json(await timeseries(env, metric, days, now, url.searchParams.get('complete') === '1'));
     },
   },
   {
@@ -275,6 +288,10 @@ export const ROUTES: Route[] = [
   {
     method: 'GET', path: '/admin-api/v1/insights/retention', minRole: 'SUPPORT_READONLY', mutating: false,
     async handler({ env, now }) { return Response.json(await retentionCohorts(env, now)); },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/security/sign-in-denials', minRole: 'SECURITY_ADMIN', mutating: false, matchAccessIdentity: true,
+    async handler({ env, now }) { return Response.json(await deniedAdminLogins(env, now)); },
   },
   {
     method: 'GET', path: '/admin-api/v1/security/audit', minRole: 'SECURITY_ADMIN', mutating: false,

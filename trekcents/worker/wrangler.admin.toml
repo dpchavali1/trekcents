@@ -8,6 +8,7 @@
 #   3. wrangler secret put ADMIN_SESSION_SECRET / ADMIN_GOOGLE_CLIENT_ID / ADMIN_GOOGLE_CLIENT_SECRET  (add --env staging for staging).
 #   4. Seed yourself: INSERT INTO admin_users (admin_id, email, role, created_by, created_at) VALUES ('a_owner', '<your gmail>', 'SECURITY_ADMIN', 'seed', <ms>);
 #      Your first sign-in binds your Google account to that row.
+# Optional ADMIN_GA4_CONFIG Worker secret, scoped to each environment. See docs/ADMIN_ANALYTICS.md.
 name = "monisplit-admin"
 main = "src/admin/index.ts"
 compatibility_date = "2025-09-01"
@@ -15,7 +16,15 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = false
 routes = [{ pattern = "admin.monisplit.com", custom_domain = true }]
 
-# Daily retention purge (audit 2 years, closed cases 12 months, expired sessions and idempotency keys).
+# Retain sanitized Worker diagnostics and omit automatic request URL logging.
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+# Daily retention purge, metrics and audit checkpoint.
 [triggers]
 crons = ["37 3 * * *"]
 
@@ -44,6 +53,13 @@ run_worker_first = true
 name = "monisplit-admin-staging"
 workers_dev = false
 routes = [{ pattern = "admin.staging.monisplit.com", custom_domain = true }]
+
+[env.staging.observability]
+enabled = true
+
+[env.staging.observability.logs]
+enabled = true
+invocation_logs = false
 
 [env.staging.triggers]
 crons = ["37 3 * * *"]

@@ -50,7 +50,7 @@ label.inline { display: flex; align-items: center; gap: .5rem; font-size: .85rem
 .spark-line { stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .spark-fill { fill: var(--accent); opacity: .12; }
 
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: .85rem; margin-bottom: .85rem; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .85rem; margin-bottom: .85rem; }
 .card { margin-bottom: .85rem; padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface); }
 .grid2 .card { margin-bottom: 0; }
 .card > header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .75rem; }
