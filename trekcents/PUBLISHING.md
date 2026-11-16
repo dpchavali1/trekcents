@@ -124,6 +124,8 @@ Open `ios/MoniSplit.xcworkspace` in Xcode, sign in with your Apple Developer acc
 6. **Production access for new personal accounts.** Google requires accounts created after 13 November 2023 to run a closed test first. At least 12 testers must stay opted in for 14 days in a row, then you apply for production access. Ask friends and family to join through the opt-in link, and start this early because it is the slowest step.
 7. After approval, create a Production release with the same `.aab` and submit it for review.
 
+**Status:** done. MoniSplit is on the Play production track since 2026-11-15, with 1.0.1 (versionCode 14). New Android builds go straight to a Production release.
+
 Source: [Google Play testing requirements for new personal accounts](https://support.google.com/googleplay/android-developer/answer/14151465).
 
 ## 6. Publish on the App Store
@@ -173,7 +175,7 @@ Source: [Google Play testing requirements for new personal accounts](https://sup
 >
 > Sign in with your email address and a one-time code. MoniSplit never moves money; it only keeps the record.
 
-This copy describes the 1.0 production build, where `advancedSplits`, `multiplePayers`, `receiptItemization`, `recurringExpenses`, `settlementRequests` and `splitwiseImport` are all off (decision F5: held, not in 1.0). Do not add unequal splits, several payers, itemized receipts, recurring expenses, settlement requests or Splitwise import to the listing, screenshots or review notes until a build turns them on. Check every line against the build you submit, since store reviewers test what the description claims.
+Every feature flag in `src/config/features.ts` is on by default (since #49), so unequal splits, several payers, itemized receipts, recurring expenses, settlement requests and Splitwise import (web) are in production builds; the 1.0 hold (decision F5) no longer applies. Check every line against the build you submit, since store reviewers test what the description claims.
 
 ## Privacy policy
 
@@ -221,7 +223,6 @@ These answers describe the phone apps. They follow `PRIVACY_POLICY.md`, so re-ch
 
 ## Known limits (worth knowing before launch)
 
-- Costs are split equally among the people chosen for each expense, with one payer. There are no shares, percentages or exact amounts. These and the other 1.0-held features (several payers, itemized receipts, recurring expenses, settlement requests, Splitwise import) are off in production.
 - There is no in-app way to delete a whole group for everyone. Owners can ask by email, and you delete the group data from D1/R2 by hand.
 - Text recognition in shared screenshots runs on the phone on both platforms (Apple Vision on iPhone, ML Kit on Android).
 - The mobile app requires email sign-in. Accounts from older versions that had no email are asked to add one and keep their groups. Until an old account has an email, it can only be recovered with a single-use code from a phone that is still signed in; if that phone is lost first, its groups can only be recovered by being invited again.
