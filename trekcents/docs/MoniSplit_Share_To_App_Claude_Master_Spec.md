@@ -1398,6 +1398,37 @@ Each requires a separate review.
 
 ---
 
+# 41A. GOOD TO HAVE (LATER)
+
+Not scheduled. Recorded so it is not lost; each still needs its own plan before work starts.
+
+## Person-to-person payment → repayment to a group member
+
+Source: user feedback (Reddit, 2026-11-17): "the hard part of share-to-parse is the direction and counterparty, not the amount".
+
+Already covered today: direction (credits, refunds, reversals, card bill payments are flagged, not added);
+per-merchant memory of group, category and split people (`src/share/state.ts`); warn-only duplicate check
+(`src/domain/duplicateExpense.ts`, `src/share/duplicate.ts`); the receiver's credit SMS is rejected as INCOMING,
+so one payment cannot become two entries.
+
+Gap: a sent-money message to a person ("debited ₹500 to ravi@okaxis", "Paid ₹500 to Ravi") only shows the TRANSFER
+warning. If the user continues, it is saved as an expense, not as a repayment to that member. If the friend also
+records the repayment, balances end up wrong.
+
+Wanted:
+- When a debit names a person or UPI ID rather than a known merchant, offer "Record as a repayment to…" with the
+  group's members, alongside the normal expense path.
+- After the first choice, remember payee key (normalized UPI ID or name) → participant, per group, on the device
+  only (same pattern and preselect threshold as merchant memory). Suggest it on later shares; never post automatically.
+- Drop the memory when the participant leaves the group, and on sign-out or erase.
+- Match a new repayment against existing repayments between the same two people (amount, date ±1 day) and warn,
+  as the expense duplicate check does.
+
+Constraints: no contacts access (§41); the payee key is personal data, so `docs/DATA_INVENTORY.md` and
+`PRIVACY_POLICY.md` are updated in the same PR, with the deletion path and its test; hi/te copy for any new strings.
+
+---
+
 # 42. DEFINITION OF DONE
 
 The feature is done only when:
