@@ -23,9 +23,14 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://monisplit.com/og-image.png" />
-    <!-- Search-result data, not code: CSP script-src does not apply to a JSON-LD data block. Add the App Store URL to sameAs once the listing is live. -->
+    <!-- Search-result data, not code: CSP script-src does not apply to a JSON-LD data block. Add the App Store URL to both sameAs lists once the listing is live.
+         WebSite + Organization tell Google "MoniSplit" is a brand name (its site-name source), so a search for it stops being corrected to "mini split". -->
     <script type="application/ld+json">
-      {"@context":"https://schema.org","@type":"SoftwareApplication","name":"MoniSplit","url":"https://monisplit.com/","description":"Shared expenses, without the work. Share a payment, screenshot or receipt. MoniSplit prepares the expense, and you decide what gets added.","applicationCategory":"FinanceApplication","operatingSystem":"Android, iOS, Web","image":"https://monisplit.com/icon-512.png","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"sameAs":["https://play.google.com/store/apps/details?id=com.trekcents.app"]}
+      {"@context":"https://schema.org","@graph":[
+      {"@type":"WebSite","@id":"https://monisplit.com/#website","name":"MoniSplit","alternateName":["monisplit.com","MoniSplit app"],"url":"https://monisplit.com/","publisher":{"@id":"https://monisplit.com/#organization"}},
+      {"@type":"Organization","@id":"https://monisplit.com/#organization","name":"MoniSplit","url":"https://monisplit.com/","logo":"https://monisplit.com/icon-512.png","sameAs":["https://play.google.com/store/apps/details?id=com.trekcents.app"]},
+      {"@type":"SoftwareApplication","@id":"https://monisplit.com/#app","name":"MoniSplit","url":"https://monisplit.com/","publisher":{"@id":"https://monisplit.com/#organization"},"description":"Shared expenses, without the work. Share a payment, screenshot or receipt. MoniSplit prepares the expense, and you decide what gets added.","applicationCategory":"FinanceApplication","operatingSystem":"Android, iOS, Web","image":"https://monisplit.com/icon-512.png","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"sameAs":["https://play.google.com/store/apps/details?id=com.trekcents.app"]}
+      ]}
     </script>
   </head>
   <body>
