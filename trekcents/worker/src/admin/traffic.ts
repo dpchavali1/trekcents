@@ -23,13 +23,57 @@ const DEVICES = new Set(['desktop', 'mobile', 'tablet']);
 const NON_BROWSERS = ['Unknown', 'Curl', 'ChromeHeadless'];
 const MAX_EXCLUDED_IPS = 20;
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
-const IPV6 = /^(?=.*:.*:)[0-9a-f:]{2,39}$/i;
+const HEX_GROUP = /^[0-9a-f]{1,4}$/;
 
-/** ADMIN_TRAFFIC_EXCLUDE_IPS: exact addresses (comma or space separated) whose requests are not counted, e.g. the owner's. */
+/** Parses an IPv6 address (RFC 4291 text forms, incl. one `::` and an embedded IPv4 tail) into its RFC 5952 form, or null. */
+function canonicalIpv6(text: string): string | null {
+  const ip = text.toLowerCase();
+  const halves = ip.split('::');
+  if (halves.length > 2) return null;
+  const groups = (part: string) => (part === '' ? [] : part.split(':'));
+  const head = groups(halves[0]);
+  const tail = halves.length === 2 ? groups(halves[1]) : [];
+  const last = halves.length === 2 ? tail : head;
+  let v4: number[] = [];
+  if (last.length && last[last.length - 1].includes('.')) {
+    const dotted = last.pop()!;
+    if (!IPV4.test(dotted)) return null;
+    const [a, b, c, d] = dotted.split('.').map(Number);
+    v4 = [(a << 8) | b, (c << 8) | d];
+  }
+  if (![...head, ...tail].every((g) => HEX_GROUP.test(g))) return null;
+  const known = head.length + tail.length + v4.length;
+  if (halves.length === 2 ? known > 7 : known !== 8) return null;
+  const words = [...head.map((g) => parseInt(g, 16)), ...Array(8 - known).fill(0), ...tail.map((g) => parseInt(g, 16)), ...v4];
+  // IPv4-mapped addresses keep the dotted tail (RFC 5952 section 5).
+  if (words.slice(0, 5).every((w) => w === 0) && words[5] === 0xffff) {
+    return `::ffff:${words[6] >> 8}.${words[6] & 255}.${words[7] >> 8}.${words[7] & 255}`;
+  }
+  // Compress the first longest run of two or more zero words.
+  let best = -1, bestLen = 1;
+  for (let i = 0; i < 8;) {
+    let j = i;
+    while (j < 8 && words[j] === 0) j++;
+    if (j - i > bestLen) { best = i; bestLen = j - i; }
+    i = j === i ? i + 1 : j;
+  }
+  const hex = words.map((w) => w.toString(16));
+  if (best < 0) return hex.join(':');
+  return `${hex.slice(0, best).join(':')}::${hex.slice(best + bestLen).join(':')}`;
+}
+
+/**
+ * ADMIN_TRAFFIC_EXCLUDE_IPS: exact addresses (comma or space separated) whose requests are not counted, e.g. the owner's.
+ * Returned in canonical form, because Cloudflare's `clientIP` filter compares text.
+ */
 export function excludedIps(value: string | undefined): string[] {
   const ips = (value ?? '').split(/[\s,]+/).filter(Boolean);
-  if (ips.length > MAX_EXCLUDED_IPS || ips.some((ip) => !IPV4.test(ip) && !IPV6.test(ip))) throw new Error('Invalid excluded IPs');
-  return ips;
+  if (ips.length > MAX_EXCLUDED_IPS) throw new Error('Invalid excluded IPs');
+  return ips.map((ip) => {
+    const canonical = IPV4.test(ip) ? ip : canonicalIpv6(ip);
+    if (!canonical) throw new Error('Invalid excluded IPs');
+    return canonical;
+  });
 }
 
 interface Plan { zoneId: string; maxDurationMs: number; maxRows: number; notOlderThanMs: number }
@@ -116,7 +160,7 @@ function chunkQuery(plan: Plan, hostname: string, chunks: [number, number][], sk
   const paths = list(PUBLIC_PATHS);
   // Verified bots have a category; everyone else has "". Field names checked against the Free plan's dataset on 2026-11-16.
   const people = `verifiedBotCategory: "", userAgentBrowser_notin: [${list(NON_BROWSERS)}], userAgentBrowser_notlike: "%Bot%"`
-    + (skipIps.length ? `, clientIP_notin: [${list(skipIps.map((ip) => ip.toLowerCase()))}]` : '');
+    + (skipIps.length ? `, clientIP_notin: [${list(skipIps)}]` : '');
   // The consumer Worker also serves www.<host> without redirecting, so both names are the public site.
   const hosts = [hostname, `www.${hostname}`].map((host) => JSON.stringify(host)).join(', ');
   // Largest groups first, so a window that hits the row cap drops only the smallest groups.

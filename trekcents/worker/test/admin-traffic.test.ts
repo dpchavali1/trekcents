@@ -112,13 +112,22 @@ describe('Cloudflare website reports', () => {
 
   it('leaves out the configured IP addresses in every window and rejects anything that is not an address', async () => {
     const cf = mockCloudflare();
-    await websiteTraffic({ ...config(), ADMIN_TRAFFIC_EXCLUDE_IPS: ' 203.0.113.7, 2001:DB8::1\n198.51.100.20 ' }, 7, cf.fetcher, NOW);
+    const report = await websiteTraffic({ ...config(), ADMIN_TRAFFIC_EXCLUDE_IPS: ' 203.0.113.7, 2001:DB8::1\n198.51.100.20 ' }, 7, cf.fetcher, NOW);
     expect(cf.calls.queries[0].match(/clientIP_notin: \["203\.0\.113\.7", "2001:db8::1", "198\.51\.100\.20"\]/g)).toHaveLength(3);
+    // The addresses go only into the Cloudflare query, never back to the admin.
+    for (const ip of ['203.0.113.7', '2001:db8::1', '198.51.100.20']) expect(JSON.stringify(report)).not.toContain(ip);
 
     expect(excludedIps(undefined)).toEqual([]);
     expect(excludedIps(' , ')).toEqual([]);
+    // Valid IPv6 forms are accepted and written the way Cloudflare compares them (RFC 5952).
+    expect(excludedIps('::ffff:192.0.2.1 ::FFFF:C000:0201 2001:0db8:0000:0000:0000:0000:0000:0001 2001:db8:0:0:1:0:0:1 ::1 :: fe80::1:2:3:4:5:6 1:2:3:4:5:6:7:8 2001:db8::192.0.2.1')).toEqual([
+      '::ffff:192.0.2.1', '::ffff:192.0.2.1', '2001:db8::1', '2001:db8::1:0:0:1', '::1', '::', 'fe80:0:1:2:3:4:5:6', '1:2:3:4:5:6:7:8', '2001:db8::c000:201',
+    ]);
     const never = async () => { throw new Error('Network must stay unused'); };
-    for (const bad of ['256.0.0.1', '1.2.3', '203.0.113.7/24', '"] }', 'example.com', ':', Array(21).fill('1.1.1.1').join(',')]) {
+    for (const bad of [
+      '256.0.0.1', '1.2.3', '203.0.113.7/24', '"] }', 'example.com', ':', Array(21).fill('1.1.1.1').join(','),
+      '1::2::3', '12345::', ':1:2:3:4:5:6:7', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', '1:2:3:4:5:6:7::8', '::ffff:256.0.0.1', '::1.2.3.4:1', 'fe80::1%eth0', 'g::1',
+    ]) {
       expect(() => excludedIps(bad)).toThrow();
       expect(await websiteTraffic({ ...config(), ADMIN_TRAFFIC_EXCLUDE_IPS: bad }, 7, never, NOW)).toEqual({ status: 'configuration_error' });
     }

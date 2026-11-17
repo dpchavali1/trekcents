@@ -25,7 +25,7 @@ pnpm exec wrangler secret put ADMIN_CF_ANALYTICS_TOKEN -c wrangler.admin.toml --
 pnpm exec wrangler secret put ADMIN_TRAFFIC_EXCLUDE_IPS -c wrangler.admin.toml --env ""
 ```
 
-A value that is not a list of addresses turns the page into the configuration message rather than silently counting everyone. The addresses are a secret so they are not in the repository; the Worker sends them only to Cloudflare's API and never returns them.
+A value that is not a list of addresses turns the page into the configuration message rather than silently counting everyone. The addresses are a secret so they are not in the repository; the Worker sends them only to Cloudflare's API and never returns them. Any valid IPv6 form is accepted (including `::ffff:a.b.c.d` and leading zeros); the Worker rewrites it to the short RFC 5952 form, because Cloudflare compares `clientIP` as text. The addresses are personal data: they are listed in [DATA_INVENTORY.md](DATA_INVENTORY.md) (operator section). To remove them, `wrangler secret delete ADMIN_TRAFFIC_EXCLUDE_IPS` with the same `-c` and `--env`, then check `wrangler secret list`.
 
 If the page says Cloudflare refused the report, check that the token is active, has both permissions, and includes the zone. "Temporarily unavailable" means Cloudflare's API failed or timed out; Refresh retries.
 
