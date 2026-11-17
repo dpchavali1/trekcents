@@ -25,7 +25,7 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | Data | Readers | Retention | Deletion | Test |
 |------|---------|-----------|----------|------|
 | `devices` (uid, secret hash, last seen) | auth | account lifetime | DA | worker/test/delete-account-privacy.test.ts |
-| `web_identities` (plain email, Google sub, uid) | own account; admin sees masked email | account lifetime | DA | delete-account-privacy |
+| `web_identities` (plain email, uid; provider `email` only since 10-18; the 7 pre-launch Google rows were deleted from prod 11-17, accounts kept) | own account; admin sees masked email | account lifetime | DA | delete-account-privacy |
 | `web_sessions`, `native_sessions` (hashes, uid) | auth | web idle 7d / absolute 30d; native idle 90d; cron deletes 24h after expiry | DA, cron (cleanup.ts) | cleanup.test.ts, delete-account-privacy |
 | `auth_flows` (uid, mock email) | auth | 10 min; cron +1h | DA, cron | auth-flow-limits, cleanup |
 | `email_codes` (unsalted SHA-256 of email) | auth | 10 min; cron +24h | cron only (not DA) | cleanup |
@@ -105,7 +105,7 @@ deletion holds the app behind `ErasePendingGate` until it succeeds.
 | Service | Gets | Where |
 |---------|------|-------|
 | Resend | email address + sign-in code | webauth/email.ts |
-| Google OIDC | web sign-in | webauth/googleOidc.ts |
+| Google OIDC | operator sign-in to the admin console only (end-user Google sign-in removed 10-18, 8353b8f) | webauth/googleOidc.ts, admin/auth.ts |
 | Firebase Cloud Messaging / APNs | device token; generic text + encrypted ref (30d); rename pushes include group names | push.ts, apns.ts |
 | Sentry | nothing unless a DSN is set; none in repo (Worker `SENTRY_DSN` secret not checkable from repo) | */observability/sentry.ts, worker/src/sentry.ts |
 | Cloudflare | request handling; console logs allowlisted (log.ts), `invocation_logs = false` on consumer prod + staging; admin Worker config has no observability block (unverified) | wrangler.toml |
@@ -120,7 +120,7 @@ Each needs a fix or a policy/design decision; record the outcome here.
 | G2 | Fixed (branch `fix/g2-push-token-prune`): the 90-day prune ran only when someone registered; now also in the daily cron, test in cleanup.test.ts; policy reworded to "not opened for 90 days … deleted within a day" (what `updated_at` measures) | tokens unused 90 days are deleted | was policy breach |
 | G3 | Fixed by wording (owner chose wording over an hourly cron, 11-08; branch `docs/g3-retention-wording`): rate-limit rows (raw IP) live up to ~48h (24h cutoff + daily cron); auth rows and receipt grace have the same +1 day. Policy now says rate limits "within 2 days", sign-in codes/sessions "within 2 days after they expire", photos "removed within a day after" 30 days, replaced/unattached "within 2 days", unfinished uploads "within 8 days" | was "within about 24 hours" / "about a day" / "7 days" | was wording |
 | G4 | Fixed (branch `fix/g4-phone-cleanup`): switch/DA cleanup (`nativeSwitchDeps.cleanup`) now erases guest link URLs (fail closed), and sweeps CSV exports and the `ocr` / `share-*` caches (best effort); test in tests/data/switchCleanup. Settings "remove data" (no switch) still does not sweep the caches | on deletion the app "erases its local data" | was policy breach |
-| G5 | DA keeps `account_locks`, cast votes' uid, `operations` uid, `participants.last_claimed_by_uid`, revoked `access` rows; `email_codes` + email rate-limit keys expire on their own | pseudonymous ids allowed; `account_locks` and email hashes not mentioned | decide + disclose |
+| G5 | DA keeps `account_locks`, cast votes' uid, `operations` uid, `participants.last_claimed_by_uid`, revoked `access` rows; `email_codes` + email rate-limit keys expire on their own | Disclosed 11-17 (policy review): DA keeps membership records, cast answers and the lock record with only an internal id; hashed email in rate limits named under sign-in | was disclose |
 | G6 | Expired `invites` / `guest_links` rows never purged before GD | — | hygiene |
 | G7 | Fixed (branch `fix/policy-module`): leave/remove now sets the member's OPEN `settlement_requests` (sent by them, addressed to them, or naming their participant) to DISMISSED in the departure batch; rows are kept (informational, DA still deletes them); test in settlement-requests.test.ts | — | logic |
 | G8 | iOS App Group 24h expiry enforced only when app/extension runs; another account's envelope waits for the TTL; no Swift tests | 24h handoff | check |
