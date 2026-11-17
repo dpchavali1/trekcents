@@ -25,7 +25,7 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | Data | Readers | Retention | Deletion | Test |
 |------|---------|-----------|----------|------|
 | `devices` (uid, secret hash, last seen) | auth | account lifetime | DA | worker/test/delete-account-privacy.test.ts |
-| `web_identities` (plain email, Google sub, uid) | own account; admin sees masked email | account lifetime | DA | delete-account-privacy |
+| `web_identities` (plain email, uid; provider `email` only since 10-18, a Google sub only on any rows from before) | own account; admin sees masked email | account lifetime | DA | delete-account-privacy |
 | `web_sessions`, `native_sessions` (hashes, uid) | auth | web idle 7d / absolute 30d; native idle 90d; cron deletes 24h after expiry | DA, cron (cleanup.ts) | cleanup.test.ts, delete-account-privacy |
 | `auth_flows` (uid, mock email) | auth | 10 min; cron +1h | DA, cron | auth-flow-limits, cleanup |
 | `email_codes` (unsalted SHA-256 of email) | auth | 10 min; cron +24h | cron only (not DA) | cleanup |
@@ -105,7 +105,7 @@ deletion holds the app behind `ErasePendingGate` until it succeeds.
 | Service | Gets | Where |
 |---------|------|-------|
 | Resend | email address + sign-in code | webauth/email.ts |
-| Google OIDC | web sign-in | webauth/googleOidc.ts |
+| Google OIDC | operator sign-in to the admin console only (end-user Google sign-in removed 10-18, 8353b8f) | webauth/googleOidc.ts, admin/auth.ts |
 | Firebase Cloud Messaging / APNs | device token; generic text + encrypted ref (30d); rename pushes include group names | push.ts, apns.ts |
 | Sentry | nothing unless a DSN is set; none in repo (Worker `SENTRY_DSN` secret not checkable from repo) | */observability/sentry.ts, worker/src/sentry.ts |
 | Cloudflare | request handling; console logs allowlisted (log.ts), `invocation_logs = false` on consumer prod + staging; admin Worker config has no observability block (unverified) | wrangler.toml |
