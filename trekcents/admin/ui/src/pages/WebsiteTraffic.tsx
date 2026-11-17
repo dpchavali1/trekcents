@@ -44,7 +44,7 @@ function TrafficReport({ report }: { report: Extract<WebsiteTraffic, { status: '
       {report.limited ? <p className="muted" role="status">Cloudflare keeps about a month of request data, so this range starts on {report.from}, or some rows were left out because a day had more than Cloudflare returns at once.</p> : null}
       <div className="kpis">
         <Kpi label="Page views" value={report.totals.pageViews} hint="Successful loads of the public pages" />
-        <Kpi label="Visits" value={report.totals.visits} hint="Page views that arrived from another site or directly" />
+        <Kpi label="Visits" value={report.totals.visits} hint="Page views that arrived from another site or directly (Cloudflare's definition)" />
       </div>
       <Card title="Daily traffic" aside={<span><label htmlFor="website-trend">Metric</label>{' '}<select id="website-trend" value={trend} onChange={(e) => setTrend(e.target.value as keyof TrafficCounts)}>
         {METRICS.map(({ key, title }) => <option key={key} value={key}>{title}</option>)}
@@ -63,10 +63,9 @@ function TrafficReport({ report }: { report: Extract<WebsiteTraffic, { status: '
       <div className="grid2">
         <Breakdown title="Pages" rows={report.pages} name={(path) => PAGE_NAMES[path] ?? path} />
         <Breakdown title="Countries" rows={report.countries} name={countryName} />
-        <Breakdown title="Referring sites" rows={report.referrers} />
         <Breakdown title="Devices" rows={report.devices} name={(device) => DEVICE_NAMES[device] ?? device} />
       </div>
-      <p className="muted">Up to 20 rows per table. Countries and referring sites with fewer than five page views are grouped as "Other".</p>
+      <p className="muted">Up to 20 rows per table. Countries with fewer than five page views are grouped as "Other".</p>
     </>
   );
 }

@@ -15,7 +15,7 @@ const MAX_ROWS = 10_000;
 const MAX_CHUNKS = 62;
 const CHUNKS_PER_REQUEST = 10;
 const TOP_ROWS = 20;
-// Countries and referring sites with fewer page views than this are folded into "Other".
+// Countries with fewer page views than this are folded into "Other".
 const MIN_GROUP = 5;
 const DEVICES = new Set(['desktop', 'mobile', 'tablet']);
 
@@ -23,7 +23,7 @@ interface Plan { zoneId: string; maxDurationMs: number; maxRows: number; notOlde
 interface Row {
   count: number;
   sum: { visits: number };
-  dimensions: { date: string; clientRequestPath: string; clientCountryName: string; clientDeviceType: string; clientRefererHost: string };
+  dimensions: { date: string; clientRequestPath: string; clientCountryName: string; clientDeviceType: string };
 }
 
 type Ready = Extract<WebsiteTraffic, { status: 'ready' }>;
@@ -107,7 +107,7 @@ function chunkQuery(plan: Plan, hostname: string, chunks: [number, number][]): s
       datetime_geq: "${instant(from)}", datetime_lt: "${instant(to)}",
       clientRequestHTTPHost_in: [${hosts}], requestSource: "eyeball", clientRequestHTTPMethodName: "GET",
       clientRequestPath_in: [${paths}], edgeResponseStatus_in: [200, 304]
-    }) { count sum { visits } dimensions { date clientRequestPath clientCountryName clientDeviceType clientRefererHost } }`);
+    }) { count sum { visits } dimensions { date clientRequestPath clientCountryName clientDeviceType } }`);
   return `{ viewer { zones(filter: { zoneTag: "${plan.zoneId}" }) { ${aliases.join('\n')} } } }`;
 }
 
@@ -139,13 +139,6 @@ function country(code: string): string {
   return /^[A-Z]{2}$/.test(code) && code !== 'XX' && code !== 'T1' ? code : 'Unknown';
 }
 
-function referrer(host: string, hostname: string): string {
-  const value = host.toLowerCase();
-  if (!value) return 'Direct or unknown';
-  if (value === hostname || value === `www.${hostname}`) return `${hostname} (this site)`;
-  return value.length <= 253 && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value) ? value : 'Other sites';
-}
-
 async function readReport(fetcher: Fetch, token: string, plan: Plan, hostname: string, days: WebsiteRange, now: number): Promise<Ready> {
   const end = Math.floor(now / DAY_MS) * DAY_MS; // start of today, UTC: only complete days
   let start = end - days * DAY_MS;
@@ -174,17 +167,15 @@ async function readReport(fetcher: Fetch, token: string, plan: Plan, hostname: s
   const daily = new Tally();
   const countries = new Tally();
   const pages = new Tally();
-  const referrers = new Tally();
   const devices = new Tally();
   const totals = new Tally();
   for (const row of results.flat(2)) {
     if (!validRow(row) || !PUBLIC_PATHS.includes(row.dimensions.clientRequestPath)) continue;
-    const { date, clientRequestPath, clientCountryName, clientDeviceType, clientRefererHost } = row.dimensions;
+    const { date, clientRequestPath, clientCountryName, clientDeviceType } = row.dimensions;
     totals.add('all', row);
     daily.add(date, row);
     pages.add(clientRequestPath, row);
     countries.add(country(clientCountryName ?? ''), row);
-    referrers.add(referrer(clientRefererHost ?? '', hostname), row);
     devices.add(DEVICES.has(clientDeviceType) ? clientDeviceType : 'other', row);
   }
 
@@ -202,7 +193,6 @@ async function readReport(fetcher: Fetch, token: string, plan: Plan, hostname: s
     trend,
     countries: countries.ranked('Other countries', MIN_GROUP),
     pages: pages.ranked(),
-    referrers: referrers.ranked('Other sites', MIN_GROUP),
     devices: devices.ranked(),
   };
 }

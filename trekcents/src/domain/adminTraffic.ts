@@ -33,6 +33,5 @@ export type WebsiteTraffic =
     trend: ({ date: string } & TrafficCounts)[];
     countries: TrafficBreakdown[];
     pages: TrafficBreakdown[];
-    referrers: TrafficBreakdown[];
     devices: TrafficBreakdown[];
   };
