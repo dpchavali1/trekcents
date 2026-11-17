@@ -1,6 +1,6 @@
 # Privacy Policy for MoniSplit
 
-Last updated: 13 November 2026
+Last updated: 16 November 2026
 
 MoniSplit ("the app") is published by MoniSplit. You can reach us at support@monisplit.com.
 
@@ -64,6 +64,8 @@ The app has no advertising, no analytics or crash-reporting service, no tracking
 MoniSplit's operators use a private admin console, protected by a second layer of sign-in and limited to a short list of named people, to run and support the service. It shows operational figures (for example how many groups exist), and, when you ask for help, can look up your account or a group by its exact identifier. What an operator sees is limited to identifiers, counts, dates and a partly hidden email address (only the first letter and the provider are shown). The console does not show expense amounts or descriptions, the names of people in a group, group names, bill photos, or full email addresses, and it has no "sign in as you" feature.
 
 To run the service, once a day MoniSplit records totals from its own database: for example how many groups, expenses, invites, bill photos and sign-ins were created that day, how many accounts were active, and whether each scheduled maintenance job succeeded. These are counts of the whole service, not of any person, and they contain no names, emails, amounts, descriptions or identifiers. They are used to see how the service is running and to spot problems, and they are kept for as long as the service runs. The admin console shows them as charts and can export them as a summary file. This is done on our servers from data MoniSplit already holds; nothing is collected from your device for it.
+
+The admin console also shows how often the public pages of the MoniSplit website (home, help, download, privacy and support) were loaded each day, with totals by country, referring website and type of device (phone, tablet or computer). These figures come from Cloudflare's aggregate statistics about the requests it already serves for MoniSplit. No analytics script, cookie or tracker is added to the website for this, countries and websites with only a few page loads are combined, and MoniSplit does not store the figures.
 
 At your request, or to stop abuse or a suspected account compromise, an operator can sign your account out on all its devices, remove your stored notification tokens, or revoke an invite link. To stop abuse or a suspected compromise, an operator can also lock an account, after which the account is refused until an operator unlocks it. Each of these actions needs a recorded reason, and every look-up and action is written to an audit log that records which operator did what, to which identifier, and when; the log cannot be edited from the console. Audit records are kept for 2 years.
 

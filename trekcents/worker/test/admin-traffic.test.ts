@@ -1,137 +1,164 @@
-import { beforeAll, describe, expect, it } from 'vitest';
-import { fromB64url } from '../src/crypto';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { AdminEnv } from '../src/admin/env';
-import { trafficRange, websiteTraffic } from '../src/admin/traffic';
+import { resetTrafficCache, trafficRange, websiteTraffic } from '../src/admin/traffic';
 
-const NOW = Date.UTC(2026, 10, 15);
-const EMAIL = 'monisplit-reporting@example.iam.gserviceaccount.com';
-const TOKEN_URL = 'https://oauth2.googleapis.com/token';
-let privateKey: string;
-let publicKey: CryptoKey;
+const NOW = Date.UTC(2026, 10, 15, 12);
+const TOKEN = 'cf-analytics-read-only-token-0123456789';
+const ZONE = '0123456789abcdef0123456789abcdef';
+const DAY = 86_400;
 
-beforeAll(async () => {
-  const pair = await crypto.subtle.generateKey({
-    name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256',
-  }, true, ['sign', 'verify']);
-  publicKey = pair.publicKey;
-  const bytes = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
-  privateKey = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...bytes))}\n-----END PRIVATE KEY-----\n`;
-});
-
-function config(propertyId: string, hostname = 'monisplit.com'): AdminEnv {
+function config(hostname = 'monisplit.com', token: string | undefined = TOKEN): AdminEnv {
   return {
     ENVIRONMENT: hostname === 'monisplit.com' ? 'production' : 'staging',
     ADMIN_ORIGIN: `https://admin.${hostname}`,
-    ADMIN_GA4_CONFIG: JSON.stringify({ propertyId, streamId: '12345', client_email: EMAIL, private_key: privateKey }),
+    ADMIN_CF_ANALYTICS_TOKEN: token,
   } as AdminEnv;
 }
 
-const row = (dims: string[], ...values: number[]) => ({
-  dimensionValues: dims.map((value) => ({ value })), metricValues: values.map((value) => ({ value: String(value) })),
+const row = (date: string, path: string, country: string, device: string, referer: string, count: number, visits: number) => ({
+  count, sum: { visits }, dimensions: { date, clientRequestPath: path, clientCountryName: country, clientDeviceType: device, clientRefererHost: referer },
 });
-const fixtures: Record<string, object> = {
-  '': { rows: [row([], 9, 12, 31, 2, 8, 2 / 3, 72.5)], metadata: { timeZone: 'America/Chicago' } },
-  date: { rows: [row(['20261112'], 7, 8, 16), row(['20261114'], 6, 4, 15)] },
-  country: { rows: [row(['United States'], 7), row(['Canada'], 2)], metadata: { subjectToThresholding: true } },
-  'country,region': { rows: [row(['United States', 'Illinois'], 6), row(['Canada', 'Ontario'], 2), row(['(not set)', 'Unknown'], 6)] },
-  sessionDefaultChannelGroup: { rows: [row(['Organic Search'], 9)] },
-  'sessionSource,sessionMedium': { rows: [row(['google', 'organic'], 9), row(['a@example.com', 'organic'], 3)] },
-  pagePath: { rows: [row(['/help'], 12), row(['/groups/sensitive-id'], 8), row(['/help?token=abc'], 2)] },
-  deviceCategory: { rows: [row(['mobile'], 11), row(['desktop'], 1)] },
-};
+const ROWS = [
+  row('2026-11-09', '/help', 'US', 'mobile', 'www.google.com', 10, 8),
+  row('2026-11-09', '/', 'US', 'desktop', '', 6, 6),
+  row('2026-11-12', '/', 'IN', 'mobile', 'monisplit.com', 7, 0),
+  row('2026-11-12', '/get', 'CA', 'tablet', 'a@b', 2, 2),
+  row('2026-11-14', '/groups/private-id', 'US', 'mobile', '', 50, 50), // must never be reported even if returned
+  row('2026-11-14', '/support', 'T1', 'smarttv', 'news.example.org', 3, 3),
+  { count: 'bad' },
+];
 
-function mockGoogle(propertyId: string, hostname = 'monisplit.com', days = 7, reports = fixtures) {
-  const requests: string[] = [];
-  let tokenCalls = 0;
+interface Mock { settings?: Record<string, unknown>; rows?: unknown[]; zoneStatus?: number; graphqlStatus?: number; errors?: { message: string }[]; zones?: unknown[] }
+
+function mockCloudflare(mock: Mock = {}) {
+  const calls = { zones: 0, settings: 0, reports: 0, queries: [] as string[] };
   const fetcher = async (url: string, init?: RequestInit) => {
     expect(init?.redirect).toBe('error');
     expect(init?.signal).toBeDefined();
-    if (url === TOKEN_URL) {
-      tokenCalls++;
-      const body = init?.body as URLSearchParams;
-      expect(body.get('grant_type')).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer');
-      const [head, bodyPart, sig] = body.get('assertion')!.split('.');
-      const decoder = new TextDecoder();
-      expect(JSON.parse(decoder.decode(fromB64url(head)))).toEqual({ alg: 'RS256', typ: 'JWT' });
-      expect(JSON.parse(decoder.decode(fromB64url(bodyPart)))).toMatchObject({ iss: EMAIL, aud: TOKEN_URL, scope: 'https://www.googleapis.com/auth/analytics.readonly' });
-      expect(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', publicKey, fromB64url(sig), new TextEncoder().encode(`${head}.${bodyPart}`))).toBe(true);
-      return Response.json({ access_token: 'server-only-token' });
+    expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${TOKEN}`);
+    if (url.startsWith('https://api.cloudflare.com/client/v4/zones?')) {
+      calls.zones++;
+      expect(new URL(url).searchParams.get('name')).toBe('monisplit.com');
+      if (mock.zoneStatus) return new Response('private upstream error', { status: mock.zoneStatus });
+      return Response.json({ success: true, result: mock.zones ?? [{ id: ZONE }] });
     }
-    expect(url).toBe(`https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:batchRunReports`);
-    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer server-only-token');
-    const input = JSON.parse(init!.body as string);
-    expect(input.requests.length).toBeLessThanOrEqual(5);
-    return Response.json({ reports: input.requests.map((request: { dimensions: { name: string }[] }) => {
-      const key = request.dimensions.map(({ name }) => name).join(',');
-      requests.push(key);
-      expect(request).toMatchObject({
-        dateRanges: [{ startDate: `${days}daysAgo`, endDate: 'yesterday' }],
-        dimensionFilter: { andGroup: { expressions: expect.arrayContaining([
-          { filter: { fieldName: 'hostName', stringFilter: { matchType: 'EXACT', value: hostname, caseSensitive: true } } },
-          { filter: { fieldName: 'streamId', stringFilter: { matchType: 'EXACT', value: '12345', caseSensitive: true } } },
-          { filter: { fieldName: 'pagePath', inListFilter: { values: ['/', '/help', '/get', '/privacy', '/support'], caseSensitive: true } } },
-        ]) } },
-      });
-      return reports[key] ?? {};
-    }) });
+    expect(url).toBe('https://api.cloudflare.com/client/v4/graphql');
+    expect(init?.method).toBe('POST');
+    if (mock.graphqlStatus) return new Response('private upstream error', { status: mock.graphqlStatus });
+    if (mock.errors) return Response.json({ data: null, errors: mock.errors });
+    const { query } = JSON.parse(init!.body as string) as { query: string };
+    expect(query).toContain(`zoneTag: "${ZONE}"`);
+    if (query.includes('settings')) {
+      calls.settings++;
+      return Response.json({ data: { viewer: { zones: [{ settings: { httpRequestsAdaptiveGroups: mock.settings ?? {
+        enabled: true, maxDuration: 3 * DAY, maxPageSize: 10_000, notOlderThan: 31 * DAY,
+      } } }] } } });
+    }
+    calls.reports++;
+    calls.queries.push(query);
+    const aliases = [...query.matchAll(/(c\d+): httpRequestsAdaptiveGroups/g)].map(([, alias]) => alias);
+    return Response.json({ data: { viewer: { zones: [Object.fromEntries(aliases.map((alias, i) => [alias, i === 0 ? mock.rows ?? ROWS : []]))] } } });
   };
-  return { fetcher, requests, tokenCalls: () => tokenCalls };
+  return { fetcher, calls };
 }
 
-describe('GA4 website reports', () => {
-  it('limits filters to the supported date ranges', () => {
+beforeEach(() => resetTrafficCache());
+
+describe('Cloudflare website reports', () => {
+  it('accepts only the ranges Cloudflare retains', () => {
     const url = (q: string) => new URL(`https://admin.monisplit.com/?${q}`);
     expect(trafficRange(url(''))).toBe(30);
     expect(trafficRange(url('days=7'))).toBe(7);
-    expect(trafficRange(url('days=90'))).toBe(90);
-    for (const q of ['days=7&days=90', 'days=7.0', 'days=91', 'days=']) expect(() => trafficRange(url(q))).toThrow();
+    expect(trafficRange(url('days=30'))).toBe(30);
+    for (const q of ['days=90', 'days=7&days=30', 'days=7.0', 'days=']) expect(() => trafficRange(url(q))).toThrow();
   });
 
-  it('signs Google requests, scopes every report, and returns only the permitted aggregates', async () => {
-    const google = mockGoogle('100');
-    const report = await websiteTraffic(config('100'), 7, google.fetcher, NOW);
-    expect(google.requests.sort()).toEqual(Object.keys(fixtures).sort());
+  it('scopes every query to the public pages of this host and returns only grouped aggregates', async () => {
+    const cf = mockCloudflare();
+    const report = await websiteTraffic(config(), 7, cf.fetcher, NOW);
+    // 7 complete days in windows of at most 3 days: 3 aliases in one request.
+    expect(cf.calls.reports).toBe(1);
+    const query = cf.calls.queries[0];
+    expect(query.match(/httpRequestsAdaptiveGroups/g)).toHaveLength(3);
+    expect(query).toContain('datetime_geq: "2026-11-08T00:00:00Z", datetime_lt: "2026-11-11T00:00:00Z"');
+    expect(query).toContain('datetime_geq: "2026-11-14T00:00:00Z", datetime_lt: "2026-11-15T00:00:00Z"');
+    expect(query).toContain('clientRequestHTTPHost_in: ["monisplit.com", "www.monisplit.com"]');
+    expect(query).toContain('requestSource: "eyeball"');
+    expect(query).toContain('clientRequestPath_in: ["/", "/help", "/get", "/privacy", "/support"]');
+    expect(query).toContain('edgeResponseStatus_in: [200, 304]');
+
     expect(report).toMatchObject({
-      status: 'ready', days: 7, timeZone: 'America/Chicago', limited: true,
-      totals: { totalUsers: 9, sessions: 12, screenPageViews: 31, newUsers: 2, engagedSessions: 8, averageSessionDuration: 72.5 },
-      trend: [
-        { date: '2026-11-12', totalUsers: 7, sessions: 8, screenPageViews: 16 },
-        { date: '2026-11-14', totalUsers: 6, sessions: 4, screenPageViews: 15 },
+      status: 'ready', hostname: 'monisplit.com', days: 7, from: '2026-11-08', to: '2026-11-14', limited: false,
+      totals: { pageViews: 28, visits: 19 },
+      pages: [
+        { label: '/', pageViews: 13, visits: 6 }, { label: '/help', pageViews: 10, visits: 8 },
+        { label: '/support', pageViews: 3, visits: 3 }, { label: '/get', pageViews: 2, visits: 2 },
       ],
-      countries: [{ label: 'United States', value: 7 }],
-      regions: [{ label: 'Illinois, United States', value: 6 }],
-      sources: [{ label: 'google / organic', value: 9 }],
-      pages: [{ label: '/help', value: 12 }],
-      devices: [{ label: 'mobile', value: 11 }, { label: 'desktop', value: 1 }],
+      countries: [
+        { label: 'US', pageViews: 16, visits: 14 }, { label: 'IN', pageViews: 7, visits: 0 },
+        { label: 'Other countries', pageViews: 5, visits: 5 },
+      ],
+      referrers: [
+        { label: 'www.google.com', pageViews: 10, visits: 8 }, { label: 'monisplit.com (this site)', pageViews: 7, visits: 0 },
+        { label: 'Direct or unknown', pageViews: 6, visits: 6 }, { label: 'Other sites', pageViews: 5, visits: 5 },
+      ],
+      devices: [{ label: 'mobile', pageViews: 17, visits: 8 }, { label: 'desktop', pageViews: 6, visits: 6 }, { label: 'other', pageViews: 3, visits: 3 }, { label: 'tablet', pageViews: 2, visits: 2 }],
     });
+    if (report.status !== 'ready') throw new Error('expected ready');
+    expect(report.trend.map(({ date }) => date)).toEqual(['2026-11-08', '2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14']);
+    expect(report.trend[1]).toEqual({ date: '2026-11-09', pageViews: 16, visits: 14 });
+    expect(report.trend[0]).toEqual({ date: '2026-11-08', pageViews: 0, visits: 0 });
     const json = JSON.stringify(report);
-    for (const value of [EMAIL, 'server-only-token', 'PRIVATE KEY', 'sensitive-id', 'a@example.com', 'token=abc']) expect(json).not.toContain(value);
+    for (const value of [TOKEN, ZONE, 'private-id', 'a@b', 'news.example.org', 'T1', 'smarttv']) expect(json).not.toContain(value);
   });
 
-  it('caches successful reports by range and environment, and refreshes after five minutes', async () => {
-    const production = mockGoogle('101');
-    const staging = mockGoogle('101', 'staging.monisplit.com');
-    const longRange = mockGoogle('101', 'monisplit.com', 90);
-    const initial = await websiteTraffic(config('101'), 7, production.fetcher, NOW);
-    expect(await websiteTraffic(config('101'), 7, production.fetcher, NOW + 1000)).toEqual(initial);
-    expect(production.tokenCalls()).toBe(1);
-    expect(await websiteTraffic(config('101', 'staging.monisplit.com'), 7, staging.fetcher, NOW)).toMatchObject({ hostname: 'staging.monisplit.com' });
-    expect(staging.tokenCalls()).toBe(1);
-    expect(await websiteTraffic(config('101'), 90, longRange.fetcher, NOW)).toMatchObject({ days: 90 });
-    expect(longRange.tokenCalls()).toBe(1);
-    expect(await websiteTraffic(config('101'), 7, production.fetcher, NOW + 300_000)).toMatchObject({ fetchedAt: NOW + 300_000 });
-    expect(production.tokenCalls()).toBe(2);
+  it('follows the plan limits: shorter windows, retention cut-off and row caps', async () => {
+    const cf = mockCloudflare({ settings: { enabled: true, maxDuration: DAY, maxPageSize: 6, notOlderThan: 10 * DAY } });
+    const report = await websiteTraffic(config(), 30, cf.fetcher, NOW);
+    // Retention of 10 days leaves 9 complete days, one window each, sent in one request.
+    expect(report).toMatchObject({ status: 'ready', from: '2026-11-06', to: '2026-11-14', limited: true });
+    expect(cf.calls.queries[0].match(/httpRequestsAdaptiveGroups\(limit: 6, orderBy: \[count_DESC\],/g)).toHaveLength(9);
+
+    resetTrafficCache();
+    const many = mockCloudflare({ settings: { enabled: true, maxDuration: DAY, maxPageSize: 10_000, notOlderThan: 31 * DAY } });
+    await websiteTraffic(config(), 30, many.fetcher, NOW);
+    expect(many.calls.reports).toBe(3); // 30 one-day windows, 10 per request
   });
 
-  it('distinguishes disabled, misconfigured, failed, and empty reports', async () => {
+  it('caches reports for five minutes and the plan for an hour, per environment', async () => {
+    const cf = mockCloudflare();
+    const first = await websiteTraffic(config(), 7, cf.fetcher, NOW);
+    expect(await websiteTraffic(config(), 7, cf.fetcher, NOW + 1000)).toEqual(first);
+    expect(cf.calls).toMatchObject({ zones: 1, settings: 1, reports: 1 });
+    await websiteTraffic(config(), 30, cf.fetcher, NOW + 1000);
+    expect(cf.calls).toMatchObject({ zones: 1, settings: 1, reports: 2 });
+    expect(await websiteTraffic(config(), 7, cf.fetcher, NOW + 300_000)).toMatchObject({ fetchedAt: NOW + 300_000 });
+    expect(cf.calls).toMatchObject({ zones: 1, settings: 1, reports: 3 });
+    expect(await websiteTraffic(config('staging.monisplit.com'), 7, cf.fetcher, NOW)).toMatchObject({ hostname: 'staging.monisplit.com' });
+    expect(cf.calls).toMatchObject({ zones: 2, settings: 2, reports: 4 });
+    expect(cf.calls.queries[3]).toContain('clientRequestHTTPHost_in: ["staging.monisplit.com", "www.staging.monisplit.com"]');
+  });
+
+  it('distinguishes disabled, misconfigured and unavailable reports without exposing upstream text', async () => {
     const never = async () => { throw new Error('Network must stay unused'); };
-    expect(await websiteTraffic({} as AdminEnv, 7, never, NOW)).toEqual({ status: 'not_configured' });
-    expect(await websiteTraffic({ ...config('101'), ADMIN_GA4_CONFIG: '[bad' }, 7, never, NOW)).toEqual({ status: 'configuration_error' });
-    const unavailable = async () => new Response('private upstream error', { status: 429 });
-    expect(await websiteTraffic(config('102'), 7, unavailable, NOW)).toEqual({ status: 'unavailable' });
-    const denied = async () => new Response('private upstream error', { status: 403 });
-    expect(await websiteTraffic(config('102'), 7, denied, NOW)).toEqual({ status: 'configuration_error' });
-    const empty = mockGoogle('102', 'monisplit.com', 7, {});
-    expect(await websiteTraffic(config('102'), 7, empty.fetcher, NOW)).toMatchObject({ status: 'ready', totals: null, trend: [], countries: [] });
+    expect(await websiteTraffic({ ...config(), ADMIN_CF_ANALYTICS_TOKEN: undefined }, 7, never, NOW)).toEqual({ status: 'not_configured' });
+    expect(await websiteTraffic(config('monisplit.com', 'short'), 7, never, NOW)).toEqual({ status: 'configuration_error' });
+    expect(await websiteTraffic({ ...config(), ADMIN_ORIGIN: 'https://monisplit.com' }, 7, never, NOW)).toEqual({ status: 'configuration_error' });
+    const cases: [Mock, string][] = [
+      [{ zoneStatus: 403 }, 'configuration_error'],
+      [{ zones: [] }, 'configuration_error'],
+      [{ settings: { enabled: false, maxDuration: DAY, maxPageSize: 100, notOlderThan: DAY } }, 'configuration_error'],
+      [{ errors: [{ message: 'not authorized for that account' }] }, 'configuration_error'],
+      [{ errors: [{ message: 'timeout' }] }, 'unavailable'],
+      [{ graphqlStatus: 503 }, 'unavailable'],
+    ];
+    for (const [mock, status] of cases) {
+      resetTrafficCache();
+      expect(await websiteTraffic(config(), 7, mockCloudflare(mock).fetcher, NOW)).toEqual({ status });
+    }
+    resetTrafficCache();
+    expect(await websiteTraffic(config(), 7, mockCloudflare({ rows: [] }).fetcher, NOW)).toMatchObject({
+      status: 'ready', totals: { pageViews: 0, visits: 0 }, pages: [], countries: [], referrers: [],
+    });
   });
 });

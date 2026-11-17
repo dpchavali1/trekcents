@@ -8,7 +8,7 @@
 #   3. wrangler secret put ADMIN_SESSION_SECRET / ADMIN_GOOGLE_CLIENT_ID / ADMIN_GOOGLE_CLIENT_SECRET  (add --env staging for staging).
 #   4. Seed yourself: INSERT INTO admin_users (admin_id, email, role, created_by, created_at) VALUES ('a_owner', '<your gmail>', 'SECURITY_ADMIN', 'seed', <ms>);
 #      Your first sign-in binds your Google account to that row.
-# Optional ADMIN_GA4_CONFIG Worker secret, scoped to each environment. See docs/ADMIN_ANALYTICS.md.
+# Optional ADMIN_CF_ANALYTICS_TOKEN Worker secret (read-only Cloudflare analytics), per environment. See docs/ADMIN_ANALYTICS.md.
 name = "monisplit-admin"
 main = "src/admin/index.ts"
 compatibility_date = "2025-09-01"

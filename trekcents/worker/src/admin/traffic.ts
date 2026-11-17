@@ -1,237 +1,252 @@
-import { TRAFFIC_RANGES, type TrafficRange, type WebsiteTraffic } from '../../../src/domain/adminTraffic';
-import { b64url } from '../crypto';
+import { WEBSITE_RANGES, type TrafficBreakdown, type TrafficCounts, type WebsiteRange, type WebsiteTraffic } from '../../../src/domain/adminTraffic';
 import { commandError } from '../errors';
 import { log } from '../log';
 import type { Fetch } from '../webauth/googleOidc';
 import type { AdminEnv } from './env';
 
-const TOKEN_URL = 'https://oauth2.googleapis.com/token';
-const SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
+// Website traffic from Cloudflare's own zone analytics: the requests Cloudflare already serves for monisplit.com.
+// Nothing runs in visitors' browsers and nothing new is collected. Only aggregate counts leave Cloudflare.
+const API = 'https://api.cloudflare.com/client/v4';
 const PUBLIC_PATHS = ['/', '/help', '/get', '/privacy', '/support'];
-const MIN_GEO_USERS = 5;
-const CACHE_TTL_MS = 5 * 60_000;
-const TREND_METRICS = ['totalUsers', 'sessions', 'screenPageViews'];
-const TOTAL_METRICS = [...TREND_METRICS, 'newUsers', 'engagedSessions', 'engagementRate', 'averageSessionDuration'];
-// GA source/medium fields can come from user-controlled UTM values. Only return registered labels.
-const SAFE_SOURCES = new Set(['(direct)', 'google', 'bing', 'duckduckgo', 'yahoo', 'facebook', 'instagram', 'linkedin', 'reddit', 'youtube', 'tiktok', 'x', 'twitter']);
-const SAFE_MEDIA = new Set(['(none)', 'organic', 'referral', 'social', 'email', 'cpc', 'paid_social']);
+const DAY_MS = 86_400_000;
+const REPORT_TTL_MS = 5 * 60_000;
+const PLAN_TTL_MS = 60 * 60_000;
+const MAX_ROWS = 10_000;
+const MAX_CHUNKS = 62;
+const CHUNKS_PER_REQUEST = 10;
+const TOP_ROWS = 20;
+// Countries and referring sites with fewer page views than this are folded into "Other".
+const MIN_GROUP = 5;
+const DEVICES = new Set(['desktop', 'mobile', 'tablet']);
 
-interface Config {
-  propertyId: string;
-  streamId: string;
-  clientEmail: string;
-  privateKey: string;
-  hostname: string;
-}
-
+interface Plan { zoneId: string; maxDurationMs: number; maxRows: number; notOlderThanMs: number }
 interface Row {
-  dimensionValues?: { value: string }[];
-  metricValues: { value: string }[];
-}
-
-interface Report {
-  rows?: Row[];
-  metadata?: { timeZone?: string; subjectToThresholding?: boolean; dataLossFromOtherRow?: boolean; samplingMetadatas?: unknown[] };
+  count: number;
+  sum: { visits: number };
+  dimensions: { date: string; clientRequestPath: string; clientCountryName: string; clientDeviceType: string; clientRefererHost: string };
 }
 
 type Ready = Extract<WebsiteTraffic, { status: 'ready' }>;
-const cache = new Map<string, Ready>();
+const reports = new Map<string, Ready>();
+const plans = new Map<string, { plan: Plan; at: number }>();
 
-export function trafficRange(url: URL): TrafficRange {
+class UpstreamError extends Error {
+  constructor(readonly reason: string, readonly status?: number) { super('Cloudflare analytics request failed'); }
+}
+
+export function trafficRange(url: URL): WebsiteRange {
   const filters = url.searchParams.getAll('days');
   if (filters.length === 0) return 30;
-  const range = TRAFFIC_RANGES.find((days) => String(days) === filters[0]);
+  const range = WEBSITE_RANGES.find((days) => String(days) === filters[0]);
   if (filters.length !== 1 || range === undefined) {
-    throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Choose 7, 30 or 90 days.');
+    throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Choose 7 or 30 days.');
   }
   return range;
 }
 
-function configFrom(secret: string, hostname: string): Config {
-  const { propertyId, streamId, client_email: clientEmail, private_key: privateKey } = JSON.parse(secret);
-  const numericId = (value: unknown): value is string => typeof value === 'string' && /^[1-9][0-9]{0,19}$/.test(value);
-  if (!numericId(propertyId) || !numericId(streamId)
-    || typeof clientEmail !== 'string' || !/^[a-z0-9_-]+@[a-z0-9.-]+\.gserviceaccount\.com$/.test(clientEmail)
-    || typeof privateKey !== 'string' || !privateKey.startsWith('-----BEGIN PRIVATE KEY-----')) {
-    throw new Error('Invalid GA4 configuration');
-  }
-  return { propertyId, streamId, clientEmail, privateKey, hostname };
-}
-
-class GoogleError extends Error {
-  constructor(readonly status: number) { super('Google request failed'); }
-}
-
-async function googleJson(fetcher: Fetch, url: string, init: RequestInit): Promise<unknown> {
-  const response = await fetcher(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(6_000) });
+async function cfJson(fetcher: Fetch, token: string, path: string, init: RequestInit = {}): Promise<unknown> {
+  const response = await fetcher(`${API}${path}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    redirect: 'error',
+    signal: AbortSignal.timeout(8_000),
+  });
   if (!response.ok) {
     await response.body?.cancel();
-    throw new GoogleError(response.status);
+    throw new UpstreamError('http', response.status);
   }
   return response.json();
 }
 
-async function accessToken(config: Config, fetcher: Fetch, now: number): Promise<string> {
-  const pem = config.privateKey.replace('-----BEGIN PRIVATE KEY-----', '').replace('-----END PRIVATE KEY-----', '').replace(/\s/g, '');
-  const key = await crypto.subtle.importKey('pkcs8', Uint8Array.from(atob(pem), (c) => c.charCodeAt(0)),
-    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
-  const encoder = new TextEncoder();
-  const encode = (value: object) => b64url(encoder.encode(JSON.stringify(value)));
-  const iat = Math.floor(now / 1000);
-  const claims = encode({ iss: config.clientEmail, aud: TOKEN_URL, scope: SCOPE, iat, exp: iat + 300 });
-  const payload = `${encode({ alg: 'RS256', typ: 'JWT' })}.${claims}`;
-  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, encoder.encode(payload));
-
-  const data = await googleJson(fetcher, TOKEN_URL, {
-    method: 'POST',
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion: `${payload}.${b64url(new Uint8Array(signature))}`,
-    }),
-  }) as { access_token?: unknown };
-  if (typeof data.access_token !== 'string' || !/^[!-~]{1,4096}$/.test(data.access_token)) {
-    throw new Error('Invalid Google token response');
-  }
-  return data.access_token;
-}
-
-function reportRequests(config: Config, days: TrafficRange) {
-  const exact = (fieldName: string, value: string) => ({ filter: { fieldName, stringFilter: { matchType: 'EXACT', value, caseSensitive: true } } });
-  const base = {
-    dateRanges: [{ startDate: `${days}daysAgo`, endDate: 'yesterday' }],
-    dimensionFilter: { andGroup: { expressions: [
-      exact('streamId', config.streamId),
-      exact('hostName', config.hostname),
-      { filter: { fieldName: 'pagePath', inListFilter: { values: PUBLIC_PATHS, caseSensitive: true } } },
-    ] } },
+async function graphql(fetcher: Fetch, token: string, query: string): Promise<Record<string, unknown>> {
+  const body = await cfJson(fetcher, token, '/graphql', { method: 'POST', body: JSON.stringify({ query }) }) as {
+    data?: { viewer?: { zones?: Record<string, unknown>[] } }; errors?: { message?: unknown }[] | null;
   };
-  const report = (dimensions: string[], metrics: string[]) => ({
-    ...base, dimensions: dimensions.map((name) => ({ name })), metrics: metrics.map((name) => ({ name })),
-  });
-  const ranked = (dimensions: string[], metricName: string) => ({
-    ...report(dimensions, [metricName]), limit: '20', orderBys: [{ metric: { metricName }, desc: true }],
-  });
-  const geo = (dimensions: string[]) => ({
-    ...ranked(dimensions, 'totalUsers'),
-    metricFilter: { filter: { fieldName: 'totalUsers', numericFilter: { operation: 'GREATER_THAN_OR_EQUAL', value: { int64Value: String(MIN_GEO_USERS) } } } },
-  });
-  const sources = ranked(['sessionSource', 'sessionMedium'], 'sessions');
-  const inList = (fieldName: string, values: string[]) => ({ filter: { fieldName, inListFilter: { values, caseSensitive: true } } });
-  sources.dimensionFilter = { andGroup: { expressions: [
-    ...base.dimensionFilter.andGroup.expressions,
-    inList('sessionSource', [...SAFE_SOURCES]),
-    inList('sessionMedium', [...SAFE_MEDIA]),
-  ] } };
-  return [
-    [
-      report([], TOTAL_METRICS),
-      { ...report(['date'], TREND_METRICS), limit: String(days), orderBys: [{ dimension: { dimensionName: 'date' } }] },
-      geo(['country']),
-      geo(['country', 'region']),
-    ],
-    [
-      ranked(['sessionDefaultChannelGroup'], 'sessions'),
-      sources,
-      ranked(['pagePath'], 'screenPageViews'),
-      ranked(['deviceCategory'], 'sessions'),
-    ],
-  ];
+  if (body.errors?.length) {
+    // Error text is never returned to the dashboard; it only decides between "check the token" and "try again".
+    const denied = body.errors.some(({ message }) => typeof message === 'string' && /authz|authoriz|permission|access/i.test(message));
+    throw new UpstreamError('graphql', denied ? 403 : undefined);
+  }
+  const zone = body.data?.viewer?.zones?.[0];
+  if (!zone) throw new UpstreamError('zone-missing', 403);
+  return zone;
 }
 
-function metric(row: Row, index: number): number {
-  const raw = row.metricValues[index]?.value;
-  const value = Number(raw);
-  if (typeof raw !== 'string' || !raw.trim() || !Number.isFinite(value) || value < 0) throw new Error('Invalid GA4 metric');
-  return value;
+async function loadPlan(fetcher: Fetch, token: string, zoneName: string): Promise<Plan> {
+  const zones = await cfJson(fetcher, token, `/zones?name=${encodeURIComponent(zoneName)}`) as { result?: { id?: unknown }[] };
+  const zoneId = zones.result?.[0]?.id;
+  if (typeof zoneId !== 'string' || !/^[0-9a-f]{32}$/.test(zoneId)) throw new UpstreamError('zone-not-found', 404);
+  const zone = await graphql(fetcher, token, `{ viewer { zones(filter: { zoneTag: "${zoneId}" }) { settings {
+    httpRequestsAdaptiveGroups { enabled maxDuration maxPageSize notOlderThan } } } } }`);
+  const limits = (zone.settings as { httpRequestsAdaptiveGroups?: Record<string, unknown> } | undefined)?.httpRequestsAdaptiveGroups;
+  const seconds = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : NaN;
+  const maxDuration = seconds(limits?.maxDuration);
+  const notOlderThan = seconds(limits?.notOlderThan);
+  const maxPageSize = seconds(limits?.maxPageSize);
+  if (limits?.enabled !== true || !maxDuration || !notOlderThan || !maxPageSize) throw new UpstreamError('dataset-unavailable', 403);
+  return { zoneId, maxDurationMs: maxDuration * 1000, maxRows: Math.min(maxPageSize, MAX_ROWS), notOlderThanMs: notOlderThan * 1000 };
 }
 
-const trafficCounts = (row: Row) => ({
-  totalUsers: metric(row, 0),
-  sessions: metric(row, 1),
-  screenPageViews: metric(row, 2),
-});
+const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const instant = (ms: number) => new Date(ms).toISOString().replace('.000Z', 'Z');
 
-function breakdown(report: Report, getLabel: (values: string[]) => string | undefined, minimum = 0) {
-  return (report.rows ?? []).flatMap((row) => {
-    const label = getLabel((row.dimensionValues ?? []).map(({ value }) => value));
-    const value = metric(row, 0);
-    return label && value >= minimum ? [{ label, value }] : [];
-  });
+/** Splits [start, end) into windows no longer than the plan allows, whole days when the plan allows a day or more. */
+function windows(start: number, end: number, maxDurationMs: number): [number, number][] {
+  const size = maxDurationMs >= DAY_MS ? Math.floor(maxDurationMs / DAY_MS) * DAY_MS : maxDurationMs;
+  const out: [number, number][] = [];
+  for (let from = start; from < end; from += size) out.push([from, Math.min(from + size, end)]);
+  return out;
 }
 
-const safeLabel = (value: string | undefined) => typeof value === 'string' && /^[\p{L}\p{M}0-9 .’',()&+-]{1,100}$/u.test(value);
-const knownGeography = (value: string | undefined) => safeLabel(value) && value !== '(not set)' && value !== '(other)';
+function chunkQuery(plan: Plan, hostname: string, chunks: [number, number][]): string {
+  const paths = PUBLIC_PATHS.map((path) => JSON.stringify(path)).join(', ');
+  // The consumer Worker also serves www.<host> without redirecting, so both names are the public site.
+  const hosts = [hostname, `www.${hostname}`].map((host) => JSON.stringify(host)).join(', ');
+  // Largest groups first, so a window that hits the row cap drops only the smallest groups.
+  const aliases = chunks.map(([from, to], i) => `c${i}: httpRequestsAdaptiveGroups(limit: ${plan.maxRows}, orderBy: [count_DESC], filter: {
+      datetime_geq: "${instant(from)}", datetime_lt: "${instant(to)}",
+      clientRequestHTTPHost_in: [${hosts}], requestSource: "eyeball", clientRequestHTTPMethodName: "GET",
+      clientRequestPath_in: [${paths}], edgeResponseStatus_in: [200, 304]
+    }) { count sum { visits } dimensions { date clientRequestPath clientCountryName clientDeviceType clientRefererHost } }`);
+  return `{ viewer { zones(filter: { zoneTag: "${plan.zoneId}" }) { ${aliases.join('\n')} } } }`;
+}
 
-async function readReport(config: Config, days: TrafficRange, fetcher: Fetch, now: number): Promise<Ready> {
-  const token = await accessToken(config, fetcher, now);
-  const endpoint = `https://analyticsdata.googleapis.com/v1beta/properties/${config.propertyId}:batchRunReports`;
-  const batches = await Promise.all(reportRequests(config, days).map(async (requests) => {
-    const result = await googleJson(fetcher, endpoint, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ requests }),
-    }) as { reports?: Report[] };
-    if (!Array.isArray(result.reports) || result.reports.length !== requests.length) throw new Error('Invalid GA4 batch');
-    return result.reports;
+function validRow(row: unknown): row is Row {
+  const r = row as Row;
+  const n = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  return Boolean(r && n(r.count) && n(r.sum?.visits) && r.dimensions && /^\d{4}-\d{2}-\d{2}$/.test(r.dimensions.date));
+}
+
+class Tally {
+  private readonly rows = new Map<string, TrafficCounts>();
+  add(label: string, row: Row) {
+    const current = this.rows.get(label) ?? { pageViews: 0, visits: 0 };
+    this.rows.set(label, { pageViews: current.pageViews + row.count, visits: current.visits + row.sum.visits });
+  }
+  get(label: string): TrafficCounts { return this.rows.get(label) ?? { pageViews: 0, visits: 0 }; }
+  /** Top rows by page views; small groups and the tail are folded into `other` so no row describes only a few visitors. */
+  ranked(other?: string, minimum = 0): TrafficBreakdown[] {
+    const sorted = [...this.rows].map(([label, counts]) => ({ label, ...counts })).sort((a, b) => b.pageViews - a.pageViews || a.label.localeCompare(b.label));
+    const kept = sorted.filter((row) => row.label !== other && row.pageViews >= minimum).slice(0, TOP_ROWS);
+    if (!other) return kept;
+    const folded = sorted.filter((row) => !kept.includes(row));
+    if (folded.length === 0) return kept;
+    return [...kept, folded.reduce((acc, row) => ({ ...acc, pageViews: acc.pageViews + row.pageViews, visits: acc.visits + row.visits }), { label: other, pageViews: 0, visits: 0 })];
+  }
+}
+
+function country(code: string): string {
+  return /^[A-Z]{2}$/.test(code) && code !== 'XX' && code !== 'T1' ? code : 'Unknown';
+}
+
+function referrer(host: string, hostname: string): string {
+  const value = host.toLowerCase();
+  if (!value) return 'Direct or unknown';
+  if (value === hostname || value === `www.${hostname}`) return `${hostname} (this site)`;
+  return value.length <= 253 && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value) ? value : 'Other sites';
+}
+
+async function readReport(fetcher: Fetch, token: string, plan: Plan, hostname: string, days: WebsiteRange, now: number): Promise<Ready> {
+  const end = Math.floor(now / DAY_MS) * DAY_MS; // start of today, UTC: only complete days
+  let start = end - days * DAY_MS;
+  let limited = false;
+  const earliest = now - plan.notOlderThanMs + 10 * 60_000; // margin so the oldest window is still readable when it runs
+  if (start < earliest) {
+    start = Math.ceil(earliest / DAY_MS) * DAY_MS;
+    limited = true;
+  }
+  if (start >= end) throw new UpstreamError('retention-too-short', 403);
+  const chunks = windows(start, end, plan.maxDurationMs);
+  if (chunks.length > MAX_CHUNKS) throw new UpstreamError('window-too-small', 403);
+
+  const batches: [number, number][][] = [];
+  for (let i = 0; i < chunks.length; i += CHUNKS_PER_REQUEST) batches.push(chunks.slice(i, i + CHUNKS_PER_REQUEST));
+  const results = await Promise.all(batches.map(async (batch) => {
+    const zone = await graphql(fetcher, token, chunkQuery(plan, hostname, batch));
+    return batch.map((_, i) => {
+      const rows = zone[`c${i}`];
+      if (!Array.isArray(rows)) throw new UpstreamError('bad-shape');
+      if (rows.length >= plan.maxRows) limited = true;
+      return rows;
+    });
   }));
-  const reports = batches.flat();
-  const [summary, daily, countries, regions, channels, sources, pages, devices] = reports;
-  const row = summary.rows?.[0];
+
+  const daily = new Tally();
+  const countries = new Tally();
+  const pages = new Tally();
+  const referrers = new Tally();
+  const devices = new Tally();
+  const totals = new Tally();
+  for (const row of results.flat(2)) {
+    if (!validRow(row) || !PUBLIC_PATHS.includes(row.dimensions.clientRequestPath)) continue;
+    const { date, clientRequestPath, clientCountryName, clientDeviceType, clientRefererHost } = row.dimensions;
+    totals.add('all', row);
+    daily.add(date, row);
+    pages.add(clientRequestPath, row);
+    countries.add(country(clientCountryName ?? ''), row);
+    referrers.add(referrer(clientRefererHost ?? '', hostname), row);
+    devices.add(DEVICES.has(clientDeviceType) ? clientDeviceType : 'other', row);
+  }
+
+  const trend: Ready['trend'] = [];
+  for (let at = start; at < end; at += DAY_MS) trend.push({ date: day(at), ...daily.get(day(at)) });
   return {
     status: 'ready',
-    hostname: config.hostname,
+    hostname,
     days,
     fetchedAt: now,
-    timeZone: summary.metadata?.timeZone ?? null,
-    limited: reports.some(({ metadata }) => Boolean(metadata?.subjectToThresholding || metadata?.dataLossFromOtherRow || metadata?.samplingMetadatas?.length)),
-    totals: row ? {
-      ...trafficCounts(row),
-      newUsers: metric(row, 3),
-      engagedSessions: metric(row, 4),
-      engagementRate: metric(row, 5),
-      averageSessionDuration: metric(row, 6),
-    } : null,
-    trend: (daily.rows ?? []).map((point) => {
-      const raw = point.dimensionValues?.[0]?.value ?? '';
-      if (!/^\d{8}$/.test(raw)) throw new Error('Invalid GA4 date');
-      const date = `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6)}`;
-      if (!Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) throw new Error('Invalid GA4 date');
-      return { date, ...trafficCounts(point) };
-    }),
-    countries: breakdown(countries, ([country]) => knownGeography(country) ? country : undefined, MIN_GEO_USERS),
-    regions: breakdown(regions, ([country, region]) => knownGeography(country) && knownGeography(region) ? `${region}, ${country}` : undefined, MIN_GEO_USERS),
-    channels: breakdown(channels, ([channel]) => safeLabel(channel) ? channel : undefined),
-    sources: breakdown(sources, ([source, medium]) => SAFE_SOURCES.has(source) && SAFE_MEDIA.has(medium) ? `${source} / ${medium}` : undefined),
-    pages: breakdown(pages, ([page]) => PUBLIC_PATHS.includes(page) ? page : undefined),
-    devices: breakdown(devices, ([device]) => ['desktop', 'mobile', 'tablet', 'smart tv'].includes(device) ? device : undefined),
+    from: day(start),
+    to: day(end - DAY_MS),
+    limited,
+    totals: totals.get('all'),
+    trend,
+    countries: countries.ranked('Other countries', MIN_GROUP),
+    pages: pages.ranked(),
+    referrers: referrers.ranked('Other sites', MIN_GROUP),
+    devices: devices.ranked(),
   };
 }
 
-export async function websiteTraffic(env: AdminEnv, days: TrafficRange, fetcher: Fetch, now: number): Promise<WebsiteTraffic> {
-  if (!env.ADMIN_GA4_CONFIG) return { status: 'not_configured' };
-  let config: Config;
+export async function websiteTraffic(env: AdminEnv, days: WebsiteRange, fetcher: Fetch, now: number): Promise<WebsiteTraffic> {
+  const token = env.ADMIN_CF_ANALYTICS_TOKEN;
+  if (!token) return { status: 'not_configured' };
+  let hostname: string;
   try {
     // The admin origin is deployment-controlled. Only its matching public host can be reported.
-    const { hostname } = new URL(env.ADMIN_ORIGIN);
-    if (!hostname.startsWith('admin.')) throw new Error('Invalid admin hostname');
-    config = configFrom(env.ADMIN_GA4_CONFIG, hostname.slice('admin.'.length));
+    const admin = new URL(env.ADMIN_ORIGIN).hostname;
+    if (!admin.startsWith('admin.')) throw new Error('Invalid admin hostname');
+    hostname = admin.slice('admin.'.length);
+    if (!/^[!-~]{20,512}$/.test(token)) throw new Error('Invalid token');
   } catch {
-    log('ga4-report-failed', { reason: 'invalid-config' });
+    log('traffic-report-failed', { reason: 'invalid-config' });
     return { status: 'configuration_error' };
   }
 
-  const key = JSON.stringify([env.ENVIRONMENT, config.hostname, config.propertyId, config.streamId, config.clientEmail, days]);
-  const cached = cache.get(key);
-  if (cached && now >= cached.fetchedAt && now - cached.fetchedAt < CACHE_TTL_MS) return cached;
+  const key = JSON.stringify([env.ENVIRONMENT, hostname, days]);
+  const cached = reports.get(key);
+  if (cached && now >= cached.fetchedAt && now - cached.fetchedAt < REPORT_TTL_MS) return cached;
   try {
-    const result = await readReport(config, days, fetcher, now);
-    if (cache.size >= 12) cache.clear();
-    cache.set(key, result);
+    const zoneName = hostname.split('.').slice(-2).join('.');
+    const planKey = JSON.stringify([env.ENVIRONMENT, zoneName]);
+    let entry = plans.get(planKey);
+    if (!entry || now < entry.at || now - entry.at >= PLAN_TTL_MS) {
+      entry = { plan: await loadPlan(fetcher, token, zoneName), at: now };
+      plans.set(planKey, entry);
+    }
+    const result = await readReport(fetcher, token, entry.plan, hostname, days, now);
+    if (reports.size >= 12) reports.clear();
+    reports.set(key, result);
     return result;
   } catch (error) {
-    const status = error instanceof GoogleError ? error.status : undefined;
-    log('ga4-report-failed', { status, reason: 'upstream' });
+    const { reason, status } = error instanceof UpstreamError ? error : { reason: 'unexpected', status: undefined };
+    log('traffic-report-failed', { reason, status });
     const configurationError = status === 400 || status === 401 || status === 403 || status === 404;
     return { status: configurationError ? 'configuration_error' : 'unavailable' };
   }
+}
+
+/** Test hook: forget cached plans and reports. */
+export function resetTrafficCache() {
+  reports.clear();
+  plans.clear();
 }
