@@ -48,7 +48,7 @@ async function cfJson(fetcher: Fetch, token: string, path: string, init: Request
   const response = await fetcher(`${API}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    redirect: 'error',
+    redirect: 'manual', // Workers' fetch rejects 'error'; the API never redirects, and a 3xx fails the !ok check below.
     signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) {
