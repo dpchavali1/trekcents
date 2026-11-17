@@ -15,8 +15,8 @@ function config(hostname = 'monisplit.com', token: string | undefined = TOKEN): 
   } as AdminEnv;
 }
 
-const row = (date: string, path: string, country: string, device: string, referer: string, count: number, visits: number) => ({
-  count, sum: { visits }, dimensions: { date, clientRequestPath: path, clientCountryName: country, clientDeviceType: device, clientRefererHost: referer },
+const row = (date: string, path: string, country: string, device: string, _referer: string, count: number, visits: number) => ({
+  count, sum: { visits }, dimensions: { date, clientRequestPath: path, clientCountryName: country, clientDeviceType: device },
 });
 const ROWS = [
   row('2026-11-09', '/help', 'US', 'mobile', 'www.google.com', 10, 8),
@@ -98,10 +98,6 @@ describe('Cloudflare website reports', () => {
         { label: 'US', pageViews: 16, visits: 14 }, { label: 'IN', pageViews: 7, visits: 0 },
         { label: 'Other countries', pageViews: 5, visits: 5 },
       ],
-      referrers: [
-        { label: 'www.google.com', pageViews: 10, visits: 8 }, { label: 'monisplit.com (this site)', pageViews: 7, visits: 0 },
-        { label: 'Direct or unknown', pageViews: 6, visits: 6 }, { label: 'Other sites', pageViews: 5, visits: 5 },
-      ],
       devices: [{ label: 'mobile', pageViews: 17, visits: 8 }, { label: 'desktop', pageViews: 6, visits: 6 }, { label: 'other', pageViews: 3, visits: 3 }, { label: 'tablet', pageViews: 2, visits: 2 }],
     });
     if (report.status !== 'ready') throw new Error('expected ready');
@@ -109,7 +105,7 @@ describe('Cloudflare website reports', () => {
     expect(report.trend[1]).toEqual({ date: '2026-11-09', pageViews: 16, visits: 14 });
     expect(report.trend[0]).toEqual({ date: '2026-11-08', pageViews: 0, visits: 0 });
     const json = JSON.stringify(report);
-    for (const value of [TOKEN, ZONE, 'private-id', 'a@b', 'news.example.org', 'T1', 'smarttv']) expect(json).not.toContain(value);
+    for (const value of [TOKEN, ZONE, 'private-id', 'T1', 'smarttv', 'clientRefererHost']) expect(json).not.toContain(value);
   });
 
   it('follows the plan limits: shorter windows, retention cut-off and row caps', async () => {
@@ -158,7 +154,7 @@ describe('Cloudflare website reports', () => {
     }
     resetTrafficCache();
     expect(await websiteTraffic(config(), 7, mockCloudflare({ rows: [] }).fetcher, NOW)).toMatchObject({
-      status: 'ready', totals: { pageViews: 0, visits: 0 }, pages: [], countries: [], referrers: [],
+      status: 'ready', totals: { pageViews: 0, visits: 0 }, pages: [], countries: [],
     });
   });
 });
