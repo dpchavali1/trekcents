@@ -33,7 +33,7 @@ interface Mock { settings?: Record<string, unknown>; rows?: unknown[]; zoneStatu
 function mockCloudflare(mock: Mock = {}) {
   const calls = { zones: 0, settings: 0, reports: 0, queries: [] as string[] };
   const fetcher = async (url: string, init?: RequestInit) => {
-    expect(init?.redirect).toBe('error');
+    expect(init?.redirect).toBe('manual');
     expect(init?.signal).toBeDefined();
     expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${TOKEN}`);
     if (url.startsWith('https://api.cloudflare.com/client/v4/zones?')) {
