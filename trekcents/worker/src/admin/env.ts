@@ -17,6 +17,8 @@ export interface AdminEnv {
   ACCESS_AUD: string;
   // Optional Worker secret: Cloudflare API token with Zone Analytics Read + Zone Read on the public zone only.
   ADMIN_CF_ANALYTICS_TOKEN?: string;
+  // Optional Worker secret: up to 20 exact IP addresses (comma or space separated) left out of website traffic, e.g. the owner's.
+  ADMIN_TRAFFIC_EXCLUDE_IPS?: string;
   // Read-only copies of the consumer Worker's FEATURES_ON / FEATURES_OFF, shown in the feature overview. A test fails if they drift from wrangler.toml.
   FEATURES_ON?: string;
   FEATURES_OFF?: string;
