@@ -25,7 +25,7 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | Data | Readers | Retention | Deletion | Test |
 |------|---------|-----------|----------|------|
 | `devices` (uid, secret hash, last seen) | auth | account lifetime | DA | worker/test/delete-account-privacy.test.ts |
-| `web_identities` (plain email, uid; provider `email` only since 10-18, a Google sub only on any rows from before) | own account; admin sees masked email | account lifetime | DA | delete-account-privacy |
+| `web_identities` (plain email, uid; provider `email` only since 10-18; the 7 pre-launch Google rows were deleted from prod 11-17, accounts kept) | own account; admin sees masked email | account lifetime | DA | delete-account-privacy |
 | `web_sessions`, `native_sessions` (hashes, uid) | auth | web idle 7d / absolute 30d; native idle 90d; cron deletes 24h after expiry | DA, cron (cleanup.ts) | cleanup.test.ts, delete-account-privacy |
 | `auth_flows` (uid, mock email) | auth | 10 min; cron +1h | DA, cron | auth-flow-limits, cleanup |
 | `email_codes` (unsalted SHA-256 of email) | auth | 10 min; cron +24h | cron only (not DA) | cleanup |
