@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AdminEnv } from '../src/admin/env';
-import { resetTrafficCache, trafficRange, websiteTraffic } from '../src/admin/traffic';
+import { excludedIps, resetTrafficCache, trafficRange, websiteTraffic } from '../src/admin/traffic';
 
 const NOW = Date.UTC(2026, 10, 15, 12);
 const TOKEN = 'cf-analytics-read-only-token-0123456789';
@@ -86,6 +86,8 @@ describe('Cloudflare website reports', () => {
     expect(query).toContain('requestSource: "eyeball"');
     expect(query).toContain('clientRequestPath_in: ["/", "/help", "/get", "/privacy", "/support"]');
     expect(query).toContain('edgeResponseStatus_in: [200, 304]');
+    expect(query).toContain('verifiedBotCategory: "", userAgentBrowser_notin: ["Unknown", "Curl", "ChromeHeadless"], userAgentBrowser_notlike: "%Bot%"');
+    expect(query).not.toContain('clientIP');
 
     expect(report).toMatchObject({
       status: 'ready', hostname: 'monisplit.com', days: 7, from: '2026-11-08', to: '2026-11-14', limited: false,
@@ -106,6 +108,20 @@ describe('Cloudflare website reports', () => {
     expect(report.trend[0]).toEqual({ date: '2026-11-08', pageViews: 0, visits: 0 });
     const json = JSON.stringify(report);
     for (const value of [TOKEN, ZONE, 'private-id', 'T1', 'smarttv', 'clientRefererHost']) expect(json).not.toContain(value);
+  });
+
+  it('leaves out the configured IP addresses in every window and rejects anything that is not an address', async () => {
+    const cf = mockCloudflare();
+    await websiteTraffic({ ...config(), ADMIN_TRAFFIC_EXCLUDE_IPS: ' 203.0.113.7, 2001:DB8::1\n198.51.100.20 ' }, 7, cf.fetcher, NOW);
+    expect(cf.calls.queries[0].match(/clientIP_notin: \["203\.0\.113\.7", "2001:db8::1", "198\.51\.100\.20"\]/g)).toHaveLength(3);
+
+    expect(excludedIps(undefined)).toEqual([]);
+    expect(excludedIps(' , ')).toEqual([]);
+    const never = async () => { throw new Error('Network must stay unused'); };
+    for (const bad of ['256.0.0.1', '1.2.3', '203.0.113.7/24', '"] }', 'example.com', ':', Array(21).fill('1.1.1.1').join(',')]) {
+      expect(() => excludedIps(bad)).toThrow();
+      expect(await websiteTraffic({ ...config(), ADMIN_TRAFFIC_EXCLUDE_IPS: bad }, 7, never, NOW)).toEqual({ status: 'configuration_error' });
+    }
   });
 
   it('follows the plan limits: shorter windows, retention cut-off and row caps', async () => {

@@ -18,6 +18,19 @@ const TOP_ROWS = 20;
 // Countries with fewer page views than this are folded into "Other".
 const MIN_GROUP = 5;
 const DEVICES = new Set(['desktop', 'mobile', 'tablet']);
+// Cloudflare's user-agent classes that are not people: scanners, scripts and link previews report as Unknown.
+// Classes containing "Bot" (GoogleBot, BingBot, ...) catch crawlers that Cloudflare could not verify.
+const NON_BROWSERS = ['Unknown', 'Curl', 'ChromeHeadless'];
+const MAX_EXCLUDED_IPS = 20;
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+const IPV6 = /^(?=.*:.*:)[0-9a-f:]{2,39}$/i;
+
+/** ADMIN_TRAFFIC_EXCLUDE_IPS: exact addresses (comma or space separated) whose requests are not counted, e.g. the owner's. */
+export function excludedIps(value: string | undefined): string[] {
+  const ips = (value ?? '').split(/[\s,]+/).filter(Boolean);
+  if (ips.length > MAX_EXCLUDED_IPS || ips.some((ip) => !IPV4.test(ip) && !IPV6.test(ip))) throw new Error('Invalid excluded IPs');
+  return ips;
+}
 
 interface Plan { zoneId: string; maxDurationMs: number; maxRows: number; notOlderThanMs: number }
 interface Row {
@@ -98,15 +111,20 @@ function windows(start: number, end: number, maxDurationMs: number): [number, nu
   return out;
 }
 
-function chunkQuery(plan: Plan, hostname: string, chunks: [number, number][]): string {
-  const paths = PUBLIC_PATHS.map((path) => JSON.stringify(path)).join(', ');
+function chunkQuery(plan: Plan, hostname: string, chunks: [number, number][], skipIps: string[]): string {
+  const list = (values: string[]) => values.map((value) => JSON.stringify(value)).join(', ');
+  const paths = list(PUBLIC_PATHS);
+  // Verified bots have a category; everyone else has "". Field names checked against the Free plan's dataset on 2026-11-16.
+  const people = `verifiedBotCategory: "", userAgentBrowser_notin: [${list(NON_BROWSERS)}], userAgentBrowser_notlike: "%Bot%"`
+    + (skipIps.length ? `, clientIP_notin: [${list(skipIps.map((ip) => ip.toLowerCase()))}]` : '');
   // The consumer Worker also serves www.<host> without redirecting, so both names are the public site.
   const hosts = [hostname, `www.${hostname}`].map((host) => JSON.stringify(host)).join(', ');
   // Largest groups first, so a window that hits the row cap drops only the smallest groups.
   const aliases = chunks.map(([from, to], i) => `c${i}: httpRequestsAdaptiveGroups(limit: ${plan.maxRows}, orderBy: [count_DESC], filter: {
       datetime_geq: "${instant(from)}", datetime_lt: "${instant(to)}",
       clientRequestHTTPHost_in: [${hosts}], requestSource: "eyeball", clientRequestHTTPMethodName: "GET",
-      clientRequestPath_in: [${paths}], edgeResponseStatus_in: [200, 304]
+      clientRequestPath_in: [${paths}], edgeResponseStatus_in: [200, 304],
+      ${people}
     }) { count sum { visits } dimensions { date clientRequestPath clientCountryName clientDeviceType } }`);
   return `{ viewer { zones(filter: { zoneTag: "${plan.zoneId}" }) { ${aliases.join('\n')} } } }`;
 }
@@ -139,7 +157,7 @@ function country(code: string): string {
   return /^[A-Z]{2}$/.test(code) && code !== 'XX' && code !== 'T1' ? code : 'Unknown';
 }
 
-async function readReport(fetcher: Fetch, token: string, plan: Plan, hostname: string, days: WebsiteRange, now: number): Promise<Ready> {
+async function readReport(fetcher: Fetch, token: string, plan: Plan, hostname: string, days: WebsiteRange, now: number, skipIps: string[]): Promise<Ready> {
   const end = Math.floor(now / DAY_MS) * DAY_MS; // start of today, UTC: only complete days
   let start = end - days * DAY_MS;
   let limited = false;
@@ -155,7 +173,7 @@ async function readReport(fetcher: Fetch, token: string, plan: Plan, hostname: s
   const batches: [number, number][][] = [];
   for (let i = 0; i < chunks.length; i += CHUNKS_PER_REQUEST) batches.push(chunks.slice(i, i + CHUNKS_PER_REQUEST));
   const results = await Promise.all(batches.map(async (batch) => {
-    const zone = await graphql(fetcher, token, chunkQuery(plan, hostname, batch));
+    const zone = await graphql(fetcher, token, chunkQuery(plan, hostname, batch, skipIps));
     return batch.map((_, i) => {
       const rows = zone[`c${i}`];
       if (!Array.isArray(rows)) throw new UpstreamError('bad-shape');
@@ -201,7 +219,9 @@ export async function websiteTraffic(env: AdminEnv, days: WebsiteRange, fetcher:
   const token = env.ADMIN_CF_ANALYTICS_TOKEN;
   if (!token) return { status: 'not_configured' };
   let hostname: string;
+  let skipIps: string[];
   try {
+    skipIps = excludedIps(env.ADMIN_TRAFFIC_EXCLUDE_IPS);
     // The admin origin is deployment-controlled. Only its matching public host can be reported.
     const admin = new URL(env.ADMIN_ORIGIN).hostname;
     if (!admin.startsWith('admin.')) throw new Error('Invalid admin hostname');
@@ -223,7 +243,7 @@ export async function websiteTraffic(env: AdminEnv, days: WebsiteRange, fetcher:
       entry = { plan: await loadPlan(fetcher, token, zoneName), at: now };
       plans.set(planKey, entry);
     }
-    const result = await readReport(fetcher, token, entry.plan, hostname, days, now);
+    const result = await readReport(fetcher, token, entry.plan, hostname, days, now, skipIps);
     if (reports.size >= 12) reports.clear();
     reports.set(key, result);
     return result;

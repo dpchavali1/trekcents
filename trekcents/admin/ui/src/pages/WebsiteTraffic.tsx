@@ -40,7 +40,7 @@ function TrafficReport({ report }: { report: Extract<WebsiteTraffic, { status: '
   const points = report.trend.map((row) => ({ day: Date.parse(row.date), value: row[trend] }));
   return (
     <>
-      <p className="muted">Public pages on {report.hostname}, {report.from} to {report.to} (UTC days), from Cloudflare's request analytics. Counts are estimates (Cloudflare samples busy periods) and include some automated visitors such as search engine crawlers.</p>
+      <p className="muted">Public pages on {report.hostname}, {report.from} to {report.to} (UTC days), from Cloudflare's request analytics. Counts are estimates (Cloudflare samples busy periods). Known bots, crawlers and scripts are left out, but a bot posing as a browser can still be counted.</p>
       {report.limited ? <p className="muted" role="status">Cloudflare keeps about a month of request data, so this range starts on {report.from}, or some rows were left out because a day had more than Cloudflare returns at once.</p> : null}
       <div className="kpis">
         <Kpi label="Page views" value={report.totals.pageViews} hint="Successful loads of the public pages" />
