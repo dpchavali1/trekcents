@@ -1,4 +1,4 @@
-import type { TrafficRange, WebsiteTraffic } from '../../../src/domain/adminTraffic';
+import type { TrafficRange, WebsiteRange, WebsiteTraffic } from '../../../src/domain/adminTraffic';
 
 // Thin client for the admin API. Everything here is a GET except sign-out; the server enforces the role on every route.
 export class ApiError extends Error {
@@ -98,7 +98,7 @@ export function idempotencyKeyFor(request: Record<string, unknown>, now = Date.n
 
 export const api = {
   session: () => get<Session>('/session'),
-  websiteTraffic: (days: TrafficRange) => get<WebsiteTraffic>(`/insights/website?days=${days}`),
+  websiteTraffic: (days: WebsiteRange) => get<WebsiteTraffic>(`/insights/website?days=${days}`),
   overview: () => get<Overview>('/insights/overview'),
   series: (metric: string, days = 30) => get<Series>(`/insights/timeseries?metric=${encodeURIComponent(metric)}&days=${days}`),
   completedSeries: (metric: string, days: TrafficRange) => get<Series>(`/insights/timeseries?metric=${encodeURIComponent(metric)}&days=${days}&complete=1`),
