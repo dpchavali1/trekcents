@@ -43,7 +43,10 @@ describe('production CSP', () => {
     const ldJson = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g;
     const blocks = [...page.matchAll(ldJson)];
     expect(blocks).toHaveLength(1);
-    expect(JSON.parse(blocks[0][1])['@type']).toBe('SoftwareApplication');
+    // WebSite + Organization name the brand for Google (site name), so "monisplit" is not corrected to "mini split".
+    const graph = JSON.parse(blocks[0][1])['@graph'] as { '@type': string; name: string }[];
+    expect(graph.map((node) => node['@type'])).toEqual(['WebSite', 'Organization', 'SoftwareApplication']);
+    expect(graph.every((node) => node.name === 'MoniSplit')).toBe(true);
     const html = page.replace(ldJson, '');
     expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>\s*\S/);
     expect(html).not.toMatch(/<style|style="|\son\w+=/);
