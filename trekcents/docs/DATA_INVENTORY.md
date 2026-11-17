@@ -61,6 +61,7 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | `admin_users`, `admin_sessions` (operator email, Google sub) | security admin | sessions to expiry | cron; manual disable | admin.test.ts |
 | `admin_idempotency` (admin id, key, `request_hash` = SHA-256 of action + fields: target uid, invited operator email, reason text; result) | the worker only (key reuse check) | 24h (`expires_at`) | cron `purgeExpired` deletes expired rows | admin.test.ts ("an expired key record…", maintenance dry-run) |
 | `group_deletions`, `metrics_daily` (counts), `job_runs` | admins | metrics forever; job_runs 90d | cron | admin.test.ts |
+| `ADMIN_TRAFFIC_EXCLUDE_IPS` Worker secret (optional; up to 20 operator IP addresses left out of website traffic), per environment | the admin Worker only (Cloudflare does not show secret values); sent only to Cloudflare's GraphQL API as a `clientIP_notin` filter, never returned to the console or logged | until an operator removes it; owner reviews the list when their addresses change | manual: `wrangler secret delete ADMIN_TRAFFIC_EXCLUDE_IPS -c wrangler.admin.toml --env <staging\|"">`, verify with `wrangler secret list` (same flags); no D1 row, backup or cache holds it (reports cache only aggregates, in memory, 5 min) | not automatable (Cloudflare secret); admin-traffic.test.ts checks the addresses reach only the query, never the report, and an unset value sends none |
 
 ## Phone (app + iOS share extension)
 
