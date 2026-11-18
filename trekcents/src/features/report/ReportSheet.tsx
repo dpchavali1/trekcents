@@ -101,6 +101,16 @@ function finalText(ctx: Ctx, p: ReportPerson) {
   return p.final === 'pay' ? tr('Pay {0}', [ctx.money(-p.balanceMinor)]) : p.final === 'get' ? tr('Get {0}', [ctx.money(p.balanceMinor)]) : tr('Settled');
 }
 
+// "Paid ₹10.00 · Share ₹30.00 · Payments sent ₹20.00": with the balance these add up (paid - share + sent - received).
+function amountParts(ctx: Ctx, p: ReportPerson) {
+  return [
+    tr('Paid {0}', [ctx.money(p.paidMinor)]),
+    tr('Share {0}', [ctx.money(p.shareMinor)]),
+    ...(p.paymentsSentMinor ? [tr('Payments sent {0}', [ctx.money(p.paymentsSentMinor)])] : []),
+    ...(p.paymentsReceivedMinor ? [tr('Payments received {0}', [ctx.money(p.paymentsReceivedMinor)])] : []),
+  ];
+}
+
 function FinalLabel({ ctx, person }: { ctx: Ctx; person: ReportPerson }) {
   const t = useTheme();
   const color = person.final === 'pay' ? t.bad : person.final === 'get' ? t.good : t.ink2;
@@ -168,12 +178,12 @@ function SummaryView({ ctx }: { ctx: Ctx }) {
       <Heading level={3}>{tr('By person')}</Heading>
       <View>
         {r.people.map((p) => (
-          <TapRow key={p.participantId} label={`${ctx.name(p.participantId)}, ${tr('Paid {0}', [ctx.money(p.paidMinor)])}, ${tr('Share {0}', [ctx.money(p.shareMinor)])}, ${finalText(ctx, p)}`} onPress={() => ctx.open({ kind: 'person', id: p.participantId })} testID={`report-person-${p.participantId}`}>
+          <TapRow key={p.participantId} label={[ctx.name(p.participantId), ...amountParts(ctx, p), finalText(ctx, p)].join(', ')} onPress={() => ctx.open({ kind: 'person', id: p.participantId })} testID={`report-person-${p.participantId}`}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: space.sm }}>
               <Body style={{ fontWeight: '700', flexShrink: 1 }}>{ctx.name(p.participantId)}</Body>
               <FinalLabel ctx={ctx} person={p} />
             </View>
-            <Body small muted>{`${tr('Paid {0}', [ctx.money(p.paidMinor)])} · ${tr('Share {0}', [ctx.money(p.shareMinor)])}`}</Body>
+            <Body small muted>{amountParts(ctx, p).join(' · ')}</Body>
           </TapRow>
         ))}
       </View>
@@ -189,6 +199,22 @@ function SummaryView({ ctx }: { ctx: Ctx }) {
       ) : (
         <Body muted>{tr('Everyone is even. Nobody needs to pay anyone.')}</Body>
       )}
+
+      {r.payments.length ? (
+        <>
+          <Heading level={3}>{tr('Payments')}</Heading>
+          <Body small muted>{tr('Payments between members. They are already counted in each balance.')}</Body>
+          {r.payments.map((x) => (
+            <View key={x.expenseId} testID={`report-payment-${x.expenseId}`} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm }}>
+              <View style={{ flexShrink: 1 }}>
+                <Body>{tr('{0} paid {1}', [ctx.name(x.fromParticipantId), ctx.name(x.toParticipantId)])}</Body>
+                <Body small muted>{ctx.day(x.date)}</Body>
+              </View>
+              <Body style={[{ fontWeight: '700' }, tabularNums]}>{ctx.money(x.amountMinor)}</Body>
+            </View>
+          ))}
+        </>
+      ) : null}
 
       {r.expenseCount ? (
         <>
@@ -351,8 +377,8 @@ function PersonDetail({ ctx, person: p }: { ctx: Ctx; person: ReportPerson }) {
       <Heading level={3}>{tr('How it adds up')}</Heading>
       <AmountLine label={tr('Share')} amount={ctx.money(p.shareMinor)} />
       <AmountLine label={tr('Paid')} amount={ctx.money(p.paidMinor)} />
-      {p.settledMinor > 0 ? <AmountLine label={tr('Already paid back')} amount={ctx.money(p.settledMinor)} /> : null}
-      {p.settledMinor < 0 ? <AmountLine label={tr('Already received')} amount={ctx.money(-p.settledMinor)} /> : null}
+      {p.paymentsSentMinor ? <AmountLine label={tr('Already paid back')} amount={ctx.money(p.paymentsSentMinor)} /> : null}
+      {p.paymentsReceivedMinor ? <AmountLine label={tr('Already received')} amount={ctx.money(p.paymentsReceivedMinor)} /> : null}
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
         <FinalLabel ctx={ctx} person={p} />
       </View>

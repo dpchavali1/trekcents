@@ -26,6 +26,9 @@ export interface ReportPerson {
   shareMinor: number;
   // Repayments sent minus received; already inside balanceMinor.
   settledMinor: number;
+  // The two sides of settledMinor, so a person's line can show both: paid - share + sent - received = balance.
+  paymentsSentMinor: number;
+  paymentsReceivedMinor: number;
   // Positive: gets money back. Negative: still has to pay.
   balanceMinor: number;
   final: FinalKind;
@@ -52,6 +55,16 @@ export interface ReportSplit {
   special: boolean;
 }
 
+// A recorded repayment between two members. Only payments that count in balances reach the report: the input is the
+// same expense list summarize reads, so a payment still waiting for its receiver to confirm isn't in it.
+export interface ReportPayment {
+  expenseId: string;
+  date: LocalDate;
+  fromParticipantId: string;
+  toParticipantId: string;
+  amountMinor: number;
+}
+
 export interface ReportBucket<K extends string> {
   key: K;
   minor: number;
@@ -66,6 +79,8 @@ export interface GroupReport {
   // Most owing first; then most owed last, settled people in between.
   people: ReportPerson[];
   transfers: Transfer[];
+  // Recorded repayments, newest first. Already inside each person's balance.
+  payments: ReportPayment[];
   // Newest first; repayments and deleted expenses left out.
   expenses: ReportSplit[];
   // The special expenses, largest first.
@@ -109,6 +124,23 @@ export function buildGroupReport(
   const summary = summarize(expenses, participants, accountingStartDate);
   const live = expenses.filter((e) => !e.deletedAt && !isSettlement(e)).sort(newestFirst);
   const name = new Map(participants.map((p) => [p.participantId, p.displayName]));
+  // summarize has already checked each repayment's shape (one payer, one other receiver).
+  const payments: ReportPayment[] = expenses
+    .filter((e) => !e.deletedAt && isSettlement(e))
+    .sort(newestFirst)
+    .map((e) => ({
+      expenseId: e.expenseId,
+      date: e.expenseDate,
+      fromParticipantId: e.payerParticipantId,
+      toParticipantId: e.explicitParticipantIds![0]!,
+      amountMinor: e.convertedGroupAmountMinor,
+    }));
+  const sent = new Map<string, number>();
+  const received = new Map<string, number>();
+  for (const x of payments) {
+    sent.set(x.fromParticipantId, (sent.get(x.fromParticipantId) ?? 0) + x.amountMinor);
+    received.set(x.toParticipantId, (received.get(x.toParticipantId) ?? 0) + x.amountMinor);
+  }
 
   const paid = new Map<string, { expenseId: string; minor: number }[]>();
   const shares = new Map<string, { expenseId: string; minor: number }[]>();
@@ -156,6 +188,8 @@ export function buildGroupReport(
     paidMinor: t.paidMinor,
     shareMinor: t.shareMinor,
     settledMinor: t.settledMinor ?? 0,
+    paymentsSentMinor: sent.get(participantId) ?? 0,
+    paymentsReceivedMinor: received.get(participantId) ?? 0,
     balanceMinor: t.balanceMinor,
     final: t.balanceMinor < 0 ? 'pay' : t.balanceMinor > 0 ? 'get' : 'settled',
     paid: paid.get(participantId) ?? [],
@@ -175,6 +209,7 @@ export function buildGroupReport(
     expenseCount: splits.length,
     people,
     transfers: suggestTransfers(summary.people),
+    payments,
     expenses: splits,
     callouts,
     equalCount: splits.length - callouts.length,

@@ -20,15 +20,31 @@ const expenses: ReportExpense[] = [
 ];
 const labels: Record<string, string> = { food: 'Food', travel: 'Travel' };
 
-function show() {
+function show(list: ReportExpense[] = expenses) {
   const user = userEvent.setup();
   const view = render(
-    <GroupReport participants={people} expenses={expenses} accountingStartDate="2026-10-01" money={(m) => formatMoney(m, 'INR')} category={(id) => labels[id] ?? id} />,
+    <GroupReport participants={people} expenses={list} accountingStartDate="2026-10-01" money={(m) => formatMoney(m, 'INR')} category={(id) => labels[id] ?? id} />,
   );
   return { user, view };
 }
 
 describe('web group report', () => {
+  it('a recorded payment shows in a Payments column and list, so each row adds up', async () => {
+    // C pays A back ₹30: C is settled (0 − 30 + 30), A gets ₹10 (90 − 50 − 30).
+    const { user } = show([...expenses, { expenseId: 'e3', expenseDate: '2026-10-03', payerParticipantId: 'c', splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['a'], convertedGroupAmountMinor: 3000, categoryId: 'settlement', description: 'Repayment' }]);
+    const rows = within(screen.getByRole('table')).getAllByRole('row');
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'NamePaidSharePaymentsBalance',
+      'B₹40.00₹50.00–Pay ₹10.00',
+      'C₹0.00₹30.00Payments sent ₹30.00Settled',
+      'A₹90.00₹50.00Payments received ₹30.00Get ₹10.00',
+    ]);
+    expect(screen.getByTestId('payment-e3')).toHaveTextContent('2026-10-03 · C paid A: ₹30.00');
+    expect(screen.getByText('Payments between members. They are already counted in each balance.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'A' }));
+    expect(screen.getByText('Already received')).toBeInTheDocument();
+  });
+
   it('summary: per-person table most-owing first, callout with who was not charged', async () => {
     const { view } = show();
     expect(screen.getByTestId('report-total')).toHaveTextContent('₹130.00');

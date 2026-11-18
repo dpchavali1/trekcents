@@ -76,6 +76,11 @@ export function GroupReport({
 
 const finalText = (c: Ctx, p: ReportPerson) =>
   p.final === 'pay' ? t('Pay {0}', [c.money(-p.balanceMinor)]) : p.final === 'get' ? t('Get {0}', [c.money(p.balanceMinor)]) : t('Settled');
+// Repayments sent and received: with paid and share they add up to the balance (paid - share + sent - received).
+const paymentParts = (c: Ctx, p: ReportPerson) => [
+  ...(p.paymentsSentMinor ? [t('Payments sent {0}', [c.money(p.paymentsSentMinor)])] : []),
+  ...(p.paymentsReceivedMinor ? [t('Payments received {0}', [c.money(p.paymentsReceivedMinor)])] : []),
+];
 const Final = ({ c, p }: { c: Ctx; p: ReportPerson }) => <strong className={`report-final ${p.final}`}>{finalText(c, p)}</strong>;
 
 function sharedBy(c: Ctx, s: ReportSplit) {
@@ -104,6 +109,7 @@ function ExpenseRows({ c, rows }: { c: Ctx; rows: readonly ReportSplit[] }) {
 
 function Summary({ c }: { c: Ctx }) {
   const { r } = c;
+  const hasPayments = r.payments.length > 0;
   return (
     <>
       <div className="summary-tile">
@@ -113,13 +119,14 @@ function Summary({ c }: { c: Ctx }) {
       </div>
       <div className="scroll-x" role="region" aria-label={t('Summary')} tabIndex={0}>
       <table className="report-table">
-        <thead><tr><th scope="col">{t('Name')}</th><th scope="col">{t('Paid')}</th><th scope="col">{t('Share')}</th><th scope="col">{t('Balance')}</th></tr></thead>
+        <thead><tr><th scope="col">{t('Name')}</th><th scope="col">{t('Paid')}</th><th scope="col">{t('Share')}</th>{hasPayments && <th scope="col">{t('Payments')}</th>}<th scope="col">{t('Balance')}</th></tr></thead>
         <tbody>
           {r.people.map((p) => (
             <tr key={p.participantId}>
               <th scope="row"><button type="button" className="link-btn" onClick={() => c.open({ kind: 'person', id: p.participantId })}>{c.name(p.participantId)}</button></th>
               <td>{c.money(p.paidMinor)}</td>
               <td>{c.money(p.shareMinor)}</td>
+              {hasPayments && <td>{paymentParts(c, p).map((x, i) => <div key={i}>{x}</div>)}{paymentParts(c, p).length ? null : '–'}</td>}
               <td><Final c={c} p={p} /></td>
             </tr>
           ))}
@@ -130,6 +137,11 @@ function Summary({ c }: { c: Ctx }) {
       {r.transfers.length ? (
         <ul className="list">{r.transfers.map((x) => <li key={`${x.fromParticipantId}-${x.toParticipantId}`}>{t('{0} pays {1}', [c.name(x.fromParticipantId), c.name(x.toParticipantId)])}: <strong>{c.money(x.amountMinor)}</strong></li>)}</ul>
       ) : <p>{t('Everyone is even. Nobody needs to pay anyone.')}</p>}
+      {hasPayments && <>
+        <h3>{t('Payments')}</h3>
+        <p className="muted">{t('Payments between members. They are already counted in each balance.')}</p>
+        <ul className="list">{r.payments.map((x) => <li key={x.expenseId} data-testid={`payment-${x.expenseId}`}>{x.date} · {t('{0} paid {1}', [c.name(x.fromParticipantId), c.name(x.toParticipantId)])}: <strong>{c.money(x.amountMinor)}</strong></li>)}</ul>
+      </>}
       {r.expenseCount > 0 && <>
         <h3>{t('Good to know')}</h3>
         <ul className="report-rows">
@@ -297,8 +309,8 @@ function PersonDetail({ c, p }: { c: Ctx; p: ReportPerson }) {
       <h4>{t('How it adds up')}</h4>
       <Line label={t('Share')} amount={c.money(p.shareMinor)} />
       <Line label={t('Paid')} amount={c.money(p.paidMinor)} />
-      {p.settledMinor > 0 && <Line label={t('Already paid back')} amount={c.money(p.settledMinor)} />}
-      {p.settledMinor < 0 && <Line label={t('Already received')} amount={c.money(-p.settledMinor)} />}
+      {p.paymentsSentMinor > 0 && <Line label={t('Already paid back')} amount={c.money(p.paymentsSentMinor)} />}
+      {p.paymentsReceivedMinor > 0 && <Line label={t('Already received')} amount={c.money(p.paymentsReceivedMinor)} />}
       <p className="report-total-line"><span /><Final c={c} p={p} /></p>
       <h4>{t('Expenses {0} paid', [c.name(p.participantId)])}</h4>
       <PaidList c={c} p={p} />

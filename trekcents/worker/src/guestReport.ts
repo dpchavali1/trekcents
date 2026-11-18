@@ -54,6 +54,12 @@ export function renderGuestPage(
       ? t('Shared by {0}', [s.shares.map((x) => `${name(x.participantId)} ${money(x.minor)}`).join(', ')])
       : `${t('Shared by {0}', [names(s.shares.map((x) => x.participantId))])} · ${t('{0} each', [money(s.shares[0]?.minor ?? 0)])}`;
   const line = (label: string, amount: string) => `<li><span>${label}</span><b>${amount}</b></li>`;
+  // Repayments sent and received, shown wherever paid and share are so each line adds up to the balance.
+  const paymentParts = (p: ReportPerson) => [
+    ...(p.paymentsSentMinor ? [t('Payments sent {0}', [money(p.paymentsSentMinor)])] : []),
+    ...(p.paymentsReceivedMinor ? [t('Payments received {0}', [money(p.paymentsReceivedMinor)])] : []),
+  ];
+  const hasPayments = r.payments.length > 0;
   // A link row to an expense's detail (in the Expenses section), with an optional amount override (a person's part).
   const exRow = (s: ReportSplit, minor = s.amountMinor) =>
     `<li><span><a href="#e-${exIdx.get(s.expenseId)}">${desc(s)}</a><small>${esc(s.date)} · ${paidBy(s)}${s.special ? ` <span class="chip">${plural(s.shares.length, '{0} person', '{0} people')}</span>` : ''}</small></span><b>${money(minor)}</b></li>`;
@@ -65,8 +71,8 @@ export function renderGuestPage(
 <section id="summary" class="card"><h2>${t('Summary')}</h2>
   <div class="tile"><span class="muted">${t('Total spent')}</span><strong class="big">${money(r.totalMinor)}</strong>${r.byCategory.length ? `<small class="muted">${r.byCategory.map((b) => `${category(b.key)} ${pct.format(b.fraction)}`).join(' · ')}</small>` : ''}</div>
   <div class="scroll"><table>
-    <thead><tr><th scope="col">${t('Name')}</th><th scope="col">${t('Paid')}</th><th scope="col">${t('Share')}</th><th scope="col">${t('Balance')}</th></tr></thead>
-    <tbody>${r.people.map((p) => `<tr><th scope="row">${personLink(p.participantId)}</th><td>${money(p.paidMinor)}</td><td>${money(p.shareMinor)}</td><td>${final(p)}</td></tr>`).join('')}</tbody>
+    <thead><tr><th scope="col">${t('Name')}</th><th scope="col">${t('Paid')}</th><th scope="col">${t('Share')}</th>${hasPayments ? `<th scope="col">${t('Payments')}</th>` : ''}<th scope="col">${t('Balance')}</th></tr></thead>
+    <tbody>${r.people.map((p) => `<tr><th scope="row">${personLink(p.participantId)}</th><td>${money(p.paidMinor)}</td><td>${money(p.shareMinor)}</td>${hasPayments ? `<td>${paymentParts(p).join('<br>') || '–'}</td>` : ''}<td>${final(p)}</td></tr>`).join('')}</tbody>
   </table></div>
   <h3>${t('Who pays whom')}</h3>
   ${r.transfers.length ? `<ul>${r.transfers.map((x) => `<li><span>${t('{0} pays {1}', [name(x.fromParticipantId), name(x.toParticipantId)])}</span><b>${money(x.amountMinor)}</b></li>`).join('')}</ul>` : `<p>${t('Everyone is even. Nobody needs to pay anyone.')}</p>`}
@@ -78,12 +84,19 @@ export function renderGuestPage(
   ${r.nonPayers.length ? `<p>${t('Paid nothing: {0}', [names(r.nonPayers)])}</p>` : ''}` : ''}
 </section>`;
 
+  // Recorded repayments: without them a person's paid, share and balance wouldn't add up for whoever reads the link.
+  const paymentsSection = hasPayments ? `
+<section id="payments" class="card"><h2>${t('Payments')}</h2>
+  <p>${t('Payments between members. They are already counted in each balance.')}</p>
+  <ul>${r.payments.map((x) => `<li><span>${t('{0} paid {1}', [personLink(x.fromParticipantId), personLink(x.toParticipantId)])}<small>${esc(x.date)}</small></span><b>${money(x.amountMinor)}</b></li>`).join('')}</ul>
+</section>` : '';
+
   const byPaid = [...r.people].sort((a, b) => b.paidMinor - a.paidMinor);
   const people = `
 <section id="people" class="card"><h2>${t('By person')}</h2>
   ${byPaid.map((p) => `<details id="p-${pIdx.get(p.participantId)}"><summary><span>${name(p.participantId)}</span><span class="muted">${t('paid {0}', [money(p.paidMinor)])}</span>${final(p)}</summary>
     <h4>${t('How it adds up')}</h4>
-    <ul>${line(t('Share'), money(p.shareMinor))}${line(t('Paid'), money(p.paidMinor))}${p.settledMinor > 0 ? line(t('Already paid back'), money(p.settledMinor)) : ''}${p.settledMinor < 0 ? line(t('Already received'), money(-p.settledMinor)) : ''}<li><span></span>${final(p)}</li></ul>
+    <ul>${line(t('Share'), money(p.shareMinor))}${line(t('Paid'), money(p.paidMinor))}${p.paymentsSentMinor ? line(t('Already paid back'), money(p.paymentsSentMinor)) : ''}${p.paymentsReceivedMinor ? line(t('Already received'), money(p.paymentsReceivedMinor)) : ''}<li><span></span>${final(p)}</li></ul>
     <h4>${t('Expenses {0} paid', [name(p.participantId)])}</h4>
     ${p.paid.length ? exList(p.paid.map((x) => ({ s: split(x.expenseId), minor: x.minor })), p.paidMinor) : `<p>${t('Paid nothing.')}</p>`}
     <h4>${t('Their share of each expense')}</h4>
@@ -194,11 +207,12 @@ ${FAVICON_LINK}
 </style>
 </head>
 <body>
-<nav aria-label="${t('Report sections')}"><a href="#summary">${t('Summary')}</a><a href="#people">${t('By person')}</a><a href="#charts">${t('Charts')}</a><a href="#expenses">${t('Expenses')}</a></nav>
+<nav aria-label="${t('Report sections')}"><a href="#summary">${t('Summary')}</a>${hasPayments ? `<a href="#payments">${t('Payments')}</a>` : ''}<a href="#people">${t('By person')}</a><a href="#charts">${t('Charts')}</a><a href="#expenses">${t('Expenses')}</a></nav>
 <main>
   ${BRAND_HEADER}
   <div><h1>${esc(group.name)}</h1><p>${t('Shared group report · updated {0}', [esc(when)])}</p></div>
   ${summary}
+  ${paymentsSection}
   ${people}
   ${charts}
   ${expensesSection}

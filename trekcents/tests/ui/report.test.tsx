@@ -6,7 +6,7 @@ import { GroupScreen } from '../../src/features/groups/GroupScreen';
 import type { ParticipantDoc } from '../../src/domain/schema';
 
 // A, B, C. Dinner (A, ₹90) split three ways; a cab (B, ₹40) only between A and B.
-async function openReport() {
+async function openReport(more?: (repo: Awaited<ReturnType<typeof makeApp>>['app']['repo']) => Promise<unknown>) {
   const h = await makeApp({ role: 'owner' });
   const c: ParticipantDoc = {
     participantId: 'c', displayName: 'C', effectiveFromDate: '2026-10-01', joiningPolicy: 'RETROACTIVE',
@@ -18,6 +18,7 @@ async function openReport() {
     description: 'Cab', expenseDate: '2026-10-02', payerParticipantId: 'b', categoryId: 'travel',
     splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['a', 'b'],
   }), 'op2');
+  await more?.(h.app.repo);
   const user = userEvent.setup();
   await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
   await user.press(await screen.findByTestId('group-more')); // reports live in the More sheet, out of the everyday path
@@ -46,6 +47,29 @@ test('Summary: total, people most-owing first, who pays whom and the partial-spl
   expect(sheet().getByText('Not charged: C')).toBeOnTheScreen();
   await user.press(sheet().getByTestId('report-back'));
   expect(sheet().getByTestId('report-total')).toBeOnTheScreen();
+});
+
+test('a recorded payment shows on both people and in a Payments list, so each line adds up', async () => {
+  // C pays A back ₹30: C is settled (0 − 30 + 30), A gets ₹10 (90 − 50 − 30).
+  const { user, sheet } = await openReport((repo) => repo.addExpense('u1', expenseInput('e3', 3000, {
+    expenseDate: '2026-10-03', payerParticipantId: 'c', categoryId: 'settlement',
+    splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['a'],
+  }), 'op3'));
+  expect(sheet().getByTestId('report-person-c')).toHaveTextContent(/Paid ₹0\.00 · Share ₹30\.00 · Payments sent ₹30\.00/);
+  expect(sheet().getByTestId('report-person-c')).toHaveTextContent(/Settled/);
+  expect(sheet().getByTestId('report-person-a')).toHaveTextContent(/Paid ₹90\.00 · Share ₹50\.00 · Payments received ₹30\.00/);
+  expect(sheet().getByTestId('report-person-a')).toHaveTextContent(/Get ₹10\.00/);
+  expect(sheet().getByTestId('report-person-b')).not.toHaveTextContent(/Payments/);
+  expect(sheet().getByText('Payments between members. They are already counted in each balance.')).toBeOnTheScreen();
+  expect(sheet().getByTestId('report-payment-e3')).toHaveTextContent(/C paid A/);
+  expect(sheet().getByTestId('report-payment-e3')).toHaveTextContent(/₹30\.00/);
+  await user.press(sheet().getByTestId('report-person-a'));
+  expect(sheet().getByLabelText('Already received, ₹30.00')).toBeOnTheScreen();
+});
+
+test('Summary without payments has no Payments list', async () => {
+  const { sheet } = await openReport();
+  expect(sheet().queryByText('Payments')).toBeNull();
 });
 
 test('Person detail explains share − paid and lists their shares', async () => {
