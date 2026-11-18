@@ -74,3 +74,25 @@ it('an expired session keeps the photos on the device for the same account; a si
   m.clearLocalReceipts(); // explicit sign-out
   await vi.waitFor(() => expect(rows.size).toBe(0));
 });
+
+it('a refused upload (412) keeps the photo unless the server then says it has it', async () => {
+  const m = await reload();
+  await m.restoreLocalReceipts('u1');
+  let verdict = 'PENDING';
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    calls.push(url);
+    if (url.includes('v2IssueReceiptUpload')) {
+      const pending = calls.filter((u) => u.includes('v2IssueReceiptUpload')).length === 1 || verdict === 'PENDING';
+      return new Response(JSON.stringify({ data: pending ? { status: 'PENDING', target: { url: 'https://up.example/put', headers: {} } } : { status: 'READY' } }), { status: 200 });
+    }
+    return new Response('', { status: 412 });
+  }));
+  expect(await m.uploadReceipt('g1', 'e1', 'r412', processed)).toBe(false);
+  expect(rows.has('r412')).toBe(true);
+  expect(calls.filter((u) => u.includes('v2IssueReceiptUpload'))).toHaveLength(2);
+
+  calls.length = 0;
+  verdict = 'READY';
+  expect(await m.uploadReceipt('g1', 'e1', 'r412b', processed)).toBe(true);
+  expect(rows.has('r412b')).toBe(false);
+});

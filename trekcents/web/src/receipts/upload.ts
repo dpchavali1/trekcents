@@ -81,13 +81,20 @@ async function put(url: string, headers: Record<string, string>, blob: Blob): Pr
 
 /** Ask the Worker for an upload capability and send the bytes. Returns true once the server has them (or already had them). */
 async function attempt(r: LocalReceipt): Promise<boolean> {
-  const issued = await call<IssueReceiptUploadResult>('v2IssueReceiptUpload', {
+  const current = () => items.get(r.receiptId) === r;
+  const issue = () => call<IssueReceiptUploadResult>('v2IssueReceiptUpload', {
     groupId: r.groupId, expenseId: r.expenseId, receiptId: r.receiptId, sha256: r.processed.sha256, byteSize: r.processed.byteSize,
   });
-  if (items.get(r.receiptId) !== r) return false;
+  const issued = await issue();
+  if (!current()) return false;
   if (issued.status === 'READY') return true;
   const status = await put(issued.target.url, issued.target.headers, r.processed.blob);
-  return (status >= 200 && status < 300) || status === 412; // 412: an earlier upload landed; the server's verdict decides
+  if (status >= 200 && status < 300) return true;
+  if (status !== 412) return false;
+  // 412 also means "not awaiting an upload" (failed, replaced, swept), which does not mean the server has the photo.
+  // Ask again, and let the caller delete the only local copy only when the server says READY.
+  const verified = await issue();
+  return current() && verified.status === 'READY';
 }
 
 /**
