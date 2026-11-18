@@ -31,6 +31,10 @@ describe('routes', () => {
     expect(links).toEqual([['Sign in to get started', '/sign-in'], ['Get the app', '/get']]);
     expect(hero.querySelector('a[href*="apps.apple.com"]')).toBeNull(); // never the placeholder listing
     expect(hero.querySelector('.hero-platforms')?.textContent).toMatch(/Android.*iPhone.*web/);
+    expect(hero.querySelector('.hero-price')?.textContent).toBe('Free. No ads, no expense limits.');
+    // Phone-share is not the only way in: the web paste path is named and linked to its Help answer.
+    expect(hero.querySelector('.hero-paste')?.textContent).toMatch(/Paste the bank or UPI message into a group here on the web/);
+    expect(hero.querySelector('.hero-paste a')?.getAttribute('href')).toBe('/help#help-paste-web');
   });
   it('never renders the invite token', () => {
     app('/join/SECRETTOKEN');

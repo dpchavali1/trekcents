@@ -87,6 +87,8 @@ details[open] > summary { margin-bottom: 12px; }
 .hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 20px; }
 .hero-actions > span { color: var(--ink3); font-size: var(--text-md); font-weight: 700; }
 .hero-platforms { margin: 0; color: var(--ink3); font-size: var(--text-md); font-weight: 700; }
+.hero-price { margin: 0; color: var(--ink); font-size: var(--text-md); font-weight: 700; }
+.hero-paste { margin: 0; color: var(--ink2); font-size: var(--text-md); }
 .brand-how { margin: 12px 0 52px; }
 .brand-how h2 { max-width: 700px; }
 .brand-how-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; width: 100%; padding: 0; margin: 0; list-style: none; }

@@ -180,7 +180,9 @@ function HomeView() {
             <Link className="btn" to="/sign-in">{t('Sign in to get started')} <Icon name="arrow-right" size={16} /></Link>
             <a className="btn secondary" href="/get">{t('Get the app')}</a>
           </div>
+          <p className="hero-price">{t('Free. No ads, no expense limits.')}</p>
           <p className="hero-platforms">{APP_STORE_LIVE ? t('On Android and iPhone, or right here on the web.') : t('On Android now, iPhone coming soon, or right here on the web.')}</p>
+          <p className="hero-paste">{APP_STORE_LIVE ? t('On a computer? Paste the bank or UPI message into a group here on the web.') : t('On iPhone or a computer? Paste the bank or UPI message into a group here on the web.')} <Link to="/help#help-paste-web">{t('How pasting works')}</Link></p>
         </div>
       </section>
       <section className="brand-how stack" aria-labelledby="brand-how-title">
