@@ -606,7 +606,6 @@
     "expected": {
       "amountText": "Rs.15.00",
       "currencyCode": "INR",
-      "merchant": "paytmqr288005050101t74afkchmxjd@paytm",
       "transactionDate": "2025-10-14"
     }
   },

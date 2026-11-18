@@ -611,11 +611,6 @@
     "amountText": "120.00",
     "currencyCode": "USD",
     "merchant": "Maria Lopez"
-   },
-   "gaps": {
-    "synthetic": [
-     "merchant"
-    ]
    }
   },
   {

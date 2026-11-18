@@ -114,7 +114,29 @@ const TRAILING = [
   /\s+(?:was|is|has|have|will|exceeds|on your|on card|with (?:credit |debit )?card)\b.*$/, // sentence continues (lower case: names are not)
   /\b(?:card|acct|account|ref|reference)\b.*$/i,
   /\b(?:ending|xx|x{2,})\s*\d+.*$/i,
+  // Payment labels that follow the payee in UPI shares: "Swiggy UPI transaction ID: ...", "Chai Point UPI Ref No".
+  /\s+(?:upi|utr|rrn|txn|transaction\s+id|google\s+transaction|phonepe\s+transaction)\b.*$/i,
 ];
+
+// A UPI id ("name@bank"), optionally labelled "VPA". Emails ("x@gmail.com") have a dot after the "@" and do not match.
+const VPA = /^(?:vpa\s*:?\s*)?([a-z0-9][a-z0-9._-]*)@[a-z][a-z0-9]*$/i;
+// Parts of a UPI id that name the payment app or QR scheme, not the payee.
+const VPA_NOISE = new Set(['paytmqr', 'paytm', 'bharatpe', 'gpay', 'googlepay', 'phonepe', 'upi', 'bhim', 'qr', 'pay', 'payment', 'payments', 'mab']);
+
+/**
+ * The readable name in a UPI id: "bigbasket@ybl" -> "Bigbasket", "ravi.kumar99@okaxis" -> "Ravi Kumar".
+ * Returns the value unchanged when it is not a UPI id, and '' when the id has no readable name
+ * ("paytmqr28100505@paytm", "9876543210@ybl"): an empty title is better than a junk one.
+ */
+const readableVpa =(value: string): string => {
+  const m = VPA.exec(value.trim());
+  if (!m) return value;
+  const words = m[1]
+    .split(/[._-]+/)
+    .map((w) => w.replace(/\d+$/, '').toLowerCase())
+    .filter((w) => /^[a-z]{3,}$/.test(w) && /[aeiouy]/.test(w) && !VPA_NOISE.has(w));
+  return words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+};
 
 // Words that start an instruction or a pronoun phrase ("to dispute", "to view details"), not a name.
 const NOT_START =
@@ -125,7 +147,7 @@ const trimMerchant = (raw: string) => {
   let v = raw;
   for (const re of TRAILING) v = v.replace(re, '');
   // A UPI id ("name@bank") is kept whole; its digit runs are part of the id, not a reference number.
-  if (!/^\S+@[a-z]+$/i.test(v.trim())) v = v.replace(/\d{6,}/g, '');
+  if (!VPA.test(v.trim())) v = v.replace(/\d{6,}/g, '');
   v = v.trim().replace(/\s{2,}/g, ' ').replace(/[\s-]+$/, '');
   return STARTS_BADLY.test(v) ? v : '';
 };
@@ -149,16 +171,27 @@ const MERCHANT_PATTERNS: readonly (readonly [RegExp, ShareConfidence])[] = [
   [new RegExp(`\\b(?:at|to)\\s+${NOT_START}${NAME}`, 'i'), 'MEDIUM'],
 ];
 
-function merchantOf(text: string, profile?: ShareProfile): { merchant?: string; confidence: ShareConfidence } {
-  const fromProfile = profile?.merchant?.exec(text)?.[1];
-  if (fromProfile) {
-    const value = trimMerchant(fromProfile);
+// A name never runs on past the end of its line: "paid to Swiggy⏎UPI transaction ID: ...⏎To: SWIGGY" is "Swiggy".
+// `breaks` are the offsets in `text` where the message had a line break. A name pattern stops at "." and so
+// would cut a UPI id like "ravi.kumar@okaxis" short: a UPI id is read whole instead.
+const toLineEnd = (m: RegExpExecArray, text: string, breaks: readonly number[]): string => {
+  const start = m.index + Math.max(0, m[0].indexOf(m[1]));
+  const end = breaks.find((b) => b > start);
+  const id = /^(?:vpa\s*:?\s*)?[a-z0-9][a-z0-9._-]*@[a-z][a-z0-9]*(?![\w@]|\.\w)/i.exec(text.slice(start));
+  if (id) return id[0];
+  return end === undefined ? m[1] : m[1].slice(0, end - start);
+};
+
+function merchantOf(text: string, profile?: ShareProfile, breaks: readonly number[] = []): { merchant?: string; confidence: ShareConfidence } {
+  const fromProfile = profile?.merchant?.exec(text);
+  if (fromProfile?.[1]) {
+    const value = trimMerchant(toLineEnd(fromProfile, text, breaks));
     if (value.length >= 2 && value.length <= 60) return { merchant: value, confidence: 'HIGH' };
   }
   for (const [p, confidence] of MERCHANT_PATTERNS) {
     const m = p.exec(text);
     if (!m?.[1]) continue;
-    const value = trimMerchant(m[1]);
+    const value = trimMerchant(toLineEnd(m, text, breaks));
     if (value.length >= 2 && value.length <= 60) return { merchant: value, confidence };
   }
   return { confidence: 'NONE' };
@@ -216,9 +249,11 @@ function dateOf(text: string, hint: { dayFirst: boolean; confidence: 'HIGH' | 'M
 }
 
 // Line-aware merchant rules for multi-line screens (OCR of receipts and card detail views).
-const AMOUNT_LINE = /^(?:[A-Z]{3}\s*)?(?:Rs\.?\s*)?[$₹€£]?\s*[0-9][0-9,]*(?:\.\d{1,3})?$/i;
+// The three letters are a currency code, never a reference label ("Ref 631912345678", "UTR 6319...").
+const AMOUNT_LINE = /^(?:(?!ref\b|utr\b|rrn\b|txn\b)[A-Z]{3}\s*)?(?:Rs\.?\s*)?[$₹€£]?\s*[0-9][0-9,]*(?:\.\d{1,3})?$/i;
 export const NOT_MERCHANT = [
   /^(?:pending|posted|completed|successful|transaction successful|success|processing|paid|debited|credited|details?|transaction details?)$/i,
+  /^not\s+you\b/i, // "Not You? Call ..." in bank SMS
   /\d{1,2}:\d{2}/, // times
   /\b(?:card|account|a\/c|acct|utr|ref(?:erence)?|txn|transaction id|statement|purchased|paid (?:by|from)|debited from|bank|upi)\b/i,
   /x{3,}/i, // masked numbers
@@ -333,8 +368,18 @@ export function parseSharedText(
   const lined = lines.length > 1 ? merchantFromLines(lines) : { confidence: 'NONE' as ShareConfidence };
   const header = isReceipt ? receiptMerchantLine(lines) : undefined;
   const headed = header ? cleanMerchant(header) : undefined;
-  const found = headed ? { merchant: headed, confidence: 'MEDIUM' as ShareConfidence } : lined.merchant ? lined : merchantOf(text, profile);
-  const cleaned = found.merchant ? normalizeMerchant(found.merchant) : undefined;
+  const joined = lines.join(' ');
+  const breaks: number[] = [];
+  if (joined === text) {
+    let at = -1;
+    for (const line of lines.slice(0, -1)) {
+      at += line.length + 1;
+      breaks.push(at); // the space that stands for this line break
+    }
+  }
+  const found = headed ? { merchant: headed, confidence: 'MEDIUM' as ShareConfidence } : lined.merchant ? lined : merchantOf(text, profile, breaks);
+  const named = found.merchant ? readableVpa(found.merchant) : undefined;
+  const cleaned = named ? normalizeMerchant(named) : undefined;
   const merchant: { merchant?: string; confidence: ShareConfidence } = cleaned ? { merchant: cleaned, confidence: found.confidence } : { confidence: 'NONE' };
   const date = dateOf(text, dateOrderHint(profile, amount.currencyCode, amount.assumed));
   const txKind = isReceipt ? undefined : kindOf(text);
