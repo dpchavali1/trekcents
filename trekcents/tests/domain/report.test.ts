@@ -17,7 +17,11 @@ function checkAgainstSummary(expenses: ReportExpense[], participants = people) {
     expect([p.paidMinor, p.shareMinor, p.balanceMinor]).toEqual([t.paidMinor, t.shareMinor, t.balanceMinor]);
     expect(p.paid.reduce((n, x) => n + x.minor, 0)).toBe(p.paidMinor);
     expect(p.shares.reduce((n, x) => n + x.minor, 0)).toBe(p.shareMinor);
+    // Each person's line adds up from the parts the report shows.
+    expect(p.paidMinor - p.shareMinor + p.paymentsSentMinor - p.paymentsReceivedMinor).toBe(p.balanceMinor);
+    expect(p.paymentsSentMinor - p.paymentsReceivedMinor).toBe(p.settledMinor);
   }
+  expect(r.payments.reduce((n, x) => n + x.amountMinor, 0)).toBe(r.people.reduce((n, p) => n + p.paymentsSentMinor, 0));
   for (const e of r.expenses) expect(e.shares.reduce((n, x) => n + x.minor, 0)).toBe(e.amountMinor);
   expect(r.byCategory.reduce((n, b) => n + b.minor, 0)).toBe(r.totalMinor);
   expect(r.byDay.reduce((n, b) => n + b.minor, 0)).toBe(r.totalMinor);
@@ -105,6 +109,37 @@ test('repayments settle a member without counting as spending', () => {
   expect(r.transfers).toEqual([{ fromParticipantId: 'c', toParticipantId: 'a', amountMinor: 2000 }]);
   expect(r.byCategory.map((b) => b.key)).toEqual(['other']);
   expect(r.nonPayers).toEqual(['b', 'c']);
+});
+
+// Feedback 11-17: "Priya paid Adam ₹1,910.00", then the report said Priya "Paid ₹1,000.00 · Share ₹14,910.00 ·
+// Owes ₹12,000.00", which doesn't add up unless the payment is shown too.
+test('a recorded payment is listed and shown on both people so their lines add up', () => {
+  const [adam, priya] = [person('adam'), person('priya')];
+  const only = (id: string) => ({ splitMode: 'EXPLICIT_EQUAL' as const, explicitParticipantIds: [id] });
+  const hotel = expense(day(1), 100000, 'priya', only('priya'));
+  const flights = expense(day(2), 1391000, 'adam', only('priya'));
+  const pay = expense(day(3), 191000, 'priya', { categoryId: SETTLEMENT_CATEGORY, ...only('adam') });
+  const old = expense(day(3), 5000, 'priya', { categoryId: SETTLEMENT_CATEGORY, ...only('adam'), deletedAt: 1 });
+  const r = checkAgainstSummary([hotel, flights, pay, old], [adam, priya]);
+  expect(byPerson(r).priya).toMatchObject({
+    paidMinor: 100000, shareMinor: 1491000, paymentsSentMinor: 191000, paymentsReceivedMinor: 0, balanceMinor: -1200000, final: 'pay',
+  });
+  expect(byPerson(r).adam).toMatchObject({
+    paidMinor: 1391000, shareMinor: 0, paymentsSentMinor: 0, paymentsReceivedMinor: 191000, balanceMinor: 1200000,
+  });
+  // Deleted payments are left out, like deleted expenses.
+  expect(r.payments).toEqual([
+    { expenseId: pay.expenseId, date: day(3), fromParticipantId: 'priya', toParticipantId: 'adam', amountMinor: 191000 },
+  ]);
+});
+
+test('someone who both sent and received payments shows both, not just the difference', () => {
+  const dinner = expense(day(1), 9000, 'a');
+  const toA = expense(day(2), 3000, 'b', { categoryId: SETTLEMENT_CATEGORY, splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['a'] });
+  const toB = expense(day(3), 1000, 'c', { categoryId: SETTLEMENT_CATEGORY, splitMode: 'EXPLICIT_EQUAL', explicitParticipantIds: ['b'] });
+  const r = checkAgainstSummary([dinner, toA, toB]);
+  expect(byPerson(r).b).toMatchObject({ paymentsSentMinor: 3000, paymentsReceivedMinor: 1000, settledMinor: 2000 });
+  expect(r.payments.map((x) => x.expenseId)).toEqual([toB.expenseId, toA.expenseId]); // newest first
 });
 
 test('multi-payer expense lists each contributor under their own name', () => {

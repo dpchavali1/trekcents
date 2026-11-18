@@ -64,6 +64,37 @@ describe('guest links', () => {
     expect(html).not.toContain('Repayment');
   });
 
+  // Feedback 11-17: without the payment, "Paid · Share · Owes" didn't add up for whoever got the link.
+  it('show recorded payments on each person and in a Payments list, without their notes', async () => {
+    const { alice, g } = await trip(); // Bo & Co paid Asha ₹42.50
+    await createExpense(on, alice.uid, { operationId: op(), groupId: g, expense: { expenseId: 'x1', originalCurrencyCode: 'INR', originalCurrencyExponent: 2,
+      rateToGroupCurrency: '1', rateSource: 'SAME_CURRENCY', rateEnteredAt: 1, categorySource: 'AUTO', expenseDate: '2026-11-01', description: 'Hotel',
+      payerParticipantId: 'pA', splitMode: 'AUTO_ELIGIBLE', originalAmountMinor: 20000, convertedGroupAmountMinor: 20000, categoryId: 'stay' } }, 40);
+    const link = await createGuestLink(on, alice.uid, { groupId: g }, NOW);
+    const html = await (await guestPage(on, link.token, NOW + 1000, '198.51.100.4')).text();
+    // Bo: paid 0 − share 100 + sent 42.50 = owes 57.50. Asha: paid 200 − share 100 − received 42.50 = gets back 57.50.
+    expect(html).toContain('<th scope="col">Payments</th>');
+    expect(html).toMatch(/Bo &amp; Co<\/a><\/th><td>₹0\.00<\/td><td>₹100\.00<\/td><td>Payments sent ₹42\.50<\/td><td><b class="bad">Owes ₹57\.50<\/b>/);
+    expect(html).toMatch(/Asha<\/a><\/th><td>₹200\.00<\/td><td>₹100\.00<\/td><td>Payments received ₹42\.50<\/td><td><b class="good">Gets back ₹57\.50<\/b>/);
+    expect(html).toContain('id="payments"');
+    expect(html).toContain('href="#payments"');
+    expect(html).toMatch(/Bo &amp; Co<\/a> paid <a href="#p-\d">Asha<\/a><small>2026-11-02<\/small><\/span><b>₹42\.50<\/b>/);
+    expect(html).toContain('Payments between members. They are already counted in each balance.');
+    expect(html).not.toContain('Repayment'); // the payment's note stays private
+    const hi = await (await guestPage(on, link.token, NOW + 1000, '198.51.100.4', 'hi')).text();
+    expect(hi).toContain('भेजे गए भुगतान ₹42.50');
+  });
+
+  it('leave out the Payments column and list when nobody has paid anyone back', async () => {
+    const alice = await user(); const g = `gl-${++n}`;
+    await call(alice, 'v2CreateGroup', { operationId: op(), groupId: g, name: 'Plain', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-11-01',
+      participants: [{ participantId: 'pA', displayName: 'Asha' }], creatorParticipantId: 'pA' });
+    const link = await createGuestLink(on, alice.uid, { groupId: g }, NOW);
+    const html = await (await guestPage(on, link.token, NOW + 1000, '198.51.100.5')).text();
+    expect(html).not.toContain('Payments');
+    expect(html).not.toContain('id="payments"');
+  });
+
   it('serve the group report: partial splits, per-person detail, category labels, no script', async () => {
     const alice = await user(); const g = `gl-${++n}`;
     await call(alice, 'v2CreateGroup', { operationId: op(), groupId: g, name: 'Bapatla', groupCurrencyCode: 'INR', accountingTimeZone: 'Asia/Kolkata', accountingStartDate: '2026-10-24',
