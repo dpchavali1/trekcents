@@ -1,3 +1,4 @@
+import { DOCK_OPEN_PATH, openDockBrowser, dockBrowserCallback } from './admindock';
 import { randomToken, timingSafeEqual } from '../crypto';
 import { commandError, errorResponse } from '../errors';
 import { rateLimit } from '../ratelimit';
@@ -41,9 +42,18 @@ export function createAdminHandler(deps: AdminDeps) {
         return secure(env.ASSETS ? await env.ASSETS.fetch(request) : new Response('Not found', { status: 404 }));
       }
 
+      if (request.method === 'GET' && url.pathname === DOCK_OPEN_PATH) {
+        await rateLimit(env.DB, `admin-auth:${request.headers.get('CF-Connecting-IP') ?? 'unknown'}`, 20, 10 * 60_000, now);
+        return secure(await openDockBrowser(request, env, now));
+      }
+
       // 2. Login handshake: no session yet, rate limited per IP.
       if (request.method === 'GET' && (url.pathname === START_PATH || url.pathname === CALLBACK_PATH || url.pathname === REAUTH_PATH || url.pathname === ACCESS_LOGIN_PATH)) {
         await rateLimit(env.DB, `admin-auth:${request.headers.get('CF-Connecting-IP') ?? 'unknown'}`, 20, 10 * 60_000, now);
+        if (url.pathname === CALLBACK_PATH) {
+          const handoff = await dockBrowserCallback(request, env, now);
+          if (handoff) return secure(handoff);
+        }
         if (url.pathname === ACCESS_LOGIN_PATH) return secure(await accessLogin(env, accessId.email, now, requestId));
         return secure(url.pathname === START_PATH ? await startLogin(env, now) : url.pathname === REAUTH_PATH ? await startReauth(request, env, now) : await finishLogin(request, env, deps.fetch, now, requestId));
       }
