@@ -36,3 +36,25 @@ test('a saved edit still confirms when remembering the rate for next time fails'
   expect(screen.queryByText(/nothing changed/)).toBeNull();
   await waitFor(async () => expect((await h.app.repo.listExpenses('u1', 'g1'))[0].expense).toMatchObject({ rateToGroupCurrency: '84', convertedGroupAmountMinor: 84000 }));
 });
+
+test("an edit opened before someone else's change asks before overwriting it", async () => {
+  const h = await makeApp();
+  const doc = (revision: number, amount: number, by: string) =>
+    ({ ...expenseInput('e1', amount, { originalAmountMinor: amount }), revision, updatedByUid: by, updatedAt: 0, createdAt: 0, createdByUid: 'u2' }) as never;
+  await h.app.repo.upsertServerExpense(doc(1, 10000, 'u2'));
+  const user = userEvent.setup();
+  await render(<GroupScreen groupId="g1" />, { wrapper: h.wrapper });
+  await user.press(await screen.findByTestId('expense-e1'));
+  await user.press(screen.getByTestId('expense-edit'));
+  // Their new amount reaches this phone while the draft is open.
+  await act(async () => { await h.app.repo.upsertServerExpense(doc(2, 20000, 'u2')); });
+  await user.clear(screen.getByTestId('edit-description'));
+  await user.type(screen.getByTestId('edit-description'), 'Lunch');
+  await user.press(screen.getByTestId('edit-save'));
+
+  expect(await screen.findByText('Someone else changed this expense while you were editing. Your changes are not saved yet.')).toBeTruthy();
+  expect((await h.app.repo.listOperations('u1')).filter((o) => o.op_type === 'update')).toEqual([]);
+
+  await user.press(screen.getByTestId('edit-changed-mine'));
+  await waitFor(async () => expect((await h.app.repo.listOperations('u1')).filter((o) => o.op_type === 'update').map((o) => o.expected_revision)).toEqual([2]));
+});
