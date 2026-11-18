@@ -135,6 +135,7 @@ export function EntryCard({
   const scanItems = useBillItems(
     scan ? scanSource ?? scan.localUri : undefined,
     scanBill && !scanBill.checking && scanBill.minor !== null ? scanBill.lines : undefined,
+    scanBill?.minor ?? null,
     paidCurrencyOf(state, ctx),
   );
   const [clean, setClean] = useState<EntryState>(initial);

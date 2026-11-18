@@ -53,6 +53,9 @@ export function ScanResult({ check, currency, items = { state: 'none' }, onChoos
               : tr("Couldn't find a total on that bill. You can still type it and keep the photo.")}
       </Body>
       {total && items.state === 'reading' ? <Body small muted testID="scan-items-reading">{tr("Looking for the items on the bill…")}</Body> : null}
+      {total && items.state === 'partial' ? (
+        <Body small muted testID="scan-items-partial">{tr("Couldn't read every item on this bill, so only the total is shown. To leave items out, type the amount.")}</Body>
+      ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {total ? <Button title={tr("Use {0} and keep photo", [total])} onPress={() => onChoose(amount, true, total)} testID="scan-use-attach" /> : <Button title={tr("Keep photo")} onPress={() => onChoose(null, true, total)} testID="scan-attach" />}
         {total ? <Button title={tr("Use {0} only", [total])} tone="secondary" onPress={() => onChoose(amount, false, total)} testID="scan-use-only" /> : null}

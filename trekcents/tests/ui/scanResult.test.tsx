@@ -89,3 +89,21 @@ describe('ticking the shared items', () => {
     expect(screen.getByTestId('scan-use-attach')).toBeTruthy();
   });
 });
+
+describe('items that do not add up to the bill are not offered', () => {
+  const { parseReceiptItems } = require('../../src/share/receiptItems');
+  const { addsUpTo } = require('../../src/features/expenses/useBillItems');
+  test('a grocery bill read as two weight lines is not the 31.54 bill', () => {
+    const r = parseReceiptItems(['MARKET', '1.00 lb. / 1.14 3.25', '3.10 lb. @ 1.00 lb. / 1.24 3.84', 'TOTAL 31.54'], 'USD');
+    expect(addsUpTo(r, 3154)).toBe(false);
+  });
+  test('items and tax that reach the total are offered', () => {
+    const r = parseReceiptItems(['CAFE', 'Pizza 60.00', 'Beer 40.00', 'Tax 10.00', 'Total 110.00'], 'USD');
+    expect(addsUpTo(r, 11000)).toBe(true);
+  });
+  test('the partial note tells the user why only the total is shown', async () => {
+    await render(<ScanResult check={check(3154, false)} currency="USD" items={{ state: 'partial' }} onChoose={() => {}} />);
+    expect(screen.getByTestId('scan-items-partial')).toBeTruthy();
+    expect(screen.queryByText('Which items are you sharing?')).toBeNull();
+  });
+});
