@@ -74,6 +74,7 @@
       "./plugins/withMoniSplitShareExtension",
       "./plugins/withReleaseSigning",
       "./plugins/withMoniSplitQuickActions",
+      "./plugins/withOptionalPortrait",
       "expo-status-bar",
       [
         "expo-splash-screen",
