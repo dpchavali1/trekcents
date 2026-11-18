@@ -131,6 +131,9 @@ details[open] > summary { margin-bottom: 12px; }
 .new-group-btn { display: none; }
 .skeleton-list { display: flex; flex-direction: column; gap: var(--space-md); width: 100%; }
 .skeleton.row { display: block; width: 100%; min-height: 64px; }
+.skeleton-label { margin: 0; font-weight: 600; }
+.skeleton-list .skeleton { animation: skeleton-pulse 1.4s ease-in-out infinite; }
+@keyframes skeleton-pulse { 50% { opacity: .5; } }
 .page-heading { gap: 6px; margin-bottom: 4px; }
 .page-heading p { font-size: var(--text-base); }
 .groups-card { min-height: 290px; }

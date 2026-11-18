@@ -148,7 +148,7 @@ describe('/account', () => {
 
 describe('strings', () => {
   it('every new batch-A key has hi and te', () => {
-    for (const k of ['Account', 'Account menu', 'Account settings', 'New group', 'Signed in', 'Profile', 'Sign-in methods', 'Phone', 'Danger zone', 'Open your account', 'This is how other people see you in this group.', 'Could not load your groups.']) {
+    for (const k of ['Account', 'Account menu', 'Account settings', 'New group', 'Signed in', 'Profile', 'Sign-in methods', 'Phone', 'Danger zone', 'Open your account', 'This is how other people see you in this group.', 'Could not load your groups. Check your connection and try again.', 'Loading your groups…']) {
       const v = (webResources as Record<string, { hi?: string; te?: string }>)[k];
       expect(v?.hi, k).toBeTruthy(); expect(v?.te, k).toBeTruthy();
     }

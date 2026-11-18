@@ -17,6 +17,7 @@ import { PromoVideo } from '../components/PromoVideo';
 import { WhatsNew } from '../components/WhatsNew';
 import { call } from '../auth/api';
 import { pinnedFirst, readPins, setPinned } from '../groups/localPrefs';
+import { groupListEpoch, holdGroupList, recallGroupList } from '../groups/groupListMemory';
 import { Icon } from '../components/Icon';
 import { useOnline } from '../components/useOnline';
 
@@ -37,7 +38,7 @@ function GroupRow({ g, pinned, onPin }: { g: GroupSummary; pinned?: boolean; onP
   );
 }
 
-function CreateGroup({ onCreated, defaultName = '', collapsed, focusKey }: { onCreated: (groupId: string) => void; defaultName?: string; collapsed: boolean; focusKey: number }) {
+function CreateGroup({ onCreated, defaultName = '', collapsed, focusKey, firstGroup }: { onCreated: (groupId: string) => void; defaultName?: string; collapsed: boolean; focusKey: number; firstGroup: boolean }) {
   const [name, setName] = useState('');
   // Only suggests a name; the purpose is not saved anywhere.
   const [purpose, setPurpose] = useState<GroupPurpose | null>(null);
@@ -75,7 +76,8 @@ function CreateGroup({ onCreated, defaultName = '', collapsed, focusKey }: { onC
   };
   return (
     <form id="create-group" className={`card stack full create-card${collapsed ? ' is-collapsed' : ''}`} onSubmit={submit}>
-      <span className="eyebrow">{t('Start here')}</span>
+      {/* "Start here" only once the list has loaded and is empty: during a load it read as "your groups are gone". */}
+      {firstGroup && <span className="eyebrow">{t('Start here')}</span>}
       <h2>{t('Create a group')}</h2>
       <p>{t('Give your group a name. You can add people and expenses next.')}</p>
       {error && <p role="alert" className="error">{error}</p>}
@@ -118,14 +120,17 @@ export function Home() {
 function HomeView() {
   useLanguage();
   const { state } = useSession();
-  const [groups, setGroups] = useState<GroupSummary[] | null>(null);
+  const uid = state.status === 'in' ? state.session.uid : '';
+  // Coming back to Home in this tab shows the last list (with its time) while it refreshes, not a blank page.
+  const [recalled] = useState(() => (uid ? recallGroupList(uid) : null));
+  const [groups, setGroups] = useState<GroupSummary[] | null>(recalled?.groups ?? null);
   const navigate = useNavigate();
   // A result from the page that sent us here (a deleted group's page no longer exists to show it).
   const notice = (useLocation().state as { notice?: unknown } | null)?.notice;
   const [profileName, setProfileName] = useState('');
   const [failed, setFailed] = useState(false);
   // Updated only after a successful group-list response; unsuccessful/aborted reads never advance freshness.
-  const [lastLoadedAt, setLastLoadedAt] = useState<number | null>(null);
+  const [lastLoadedAt, setLastLoadedAt] = useState<number | null>(recalled?.at ?? null);
   const online = useOnline();
   const [formOpen, setFormOpen] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
@@ -141,8 +146,12 @@ function HomeView() {
     const mine = ++latest.current;
     inflight.current?.abort();
     const ctl = inflight.current = new AbortController();
-    try { const g = await loadGroups(ctl.signal); if (mine === latest.current && !ctl.signal.aborted) { setGroups(g); setFailed(false); setLastLoadedAt(Date.now()); } } catch { if (mine === latest.current) setFailed(true); }
-  }, []);
+    const since = groupListEpoch();
+    try {
+      const g = await loadGroups(ctl.signal);
+      if (mine === latest.current && !ctl.signal.aborted) { const at = Date.now(); setGroups(g); setFailed(false); setLastLoadedAt(at); holdGroupList(uid, g, at, since); }
+    } catch { if (mine === latest.current) setFailed(true); }
+  }, [uid]);
 
   // The profile name is only a default for the "your name" field of the create form.
   useEffect(() => {
@@ -197,7 +206,6 @@ function HomeView() {
     );
   }
 
-  const uid = state.status === 'in' ? state.session.uid : '';
   const needle = query.trim().toLowerCase();
   // The description is not shown on cards, but search matches it too.
   const matches = (g: GroupSummary) => !needle || g.group.name.toLowerCase().includes(needle) || !!g.group.description?.toLowerCase().includes(needle);
@@ -241,15 +249,21 @@ function HomeView() {
           <span aria-hidden="true">+</span> {t('New group')}
         </button>
       </div>
-      <aside className="home-aside"><CreateGroup onCreated={(id) => navigate(`/groups/${encodeURIComponent(id)}`, { state: { created: true } })} defaultName={profileName} collapsed={collapsed} focusKey={focusKey} /></aside>
+      <aside className="home-aside"><CreateGroup onCreated={(id) => navigate(`/groups/${encodeURIComponent(id)}`, { state: { created: true } })} defaultName={profileName} collapsed={collapsed} focusKey={focusKey} firstGroup={empty} /></aside>
       <section className="card stack full groups-card">
         {failed && (
           <div className="notice warn" role="alert">
-            <p>{groups === null ? t('Could not load your groups.') : t('Could not load your groups. Showing what was last loaded.')}</p>
+            <p>{groups === null ? t('Could not load your groups. Check your connection and try again.') : t('Could not load your groups. Showing what was last loaded.')}</p>
             <button type="button" className="btn secondary" onClick={() => void reload()}>{t('Try again')}</button>
           </div>
         )}
-        {groups === null && !failed && <div role="status" aria-label={t('Loading…')} className="skeleton-list"><span className="skeleton row" /><span className="skeleton row" /><span className="skeleton row" /></div>}
+        {/* Until the list has loaded, never the empty "create your first group" state: that read as "my groups are gone". */}
+        {groups === null && !failed && (
+          <div role="status" className="skeleton-list" aria-busy="true">
+            <p className="skeleton-label">{t('Loading your groups…')}</p>
+            <span className="skeleton row" aria-hidden="true" /><span className="skeleton row" aria-hidden="true" /><span className="skeleton row" aria-hidden="true" />
+          </div>
+        )}
         {empty && <div className="empty-state"><span aria-hidden="true"><Icon name="receipt" size={28} /></span><h2>{t('Your first group starts here')}</h2><p>{t('Create a group for a trip, home, or any expense you share.')}</p></div>}
         {searchable && (
           <label className="field">{t('Search groups')}

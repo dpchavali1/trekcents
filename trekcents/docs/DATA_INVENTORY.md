@@ -98,6 +98,7 @@ deletion holds the app behind `ErasePendingGate` until it succeeds.
 | localStorage `monisplit.signedIn` = "1" (no account id; hides the pre-rendered signed-out Home) | `clearLocal` / `forget` | web/test/auth.test.tsx |
 | localStorage language, theme, font, what's new, kill list | never (not personal) | — |
 | Memory only: view-only report link URLs (bearer tokens) this tab made, keyed by uid + group (`groups/guestLinkReuse`) | reload; `clearHeldGuestLinks` on sign-out, session expiry and account change; a copy in flight when the account changes stops without making or holding a link | web/test/guest-link-reuse |
+| Memory only: the last group list Home loaded (the same `GroupSummary` rows Home renders: group id, name, description, currency, role, member count, archived flag), keyed by uid (`groups/groupListMemory`), shown while Home refreshes | reload / tab close; `clearGroupList` in `clearLocal` (sign-out, session expiry, `forget` after account deletion) and on account change; a read started before a clear cannot put it back (epoch); a group the user leaves or deletes is dropped at once | web/test/home-groups-loading |
 | sessionStorage invite token, filters, votes | invite token after use; rest tab lifetime only | none |
 
 ## Third parties
