@@ -21,6 +21,11 @@ import type { ItemStore } from './itemMemory';
 import { rememberItems } from './itemMemory';
 import { phoneItemStore } from './itemStore';
 import { finalTotalOf, useBillTotal } from './useBillTotal';
+import { useBillItems } from './useBillItems';
+import { computeDraft } from './itemizeForm';
+import { isEnabled } from '../../config/features';
+import { automaticallyShares } from '../../domain/allocate';
+import { parseAmountToMinor } from '../../domain/money';
 import { useDuplicateReceipt } from './useDuplicateReceipt';
 import { useDuplicateExpense } from './useDuplicateExpense';
 import { emptyEntry, fieldsTouchedBy, paidCurrencyOf, validateEntry, type EntryContext, type EntryError, type EntryState } from './entryForm';
@@ -126,6 +131,12 @@ export function EntryCard({
   const possibleDuplicate = useDuplicateExpense(ctx.groupId, state, ctx, expenseId);
   const bill = useBillTotal(receipt?.localUri, paidCurrencyOf(state, ctx));
   const scanBill = useBillTotal(scan ? scanSource ?? scan.localUri : undefined, paidCurrencyOf(state, ctx), true);
+  // The bill's items, to tick the shared ones; only looked for once a total was read.
+  const scanItems = useBillItems(
+    scan ? scanSource ?? scan.localUri : undefined,
+    scanBill && !scanBill.checking && scanBill.minor !== null ? scanBill.lines : undefined,
+    paidCurrencyOf(state, ctx),
+  );
   const [clean, setClean] = useState<EntryState>(initial);
   const dirty = !!receipt || !!scan ||JSON.stringify(state) !== JSON.stringify(clean);
   // An entry kept from earlier (or left open on close): said at the top, with its own way out.
@@ -341,9 +352,27 @@ export function EntryCard({
             <ScanResult
               check={scanBill}
               currency={paidCurrencyOf(state, ctx)}
+              items={scanItems}
+              onItemize={isEnabled('advancedSplits') && isEnabled('receiptItemization') ? (itemDraft, amountText, total) => {
+                // Keeps the photo and splits by item with every item shared by everyone, already valid if the
+                // sheet is closed; the user then changes only the items someone had alone.
+                reportShareEvent('scan_kept', { sourceKind: 'IMAGE', finalTotal: finalTotalOf(scanBill) });
+                const used = parseAmountToMinor(amountText, paidCurrencyOf(state, ctx));
+                scanUsed.current = used.ok ? { minor: used.value, currency: paidCurrencyOf(state, ctx) } : null;
+                const everyone = payers.filter((p) => automaticallyShares(p, state.expenseDate, ctx.accountingStartDate)).map((p) => p.participantId);
+                const r = computeDraft(itemDraft, everyone, paidCurrencyOf(state, ctx));
+                change(r.ok ? { ...r.patch, itemDraft } : { amountText });
+                if (receipt) onReceiptDiscarded?.(receipt);
+                setReceipt(scan);
+                setScan(null);
+                setScanDone(tr("Amount set to {0} and bill photo attached. Now pick who had each item.", [total]));
+                setSheet('split');
+              } : undefined}
               onChoose={(amountText, keep, total) => {
                 reportShareEvent(keep ? 'scan_kept' : 'scan_discarded', { sourceKind: 'IMAGE', finalTotal: finalTotalOf(scanBill) });
-                scanUsed.current = amountText && scanBill.minor !== null ? { minor: scanBill.minor, currency: paidCurrencyOf(state, ctx) } : null;
+                // The amount used: the bill total, or the ticked items' share of it.
+                const used = amountText ? parseAmountToMinor(amountText, paidCurrencyOf(state, ctx)) : null;
+                scanUsed.current = used?.ok ? { minor: used.value, currency: paidCurrencyOf(state, ctx) } : null;
                 if (amountText) change({ amountText });
                 if (keep) {
                   if (receipt) onReceiptDiscarded?.(receipt);

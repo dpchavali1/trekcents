@@ -40,3 +40,52 @@ test('a guessed amount is labelled as possible, with a prompt to check it', asyn
   expect(screen.queryByText(/Bill total/)).toBeNull();
   expect(screen.getByTestId('scan-use-attach')).toBeTruthy();
 });
+
+describe('ticking the shared items', () => {
+  const { fireEvent } = require('@testing-library/react-native');
+  const { parseReceiptItems } = require('../../src/share/receiptItems');
+  const receipt = parseReceiptItems(['CAFE', 'Pizza 60.00', 'Beer 40.00', 'Tax 10.00', 'Total 110.00'], 'USD');
+  const items = { state: 'found' as const, receipt };
+
+  test('every item starts ticked and the bill total is used', async () => {
+    const onChoose = jest.fn();
+    await render(<ScanResult check={check(11000, false)} currency="USD" items={items} onChoose={onChoose} />);
+    expect(screen.getByText('Which items are you sharing?')).toBeTruthy();
+    expect(screen.getByText('All 2 items')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('scan-use-attach'));
+    expect(onChoose).toHaveBeenCalledWith('110.00', true, expect.stringMatching(/110\.00/));
+  });
+
+  test('unticking an item leaves it and its share of tax out', async () => {
+    const onChoose = jest.fn();
+    await render(<ScanResult check={check(11000, false)} currency="USD" items={items} onChoose={onChoose} />);
+    await fireEvent.press(screen.getByTestId('scan-item-1'));
+    expect(screen.getByText('1 of 2 items')).toBeTruthy();
+    expect(screen.getByTestId('scan-items-total')).toHaveTextContent(/66\.00/);
+    await fireEvent.press(screen.getByTestId('scan-use-only'));
+    expect(onChoose).toHaveBeenCalledWith('66.00', false, expect.stringMatching(/66\.00/));
+  });
+
+  test('nothing ticked offers no amount to use', async () => {
+    await render(<ScanResult check={check(11000, false)} currency="USD" items={items} onChoose={() => {}} />);
+    await fireEvent.press(screen.getByTestId('scan-items-all'));
+    expect(screen.getByText('Tick at least one item, or discard the photo.')).toBeTruthy();
+    expect(screen.queryByTestId('scan-use-attach')).toBeNull();
+  });
+
+  test('"Who had what?" hands over only the ticked items, shared by everyone', async () => {
+    const onItemize = jest.fn();
+    await render(<ScanResult check={check(11000, false)} currency="USD" items={items} onChoose={() => {}} onItemize={onItemize} />);
+    await fireEvent.press(screen.getByTestId('scan-item-0'));
+    await fireEvent.press(screen.getByTestId('scan-itemize'));
+    const [draft, amount] = onItemize.mock.calls[0];
+    expect(draft.items.map((i: { name: string; ids: unknown }) => [i.name, i.ids])).toEqual([['Beer', null]]);
+    expect(amount).toBe('44.00');
+  });
+
+  test('while items are still being read, the total buttons stay usable', async () => {
+    await render(<ScanResult check={check(11000, false)} currency="USD" items={{ state: 'reading' }} onChoose={() => {}} />);
+    expect(screen.getByTestId('scan-items-reading')).toBeTruthy();
+    expect(screen.getByTestId('scan-use-attach')).toBeTruthy();
+  });
+});

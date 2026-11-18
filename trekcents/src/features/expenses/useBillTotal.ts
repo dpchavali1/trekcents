@@ -24,6 +24,8 @@ export interface BillCheck {
   cancelled?: boolean;
   /** Scan only: not read because earlier reads are still finishing; pick the photo again in a moment. */
   busy?: boolean;
+  /** Scan only, once read: the recognized lines, for finding the bill's items (useBillItems). */
+  lines?: readonly string[];
 }
 
 /**
@@ -110,7 +112,7 @@ export function useBillTotal(receiptUri: string | undefined, currency: string, s
     checking: !done,
     ...bill,
     onKeep: () => setKept(receiptUri),
-    ...(scan ? { progress: progress?.uri === receiptUri ? progress.p : null, onCancel: cancel, cancelled: done && !!read.cancelled, busy: done && !!read.busy } : {}),
+    ...(scan ? { progress: progress?.uri === receiptUri ? progress.p : null, onCancel: cancel, cancelled: done && !!read.cancelled, busy: done && !!read.busy, lines: done ? read.lines : undefined } : {}),
   };
 }
 
