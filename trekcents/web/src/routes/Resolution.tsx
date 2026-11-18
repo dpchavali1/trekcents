@@ -5,6 +5,7 @@ import { formatMoney } from '../../../src/domain/money';
 import type { ApiError } from '../auth/api';
 import { reasonMessage } from '../../../src/data/session';
 import { deleteGroup, entriesFor, leaveGroup, previewMembership, proposeResolution, removeMember, transferOwnership, type MembershipPreview } from '../groups/membership';
+import { dropFromGroupList } from '../groups/groupListMemory';
 import { t } from '../i18n';
 import { serverMessage } from './ExpenseDialog';
 
@@ -50,7 +51,7 @@ export function Resolution({ groupId, targetUid, self, successors = [], onClose,
       if ((e as ApiError)?.code === 'CONFLICT') { setError(t('Balances changed while you were looking. Check the numbers and try again.')); await load(); } else setError(serverMessage(e));
     } finally { setBusy(false); }
   }
-  const leaveNow = () => run(() => (self ? leaveGroup(groupId) : removeMember(groupId, targetUid)), self ? t('You left the group.') : t('{0} was removed.', [p.displayName]));
+  const leaveNow = () => run(() => (self ? leaveGroup(groupId).then((r) => { dropFromGroupList(groupId); return r; }) : removeMember(groupId, targetUid)), self ? t('You left the group.') : t('{0} was removed.', [p.displayName]));
   const propose = () => run(() => proposeResolution({ groupId, targetUid, method, version: p.version, ...(method === 'TRANSFER' && { recipientParticipantIds: chosen, ...(remainderId && { remainderParticipantId: remainderId }) }) }),
     t('Sent for approval. Everyone affected will be asked.'));
   // Same call as Members' "Make owner": a request the other person accepts under Requests.
@@ -59,7 +60,7 @@ export function Resolution({ groupId, targetUid, self, successors = [], onClose,
   const removeGroup = async () => {
     if (busy) return;
     setBusy(true); setError(null);
-    try { await deleteGroup(groupId); navigate('/', { replace: true, state: { notice: t('The group was deleted.') } }); }
+    try { await deleteGroup(groupId); dropFromGroupList(groupId); navigate('/', { replace: true, state: { notice: t('The group was deleted.') } }); }
     catch (e) { setError(serverMessage(e)); setBusy(false); }
   };
 
