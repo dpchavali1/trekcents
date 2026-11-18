@@ -74,6 +74,20 @@ export interface ExpenseView {
   authorship:Pick<ExpenseDoc, 'revision' | 'createdAt' | 'createdByUid' | 'updatedByUid' | 'updatedAt'> | null;
 }
 
+/** The expense an edit started from: its server revision, and whether my own change was still queued then. */
+export interface EditBase {
+  revision: number | null;
+  chained: boolean;
+}
+
+/** Someone else's change reached this phone while the edit was open; nothing was saved. */
+export class ExpenseChangedError extends Error {
+  constructor(readonly revision: number | null) {
+    super('Expense changed while editing');
+    this.name = 'ExpenseChangedError';
+  }
+}
+
 // "Photo waiting / failed" (spec 9.1) is separate from the expense's own
 // status: the expense can be synced while its photo is still uploading.
 export interface ReceiptView {
@@ -261,7 +275,9 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
 
     // Replace photo: pass the new receipt with expense.receiptId set to it.
     // Remove photo: no receiptId. Either way the old local copy is dropped.
-    async updateExpense(uid: string, expense: ExpenseInput, clientOperationId: string, receipt?: LocalReceipt): Promise<SaveResult> {
+    // `base` is what the edit screen started from. Without it, a draft opened before someone else's change would be
+    // sent as if it were based on their newer revision, and the server's conflict check would pass (silent overwrite).
+    async updateExpense(uid: string, expense: ExpenseInput, clientOperationId: string, receipt?: LocalReceipt, base?: EditBase): Promise<SaveResult> {
       checkExpense(expense);
       checkReceipt(expense, receipt);
       const op: NewOp = {
@@ -275,6 +291,12 @@ export function createRepo(db: SqlDb, deps: DataDeps) {
           throw new Error('Expense was deleted');
         }
         const expected = await expectedRevisionFor(txn, op.groupId, 'expense', op.entityId, row.server_revision, uid);
+        // Still queued behind my own unsent change: it chains, and the first queued change carries the conflict check.
+        if (base && expected !== null && row.server_revision !== base.revision) {
+          // My own queued change landing while I edit is not someone else's change.
+          const landedMine = base.chained && row.server_json !== null && (JSON.parse(row.server_json) as ExpenseDoc).updatedByUid === uid;
+          if (!landedMine) throw new ExpenseChangedError(row.server_revision);
+        }
         if (!(await insertOp(txn, op, hash, expected, now))) return false;
         await txn.runAsync(
           'UPDATE expenses SET local_json = ?, local_uid = ? WHERE group_id = ? AND expense_id = ?',

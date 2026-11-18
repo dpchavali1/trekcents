@@ -436,3 +436,61 @@ describe('payment request closed without approval', () => {
   });
 });
 
+
+describe('edit started from an older copy', () => {
+  const MINE = { revision: 1, chained: false };
+
+  async function syncedExpense() {
+    const s = await setup();
+    await s.repo.addExpense(U1, expenseInput('e1', 1000), 'op1');
+    await syncPass(s.db, s.opts());
+    return s;
+  }
+
+  test("someone else's change while editing is not overwritten: nothing is queued", async () => {
+    const { repo, server } = await syncedExpense();
+    await repo.upsertServerExpense({ ...server.expenses.get('e1')!.doc, revision: 2, updatedByUid: 'uid-2', convertedGroupAmountMinor: 2000 } as never);
+
+    await expect(repo.updateExpense(U1, expenseInput('e1', 1500), 'op2', undefined, MINE)).rejects.toMatchObject({ name: 'ExpenseChangedError', revision: 2 });
+    expect((await repo.listOperations(U1)).map((o) => o.client_operation_id)).toEqual(['op1']);
+    expect((await repo.listExpenses(U1, GROUP))[0].expense.convertedGroupAmountMinor).toBe(2000);
+  });
+
+  test('"Save mine over theirs" sends against their revision', async () => {
+    const { db, repo, server, opts } = await syncedExpense();
+    server.editElsewhere('e1', { convertedGroupAmountMinor: 2000 });
+    await repo.upsertServerExpense({ ...server.expenses.get('e1')!.doc, updatedByUid: 'uid-2' } as never);
+
+    await repo.updateExpense(U1, expenseInput('e1', 1500), 'op2', undefined, { revision: 2, chained: false });
+    expect((await repo.listOperations(U1)).filter((o) => o.client_operation_id === 'op2').map((o) => o.expected_revision)).toEqual([2]);
+    await syncPass(db, opts());
+    expect(server.expenses.get('e1')).toMatchObject({ revision: 3, doc: { convertedGroupAmountMinor: 1500 } });
+  });
+
+  test('an unchanged copy saves as before', async () => {
+    const { repo } = await syncedExpense();
+    await repo.updateExpense(U1, expenseInput('e1', 1500), 'op2', undefined, MINE);
+    expect((await repo.listOperations(U1)).filter((o) => o.client_operation_id === 'op2').map((o) => o.expected_revision)).toEqual([1]);
+  });
+
+  test('my own queued change landing while I edit is not a conflict', async () => {
+    const { db, repo, server, opts } = await setup();
+    await repo.addExpense(U1, expenseInput('e1', 1000), 'op1');
+    const base = { revision: null, chained: true }; // sheet opened while op1 was still queued
+    server.next = { kind: 'ok', revision: 1, doc: { ...expenseInput('e1', 1000), revision: 1, updatedByUid: U1 } };
+    await syncPass(db, opts());
+
+    await repo.updateExpense(U1, expenseInput('e1', 1500), 'op2', undefined, base);
+    expect((await repo.listOperations(U1)).filter((o) => o.client_operation_id === 'op2').map((o) => o.expected_revision)).toEqual([1]);
+  });
+
+  test('a queued copy that someone else changed after it landed is still a conflict', async () => {
+    const { db, repo, server, opts } = await setup();
+    await repo.addExpense(U1, expenseInput('e1', 1000), 'op1');
+    server.next = { kind: 'ok', revision: 1, doc: { ...expenseInput('e1', 1000), revision: 1, updatedByUid: U1 } };
+    await syncPass(db, opts());
+    await repo.upsertServerExpense({ ...expenseInput('e1', 2000), revision: 2, updatedByUid: 'uid-2' } as never);
+
+    await expect(repo.updateExpense(U1, expenseInput('e1', 1500), 'op2', undefined, { revision: null, chained: true })).rejects.toMatchObject({ revision: 2 });
+  });
+});

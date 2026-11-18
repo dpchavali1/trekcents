@@ -9,7 +9,7 @@ import { ConfirmSheet, Sheet } from '../../components/Sheet';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Amount, Body, Button, Notice } from '../../components/ui';
 import { retryReceipt } from '../../data/receipts';
-import type { ExpenseView, LocalReceipt, OutboxRow } from '../../data/repo';
+import { ExpenseChangedError, type EditBase, type ExpenseView, type LocalReceipt, type OutboxRow } from '../../data/repo';
 import { cloudErrorMessage } from '../../data/session';
 import { CategoryPicker } from '../categories/CategoryPicker';
 import { conversionText, formatMoney } from '../../i18n/money';
@@ -65,6 +65,11 @@ export function ExpenseSheet({
   );
   const repeatSeed = onRepeat ? seedFromExpense(e, ctx) : null;
   const [state, setState] = useState<EntryState>(() => ({ ...entryFromExpense(e, ctx), chosenCategoryId: e.categoryId }));
+  // The copy the draft above was made from; saving checks nobody else changed it since.
+  const baseOf = (v: ExpenseView): EditBase => ({ revision: v.serverRevision, chained: v.status !== 'SYNCED' });
+  const base = useRef<EditBase>(baseOf(view));
+  // Set when someone else's change arrived while editing: the revision that is now on this phone.
+  const [changed, setChanged] = useState<{ revision: number | null } | null>(null);
   const [errors, setErrors] = useState<EntryError[]>([]);
   const [itemsMismatch, setItemsMismatch] = useState(false);
   const [newReceipt, setNewReceipt] = useState<LocalReceipt | null>(null);
@@ -123,7 +128,11 @@ export function ExpenseSheet({
       app.sync();
       if (after === 'close') { onClose(); if (done) onDone?.(done); }
       else setMode('view');
-    } catch {
+    } catch (err) {
+      if (err instanceof ExpenseChangedError) {
+        setChanged({ revision: err.revision });
+        return;
+      }
       // A local write failed (storage), so nothing was saved; never show the raw error text. Shown through tr().
       setProblem("Couldn't save this on the phone, so nothing changed. Try again.");
     } finally {
@@ -145,7 +154,7 @@ export function ExpenseSheet({
       r.expense.originalCurrencyCode === e.originalCurrencyCode && r.expense.rateToGroupCurrency === e.rateToGroupCurrency;
     const expense = { ...r.expense, categorySource: r.expense.categoryId === e.categoryId ? e.categorySource : r.expense.categorySource, expenseId: e.expenseId, rateEnteredAt: sameRate ? e.rateEnteredAt : r.expense.rateEnteredAt };
     act(async () => {
-      await app.repo.updateExpense(uid, expense, opId.current, newReceipt ?? undefined);
+      await app.repo.updateExpense(uid, expense, opId.current, newReceipt ?? undefined, base.current);
       await rememberItems(phoneItemStore, e.expenseId, state.itemDraft);
       setItemsMismatch(false);
       if (!sameRate && expense.rateSource === 'MANUAL') {
@@ -153,6 +162,24 @@ export function ExpenseSheet({
         try { await app.groups.setLastRate(e.groupId, expense.originalCurrencyCode, expense.rateToGroupCurrency); } catch { /* not remembered */ }
       }
     }, 'close', rememberMessage("Changes to “{0}” saved. Others see them once they upload.", [expense.description]));
+  }
+
+  // Their change wins: start the draft again from what is on this phone now.
+  function startFromLatest() {
+    setState({ ...entryFromExpense(e, ctx), chosenCategoryId: e.categoryId });
+    setNewReceipt(null);
+    setErrors([]);
+    setItemsMismatch(false);
+    base.current = baseOf(view);
+    setChanged(null);
+  }
+
+  // Mine wins on purpose: send it against the revision that is on this phone now.
+  function keepMine() {
+    if (!changed) return;
+    base.current = { revision: changed.revision, chained: false };
+    setChanged(null);
+    saveEdit();
   }
 
   async function pickCurrency(code: string) {
@@ -234,7 +261,16 @@ export function ExpenseSheet({
         }
       >
         {problem ? <Notice tone="bad">{tr(problem)}</Notice> : null}
-        {itemsMismatch && editing ? <Notice tone="warn">{tr("The saved item details no longer match how this expense is split, so the saved split is shown.")}</Notice> : null}
+        {changed && editing ? (
+          <Notice tone="warn" announce={tr("Someone else changed this expense while you were editing. Your changes are not saved yet.")}>
+            <Body>{tr("Someone else changed this expense while you were editing. Your changes are not saved yet.")}</Body>
+            <View style={{ gap: space.sm }}>
+              <Button title={tr("Start again from their version")} tone="secondary" disabled={busy} onPress={startFromLatest} testID="edit-changed-latest" />
+              <Button title={tr("Save mine over theirs")} tone="secondary" busy={busy} onPress={keepMine} testID="edit-changed-mine" />
+            </View>
+          </Notice>
+        ) : null}
+        {itemsMismatch && editing ?<Notice tone="warn">{tr("The saved item details no longer match how this expense is split, so the saved split is shown.")}</Notice> : null}
         {newer ? <Notice tone="warn">{tr("This expense was saved by a newer version of MoniSplit. Update MoniSplit to see or change how it is split.")}</Notice> : null}
         {editing ? (
           <ExpenseForm
