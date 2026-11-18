@@ -52,8 +52,10 @@ test('Search matches English words in another language and answers split into st
 test('Help starts with plain basics: a worked example and the words to know, in every language', () => {
   const app = helpFor('app');
   expect(app.map((g) => g.id).slice(0, 2)).toEqual(['start', 'words']);
-  expect(app[0].entries.map((x) => x.id)).toEqual(['what', 'example', 'sample', 'create']);
-  expect(helpFor('web')[0].entries.map((x) => x.id)).toEqual(['what', 'example', 'create', 'why', 'signin']);
+  expect(app[0].entries.map((x) => x.id)).toEqual(['what', 'free', 'example', 'sample', 'create']);
+  expect(helpFor('web')[0].entries.map((x) => x.id)).toEqual(['what', 'free', 'example', 'create', 'why', 'signin']);
+  // The web has no "Ways to add" topic, so its paste path lives under Expenses (the landing page links to it).
+  expect(helpFor('web').find((g) => g.id === 'expenses')?.entries.some((x) => x.id === 'paste-web')).toBe(true);
   const words = app[1].entries[0];
   for (const l of ['en', 'hi', 'te'] as const) expect(answerBlocks(words.a[l]).filter((b) => b.kind === 'bullet').length).toBeGreaterThanOrEqual(8);
   expect(searchHelp(app, 'en', 'owe').some((h) => h.entry.id === 'glossary')).toBe(true);

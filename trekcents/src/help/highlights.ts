@@ -14,9 +14,9 @@ const h = (id: string, headline: L, proof: L, needs?: Feature[], only?: 'app' | 
 export const HIGHLIGHTS: Highlight[] = [
   h('share',
     { en: 'Share a bank text, skip the typing', hi: 'बैंक संदेश शेयर करें, टाइपिंग छोड़ें', te: 'బ్యాంక్ సందేశాన్ని షేర్ చేయండి, టైపింగ్ వద్దు' },
-    { en: 'In the phone app, share a bank or UPI message or screenshot. It is read on your phone, nothing is uploaded, and nothing is added until you confirm.',
-      hi: 'फ़ोन ऐप में बैंक या UPI संदेश या स्क्रीनशॉट शेयर करें। यह आपके फ़ोन पर पढ़ा जाता है, कुछ अपलोड नहीं होता, और आपकी पुष्टि तक कुछ नहीं जुड़ता।',
-      te: 'ఫోన్ యాప్‌లో బ్యాంక్ లేదా UPI సందేశం, స్క్రీన్‌షాట్ షేర్ చేయండి. ఇది మీ ఫోన్‌లోనే చదవబడుతుంది, ఏదీ అప్‌లోడ్ కాదు, మీరు నిర్ధారించే వరకు ఏదీ జోడించబడదు.' },
+    { en: 'In the phone app, share a bank or UPI message or screenshot. On the web, paste the message into a group. It is read on your device, nothing is uploaded, and nothing is added until you confirm.',
+      hi: 'फ़ोन ऐप में बैंक या UPI संदेश या स्क्रीनशॉट शेयर करें। वेब पर संदेश को समूह में पेस्ट करें। यह आपके डिवाइस पर पढ़ा जाता है, कुछ अपलोड नहीं होता, और आपकी पुष्टि तक कुछ नहीं जुड़ता।',
+      te: 'ఫోన్ యాప్‌లో బ్యాంక్ లేదా UPI సందేశం, స్క్రీన్‌షాట్ షేర్ చేయండి. వెబ్‌లో సందేశాన్ని గ్రూప్‌లో పేస్ట్ చేయండి. ఇది మీ డివైస్‌లోనే చదవబడుతుంది, ఏదీ అప్‌లోడ్ కాదు, మీరు నిర్ధారించే వరకు ఏదీ జోడించబడదు.' },
     ['smartParserV2']),
   h('splits',
     { en: 'Split it the way it really happened', hi: 'जैसा हुआ, वैसा बाँटें', te: 'నిజంగా జరిగినట్లే విభజించండి' },
