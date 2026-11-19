@@ -18,6 +18,17 @@ afterEach(cleanup);
 const wrap = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);
 
 describe('web What\'s new', () => {
+  beforeEach(() => { localStorage.setItem('trekcents.whatsNew.seen', 'older-release'); });
+  it('a first visit records the current release and shows nothing, then a later release shows', () => {
+    localStorage.clear();
+    const { unmount } = wrap(<WhatsNew />);
+    expect(screen.queryByRole('heading', { name: "What's new in MoniSplit" })).toBeNull();
+    expect(localStorage.getItem('trekcents.whatsNew.seen')).toBe(WHATS_NEW_ID);
+    unmount();
+    localStorage.setItem('trekcents.whatsNew.seen', 'older-release'); // as a later release's id change would
+    wrap(<WhatsNew />);
+    expect(screen.getByRole('heading', { name: "What's new in MoniSplit" })).toBeInTheDocument();
+  });
   it('shows once, dismisses, and is remembered', async () => {
     const user = userEvent.setup();
     const { unmount } = wrap(<WhatsNew />);
@@ -55,6 +66,7 @@ describe('web Highlights tiles', () => {
   });
   it('has no accessibility violations', async () => {
     on.set = new Set(['advancedSplits', 'smartParserV2']);
+    localStorage.setItem('trekcents.whatsNew.seen', 'older-release');
     const { container } = wrap(<><WhatsNew /><Highlights /></>);
     const r = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
     expect(r.violations.map((v) => v.id)).toEqual([]);
