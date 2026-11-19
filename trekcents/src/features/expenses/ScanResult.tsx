@@ -5,9 +5,9 @@ import { tr } from '../../i18n/index';
 // tax, service and tip) out of the amount. Item names stay on this screen; only the amount is used.
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Body, Button, Notice } from '../../components/ui';
+import { Body, Button, Field, Notice } from '../../components/ui';
 import { Icon } from '../../components/Icon';
-import { formatMoney, minorToDecimalString } from '../../domain/money';
+import { formatMoney, minorToDecimalString, parseAmountToMinor } from '../../domain/money';
 import type { ParsedReceipt } from '../../share/receiptItems';
 import { draftFromReceipt, itemLabel, pickedCharges, pickedTotalMinor, type ItemDraft } from './itemizeForm';
 import type { BillItems } from './useBillItems';
@@ -69,6 +69,41 @@ export function ScanResult({ check, currency, items = { state: 'none' }, onChoos
 // A long bill (a grocery run) shows this many items until "Show all": the total and the buttons stay close.
 export const FOLDED_ITEMS = 8;
 
+// A row as the user sees it: read off the bill, then perhaps renamed, repriced or added by hand.
+interface Row { key: string; name: string; priceText: string; picked: boolean }
+
+const rowsFrom = (r: ParsedReceipt, currency: string): Row[] =>
+  r.items.map((i, k) => ({ key: `read-${k}`, name: itemLabel(i), priceText: minorToDecimalString(i.amountMinor, currency), picked: true }));
+
+function priceOf(row: Row, currency: string): number | null {
+  const p = parseAmountToMinor(row.priceText.trim(), currency);
+  return p.ok && p.value > 0 ? p.value : null;
+}
+
+/**
+ * The rows and the bill as one receipt for the shared sums (pickedTotalMinor, draftFromReceipt): the valid rows, then
+ * what the bill total leaves unexplained as a "Rest of the bill" item, so all lines ticked is exactly the bill.
+ */
+export function receiptFromRows(rows: readonly Row[], restPicked: boolean, read: ParsedReceipt, billMinor: number, currency: string) {
+  const valid = rows.flatMap((r) => {
+    const amountMinor = priceOf(r, currency);
+    return amountMinor === null ? [] : [{ row: r, amountMinor }];
+  });
+  const extras = read.extras.reduce((s, x) => s + x.amountMinor, 0);
+  const restMinor = billMinor - valid.reduce((s, v) => s + v.amountMinor, 0) - extras;
+  const items = valid.map((v) => ({ name: v.row.name.trim() || tr("Item"), quantity: 1, amountMinor: v.amountMinor }));
+  const picked = valid.map((v) => v.row.picked);
+  if (restMinor > 0) {
+    items.push({ name: tr("Rest of the bill"), quantity: 1, amountMinor: restMinor });
+    picked.push(restPicked);
+  }
+  const receipt: ParsedReceipt = {
+    ...read, items, subtotalMinor: undefined, totalMinor: restMinor >= 0 ? billMinor : undefined,
+    mismatchMinor: Math.min(restMinor, 0), subtotalMismatchMinor: 0,
+  };
+  return { receipt, picked, restMinor };
+}
+
 function PickItems({ check, currency, receipt, onChoose, onItemize }: {
   check: BillCheck;
   currency: string;
@@ -78,97 +113,171 @@ function PickItems({ check, currency, receipt, onChoose, onItemize }: {
 }) {
   const t = useTheme();
   const reduceMotion = useReduceMotion();
-  const [picked, setPicked] = useState<boolean[]>(() => receipt.items.map(() => true));
+  const [rows, setRows] = useState<Row[]>(() => rowsFrom(receipt, currency));
+  const [restPicked, setRestPicked] = useState(true);
   const [open, setOpen] = useState(false);
-  // Another bill read: start again with every item ticked and the list folded.
+  const [editing, setEditing] = useState(false);
+  const [added, setAdded] = useState(0);
+  // Another bill read: start again from what was read, every line ticked and the list folded.
   const [shown, setShown] = useState(receipt);
   if (shown !== receipt) {
     setShown(receipt);
-    setPicked(receipt.items.map(() => true));
+    setRows(rowsFrom(receipt, currency));
+    setRestPicked(true);
     setOpen(false);
+    setEditing(false);
   }
-  const n = receipt.items.length;
-  const count = picked.filter(Boolean).length;
-  const all = count === n;
-  // Every item: the bill's own total, unless that was only a guess.
-  const minor = all && !check.guessed && check.minor !== null ? check.minor : pickedTotalMinor(receipt, picked);
+  const bill = check.minor ?? 0;
+  const eff = receiptFromRows(rows, restPicked, receipt, bill, currency);
+  const lines = eff.picked.length;
+  const count = eff.picked.filter(Boolean).length;
+  const all = count === lines;
+  // Every line ticked and the items within the bill: the bill's own total, unless that was only a guess.
+  const minor = all && eff.restMinor >= 0 && !check.guessed ? bill : pickedTotalMinor(eff.receipt, eff.picked);
   const total = formatMoney(minor, currency);
   const amount = minorToDecimalString(minor, currency);
-  const c = pickedCharges(receipt, picked);
+  const c = pickedCharges(eff.receipt, eff.picked);
   const charges = c.TAX + c.SERVICE + c.TIP;
-  const itemsMinor = receipt.items.reduce((s, i, k) => s + (picked[k] ? i.amountMinor : 0), 0);
-  const readOff = receipt.mismatchMinor !== 0 || receipt.subtotalMismatchMinor !== 0;
-  const folded = !open && n > FOLDED_ITEMS + 2;
-  const visible = folded ? receipt.items.slice(0, FOLDED_ITEMS) : receipt.items;
-  const set = (next: boolean[]) => {
-    animateNextLayout(reduceMotion);
-    setPicked(next);
+  const itemsMinor = eff.receipt.items.reduce((s, i, k) => s + (eff.picked[k] ? i.amountMinor : 0), 0);
+  const invalid = rows.some((r) => priceOf(r, currency) === null);
+  const folded = !editing && !open && rows.length > FOLDED_ITEMS + 2;
+  const visible = folded ? rows.slice(0, FOLDED_ITEMS) : rows;
+  const animate = () => animateNextLayout(reduceMotion);
+  const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const setAll = (on: boolean) => { animate(); setRows((rs) => rs.map((r) => ({ ...r, picked: on }))); setRestPicked(on); };
+  const addItem = () => {
+    animate();
+    setRows((rs) => [...rs, { key: `added-${added}`, name: '', priceText: '', picked: true }]);
+    setAdded((n) => n + 1);
+    setEditing(true);
   };
-  const toggle = (k: number) => set(picked.map((v, i) => (i === k ? !v : v)));
+  const done = () => {
+    animate();
+    // Blank rows added by mistake go; a row with a name but no valid price keeps the editor open with its error.
+    const kept = rows.filter((r) => r.name.trim() || r.priceText.trim());
+    setRows(kept);
+    if (kept.every((r) => priceOf(r, currency) !== null)) setEditing(false);
+  };
   const strike = { color: t.ink2, textDecorationLine: 'line-through' as const };
+  const rowStyle = (on: boolean) => ({ pressed }: { pressed: boolean }) => ({
+    flexDirection: 'row' as const, alignItems: 'center' as const, gap: space.md, minHeight: 52,
+    paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.md, borderWidth: 1,
+    borderColor: on ? t.accent : t.line,
+    backgroundColor: pressed ? t.surface2 : on ? t.accentSoft : t.surface,
+  });
+  const box = (on: boolean) => (
+    <View style={{ width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: on ? t.accent : t.lineStrong, backgroundColor: on ? t.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+      {on ? <Icon name="check" size={16} color={t.accentInk} strokeWidth={3} /> : null}
+    </View>
+  );
 
   return (
     <View style={{ gap: space.md }} testID="scan-items">
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <Icon name="receipt" size={18} color={t.accent} />
         <Body small muted style={{ flex: 1 }}>
-          {tr("Bill total {0} · {1} items read", [formatMoney(check.minor ?? minor, currency), String(n)])}
+          {tr("Bill total {0} · {1} items read", [formatMoney(bill, currency), String(receipt.items.length)])}
         </Body>
       </View>
       <View style={{ gap: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
           <View style={{ flex: 1 }} accessible accessibilityRole="header">
-            <Body style={{ fontWeight: weight.semibold }}>{tr("Which items are you sharing?")}</Body>
+            <Body style={{ fontWeight: weight.semibold }}>{editing ? tr("Edit the items") : tr("Which items are you sharing?")}</Body>
           </View>
-          <Button
-            title={all ? tr("Untick all") : tr("Tick all")}
-            tone="quiet"
-            size="sm"
-            onPress={() => set(receipt.items.map(() => !all))}
-            testID="scan-items-all"
-          />
+          {editing ? (
+            <Button title={tr("Done")} tone="secondary" size="sm" onPress={done} testID="scan-items-done" />
+          ) : (
+            <>
+              <Button title={tr("Edit")} tone="quiet" size="sm" onPress={() => { animate(); setEditing(true); }} testID="scan-items-edit" />
+              <Button title={all ? tr("Untick all") : tr("Tick all")} tone="quiet" size="sm" onPress={() => setAll(!all)} testID="scan-items-all" />
+            </>
+          )}
         </View>
-        <Body small muted>{tr("Untick anything that isn't shared, like something only you had. Tax and tip go down with it.")}</Body>
+        <Body small muted>
+          {editing
+            ? tr("Fix a name or price, remove a line, or add one the scan missed.")
+            : tr("Untick anything that isn't shared, like something only you had. Tax and tip go down with it.")}
+        </Body>
       </View>
       <View style={{ gap: space.sm }}>
-        {visible.map((item, k) => {
-          const on = picked[k];
-          const name = itemLabel(item);
-          return (
-            <Pressable
-              key={k}
-              onPress={() => toggle(k)}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
-              accessibilityLabel={`${name}, ${formatMoney(item.amountMinor, currency)}`}
-              testID={`scan-item-${k}`}
-              style={({ pressed }) => ({
-                flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52,
-                paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.md, borderWidth: 1,
-                borderColor: on ? t.accent : t.line,
-                backgroundColor: pressed ? t.surface2 : on ? t.accentSoft : t.surface,
-              })}
-            >
-              <View style={{ width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: on ? t.accent : t.lineStrong, backgroundColor: on ? t.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                {on ? <Icon name="check" size={16} color={t.accentInk} strokeWidth={3} /> : null}
+        {editing
+          ? rows.map((row, k) => (
+            <View key={row.key} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm }} testID={`scan-edit-${k}`}>
+              <View style={{ flex: 1 }}>
+                <Field
+                  label={tr("Item")}
+                  value={row.name}
+                  onChangeText={(name) => update(row.key, { name })}
+                  autoFocus={row.key.startsWith('added-') && !row.name && !row.priceText}
+                  testID={`scan-edit-name-${k}`}
+                />
               </View>
-              <Body style={{ flex: 1, ...(on ? null : strike) }}>{name}</Body>
-              <Body style={{ fontVariant: ['tabular-nums'], ...(on ? null : strike) }}>{minorToDecimalString(item.amountMinor, currency)}</Body>
-            </Pressable>
-          );
-        })}
+              <View style={{ width: 112 }}>
+                <Field
+                  label={tr("Price")}
+                  value={row.priceText}
+                  onChangeText={(priceText) => update(row.key, { priceText })}
+                  keyboardType="decimal-pad"
+                  error={row.priceText.trim() && priceOf(row, currency) === null ? tr("Check the price") : null}
+                  testID={`scan-edit-price-${k}`}
+                />
+              </View>
+              <Pressable
+                onPress={() => { animate(); setRows((rs) => rs.filter((r) => r.key !== row.key)); }}
+                accessibilityRole="button"
+                accessibilityLabel={tr("Remove {0}", [row.name.trim() || tr("Item")])}
+                hitSlop={8}
+                style={{ marginTop: 34, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
+                testID={`scan-edit-remove-${k}`}
+              >
+                <Icon name="close" size={20} color={t.ink2} />
+              </Pressable>
+            </View>
+          ))
+          : visible.map((row, k) => {
+            const on = row.picked;
+            const p = priceOf(row, currency);
+            return (
+              <Pressable
+                key={row.key}
+                onPress={() => { animate(); update(row.key, { picked: !on }); }}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={`${row.name}, ${p === null ? '' : formatMoney(p, currency)}`}
+                testID={`scan-item-${k}`}
+                style={rowStyle(on)}
+              >
+                {box(on)}
+                <Body style={{ flex: 1, ...(on ? null : strike) }}>{row.name.trim() || tr("Item")}</Body>
+                <Body style={{ fontVariant: ['tabular-nums'], ...(on ? null : strike) }}>{row.priceText}</Body>
+              </Pressable>
+            );
+          })}
         {folded ? (
-          <Button
-            title={tr("Show all {0} items", [String(n)])}
-            tone="quiet"
-            size="sm"
-            icon="chevronDown"
-            onPress={() => { animateNextLayout(reduceMotion); setOpen(true); }}
-            testID="scan-items-more"
-          />
+          <Button title={tr("Show all {0} items", [String(rows.length)])} tone="quiet" size="sm" icon="chevronDown" onPress={() => { animate(); setOpen(true); }} testID="scan-items-more" />
         ) : null}
+        {!editing && eff.restMinor > 0 ? (
+          <Pressable
+            onPress={() => { animate(); setRestPicked(!restPicked); }}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: restPicked }}
+            accessibilityLabel={`${tr("Rest of the bill")}, ${formatMoney(eff.restMinor, currency)}. ${tr("Lines the scan couldn't read as items")}`}
+            testID="scan-item-rest"
+            style={rowStyle(restPicked)}
+          >
+            {box(restPicked)}
+            <View style={{ flex: 1 }}>
+              <Body style={restPicked ? null : strike}>{tr("Rest of the bill")}</Body>
+              <Body small muted>{tr("Lines the scan couldn't read as items")}</Body>
+            </View>
+            <Body style={{ fontVariant: ['tabular-nums'], ...(restPicked ? null : strike) }}>{minorToDecimalString(eff.restMinor, currency)}</Body>
+          </Pressable>
+        ) : null}
+        <Button title={tr("Add item")} tone="quiet" size="sm" icon="plus" onPress={addItem} testID="scan-items-add" />
       </View>
-      {readOff ? <Notice tone="warn">{tr("Some lines may not have read correctly. Check the items and amount against the bill.")}</Notice> : null}
+      {eff.restMinor < 0 ? (
+        <Notice tone="warn">{tr("These items add up to {0} more than the bill. Check the prices.", [formatMoney(-eff.restMinor, currency)])}</Notice>
+      ) : null}
       <View style={{ gap: 6, padding: space.md, borderRadius: radius.md, backgroundColor: t.surface2 }} testID="scan-items-summary">
         {charges > 0 || c.DISCOUNT > 0 ? (
           <>
@@ -180,14 +289,16 @@ function PickItems({ check, currency, receipt, onChoose, onItemize }: {
         ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.sm }}>
           <Body style={{ fontWeight: weight.semibold }}>
-            {all ? tr("All {0} items", [String(n)]) : tr("{0} of {1} items", [String(count), String(n)])}
+            {all ? tr("All {0} items", [String(lines)]) : tr("{0} of {1} items", [String(count), String(lines)])}
           </Body>
           <View accessibilityLiveRegion="polite">
             <Body style={{ fontWeight: weight.bold, fontSize: fontSize.subheading, fontVariant: ['tabular-nums'] }} testID="scan-items-total">{total}</Body>
           </View>
         </View>
       </View>
-      {count === 0 ? (
+      {editing ? (
+        invalid ? <Notice tone="warn">{tr("Fix the prices marked above, then tap Done.")}</Notice> : null
+      ) : count === 0 ? (
         <Notice tone="warn">{tr("Tick at least one item, or discard the photo.")}</Notice>
       ) : (
         <View style={{ gap: space.sm }}>
@@ -197,7 +308,7 @@ function PickItems({ check, currency, receipt, onChoose, onItemize }: {
               title={tr("Who had what? Split item by item")}
               tone="secondary"
               icon="users"
-              onPress={() => onItemize(draftFromReceipt(receipt, currency, picked), amount, total)}
+              onPress={() => onItemize(draftFromReceipt(eff.receipt, currency, eff.picked), amount, total)}
               testID="scan-itemize"
             />
           ) : null}

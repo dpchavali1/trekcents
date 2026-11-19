@@ -90,16 +90,21 @@ describe('ticking the shared items', () => {
   });
 });
 
-describe('items that do not add up to the bill are not offered', () => {
+describe('which item reads are offered', () => {
   const { parseReceiptItems } = require('../../src/share/receiptItems');
-  const { addsUpTo } = require('../../src/features/expenses/useBillItems');
-  test('a grocery bill read as two weight lines is not the 31.54 bill', () => {
+  const { restOf } = require('../../src/features/expenses/useBillItems');
+  test('a few lines covering under half the bill are not offered', () => {
     const r = parseReceiptItems(['MARKET', '1.00 lb. / 1.14 3.25', '3.10 lb. @ 1.00 lb. / 1.24 3.84', 'TOTAL 31.54'], 'USD');
-    expect(addsUpTo(r, 3154)).toBe(false);
+    expect(restOf(r, 3154)).toBeNull();
   });
-  test('items and tax that reach the total are offered', () => {
+  test('items and tax that reach the total leave nothing over', () => {
     const r = parseReceiptItems(['CAFE', 'Pizza 60.00', 'Beer 40.00', 'Tax 10.00', 'Total 110.00'], 'USD');
-    expect(addsUpTo(r, 11000)).toBe(true);
+    expect(restOf(r, 11000)).toBe(0);
+  });
+  test('items covering most of the bill leave the rest; items over the bill are not offered', () => {
+    const r = parseReceiptItems(['CAFE', 'Pizza 60.00', 'Beer 40.00', 'Total 100.00'], 'USD');
+    expect(restOf(r, 12500)).toBe(2500);
+    expect(restOf(r, 9000)).toBeNull();
   });
   test('the partial note tells the user why only the total is shown', async () => {
     await render(<ScanResult check={check(3154, false)} currency="USD" items={{ state: 'partial' }} onChoose={() => {}} />);
@@ -150,5 +155,64 @@ describe('the picked-items summary and a long bill', () => {
     const [draft, amount] = onItemize.mock.calls[0];
     expect(draft.items.map((i: { name: string }) => i.name)).toEqual(['Pizza']);
     expect(amount).toBe('66.00');
+  });
+});
+
+describe('the rest of the bill and editing', () => {
+  const { fireEvent } = require('@testing-library/react-native');
+  const { parseReceiptItems } = require('../../src/share/receiptItems');
+  // Items read: 60 + 40, tax 10; the bill says 125, so 15 was not read as items.
+  const receipt = parseReceiptItems(['CAFE', 'Pizza 60.00', 'Beer 40.00', 'Tax 10.00', 'Total 125.00'], 'USD');
+  const items = { state: 'found' as const, receipt };
+
+  test('what the items leave unexplained is one ticked line, so everything ticked is the bill', async () => {
+    const onChoose = jest.fn();
+    await render(<ScanResult check={check(12500, false)} currency="USD" items={items} onChoose={onChoose} />);
+    expect(screen.getByTestId('scan-item-rest')).toHaveTextContent(/15\.00/);
+    expect(screen.getByText('All 3 items')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('scan-use-only'));
+    expect(onChoose).toHaveBeenCalledWith('125.00', false, expect.stringMatching(/125\.00/));
+  });
+
+  test('unticking the rest leaves it and its share of tax out', async () => {
+    await render(<ScanResult check={check(12500, false)} currency="USD" items={items} onChoose={() => {}} />);
+    await fireEvent.press(screen.getByTestId('scan-item-rest'));
+    // 100 of items plus 100/115 of the 10 tax.
+    expect(screen.getByTestId('scan-items-total')).toHaveTextContent(/108\.70/);
+  });
+
+  test('adding the missed item makes the rest line go away', async () => {
+    await render(<ScanResult check={check(12500, false)} currency="USD" items={items} onChoose={() => {}} />);
+    await fireEvent.press(screen.getByTestId('scan-items-add'));
+    await fireEvent.changeText(screen.getByTestId('scan-edit-name-2'), 'Dessert');
+    await fireEvent.changeText(screen.getByTestId('scan-edit-price-2'), '15.00');
+    await fireEvent.press(screen.getByTestId('scan-items-done'));
+    expect(screen.queryByTestId('scan-item-rest')).toBeNull();
+    expect(screen.getByText('Dessert')).toBeTruthy();
+    expect(screen.getByTestId('scan-items-total')).toHaveTextContent(/125\.00/);
+  });
+
+  test('a price edited above the bill is flagged, and a bad price keeps the editor open', async () => {
+    await render(<ScanResult check={check(12500, false)} currency="USD" items={items} onChoose={() => {}} />);
+    await fireEvent.press(screen.getByTestId('scan-items-edit'));
+    await fireEvent.changeText(screen.getByTestId('scan-edit-price-0'), '90.00');
+    expect(screen.getByText(/add up to .*15\.00 more than the bill/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('scan-edit-price-1'), 'abc');
+    await fireEvent.press(screen.getByTestId('scan-items-done'));
+    expect(screen.getByText('Check the price')).toBeTruthy();
+    expect(screen.getByTestId('scan-items-done')).toBeTruthy();
+  });
+
+  test('a removed line goes into the rest; "Who had what?" carries the rest as an item', async () => {
+    const onItemize = jest.fn();
+    await render(<ScanResult check={check(12500, false)} currency="USD" items={items} onChoose={() => {}} onItemize={onItemize} />);
+    await fireEvent.press(screen.getByTestId('scan-items-edit'));
+    await fireEvent.press(screen.getByTestId('scan-edit-remove-1'));
+    await fireEvent.press(screen.getByTestId('scan-items-done'));
+    expect(screen.getByTestId('scan-item-rest')).toHaveTextContent(/55\.00/);
+    await fireEvent.press(screen.getByTestId('scan-itemize'));
+    const [draft, amount] = onItemize.mock.calls[0];
+    expect(draft.items.map((i: { name: string; amountText: string }) => [i.name, i.amountText])).toEqual([['Pizza', '60.00'], ['Rest of the bill', '55.00']]);
+    expect(amount).toBe('125.00');
   });
 });
