@@ -61,10 +61,17 @@ test('highlights and what is new are flag-gated, trilingual and claim no numbers
   }
 });
 
-test('what is new is due until the current id is stored, then never again', async () => {
-  expect(shouldShowWhatsNew(null)).toBe(true);
+test('a fresh install never sees what is new, and records the current release', async () => {
+  expect(shouldShowWhatsNew(null)).toBe(false);
+  expect(await readWhatsNewDue()).toBe(false);
+  expect(await AsyncStorage.getItem('monisplit.whatsNew.seen.v1')).toBe(WHATS_NEW_ID);
+  expect(await readWhatsNewDue()).toBe(false);
+});
+
+test('what is new is due after an update until the current id is stored, then never again', async () => {
   expect(shouldShowWhatsNew('older-release')).toBe(true);
   expect(shouldShowWhatsNew(WHATS_NEW_ID)).toBe(false);
+  await AsyncStorage.setItem('monisplit.whatsNew.seen.v1', 'older-release');
   expect(await readWhatsNewDue()).toBe(true);
   await markWhatsNewSeen();
   expect(await readWhatsNewDue()).toBe(false);
@@ -72,6 +79,7 @@ test('what is new is due until the current id is stored, then never again', asyn
 
 test('the card shows once, dismisses, and stays gone after a remount', async () => {
   const user = userEvent.setup();
+  await AsyncStorage.setItem('monisplit.whatsNew.seen.v1', 'older-release');
   await render(<WhatsNewCard />);
   expect(await screen.findByText("What's new in MoniSplit")).toBeOnTheScreen();
   expect(screen.getByLabelText("Dismiss what's new")).toBeOnTheScreen();
