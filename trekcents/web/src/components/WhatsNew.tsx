@@ -7,8 +7,13 @@ import { t, useLanguage } from '../i18n';
 const KEY = 'trekcents.whatsNew.seen';
 
 // Storage can be blocked or full; then the card simply does not show (never nag, never throw).
+// A first visit records the current release without showing it, so only a later release's card appears.
 export function whatsNewDue(): boolean {
-  try { return shouldShowWhatsNew(localStorage.getItem(KEY)); } catch { return false; }
+  try {
+    const seen = localStorage.getItem(KEY);
+    if (!seen) { localStorage.setItem(KEY, WHATS_NEW_ID); return false; }
+    return shouldShowWhatsNew(seen);
+  } catch { return false; }
 }
 
 // A short, dismissible card on Home, shown once per release. It sits in the page flow and never blocks anything.
