@@ -54,9 +54,10 @@ export function visibleHighlights(on: (f: Feature) => boolean = isEnabled): High
 // "What's new": bump the id when there is something new to say; a person who dismissed an older id sees it once.
 export const WHATS_NEW_ID = '2026-11-highlights';
 
-/** True when the card should show: nothing recorded yet, or an older release's card was the last one dismissed. */
+/** True when the card should show: an older release's card was the last one recorded. Nothing recorded means a
+ * fresh install: everything is new to that person, so the card stays hidden (the store records the current id). */
 export function shouldShowWhatsNew(seenId: string | null | undefined, current: string = WHATS_NEW_ID): boolean {
-  return seenId !== current;
+  return !!seenId && seenId !== current;
 }
 
 export const WHATS_NEW: Highlight[] = [

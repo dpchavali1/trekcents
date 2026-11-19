@@ -91,6 +91,7 @@ describe('Home tip card', () => {
   test('waits while What’s new is showing', async () => {
     await AsyncStorage.clear();
     await markCoachSeen('firstGroup');
+    await AsyncStorage.setItem('monisplit.whatsNew.seen.v1', 'older-release');
     const h = await homeWithGroup();
     await render(<HomeScreen />, { wrapper: h.wrapper });
     expect(await screen.findByTestId('whats-new')).toBeOnTheScreen();
