@@ -1,6 +1,7 @@
 // Bindings of the admin Worker (wrangler.admin.toml). Deliberately not the consumer Env: no JWT_SECRET, SESSION_SECRET or
 // RECEIPTS, so a consumer token or cookie cannot verify here even by accident.
 export interface AdminEnv {
+  ADMINDOCK_ENABLED?: string;
   DB: D1Database;
   ASSETS?: { fetch(request: Request): Promise<Response> };
   // "production" | "staging"; stored on every session and checked on every request.

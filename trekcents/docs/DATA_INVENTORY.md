@@ -127,3 +127,11 @@ Each needs a fix or a policy/design decision; record the outcome here.
 | G8 | iOS App Group 24h expiry enforced only when app/extension runs; another account's envelope waits for the TTL; no Swift tests | 24h handoff | check |
 | G9 | Web: pinned group ids and sessionStorage survive sign-out/DA | — | hygiene |
 | G10 | `devices`, `web_identities` (plain email), `profiles`, `notification_prefs` have no inactivity expiry | account lifetime | decide |
+
+## AdminDock native sign-in bridge (disabled unless enabled by the owner)
+
+| Store | Contents and access | Lifetime/deletion | Validation |
+|---|---|---|---|
+| `__Host-ms_admindock_browser` cookie on the admin host | HMAC-authenticated random OAuth state and expiry; Secure, HttpOnly, SameSite=Lax. No email, PKCE verifier, Google token or application session token. Browser and admin Worker only. | 10 minutes; cleared on a matched callback; tampered/expired values do not select the native flow. No D1 table or durable server copy. | `worker/test/admindock.test.ts`: matched callback clears Max-Age, wrong state/tampering/expiration rejected. |
+
+The separate AdminDock Android app stores Cloudflare public-client OAuth credentials encrypted with an app-specific non-exportable Android Keystore AES-GCM key, outside MoniSplit consumer app data. It sends an exact-origin bearer header only to the admin host; no shared service token is distributed. The existing Access and admin authorization checks still run. Removing the MoniSplit portal clears its encrypted native OAuth credentials and schedules its WebView profile deletion. This introduces no new third-party processor; existing Google/Cloudflare authentication remains in use.

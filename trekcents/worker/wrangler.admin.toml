@@ -30,6 +30,7 @@ invocation_logs = false
 crons = ["37 3 * * *"]
 
 [vars]
+ADMINDOCK_ENABLED = "false"
 ENVIRONMENT = "production"
 ADMIN_ORIGIN = "https://admin.monisplit.com"
 ACCESS_TEAM_DOMAIN = "long-morning-6008.cloudflareaccess.com"
@@ -66,6 +67,7 @@ invocation_logs = false
 crons = ["37 3 * * *"]
 
 [env.staging.vars]
+ADMINDOCK_ENABLED = "false"
 ENVIRONMENT = "staging"
 ADMIN_ORIGIN = "https://admin.staging.monisplit.com"
 ACCESS_TEAM_DOMAIN = "long-morning-6008.cloudflareaccess.com"
