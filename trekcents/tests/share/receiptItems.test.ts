@@ -147,3 +147,38 @@ test.each(['VAT', 'GST', 'Tax', 'CGST', 'SGST', 'IGST', 'HST'])('a trailing "Tot
 test('"Total incl. VAT" is still the bill total', () => {
   expect(receiptTotal(['CAFE', 'Food 100.00', 'VAT 20.00', 'Total incl. VAT 120.00'])).toBe('120.00');
 });
+
+describe('grocery receipts (weight lines and product codes)', () => {
+  // A US grocery receipt as read on a phone: product codes after names, "N"/"F" tax flags, weighed produce with
+  // the price on the next line, an "O" flag read as "0" and "lb" read as "1b".
+  const lines = [
+    'Walmart', '# ITEMS SOLD 9',
+    'MAND 3 BAG 681131305300 F 4.97 N', 'MKS LOAF 194346196480 F 4.97 N', 'FRENCH BREAD 200989000000 F 1.47 N',
+    'GUAVA CLAM 614360000480 F 3.37 N',
+    'BANANAS 000000040110 F', '4.75 lb. @ 1.00 1b. / 0.38 1.81 0',
+    'GALA APPLES 736264041350 F', '2.85lb.@ 1.00 1b. / 1.14 3.25 N',
+    'PAPAYA 000000031120 F', '3.10 lb. @ 1.00 lb. / 1.24 3.84 N',
+    'BG PINEA 194346194000 F 3.93 N', 'BG PINEA 194346194000 F 3.93 N',
+    'SUBTOTAL 31.54', 'TOTAL 31.54', 'MCARD TEND 31.54', 'CHANGE DUE 0.00',
+  ];
+
+  test('every item is read, named without its code, and the items add up', () => {
+    const r = parseReceiptItems(lines, 'USD')!;
+    expect(r.items.map((i) => [i.name, i.amountMinor])).toEqual([
+      ['MAND 3 BAG', 497], ['MKS LOAF', 497], ['FRENCH BREAD', 147], ['GUAVA CLAM', 337],
+      ['BANANAS', 181], ['GALA APPLES', 325], ['PAPAYA', 384], ['BG PINEA', 393], ['BG PINEA', 393],
+    ]);
+    expect(r.subtotalMismatchMinor).toBe(0);
+    expect(r.mismatchMinor).toBe(0);
+  });
+
+  test('a kg line and a count line take the name above', () => {
+    const r = parseReceiptItems(['TOMATO', '0.512 kg @ 2.40/kg 1.23', 'LIMES', '3 @ 0.50 1.50', 'Total 2.73'], 'EUR')!;
+    expect(r.items.map((i) => [i.name, i.amountMinor])).toEqual([['TOMATO', 123], ['LIMES', 150]]);
+  });
+
+  test('a weight line with no name above keeps its own text, and a short number is not a product code', () => {
+    const r = parseReceiptItems(['2.00 lb @ 1.50/lb 3.00', 'Room 12 Coffee 4.00', 'Total 7.00'], 'USD')!;
+    expect(r.items.map((i) => i.name)).toEqual(['2.00 lb @ 1.50/lb', 'Room 12 Coffee']);
+  });
+});

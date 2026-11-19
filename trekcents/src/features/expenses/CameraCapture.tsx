@@ -48,7 +48,9 @@ export function CameraCapture({ onCaptured, onClose }: { onCaptured: (uri: strin
     setBusy(true);
     setFailed(false);
     try {
-      const pic = await camera.current.takePictureAsync({ quality: 0.9, skipProcessing: false });
+      // No shutter click: a bill is often snapped at the table. The on-screen shutter flash still shows the shot.
+      // Phones whose region requires the sound (e.g. Japan, Korea) play it regardless.
+      const pic = await camera.current.takePictureAsync({ quality: 0.9, skipProcessing: false, shutterSound: false });
       if (pic?.uri) setShot(pic.uri);
       else setFailed(true);
     } catch {

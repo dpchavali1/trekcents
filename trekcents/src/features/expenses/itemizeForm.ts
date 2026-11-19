@@ -76,17 +76,47 @@ export function draftFromSample(s: SampleItems, currencyCode: string): ItemDraft
   return d;
 }
 
-// Parsed items start unassigned, so nothing is split until the user says who had what.
-export function draftFromReceipt(parsed: ParsedReceipt, currencyCode: string): ItemDraft {
-  const d = emptyItemDraft();
-  d.items = parsed.items.map((i) =>
-    newItemRow({ name: i.quantity > 1 ? `${i.quantity} × ${i.name}` : i.name, amountText: minorToDecimalString(i.amountMinor, currencyCode) }));
+export const itemLabel = (i: { name: string; quantity: number }) => (i.quantity > 1 ? `${i.quantity} × ${i.name}` : i.name);
+
+const everyPicked = (parsed: ParsedReceipt, picked?: readonly boolean[]) => !picked || parsed.items.every((_, n) => picked[n]);
+
+/**
+ * Each charge (tax, service, tip, discount; positive minor units) for the picked items: the bill's charge in
+ * proportion to the picked items' prices, so leaving out an item leaves out its share of tax and tip too.
+ */
+export function pickedCharges(parsed: ParsedReceipt, picked?: readonly boolean[]): Record<ExtraKind, number> {
+  const all = parsed.items.reduce((s, i) => s + i.amountMinor, 0);
+  const sel = parsed.items.reduce((s, i, n) => s + (!picked || picked[n] ? i.amountMinor : 0), 0);
+  const whole = everyPicked(parsed, picked);
+  const out = { TAX: 0, SERVICE: 0, TIP: 0, DISCOUNT: 0 } as Record<ExtraKind, number>;
   for (const k of EXTRA_KINDS) {
     const sum = parsed.extras.filter((x) => x.kind === k).reduce((s, x) => s + Math.abs(x.amountMinor), 0);
-    if (sum) d.extras[k] = { amountText: minorToDecimalString(sum, currencyCode), equal: false };
+    out[k] = whole ? sum : all > 0 ? Math.round((sum * sel) / all) : 0;
   }
-  d.printedTotalMinor = parsed.totalMinor ?? null;
-  d.printedSubtotalMinor = parsed.subtotalMinor ?? null;
+  return out;
+}
+
+/** The picked items plus their share of the charges, less their share of any discount. */
+export function pickedTotalMinor(parsed: ParsedReceipt, picked?: readonly boolean[]): number {
+  const c = pickedCharges(parsed, picked);
+  const items = parsed.items.reduce((s, i, n) => s + (!picked || picked[n] ? i.amountMinor : 0), 0);
+  return items + c.TAX + c.SERVICE + c.TIP - c.DISCOUNT;
+}
+
+// Read items start shared by everyone, so the user only changes the ones that someone had alone. `picked` keeps
+// only the items ticked after a scan, with their share of the charges; the printed totals are then not checked.
+export function draftFromReceipt(parsed: ParsedReceipt, currencyCode: string, picked?: readonly boolean[]): ItemDraft {
+  const d = emptyItemDraft();
+  d.items = parsed.items
+    .filter((_, n) => !picked || picked[n])
+    .map((i) => newItemRow({ name: itemLabel(i), amountText: minorToDecimalString(i.amountMinor, currencyCode), ids: null }));
+  const charges = pickedCharges(parsed, picked);
+  for (const k of EXTRA_KINDS) {
+    if (charges[k]) d.extras[k] = { amountText: minorToDecimalString(charges[k], currencyCode), equal: false };
+  }
+  const whole = everyPicked(parsed, picked);
+  d.printedTotalMinor = whole ? parsed.totalMinor ?? null : null;
+  d.printedSubtotalMinor = whole ? parsed.subtotalMinor ?? null : null;
   return d;
 }
 
