@@ -13,6 +13,7 @@ import { draftFromReceipt, itemLabel, pickedCharges, pickedTotalMinor, type Item
 import type { BillItems } from './useBillItems';
 import type { BillCheck } from './useBillTotal';
 import { radius, space, type as fontSize, useTheme, weight } from '../../theme';
+import { animateNextLayout, useReduceMotion } from '../../theme/motion';
 
 export function ScanResult({ check, currency, items = { state: 'none' }, onChoose, onItemize }: {
   check: BillCheck;
@@ -65,6 +66,9 @@ export function ScanResult({ check, currency, items = { state: 'none' }, onChoos
   );
 }
 
+// A long bill (a grocery run) shows this many items until "Show all": the total and the buttons stay close.
+export const FOLDED_ITEMS = 8;
+
 function PickItems({ check, currency, receipt, onChoose, onItemize }: {
   check: BillCheck;
   currency: string;
@@ -73,95 +77,143 @@ function PickItems({ check, currency, receipt, onChoose, onItemize }: {
   onItemize?: (draft: ItemDraft, amountText: string, total: string) => void;
 }) {
   const t = useTheme();
+  const reduceMotion = useReduceMotion();
   const [picked, setPicked] = useState<boolean[]>(() => receipt.items.map(() => true));
-  // Another bill read: start again with every item ticked.
+  const [open, setOpen] = useState(false);
+  // Another bill read: start again with every item ticked and the list folded.
   const [shown, setShown] = useState(receipt);
   if (shown !== receipt) {
     setShown(receipt);
     setPicked(receipt.items.map(() => true));
+    setOpen(false);
   }
+  const n = receipt.items.length;
   const count = picked.filter(Boolean).length;
-  const all = count === receipt.items.length;
+  const all = count === n;
   // Every item: the bill's own total, unless that was only a guess.
   const minor = all && !check.guessed && check.minor !== null ? check.minor : pickedTotalMinor(receipt, picked);
   const total = formatMoney(minor, currency);
   const amount = minorToDecimalString(minor, currency);
   const c = pickedCharges(receipt, picked);
   const charges = c.TAX + c.SERVICE + c.TIP;
+  const itemsMinor = receipt.items.reduce((s, i, k) => s + (picked[k] ? i.amountMinor : 0), 0);
   const readOff = receipt.mismatchMinor !== 0 || receipt.subtotalMismatchMinor !== 0;
-  const toggle = (n: number) => setPicked((p) => p.map((v, i) => (i === n ? !v : v)));
+  const folded = !open && n > FOLDED_ITEMS + 2;
+  const visible = folded ? receipt.items.slice(0, FOLDED_ITEMS) : receipt.items;
+  const set = (next: boolean[]) => {
+    animateNextLayout(reduceMotion);
+    setPicked(next);
+  };
+  const toggle = (k: number) => set(picked.map((v, i) => (i === k ? !v : v)));
+  const strike = { color: t.ink2, textDecorationLine: 'line-through' as const };
 
   return (
     <View style={{ gap: space.md }} testID="scan-items">
-      <Notice tone="info">
-        <Body small>{tr("Bill total: {0}", [formatMoney(check.minor ?? minor, currency)])}</Body>
-      </Notice>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <Icon name="receipt" size={18} color={t.accent} />
+        <Body small muted style={{ flex: 1 }}>
+          {tr("Bill total {0} · {1} items read", [formatMoney(check.minor ?? minor, currency), String(n)])}
+        </Body>
+      </View>
       <View style={{ gap: 4 }}>
-        <Body style={{ fontWeight: weight.semibold }}>{tr("Which items are you sharing?")}</Body>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
+          <View style={{ flex: 1 }} accessible accessibilityRole="header">
+            <Body style={{ fontWeight: weight.semibold }}>{tr("Which items are you sharing?")}</Body>
+          </View>
+          <Button
+            title={all ? tr("Untick all") : tr("Tick all")}
+            tone="quiet"
+            size="sm"
+            onPress={() => set(receipt.items.map(() => !all))}
+            testID="scan-items-all"
+          />
+        </View>
         <Body small muted>{tr("Untick anything that isn't shared, like something only you had. Tax and tip go down with it.")}</Body>
       </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-        <Button
-          title={all ? tr("Untick all") : tr("Tick all")}
-          tone="quiet"
-          size="sm"
-          onPress={() => setPicked(receipt.items.map(() => !all))}
-          testID="scan-items-all"
-        />
-      </View>
       <View style={{ gap: space.sm }}>
-        {receipt.items.map((item, n) => {
-          const on = picked[n];
+        {visible.map((item, k) => {
+          const on = picked[k];
           const name = itemLabel(item);
-          const price = minorToDecimalString(item.amountMinor, currency);
           return (
             <Pressable
-              key={n}
-              onPress={() => toggle(n)}
+              key={k}
+              onPress={() => toggle(k)}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: on }}
               accessibilityLabel={`${name}, ${formatMoney(item.amountMinor, currency)}`}
-              testID={`scan-item-${n}`}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.md, borderWidth: 1, borderColor: on ? t.accent : t.line }}
+              testID={`scan-item-${k}`}
+              style={({ pressed }) => ({
+                flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52,
+                paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.md, borderWidth: 1,
+                borderColor: on ? t.accent : t.line,
+                backgroundColor: pressed ? t.surface2 : on ? t.accentSoft : t.surface,
+              })}
             >
               <View style={{ width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: on ? t.accent : t.lineStrong, backgroundColor: on ? t.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                {on ? <Icon name="check" size={16} color={t.bg} strokeWidth={3} /> : null}
+                {on ? <Icon name="check" size={16} color={t.accentInk} strokeWidth={3} /> : null}
               </View>
-              <Body style={{ flex: 1, ...(on ? null : { color: t.ink2, textDecorationLine: 'line-through' }) }}>{name}</Body>
-              <Body style={{ fontVariant: ['tabular-nums'], ...(on ? null : { color: t.ink2, textDecorationLine: 'line-through' }) }}>{price}</Body>
+              <Body style={{ flex: 1, ...(on ? null : strike) }}>{name}</Body>
+              <Body style={{ fontVariant: ['tabular-nums'], ...(on ? null : strike) }}>{minorToDecimalString(item.amountMinor, currency)}</Body>
             </Pressable>
           );
         })}
+        {folded ? (
+          <Button
+            title={tr("Show all {0} items", [String(n)])}
+            tone="quiet"
+            size="sm"
+            icon="chevronDown"
+            onPress={() => { animateNextLayout(reduceMotion); setOpen(true); }}
+            testID="scan-items-more"
+          />
+        ) : null}
       </View>
-      {charges > 0 ? (
-        <Body small muted testID="scan-items-charges">{tr("Tax, service and tip for these items: {0}", [formatMoney(charges, currency)])}</Body>
-      ) : null}
-      {c.DISCOUNT > 0 ? <Body small muted>{tr("Discount for these items: {0}", [formatMoney(c.DISCOUNT, currency)])}</Body> : null}
       {readOff ? <Notice tone="warn">{tr("Some lines may not have read correctly. Check the items and amount against the bill.")}</Notice> : null}
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.sm, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: t.line }}>
-        <Body style={{ fontWeight: weight.semibold }}>
-          {all ? tr("All {0} items", [String(receipt.items.length)]) : tr("{0} of {1} items", [String(count), String(receipt.items.length)])}
-        </Body>
-        <Body style={{ fontWeight: weight.bold, fontSize: fontSize.subheading, fontVariant: ['tabular-nums'] }} testID="scan-items-total">{total}</Body>
+      <View style={{ gap: 6, padding: space.md, borderRadius: radius.md, backgroundColor: t.surface2 }} testID="scan-items-summary">
+        {charges > 0 || c.DISCOUNT > 0 ? (
+          <>
+            <Line label={tr("Items")} value={formatMoney(itemsMinor, currency)} />
+            {charges > 0 ? <Line label={tr("Tax, service and tip")} value={formatMoney(charges, currency)} testID="scan-items-charges" /> : null}
+            {c.DISCOUNT > 0 ? <Line label={tr("Discount")} value={`−${formatMoney(c.DISCOUNT, currency)}`} testID="scan-items-discount" /> : null}
+            <View style={{ height: 1, backgroundColor: t.line, marginVertical: 2 }} />
+          </>
+        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.sm }}>
+          <Body style={{ fontWeight: weight.semibold }}>
+            {all ? tr("All {0} items", [String(n)]) : tr("{0} of {1} items", [String(count), String(n)])}
+          </Body>
+          <View accessibilityLiveRegion="polite">
+            <Body style={{ fontWeight: weight.bold, fontSize: fontSize.subheading, fontVariant: ['tabular-nums'] }} testID="scan-items-total">{total}</Body>
+          </View>
+        </View>
       </View>
       {count === 0 ? (
         <Notice tone="warn">{tr("Tick at least one item, or discard the photo.")}</Notice>
       ) : (
         <View style={{ gap: space.sm }}>
           <Button title={tr("Use {0} and keep photo", [total])} onPress={() => onChoose(amount, true, total)} testID="scan-use-attach" />
-          <Button title={tr("Use {0} only", [total])} tone="secondary" onPress={() => onChoose(amount, false, total)} testID="scan-use-only" />
           {onItemize ? (
             <Button
               title={tr("Who had what? Split item by item")}
-              tone="quiet"
-              icon="receipt"
+              tone="secondary"
+              icon="users"
               onPress={() => onItemize(draftFromReceipt(receipt, currency, picked), amount, total)}
               testID="scan-itemize"
             />
           ) : null}
+          <Button title={tr("Use {0} only", [total])} tone={onItemize ? 'quiet' : 'secondary'} onPress={() => onChoose(amount, false, total)} testID="scan-use-only" />
         </View>
       )}
       <Button title={tr("Discard photo")} tone="quiet" onPress={() => onChoose(null, false, null)} testID="scan-discard" />
+    </View>
+  );
+}
+
+function Line({ label, value, testID }: { label: string; value: string; testID?: string }) {
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.sm }} testID={testID}>
+      <Body small muted>{label}</Body>
+      <Body small style={{ fontVariant: ['tabular-nums'] }}>{value}</Body>
     </View>
   );
 }

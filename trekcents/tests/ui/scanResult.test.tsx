@@ -107,3 +107,48 @@ describe('items that do not add up to the bill are not offered', () => {
     expect(screen.queryByText('Which items are you sharing?')).toBeNull();
   });
 });
+
+describe('the picked-items summary and a long bill', () => {
+  const { fireEvent } = require('@testing-library/react-native');
+  const { parseReceiptItems } = require('../../src/share/receiptItems');
+
+  test('charges and a discount are broken out, and follow the ticked items', async () => {
+    const receipt = parseReceiptItems(['CAFE', 'Pizza 60.00', 'Beer 40.00', 'Tax 10.00', 'Tip 5.00', 'Discount -4.00', 'Total 111.00'], 'USD');
+    await render(<ScanResult check={check(11100, false)} currency="USD" items={{ state: 'found', receipt }} onChoose={() => {}} />);
+    expect(screen.getByTestId('scan-items-charges')).toHaveTextContent(/15\.00/);
+    expect(screen.getByTestId('scan-items-discount')).toHaveTextContent(/4\.00/);
+    await fireEvent.press(screen.getByTestId('scan-item-1'));
+    expect(screen.getByTestId('scan-items-charges')).toHaveTextContent(/9\.00/);
+    expect(screen.getByTestId('scan-items-total')).toHaveTextContent(/66\.60/);
+  });
+
+  test('a bill with no charges shows only the total line', async () => {
+    const receipt = parseReceiptItems(['CAFE', 'Pizza 60.00', 'Beer 40.00', 'Total 100.00'], 'USD');
+    await render(<ScanResult check={check(10000, false)} currency="USD" items={{ state: 'found', receipt }} onChoose={() => {}} />);
+    expect(screen.queryByTestId('scan-items-charges')).toBeNull();
+    expect(screen.getByText('All 2 items')).toBeTruthy();
+  });
+
+  test('a long bill shows the first items until "Show all"', async () => {
+    const lines = ['MART', ...Array.from({ length: 12 }, (_, i) => `Item${String.fromCharCode(65 + i)} ${i + 1}.00`), 'Total 78.00'];
+    const receipt = parseReceiptItems(lines, 'USD');
+    expect(receipt.items).toHaveLength(12);
+    await render(<ScanResult check={check(7800, false)} currency="USD" items={{ state: 'found', receipt }} onChoose={() => {}} />);
+    expect(screen.queryByTestId('scan-item-8')).toBeNull();
+    expect(screen.getByText('All 12 items')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('scan-items-more'));
+    expect(screen.getByTestId('scan-item-11')).toBeTruthy();
+    expect(screen.queryByTestId('scan-items-more')).toBeNull();
+  });
+
+  test('"Who had what?" passes only the ticked items', async () => {
+    const receipt = parseReceiptItems(['CAFE', 'Pizza 60.00', 'Beer 40.00', 'Tax 10.00', 'Total 110.00'], 'USD');
+    const onItemize = jest.fn();
+    await render(<ScanResult check={check(11000, false)} currency="USD" items={{ state: 'found', receipt }} onChoose={() => {}} onItemize={onItemize} />);
+    await fireEvent.press(screen.getByTestId('scan-item-1'));
+    await fireEvent.press(screen.getByTestId('scan-itemize'));
+    const [draft, amount] = onItemize.mock.calls[0];
+    expect(draft.items.map((i: { name: string }) => i.name)).toEqual(['Pizza']);
+    expect(amount).toBe('66.00');
+  });
+});
