@@ -25,7 +25,9 @@ export function addsUpTo(r: ParsedReceipt, billMinor: number): boolean {
 }
 
 export function useBillItems(uri: string | undefined, lines: readonly string[] | undefined, billMinor: number | null, currency: string): BillItems {
-  const [found, setFound] = useState<{ uri: string; lines: readonly string[]; receipt: ParsedReceipt | null; partial: boolean } | null>(null);
+  // Keyed by everything the read depends on: a cached list in another currency (cents read as fils) or for another
+  // bill total must not be offered while the new read runs.
+  const [found, setFound] = useState<{ uri: string; lines: readonly string[]; currency: string; billMinor: number; receipt: ParsedReceipt | null; partial: boolean } | null>(null);
   const quick = useMemo(() => (lines ? parse(lines, currency) : null), [lines, currency]);
   const quickOk = quick !== null && billMinor !== null && addsUpTo(quick, billMinor);
   // From the scan's own lines when they add up, or when there is no recognizer to read the rows.
@@ -39,13 +41,13 @@ export function useBillItems(uri: string | undefined, lines: readonly string[] |
       if (ac.signal.aborted) return;
       const rows = r.ok ? read(r.text) : null;
       const ok = rows !== null && addsUpTo(rows, billMinor);
-      setFound({ uri, lines, receipt: ok ? rows : null, partial: !ok && (rows !== null || quick !== null) });
+      setFound({ uri, lines, currency, billMinor, receipt: ok ? rows : null, partial: !ok && (rows !== null || quick !== null) });
     });
     return () => ac.abort();
   }, [uri, lines, billMinor, currency, quick, quickDone]);
 
   if (!uri || !lines || billMinor === null) return { state: 'none' };
   if (quickDone) return quickOk ? { state: 'found', receipt: quick } : quick ? { state: 'partial' } : { state: 'none' };
-  if (found?.uri !== uri || found.lines !== lines) return { state: 'reading' };
+  if (found?.uri !== uri || found.lines !== lines || found.currency !== currency || found.billMinor !== billMinor) return { state: 'reading' };
   return found.receipt ? { state: 'found', receipt: found.receipt } : found.partial ? { state: 'partial' } : { state: 'none' };
 }
