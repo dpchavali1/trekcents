@@ -29,6 +29,9 @@ export interface AccountView {
   identities: { provider: string; email: string | null; emailVerified: boolean; createdAt: number; lastLoginAt: number; disabled: boolean }[];
   activeSessions: { web: number; native: number }; groups: { groupId: string; role: string; joinedAt: number }[];
 }
+export interface AccountListRow { uid: string; provider: string; email: string | null; signedUpAt: number; lastLoginAt: number; disabled: boolean; activeGroups: number; allGroups: number }
+export interface AccountListPage { page: number; pageSize: number; hasMore: boolean; total: number; accounts: AccountListRow[] }
+export interface AccountGroupRow { groupId: string; name: string | null; role: string; joinedAt: number; revokedAt: number | null; leftAt: number | null; members: number; createdAt: number | null }
 export interface CaseRow { ref: string; id: number; category: string; status: string; summary: string; accountUid: string | null; groupId: string | null; openedBy: string; createdAt: number; updatedAt: number; closedAt: number | null }
 export interface CaseEvent { at: number; by: string; kind: string; note: string | null }
 export interface AuditRow { id: number; at: number; adminId: string | null; role: string | null; action: string; targetType: string | null; targetId: string | null; reasonCode: string | null }
@@ -111,6 +114,8 @@ export const api = {
   admins: () => get<{ admins: AdminRow[] }>('/admins'),
   retention: () => get<{ cohorts: Cohort[] }>('/insights/retention'),
   lookupAccount: (kind: 'email' | 'uid', q: string) => get<{ accounts: AccountView[] }>(`/accounts/lookup?${kind}=${encodeURIComponent(q)}`),
+  accountList: (page: number) => get<AccountListPage>(`/accounts/list?page=${page}`),
+  accountGroups: (uid: string) => get<{ uid: string; groups: AccountGroupRow[] }>(`/accounts/groups?uid=${encodeURIComponent(uid)}`),
   lookupGroup: (id: string) => get<GroupView>(`/groups/lookup?id=${encodeURIComponent(id)}`),
   groupIntegrity: (id: string) => get<GroupIntegrity>(`/groups/integrity?id=${encodeURIComponent(id)}`),
   groupInvites: (id: string) => get<{ groupId: string; invites: InviteRow[] }>(`/groups/invites?id=${encodeURIComponent(id)}`),

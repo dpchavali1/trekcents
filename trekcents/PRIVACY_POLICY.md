@@ -1,6 +1,6 @@
 # Privacy Policy for MoniSplit
 
-Last updated: 17 November 2026
+Last updated: 25 November 2026
 
 MoniSplit ("the app") is published by MoniSplit. You can reach us at support@monisplit.com.
 
@@ -65,7 +65,7 @@ The app has no advertising, no analytics or crash-reporting service, no tracking
 
 ## Support and administration
 
-MoniSplit's operators use a private admin console, protected by a second layer of sign-in and limited to a short list of named people, to run and support the service. It shows operational figures (for example how many groups exist) and a list of groups by identifier, with their creation date, currency, numbers of members and expenses, and last activity. When you ask for help, an operator can look up your account by its identifier or your exact email address, or a group by its identifier, and see, for example, which groups the account is in and with what role, when its devices were first and last seen, and whether it is signed in. What an operator sees is limited to identifiers, counts, dates and a partly hidden email address (only the first letter and the provider are shown). The console does not show expense amounts or descriptions, the names of people in a group, group names, bill photos, or full email addresses, and it has no "sign in as you" feature.
+MoniSplit's operators use a private admin console, protected by a second layer of sign-in and limited to a short list of named people, to run and support the service. It shows operational figures (for example how many groups exist) and a list of groups by identifier, with their creation date, currency, numbers of members and expenses, and last activity. When you ask for help, an operator can look up your account by its identifier or your exact email address, or a group by its identifier, and see, for example, which groups the account is in and with what role, when its devices were first and last seen, and whether it is signed in. What an operator sees is limited to identifiers, counts, dates and a partly hidden email address (only the first letter and the provider are shown). Only operators with the security administrator role can also see a list of every account with its full email address, sign-up date and last sign-in, and the groups each account is or was in, with the group's name, the account's role, the number of members and when the group was created; each time they view this list it is recorded in the console's audit log. The console does not show expense amounts or descriptions, the names of people in a group, group descriptions or bill photos, and it has no "sign in as you" feature.
 
 To run the service, once a day MoniSplit records totals from its own database: for example how many groups, expenses, invites, bill photos and sign-ins were created that day, how many accounts were active, and whether each scheduled maintenance job succeeded. These are counts of the whole service, not of any person, and they contain no names, emails, amounts, descriptions or identifiers. They are used to see how the service is running and to spot problems, and they are kept for as long as the service runs. The admin console shows them as charts and can export them as a summary file. This is done on our servers from data MoniSplit already holds; nothing is collected from your device for it.
 
