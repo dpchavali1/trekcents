@@ -85,19 +85,20 @@ export async function listAccounts(env: AdminEnv, url: URL) {
   };
 }
 
-/** Security admin only: every group an account has access to, including ones it left or was removed from, with the group name. */
+/** Security admin only: every group an account has access to, including ones it left or was removed from, with the group name. Paged like the list. */
 export async function accountGroups(env: AdminEnv, url: URL) {
   const uid = url.searchParams.get('uid')?.trim() ?? '';
   if (!UID.test(uid)) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid uid.');
+  const page = Math.max(0, Math.min(10_000, Number(url.searchParams.get('page')) || 0));
   const { results } = await env.DB.prepare(
     `SELECT a.group_id, a.role, a.joined_at, a.revoked_at, a.left_at, g.name, g.created_at,
        (SELECT COUNT(*) FROM access m WHERE m.group_id = a.group_id AND m.revoked_at IS NULL AND m.left_at IS NULL) AS members
      FROM access a LEFT JOIN groups g ON g.group_id = a.group_id
-     WHERE a.uid = ?1 ORDER BY a.joined_at DESC LIMIT 200`,
-  ).bind(uid).all<{ group_id: string; role: string; joined_at: number; revoked_at: number | null; left_at: number | null; name: string | null; created_at: number | null; members: number }>();
+     WHERE a.uid = ?1 ORDER BY a.joined_at DESC, a.group_id LIMIT ?2 OFFSET ?3`,
+  ).bind(uid, PAGE + 1, page * PAGE).all<{ group_id: string; role: string; joined_at: number; revoked_at: number | null; left_at: number | null; name: string | null; created_at: number | null; members: number }>();
   return {
-    uid,
-    groups: results.map((r) => ({
+    uid, page, pageSize: PAGE, hasMore: results.length > PAGE,
+    groups: results.slice(0, PAGE).map((r) => ({
       groupId: r.group_id, name: r.name, role: r.role, joinedAt: r.joined_at, revokedAt: r.revoked_at, leftAt: r.left_at,
       members: r.members, createdAt: r.created_at,
     })),
