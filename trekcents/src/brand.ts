@@ -28,9 +28,8 @@ export const SUPPORT_EMAIL = 'support@monisplit.com';
 
 // Store listings and the smart link (monisplit.com/get opens the right store for the visitor's phone).
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.trekcents.app';
-// TODO(owner): PLACEHOLDER. Replace id0000000000 with the real numeric App Store ID once the app is live
-// (App Store Connect > App Information > Apple ID). The web imports this file directly.
-export const APP_STORE_URL = 'https://apps.apple.com/app/monisplit/id0000000000';
+// Live 2026-11-25 (App Store Connect > App Information > Apple ID 6826449871).
+export const APP_STORE_URL = 'https://apps.apple.com/app/monisplit/id6826449871';
 // Until the listing is live the iPhone app is "coming soon": nothing links to the placeholder.
 export const APP_STORE_LIVE = !APP_STORE_URL.includes('id0000000000');
 export const GET_APP_URL = 'https://monisplit.com/get';
