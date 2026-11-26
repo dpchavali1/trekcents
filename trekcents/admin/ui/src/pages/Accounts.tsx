@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, type AccountView } from '../api';
+import { api, type AccountGroupRow, type AccountView } from '../api';
 import { ago, date } from '../format';
 import { atLeast, link } from '../nav';
 import { Badge, Card, Failure, IdLink, Loading } from '../ui';
@@ -116,6 +116,78 @@ function Account({ a, csrf, role, onChanged }: { a: AccountView; csrf: string; r
   );
 }
 
+function membershipState(g: AccountGroupRow) {
+  if (g.leftAt !== null) return <Badge tone="neutral">left {date(g.leftAt)}</Badge>;
+  if (g.revokedAt !== null) return <Badge tone="warn">removed {date(g.revokedAt)}</Badge>;
+  return <Badge tone="ok">active</Badge>;
+}
+
+function AccountGroups({ uid }: { uid: string }) {
+  const g = useLoad(() => api.accountGroups(uid), [uid]);
+  if (g.loading && !g.data) return <Loading />;
+  if (g.error || !g.data) return <Failure error={g.error} onRetry={g.reload} />;
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead><tr><th>Group</th><th>Name</th><th>Role</th><th>Access</th><th className="r">Members</th><th>Created</th><th>Joined</th></tr></thead>
+        <tbody>
+          {g.data.groups.map((r) => (
+            <tr key={r.groupId}>
+              <td><IdLink id={r.groupId} href={link.group(r.groupId)} /></td><td>{r.name ?? <span className="muted">group deleted</span>}</td>
+              <td>{r.role}</td><td>{membershipState(r)}</td><td className="r">{r.members}</td>
+              <td>{r.createdAt === null ? '–' : date(r.createdAt)}</td><td>{date(r.joinedAt)}</td>
+            </tr>
+          ))}
+          {g.data.groups.length === 0 ? <tr><td colSpan={7} className="muted">Not in any group.</td></tr> : null}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function AllAccounts() {
+  const [page, setPage] = useState(0);
+  const [open, setOpen] = useState<string | null>(null);
+  const l = useLoad(() => api.accountList(page), [page]);
+  if (l.loading && !l.data) return <Loading />;
+  if (l.error || !l.data) return <Failure error={l.error} onRetry={l.reload} />;
+  const { accounts, total, hasMore, pageSize } = l.data;
+  return (
+    <>
+      <p className="muted">{total} sign-in {total === 1 ? 'identity' : 'identities'}, newest first. Groups: active / all, including ones left or removed from.</p>
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Email</th><th>Signed up</th><th>Last sign-in</th><th className="r">Groups</th><th>Account</th><th /></tr></thead>
+          <tbody>
+            {accounts.map((a) => {
+              const key = `${a.uid}-${a.signedUpAt}-${a.email ?? ''}`;
+              const isOpen = open === key;
+              return [
+                <tr key={key}>
+                  <td><span className="select">{a.email ?? '–'}</span>{a.disabled ? <> <Badge tone="bad">disabled</Badge></> : null}</td>
+                  <td>{date(a.signedUpAt)}</td><td>{ago(a.lastLoginAt)}</td>
+                  <td className="r">{a.activeGroups} / {a.allGroups}</td>
+                  <td><IdLink id={a.uid} href={link.account(a.uid)} /></td>
+                  <td className="r"><button type="button" className="ghost small" aria-expanded={isOpen} disabled={a.allGroups === 0} onClick={() => setOpen(isOpen ? null : key)}>{isOpen ? 'Hide groups' : 'Groups'}</button></td>
+                </tr>,
+                isOpen ? <tr key={key + '-groups'}><td colSpan={6}><AccountGroups uid={a.uid} /></td></tr> : null,
+              ];
+            })}
+            {accounts.length === 0 ? <tr><td colSpan={6} className="muted">No sign-ups yet.</td></tr> : null}
+          </tbody>
+        </table>
+      </div>
+      {page > 0 || hasMore ? (
+        <nav className="pager" aria-label="Pages">
+          <button type="button" className="ghost" disabled={page === 0} onClick={() => { setOpen(null); setPage(page - 1); }}>Previous</button>
+          <span className="muted">Page {page + 1} of {Math.max(1, Math.ceil(total / pageSize))}</span>
+          <button type="button" className="ghost" disabled={!hasMore} onClick={() => { setOpen(null); setPage(page + 1); }}>Next</button>
+        </nav>
+      ) : null}
+    </>
+  );
+}
+
 export default function Accounts({ csrf, role, param }: { csrf: string; role: string; param: string | null }) {
   const [q, setQ] = useState(param ?? '');
   const [state, setState] = useState<{ loading: boolean; error: unknown; accounts: AccountView[] | null; term: string }>({ loading: false, error: null, accounts: null, term: '' });
@@ -138,7 +210,7 @@ export default function Accounts({ csrf, role, param }: { csrf: string; role: st
   return (
     <>
       <h1>Accounts</h1>
-      <p className="muted lead">Exact match on a full email or uid. There is no listing or prefix search on purpose, and each lookup is audited (only a digest of the query is stored).</p>
+      <p className="muted lead">Exact match on a full email or uid, with no prefix search; each lookup is audited (only a digest of the query is stored). Security admins can also list every sign-up with full emails and group names; each page viewed is audited.</p>
       <Card title="Look up an account">
         <form className="form inline-search" onSubmit={(e) => { e.preventDefault(); void search(q); }}>
           <label>Email or uid<input value={q} onChange={(e) => setQ(e.target.value)} maxLength={255} autoComplete="off" spellCheck={false} /></label>
@@ -148,6 +220,9 @@ export default function Accounts({ csrf, role, param }: { csrf: string; role: st
       {state.error ? <Failure error={state.error} onRetry={() => void search(state.term)} /> : null}
       {state.accounts && state.accounts.length === 0 ? <p className="muted" role="status">No account matches. Check for typos: partial matches are never shown.</p> : null}
       {state.accounts?.map((a) => <Account key={a.uid} a={a} csrf={csrf} role={role} onChanged={() => void search(state.term)} />)}
+      {atLeast(role, 'SECURITY_ADMIN') && !param ? (
+        <OnDemand title="All sign-ups (security admin)" label="Show all sign-ups">{(k) => <AllAccounts key={k} />}</OnDemand>
+      ) : null}
     </>
   );
 }

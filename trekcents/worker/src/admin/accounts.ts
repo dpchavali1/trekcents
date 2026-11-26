@@ -58,3 +58,48 @@ export async function lookupAccount(env: AdminEnv, url: URL, now: number) {
   }
   return { accounts };
 }
+
+const PAGE = 50;
+
+/**
+ * Security admin only: every sign-in identity, newest first, with the full email (PRIVACY_POLICY.md "Support and
+ * administration"). Paged; the page number is the only input and never reaches the SQL text.
+ */
+export async function listAccounts(env: AdminEnv, url: URL) {
+  const page = Math.max(0, Math.min(10_000, Number(url.searchParams.get('page')) || 0));
+  const { results } = await env.DB.prepare(
+    `SELECT w.uid, w.provider, w.normalized_email, w.created_at, w.last_login_at, w.disabled_at,
+       (SELECT COUNT(*) FROM access a WHERE a.uid = w.uid AND a.revoked_at IS NULL AND a.left_at IS NULL) AS active_groups,
+       (SELECT COUNT(*) FROM access a WHERE a.uid = w.uid) AS all_groups
+     FROM web_identities w ORDER BY w.created_at DESC, w.identity_id LIMIT ?1 OFFSET ?2`,
+  ).bind(PAGE + 1, page * PAGE).all<{
+    uid: string; provider: string; normalized_email: string | null; created_at: number; last_login_at: number; disabled_at: number | null; active_groups: number; all_groups: number;
+  }>();
+  const total = await env.DB.prepare('SELECT COUNT(*) AS n FROM web_identities').first<{ n: number }>();
+  return {
+    page, pageSize: PAGE, hasMore: results.length > PAGE, total: total?.n ?? 0,
+    accounts: results.slice(0, PAGE).map((r) => ({
+      uid: r.uid, provider: r.provider, email: r.normalized_email, signedUpAt: r.created_at, lastLoginAt: r.last_login_at,
+      disabled: r.disabled_at !== null, activeGroups: r.active_groups, allGroups: r.all_groups,
+    })),
+  };
+}
+
+/** Security admin only: every group an account has access to, including ones it left or was removed from, with the group name. */
+export async function accountGroups(env: AdminEnv, url: URL) {
+  const uid = url.searchParams.get('uid')?.trim() ?? '';
+  if (!UID.test(uid)) throw commandError('invalid-argument', 'INVALID_ARGUMENT', 'Invalid uid.');
+  const { results } = await env.DB.prepare(
+    `SELECT a.group_id, a.role, a.joined_at, a.revoked_at, a.left_at, g.name, g.created_at,
+       (SELECT COUNT(*) FROM access m WHERE m.group_id = a.group_id AND m.revoked_at IS NULL AND m.left_at IS NULL) AS members
+     FROM access a LEFT JOIN groups g ON g.group_id = a.group_id
+     WHERE a.uid = ?1 ORDER BY a.joined_at DESC LIMIT 200`,
+  ).bind(uid).all<{ group_id: string; role: string; joined_at: number; revoked_at: number | null; left_at: number | null; name: string | null; created_at: number | null; members: number }>();
+  return {
+    uid,
+    groups: results.map((r) => ({
+      groupId: r.group_id, name: r.name, role: r.role, joinedAt: r.joined_at, revokedAt: r.revoked_at, leftAt: r.left_at,
+      members: r.members, createdAt: r.created_at,
+    })),
+  };
+}

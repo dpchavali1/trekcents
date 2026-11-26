@@ -37,3 +37,16 @@ Not yet verified against staging.
    overview tile (it shows "newest 50" at the cap).
 3. Worker: return the latest metrics day from `/insights/overview` so freshness shows the data day, not the job run.
 4. Case → action trail: link audit rows to a case reference when an action is run from a case.
+
+## Accounts list with groups (2026-11-25, branch `admin-accounts-list`)
+
+Owner asked to see every sign-up and the groups each one belongs to. Owner decision 11-25: show full emails and group
+names (it reverses the "masked email, no group names" line in the policy), limited to SECURITY_ADMIN.
+
+- Worker: `GET /admin-api/v1/accounts/list?page=` (every `web_identities` row, newest first, 50 per page: full email,
+  sign-up, last sign-in, active/all group counts) and `GET /admin-api/v1/accounts/groups?uid=` (every `access` row incl.
+  left/removed: group name, role, members, group created, joined). Both SECURITY_ADMIN + `matchAccessIdentity`; each
+  call writes `list.accounts` / `list.account_groups` to the audit log (page number / uid digest only).
+- UI: Accounts page, "All sign-ups (security admin)" card, loaded on demand; each row expands its groups.
+- PRIVACY_POLICY.md "Support and administration" + DATA_INVENTORY.md updated in the same PR. The web policy page
+  must be deployed to prod no later than the admin prod deploy.

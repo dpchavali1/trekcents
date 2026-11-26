@@ -458,6 +458,33 @@ describe('read-only health and lookup (3d)', () => {
     const rows = JSON.stringify((await env.DB.prepare('SELECT * FROM admin_audit').all()).results);
     expect(rows).not.toContain('alice@gmail.com');
   });
+
+  it('security admin lists accounts with full email and opens their groups (name, role, left), audited', async () => {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO groups (group_id, name, currency_code, currency_exponent, tz, start_date, created_at, created_by, revision, updated_at, updated_by)
+        VALUES ('grp_left_test_01', 'Old Flat', 'INR', 2, 'UTC', '2026-01-01', 5, ?, 1, 5, ?)`).bind(UID, UID),
+      env.DB.prepare(`INSERT INTO access (group_id, uid, role, joined_at, revoked_at, left_at, revision, updated_at, updated_by) VALUES ('grp_left_test_01', ?, 'member', 6, 9, 9, 2, 9, ?)`).bind(UID, UID),
+    ]);
+    const ops = await signedIn('ops@example.com', 'OPERATIONS_ADMIN');
+    expect((await call('/admin-api/v1/accounts/list', { headers: { Cookie: ops.cookie } })).status).toBe(403);
+    const who = await signedIn();
+    const list = await (await call('/admin-api/v1/accounts/list?page=0', { headers: { Cookie: who.cookie } })).json() as
+      { total: number; accounts: { uid: string; email: string; signedUpAt: number; lastLoginAt: number; activeGroups: number; allGroups: number }[] };
+    expect(list.total).toBe(1);
+    expect(list.accounts[0]).toMatchObject({ uid: UID, email: 'alice@gmail.com', signedUpAt: 1, lastLoginAt: 2, activeGroups: 1, allGroups: 2 });
+    const groups = await (await call('/admin-api/v1/accounts/groups?uid=' + UID, { headers: { Cookie: who.cookie } })).json() as
+      { groups: { groupId: string; name: string; role: string; leftAt: number | null; revokedAt: number | null; members: number; createdAt: number }[] };
+    expect(groups.groups).toEqual([
+      expect.objectContaining({ groupId: 'grp_left_test_01', name: 'Old Flat', role: 'member', leftAt: 9, revokedAt: 9, members: 0, createdAt: 5 }),
+      expect.objectContaining({ groupId: GID, name: 'Secret Trip Name', role: 'owner', leftAt: null, revokedAt: null, members: 1, createdAt: 1 }),
+    ]);
+    expect(JSON.stringify(groups)).not.toMatch(/Secret Person|Secret dinner|Secret description/);
+    expect((await call('/admin-api/v1/accounts/groups?uid=x', { headers: { Cookie: who.cookie } })).status).toBe(400);
+    // A different person behind Access than the admin session is refused.
+    expect((await call('/admin-api/v1/accounts/list', { headers: { Cookie: who.cookie }, access: await accessToken({ email: 'someone@example.com' }) })).status).toBe(403);
+    expect(await auditActions()).toEqual(expect.arrayContaining(['list.accounts', 'list.account_groups']));
+    expect(JSON.stringify((await env.DB.prepare('SELECT * FROM admin_audit').all()).results)).not.toMatch(/alice@gmail\.com|Old Flat/);
+  });
 });
 
 describe('support operations (Phase 4)', () => {

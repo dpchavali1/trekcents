@@ -3,7 +3,7 @@ import { rateLimit } from '../ratelimit';
 import type { Fetch } from '../webauth/googleOidc';
 import { trafficRange, websiteTraffic } from './traffic';
 import { commandError } from '../errors';
-import { lookupAccount } from './accounts';
+import { accountGroups, listAccounts, lookupAccount } from './accounts';
 import { lookupGroup } from './groups';
 import { readBody } from './actions';
 import { addNote, createCase, getCase, listCases, setStatus } from './cases';
@@ -65,6 +65,23 @@ export const ROUTES: Route[] = [
       // The query is an email or uid: audit only a digest of it.
       const q = url.searchParams.get('email') ?? url.searchParams.get('uid') ?? '';
       await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'lookup.account', targetType: 'account_query', targetId: (await sha256Hex(q.trim().toLowerCase())).slice(0, 16), requestId }, now);
+      return Response.json(out);
+    },
+  },
+  {
+    // Full emails: security admin, same person as the Access sign-in, and every page viewed is audited.
+    method: 'GET', path: '/admin-api/v1/accounts/list', minRole: 'SECURITY_ADMIN', mutating: false, matchAccessIdentity: true,
+    async handler({ env, url, now, requestId, session }) {
+      const out = await listAccounts(env, url);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'list.accounts', targetType: 'page', targetId: String(out.page), requestId }, now);
+      return Response.json(out);
+    },
+  },
+  {
+    method: 'GET', path: '/admin-api/v1/accounts/groups', minRole: 'SECURITY_ADMIN', mutating: false, matchAccessIdentity: true,
+    async handler({ env, url, now, requestId, session }) {
+      const out = await accountGroups(env, url);
+      await writeAudit(env.DB, { adminId: session.adminId, role: session.role, action: 'list.account_groups', targetType: 'account', targetId: (await sha256Hex(out.uid)).slice(0, 16), requestId }, now);
       return Response.json(out);
     },
   },

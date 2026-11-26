@@ -25,7 +25,7 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | Data | Readers | Retention | Deletion | Test |
 |------|---------|-----------|----------|------|
 | `devices` (uid, secret hash, last seen) | auth | account lifetime | DA | worker/test/delete-account-privacy.test.ts |
-| `web_identities` (plain email, uid; provider `email` only since 10-18; the 7 pre-launch Google rows were deleted from prod 11-17, accounts kept) | own account; admin sees masked email | account lifetime | DA | delete-account-privacy |
+| `web_identities` (plain email, uid; provider `email` only since 10-18; the 7 pre-launch Google rows were deleted from prod 11-17, accounts kept) | own account; admin sees masked email; security admin sees full email in the accounts list (`accounts/list`, audited `list.accounts`) | account lifetime | DA | delete-account-privacy |
 | `web_sessions`, `native_sessions` (hashes, uid) | auth | web idle 7d / absolute 30d; native idle 90d; cron deletes 24h after expiry | DA, cron (cleanup.ts) | cleanup.test.ts, delete-account-privacy |
 | `auth_flows` (uid, mock email) | auth | 10 min; cron +1h | DA, cron | auth-flow-limits, cleanup |
 | `email_codes` (unsalted SHA-256 of email) | auth | 10 min; cron +24h | cron only (not DA) | cleanup |
@@ -41,7 +41,7 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | Data | Readers | Retention | Deletion | Test |
 |------|---------|-----------|----------|------|
 | `participants` (name, claimed/last-claimed uid) | members (READ+), guest link page | until GD | leave/remove keeps name, unlinks uid; DA sets FM in current and earlier groups; `last_claimed_by_uid` kept | delete-account-privacy, membership.test.ts |
-| `access` (uid, role, invited/removed by) | members | until GD | departure revokes, row kept | membership.test.ts |
+| `access` (uid, role, invited/removed by) | members; security admin (per-account groups, `accounts/groups`, audited) | until GD | departure revokes, row kept | membership.test.ts |
 | `expenses.doc_json` (creator uid, free-text descriptions) | members, guest link page | until GD; tombstones kept | none by design (policy) | delete-account-privacy |
 | `audit` (actor uid, before/after; `GROUP_DESCRIPTION_CHANGED` keeps the old and new description text) | members (history) | until GD | DA nulls names in `PARTICIPANT_RENAMED` only | delete-account-privacy |
 | `change_requests.payload_json` (`names`, `review.names`, sender/receiver/successor names, participant name) | members | open requests expire (sweep); resolved kept until GD | DA redacts to FM with commit guard (#119) | review-2026-11-08, approval-review |
@@ -50,7 +50,7 @@ admin 03:37 UTC (`purgeExpired`, metrics, audit checkpoint, `job_runs` > 90d).
 | `invites`, `guest_links` (creator uid, token hash) | creator or owner | TTL ≤ 30d; expired rows stay until GD | departure (leave, remove, DA) revokes | delete-account-privacy, guest-links.test.ts |
 | `operations.result_json` (replay copy; participant results include `displayName`, and payments or restores awaiting approval record the request ID) | same uid on replay | until GD | DA rewrites `displayName` to FM on docs whose `participantId` is theirs (`redactedOperations`); approval results store only a reference to the request | delete-account-privacy, production-readiness.test.ts |
 | `receipts` rows + R2 photos | members (read/URL); upload by HMAC capability with live write access and account lock checks at commit | pending 7d, unreferenced 24h, deleted expense 30d (daily cron) | GD (rows then objects) + stray sweep; refused uploads discard their staged object; kept on DA by design | receipts, production-readiness, delete-group, admin tests |
-| `groups` (uids; optional description, up to 3 lines / 200 characters, owner-set), `recurring`, `categories` (uids) | members; anyone holding a usable invite (not revoked, not expired, uses left, sender still allowed to invite) sees the group name, and when signed in also the description, in the invite preview | until GD | GD; revoking or expiring the invite ends preview access | delete-group.test.ts (asserts table list complete); group-description.test.ts (preview shows it) |
+| `groups` (uids; optional description, up to 3 lines / 200 characters, owner-set), `recurring`, `categories` (uids) | members; anyone holding a usable invite (not revoked, not expired, uses left, sender still allowed to invite) sees the group name, and when signed in also the description, in the invite preview; security admin sees the group name (not the description) in an account's groups (`accounts/groups`, audited) | until GD | GD; revoking or expiring the invite ends preview access | delete-group.test.ts (asserts table list complete); group-description.test.ts (preview shows it) |
 
 ### Operator (admin Worker)
 
