@@ -485,6 +485,23 @@ describe('read-only health and lookup (3d)', () => {
     expect(await auditActions()).toEqual(expect.arrayContaining(['list.accounts', 'list.account_groups']));
     expect(JSON.stringify((await env.DB.prepare('SELECT * FROM admin_audit').all()).results)).not.toMatch(/alice@gmail\.com|Old Flat/);
   });
+
+  it("pages an account's groups instead of truncating them", async () => {
+    await env.DB.batch(Array.from({ length: 55 }, (_, i) =>
+      env.DB.prepare(`INSERT INTO access (group_id, uid, role, joined_at, revoked_at, left_at, revision, updated_at, updated_by) VALUES (?, ?, 'member', ?, 9, 9, 1, 9, ?)`)
+        .bind(`grp_bulk_${String(i).padStart(4, '0')}`, UID, 100 + i, UID)));
+    const who = await signedIn();
+    const get = async (page: number) => (await call(`/admin-api/v1/accounts/groups?uid=${UID}&page=${page}`, { headers: { Cookie: who.cookie } })).json() as
+      Promise<{ hasMore: boolean; groups: { groupId: string }[] }>;
+    const first = await get(0), second = await get(1);
+    expect(first.groups).toHaveLength(50);
+    expect(first.hasMore).toBe(true);
+    expect(second.hasMore).toBe(false);
+    const ids = [...first.groups, ...second.groups].map((g) => g.groupId);
+    expect(ids).toHaveLength(56); // 55 left + the active owner membership, the oldest, on the last page
+    expect(new Set(ids).size).toBe(56);
+    expect(ids.at(-1)).toBe(GID);
+  });
 });
 
 describe('support operations (Phase 4)', () => {

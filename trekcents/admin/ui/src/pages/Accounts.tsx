@@ -123,10 +123,12 @@ function membershipState(g: AccountGroupRow) {
 }
 
 function AccountGroups({ uid }: { uid: string }) {
-  const g = useLoad(() => api.accountGroups(uid), [uid]);
+  const [page, setPage] = useState(0);
+  const g = useLoad(() => api.accountGroups(uid, page), [uid, page]);
   if (g.loading && !g.data) return <Loading />;
   if (g.error || !g.data) return <Failure error={g.error} onRetry={g.reload} />;
   return (
+    <>
     <div className="table-wrap">
       <table>
         <thead><tr><th>Group</th><th>Name</th><th>Role</th><th>Access</th><th className="r">Members</th><th>Created</th><th>Joined</th></tr></thead>
@@ -142,6 +144,14 @@ function AccountGroups({ uid }: { uid: string }) {
         </tbody>
       </table>
     </div>
+    {page > 0 || g.data.hasMore ? (
+      <nav className="pager" aria-label="Group pages">
+        <button type="button" className="ghost small" disabled={page === 0 || g.loading} onClick={() => setPage(page - 1)}>Newer groups</button>
+        <span className="muted">Page {page + 1}</span>
+        <button type="button" className="ghost small" disabled={!g.data.hasMore || g.loading} onClick={() => setPage(page + 1)}>Older groups</button>
+      </nav>
+    ) : null}
+    </>
   );
 }
 

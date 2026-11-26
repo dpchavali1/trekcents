@@ -115,7 +115,7 @@ export const api = {
   retention: () => get<{ cohorts: Cohort[] }>('/insights/retention'),
   lookupAccount: (kind: 'email' | 'uid', q: string) => get<{ accounts: AccountView[] }>(`/accounts/lookup?${kind}=${encodeURIComponent(q)}`),
   accountList: (page: number) => get<AccountListPage>(`/accounts/list?page=${page}`),
-  accountGroups: (uid: string) => get<{ uid: string; groups: AccountGroupRow[] }>(`/accounts/groups?uid=${encodeURIComponent(uid)}`),
+  accountGroups: (uid: string, page = 0) => get<{ uid: string; page: number; pageSize: number; hasMore: boolean; groups: AccountGroupRow[] }>(`/accounts/groups?uid=${encodeURIComponent(uid)}&page=${page}`),
   lookupGroup: (id: string) => get<GroupView>(`/groups/lookup?id=${encodeURIComponent(id)}`),
   groupIntegrity: (id: string) => get<GroupIntegrity>(`/groups/integrity?id=${encodeURIComponent(id)}`),
   groupInvites: (id: string) => get<{ groupId: string; invites: InviteRow[] }>(`/groups/invites?id=${encodeURIComponent(id)}`),
