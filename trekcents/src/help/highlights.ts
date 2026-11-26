@@ -18,6 +18,13 @@ export const HIGHLIGHTS: Highlight[] = [
       hi: 'फ़ोन ऐप में बैंक या UPI संदेश या स्क्रीनशॉट शेयर करें। वेब पर संदेश को समूह में पेस्ट करें। यह आपके डिवाइस पर पढ़ा जाता है, कुछ अपलोड नहीं होता, और आपकी पुष्टि तक कुछ नहीं जुड़ता।',
       te: 'ఫోన్ యాప్‌లో బ్యాంక్ లేదా UPI సందేశం, స్క్రీన్‌షాట్ షేర్ చేయండి. వెబ్‌లో సందేశాన్ని గ్రూప్‌లో పేస్ట్ చేయండి. ఇది మీ డివైస్‌లోనే చదవబడుతుంది, ఏదీ అప్‌లోడ్ కాదు, మీరు నిర్ధారించే వరకు ఏదీ జోడించబడదు.' },
     ['smartParserV2']),
+  // Scanning is sold as an app feature: the web has no item reading (web/src/routes/ItemizeFields.tsx), so the web tile points to the app.
+  h('scan',
+    { en: 'Snap the bill, split it item by item', hi: 'बिल की फ़ोटो लें, आइटम-दर-आइटम बाँटें', te: 'బిల్లు ఫోటో తీయండి, ఐటమ్ వారీగా పంచండి' },
+    { en: 'In the MoniSplit app on Android or iPhone, tap Scan bill and take or pick a photo. MoniSplit reads the total and the items, you tick what is being shared, and tax and tip are split fairly. The photo is read on your phone.',
+      hi: 'Android या iPhone पर MoniSplit ऐप में “बिल स्कैन करें” दबाएँ और फ़ोटो लें या चुनें। MoniSplit कुल राशि और आइटम पढ़ता है, आप चुनते हैं कि क्या बाँटा जा रहा है, और कर व टिप सही ढंग से बँटते हैं। फ़ोटो आपके फ़ोन पर ही पढ़ी जाती है।',
+      te: 'Android లేదా iPhone లో MoniSplit యాప్‌లో “బిల్లు స్కాన్ చేయండి” నొక్కి ఫోటో తీయండి లేదా ఎంచుకోండి. MoniSplit మొత్తాన్ని, ఐటమ్‌లను చదువుతుంది, ఏవి పంచుకుంటున్నారో మీరు టిక్ చేస్తారు, పన్ను, టిప్ న్యాయంగా పంచబడతాయి. ఫోటో మీ ఫోన్‌లోనే చదవబడుతుంది.' },
+    ['receiptItemization', 'advancedSplits']),
   h('splits',
     { en: 'Split it the way it really happened', hi: 'जैसा हुआ, वैसा बाँटें', te: 'నిజంగా జరిగినట్లే విభజించండి' },
     { en: 'Exact amounts, percentages, shares, several people paying, or a receipt item by item with tax and tip.',
@@ -52,7 +59,7 @@ export function visibleHighlights(on: (f: Feature) => boolean = isEnabled): High
 }
 
 // "What's new": bump the id when there is something new to say; a person who dismissed an older id sees it once.
-export const WHATS_NEW_ID = '2026-11-highlights';
+export const WHATS_NEW_ID = '2026-11-scan-bill';
 
 /** True when the card should show: an older release's card was the last one recorded. Nothing recorded means a
  * fresh install: everything is new to that person, so the card stays hidden (the store records the current id). */
@@ -61,6 +68,12 @@ export function shouldShowWhatsNew(seenId: string | null | undefined, current: s
 }
 
 export const WHATS_NEW: Highlight[] = [
+  h('wn-scan-items',
+    { en: 'Scan a bill, tick what you shared', hi: 'बिल स्कैन करें, जो बाँटा उसे चुनें', te: 'బిల్లు స్కాన్ చేసి, పంచుకున్నవి టిక్ చేయండి' },
+    { en: 'Tap Scan bill and take or pick a photo. Untick anything only you had, then split the rest item by item, with tax and tip shared fairly.',
+      hi: '“बिल स्कैन करें” दबाएँ और फ़ोटो लें या चुनें। जो सिर्फ़ आपने लिया उसका निशान हटाएँ, फिर बाकी को आइटम-दर-आइटम बाँटें, कर और टिप सही ढंग से बँटते हैं।',
+      te: '“బిల్లు స్కాన్ చేయండి” నొక్కి ఫోటో తీయండి లేదా ఎంచుకోండి. మీరు మాత్రమే తీసుకున్నవాటి టిక్ తీసేయండి, మిగతావి ఐటమ్ వారీగా పంచండి; పన్ను, టిప్ న్యాయంగా పంచబడతాయి.' },
+    ['receiptItemization', 'advancedSplits'], 'app'),
   h('wn-owner-confirm',
     { en: 'No more stuck payments', hi: 'अब कोई भुगतान अटका नहीं रहेगा', te: 'ఇక చెల్లింపులు ఆగిపోవు' },
     { en: 'If the person you paid has not confirmed in 2 days, the group owner can confirm it for them.', hi: 'जिसे आपने पैसे दिए उसने 2 दिन में पुष्टि नहीं की, तो समूह का मालिक उसकी ओर से पुष्टि कर सकता है।', te: 'మీరు చెల్లించిన వ్యక్తి 2 రోజుల్లో నిర్ధారించకపోతే, గ్రూప్ యజమాని వారి తరఫున నిర్ధారించవచ్చు.' }),
