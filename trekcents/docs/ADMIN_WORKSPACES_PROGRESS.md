@@ -50,3 +50,6 @@ names (it reverses the "masked email, no group names" line in the policy), limit
 - UI: Accounts page, "All sign-ups (security admin)" card, loaded on demand; each row expands its groups.
 - PRIVACY_POLICY.md "Support and administration" + DATA_INVENTORY.md updated in the same PR. The web policy page
   must be deployed to prod no later than the admin prod deploy.
+- Merged as #260 (a4bc39e) + #261 (d77214a, paging an account's groups 50 per page; review P2). Deployed 11-25:
+  web prod 0dad2061 from a4bc39e (policy live, curl-verified), admin prod 9f7d7097 from d77214a. CI was
+  billing-blocked, so both used ALLOW_UNVERIFIED_CI=1 with the scripts' local checks. Next: owner click-through on prod.
