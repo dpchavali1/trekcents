@@ -7,7 +7,10 @@ Build 13 is assumed to be built from 5996234 (#209, 2026-11-14); the notes below
 
 ## Steps
 
-1. Archive from `main` at or after 596b0db (`scripts/build-ios.sh` or Xcode > Product > Archive), upload from Organizer.
+1. Archive from `main` at or after 596b0db in Xcode: open `ios/MoniSplit.xcworkspace`, select **Any iOS Device
+   (arm64)**, **Product > Archive**, then upload from the Organizer. This is the only way to make an uploadable
+   build. `scripts/build-ios.sh` has no archive mode: it builds a `.app` for the Simulator (default) or a device
+   (`device`), so use it only as an optional build check before archiving.
 2. **App Store Connect** > iOS App > + Version > `1.0.4`, select build 14, paste the notes below.
 3. Check App Privacy labels still match `PRIVACY_POLICY.md` (see `docs/RELEASE_1.0.2_CHECKLIST.md` step 3).
 4. Store listing (scan bill as a hero feature, copy in `PUBLISHING.md` > Store listing copy): on the 1.0.4 version page
