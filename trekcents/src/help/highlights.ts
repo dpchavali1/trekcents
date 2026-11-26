@@ -18,12 +18,12 @@ export const HIGHLIGHTS: Highlight[] = [
       hi: 'फ़ोन ऐप में बैंक या UPI संदेश या स्क्रीनशॉट शेयर करें। वेब पर संदेश को समूह में पेस्ट करें। यह आपके डिवाइस पर पढ़ा जाता है, कुछ अपलोड नहीं होता, और आपकी पुष्टि तक कुछ नहीं जुड़ता।',
       te: 'ఫోన్ యాప్‌లో బ్యాంక్ లేదా UPI సందేశం, స్క్రీన్‌షాట్ షేర్ చేయండి. వెబ్‌లో సందేశాన్ని గ్రూప్‌లో పేస్ట్ చేయండి. ఇది మీ డివైస్‌లోనే చదవబడుతుంది, ఏదీ అప్‌లోడ్ కాదు, మీరు నిర్ధారించే వరకు ఏదీ జోడించబడదు.' },
     ['smartParserV2']),
-  // Item reading is phone-only: the web reads only a bill photo's total (web/src/routes/ItemizeFields.tsx), so the proof says so.
+  // Scanning is sold as an app feature: the web has no item reading (web/src/routes/ItemizeFields.tsx), so the web tile points to the app.
   h('scan',
     { en: 'Snap the bill, split it item by item', hi: 'बिल की फ़ोटो लें, आइटम-दर-आइटम बाँटें', te: 'బిల్లు ఫోటో తీయండి, ఐటమ్ వారీగా పంచండి' },
-    { en: 'In the phone app, tap Scan bill and take or pick a photo. MoniSplit reads the total and the items, you tick what is being shared, and tax and tip are split fairly. On the web, a bill photo fills in the total. The photo is read on your device.',
-      hi: 'फ़ोन ऐप में “बिल स्कैन करें” दबाएँ और फ़ोटो लें या चुनें। MoniSplit कुल राशि और आइटम पढ़ता है, आप चुनते हैं कि क्या बाँटा जा रहा है, और कर व टिप सही ढंग से बँटते हैं। वेब पर बिल की फ़ोटो से कुल राशि भर जाती है। फ़ोटो आपके डिवाइस पर ही पढ़ी जाती है।',
-      te: 'ఫోన్ యాప్‌లో “బిల్లు స్కాన్ చేయండి” నొక్కి ఫోటో తీయండి లేదా ఎంచుకోండి. MoniSplit మొత్తాన్ని, ఐటమ్‌లను చదువుతుంది, ఏవి పంచుకుంటున్నారో మీరు టిక్ చేస్తారు, పన్ను, టిప్ న్యాయంగా పంచబడతాయి. వెబ్‌లో బిల్లు ఫోటోతో మొత్తం నిండుతుంది. ఫోటో మీ డివైస్‌లోనే చదవబడుతుంది.' },
+    { en: 'In the MoniSplit app on Android or iPhone, tap Scan bill and take or pick a photo. MoniSplit reads the total and the items, you tick what is being shared, and tax and tip are split fairly. The photo is read on your phone.',
+      hi: 'Android या iPhone पर MoniSplit ऐप में “बिल स्कैन करें” दबाएँ और फ़ोटो लें या चुनें। MoniSplit कुल राशि और आइटम पढ़ता है, आप चुनते हैं कि क्या बाँटा जा रहा है, और कर व टिप सही ढंग से बँटते हैं। फ़ोटो आपके फ़ोन पर ही पढ़ी जाती है।',
+      te: 'Android లేదా iPhone లో MoniSplit యాప్‌లో “బిల్లు స్కాన్ చేయండి” నొక్కి ఫోటో తీయండి లేదా ఎంచుకోండి. MoniSplit మొత్తాన్ని, ఐటమ్‌లను చదువుతుంది, ఏవి పంచుకుంటున్నారో మీరు టిక్ చేస్తారు, పన్ను, టిప్ న్యాయంగా పంచబడతాయి. ఫోటో మీ ఫోన్‌లోనే చదవబడుతుంది.' },
     ['receiptItemization', 'advancedSplits']),
   h('splits',
     { en: 'Split it the way it really happened', hi: 'जैसा हुआ, वैसा बाँटें', te: 'నిజంగా జరిగినట్లే విభజించండి' },

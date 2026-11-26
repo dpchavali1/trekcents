@@ -41,7 +41,7 @@ export function renderGetHtml(): string {
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MoniSplit">
 <meta property="og:title" content="Try MoniSplit, shared expenses without the work">
-<meta property="og:description" content="Scan a bill, or share a payment or screenshot. MoniSplit prepares the expense, and you decide what gets added.">
+<meta property="og:description" content="Scan a bill, or share a payment or screenshot, in the MoniSplit app. MoniSplit prepares the expense, and you decide what gets added.">
 <meta property="og:url" content="${esc(GET_APP_URL)}">
 <meta property="og:image" content="https://monisplit.com/og-image.png">
 <meta property="og:image:width" content="1200">
