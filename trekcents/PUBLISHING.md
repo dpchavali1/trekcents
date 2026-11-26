@@ -171,7 +171,7 @@ Source: [Google Play testing requirements for new personal accounts](https://sup
 > - Export a group's expenses as a CSV file.
 > - Optional app lock with your fingerprint, face or screen lock.
 > - English, Hindi and Telugu, light and dark themes, adjustable text size. Indian rupee amounts use lakh and crore grouping.
-> - Also on the web at monisplit.com.
+> - Also on iPhone (App Store) and on the web at monisplit.com. Your groups stay in sync across Android, iPhone and the web.
 >
 > Sign in with your email address and a one-time code. MoniSplit never moves money; it only keeps the record.
 
