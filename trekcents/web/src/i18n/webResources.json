@@ -1907,21 +1907,21 @@
     "hi": "खर्च टाइप करना बंद करें। बस साझा करें।",
     "te": "ఖర్చులు టైప్ చేయడం మానండి. షేర్ చేయండి."
   },
-  "Share a payment or screenshot to the MoniSplit app. MoniSplit prepares the expense, and you decide what gets added.": {
-    "hi": "भुगतान या स्क्रीनशॉट MoniSplit ऐप में साझा करें। MoniSplit खर्च तैयार करता है और क्या जोड़ना है, यह आप तय करते हैं।",
-    "te": "చెల్లింపు లేదా స్క్రీన్‌షాట్‌ను MoniSplit యాప్‌కు షేర్ చేయండి. MoniSplit ఖర్చును సిద్ధం చేస్తుంది; ఏది జోడించాలో మీరు నిర్ణయిస్తారు."
+  "Scan a bill, or share a payment or screenshot, in the MoniSplit app. MoniSplit prepares the expense, and you decide what gets added.": {
+    "hi": "MoniSplit ऐप में बिल स्कैन करें, या भुगतान या स्क्रीनशॉट साझा करें। MoniSplit खर्च तैयार करता है और क्या जोड़ना है, यह आप तय करते हैं।",
+    "te": "MoniSplit యాప్‌లో బిల్లును స్కాన్ చేయండి, లేదా చెల్లింపు లేదా స్క్రీన్‌షాట్‌ను షేర్ చేయండి. MoniSplit ఖర్చును సిద్ధం చేస్తుంది; ఏది జోడించాలో మీరు నిర్ణయిస్తారు."
   },
   "How MoniSplit feels different": {
     "hi": "MoniSplit अलग क्यों लगता है",
     "te": "MoniSplit ఎందుకు భిన్నంగా అనిపిస్తుంది"
   },
-  "Share it": {
-    "hi": "इसे साझा करें",
-    "te": "దాన్ని షేర్ చేయండి"
+  "Scan or share it": {
+    "hi": "स्कैन या साझा करें",
+    "te": "స్కాన్ లేదా షేర్ చేయండి"
   },
-  "Send a payment confirmation or screenshot to MoniSplit from your phone.": {
-    "hi": "अपने फ़ोन से भुगतान पुष्टि या स्क्रीनशॉट MoniSplit में साझा करें।",
-    "te": "మీ ఫోన్ నుంచి చెల్లింపు నిర్ధారణ లేదా స్క్రీన్‌షాట్‌ను MoniSplit‌కు షేర్ చేయండి."
+  "Snap the bill, or send a payment confirmation or screenshot to MoniSplit from your phone.": {
+    "hi": "अपने फ़ोन से बिल की फ़ोटो लें, या भुगतान पुष्टि या स्क्रीनशॉट MoniSplit में साझा करें।",
+    "te": "మీ ఫోన్‌తో బిల్లు ఫోటో తీయండి, లేదా చెల్లింపు నిర్ధారణ లేదా స్క్రీన్‌షాట్‌ను MoniSplit‌కు షేర్ చేయండి."
   },
   "Check it": {
     "hi": "इसे जाँचें",

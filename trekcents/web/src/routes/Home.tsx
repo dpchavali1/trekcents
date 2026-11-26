@@ -184,7 +184,7 @@ function HomeView() {
         </div>
         <div className="video-hero-media"><PromoVideo /></div>
         <div className="video-hero-body stack">
-          <p>{t('Share a payment or screenshot to the MoniSplit app. MoniSplit prepares the expense, and you decide what gets added.')}</p>
+          <p>{t('Scan a bill, or share a payment or screenshot, in the MoniSplit app. MoniSplit prepares the expense, and you decide what gets added.')}</p>
           <div className="hero-actions">
             <Link className="btn" to="/sign-in">{t('Sign in to get started')} <Icon name="arrow-right" size={16} /></Link>
             <a className="btn secondary" href="/get">{t('Get the app')}</a>
@@ -198,7 +198,7 @@ function HomeView() {
         <span className="eyebrow">{t('How MoniSplit feels different')}</span>
         <h2 id="brand-how-title">{t(MONISPLIT_COPY.payoff)}</h2>
         <ol className="brand-how-list">
-          <li><span>01</span><div><strong>{t('Share it')}</strong><p>{t('Send a payment confirmation or screenshot to MoniSplit from your phone.')}</p></div></li>
+          <li><span>01</span><div><strong>{t('Scan or share it')}</strong><p>{t('Snap the bill, or send a payment confirmation or screenshot to MoniSplit from your phone.')}</p></div></li>
           <li><span>02</span><div><strong>{t('Check it')}</strong><p>{t('Review the amount, group and split before anything is added.')}</p></div></li>
           <li><span>03</span><div><strong>{t('Split it')}</strong><p>{t('Everyone can see what they owe and settle with a clear record.')}</p></div></li>
         </ol>

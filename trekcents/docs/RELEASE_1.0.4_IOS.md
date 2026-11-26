@@ -10,7 +10,11 @@ Build 13 is assumed to be built from 5996234 (#209, 2026-11-14); the notes below
 1. Archive from `main` at or after 596b0db (`scripts/build-ios.sh` or Xcode > Product > Archive), upload from Organizer.
 2. **App Store Connect** > iOS App > + Version > `1.0.4`, select build 14, paste the notes below.
 3. Check App Privacy labels still match `PRIVACY_POLICY.md` (see `docs/RELEASE_1.0.2_CHECKLIST.md` step 3).
-4. Submit for review.
+4. Store listing (scan bill as a hero feature, copy in `PUBLISHING.md` > Store listing copy): on the 1.0.4 version page
+   set the new **subtitle** "Scan bills, split UPI payments" (the subtitle only changes with a version submission),
+   **promotional text** and the scan line of the **description**.
+5. Submit for review.
+6. Play Console (any time, no build needed): Main store listing > short description and full description from `PUBLISHING.md`.
 
 ## What's New in This Version (en, ~560 of 4000 characters)
 

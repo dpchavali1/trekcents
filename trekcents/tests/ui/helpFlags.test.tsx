@@ -51,6 +51,12 @@ test('highlights and what is new are flag-gated, trilingual and claim no numbers
   expect(visibleHighlights().map((x) => x.id)).toEqual(['offline', 'exact', 'latecomers', 'control']);
   mockOn.set = new Set(['smartParserV2', 'advancedSplits']);
   expect(visibleHighlights().map((x) => x.id)).toEqual(['share', 'splits', 'offline', 'exact', 'latecomers', 'control']);
+  expect(visibleWhatsNew('app').map((x) => x.id)).not.toContain('wn-scan-items');
+  mockOn.set = new Set(['smartParserV2', 'advancedSplits', 'receiptItemization']);
+  expect(visibleHighlights().map((x) => x.id)).toEqual(['share', 'scan', 'splits', 'offline', 'exact', 'latecomers', 'control']);
+  expect(visibleWhatsNew('app')[0].id).toBe('wn-scan-items');
+  expect(visibleWhatsNew('web').map((x) => x.id)).not.toContain('wn-scan-items');
+  mockOn.set = new Set(['smartParserV2', 'advancedSplits']);
   expect(visibleWhatsNew('web').map((x) => x.id)).toContain('wn-splits');
   expect(visibleWhatsNew('web').map((x) => x.id)).not.toContain('wn-screenshots');
   expect(visibleWhatsNew('app').map((x) => x.id)).not.toContain('wn-splitwise');

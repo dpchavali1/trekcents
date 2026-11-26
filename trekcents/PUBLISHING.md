@@ -150,20 +150,20 @@ Source: [Google Play testing requirements for new personal accounts](https://sup
 ## Store listing copy
 
 - **Name:** MoniSplit
-- **iOS subtitle (30 characters):** Split bills from UPI messages
-- **iOS promotional text (170 characters, editable without review):** Stop entering expenses. Just share them. Share a bank or UPI message or screenshot, MoniSplit fills in the expense, and your group sees who owes whom.
-- **Play short description (80 characters):** Stop entering expenses. Just share them. See who owes whom and settle up.
+- **iOS subtitle (30 characters):** Scan bills, split UPI payments
+- **iOS promotional text (170 characters, editable without review):** Snap a bill and tick what you shared, or share a bank or UPI message. MoniSplit fills in the expense, splits it item by item, and your group sees who owes whom.
+- **Play short description (80 characters):** Scan a bill or share a UPI message. Split item by item and see who owes whom.
 - **iOS keywords (100 characters, no spaces; don't repeat subtitle words):** expense,trip,travel,roommate,flat,friends,settle,owe,tracker,group,receipt,hisab,kharcha,share
 - **iOS URLs:** support `https://monisplit.com/support`, marketing `https://monisplit.com`, privacy `https://monisplit.com/privacy`.
 - **Category:** Finance (secondary: Lifestyle)
 - **Long description:**
 
-> Stop entering expenses. Just share them. MoniSplit keeps track of shared costs for trips, shared homes and any group: share a bank or UPI message or screenshot, MoniSplit prepares the expense for you to review, and everyone gets a clear record of who owes whom.
+> Stop entering expenses. Just share them. MoniSplit keeps track of shared costs for trips, shared homes and any group: scan a bill, or share a bank or UPI message or screenshot, MoniSplit prepares the expense for you to review, and everyone gets a clear record of who owes whom.
 >
 > - Invite people with a link. They see the group name and who invited them before joining. You can also add people by name who have no account; they can claim their name later.
-> - Add an expense in seconds: amount, what it was for, who paid, and who shared it (everyone or only some people, always split equally). Categories are suggested from what you type.
+> - Add an expense in seconds: amount, what it was for, who paid, and who shared it: equally, by exact amounts, percentages or shares, with several payers if needed. Categories are suggested from what you type.
 > - Share a bank or UPI message, or a screenshot of one, to MoniSplit on Android or iPhone. It fills in the amount, description and date for you, with text recognition on your phone. Nothing is uploaded for this. Text recognition reads English letters; Hindi and Telugu script can't be read yet.
-> - Attach a bill photo from your camera or gallery.
+> - Scan a bill: take or pick a photo of a restaurant or shop bill. MoniSplit reads the total and the items on your phone, you tick the items being shared, and it splits them item by item with tax and tip shared fairly. Check what it reads, because photos are not always read right.
 > - See each person's balance and clear suggested payments to settle up. Record repayments when you pay each other.
 > - Charts show total spending, spending by day, by category and by person.
 > - Every change is kept in the history, and deleted expenses can be restored. Group owners can require approval before an expense is edited or deleted.
