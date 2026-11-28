@@ -13,6 +13,7 @@ export const BUILT_IN_CATEGORIES = [
   { id: 'medical', label: 'Medical' },
   { id: 'pooja', label: 'Pooja & temple' },
   { id: 'gifts', label: 'Gifts' },
+  { id: 'events', label: 'Functions & events' },
   { id: 'utilities', label: 'Bills & utilities' },
   { id: 'tips', label: 'Tips & services' },
   { id: 'work', label: 'Work' },
@@ -34,6 +35,9 @@ export interface Category {
 // Multi-word phrases beat single keywords; checked longest first.
 const PHRASES: Record<string, BuiltInCategoryId> = {
   'birthday gift': 'gifts',
+  'birthday party': 'events',
+  'naming ceremony': 'events',
+  'house warming': 'events',
   'birthday present': 'gifts',
   'wedding gift': 'gifts',
   'medical shop': 'medical',
@@ -73,7 +77,7 @@ const KEYWORDS: Record<Exclude<BuiltInCategoryId, 'other'>, string> = {
     'खाना नाश्ता चाय भोजन कॉफी कॉफ़ी భోజనం భోజనాలు అల్పాహారం అన్నం టిఫిన్ కాఫీ టీ',
   travel:
     'travel bus train flight cab taxi auto ola uber rapido metro ticket tickets fare ride ferry boat ' +
-    'jeep car bike scooty ropeway porter transport ksrtc tsrtc apsrtc irctc tempo driver बस टैक्सी ट्रेन బస్సు ఆటో',
+    'jeep car bike scooty ropeway porter transport ksrtc tsrtc apsrtc irctc tempo driver bata batta batha permit बस टैक्सी ट्रेन బస్సు ఆటో',
   fuel: 'petrol diesel fuel cng toll tolls fastag parking पेट्रोल डीजल పెట్రోల్ డీజిల్',
   stay: 'hotel resort lodge lodging room rooms stay dorm hostel homestay accommodation cottage airbnb booking bed extrabed होटल హోటల్',
   groceries: 'grocery groceries supermarket kirana vegetables vegetable provisions supplies milk rice dal atta किराना సరుకులు',
@@ -84,14 +88,18 @@ const KEYWORDS: Record<Exclude<BuiltInCategoryId, 'other'>, string> = {
     'pooja puja temple darshan archana abhishekam prasad prasadam offering donation hundi dakshina ' +
     'camphor agarbatti incense flowers kumkum vibhuti vibuthi vibhuthi annadanam darshanam darsanam darshana dhoop sambrani mudupu mudupulu मंदिर पूजा గుడి పూజ',
   gifts: 'gift gifts present presents',
-  utilities: 'electricity internet wifi broadband recharge bill bills gas cylinder rent maintenance',
-  tips: 'tip tips service massage spa laundry porterage housekeeping guide',
+  events:
+    'wedding marriage shaadi shadi mehendi mehndi haldi sangeet reception engagement function functions party ' +
+    'catering caterer tent shamiana decoration decorations decor mandap pandal baraat photographer videographer ' +
+    'invitation invitations housewarming gruhapravesam upanayanam seemantham namakaranam barasala शादी పెళ్లి పెళ్ళి',
+  utilities: 'electricity internet wifi broadband recharge bill bills gas cylinder rent maintenance society newspaper cable dth',
+  tips: 'tip tips service massage spa laundry porterage housekeeping guide maid cook bai dhobi ironing istri watchman',
   work: 'work office stationery printing xerox photocopy courier',
 };
 
 // Tie-break when two categories match the same number of words. Specific beats generic.
 const PRIORITY: readonly string[] = [
-  'medical', 'pooja', 'gifts', 'fuel', 'stay', 'groceries', 'travel', 'food',
+  'medical', 'pooja', 'gifts', 'events', 'fuel', 'stay', 'groceries', 'travel', 'food',
   'entertainment', 'utilities', 'tips', 'work', 'shopping',
 ];
 

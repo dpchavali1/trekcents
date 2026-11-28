@@ -62,6 +62,7 @@ export const GUEST_STRINGS: Record<string, { hi: string; te: string }> = {
   "Medical": {"hi": "चिकित्सा", "te": "వైద్యం"},
   "Pooja & temple": {"hi": "पूजा और मंदिर", "te": "పూజ మరియు ఆలయం"},
   "Gifts": {"hi": "उपहार", "te": "బహుమతులు"},
+  "Functions & events": {"hi": "समारोह और कार्यक्रम", "te": "వేడుకలు మరియు కార్యక్రమాలు"},
   "Bills & utilities": {"hi": "बिल और सेवाएँ", "te": "బిల్లులు మరియు సేవలు"},
   "Tips & services": {"hi": "टिप और सेवाएँ", "te": "టిప్ మరియు సేవలు"},
   "Work": {"hi": "काम", "te": "పని"},

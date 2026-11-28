@@ -63,6 +63,20 @@ describe('classify', () => {
     }
     expect(cat('Prasadam laddu')).toBe('pooja'); // temple prasadam stays pooja
   });
+  test('functions, household help, flat bills, driver bata', () => {
+    expect(cat('Mehendi decoration')).toBe('events');
+    expect(cat('Shaadi catering')).toBe('events');
+    expect(cat('Birthday party')).toBe('events');
+    expect(cat('Wedding gift')).toBe('gifts'); // phrase still wins
+    expect(cat('Gruhapravesam tent')).toBe('events');
+    expect(cat('పెళ్లి')).toBe('events');
+    expect(cat('Maid salary')).toBe('tips');
+    expect(cat('Dhobi ironing')).toBe('tips');
+    expect(cat('Society maintenance')).toBe('utilities');
+    expect(cat('Newspaper')).toBe('utilities');
+    expect(cat('Driver bata')).toBe('travel');
+    expect(cat('Car Peemit Charges')).toBe('travel');
+  });
   test('words seen on real trips', () => {
     expect(cat('Extra Bed')).toBe('stay');
     expect(cat('Extrabed')).toBe('stay');
