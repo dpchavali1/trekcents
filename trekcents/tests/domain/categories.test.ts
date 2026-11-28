@@ -87,6 +87,13 @@ describe('classify', () => {
     expect(cat('Mudupulu')).toBe('pooja');
     expect(cat('Darsanam tickets - Kanipackam')).toBe('pooja');
   });
+  test('a misspelt or plural weak word stays weak', () => {
+    expect(cat('Dinner at hotell')).toBe('food');
+    expect(cat('Dinner at temmple')).toBe('food');
+    expect(cat('Dinner at hotels')).toBe('food');
+    expect(cat('Darshan tikets')).toBe('pooja');
+    expect(cat('Hotell')).toBe('stay'); // alone it still decides
+  });
   test('weak words (hotel, temple, ticket) lose to a clear word', () => {
     expect(cat('Meal at Subbayya gari hotel')).toBe('food');
     expect(cat('Dinner at Vellore Golden Temple')).toBe('food');
