@@ -126,12 +126,28 @@ for (const [cat, words] of Object.entries(KEYWORDS)) {
   }
 }
 
-function exactCategory(token: string): string | undefined {
-  return (
-    KEYWORD_INDEX.get(token) ??
-    (token.endsWith('es') ? KEYWORD_INDEX.get(token.slice(0, -2)) : undefined) ??
-    (token.endsWith('s') ? KEYWORD_INDEX.get(token.slice(0, -1)) : undefined)
-  );
+// Words that often mean something else in context count half: "hotel" is also a restaurant in Indian
+// English, a "temple" dinner is still dinner, and "darshan tickets" are not travel. Checked against the
+// keyword that matched, so "hotels" and "hotell" are weak too.
+const WEAK_WORDS = new Set(['hotel', 'temple', 'ticket', 'tickets', 'service']);
+
+interface KeywordMatch {
+  category: string;
+  weak: boolean;
+}
+
+const stemsOf = (token: string) => [
+  token,
+  ...(token.endsWith('es') ? [token.slice(0, -2)] : []),
+  ...(token.endsWith('s') ? [token.slice(0, -1)] : []),
+];
+
+function exactCategory(token: string): KeywordMatch | undefined {
+  for (const s of stemsOf(token)) {
+    const category = KEYWORD_INDEX.get(s);
+    if (category) return { category, weak: WEAK_WORDS.has(s) };
+  }
+  return undefined;
 }
 
 // Spelling tolerance for Latin-script words: doubled letters are ignored ("coffe", "acomodation") and,
@@ -140,12 +156,17 @@ function exactCategory(token: string): string | undefined {
 const collapse = (w: string) => w.replace(/(.)\1+/g, '$1');
 const LATIN_WORD = /^[a-z]+$/;
 const FUZZY_MIN = 5;
-const FUZZY_INDEX = new Map<string, string | null>(); // collapsed keyword -> category (null = two categories)
+// collapsed keyword -> category (null = two categories) and whether every keyword behind it is weak
+const FUZZY_INDEX = new Map<string, { category: string | null; weak: boolean }>();
 for (const [word, cat] of KEYWORD_INDEX) {
   if (!LATIN_WORD.test(word)) continue;
   const key = collapse(word);
   if (key.length < 4) continue;
-  FUZZY_INDEX.set(key, FUZZY_INDEX.has(key) && FUZZY_INDEX.get(key) !== cat ? null : cat);
+  const prev = FUZZY_INDEX.get(key);
+  FUZZY_INDEX.set(key, {
+    category: prev && prev.category !== cat ? null : cat,
+    weak: (prev?.weak ?? true) && WEAK_WORDS.has(word),
+  });
 }
 
 // Optimal string alignment distance, capped: returns > max as soon as it is certain.
@@ -167,32 +188,31 @@ function withinOneEdit(a: string, b: string): boolean {
   return prev[b.length] <= 1;
 }
 
-function fuzzyCategory(token: string): string | undefined {
+function fuzzyCategory(token: string): KeywordMatch | undefined {
   if (token.length < 4 || !LATIN_WORD.test(token)) return undefined;
-  const stems = [token, ...(token.endsWith('es') ? [token.slice(0, -2)] : []), ...(token.endsWith('s') ? [token.slice(0, -1)] : [])]
-    .map(collapse)
-    .filter((s) => s.length >= 4);
+  const stems = stemsOf(token).map(collapse).filter((s) => s.length >= 4);
   for (const s of stems) {
     const hit = FUZZY_INDEX.get(s);
-    if (hit !== undefined) return hit ?? undefined;
+    if (hit) return hit.category ? { category: hit.category, weak: hit.weak } : undefined;
   }
-  const found = new Set<string | null>();
+  const categories = new Set<string | null>();
+  let weak = true;
   for (const s of stems) {
     if (s.length < FUZZY_MIN) continue;
-    for (const [key, cat] of FUZZY_INDEX) {
-      if (key.length >= FUZZY_MIN && withinOneEdit(s, key)) found.add(cat);
+    for (const [key, entry] of FUZZY_INDEX) {
+      if (key.length >= FUZZY_MIN && withinOneEdit(s, key)) {
+        categories.add(entry.category);
+        weak &&= entry.weak;
+      }
     }
   }
-  return found.size === 1 ? ([...found][0] ?? undefined) : undefined;
+  const [only] = categories;
+  return categories.size === 1 && only ? { category: only, weak } : undefined;
 }
 
-function keywordCategory(token: string): string | undefined {
+function keywordCategory(token: string): KeywordMatch | undefined {
   return exactCategory(token) ?? fuzzyCategory(token);
 }
-
-// Words that often mean something else in context count half: "hotel" is also a restaurant in Indian
-// English, a "temple" dinner is still dinner, and "darshan tickets" are not travel.
-const WEAK_WORDS = new Set(['hotel', 'temple', 'ticket', 'tickets', 'service']);
 
 export type ClassificationSource = 'EXPLICIT' | 'OVERRIDE' | 'PHRASE' | 'KEYWORD' | 'FALLBACK';
 
@@ -245,10 +265,11 @@ export function classify(description: string, ctx: ClassifyContext = {}): Classi
   const hits = new Map<string, string[]>();
   const score = new Map<string, number>();
   for (const t of tokens(text)) {
-    const cat = keywordCategory(t);
-    if (!cat) continue;
+    const match = keywordCategory(t);
+    if (!match) continue;
+    const cat = match.category;
     hits.set(cat, [...(hits.get(cat) ?? []), t]);
-    score.set(cat, (score.get(cat) ?? 0) + (WEAK_WORDS.has(t) ? 0.5 : 1));
+    score.set(cat, (score.get(cat) ?? 0) + (match.weak ? 0.5 : 1));
   }
   let best: string | null = null;
   for (const cat of hits.keys()) {
