@@ -66,7 +66,11 @@ const KEYWORDS: Record<Exclude<BuiltInCategoryId, 'other'>, string> = {
     'food meal meals breakfast lunch dinner tiffin tiffen snack tea chai coffee biryani dosa idli vada ' +
     'puri parota parotta paratha chapati roti curry juice lassi soda water drink drinks sweet sweets bakery ' +
     'restaurant canteen dhaba cafe mess thali sandwich noodles samosa pizza burger upma pongal sambar ' +
-    'खाना नाश्ता चाय भोजन భోజనం టిఫిన్ కాఫీ',
+    // How people write meals in their own language (transliterated): Hindi, Telugu, Tamil, Kannada.
+    'khana khaana nashta nasta naashta bhojan bhojanam bojanam bhojanalu bhojana annam saapadu sapadu oota ' +
+    'chaat panipuri golgappa bhel pakoda pakora bajji poha khichdi rasam curd dahi perugu chutney ' +
+    'laddu halwa payasam kheer jalebi kulfi falooda ' +
+    'खाना नाश्ता चाय भोजन कॉफी कॉफ़ी భోజనం భోజనాలు అల్పాహారం అన్నం టిఫిన్ కాఫీ టీ',
   travel:
     'travel bus train flight cab taxi auto ola uber rapido metro ticket tickets fare ride ferry boat ' +
     'jeep car bike scooty ropeway porter transport ksrtc tsrtc apsrtc irctc tempo driver बस टैक्सी ट्रेन బస్సు ఆటో',

@@ -57,6 +57,12 @@ describe('classify', () => {
     expect(cat('Price')).toBe('other'); // "rice" is too short to take typos
     expect(classify('Brekfast').matched).toEqual(['brekfast']);
   });
+  test('meals written in Indian languages', () => {
+    for (const d of ['Khana', 'Nasta', 'Bhojanam', 'bojanalu', 'Saapadu', 'Oota', 'Pani puri chaat', 'Mirchi bajji', 'భోజనాలు', 'అల్పాహారం', 'कॉफी']) {
+      expect([d, cat(d)]).toEqual([d, 'food']);
+    }
+    expect(cat('Prasadam laddu')).toBe('pooja'); // temple prasadam stays pooja
+  });
   test('words seen on real trips', () => {
     expect(cat('Extra Bed')).toBe('stay');
     expect(cat('Extrabed')).toBe('stay');
