@@ -1,4 +1,4 @@
-import { SETTLEMENT_CATEGORY } from '../src/domain/categories';
+import { BUILT_IN_CATEGORIES, SETTLEMENT_CATEGORY } from '../src/domain/categories';
 import { parseCreateExpense } from '../src/domain/expenseCommands';
 import { summarize } from '../src/domain/settle';
 import { buildPlans, expectedBalances, personId, replay, shiftDate, type Plan } from '../src/domain/seedScenarios';
@@ -57,7 +57,7 @@ describe('seed plan', () => {
     expect(expense(main, 'multi-payer').payerContributions).toHaveLength(2);
     expect(expense(main, 'long').description).toHaveLength(100);
     expect(expense(main, 'repay-1').categoryId).toBe(SETTLEMENT_CATEGORY);
-    expect(main.steps.filter((s) => s.id.startsWith('cat-'))).toHaveLength(14);
+    expect(main.steps.filter((s) => s.id.startsWith('cat-'))).toHaveLength(BUILT_IN_CATEGORIES.length);
     expect(expense(main, 'backdated').expenseDate < expense(main, 'future').expenseDate).toBe(true);
     expect(expense(main, 'future').expenseDate > main.today).toBe(true);
     expect(main.steps.some((s) => s.t === 'update')).toBe(true);

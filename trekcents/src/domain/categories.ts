@@ -13,6 +13,7 @@ export const BUILT_IN_CATEGORIES = [
   { id: 'medical', label: 'Medical' },
   { id: 'pooja', label: 'Pooja & temple' },
   { id: 'gifts', label: 'Gifts' },
+  { id: 'events', label: 'Functions & events' },
   { id: 'utilities', label: 'Bills & utilities' },
   { id: 'tips', label: 'Tips & services' },
   { id: 'work', label: 'Work' },
@@ -34,6 +35,9 @@ export interface Category {
 // Multi-word phrases beat single keywords; checked longest first.
 const PHRASES: Record<string, BuiltInCategoryId> = {
   'birthday gift': 'gifts',
+  'birthday party': 'events',
+  'naming ceremony': 'events',
+  'house warming': 'events',
   'birthday present': 'gifts',
   'wedding gift': 'gifts',
   'medical shop': 'medical',
@@ -54,6 +58,7 @@ const PHRASES: Record<string, BuiltInCategoryId> = {
   'phone bill': 'utilities',
   'mobile recharge': 'utilities',
   'room service': 'stay',
+  'hotel bill': 'stay',
   'super market': 'groceries',
   'office supplies': 'work',
 };
@@ -63,30 +68,38 @@ const PHRASES: Record<string, BuiltInCategoryId> = {
 const KEYWORDS: Record<Exclude<BuiltInCategoryId, 'other'>, string> = {
   food:
     'food meal meals breakfast lunch dinner tiffin tiffen snack tea chai coffee biryani dosa idli vada ' +
-    'puri parota parotta paratha chapati roti curry juice lassi soda drink drinks sweet sweets bakery ' +
+    'puri parota parotta paratha chapati roti curry juice lassi soda water drink drinks sweet sweets bakery ' +
     'restaurant canteen dhaba cafe mess thali sandwich noodles samosa pizza burger upma pongal sambar ' +
-    'खाना नाश्ता चाय भोजन భోజనం టిఫిన్ కాఫీ',
+    // How people write meals in their own language (transliterated): Hindi, Telugu, Tamil, Kannada.
+    'khana khaana nashta nasta naashta bhojan bhojanam bojanam bhojanalu bhojana annam saapadu sapadu oota ' +
+    'chaat panipuri golgappa bhel pakoda pakora bajji poha khichdi rasam curd dahi perugu chutney ' +
+    'laddu halwa payasam kheer jalebi kulfi falooda ' +
+    'खाना नाश्ता चाय भोजन कॉफी कॉफ़ी భోజనం భోజనాలు అల్పాహారం అన్నం టిఫిన్ కాఫీ టీ',
   travel:
     'travel bus train flight cab taxi auto ola uber rapido metro ticket tickets fare ride ferry boat ' +
-    'jeep car bike scooty ropeway porter transport ksrtc tsrtc apsrtc irctc tempo driver बस टैक्सी ट्रेन బస్సు ఆటో',
+    'jeep car bike scooty ropeway porter transport ksrtc tsrtc apsrtc irctc tempo driver bata batta batha permit बस टैक्सी ट्रेन బస్సు ఆటో',
   fuel: 'petrol diesel fuel cng toll tolls fastag parking पेट्रोल डीजल పెట్రోల్ డీజిల్',
-  stay: 'hotel resort lodge lodging room rooms stay dorm hostel homestay accommodation cottage airbnb booking होटल హోటల్',
+  stay: 'hotel resort lodge lodging room rooms stay dorm hostel homestay accommodation cottage airbnb booking bed extrabed होटल హోటల్',
   groceries: 'grocery groceries supermarket kirana vegetables vegetable provisions supplies milk rice dal atta किराना సరుకులు',
   shopping: 'shopping shop souvenir souvenirs clothes dress shirt saree dhoti bag shoes sandal chappal mall market',
   entertainment: 'movie movies cinema film show concert museum park zoo game games safari trek trekking activity activities',
   medical: 'medicine medicines tablet tablets pharmacy medical doctor clinic hospital bandage syrup dolo paracetamol दवा మందులు',
   pooja:
     'pooja puja temple darshan archana abhishekam prasad prasadam offering donation hundi dakshina ' +
-    'camphor agarbatti incense flowers kumkum vibhuti annadanam मंदिर पूजा గుడి పూజ',
+    'camphor agarbatti incense flowers kumkum vibhuti vibuthi vibhuthi annadanam darshanam darsanam darshana dhoop sambrani mudupu mudupulu मंदिर पूजा గుడి పూజ',
   gifts: 'gift gifts present presents',
-  utilities: 'electricity internet wifi broadband recharge bill bills gas cylinder rent maintenance',
-  tips: 'tip tips service laundry porterage housekeeping guide',
+  events:
+    'wedding marriage shaadi shadi mehendi mehndi haldi sangeet reception engagement function functions party ' +
+    'catering caterer tent shamiana decoration decorations decor mandap pandal baraat photographer videographer ' +
+    'invitation invitations housewarming gruhapravesam upanayanam seemantham namakaranam barasala शादी పెళ్లి పెళ్ళి',
+  utilities: 'electricity internet wifi broadband recharge bill bills gas cylinder rent maintenance society newspaper cable dth',
+  tips: 'tip tips service massage spa laundry porterage housekeeping guide maid cook bai dhobi ironing istri watchman',
   work: 'work office stationery printing xerox photocopy courier',
 };
 
 // Tie-break when two categories match the same number of words. Specific beats generic.
 const PRIORITY: readonly string[] = [
-  'medical', 'pooja', 'gifts', 'fuel', 'stay', 'groceries', 'travel', 'food',
+  'medical', 'pooja', 'gifts', 'events', 'fuel', 'stay', 'groceries', 'travel', 'food',
   'entertainment', 'utilities', 'tips', 'work', 'shopping',
 ];
 
@@ -113,13 +126,73 @@ for (const [cat, words] of Object.entries(KEYWORDS)) {
   }
 }
 
-function keywordCategory(token: string): string | undefined {
+function exactCategory(token: string): string | undefined {
   return (
     KEYWORD_INDEX.get(token) ??
     (token.endsWith('es') ? KEYWORD_INDEX.get(token.slice(0, -2)) : undefined) ??
     (token.endsWith('s') ? KEYWORD_INDEX.get(token.slice(0, -1)) : undefined)
   );
 }
+
+// Spelling tolerance for Latin-script words: doubled letters are ignored ("coffe", "acomodation") and,
+// for words of 5+ letters, one wrong / missing / extra / swapped letter is allowed ("brekfast",
+// "darshnan"). A typo that is one letter from keywords in two different categories is left unmatched.
+const collapse = (w: string) => w.replace(/(.)\1+/g, '$1');
+const LATIN_WORD = /^[a-z]+$/;
+const FUZZY_MIN = 5;
+const FUZZY_INDEX = new Map<string, string | null>(); // collapsed keyword -> category (null = two categories)
+for (const [word, cat] of KEYWORD_INDEX) {
+  if (!LATIN_WORD.test(word)) continue;
+  const key = collapse(word);
+  if (key.length < 4) continue;
+  FUZZY_INDEX.set(key, FUZZY_INDEX.has(key) && FUZZY_INDEX.get(key) !== cat ? null : cat);
+}
+
+// Optimal string alignment distance, capped: returns > max as soon as it is certain.
+function withinOneEdit(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let prev2: number[] = [];
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      let d = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d = Math.min(d, prev2[j - 2] + 1);
+      row.push(d);
+    }
+    if (Math.min(...row) > 1) return false;
+    prev2 = prev;
+    prev = row;
+  }
+  return prev[b.length] <= 1;
+}
+
+function fuzzyCategory(token: string): string | undefined {
+  if (token.length < 4 || !LATIN_WORD.test(token)) return undefined;
+  const stems = [token, ...(token.endsWith('es') ? [token.slice(0, -2)] : []), ...(token.endsWith('s') ? [token.slice(0, -1)] : [])]
+    .map(collapse)
+    .filter((s) => s.length >= 4);
+  for (const s of stems) {
+    const hit = FUZZY_INDEX.get(s);
+    if (hit !== undefined) return hit ?? undefined;
+  }
+  const found = new Set<string | null>();
+  for (const s of stems) {
+    if (s.length < FUZZY_MIN) continue;
+    for (const [key, cat] of FUZZY_INDEX) {
+      if (key.length >= FUZZY_MIN && withinOneEdit(s, key)) found.add(cat);
+    }
+  }
+  return found.size === 1 ? ([...found][0] ?? undefined) : undefined;
+}
+
+function keywordCategory(token: string): string | undefined {
+  return exactCategory(token) ?? fuzzyCategory(token);
+}
+
+// Words that often mean something else in context count half: "hotel" is also a restaurant in Indian
+// English, a "temple" dinner is still dinner, and "darshan tickets" are not travel.
+const WEAK_WORDS = new Set(['hotel', 'temple', 'ticket', 'tickets', 'service']);
 
 export type ClassificationSource = 'EXPLICIT' | 'OVERRIDE' | 'PHRASE' | 'KEYWORD' | 'FALLBACK';
 
@@ -170,16 +243,19 @@ export function classify(description: string, ctx: ClassifyContext = {}): Classi
   }
 
   const hits = new Map<string, string[]>();
+  const score = new Map<string, number>();
   for (const t of tokens(text)) {
     const cat = keywordCategory(t);
-    if (cat) hits.set(cat, [...(hits.get(cat) ?? []), t]);
+    if (!cat) continue;
+    hits.set(cat, [...(hits.get(cat) ?? []), t]);
+    score.set(cat, (score.get(cat) ?? 0) + (WEAK_WORDS.has(t) ? 0.5 : 1));
   }
   let best: string | null = null;
   for (const cat of hits.keys()) {
     if (
       best === null ||
-      hits.get(cat)!.length > hits.get(best)!.length ||
-      (hits.get(cat)!.length === hits.get(best)!.length && PRIORITY.indexOf(cat) < PRIORITY.indexOf(best))
+      score.get(cat)! > score.get(best)! ||
+      (score.get(cat) === score.get(best) && PRIORITY.indexOf(cat) < PRIORITY.indexOf(best))
     ) {
       best = cat;
     }
