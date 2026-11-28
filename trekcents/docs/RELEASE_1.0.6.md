@@ -43,8 +43,8 @@ review first.
 ## Done
 
 - [x] Android vc20 AAB built
-- [ ] Version bump PR merged
-- [ ] iOS build 16 archived and uploaded
-- [ ] iOS 1.0.6 submitted
-- [ ] Android vc20 uploaded to Play
+- [x] Version bump PR merged (#266, 40748fe)
+- [x] iOS build 16 archived and uploaded
+- [x] iOS 1.0.6 submitted for review (2026-11-28)
+- [x] Android vc20 uploaded to Play production, in review (2026-11-28)
 - [ ] Approved and released
