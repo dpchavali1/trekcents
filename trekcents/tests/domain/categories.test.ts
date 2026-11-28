@@ -42,8 +42,38 @@ describe('classify', () => {
     expect(cat('hotel bill')).toBe('stay');
     expect(cat('dinner bill')).toBe('food');
     expect(cat('grocery shopping')).toBe('groceries');
-    expect(cat('water bottle')).toBe('other');
+    expect(cat('steel bottle')).toBe('other');
     expect(cat('lunch dinner and medicine')).toBe('food');
+  });
+  test('spelling slips: doubled letters ignored, one typo allowed in longer words', () => {
+    expect(cat('Brekfast')).toBe('food');
+    expect(cat('Coffe')).toBe('food');
+    expect(cat('Acomodation and Tiruttani')).toBe('stay');
+    expect(cat('Kanipakam Darshnan')).toBe('pooja');
+    expect(cat('Drashana tickets')).toBe('pooja');
+    expect(cat('Resturant')).toBe('food');
+    expect(cat('Petrl')).toBe('fuel');
+    expect(cat('Fod')).toBe('other'); // under 4 letters: exact only
+    expect(cat('Price')).toBe('other'); // "rice" is too short to take typos
+    expect(classify('Brekfast').matched).toEqual(['brekfast']);
+  });
+  test('words seen on real trips', () => {
+    expect(cat('Extra Bed')).toBe('stay');
+    expect(cat('Extrabed')).toBe('stay');
+    expect(cat('Water')).toBe('food');
+    expect(cat('Massage')).toBe('tips');
+    expect(cat('Sambrani Dhoop')).toBe('pooja');
+    expect(cat('Vibuthi')).toBe('pooja');
+    expect(cat('Mudupulu')).toBe('pooja');
+    expect(cat('Darsanam tickets - Kanipackam')).toBe('pooja');
+  });
+  test('weak words (hotel, temple, ticket) lose to a clear word', () => {
+    expect(cat('Meal at Subbayya gari hotel')).toBe('food');
+    expect(cat('Dinner at Vellore Golden Temple')).toBe('food');
+    expect(cat('Darshanam tickets')).toBe('pooja');
+    expect(cat('Hotel room')).toBe('stay');
+    expect(cat('Temple')).toBe('pooja');
+    expect(cat('Tickets')).toBe('travel');
   });
   test('explainable: source and matched words', () => {
     expect(classify('Bus ticket to Goa')).toEqual({ categoryId: 'travel', source: 'PHRASE', matched: ['bus ticket'] });
