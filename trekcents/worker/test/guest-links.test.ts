@@ -74,8 +74,8 @@ describe('guest links', () => {
     const html = await (await guestPage(on, link.token, NOW + 1000, '198.51.100.4')).text();
     // Bo: paid 0 − share 100 + sent 42.50 = owes 57.50. Asha: paid 200 − share 100 − received 42.50 = gets back 57.50.
     expect(html).toContain('<th scope="col">Payments</th>');
-    expect(html).toMatch(/Bo &amp; Co<\/a><\/th><td>₹0\.00<\/td><td>₹100\.00<\/td><td>Payments sent ₹42\.50<\/td><td><b class="bad">Owes ₹57\.50<\/b>/);
-    expect(html).toMatch(/Asha<\/a><\/th><td>₹200\.00<\/td><td>₹100\.00<\/td><td>Payments received ₹42\.50<\/td><td><b class="good">Gets back ₹57\.50<\/b>/);
+    expect(html).toMatch(/Bo &amp; Co<\/a><\/th><td data-label="Paid">₹0\.00<\/td><td data-label="Share">₹100\.00<\/td><td class="pay">Payments sent ₹42\.50<\/td><td class="bal"><b class="bad">Owes ₹57\.50<\/b>/);
+    expect(html).toMatch(/Asha<\/a><\/th><td data-label="Paid">₹200\.00<\/td><td data-label="Share">₹100\.00<\/td><td class="pay">Payments received ₹42\.50<\/td><td class="bal"><b class="good">Gets back ₹57\.50<\/b>/);
     expect(html).toContain('id="payments"');
     expect(html).toContain('href="#payments"');
     expect(html).toMatch(/Bo &amp; Co<\/a> paid <a href="#p-\d">Asha<\/a><small>2026-11-02<\/small><\/span><b>₹42\.50<\/b>/);

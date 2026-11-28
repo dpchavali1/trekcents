@@ -70,9 +70,9 @@ export function renderGuestPage(
   const summary = `
 <section id="summary" class="card"><h2>${t('Summary')}</h2>
   <div class="tile"><span class="muted">${t('Total spent')}</span><strong class="big">${money(r.totalMinor)}</strong>${r.byCategory.length ? `<small class="muted">${r.byCategory.map((b) => `${category(b.key)} ${pct.format(b.fraction)}`).join(' · ')}</small>` : ''}</div>
-  <div class="scroll"><table>
+  <div class="scroll"><table class="balances">
     <thead><tr><th scope="col">${t('Name')}</th><th scope="col">${t('Paid')}</th><th scope="col">${t('Share')}</th>${hasPayments ? `<th scope="col">${t('Payments')}</th>` : ''}<th scope="col">${t('Balance')}</th></tr></thead>
-    <tbody>${r.people.map((p) => `<tr><th scope="row">${personLink(p.participantId)}</th><td>${money(p.paidMinor)}</td><td>${money(p.shareMinor)}</td>${hasPayments ? `<td>${paymentParts(p).join('<br>') || '–'}</td>` : ''}<td>${final(p)}</td></tr>`).join('')}</tbody>
+    <tbody>${r.people.map((p) => `<tr><th scope="row">${personLink(p.participantId)}</th><td data-label="${esc(t('Paid'))}">${money(p.paidMinor)}</td><td data-label="${esc(t('Share'))}">${money(p.shareMinor)}</td>${hasPayments ? `<td class="pay">${paymentParts(p).join('<br>')}</td>` : ''}<td class="bal">${final(p)}</td></tr>`).join('')}</tbody>
   </table></div>
   <h3>${t('Who pays whom')}</h3>
   ${r.transfers.length ? `<ul>${r.transfers.map((x) => `<li><span>${t('{0} pays {1}', [name(x.fromParticipantId), name(x.toParticipantId)])}</span><b>${money(x.amountMinor)}</b></li>`).join('')}</ul>` : `<p>${t('Everyone is even. Nobody needs to pay anyone.')}</p>`}
@@ -181,8 +181,29 @@ ${FAVICON_LINK}
   .big { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
   .scroll { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
-  th, td { text-align: right; padding: 8px 4px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  th:first-child { text-align: left; white-space: normal; overflow-wrap: anywhere; } thead th { color: var(--muted); font-weight: 600; }
+  th, td { text-align: right; padding: 8px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  /* Amounts have no spaces, so they never split; "Owes ₹x" may wrap onto two lines. The name column keeps room for a
+     word: overflow-wrap: anywhere let a narrow phone squeeze it to one letter per line (portrait report, 11-28). */
+  th:first-child { text-align: left; min-width: 5.5rem; overflow-wrap: break-word; } thead th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+  .pay:empty::before { content: "–"; }
+  /* Phone portrait: four money columns don't fit, so each person becomes a two-line row: name + balance, then
+     "Paid · Share" (and payments) underneath. */
+  @media (max-width: 30rem) {
+    .card { padding: 16px 14px; }
+    .balances thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .balances, .balances tbody { display: block; }
+    .balances tr { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .balances tr::before { content: ""; flex-basis: 100%; order: 2; }
+    .balances th, .balances td { border-bottom: 0; padding: 0; }
+    .balances th[scope=row] { flex: 1 1 0; min-width: 0; }
+    .balances .bal { order: 1; }
+    .balances td[data-label], .balances .pay { order: 3; text-align: left; color: var(--muted); font-size: 0.8rem; }
+    .balances td[data-label] + td[data-label] { margin-left: -6px; }
+    .balances td[data-label]::before { content: attr(data-label) " "; }
+    .balances td[data-label] + td[data-label]::before { content: "· " attr(data-label) " "; }
+    .balances .pay { flex-basis: 100%; }
+    .balances .pay:empty { display: none; }
+  }
   .chip { display: inline-block; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.75rem; color: var(--fg); }
   .callout small.bad { color: var(--bad); }
   details { border-bottom: 1px solid var(--line); } details > summary { border-bottom: 0; cursor: pointer; list-style: none; }
