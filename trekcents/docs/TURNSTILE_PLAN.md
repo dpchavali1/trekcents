@@ -1,0 +1,36 @@
+# Turnstile on the emailed sign-in code (web + app)
+
+Why: `/v1/auth/email/start` is anonymous, so a script can request codes for many addresses. Existing limits (5 per address
+per hour, 20 per IP per hour, `startEmail` in `worker/src/webauth/email.ts`) don't stop a spread-out attempt. Turnstile checks
+the visitor, not the address. Decided 12-03 (owner picked "web and app"); a web-only check would be bypassed through the
+app endpoint, which is why the app must be covered too.
+
+## Design
+
+- **Worker** `worker/src/turnstile.ts`: `verifyTurnstile(env, token, ip)` posts to
+  `https://challenges.cloudflare.com/turnstile/v0/siteverify` (secret `TURNSTILE_SECRET`, optional `remoteip`). Call it at the
+  top of `startEmail` (shared by web and native), before any rate-limit write or email. Failure -> error code with
+  `details.reason` (`ERROR_REASONS`, `src/domain/commandErrors.ts`) so the app shows a human message.
+- **Rollout flag**: `TURNSTILE_ENFORCE` (wrangler var). Off = token optional (old app builds keep working). On = required.
+  Turn it on only after the new app builds are live, otherwise old builds cannot sign in.
+- **Web**: Turnstile widget (managed mode, invisible when possible) on the sign-in email step; token sent as
+  `turnstileToken` in the start body (`web/src/auth/api.ts`). CSP must allow `https://challenges.cloudflare.com` (script + frame).
+- **App**: no WebView in the app today. Use `expo-web-browser` (Expo-recommended): open
+  `https://monisplit.com/verify` with `openAuthSessionAsync`, the page runs the widget and redirects to
+  `monisplit://turnstile?token=...`; `src/data/emailAuth.ts` sends it as `turnstileToken`. Adds a native module -> new
+  iOS (pod install; ios/ is hand-maintained) and Android builds.
+- **Docs**: `docs/DATA_INVENTORY.md` (Cloudflare sees the visitor IP for the check) and `PRIVACY_POLICY.md` stay consistent.
+
+## Needs from the owner
+
+1. Create a Turnstile widget in Cloudflare (Turnstile page, hostname monisplit.com, managed). Site key is public; secret is not.
+2. `wrangler secret put TURNSTILE_SECRET` for staging + prod; site key goes in a wrangler var / web env.
+3. Deploy worker + web, ship new app builds, then set `TURNSTILE_ENFORCE`.
+
+## Steps
+
+- [ ] 1 Worker verify + flag + tests (mock the siteverify fetch)
+- [ ] 2 Web widget + CSP + tests
+- [ ] 3 `/verify` page + app `expo-web-browser` flow + tests
+- [ ] 4 DATA_INVENTORY / privacy, hi/te strings for the new errors
+- [ ] 5 Staging check, builds, then enforce
