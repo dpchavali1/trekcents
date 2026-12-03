@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router';
+import { Turnstile, type TurnstileHandle } from '../components/Turnstile';
 import { getAuthMethods, startEmail, verifyEmail, type ApiError } from '../auth/api';
 import { useSession } from '../auth/session';
 import { inviteGroupName, pendingInvite } from '../groups/api';
@@ -14,6 +15,11 @@ export function SignIn() {
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Human check token, when Cloudflare has issued one. Never blocks the button: with no token the Worker decides
+  // (TURNSTILE_ENFORCE), and its reply says to wait and retry.
+  const [token, setToken] = useState<string | null>(null);
+  const check = useRef<TurnstileHandle | null>(null);
+  const onToken = (tk: string | null) => setToken(tk);
   const [emailAvailable, setEmailAvailable] = useState(true); // shown unless the server says otherwise
   useEffect(() => { getAuthMethods().then((m) => setEmailAvailable(m.email), () => {}); }, []);
   // Arriving from an invite: name the group instead of a generic greeting (design review DR-5).
@@ -32,14 +38,16 @@ export function SignIn() {
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError(null);
     try { await fn(); } catch (e) {
-      const { status, code: errorCode } = (e as ApiError) ?? {};
-      setError(errorCode === 'NOT_CONFIGURED' ? t("Email sign-in isn't available right now. Try again later.")
+      const { status, code: errorCode, reason } = (e as ApiError) ?? {};
+      setError(reason === 'HUMAN_CHECK_NEEDED' ? t('Please wait for the security check to finish, then try again.')
+        : reason === 'HUMAN_CHECK_FAILED' ? t('The security check did not pass. Try again.')
+        : errorCode === 'NOT_CONFIGURED' ? t("Email sign-in isn't available right now. Try again later.")
         : status === 429 ? t('Too many tries. Wait a while and try again.')
         : !status || status >= 500 ? t('Could not sign in. Check your connection and try again.')
         : step === 'code' ? t('That code is not valid. Request a new one.') : t('Enter a valid email address.'));
     } finally { setBusy(false); }
   };
-  const sendCode = (ev: FormEvent) => { ev.preventDefault(); void run(async () => { await startEmail(email); setStep('code'); }); };
+  const sendCode = (ev: FormEvent) => { ev.preventDefault(); void run(async () => { try { await startEmail(email, token); setStep('code'); } finally { setToken(null); check.current?.reset(); } }); };
   const submitCode = (ev: FormEvent) => { ev.preventDefault(); void run(async () => { await verifyEmail(email, code); await refresh(); }); };
 
   return (
@@ -62,6 +70,7 @@ export function SignIn() {
             <label className="field">{t('Email')}
               <input type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
             </label>
+            <Turnstile onToken={onToken} handle={check} />
             <button className="btn full" type="submit" disabled={busy}>{t('Email me a code')}</button>
           </form>
         ) : (

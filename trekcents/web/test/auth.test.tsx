@@ -83,7 +83,8 @@ describe('web sign-in', () => {
     await screen.findByLabelText('Email');
     expect(screen.queryByText(/Google/)).toBeNull();
     expect(screen.queryByText(/separate sign-ins/)).toBeNull();
-    expect(document.querySelector('script[src]')).toBeNull();
+    // No third-party sign-in script; the only external one is Cloudflare's human check (docs/TURNSTILE_PLAN.md).
+    expect([...document.querySelectorAll('script[src]')].map((x) => x.getAttribute('src')).filter((src) => !src!.startsWith('https://challenges.cloudflare.com/'))).toEqual([]);
   });
 
   it('a signed-in visitor on /sign-in goes home', async () => {

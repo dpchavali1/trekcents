@@ -14,7 +14,8 @@ describe('production CSP', () => {
   it('is restrictive and has no unsafe-eval or unsafe-inline anywhere (wasm-unsafe-eval is only for the OCR engine)', () => {
     expect(csp).not.toMatch(/(?<!wasm-)unsafe-eval|unsafe-inline|\*/);
     expect(directives['default-src']).toEqual(["'self'"]);
-    expect(directives['script-src']).toEqual(["'self'", "'wasm-unsafe-eval'"]); // WASM compile for Tesseract only; JS eval stays blocked
+    expect(directives['script-src']).toEqual(["'self'", "'wasm-unsafe-eval'", 'https://challenges.cloudflare.com']); // WASM compile for Tesseract only; JS eval stays blocked; Cloudflare Turnstile script
+    expect(directives['frame-src']).toEqual(['https://challenges.cloudflare.com']); // the Turnstile widget frame, nothing else
     expect(directives['style-src']).toEqual(["'self'", printStyleHash]); // plus the one static report style, by hash
     expect(directives['connect-src']).toEqual(["'self'"]);
     expect(directives['object-src']).toEqual(["'none'"]);

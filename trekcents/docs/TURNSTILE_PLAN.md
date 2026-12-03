@@ -31,8 +31,8 @@ Site key (public, safe to commit): `0x4AAAAAAGePwIe0iOQYH5F5`. The secret is nev
 
 ## Steps
 
-- [ ] 1 Worker verify + flag + tests (mock the siteverify fetch)
-- [ ] 2 Web widget + CSP + tests
+- [x] 1 Worker verify + flag + tests (mock the siteverify fetch) — 629ac65
+- [x] 2 Web widget + CSP + tests — `web/src/components/Turnstile.tsx` (reusable for step 3's /verify), SignIn sends `turnstileToken`, CSP adds script-src + frame-src for challenges.cloudflare.com. The button is never blocked by the check (jsdom/blocked script would strand it): no token -> Worker decides. New English strings ("Please wait for the security check…", "The security check did not pass…") need hi/te in step 4
 - [ ] 3 `/verify` page + app `expo-web-browser` flow + tests
 - [ ] 4 DATA_INVENTORY / privacy, hi/te strings for the new errors
 - [ ] 5 Staging check, builds, then enforce
