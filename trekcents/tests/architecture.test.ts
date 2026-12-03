@@ -60,7 +60,7 @@ test('AT-041: receipts upload through expo-file-system to a server-issued target
 // The Capture Inbox (PR 02a) adds two stack routes, reached from Home's Capture menu; still no tabs.
 test('T09: Home and Group remain primary destinations and nothing uses tabs', () => {
   const routes = sources(join(ROOT, 'src/app')).map((f) => f.slice(join(ROOT, 'src/app').length + 1)).sort();
-  expect(routes).toEqual(['+native-intent.ts', '_layout.tsx', 'group/[id].tsx', 'inbox/[id].tsx', 'inbox/index.tsx', 'index.tsx', 'join/[token].tsx', 'paste.tsx', 'scan.tsx', 'share.tsx']);
+  expect(routes).toEqual(['+native-intent.ts', '_layout.tsx', 'group/[id].tsx', 'inbox/[id].tsx', 'inbox/index.tsx', 'index.tsx', 'join/[token].tsx', 'paste.tsx', 'scan.tsx', 'share.tsx', 'turnstile.tsx']);
   expect(readFileSync(join(ROOT, 'src/app/join/[token].tsx'), 'utf8')).toMatch(/<Redirect href=\{\{ pathname: '\/'/);
   expect(readFileSync(join(ROOT, 'src/app/+native-intent.ts'), 'utf8')).toMatch(/hostname === 'expo-sharing'/);
   const V2 = APP_SOURCES.filter((f) => !/\/src\/(screens|tabs|legacy)\//.test(f));
