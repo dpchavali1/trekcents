@@ -21,6 +21,8 @@ app endpoint, which is why the app must be covered too.
   iOS (pod install; ios/ is hand-maintained) and Android builds.
 - **Docs**: `docs/DATA_INVENTORY.md` (Cloudflare sees the visitor IP for the check) and `PRIVACY_POLICY.md` stay consistent.
 
+Site key (public, safe to commit): `0x4AAAAAAGePwIe0iOQYH5F5`. The secret is never written to the repo.
+
 ## Needs from the owner
 
 1. Create a Turnstile widget in Cloudflare (Turnstile page, hostname monisplit.com, managed). Site key is public; secret is not.

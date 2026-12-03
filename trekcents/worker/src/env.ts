@@ -26,6 +26,10 @@ export interface Env {
   // Resend API key (secret) enables email-code sign-in in live mode; EMAIL_FROM overrides the default sender address.
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
+  // Cloudflare Turnstile on the emailed sign-in code (docs/TURNSTILE_PLAN.md): TURNSTILE_SECRET is a secret; the check is
+  // required only when TURNSTILE_ENFORCE is "true", so old app builds without a token keep working until then.
+  TURNSTILE_SECRET?: string;
+  TURNSTILE_ENFORCE?: string;
   // App Review sign-in (secrets, both optional): REVIEW_LOGIN_EMAIL is given REVIEW_LOGIN_CODE (6 digits) instead of a random
   // code, so a store reviewer can sign in without reading that inbox. Same limits, attempts, expiry and single use as any code.
   REVIEW_LOGIN_EMAIL?: string;

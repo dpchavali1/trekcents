@@ -3,6 +3,7 @@ import type { Env } from '../env';
 import { commandError } from '../errors';
 import { log } from '../log';
 import { rateLimit } from '../ratelimit';
+import { requireHuman } from '../turnstile';
 import { mockAuthEnabled } from './mock';
 import { upsertIdentity } from './identity';
 import { createSession, hmacWithSecret } from './session';
@@ -85,6 +86,7 @@ export async function startEmail(env: Env, body: unknown, ip: string, now: numbe
   const sender = senderFor(env);
   if (!sender) throw commandError('failed-precondition', 'NOT_CONFIGURED', 'Email sign-in is not available.');
   const email = normalizeEmail((body as { email?: unknown } | null)?.email);
+  await requireHuman(env, (body as { turnstileToken?: unknown } | null)?.turnstileToken, ip);
   const emailHash = await sha256Hex(email);
   await rateLimit(env.DB, `email-start-ip:${ip}`, 20, HOUR, now);
   await rateLimit(env.DB, `email-start:${emailHash}`, 5, HOUR, now);
