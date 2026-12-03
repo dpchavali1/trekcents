@@ -5,6 +5,8 @@ import React from 'react';
 import { SettingsSheet } from '../../src/features/settings/SettingsSheet';
 
 // Erasing the payment handles fails once in the cleanup test below (a SwitchCleanupError).
+// The human check opens the system browser; here it returns a token.
+jest.mock('../../src/data/humanCheck', () => ({ getHumanCheckToken: jest.fn(async () => 'human-tok') }));
 const mockClearPayHandles = jest.fn();
 jest.mock('../../src/features/settings/payHandles', () => {
   const actual = jest.requireActual('../../src/features/settings/payHandles');
@@ -71,7 +73,7 @@ test('signing in to a different account warns first, then replaces local trips a
   await user.type(screen.getByLabelText('Email address'), 'other@example.test');
   expect(await screen.findByText(/can't reach those groups again/)).toBeOnTheScreen();
   await user.press(screen.getByRole('button', { name: 'Send code' }));
-  expect(emailSignIn.start).toHaveBeenCalledWith('other@example.test');
+  expect(emailSignIn.start).toHaveBeenCalledWith('other@example.test', 'human-tok');
   await user.type(await screen.findByLabelText('6-digit code'), '123456');
   await user.press(screen.getByRole('button', { name: 'Sign in' }));
   await waitFor(() => expect(adopt).toHaveBeenCalledWith('acct'));

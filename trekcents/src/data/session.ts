@@ -145,6 +145,10 @@ export function reasonMessage(reason: ErrorReason): string {
       return 'This request was already answered.';
     case 'BEFORE_GROUP_START':
       return 'That date is before the group starts. Choose a later date.';
+    case 'HUMAN_CHECK_NEEDED':
+      return 'The security check was not finished. Try again and complete it when the page opens.';
+    case 'HUMAN_CHECK_FAILED':
+      return 'The security check did not pass. Try again.';
     case 'NOT_CONFIRMED':
       return "The connection dropped before MoniSplit answered, so this may or may not have been saved. Check whether the change shows before you try again.";
   }

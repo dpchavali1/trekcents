@@ -4,7 +4,7 @@ import type { Call } from './expenseTransport';
 import { beginSwitch, finishSwitch, type SwitchDeps } from './wipe';
 
 export interface EmailSignInClient {
-  start(email: string): Promise<void>;
+  start(email: string, turnstileToken?: string | null): Promise<void>;
   // Stages the account's new session and returns its uid; finishSwitch commits it.
   verify(email: string, code: string): Promise<string>;
 }

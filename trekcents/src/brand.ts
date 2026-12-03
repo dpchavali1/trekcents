@@ -33,3 +33,6 @@ export const APP_STORE_URL = 'https://apps.apple.com/app/monisplit/id6826449871'
 // Until the listing is live the iPhone app is "coming soon": nothing links to the placeholder.
 export const APP_STORE_LIVE = !APP_STORE_URL.includes('id0000000000');
 export const GET_APP_URL = 'https://monisplit.com/get';
+// Cloudflare human check for the emailed sign-in code (docs/TURNSTILE_PLAN.md): the page hands its token back to the app.
+export const HUMAN_CHECK_URL = 'https://monisplit.com/verify';
+export const HUMAN_CHECK_REDIRECT = 'monisplit://turnstile';
