@@ -1,11 +1,12 @@
 import { errorMessage, tr, useLanguage } from '../../i18n/index';
 import React, { useState } from 'react';
 import { Body, Button, Field, Notice } from '../../components/ui';
+import { getHumanCheckToken } from '../../data/humanCheck';
 import { cloudCall, cloudEmailSignIn } from '../../data/cloud';
 import {
   leavesAccountUnreachable, looksLikeEmail, normalizeEmail, signInWithEmail, startEmailEnroll, verifyEmailEnroll, type SignInMethods,
 } from '../../data/emailAuth';
-import { cloudErrorMessage, toCommandErrorCode } from '../../data/session';
+import { cloudErrorMessage, toCommandErrorCode, toErrorReason } from '../../data/session';
 import type { CommandErrorCode } from '../../domain/commandErrors';
 import { nativeSwitchDeps } from '../app/switchDeps';
 import { finishSwitch, SwitchCleanupError } from '../../data/wipe';
@@ -17,7 +18,9 @@ function codeOf(e: unknown): CommandErrorCode | null {
 
 function sendErrorText(e: unknown): string {
   const code = codeOf(e);
+  const reason = toErrorReason(e);
   if (code === 'RATE_LIMITED' || code === 'EMAIL_ALREADY_ENROLLED') return errorMessage(cloudErrorMessage(code));
+  if (reason === 'HUMAN_CHECK_NEEDED' || reason === 'HUMAN_CHECK_FAILED') return errorMessage(cloudErrorMessage('ACCESS_DENIED', reason));
   if (code === 'INVALID_ARGUMENT') return tr("Enter a valid email address.");
   if (code === 'NOT_CONFIGURED') return tr("Email sign-in isn't available right now. Try again later.");
   return tr("Couldn't send the code. Check your connection and try again.");
@@ -63,7 +66,9 @@ export function EmailSignIn({ mode, methods, hasGroups, pending, onSignedIn, onE
         const call = cloudCall();
         if (call) await startEmailEnroll(call, email);
       } else {
-        await cloudEmailSignIn()?.start(normalizeEmail(email));
+        const client = cloudEmailSignIn();
+        // Opens the human check page; a cancelled or failed check sends no token and the Worker decides.
+        if (client) await client.start(normalizeEmail(email), await getHumanCheckToken());
       }
       setCode('');
       setStep('code');

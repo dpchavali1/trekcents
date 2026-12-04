@@ -109,6 +109,7 @@ deletion holds the app behind `ErasePendingGate` until it succeeds.
 | Google OIDC | operator sign-in to the admin console only (end-user Google sign-in removed 10-18, 8353b8f) | webauth/googleOidc.ts, admin/auth.ts |
 | Firebase Cloud Messaging / APNs | device token; generic text + encrypted ref (30d); rename pushes include group names | push.ts, apns.ts |
 | Sentry | nothing unless a DSN is set; none in repo (Worker `SENTRY_DSN` secret not checkable from repo) | */observability/sentry.ts, worker/src/sentry.ts |
+| Cloudflare Turnstile | before an emailed sign-in code is sent: the visitor's IP address and browser signals, checked by Cloudflare, plus a single-use token the Worker verifies via siteverify (token and IP are not stored or logged; failures log only a count-style event). Nothing is stored on the device or in D1 | worker/src/turnstile.ts, web Turnstile.tsx, app humanCheck.ts |
 | Cloudflare | request handling; console logs allowlisted (log.ts), `invocation_logs = false` on consumer prod + staging; admin Worker config has no observability block (unverified) | wrangler.toml |
 
 ## Gaps (11-08)

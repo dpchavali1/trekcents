@@ -2298,5 +2298,33 @@
   "Make {0} the owner? They have to accept under Requests. You become an editor once they accept.": {
     "hi": "{0} को मालिक बनाएँ? उन्हें अनुरोध में इसे स्वीकार करना होगा। उनके स्वीकार करते ही आप संपादक बन जाएँगे।",
     "te": "{0}ను యజమానిగా చేయాలా? వారు అభ్యర్థనలలో అంగీకరించాలి. వారు అంగీకరించగానే మీరు ఎడిటర్ అవుతారు."
+  },
+  "Please wait for the security check to finish, then try again.": {
+    "hi": "कृपया सुरक्षा जाँच पूरी होने तक रुकें, फिर कोशिश करें।",
+    "te": "దయచేసి భద్రతా తనిఖీ పూర్తయ్యే వరకు వేచి ఉండి, మళ్లీ ప్రయత్నించండి."
+  },
+  "The security check did not pass. Try again.": {
+    "hi": "सुरक्षा जाँच पास नहीं हुई। फिर कोशिश करें।",
+    "te": "భద్రతా తనిఖీ విఫలమైంది. మళ్లీ ప్రయత్నించండి."
+  },
+  "Security check": {
+    "hi": "सुरक्षा जाँच",
+    "te": "భద్రతా తనిఖీ"
+  },
+  "Done. Returning you to the MoniSplit app…": {
+    "hi": "हो गया। आपको MoniSplit ऐप पर वापस ले जा रहे हैं…",
+    "te": "పూర్తయింది. మిమ్మల్ని MoniSplit యాప్‌కి తిరిగి తీసుకెళ్తున్నాం…"
+  },
+  "The check couldn't load. Close this page, check your connection, and try again.": {
+    "hi": "जाँच लोड नहीं हो सकी। यह पेज बंद करें, अपना कनेक्शन देखें और फिर कोशिश करें।",
+    "te": "తనిఖీ లోడ్ కాలేదు. ఈ పేజీని మూసివేసి, మీ కనెక్షన్‌ను చూసుకుని, మళ్లీ ప్రయత్నించండి."
+  },
+  "One moment while we check that you are a person.": {
+    "hi": "एक पल रुकें, हम जाँच रहे हैं कि आप इंसान हैं।",
+    "te": "ఒక్క క్షణం, మీరు మనిషేనా అని తనిఖీ చేస్తున్నాం."
+  },
+  "Open the MoniSplit app": {
+    "hi": "MoniSplit ऐप खोलें",
+    "te": "MoniSplit యాప్ తెరవండి"
   }
 }

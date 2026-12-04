@@ -19,11 +19,14 @@ const LinkPhone = named(() => import('./LinkPhone'), 'LinkPhone');
 const RecoverPhone = named(() => import('./RecoverPhone'), 'RecoverPhone');
 const SignIn = named(() => import('./SignIn'), 'SignIn');
 const Spending = named(() => import('./Spending'), 'Spending');
+const Verify = named(() => import('./Verify'), 'Verify');
 
 const Fallback = () => <p role="status" aria-live="polite">{t('Loading…')}</p>;
 const split = (page: ReactElement) => <Suspense fallback={<Fallback />}>{page}</Suspense>;
 
 export const routes: RouteObject[] = [
+  // The app's human check page: no site chrome, works signed out (docs/TURNSTILE_PLAN.md).
+  { path: '/verify', element: split(<Verify />), errorElement: <RouteError /> },
   {
     element: <Layout />,
     // The router catches render errors itself, so the app-level ErrorBoundary never sees them; without this it shows

@@ -65,6 +65,7 @@ function Navigator() {
       <Stack.Screen name="inbox/index" />
       <Stack.Screen name="inbox/[id]" />
       <Stack.Screen name="paste" />
+      <Stack.Screen name="turnstile" options={{ animation: 'none' }} />
     </Stack>
   );
 }

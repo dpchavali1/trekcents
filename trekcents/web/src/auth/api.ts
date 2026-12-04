@@ -54,7 +54,8 @@ export async function request<T>(method: 'GET' | 'POST', path: string, body?: un
 export const getSession = () => request<SessionInfo>('GET', '/v1/auth/session');
 export const getConfig = () => request<unknown>('GET', '/v1/config');
 export const getAuthMethods = () => request<{ email: boolean }>('GET', '/v1/auth/methods');
-export const startEmail = (email: string) => request<{ sent: true }>('POST', '/v1/auth/email/start', { email });
+// turnstileToken: Cloudflare human check (docs/TURNSTILE_PLAN.md); the Worker requires it only once TURNSTILE_ENFORCE is on.
+export const startEmail = (email: string, turnstileToken?: string | null) => request<{ sent: true }>('POST', '/v1/auth/email/start', turnstileToken ? { email, turnstileToken } : { email });
 export const verifyEmail = (email: string, code: string) => request<{ uid: string; csrfToken: string }>('POST', '/v1/auth/email/verify', { email, code });
 export const linkPhone = (code: string) => request<{ uid: string }>('POST', '/v1/auth/link', { code });
 export const createRecoveryCode = () => request<{ code: string; expiresAt: number }>('POST', '/v1/auth/recovery-code', {});

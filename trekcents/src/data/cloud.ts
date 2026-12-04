@@ -248,7 +248,7 @@ export function createClient(baseUrl: string, store: IdentityStore = secureIdent
   // Email sign-in (2.4): the same codes and account as the web. Like recovery, the new session goes to the staged slot and
   // only finishSwitch (./wipe) commits it, so the caller journals the switch before verifying.
   const emailSignIn = {
-    start: async (email: string): Promise<void> => { await post('/v1/auth/email/start', { email }); },
+    start: async (email: string, turnstileToken?: string | null): Promise<void> => { await post('/v1/auth/email/start', turnstileToken ? { email, turnstileToken } : { email }); },
     async verify(email: string, code: string): Promise<string> {
       const g = generation;
       current(g);

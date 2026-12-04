@@ -54,7 +54,7 @@ test('a phone with no account must sign in with email before anything else, and 
   expect(screen.queryByText(/sample trip/i)).not.toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: 'I already use MoniSplit with an email' })).not.toBeOnTheScreen();
   await enterEmailAndCode(user, 'new@example.test', 'Sign in');
-  expect(emailSignIn.start).toHaveBeenCalledWith('new@example.test');
+  expect(emailSignIn.start).toHaveBeenCalledWith('new@example.test', null);
   expect(await screen.findByText('Home screen')).toBeOnTheScreen();
   expect(adopt).toHaveBeenCalledWith('acct');
   expect(await readEmailConfirmed('acct')).toBe(true);

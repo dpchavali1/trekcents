@@ -85,6 +85,8 @@ const REASONS = [
   'ONLY_THAT_MEMBER_ACCEPTS', // a "this is you" proposal is accepted by that member, not an owner
   'NO_CLAIM_WAITING', // the "this is me" request was already answered
   'BEFORE_GROUP_START', // the join date is before the group starts
+  'HUMAN_CHECK_NEEDED', // sign-in code request without the Cloudflare human check
+  'HUMAN_CHECK_FAILED', // the human check was rejected or expired
   'NOT_CONFIRMED', // client-side only: the request may have reached the server, but no answer came back (timeout, dropped connection)
 ] as const;
 
