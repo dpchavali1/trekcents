@@ -1,4 +1,5 @@
-import { getHumanCheckToken, tokenFromRedirect } from '../../src/data/humanCheck';
+jest.mock('../../src/data/cloud', () => ({ apiBaseUrl: () => 'https://monisplit.com' }));
+import { getHumanCheckToken, humanCheckUrl, tokenFromRedirect } from '../../src/data/humanCheck';
 
 describe('human check token from the /verify redirect', () => {
   it('reads the token and ignores anything that is not the redirect', () => {
@@ -17,4 +18,11 @@ describe('human check token from the /verify redirect', () => {
     expect(await getHumanCheckToken((async () => ({ type: 'cancel' })) as never)).toBeNull();
     expect(await getHumanCheckToken((async () => { throw new Error('no browser'); }) as never)).toBeNull();
   });
+});
+
+test('the check page follows the build\'s site, and falls back to production for anything else', () => {
+  expect(humanCheckUrl('https://staging.monisplit.com')).toBe('https://staging.monisplit.com/verify');
+  expect(humanCheckUrl('https://monisplit.com')).toBe('https://monisplit.com/verify');
+  expect(humanCheckUrl('http://192.168.1.5:8787')).toBe('https://monisplit.com/verify');
+  expect(humanCheckUrl(null)).toBe('https://monisplit.com/verify');
 });

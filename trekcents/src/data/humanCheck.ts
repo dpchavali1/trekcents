@@ -4,6 +4,14 @@
 // decides whether a missing token is acceptable (TURNSTILE_ENFORCE), saying why when it is not.
 import * as WebBrowser from 'expo-web-browser';
 import { HUMAN_CHECK_REDIRECT, HUMAN_CHECK_URL } from '../brand';
+import { apiBaseUrl } from './cloud';
+
+// The page lives on the same site as the API this build talks to, so a staging build tests staging's page. Only the
+// two sites whose hostnames the Turnstile widget lists; anything else (a dev server) uses production's.
+const SITES = new Set(['https://monisplit.com', 'https://staging.monisplit.com']);
+export function humanCheckUrl(base: string | null = apiBaseUrl()): string {
+  return base && SITES.has(base) ? `${base}/verify` : HUMAN_CHECK_URL;
+}
 
 /** The token in a redirect back from /verify, or null when the URL is not that redirect or carries none. */
 export function tokenFromRedirect(url: string): string | null {
@@ -15,7 +23,7 @@ export function tokenFromRedirect(url: string): string | null {
 
 export async function getHumanCheckToken(open: typeof WebBrowser.openAuthSessionAsync = WebBrowser.openAuthSessionAsync): Promise<string | null> {
   try {
-    const result = await open(HUMAN_CHECK_URL, HUMAN_CHECK_REDIRECT);
+    const result = await open(humanCheckUrl(), HUMAN_CHECK_REDIRECT);
     return result.type === 'success' ? tokenFromRedirect(result.url) : null;
   } catch {
     return null;
