@@ -119,6 +119,8 @@ PODS:
     - ExpoModulesCore
   - ExpoSQLite (58.0.13):
     - ExpoModulesCore
+  - ExpoWebBrowser (58.1.0):
+    - ExpoModulesCore
   - fast_float (8.0.0):
     - ReactNativeDependencies
   - FBLazyVector (0.88.0):
@@ -2360,6 +2362,7 @@ DEPENDENCIES:
   - ExpoSharing (from `../node_modules/expo-sharing/ios`)
   - ExpoSplashScreen (from `../node_modules/expo-splash-screen/ios`)
   - ExpoSQLite (from `../node_modules/expo-sqlite/ios`)
+  - ExpoWebBrowser (from `../node_modules/expo-web-browser/ios`)
   - fast_float (from `build/rndeps-facades/fast_float`)
   - FBLazyVector (from `build/rncore-facades/FBLazyVector`)
   - fmt (from `build/rndeps-facades/fmt`)
@@ -2524,6 +2527,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-splash-screen/ios"
   ExpoSQLite:
     :path: "../node_modules/expo-sqlite/ios"
+  ExpoWebBrowser:
+    :path: "../node_modules/expo-web-browser/ios"
   fast_float:
     :path: build/rndeps-facades/fast_float
   FBLazyVector:
@@ -2750,6 +2755,7 @@ SPEC CHECKSUMS:
   ExpoSharing: 98c4a4e7e12b23ef44ce45cb8452d1d50be8e5ec
   ExpoSplashScreen: 800429a79899872e7485812d9b89746014c97d45
   ExpoSQLite: 350a682034268e7da66e205a0b50bb2a3a9cc281
+  ExpoWebBrowser: 09a78745bd66e2c901b12f009cc9c0af8fb292cc
   fast_float: 908e5ee35999f3d91af4b962ac951acac591866c
   FBLazyVector: 953381a667ad5f4119b929026e53c4f3aa0da7e7
   fmt: c7776a2a4b1d7ce88b809a1e4d1f7add0f2369df
