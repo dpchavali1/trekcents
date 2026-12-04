@@ -38,6 +38,6 @@ Site key (public, safe to commit): `0x4AAAAAAGePwIe0iOQYH5F5`. The secret is nev
 - [ ] 5 Staging check, builds, then enforce
   - [x] 12-03 staging deployed from turnstile-signin (worker b344b9f4); secret set staging + prod; widget lists monisplit.com + staging.monisplit.com
   - [x] 12-03 owner verified on staging: web sign-in and the Android app (staging APK from 4ce8036+) both passed the check invisibly and the code arrived
-  - [ ] merge PR #269, deploy worker + web to prod (web first: prod app builds open monisplit.com/verify)
+  - [x] 12-03 PR #269 merged (4308d06); worker + web deployed to prod by owner; prod CSP + /verify curl-verified; owner signed in on a phone with the prod 1.0.7 APK (check passed, code arrived)
   - [ ] iOS check on a device (pod install, new build); Android + iOS prod builds shipped
   - [ ] set `TURNSTILE_ENFORCE=true` (wrangler var, staging first) only once the new builds are live; old builds cannot sign in after that
